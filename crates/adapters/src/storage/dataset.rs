@@ -149,6 +149,7 @@ pub(super) fn open_engineering_connection(
         .map_err(storage)?;
     operational_reads::ensure_history_index(&connection)?;
     experience_index::ensure_role_index(&connection)?;
+    history_archive::initialize(&connection)?;
     domain_entity_page::ensure_entity_index(&connection)?;
 
     Ok(connection)
@@ -162,6 +163,9 @@ pub(super) fn check_dataset_layout(conn: &Connection) -> Result<()> {
         matches!(
             v.as_str(),
             "single-host-resource-v2"
+                | history_archive::LAYOUT
+                | feature_pack::LAYOUT
+                | feature_projection::LAYOUT
         )
     }) {
         return Err(err(

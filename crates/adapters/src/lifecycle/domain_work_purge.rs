@@ -155,6 +155,7 @@ struct Governance {
 }
 
 fn governance(conn: &Connection, project: &str) -> Result<Vec<Governance>> {
+    let _history = history_archive::read_scope();
     conn.prepare(
         "SELECT id,type,definition_id,revision,data FROM governance_records WHERE owner_project=?",
     )
@@ -172,6 +173,7 @@ fn governance(conn: &Connection, project: &str) -> Result<Vec<Governance>> {
     .map(|row| {
         let (id, kind, definition, revision, data) = row.map_err(storage)?;
         let mut data: Value = serde_json::from_str(&data).map_err(storage)?;
+        history_archive::json_body(conn, "governance_records", Some(&id), &mut data)?;
         if kind == "domain_entity"
             && let Some(payload) = data["payload"].as_str()
         {
@@ -507,6 +509,64 @@ fn select_delegations(conn: &Connection, root: &str, ids: &mut BTreeSet<String>)
     Ok(())
 }
 
+// A single sealed archive may contain several runs of the same matter. Bring
+// only that verified archive back into this transaction before computing the
+// deletion closure. The online rows win, exactly as in the read projection.
+// Replaying historic rows must not fire live workflow/dispatch triggers.
+fn restore_root_pack(
+    conn: &Connection,
+    root: &Path,
+    project: &str,
+    id: &str,
+) -> Result<Option<String>> {
+    let pack: Option<(String, String)> = conn
+        .query_row(
+            "SELECT feature_id,digest FROM feature_archives WHERE project_id=?1 AND EXISTS
+           (SELECT 1 FROM json_each(roots) WHERE value=?2)",
+            params![project, id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some((owner, digest)) = pack else {
+        return Ok(None);
+    };
+    let cut = conn
+        .prepare("SELECT 1 FROM feature_cuts WHERE feature_id=?1")
+        .map_err(storage)?
+        .exists([&owner])
+        .map_err(storage)?;
+    if cut {
+        let triggers = rows(
+            conn,
+            "SELECT json_array(name,sql,tbl_name) FROM sqlite_schema WHERE type='trigger'",
+            [],
+        )?;
+        let mut restore = Vec::new();
+        for row in triggers {
+            let (name, sql, table): (String, String, String) =
+                serde_json::from_str(&row).map_err(storage)?;
+            if feature_projection::TABLES
+                .iter()
+                .any(|(name, _)| *name == table)
+            {
+                conn.execute_batch(&format!("DROP TRIGGER \"{}\"", name.replace('"', "\"\"")))
+                    .map_err(storage)?;
+                restore.push(sql);
+            }
+        }
+        conn.execute_batch("PRAGMA defer_foreign_keys=ON")
+            .map_err(storage)?;
+        feature_pack::with_database(root, &owner, &digest, |archive| {
+            feature_cache::merge(conn, archive, true)
+        })?;
+        for sql in restore {
+            conn.execute_batch(&sql).map_err(storage)?;
+        }
+    }
+    Ok(Some(owner))
+}
+
 // Keep the substring semantics of SQLite instr(), but scan each surviving
 // record once instead of once per artifact or snapshot in a large archive.
 fn preserve_references(
@@ -604,6 +664,10 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
                 }
             }
         }
+        let mut archived_elsewhere = conn.prepare_cached(
+            "SELECT 1 FROM feature_pack_members m JOIN feature_archives a USING(feature_id)
+             WHERE m.kind='owner' AND m.identity=?1 AND NOT EXISTS (SELECT 1 FROM json_each(a.roots) WHERE value=?2)"
+        ).map_err(storage)?;
         for row in &records {
             if row.kind != "domain_entity" {
                 continue;
@@ -625,6 +689,9 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
                 && uuid(owner)
                 && (tracking || grant || owned.contains(owner))
                 && !shared.contains(owner)
+                && !archived_elsewhere
+                    .exists(params![owner, id])
+                    .map_err(storage)?
             {
                 owners.insert(owner.to_owned());
             }
@@ -1039,7 +1106,8 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         (SELECT id FROM purge_work_ids WHERE kind='session')",
         [],
     )? {
-        payload_hashes(&Value::String(raw), &mut hashes);
+        let body = history_archive::text(conn, "conversation_events", None, raw)?;
+        payload_hashes(&Value::String(body), &mut hashes);
     }
     temp_insert(conn, "artifact", &artifacts)?;
     preserve_references(conn, &artifacts, "artifact", retained_governance)?;
@@ -1091,8 +1159,15 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         "SELECT json_array(id,result,versions) FROM operations WHERE id NOT LIKE 'domain-work-purge:%'",
         [],
     )? {
-        let data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        let mut data: Value = serde_json::from_str(&raw).map_err(storage)?;
         let command = data[0].as_str().unwrap_or_default().to_owned();
+        let mut result: Value =
+            serde_json::from_str(data[1].as_str().unwrap_or("null")).map_err(storage)?;
+        let archived = result.get(history_archive::KEY).is_some();
+        history_archive::json_body(conn, "operations", Some(&command), &mut result)?;
+        if archived {
+            data[1] = json!(result.to_string());
+        }
         if commands.contains(&command)
             || linked(&command, &ids)
             || direct_link(&data[1], &ids)
@@ -1104,7 +1179,13 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     }
     temp_insert(conn, "command", &commands)?;
     for raw in rows(conn, "SELECT json_array(id,target,detail) FROM events", [])? {
-        let data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        let mut data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        data[2] = json!(history_archive::text(
+            conn,
+            "events",
+            Some(&data[0].to_string()),
+            data[2].as_str().unwrap_or_default().to_owned()
+        )?);
         if direct_link(&data[1], &ids)
             || direct_link(&data[2], &ids)
             || data[2]
@@ -1280,8 +1361,23 @@ impl SqliteStore {
             }
             return Ok(json!({"id":id,"deleted":true}));
         }
+        feature_pack::initialize(&tx)?;
+        feature_projection::initialize(&tx)?;
         let cursor = crate::store_changes::cursor(&tx)?;
-        let plan = prepare(&tx, project, request)?;
+        let pack = if by_root {
+            restore_root_pack(&tx, &self.root, project, id)?
+        } else {
+            Some(id.to_owned())
+        };
+        let mut plan = prepare(&tx, project, request)?;
+        if !by_root {
+            feature_pack::include_purge_members(&tx, &self.root, id, &mut plan)?;
+        }
+        if let Some(owner) = pack
+            && feature_pack::detach(&tx, &self.root, &owner)?
+        {
+            plan["feature_pack"] = json!(owner);
+        }
         for owner in strings(&plan["owners"]).filter(|owner| by_root || *owner != id) {
             tx.execute(
                 "INSERT OR IGNORE INTO operations(id,fingerprint,result) VALUES(?1,'','true')",
@@ -1330,6 +1426,9 @@ impl SqliteStore {
             return Ok(());
         }
         repository_cleanup(&plan)?;
+        if let Some(feature) = plan["feature_pack"].as_str() {
+            feature_pack::remove_pack(&self.root, feature)?;
+        }
         for session in strings(&plan["sessions"]).filter(|id| uuid(id)) {
             remove_path(
                 &self.root,
@@ -1362,6 +1461,7 @@ impl SqliteStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
         payload_store::purge_unreferenced(&tx, &self.root, strings(&plan["hashes"]))?;
+        history_archive::prune(&tx)?;
         tx.execute("UPDATE operations SET result='true' WHERE id=?", [key])
             .map_err(storage)?;
         tx.commit().map_err(storage)?;

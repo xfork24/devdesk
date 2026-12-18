@@ -7,9 +7,11 @@ use crate::{
     workflow_resources::{WorkflowResources, version},
     *,
 };
-pub(crate) fn compatible(root: &WorkflowHeaderFacts, data: &Value) -> bool {
-    data["plan_revision_id"] == root.instance.active_plan_revision_id
-}
+#[path = "scoped_segments.rs"]
+mod scoped_segments;
+pub(crate) use scoped_segments::{
+    authorize_scope, compatible, guard_scope_action, guard_scope_change,
+};
 pub(crate) fn segment_driver_matches(driver: Option<&Value>, grant: &Value) -> bool {
     match driver {
         Some(d) => {
@@ -380,6 +382,7 @@ impl Engine {
                     && nodes.insert(step.node_id.clone()),
                 "委托节点重复或未显式允许人审节点执行",
             )?;
+            scoped_segments::guard_assignment(&mut commit, &e)?;
             commit.witness(e.reads.versions().iter().cloned())?;
             if !matches!(
                 e.execution.status,
@@ -451,10 +454,16 @@ impl Engine {
         if !phases.is_empty() {
             data["phases"] = json!(phases);
         }
+        if let Some(released) = scoped_segments::assign(&mut commit, &root, &nodes, &mut data)? {
+            return commit.finish(fingerprint, released);
+        }
         let mut result = json!({"status":"active"});
         if !phases.is_empty() {
             result["phases"] = json!(phases);
             result["operation_count"] = json!(nodes.len());
+        }
+        if let Some(scope) = data.get("scope") {
+            result["invitation"] = scope["invitation"].clone();
         }
         let id = commit.new_record(
             record(
@@ -476,7 +485,15 @@ impl Engine {
         for selected in self.pending_runtime_records("workflow_segment", "stopped")? {
             let segment = restored(self, &selected)?;
             let restored_authority = segment.data["reason"] == "blocked: 原委托决定者已撤权";
-            if !(restored_authority || segment.data["blocked_execution_id"].is_string())
+            // Earlier Hosts stopped before recording the exact failed execution.
+            let legacy_retry = segment.data["reason"].as_str().is_some_and(|reason| {
+                reason == "实际 Agent 轮次失败"
+                    || reason == "步骤完成条件尚未满足"
+                    || reason.starts_with("实际 Agent 输出不是声明的 JSON 封套:")
+            });
+            if !(restored_authority
+                || segment.data["blocked_execution_id"].is_string()
+                || legacy_retry)
                 || segment.data["actor"]["kind"] != "controller"
                 || segment.data["operations"].as_u64().unwrap_or(u64::MAX)
                     >= segment.data["max_operations"].as_u64().unwrap_or(0)
@@ -579,15 +596,24 @@ impl Engine {
             let revoked = root.instance.cancel_requested
                 || !compatible(&root, &segment.data)
                 || !segment_driver_matches(driver.value.as_ref(), &segment.data);
-            let ids = segment.data["node_ids"]
+            let scoped = segment.data["scope"].is_object();
+            if scoped
+                && !revoked
+                && !manager_revoked
+                && !scoped_segments::ready(self, &root, &selected, &segment)?
+            {
+                continue;
+            }
+            let ids = segment.data["scope"]["order"]
                 .as_array()
+                .or_else(|| segment.data["node_ids"].as_array())
                 .ok_or_else(|| err("storage", "原委托节点缺失"))?;
             require(ids.len() <= 32, "原委托超过预算")?;
             let mut status = if revoked {
                 Some(("stopped", "计划或驱动授权变化".to_owned()))
             } else if manager_revoked {
                 Some(("stopped", "blocked: 原委托决定者已撤权".into()))
-            } else if segment.data["operations"].as_u64().unwrap_or(u64::MAX) >= 64 {
+            } else if !scoped && segment.data["operations"].as_u64().unwrap_or(u64::MAX) >= 64 {
                 Some(("stopped", "委托预算已耗尽".into()))
             } else {
                 None
@@ -689,7 +715,7 @@ impl Engine {
                         None
                     };
                     if let Some(method) = method {
-                        let c = Command {
+                        let mut c = Command {
                             command_id: format!(
                                 "segment:{}:{method}:{}:{}",
                                 segment.id, e.id, resources.step.revision
@@ -698,6 +724,10 @@ impl Engine {
                             expected_revision: Some(root.record.revision),
                             payload: json!({"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version,"expected_step_revision":resources.step.revision,"step":e.step,"execution_id":e.id,"input_digest":e.input_digest,"outputs":e.outputs,"reason":"原有界委托"}),
                         };
+                        if scoped {
+                            c.payload["scope_cursor"] = segment.data["scope"]["cursor"].clone();
+                            c.command_id.push_str(&format!(":{}", selected.revision));
+                        }
                         let context = InvocationContext::workflow(
                             WorkflowActor::Segment {
                                 authorization_id: segment.id.clone(),

@@ -1,0 +1,70 @@
+"""Switch P5c with a cloned Core and its original, exclusively owned project."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+import p5c_release_cycle as cycle
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("original", type=Path)
+    parser.add_argument("copy", type=Path)
+    options = parser.parse_args()
+    original = options.original.resolve()
+    copy = options.copy.resolve()
+    artifacts = original.parent / "artifacts"
+    baseline = artifacts / "signed-recovery-host"
+    candidate = artifacts / "feature-candidate-0023ad61"
+    result = candidate / "signed-acceptance-quiet/RESULT.json"
+    context, original_client = cycle.connection(original)
+    expected = cycle.read(original / "history-before-switch.json")
+    project_database = original_client.rpc("query.workspace")["project_database"]
+    copy.mkdir(mode=0o700)
+    (copy / "data").mkdir(mode=0o700)
+    (copy / "data/core").mkdir(mode=0o700)
+    cycle.stop(original, context["pid"])
+    original_github_token = cycle.github_token
+    original_feedback = cycle.feedback
+    try:
+        subprocess.run(
+            ["rsync", "-a", "--exclude", "/credentials/", "--exclude", "*.sqlite3-shm",
+             str(original / "data/core") + "/", str(copy / "data/core") + "/"],
+            check=True,
+        )
+        cycle.github_token = lambda: ""
+        cycle.feedback = lambda *args: None
+        _, client = cycle.launch(copy, context, baseline, "copy-baseline-host.log")
+        try:
+            assert client.rpc("query.workspace")["project_database"] == project_database
+            assert cycle.history(client, list(expected)) == expected
+            cycle.save(copy / "copy-provenance.json", {
+                "working_dataset": "isolated clone of Core retaining the exact original domain project",
+                "checks": {"original_project_database": True, "formal_history_matches_original": True,
+                           "credential_files_excluded": True},
+                "original_history_sha256": cycle.digest(original / "history-before-switch.json"),
+            })
+            sys.argv = ["p5c_release_cycle.py", "--trial", str(copy), "--baseline", str(baseline),
+                        "--candidate", str(candidate / "devdesk-host.signed"), "--candidate-result", str(result)]
+            cycle.main()
+        finally:
+            latest = cycle.read(copy / "context.json")
+            cycle.stop(copy, latest["pid"])
+    finally:
+        cycle.github_token = original_github_token
+        cycle.feedback = original_feedback
+        restored, client = cycle.launch(original, context, baseline, "release-copy-original-resumed.log")
+    tested = cycle.read(copy / "adoption.json")["original_probe"]
+    history = cycle.history(client, [*expected, tested])
+    assert history.pop(tested)["status"] == "completed"
+    assert history == expected
+    rolled_back = client.rpc("query.workflow_instance", {"id": tested})
+    cycle.save(copy / "original-project-probe-after-rollback.json", rolled_back)
+    initial = client.rpc("query.workflow_improvement", {"id":context["request_id"]})
+    cycle.feedback(original, restored, client, initial["data"], cycle.read(result), tested)
+
+
+if __name__ == "__main__":
+    main()

@@ -1067,3 +1067,19 @@ impl Engine {
     }
 }
 
+impl Engine {
+    pub(crate) fn schedule_channel(
+        &self,
+        project: &str,
+        sid: &str,
+    ) -> Result<(ConfigurationRecord, PeerChannel, Vec<ResourceVersion>)> {
+        let (row, basis) = self.peer_record(project, sid)?;
+        let ledger = channel(&row, project)?;
+        ledger.authorized(now())?;
+        self.current_peer_grant(&row)?;
+        require(ledger.budget.allow_delegation, "通信未授予委托权")?;
+        let mut guards = self.peer_sources(&ledger, None)?;
+        guards.push(version(&basis));
+        Ok((row, ledger, guards))
+    }
+}

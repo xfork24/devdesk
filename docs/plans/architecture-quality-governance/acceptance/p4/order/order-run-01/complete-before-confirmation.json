@@ -1,0 +1,4152 @@
+{
+  "actors": {
+    "009349d4-927b-576e-8036-1acfd134077d": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "create-sale",
+      "role_ref": null
+    },
+    "2e400839-e8da-3d9a-68a8-0416c0041c22": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "reject-order",
+      "role_ref": null
+    },
+    "5173b176-5ac4-b3ad-7c8c-951796558d8d": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "validate-order",
+      "role_ref": null
+    },
+    "b1b5c4db-3b13-1482-3892-3fe32b88f626": {
+      "agent_instance_id": "agent-instance.workflow:34a61649b3934844fa9bc30d602a6e3c63f28e216573e05f84601a0c3b8d2805:agent-instance:1",
+      "agent_revision_id": "p4-order-intake.review-agent:1",
+      "kind": "agent",
+      "name": "订单审核员",
+      "role_ref": "p4-order-intake.order-reviewer:1",
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6"
+    }
+  },
+  "child_offset": 0,
+  "children": [],
+  "children_more": false,
+  "completion_status": {
+    "009349d4-927b-576e-8036-1acfd134077d": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "2e400839-e8da-3d9a-68a8-0416c0041c22": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "5173b176-5ac4-b3ad-7c8c-951796558d8d": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "b1b5c4db-3b13-1482-3892-3fe32b88f626": {
+      "confirmation": null,
+      "human_satisfied": false,
+      "pending": false,
+      "satisfied": true
+    }
+  },
+  "cursor": 132,
+  "focus": null,
+  "history": [
+    {
+      "data": {
+        "parent_revision_id": null,
+        "reason": "initial"
+      },
+      "id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+      "name": "initial",
+      "type": "workflow_plan_revision"
+    }
+  ],
+  "history_more": false,
+  "next_child_offset": null,
+  "next_history_before": null,
+  "next_step_offset": null,
+  "output_names": {
+    "3eca624f-d7a0-0cd2-344f-c988a1c8de75": "审核结论",
+    "d1796407-8d0c-eec8-acd3-fbe625231e94": "校验结果"
+  },
+  "outputs": {
+    "3eca624f-d7a0-0cd2-344f-c988a1c8de75": {
+      "artifact_id": "2ce3635f-f2de-16a0-f3c2-184f59cf5fdf",
+      "delivery_ref": "p4-order-intake.review-conclusion:1",
+      "execution_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+      "input_digest": "70af1c7669d28e83cb2cd6bf621eb47b7a26e08a9478718a15d95b8126a83783",
+      "input_manifest_ref": "workflow-inputs:b1b5c4db-3b13-1482-3892-3fe32b88f626",
+      "port": "result",
+      "provenance": {
+        "kind": "agent",
+        "runtime_executions": [
+          {
+            "execution_id": "526de435-052b-d6fe-ab73-4d506e10deb6",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "b44258c8-774b-07bb-f171-0cecff96f3c1",
+            "protocol_artifact": "705f5851-7188-4680-9b13-ad3e7fcbca99",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+            "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+            "writer_revoked": true
+          }
+        ],
+        "spec_refs": [
+          "p4-order-intake.spec.review-conclusion:1"
+        ],
+        "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+        "value_digest": "b4ca0e99bb65de8f819a6c1dba40b63908e45a12190cbe094cdf31b957d4bd6c"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "acceptance",
+            "kind": "semantic",
+            "name": "审核结论",
+            "passed": null,
+            "spec_ref": "p4-order-intake.spec.review-conclusion:1",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "p4-order-intake.review-conclusion:1",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "p4-order-intake.spec.review-conclusion:1"
+        ],
+        "structure_valid": true,
+        "value_digest": "b4ca0e99bb65de8f819a6c1dba40b63908e45a12190cbe094cdf31b957d4bd6c"
+      },
+      "value": {
+        "approved": true,
+        "order-number": "P4-001",
+        "reviewer-id": "p4-order-intake.review-agent:1"
+      }
+    },
+    "d1796407-8d0c-eec8-acd3-fbe625231e94": {
+      "artifact_id": "e2b7ea52-f5d0-5f7c-e093-22b3b70785f9",
+      "delivery_ref": "p4-order-intake.validation-result:1",
+      "execution_id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input_manifest_ref": "workflow-inputs:5173b176-5ac4-b3ad-7c8c-951796558d8d",
+      "port": "result",
+      "provenance": {
+        "call_id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+        "kind": "platform",
+        "pointer": "",
+        "spec_refs": [
+          "p4-order-intake.spec.validation-result:1"
+        ],
+        "tool": "p4-order-intake.validate-order",
+        "value_digest": "bd00235e4be1d4b24bccce4ff7d618280c288d3340a9911fc89eb0b2b152b66a"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "acceptance",
+            "kind": "semantic",
+            "name": "校验结果",
+            "passed": null,
+            "spec_ref": "p4-order-intake.spec.validation-result:1",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "p4-order-intake.validation-result:1",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "p4-order-intake.spec.validation-result:1"
+        ],
+        "structure_valid": true,
+        "value_digest": "bd00235e4be1d4b24bccce4ff7d618280c288d3340a9911fc89eb0b2b152b66a"
+      },
+      "value": {
+        "findings": [],
+        "order-number": "P4-001",
+        "passed": true
+      }
+    }
+  },
+  "plan": {
+    "action_requirements": {},
+    "completion": {
+      "op": "always"
+    },
+    "inputs": {
+      "order": {
+        "content_checks": false,
+        "delivery_ref": "p4-order-intake.original-order:1",
+        "required": true
+      }
+    },
+    "outputs": {
+      "sale": {
+        "pointer": "",
+        "port": "result",
+        "step": "create"
+      }
+    },
+    "scheduling": {
+      "agent": {
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 600
+      },
+      "lease_seconds": 60,
+      "max_actions_per_tick": 16,
+      "max_concurrency": 4,
+      "max_retries": 0,
+      "retry_error_codes": []
+    },
+    "schema_version": 6,
+    "stages": [
+      {
+        "default_role_ref": null,
+        "description": "",
+        "key": "verify",
+        "name": "订单处理",
+        "node_id": "node-cf12eaf900224286d7001b11b1956876"
+      }
+    ],
+    "steps": [
+      {
+        "access": {
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "always"
+        },
+        "confirmation": "automatic",
+        "dependencies": [],
+        "executor": {
+          "arguments": {
+            "order": {
+              "source": {
+                "pointer": "",
+                "port": "order",
+                "step": "$input"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {},
+          "tool_ref": "p4-order-intake.validate-order:1",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "validate",
+        "name": "核验订单完整性",
+        "node_id": "node-14d4903ee265dcde00162bf7b93693f5",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "p4-order-intake.validation-result:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": null
+      },
+      {
+        "access": {
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "equals",
+          "source": {
+            "pointer": "/passed",
+            "port": "result",
+            "step": "validate"
+          },
+          "value": false
+        },
+        "confirmation": "automatic",
+        "dependencies": [
+          "validate"
+        ],
+        "executor": {
+          "arguments": {
+            "check": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "validate"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {},
+          "tool_ref": "p4-order-intake.reject-order:1",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "reject",
+        "name": "拒绝缺项的订单",
+        "node_id": "node-07d5c28c8b45adddc8903f67125832b7",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "p4-order-intake.validation-result:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": null
+      },
+      {
+        "access": {
+          "tool_refs": [
+            "builtin-tool-workflow-outputs-read:3"
+          ],
+          "working_directory": null,
+          "workspace_input": null,
+          "writable_paths": [
+            "."
+          ]
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "equals",
+          "source": {
+            "pointer": "/passed",
+            "port": "result",
+            "step": "validate"
+          },
+          "value": true
+        },
+        "confirmation": "human",
+        "dependencies": [
+          "validate"
+        ],
+        "executor": {
+          "role_ref": "p4-order-intake.order-reviewer:1",
+          "type": "agent"
+        },
+        "inputs": {
+          "check": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "validate"
+            },
+            "type": "source"
+          },
+          "order": {
+            "source": {
+              "pointer": "",
+              "port": "order",
+              "step": "$input"
+            },
+            "type": "source"
+          }
+        },
+        "key": "review",
+        "name": "审核订单",
+        "node_id": "node-fa07dc2889e990396e0e77b46914f0ec",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "p4-order-intake.review-conclusion:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。"
+      },
+      {
+        "access": {
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "equals",
+          "source": {
+            "pointer": "/passed",
+            "port": "result",
+            "step": "validate"
+          },
+          "value": true
+        },
+        "confirmation": "automatic",
+        "dependencies": [
+          "review"
+        ],
+        "executor": {
+          "arguments": {
+            "check": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "validate"
+              },
+              "type": "source"
+            },
+            "order": {
+              "source": {
+                "pointer": "",
+                "port": "order",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "review": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "review"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {},
+          "tool_ref": "p4-order-intake.create-sale:1",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "create",
+        "name": "生成销售订单",
+        "node_id": "node-e98d9af73dc12737913b4e0c4079d014",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "p4-order-intake.sales-order:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": null
+      }
+    ]
+  },
+  "record": {
+    "content_hash": "e9d6bc7e52925573b5e826d199d335c3a42c992f429e6a7ed3f56575c95ac8da",
+    "created_at": 1797040301498,
+    "data": {
+      "active_plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+      "cancel_requested": false,
+      "control_version": 1,
+      "human_governance": true,
+      "inputs": {
+        "order": {
+          "order-data": {
+            "product": "DEMO-ITEM",
+            "quantity": 1,
+            "shipping-address": "模拟地址 A"
+          },
+          "order-number": "P4-001"
+        }
+      },
+      "owner_id": "29983211-eb19-48d1-99f6-527758dd5270",
+      "parent_execution_id": null,
+      "paused": false,
+      "plan": {
+        "base_workflow_ref": "p4-order-intake.accept-order:1",
+        "definitions": {
+          "builtin-harness-codex-managed:2": {
+            "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+            "created_at": 0,
+            "data": {
+              "capabilities": [
+                "structured-output",
+                "tool-calling",
+                "cancel",
+                "poll"
+              ],
+              "installation": {
+                "entrypoint": [
+                  "codex",
+                  "app-server"
+                ],
+                "environment": {
+                  "CODEX_HOME": "/state/codex"
+                },
+                "files": [],
+                "license": "Apache-2.0",
+                "native_releases": {
+                  "linux/aarch64": {
+                    "member": "codex-aarch64-unknown-linux-musl",
+                    "sha256": "843489acb4d4b1079745c36b03c5963b887b83155af208fd53584e33ee8eb281",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-unknown-linux-musl.tar.gz"
+                  },
+                  "linux/x86_64": {
+                    "member": "codex-x86_64-unknown-linux-musl",
+                    "sha256": "9d64836106d5b374e90ee4454c7ebcde7ca7106558bd7e41a34b9f26ebda251a",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-unknown-linux-musl.tar.gz"
+                  },
+                  "macos/aarch64": {
+                    "member": "codex-aarch64-apple-darwin",
+                    "sha256": "4b22a2a971be2791c3e31f912f3e77a88ebd64a65812a7289ccba65dd6425fe9",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-apple-darwin.tar.gz"
+                  },
+                  "macos/x86_64": {
+                    "member": "codex-x86_64-apple-darwin",
+                    "sha256": "d8eb4a865a0b17319cde10347523e5bab0978d01725b39f4a639f40905e01221",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-apple-darwin.tar.gz"
+                  }
+                },
+                "package": "@openai/codex"
+              },
+              "provider": "codex",
+              "runtime_version": "0.167.0"
+            },
+            "definition_id": "builtin-harness-codex-managed",
+            "id": "builtin-harness-codex-managed:2",
+            "immutable": true,
+            "model_providers": [
+              "builtin-model-provider-openai:1"
+            ],
+            "name": "Codex Harness",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "harness",
+            "version": 2
+          },
+          "builtin-model-gpt-6-2-sol-high:1": {
+            "content_hash": "d7abdbf1181e6b6de11a5b2f23d47b0f6a7c18662154573bfe49a5dd29db0ee2",
+            "created_at": 0,
+            "data": {
+              "capabilities": [
+                "structured-output",
+                "tool-calling"
+              ],
+              "model": "gpt-6.2-sol",
+              "parameters": {
+                "reasoning_effort": "high"
+              },
+              "provider": "openai"
+            },
+            "definition_id": "builtin-model-gpt-6-2-sol-high",
+            "id": "builtin-model-gpt-6-2-sol-high:1",
+            "immutable": true,
+            "name": "GPT-6.2 Sol High",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "model",
+            "version": 1
+          },
+          "builtin-permission-harness-full-access:2": {
+            "content_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd",
+            "created_at": 0,
+            "data": {
+              "policy": {
+                "approval": "never",
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                },
+                "platform": {
+                  "allow_task_revision": true,
+                  "allowed_operations": [
+                    "accept",
+                    "apply",
+                    "cancel",
+                    "complete",
+                    "configuration.apply",
+                    "configuration.preview",
+                    "configuration.read",
+                    "dispatch",
+                    "import",
+                    "input",
+                    "inspect",
+                    "pause",
+                    "preview",
+                    "project.read",
+                    "reconcile",
+                    "request_decision",
+                    "resume",
+                    "retry",
+                    "rework",
+                    "segment",
+                    "start",
+                    "stop"
+                  ],
+                  "human_operations": [
+                    "apply"
+                  ],
+                  "waivable_requirements": []
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "harness"
+            },
+            "definition_id": "builtin-permission-harness-full-access",
+            "id": "builtin-permission-harness-full-access:2",
+            "immutable": true,
+            "name": "Harness Full Access",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "permission_profile",
+            "version": 2
+          },
+          "builtin-permission-sandbox-full-access:2": {
+            "content_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b",
+            "created_at": 0,
+            "data": {
+              "policy": {
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "sandbox"
+            },
+            "definition_id": "builtin-permission-sandbox-full-access",
+            "id": "builtin-permission-sandbox-full-access:2",
+            "immutable": true,
+            "name": "Sandbox Full Access",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "permission_profile",
+            "version": 2
+          },
+          "builtin-sandbox-docker:2": {
+            "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+            "created_at": 0,
+            "data": {
+              "build": {
+                "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+                "files": [],
+                "packages": [
+                  "ca-certificates",
+                  "bubblewrap",
+                  "python3"
+                ]
+              },
+              "enforcement": "docker-worker/v1",
+              "platforms": [
+                "linux/aarch64",
+                "linux/x86_64"
+              ],
+              "provider": "docker",
+              "runtime_version": "1"
+            },
+            "definition_id": "builtin-sandbox-docker",
+            "id": "builtin-sandbox-docker:2",
+            "immutable": true,
+            "name": "Docker Sandbox",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "sandbox",
+            "version": 2
+          },
+          "builtin-tool-codex-native:2": {
+            "content_hash": "092f4a1eb82272c7c4266970ad2970f1ffa4a6a2585ad8074f7d01f49fade3d9",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "harness.native",
+              "input_schema": {
+                "description": "Native Codex tool contracts, constrained by the frozen role/work scope and Permission",
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "harness.native"
+            },
+            "definition_id": "builtin-tool-codex-native",
+            "id": "builtin-tool-codex-native:2",
+            "immutable": true,
+            "name": "Codex Native Tools",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-workflow-outputs-read:3": {
+            "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                "properties": {
+                  "control_version": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decision_ref": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "instance_id": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "plan_revision_id": {
+                    "type": "string"
+                  },
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "workflow.outputs.read"
+            },
+            "definition_id": "builtin-tool-workflow-outputs-read",
+            "id": "builtin-tool-workflow-outputs-read:3",
+            "immutable": true,
+            "name": "Read Workflow Outputs",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 3
+          },
+          "p4-order-intake.accept-order:1": {
+            "content_hash": "145690a4aab69978b912ef54e8280413afac9db78a1b8d7218b026c37d821863",
+            "created_at": 0,
+            "data": {
+              "inputs": {
+                "order": {
+                  "delivery_ref": "p4-order-intake.original-order:1"
+                }
+              },
+              "outputs": {
+                "sale": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "create"
+                }
+              },
+              "schema_version": 6,
+              "stages": [
+                {
+                  "key": "verify",
+                  "name": "订单处理"
+                }
+              ],
+              "steps": [
+                {
+                  "dependencies": [],
+                  "executor": {
+                    "arguments": {
+                      "order": {
+                        "source": {
+                          "pointer": "",
+                          "port": "order",
+                          "step": "$input"
+                        },
+                        "type": "source"
+                      }
+                    },
+                    "tool_ref": "p4-order-intake.validate-order:1",
+                    "type": "tool"
+                  },
+                  "key": "validate",
+                  "name": "核验订单完整性",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "p4-order-intake.validation-result:1"
+                    }
+                  },
+                  "stage": "verify"
+                },
+                {
+                  "condition": {
+                    "op": "equals",
+                    "source": {
+                      "pointer": "/passed",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "value": false
+                  },
+                  "dependencies": [
+                    "validate"
+                  ],
+                  "executor": {
+                    "arguments": {
+                      "check": {
+                        "source": {
+                          "pointer": "",
+                          "port": "result",
+                          "step": "validate"
+                        },
+                        "type": "source"
+                      }
+                    },
+                    "tool_ref": "p4-order-intake.reject-order:1",
+                    "type": "tool"
+                  },
+                  "key": "reject",
+                  "name": "拒绝缺项的订单",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "p4-order-intake.validation-result:1"
+                    }
+                  },
+                  "stage": "verify"
+                },
+                {
+                  "condition": {
+                    "op": "equals",
+                    "source": {
+                      "pointer": "/passed",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "value": true
+                  },
+                  "confirmation": "human",
+                  "dependencies": [
+                    "validate"
+                  ],
+                  "executor": {
+                    "role_ref": "p4-order-intake.order-reviewer:1",
+                    "type": "agent"
+                  },
+                  "inputs": {
+                    "check": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "validate"
+                      },
+                      "type": "source"
+                    },
+                    "order": {
+                      "source": {
+                        "pointer": "",
+                        "port": "order",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "key": "review",
+                  "name": "审核订单",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "p4-order-intake.review-conclusion:1"
+                    }
+                  },
+                  "stage": "verify",
+                  "task_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。"
+                },
+                {
+                  "condition": {
+                    "op": "equals",
+                    "source": {
+                      "pointer": "/passed",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "value": true
+                  },
+                  "dependencies": [
+                    "review"
+                  ],
+                  "executor": {
+                    "arguments": {
+                      "check": {
+                        "source": {
+                          "pointer": "",
+                          "port": "result",
+                          "step": "validate"
+                        },
+                        "type": "source"
+                      },
+                      "order": {
+                        "source": {
+                          "pointer": "",
+                          "port": "order",
+                          "step": "$input"
+                        },
+                        "type": "source"
+                      },
+                      "review": {
+                        "source": {
+                          "pointer": "",
+                          "port": "result",
+                          "step": "review"
+                        },
+                        "type": "source"
+                      }
+                    },
+                    "tool_ref": "p4-order-intake.create-sale:1",
+                    "type": "tool"
+                  },
+                  "key": "create",
+                  "name": "生成销售订单",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "p4-order-intake.sales-order:1"
+                    }
+                  },
+                  "stage": "verify"
+                }
+              ]
+            },
+            "definition_id": "p4-order-intake.accept-order",
+            "id": "p4-order-intake.accept-order:1",
+            "immutable": true,
+            "name": "订单审核与销售订单生成",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "workflow",
+            "version": 1
+          },
+          "p4-order-intake.create-sale:1": {
+            "content_hash": "b28034db2d78af20422ec2b419a6d25474cb420a5f3b94a0361b5f995c091650",
+            "created_at": 0,
+            "data": {
+              "handler": "p4-order-intake.create-sale",
+              "implementation": "domain",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "findings": {
+                        "type": "array"
+                      },
+                      "order-number": {
+                        "type": "string"
+                      },
+                      "passed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "order-number",
+                      "passed",
+                      "findings"
+                    ],
+                    "type": "object"
+                  },
+                  "order": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "order-data": {
+                        "type": "object"
+                      },
+                      "order-number": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "order-number",
+                      "order-data"
+                    ],
+                    "type": "object"
+                  },
+                  "review": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "approved": {
+                        "type": "boolean"
+                      },
+                      "order-number": {
+                        "type": "string"
+                      },
+                      "reviewer-id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "order-number",
+                      "reviewer-id",
+                      "approved"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "order",
+                  "check",
+                  "review"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "sales-order-number": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sales-order-number",
+                  "order-number"
+                ],
+                "type": "object"
+              },
+              "qualified_name": "p4-order-intake.create-sale"
+            },
+            "definition_id": "p4-order-intake.create-sale",
+            "id": "p4-order-intake.create-sale:1",
+            "immutable": true,
+            "name": "create-sale",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 1
+          },
+          "p4-order-intake.order-reviewer:1": {
+            "content_hash": "38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922",
+            "created_at": 0,
+            "data": {
+              "instructions": "对通过检查的原订单执行审核，提交实际审核结论。"
+            },
+            "definition_id": "p4-order-intake.order-reviewer",
+            "id": "p4-order-intake.order-reviewer:1",
+            "immutable": true,
+            "name": "order-reviewer",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "role",
+            "version": 1
+          },
+          "p4-order-intake.original-order:1": {
+            "content_hash": "f5d5863ce73617196a0bfccae68290b5ebc6fdfb1eddac6b7dea1c1566a98cce",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "properties": {
+                  "order-data": {
+                    "type": "object"
+                  },
+                  "order-number": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order-data",
+                  "order-number"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "p4-order-intake.original-order",
+            "id": "p4-order-intake.original-order:1",
+            "immutable": true,
+            "name": "原订单记录",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "p4-order-intake.spec.original-order:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "p4-order-intake.reject-order:1": {
+            "content_hash": "088ee0aeba775227dc715ee6f6a4a27fe90012e31d048d9be1ab80e1fe3e944a",
+            "created_at": 0,
+            "data": {
+              "handler": "p4-order-intake.reject-order",
+              "implementation": "domain",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "check": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "findings": {
+                        "type": "array"
+                      },
+                      "order-number": {
+                        "type": "string"
+                      },
+                      "passed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "order-number",
+                      "passed",
+                      "findings"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "check"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "findings": {
+                    "type": "array"
+                  },
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "order-number",
+                  "passed",
+                  "findings"
+                ],
+                "type": "object"
+              },
+              "qualified_name": "p4-order-intake.reject-order"
+            },
+            "definition_id": "p4-order-intake.reject-order",
+            "id": "p4-order-intake.reject-order:1",
+            "immutable": true,
+            "name": "reject-order",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 1
+          },
+          "p4-order-intake.review-agent:1": {
+            "capability_ref": "p4-order-intake.review-capability:1",
+            "content_hash": "53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e",
+            "created_at": 0,
+            "data": {},
+            "definition_id": "p4-order-intake.review-agent",
+            "id": "p4-order-intake.review-agent:1",
+            "immutable": true,
+            "name": "订单审核员",
+            "revision": 1,
+            "role_ref": "p4-order-intake.order-reviewer:1",
+            "scope": "global",
+            "supersedes": null,
+            "type": "agent",
+            "version": 1
+          },
+          "p4-order-intake.review-capability:1": {
+            "content_hash": "359978190abe3f2d33de5d668422a84c8c8b9861dffe3c1160d05b29b79fa229",
+            "created_at": 0,
+            "data": {},
+            "definition_id": "p4-order-intake.review-capability",
+            "harness_ref": "builtin-harness-codex-managed:2",
+            "id": "p4-order-intake.review-capability:1",
+            "immutable": true,
+            "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+            "name": "订单审核能力",
+            "revision": 1,
+            "role_refs": [
+              "p4-order-intake.order-reviewer:1"
+            ],
+            "scope": "global",
+            "skills": [],
+            "spec_refs": [
+              "p4-order-intake.spec.review-conclusion:1"
+            ],
+            "supersedes": null,
+            "tools": [
+              "builtin-tool-codex-native:2"
+            ],
+            "type": "capability",
+            "version": 1
+          },
+          "p4-order-intake.review-conclusion:1": {
+            "content_hash": "5202221de2529d0132e2a411dc3aad6960528656ab9330b5142e205ec1e24fb8",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "properties": {
+                  "approved": {
+                    "type": "boolean"
+                  },
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "reviewer-id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "approved",
+                  "order-number",
+                  "reviewer-id"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "p4-order-intake.review-conclusion",
+            "id": "p4-order-intake.review-conclusion:1",
+            "immutable": true,
+            "name": "审核结论",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "p4-order-intake.spec.review-conclusion:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "p4-order-intake.sales-order:1": {
+            "content_hash": "01d74e366f4b912f4cd20d3562a7d6e7e75136cc706a687faf85d29483f12b50",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "properties": {
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "sales-order-number": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order-number",
+                  "sales-order-number"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "p4-order-intake.sales-order",
+            "id": "p4-order-intake.sales-order:1",
+            "immutable": true,
+            "name": "销售订单记录",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "p4-order-intake.spec.sales-order:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "p4-order-intake.spec.original-order:1": {
+            "content_hash": "5df2a61da5a9ff476f018b4fc48a494157d4b9f68ff02c5eca25ef7c9139a8d8",
+            "created_at": 0,
+            "data": {
+              "body": "按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。",
+              "checks": [
+                {
+                  "instructions": "按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。",
+                  "key": "acceptance",
+                  "name": "原订单记录"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "p4-order-intake.spec.original-order",
+            "id": "p4-order-intake.spec.original-order:1",
+            "immutable": true,
+            "name": "原订单记录",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "p4-order-intake.spec.review-conclusion:1": {
+            "content_hash": "0e5f94c46541e81fda9882626f27caea287de157135cc220aefad11e2a8c92e5",
+            "created_at": 0,
+            "data": {
+              "body": "结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。",
+              "checks": [
+                {
+                  "instructions": "结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。",
+                  "key": "acceptance",
+                  "name": "审核结论"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "p4-order-intake.spec.review-conclusion",
+            "id": "p4-order-intake.spec.review-conclusion:1",
+            "immutable": true,
+            "name": "审核结论",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "p4-order-intake.spec.sales-order:1": {
+            "content_hash": "547df125dbeb582acac00ba20a42fca11ff4dd06ea791764e121e14413ad379c",
+            "created_at": 0,
+            "data": {
+              "body": "人工确认通过前，关联销售订单数为 0。确认通过后，关联销售订单数为 1，且该销售订单仅指向本例原订单。缺收货地址的订单拒绝后，关联销售订单数为 0。",
+              "checks": [
+                {
+                  "instructions": "人工确认通过前，关联销售订单数为 0。确认通过后，关联销售订单数为 1，且该销售订单仅指向本例原订单。缺收货地址的订单拒绝后，关联销售订单数为 0。",
+                  "key": "acceptance",
+                  "name": "销售订单记录"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "p4-order-intake.spec.sales-order",
+            "id": "p4-order-intake.spec.sales-order:1",
+            "immutable": true,
+            "name": "销售订单记录",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "p4-order-intake.spec.validation-result:1": {
+            "content_hash": "be1f0605af58bf22df5f7c83a138a350ab2203a0be8bb52c314dc767fd9ddb7a",
+            "created_at": 0,
+            "data": {
+              "body": "记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。",
+              "checks": [
+                {
+                  "instructions": "记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。",
+                  "key": "acceptance",
+                  "name": "校验结果"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "p4-order-intake.spec.validation-result",
+            "id": "p4-order-intake.spec.validation-result:1",
+            "immutable": true,
+            "name": "校验结果",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "p4-order-intake.validate-order:1": {
+            "content_hash": "cafcfd810fe25904dec09d71d9066c809d09a728667240af7334ce36e1d90d34",
+            "created_at": 0,
+            "data": {
+              "handler": "p4-order-intake.validate-order",
+              "implementation": "domain",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "order": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "order-data": {
+                        "type": "object"
+                      },
+                      "order-number": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "order-number",
+                      "order-data"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "order"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "findings": {
+                    "type": "array"
+                  },
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "order-number",
+                  "passed",
+                  "findings"
+                ],
+                "type": "object"
+              },
+              "qualified_name": "p4-order-intake.validate-order"
+            },
+            "definition_id": "p4-order-intake.validate-order",
+            "id": "p4-order-intake.validate-order:1",
+            "immutable": true,
+            "name": "validate-order",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 1
+          },
+          "p4-order-intake.validation-result:1": {
+            "content_hash": "cbacf09554d663b0a3db36106f76736462bfb17aab4a6bdf2cf97afad033f723",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "properties": {
+                  "findings": {
+                    "type": "array"
+                  },
+                  "order-number": {
+                    "type": "string"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "findings",
+                  "order-number",
+                  "passed"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "p4-order-intake.validation-result",
+            "id": "p4-order-intake.validation-result:1",
+            "immutable": true,
+            "name": "校验结果",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "p4-order-intake.spec.validation-result:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          }
+        },
+        "document": {
+          "action_requirements": {},
+          "completion": {
+            "op": "always"
+          },
+          "inputs": {
+            "order": {
+              "content_checks": false,
+              "delivery_ref": "p4-order-intake.original-order:1",
+              "required": true
+            }
+          },
+          "outputs": {
+            "sale": {
+              "pointer": "",
+              "port": "result",
+              "step": "create"
+            }
+          },
+          "scheduling": {
+            "agent": {
+              "max_tool_calls_per_turn": 64,
+              "max_turns_per_wakeup": 8,
+              "timeout_seconds": 600
+            },
+            "lease_seconds": 60,
+            "max_actions_per_tick": 16,
+            "max_concurrency": 4,
+            "max_retries": 0,
+            "retry_error_codes": []
+          },
+          "schema_version": 6,
+          "stages": [
+            {
+              "default_role_ref": null,
+              "description": "",
+              "key": "verify",
+              "name": "订单处理",
+              "node_id": "node-cf12eaf900224286d7001b11b1956876"
+            }
+          ],
+          "steps": [
+            {
+              "access": {
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "always"
+              },
+              "confirmation": "automatic",
+              "dependencies": [],
+              "executor": {
+                "arguments": {
+                  "order": {
+                    "source": {
+                      "pointer": "",
+                      "port": "order",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  }
+                },
+                "output_mapping": {},
+                "tool_ref": "p4-order-intake.validate-order:1",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "validate",
+              "name": "核验订单完整性",
+              "node_id": "node-14d4903ee265dcde00162bf7b93693f5",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "p4-order-intake.validation-result:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": null
+            },
+            {
+              "access": {
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "equals",
+                "source": {
+                  "pointer": "/passed",
+                  "port": "result",
+                  "step": "validate"
+                },
+                "value": false
+              },
+              "confirmation": "automatic",
+              "dependencies": [
+                "validate"
+              ],
+              "executor": {
+                "arguments": {
+                  "check": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "type": "source"
+                  }
+                },
+                "output_mapping": {},
+                "tool_ref": "p4-order-intake.reject-order:1",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "reject",
+              "name": "拒绝缺项的订单",
+              "node_id": "node-07d5c28c8b45adddc8903f67125832b7",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "p4-order-intake.validation-result:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": null
+            },
+            {
+              "access": {
+                "tool_refs": [
+                  "builtin-tool-workflow-outputs-read:3"
+                ],
+                "working_directory": null,
+                "workspace_input": null,
+                "writable_paths": [
+                  "."
+                ]
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "equals",
+                "source": {
+                  "pointer": "/passed",
+                  "port": "result",
+                  "step": "validate"
+                },
+                "value": true
+              },
+              "confirmation": "human",
+              "dependencies": [
+                "validate"
+              ],
+              "executor": {
+                "role_ref": "p4-order-intake.order-reviewer:1",
+                "type": "agent"
+              },
+              "inputs": {
+                "check": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "type": "source"
+                },
+                "order": {
+                  "source": {
+                    "pointer": "",
+                    "port": "order",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                }
+              },
+              "key": "review",
+              "name": "审核订单",
+              "node_id": "node-fa07dc2889e990396e0e77b46914f0ec",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "p4-order-intake.review-conclusion:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。"
+            },
+            {
+              "access": {
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "equals",
+                "source": {
+                  "pointer": "/passed",
+                  "port": "result",
+                  "step": "validate"
+                },
+                "value": true
+              },
+              "confirmation": "automatic",
+              "dependencies": [
+                "review"
+              ],
+              "executor": {
+                "arguments": {
+                  "check": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "type": "source"
+                  },
+                  "order": {
+                    "source": {
+                      "pointer": "",
+                      "port": "order",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "review"
+                    },
+                    "type": "source"
+                  }
+                },
+                "output_mapping": {},
+                "tool_ref": "p4-order-intake.create-sale:1",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "create",
+              "name": "生成销售订单",
+              "node_id": "node-e98d9af73dc12737913b4e0c4079d014",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "p4-order-intake.sales-order:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": null
+            }
+          ]
+        },
+        "execution_selection": {
+          "harness": {
+            "mode": "follow_target"
+          },
+          "sandbox": {
+            "mode": "follow_target"
+          },
+          "sandbox_ref": "builtin-sandbox-docker:2"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "integration_locks": {
+          "p4-order-intake.review-agent:1": {
+            "platform_tools": [
+              {
+                "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                    "properties": {
+                      "control_version": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "decision_ref": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "ids": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                      },
+                      "instance_id": {
+                        "type": "string"
+                      },
+                      "max_bytes": {
+                        "maximum": 65536,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "plan_revision_id": {
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ids"
+                    ],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "workflow.outputs.read"
+                },
+                "definition_id": "builtin-tool-workflow-outputs-read",
+                "id": "builtin-tool-workflow-outputs-read:3",
+                "immutable": true,
+                "name": "Read Workflow Outputs",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 3
+              }
+            ],
+            "skills": {},
+            "tools": []
+          }
+        },
+        "permission_locks": {
+          "p4-order-intake.accept-order:1:review": {
+            "harness": {
+              "binding": {
+                "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+                "permission_revision_id": "builtin-permission-harness-full-access:2",
+                "target": {
+                  "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                  "kind": "harness",
+                  "revision_id": "builtin-harness-codex-managed:2"
+                }
+              },
+              "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+              "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+              "profile": {
+                "data": {
+                  "policy": {
+                    "approval": "never",
+                    "filesystem": {
+                      "mode": "full_access"
+                    },
+                    "network": {
+                      "mode": "enabled"
+                    },
+                    "platform": {
+                      "allow_task_revision": true,
+                      "allowed_operations": [
+                        "accept",
+                        "apply",
+                        "cancel",
+                        "complete",
+                        "configuration.apply",
+                        "configuration.preview",
+                        "configuration.read",
+                        "dispatch",
+                        "import",
+                        "input",
+                        "inspect",
+                        "pause",
+                        "preview",
+                        "project.read",
+                        "reconcile",
+                        "request_decision",
+                        "resume",
+                        "retry",
+                        "rework",
+                        "segment",
+                        "start",
+                        "stop"
+                      ],
+                      "human_operations": [
+                        "apply"
+                      ],
+                      "waivable_requirements": []
+                    },
+                    "tools": {
+                      "mode": "all_available"
+                    }
+                  },
+                  "schema_version": 2,
+                  "target_kind": "harness"
+                },
+                "identity": "builtin-permission-harness-full-access",
+                "name": "Harness Full Access",
+                "revision": 2,
+                "scope": "global",
+                "type": "permission_profile"
+              },
+              "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+            },
+            "sandbox": {
+              "binding": {
+                "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+                "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+                "target": {
+                  "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                  "kind": "sandbox",
+                  "revision_id": "builtin-sandbox-docker:2"
+                }
+              },
+              "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+              "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+              "profile": {
+                "data": {
+                  "policy": {
+                    "filesystem": {
+                      "mode": "full_access"
+                    },
+                    "network": {
+                      "mode": "enabled"
+                    }
+                  },
+                  "schema_version": 2,
+                  "target_kind": "sandbox"
+                },
+                "identity": "builtin-permission-sandbox-full-access",
+                "name": "Sandbox Full Access",
+                "revision": 2,
+                "scope": "global",
+                "type": "permission_profile"
+              },
+              "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+            }
+          }
+        },
+        "roles": {
+          "p4-order-intake.order-reviewer:1": {
+            "name": "order-reviewer",
+            "role": {
+              "content_hash": "38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922",
+              "created_at": 0,
+              "data": {
+                "instructions": "对通过检查的原订单执行审核，提交实际审核结论。"
+              },
+              "definition_id": "p4-order-intake.order-reviewer",
+              "id": "p4-order-intake.order-reviewer:1",
+              "immutable": true,
+              "name": "order-reviewer",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "role",
+              "version": 1
+            },
+            "role_id": "p4-order-intake.order-reviewer:1",
+            "role_ref": "p4-order-intake.order-reviewer:1"
+          }
+        },
+        "specification_view": [
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "p4-order-intake.spec.validation-result:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.validation-result:1",
+                "required": true
+              }
+            },
+            "path": "/validate",
+            "role_ref": null,
+            "spec_refs": [],
+            "step": "validate",
+            "tags": []
+          },
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "p4-order-intake.spec.validation-result:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.validation-result:1",
+                "required": true
+              }
+            },
+            "path": "/reject",
+            "role_ref": null,
+            "spec_refs": [],
+            "step": "reject",
+            "tags": []
+          },
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "p4-order-intake.spec.review-conclusion:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.review-conclusion:1",
+                "required": true
+              }
+            },
+            "path": "/review",
+            "role_ref": "p4-order-intake.order-reviewer",
+            "spec_refs": [],
+            "step": "review",
+            "tags": []
+          },
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "p4-order-intake.spec.sales-order:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.sales-order:1",
+                "required": true
+              }
+            },
+            "path": "/create",
+            "role_ref": null,
+            "spec_refs": [],
+            "step": "create",
+            "tags": []
+          }
+        ],
+        "standard_ref": null,
+        "tool_bindings": {},
+        "work_configuration_ref": "work-configuration.29983211-eb19-48d1-99f6-527758dd5270:1",
+        "workflow_revision_id": "p4-order-intake.accept-order:1"
+      },
+      "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+      "role_agent_bindings": {
+        "p4-order-intake.order-reviewer:1": "p4-order-intake.review-agent:1"
+      },
+      "root_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+      "schema_version": 6,
+      "status": "running",
+      "steps": [
+        {
+          "agent_revision_id": null,
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "c1e32f6f72eeb61bfc44ddc94c6e4f7d0a720fe749b0e0253b02c370e1836304",
+          "finished": 1797040301698,
+          "id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "inputs": {},
+          "node_id": "node-14d4903ee265dcde00162bf7b93693f5",
+          "outputs": {
+            "result": "d1796407-8d0c-eec8-acd3-fbe625231e94"
+          },
+          "path": "/validate",
+          "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+          "reason": "实际工具执行已完成",
+          "round": 1,
+          "sequence": 1,
+          "session_id": null,
+          "started": 1797040301555,
+          "status": "completed",
+          "step": "validate",
+          "tool_call_id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+          "turn_id": null,
+          "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+          "workflow_revision_id": "p4-order-intake.accept-order:1"
+        },
+        {
+          "agent_revision_id": null,
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "7a00b56c63660db232e4843a493cebccf0d078319dc44400defd1c60cab805c0",
+          "finished": null,
+          "id": "2e400839-e8da-3d9a-68a8-0416c0041c22",
+          "input_digest": "",
+          "inputs": {},
+          "node_id": "node-07d5c28c8b45adddc8903f67125832b7",
+          "outputs": {},
+          "path": "/reject",
+          "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+          "reason": "",
+          "round": 1,
+          "sequence": 1,
+          "session_id": null,
+          "started": null,
+          "status": "skipped",
+          "step": "reject",
+          "tool_call_id": null,
+          "turn_id": null,
+          "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+          "workflow_revision_id": "p4-order-intake.accept-order:1"
+        },
+        {
+          "agent_revision_id": "p4-order-intake.review-agent:1",
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "c53b2d70ea79285ddf5bf673e523ac9d0ca79421642985a872d13808f05b586a",
+          "finished": 1797040319405,
+          "id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+          "input_digest": "70af1c7669d28e83cb2cd6bf621eb47b7a26e08a9478718a15d95b8126a83783",
+          "inputs": {
+            "check": {
+              "findings": [],
+              "order-number": "P4-001",
+              "passed": true
+            },
+            "order": {
+              "order-data": {
+                "product": "DEMO-ITEM",
+                "quantity": 1,
+                "shipping-address": "模拟地址 A"
+              },
+              "order-number": "P4-001"
+            }
+          },
+          "node_id": "node-fa07dc2889e990396e0e77b46914f0ec",
+          "outputs": {
+            "result": "3eca624f-d7a0-0cd2-344f-c988a1c8de75"
+          },
+          "path": "/review",
+          "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+          "reason": "原订单与校验结果的编号均为 P4-001。商品、数量和收货地址齐全，与校验通过且无问题记录的结果一致，审核批准。",
+          "round": 1,
+          "runtime_context": {
+            "binding": {
+              "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+              "artifact": {
+                "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+                "kind": "docker_image"
+              },
+              "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+              "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+              "runtime_key": {
+                "arch": "aarch64",
+                "os": "linux",
+                "provider": "codex",
+                "version": "0.167.0"
+              },
+              "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6"
+            },
+            "human_exceptions": [],
+            "inputs": {},
+            "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+            "repair_history": [],
+            "repair_protocol": 1,
+            "review_human_input": true,
+            "technical_recovery": true,
+            "test_execution_policy": {
+              "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+            },
+            "workspace_policy": {
+              "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+              "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+              "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+              "runtime_directory": "/tmp/devdesk-runtime",
+              "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+              "source_directory": "/work"
+            }
+          },
+          "sequence": 1,
+          "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+          "started": 1797040301938,
+          "status": "waiting_confirmation",
+          "step": "review",
+          "tool_call_id": null,
+          "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+          "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+          "workflow_revision_id": "p4-order-intake.accept-order:1"
+        },
+        {
+          "agent_revision_id": null,
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "79e904fe1b109d2ad50e36591094a1ad23bdf0157a55da6a82d3aa4850ba38db",
+          "finished": null,
+          "id": "009349d4-927b-576e-8036-1acfd134077d",
+          "input_digest": "",
+          "inputs": {},
+          "node_id": "node-e98d9af73dc12737913b4e0c4079d014",
+          "outputs": {},
+          "path": "/create",
+          "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+          "reason": "",
+          "round": 1,
+          "sequence": 1,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "create",
+          "tool_call_id": null,
+          "turn_id": null,
+          "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+          "workflow_revision_id": "p4-order-intake.accept-order:1"
+        }
+      ],
+      "user_request": {
+        "order-data": {
+          "product": "DEMO-ITEM",
+          "quantity": 1,
+          "shipping-address": "模拟地址 A"
+        },
+        "order-number": "P4-001"
+      },
+      "workflow_ref": "p4-order-intake.accept-order:1"
+    },
+    "definition_id": "29983211-eb19-48d1-99f6-527758dd5270",
+    "id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+    "immutable": false,
+    "name": "订单审核与销售订单生成",
+    "revision": 11,
+    "scope": "project:ebb27e19-bdc5-4d83-b668-571346e59617",
+    "supersedes": null,
+    "type": "workflow_instance",
+    "version": 1
+  },
+  "representation": "workflow_detail",
+  "runtime": {
+    "active_plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+    "cancel_requested": false,
+    "control_version": 1,
+    "human_governance": true,
+    "inputs": {
+      "order": {
+        "order-data": {
+          "product": "DEMO-ITEM",
+          "quantity": 1,
+          "shipping-address": "模拟地址 A"
+        },
+        "order-number": "P4-001"
+      }
+    },
+    "owner_id": "29983211-eb19-48d1-99f6-527758dd5270",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "base_workflow_ref": "p4-order-intake.accept-order:1",
+      "definitions": {
+        "builtin-harness-codex-managed:2": {
+          "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+          "created_at": 0,
+          "data": {
+            "capabilities": [
+              "structured-output",
+              "tool-calling",
+              "cancel",
+              "poll"
+            ],
+            "installation": {
+              "entrypoint": [
+                "codex",
+                "app-server"
+              ],
+              "environment": {
+                "CODEX_HOME": "/state/codex"
+              },
+              "files": [],
+              "license": "Apache-2.0",
+              "native_releases": {
+                "linux/aarch64": {
+                  "member": "codex-aarch64-unknown-linux-musl",
+                  "sha256": "843489acb4d4b1079745c36b03c5963b887b83155af208fd53584e33ee8eb281",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-unknown-linux-musl.tar.gz"
+                },
+                "linux/x86_64": {
+                  "member": "codex-x86_64-unknown-linux-musl",
+                  "sha256": "9d64836106d5b374e90ee4454c7ebcde7ca7106558bd7e41a34b9f26ebda251a",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-unknown-linux-musl.tar.gz"
+                },
+                "macos/aarch64": {
+                  "member": "codex-aarch64-apple-darwin",
+                  "sha256": "4b22a2a971be2791c3e31f912f3e77a88ebd64a65812a7289ccba65dd6425fe9",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-apple-darwin.tar.gz"
+                },
+                "macos/x86_64": {
+                  "member": "codex-x86_64-apple-darwin",
+                  "sha256": "d8eb4a865a0b17319cde10347523e5bab0978d01725b39f4a639f40905e01221",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-apple-darwin.tar.gz"
+                }
+              },
+              "package": "@openai/codex"
+            },
+            "provider": "codex",
+            "runtime_version": "0.167.0"
+          },
+          "definition_id": "builtin-harness-codex-managed",
+          "id": "builtin-harness-codex-managed:2",
+          "immutable": true,
+          "model_providers": [
+            "builtin-model-provider-openai:1"
+          ],
+          "name": "Codex Harness",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "harness",
+          "version": 2
+        },
+        "builtin-model-gpt-6-2-sol-high:1": {
+          "content_hash": "d7abdbf1181e6b6de11a5b2f23d47b0f6a7c18662154573bfe49a5dd29db0ee2",
+          "created_at": 0,
+          "data": {
+            "capabilities": [
+              "structured-output",
+              "tool-calling"
+            ],
+            "model": "gpt-6.2-sol",
+            "parameters": {
+              "reasoning_effort": "high"
+            },
+            "provider": "openai"
+          },
+          "definition_id": "builtin-model-gpt-6-2-sol-high",
+          "id": "builtin-model-gpt-6-2-sol-high:1",
+          "immutable": true,
+          "name": "GPT-6.2 Sol High",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "model",
+          "version": 1
+        },
+        "builtin-permission-harness-full-access:2": {
+          "content_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd",
+          "created_at": 0,
+          "data": {
+            "policy": {
+              "approval": "never",
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              },
+              "platform": {
+                "allow_task_revision": true,
+                "allowed_operations": [
+                  "accept",
+                  "apply",
+                  "cancel",
+                  "complete",
+                  "configuration.apply",
+                  "configuration.preview",
+                  "configuration.read",
+                  "dispatch",
+                  "import",
+                  "input",
+                  "inspect",
+                  "pause",
+                  "preview",
+                  "project.read",
+                  "reconcile",
+                  "request_decision",
+                  "resume",
+                  "retry",
+                  "rework",
+                  "segment",
+                  "start",
+                  "stop"
+                ],
+                "human_operations": [
+                  "apply"
+                ],
+                "waivable_requirements": []
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "harness"
+          },
+          "definition_id": "builtin-permission-harness-full-access",
+          "id": "builtin-permission-harness-full-access:2",
+          "immutable": true,
+          "name": "Harness Full Access",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "permission_profile",
+          "version": 2
+        },
+        "builtin-permission-sandbox-full-access:2": {
+          "content_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b",
+          "created_at": 0,
+          "data": {
+            "policy": {
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "sandbox"
+          },
+          "definition_id": "builtin-permission-sandbox-full-access",
+          "id": "builtin-permission-sandbox-full-access:2",
+          "immutable": true,
+          "name": "Sandbox Full Access",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "permission_profile",
+          "version": 2
+        },
+        "builtin-sandbox-docker:2": {
+          "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+          "created_at": 0,
+          "data": {
+            "build": {
+              "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+              "files": [],
+              "packages": [
+                "ca-certificates",
+                "bubblewrap",
+                "python3"
+              ]
+            },
+            "enforcement": "docker-worker/v1",
+            "platforms": [
+              "linux/aarch64",
+              "linux/x86_64"
+            ],
+            "provider": "docker",
+            "runtime_version": "1"
+          },
+          "definition_id": "builtin-sandbox-docker",
+          "id": "builtin-sandbox-docker:2",
+          "immutable": true,
+          "name": "Docker Sandbox",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "sandbox",
+          "version": 2
+        },
+        "builtin-tool-codex-native:2": {
+          "content_hash": "092f4a1eb82272c7c4266970ad2970f1ffa4a6a2585ad8074f7d01f49fade3d9",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "harness.native",
+            "input_schema": {
+              "description": "Native Codex tool contracts, constrained by the frozen role/work scope and Permission",
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "harness.native"
+          },
+          "definition_id": "builtin-tool-codex-native",
+          "id": "builtin-tool-codex-native:2",
+          "immutable": true,
+          "name": "Codex Native Tools",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-workflow-outputs-read:3": {
+          "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+              "properties": {
+                "control_version": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "decision_ref": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ids": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "instance_id": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "maximum": 65536,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "plan_revision_id": {
+                  "type": "string"
+                },
+                "pointer": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ids"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "workflow.outputs.read"
+          },
+          "definition_id": "builtin-tool-workflow-outputs-read",
+          "id": "builtin-tool-workflow-outputs-read:3",
+          "immutable": true,
+          "name": "Read Workflow Outputs",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 3
+        },
+        "p4-order-intake.accept-order:1": {
+          "content_hash": "145690a4aab69978b912ef54e8280413afac9db78a1b8d7218b026c37d821863",
+          "created_at": 0,
+          "data": {
+            "inputs": {
+              "order": {
+                "delivery_ref": "p4-order-intake.original-order:1"
+              }
+            },
+            "outputs": {
+              "sale": {
+                "pointer": "",
+                "port": "result",
+                "step": "create"
+              }
+            },
+            "schema_version": 6,
+            "stages": [
+              {
+                "key": "verify",
+                "name": "订单处理"
+              }
+            ],
+            "steps": [
+              {
+                "dependencies": [],
+                "executor": {
+                  "arguments": {
+                    "order": {
+                      "source": {
+                        "pointer": "",
+                        "port": "order",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "tool_ref": "p4-order-intake.validate-order:1",
+                  "type": "tool"
+                },
+                "key": "validate",
+                "name": "核验订单完整性",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "p4-order-intake.validation-result:1"
+                  }
+                },
+                "stage": "verify"
+              },
+              {
+                "condition": {
+                  "op": "equals",
+                  "source": {
+                    "pointer": "/passed",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "value": false
+                },
+                "dependencies": [
+                  "validate"
+                ],
+                "executor": {
+                  "arguments": {
+                    "check": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "validate"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "tool_ref": "p4-order-intake.reject-order:1",
+                  "type": "tool"
+                },
+                "key": "reject",
+                "name": "拒绝缺项的订单",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "p4-order-intake.validation-result:1"
+                  }
+                },
+                "stage": "verify"
+              },
+              {
+                "condition": {
+                  "op": "equals",
+                  "source": {
+                    "pointer": "/passed",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "value": true
+                },
+                "confirmation": "human",
+                "dependencies": [
+                  "validate"
+                ],
+                "executor": {
+                  "role_ref": "p4-order-intake.order-reviewer:1",
+                  "type": "agent"
+                },
+                "inputs": {
+                  "check": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "validate"
+                    },
+                    "type": "source"
+                  },
+                  "order": {
+                    "source": {
+                      "pointer": "",
+                      "port": "order",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "review",
+                "name": "审核订单",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "p4-order-intake.review-conclusion:1"
+                  }
+                },
+                "stage": "verify",
+                "task_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。"
+              },
+              {
+                "condition": {
+                  "op": "equals",
+                  "source": {
+                    "pointer": "/passed",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "value": true
+                },
+                "dependencies": [
+                  "review"
+                ],
+                "executor": {
+                  "arguments": {
+                    "check": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "validate"
+                      },
+                      "type": "source"
+                    },
+                    "order": {
+                      "source": {
+                        "pointer": "",
+                        "port": "order",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    },
+                    "review": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "review"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "tool_ref": "p4-order-intake.create-sale:1",
+                  "type": "tool"
+                },
+                "key": "create",
+                "name": "生成销售订单",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "p4-order-intake.sales-order:1"
+                  }
+                },
+                "stage": "verify"
+              }
+            ]
+          },
+          "definition_id": "p4-order-intake.accept-order",
+          "id": "p4-order-intake.accept-order:1",
+          "immutable": true,
+          "name": "订单审核与销售订单生成",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "workflow",
+          "version": 1
+        },
+        "p4-order-intake.create-sale:1": {
+          "content_hash": "b28034db2d78af20422ec2b419a6d25474cb420a5f3b94a0361b5f995c091650",
+          "created_at": 0,
+          "data": {
+            "handler": "p4-order-intake.create-sale",
+            "implementation": "domain",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "check": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "findings": {
+                      "type": "array"
+                    },
+                    "order-number": {
+                      "type": "string"
+                    },
+                    "passed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "order-number",
+                    "passed",
+                    "findings"
+                  ],
+                  "type": "object"
+                },
+                "order": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "order-data": {
+                      "type": "object"
+                    },
+                    "order-number": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "order-number",
+                    "order-data"
+                  ],
+                  "type": "object"
+                },
+                "review": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approved": {
+                      "type": "boolean"
+                    },
+                    "order-number": {
+                      "type": "string"
+                    },
+                    "reviewer-id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "order-number",
+                    "reviewer-id",
+                    "approved"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "order",
+                "check",
+                "review"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "order-number": {
+                  "type": "string"
+                },
+                "sales-order-number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sales-order-number",
+                "order-number"
+              ],
+              "type": "object"
+            },
+            "qualified_name": "p4-order-intake.create-sale"
+          },
+          "definition_id": "p4-order-intake.create-sale",
+          "id": "p4-order-intake.create-sale:1",
+          "immutable": true,
+          "name": "create-sale",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 1
+        },
+        "p4-order-intake.order-reviewer:1": {
+          "content_hash": "38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922",
+          "created_at": 0,
+          "data": {
+            "instructions": "对通过检查的原订单执行审核，提交实际审核结论。"
+          },
+          "definition_id": "p4-order-intake.order-reviewer",
+          "id": "p4-order-intake.order-reviewer:1",
+          "immutable": true,
+          "name": "order-reviewer",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "role",
+          "version": 1
+        },
+        "p4-order-intake.original-order:1": {
+          "content_hash": "f5d5863ce73617196a0bfccae68290b5ebc6fdfb1eddac6b7dea1c1566a98cce",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "properties": {
+                "order-data": {
+                  "type": "object"
+                },
+                "order-number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "order-data",
+                "order-number"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "p4-order-intake.original-order",
+          "id": "p4-order-intake.original-order:1",
+          "immutable": true,
+          "name": "原订单记录",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "p4-order-intake.spec.original-order:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "p4-order-intake.reject-order:1": {
+          "content_hash": "088ee0aeba775227dc715ee6f6a4a27fe90012e31d048d9be1ab80e1fe3e944a",
+          "created_at": 0,
+          "data": {
+            "handler": "p4-order-intake.reject-order",
+            "implementation": "domain",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "check": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "findings": {
+                      "type": "array"
+                    },
+                    "order-number": {
+                      "type": "string"
+                    },
+                    "passed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "order-number",
+                    "passed",
+                    "findings"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "check"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "findings": {
+                  "type": "array"
+                },
+                "order-number": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "order-number",
+                "passed",
+                "findings"
+              ],
+              "type": "object"
+            },
+            "qualified_name": "p4-order-intake.reject-order"
+          },
+          "definition_id": "p4-order-intake.reject-order",
+          "id": "p4-order-intake.reject-order:1",
+          "immutable": true,
+          "name": "reject-order",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 1
+        },
+        "p4-order-intake.review-agent:1": {
+          "capability_ref": "p4-order-intake.review-capability:1",
+          "content_hash": "53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e",
+          "created_at": 0,
+          "data": {},
+          "definition_id": "p4-order-intake.review-agent",
+          "id": "p4-order-intake.review-agent:1",
+          "immutable": true,
+          "name": "订单审核员",
+          "revision": 1,
+          "role_ref": "p4-order-intake.order-reviewer:1",
+          "scope": "global",
+          "supersedes": null,
+          "type": "agent",
+          "version": 1
+        },
+        "p4-order-intake.review-capability:1": {
+          "content_hash": "359978190abe3f2d33de5d668422a84c8c8b9861dffe3c1160d05b29b79fa229",
+          "created_at": 0,
+          "data": {},
+          "definition_id": "p4-order-intake.review-capability",
+          "harness_ref": "builtin-harness-codex-managed:2",
+          "id": "p4-order-intake.review-capability:1",
+          "immutable": true,
+          "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+          "name": "订单审核能力",
+          "revision": 1,
+          "role_refs": [
+            "p4-order-intake.order-reviewer:1"
+          ],
+          "scope": "global",
+          "skills": [],
+          "spec_refs": [
+            "p4-order-intake.spec.review-conclusion:1"
+          ],
+          "supersedes": null,
+          "tools": [
+            "builtin-tool-codex-native:2"
+          ],
+          "type": "capability",
+          "version": 1
+        },
+        "p4-order-intake.review-conclusion:1": {
+          "content_hash": "5202221de2529d0132e2a411dc3aad6960528656ab9330b5142e205ec1e24fb8",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "properties": {
+                "approved": {
+                  "type": "boolean"
+                },
+                "order-number": {
+                  "type": "string"
+                },
+                "reviewer-id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "approved",
+                "order-number",
+                "reviewer-id"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "p4-order-intake.review-conclusion",
+          "id": "p4-order-intake.review-conclusion:1",
+          "immutable": true,
+          "name": "审核结论",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "p4-order-intake.spec.review-conclusion:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "p4-order-intake.sales-order:1": {
+          "content_hash": "01d74e366f4b912f4cd20d3562a7d6e7e75136cc706a687faf85d29483f12b50",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "properties": {
+                "order-number": {
+                  "type": "string"
+                },
+                "sales-order-number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "order-number",
+                "sales-order-number"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "p4-order-intake.sales-order",
+          "id": "p4-order-intake.sales-order:1",
+          "immutable": true,
+          "name": "销售订单记录",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "p4-order-intake.spec.sales-order:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "p4-order-intake.spec.original-order:1": {
+          "content_hash": "5df2a61da5a9ff476f018b4fc48a494157d4b9f68ff02c5eca25ef7c9139a8d8",
+          "created_at": 0,
+          "data": {
+            "body": "按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。",
+            "checks": [
+              {
+                "instructions": "按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。",
+                "key": "acceptance",
+                "name": "原订单记录"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "p4-order-intake.spec.original-order",
+          "id": "p4-order-intake.spec.original-order:1",
+          "immutable": true,
+          "name": "原订单记录",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "p4-order-intake.spec.review-conclusion:1": {
+          "content_hash": "0e5f94c46541e81fda9882626f27caea287de157135cc220aefad11e2a8c92e5",
+          "created_at": 0,
+          "data": {
+            "body": "结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。",
+            "checks": [
+              {
+                "instructions": "结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。",
+                "key": "acceptance",
+                "name": "审核结论"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "p4-order-intake.spec.review-conclusion",
+          "id": "p4-order-intake.spec.review-conclusion:1",
+          "immutable": true,
+          "name": "审核结论",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "p4-order-intake.spec.sales-order:1": {
+          "content_hash": "547df125dbeb582acac00ba20a42fca11ff4dd06ea791764e121e14413ad379c",
+          "created_at": 0,
+          "data": {
+            "body": "人工确认通过前，关联销售订单数为 0。确认通过后，关联销售订单数为 1，且该销售订单仅指向本例原订单。缺收货地址的订单拒绝后，关联销售订单数为 0。",
+            "checks": [
+              {
+                "instructions": "人工确认通过前，关联销售订单数为 0。确认通过后，关联销售订单数为 1，且该销售订单仅指向本例原订单。缺收货地址的订单拒绝后，关联销售订单数为 0。",
+                "key": "acceptance",
+                "name": "销售订单记录"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "p4-order-intake.spec.sales-order",
+          "id": "p4-order-intake.spec.sales-order:1",
+          "immutable": true,
+          "name": "销售订单记录",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "p4-order-intake.spec.validation-result:1": {
+          "content_hash": "be1f0605af58bf22df5f7c83a138a350ab2203a0be8bb52c314dc767fd9ddb7a",
+          "created_at": 0,
+          "data": {
+            "body": "记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。",
+            "checks": [
+              {
+                "instructions": "记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。",
+                "key": "acceptance",
+                "name": "校验结果"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "p4-order-intake.spec.validation-result",
+          "id": "p4-order-intake.spec.validation-result:1",
+          "immutable": true,
+          "name": "校验结果",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "p4-order-intake.validate-order:1": {
+          "content_hash": "cafcfd810fe25904dec09d71d9066c809d09a728667240af7334ce36e1d90d34",
+          "created_at": 0,
+          "data": {
+            "handler": "p4-order-intake.validate-order",
+            "implementation": "domain",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "order": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "order-data": {
+                      "type": "object"
+                    },
+                    "order-number": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "order-number",
+                    "order-data"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "order"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "findings": {
+                  "type": "array"
+                },
+                "order-number": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "order-number",
+                "passed",
+                "findings"
+              ],
+              "type": "object"
+            },
+            "qualified_name": "p4-order-intake.validate-order"
+          },
+          "definition_id": "p4-order-intake.validate-order",
+          "id": "p4-order-intake.validate-order:1",
+          "immutable": true,
+          "name": "validate-order",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 1
+        },
+        "p4-order-intake.validation-result:1": {
+          "content_hash": "cbacf09554d663b0a3db36106f76736462bfb17aab4a6bdf2cf97afad033f723",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "properties": {
+                "findings": {
+                  "type": "array"
+                },
+                "order-number": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "findings",
+                "order-number",
+                "passed"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "p4-order-intake.validation-result",
+          "id": "p4-order-intake.validation-result:1",
+          "immutable": true,
+          "name": "校验结果",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "p4-order-intake.spec.validation-result:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        }
+      },
+      "document": {
+        "action_requirements": {},
+        "completion": {
+          "op": "always"
+        },
+        "inputs": {
+          "order": {
+            "content_checks": false,
+            "delivery_ref": "p4-order-intake.original-order:1",
+            "required": true
+          }
+        },
+        "outputs": {
+          "sale": {
+            "pointer": "",
+            "port": "result",
+            "step": "create"
+          }
+        },
+        "scheduling": {
+          "agent": {
+            "max_tool_calls_per_turn": 64,
+            "max_turns_per_wakeup": 8,
+            "timeout_seconds": 600
+          },
+          "lease_seconds": 60,
+          "max_actions_per_tick": 16,
+          "max_concurrency": 4,
+          "max_retries": 0,
+          "retry_error_codes": []
+        },
+        "schema_version": 6,
+        "stages": [
+          {
+            "default_role_ref": null,
+            "description": "",
+            "key": "verify",
+            "name": "订单处理",
+            "node_id": "node-cf12eaf900224286d7001b11b1956876"
+          }
+        ],
+        "steps": [
+          {
+            "access": {
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "always"
+            },
+            "confirmation": "automatic",
+            "dependencies": [],
+            "executor": {
+              "arguments": {
+                "order": {
+                  "source": {
+                    "pointer": "",
+                    "port": "order",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "p4-order-intake.validate-order:1",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "validate",
+            "name": "核验订单完整性",
+            "node_id": "node-14d4903ee265dcde00162bf7b93693f5",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.validation-result:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": null
+          },
+          {
+            "access": {
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "equals",
+              "source": {
+                "pointer": "/passed",
+                "port": "result",
+                "step": "validate"
+              },
+              "value": false
+            },
+            "confirmation": "automatic",
+            "dependencies": [
+              "validate"
+            ],
+            "executor": {
+              "arguments": {
+                "check": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "p4-order-intake.reject-order:1",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "reject",
+            "name": "拒绝缺项的订单",
+            "node_id": "node-07d5c28c8b45adddc8903f67125832b7",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.validation-result:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": null
+          },
+          {
+            "access": {
+              "tool_refs": [
+                "builtin-tool-workflow-outputs-read:3"
+              ],
+              "working_directory": null,
+              "workspace_input": null,
+              "writable_paths": [
+                "."
+              ]
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "equals",
+              "source": {
+                "pointer": "/passed",
+                "port": "result",
+                "step": "validate"
+              },
+              "value": true
+            },
+            "confirmation": "human",
+            "dependencies": [
+              "validate"
+            ],
+            "executor": {
+              "role_ref": "p4-order-intake.order-reviewer:1",
+              "type": "agent"
+            },
+            "inputs": {
+              "check": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "validate"
+                },
+                "type": "source"
+              },
+              "order": {
+                "source": {
+                  "pointer": "",
+                  "port": "order",
+                  "step": "$input"
+                },
+                "type": "source"
+              }
+            },
+            "key": "review",
+            "name": "审核订单",
+            "node_id": "node-fa07dc2889e990396e0e77b46914f0ec",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.review-conclusion:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。"
+          },
+          {
+            "access": {
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "equals",
+              "source": {
+                "pointer": "/passed",
+                "port": "result",
+                "step": "validate"
+              },
+              "value": true
+            },
+            "confirmation": "automatic",
+            "dependencies": [
+              "review"
+            ],
+            "executor": {
+              "arguments": {
+                "check": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "validate"
+                  },
+                  "type": "source"
+                },
+                "order": {
+                  "source": {
+                    "pointer": "",
+                    "port": "order",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                },
+                "review": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "review"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "p4-order-intake.create-sale:1",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "create",
+            "name": "生成销售订单",
+            "node_id": "node-e98d9af73dc12737913b4e0c4079d014",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "p4-order-intake.sales-order:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": null
+          }
+        ]
+      },
+      "execution_selection": {
+        "harness": {
+          "mode": "follow_target"
+        },
+        "sandbox": {
+          "mode": "follow_target"
+        },
+        "sandbox_ref": "builtin-sandbox-docker:2"
+      },
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "integration_locks": {
+        "p4-order-intake.review-agent:1": {
+          "platform_tools": [
+            {
+              "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                  "properties": {
+                    "control_version": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "decision_ref": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "instance_id": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "plan_revision_id": {
+                      "type": "string"
+                    },
+                    "pointer": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ids"
+                  ],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "workflow.outputs.read"
+              },
+              "definition_id": "builtin-tool-workflow-outputs-read",
+              "id": "builtin-tool-workflow-outputs-read:3",
+              "immutable": true,
+              "name": "Read Workflow Outputs",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 3
+            }
+          ],
+          "skills": {},
+          "tools": []
+        }
+      },
+      "permission_locks": {
+        "p4-order-intake.accept-order:1:review": {
+          "harness": {
+            "binding": {
+              "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-harness-full-access:2",
+              "target": {
+                "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                "kind": "harness",
+                "revision_id": "builtin-harness-codex-managed:2"
+              }
+            },
+            "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+            "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "approval": "never",
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  },
+                  "platform": {
+                    "allow_task_revision": true,
+                    "allowed_operations": [
+                      "accept",
+                      "apply",
+                      "cancel",
+                      "complete",
+                      "configuration.apply",
+                      "configuration.preview",
+                      "configuration.read",
+                      "dispatch",
+                      "import",
+                      "input",
+                      "inspect",
+                      "pause",
+                      "preview",
+                      "project.read",
+                      "reconcile",
+                      "request_decision",
+                      "resume",
+                      "retry",
+                      "rework",
+                      "segment",
+                      "start",
+                      "stop"
+                    ],
+                    "human_operations": [
+                      "apply"
+                    ],
+                    "waivable_requirements": []
+                  },
+                  "tools": {
+                    "mode": "all_available"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "harness"
+              },
+              "identity": "builtin-permission-harness-full-access",
+              "name": "Harness Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+          },
+          "sandbox": {
+            "binding": {
+              "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+              "target": {
+                "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                "kind": "sandbox",
+                "revision_id": "builtin-sandbox-docker:2"
+              }
+            },
+            "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+            "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "sandbox"
+              },
+              "identity": "builtin-permission-sandbox-full-access",
+              "name": "Sandbox Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+          }
+        }
+      },
+      "roles": {
+        "p4-order-intake.order-reviewer:1": {
+          "name": "order-reviewer",
+          "role": {
+            "content_hash": "38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922",
+            "created_at": 0,
+            "data": {
+              "instructions": "对通过检查的原订单执行审核，提交实际审核结论。"
+            },
+            "definition_id": "p4-order-intake.order-reviewer",
+            "id": "p4-order-intake.order-reviewer:1",
+            "immutable": true,
+            "name": "order-reviewer",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "role",
+            "version": 1
+          },
+          "role_id": "p4-order-intake.order-reviewer:1",
+          "role_ref": "p4-order-intake.order-reviewer:1"
+        }
+      },
+      "specification_view": [
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "p4-order-intake.spec.validation-result:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "p4-order-intake.validation-result:1",
+              "required": true
+            }
+          },
+          "path": "/validate",
+          "role_ref": null,
+          "spec_refs": [],
+          "step": "validate",
+          "tags": []
+        },
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "p4-order-intake.spec.validation-result:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "p4-order-intake.validation-result:1",
+              "required": true
+            }
+          },
+          "path": "/reject",
+          "role_ref": null,
+          "spec_refs": [],
+          "step": "reject",
+          "tags": []
+        },
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "p4-order-intake.spec.review-conclusion:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "p4-order-intake.review-conclusion:1",
+              "required": true
+            }
+          },
+          "path": "/review",
+          "role_ref": "p4-order-intake.order-reviewer",
+          "spec_refs": [],
+          "step": "review",
+          "tags": []
+        },
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "p4-order-intake.spec.sales-order:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "p4-order-intake.sales-order:1",
+              "required": true
+            }
+          },
+          "path": "/create",
+          "role_ref": null,
+          "spec_refs": [],
+          "step": "create",
+          "tags": []
+        }
+      ],
+      "standard_ref": null,
+      "tool_bindings": {},
+      "work_configuration_ref": "work-configuration.29983211-eb19-48d1-99f6-527758dd5270:1",
+      "workflow_revision_id": "p4-order-intake.accept-order:1"
+    },
+    "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+    "role_agent_bindings": {
+      "p4-order-intake.order-reviewer:1": "p4-order-intake.review-agent:1"
+    },
+    "root_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+    "schema_version": 6,
+    "status": "running",
+    "steps": [
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "c1e32f6f72eeb61bfc44ddc94c6e4f7d0a720fe749b0e0253b02c370e1836304",
+        "finished": 1797040301698,
+        "id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputs": {},
+        "node_id": "node-14d4903ee265dcde00162bf7b93693f5",
+        "outputs": {
+          "result": "d1796407-8d0c-eec8-acd3-fbe625231e94"
+        },
+        "path": "/validate",
+        "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+        "reason": "实际工具执行已完成",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": 1797040301555,
+        "status": "completed",
+        "step": "validate",
+        "tool_call_id": "5173b176-5ac4-b3ad-7c8c-951796558d8d",
+        "turn_id": null,
+        "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+        "workflow_revision_id": "p4-order-intake.accept-order:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "7a00b56c63660db232e4843a493cebccf0d078319dc44400defd1c60cab805c0",
+        "finished": null,
+        "id": "2e400839-e8da-3d9a-68a8-0416c0041c22",
+        "input_digest": "",
+        "inputs": {},
+        "node_id": "node-07d5c28c8b45adddc8903f67125832b7",
+        "outputs": {},
+        "path": "/reject",
+        "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "skipped",
+        "step": "reject",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+        "workflow_revision_id": "p4-order-intake.accept-order:1"
+      },
+      {
+        "agent_revision_id": "p4-order-intake.review-agent:1",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "c53b2d70ea79285ddf5bf673e523ac9d0ca79421642985a872d13808f05b586a",
+        "finished": 1797040319405,
+        "id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+        "input_digest": "70af1c7669d28e83cb2cd6bf621eb47b7a26e08a9478718a15d95b8126a83783",
+        "inputs": {
+          "check": {
+            "findings": [],
+            "order-number": "P4-001",
+            "passed": true
+          },
+          "order": {
+            "order-data": {
+              "product": "DEMO-ITEM",
+              "quantity": 1,
+              "shipping-address": "模拟地址 A"
+            },
+            "order-number": "P4-001"
+          }
+        },
+        "node_id": "node-fa07dc2889e990396e0e77b46914f0ec",
+        "outputs": {
+          "result": "3eca624f-d7a0-0cd2-344f-c988a1c8de75"
+        },
+        "path": "/review",
+        "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+        "reason": "原订单与校验结果的编号均为 P4-001。商品、数量和收货地址齐全，与校验通过且无问题记录的结果一致，审核批准。",
+        "round": 1,
+        "runtime_context": {
+          "binding": {
+            "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+            "artifact": {
+              "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "kind": "docker_image"
+            },
+            "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+            "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+            "runtime_key": {
+              "arch": "aarch64",
+              "os": "linux",
+              "provider": "codex",
+              "version": "0.167.0"
+            },
+            "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6"
+          },
+          "human_exceptions": [],
+          "inputs": {},
+          "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+          "repair_history": [],
+          "repair_protocol": 1,
+          "review_human_input": true,
+          "technical_recovery": true,
+          "test_execution_policy": {
+            "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+          },
+          "workspace_policy": {
+            "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+            "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+            "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+            "runtime_directory": "/tmp/devdesk-runtime",
+            "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+            "source_directory": "/work"
+          }
+        },
+        "sequence": 1,
+        "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+        "started": 1797040301938,
+        "status": "waiting_confirmation",
+        "step": "review",
+        "tool_call_id": null,
+        "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+        "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+        "workflow_revision_id": "p4-order-intake.accept-order:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "79e904fe1b109d2ad50e36591094a1ad23bdf0157a55da6a82d3aa4850ba38db",
+        "finished": null,
+        "id": "009349d4-927b-576e-8036-1acfd134077d",
+        "input_digest": "",
+        "inputs": {},
+        "node_id": "node-e98d9af73dc12737913b4e0c4079d014",
+        "outputs": {},
+        "path": "/create",
+        "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "create",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+        "workflow_revision_id": "p4-order-intake.accept-order:1"
+      }
+    ],
+    "user_request": {
+      "order-data": {
+        "product": "DEMO-ITEM",
+        "quantity": 1,
+        "shipping-address": "模拟地址 A"
+      },
+      "order-number": "P4-001"
+    },
+    "workflow_ref": "p4-order-intake.accept-order:1"
+  },
+  "source_publication_rework": {},
+  "step_offset": 0,
+  "step_reconciliations": {},
+  "step_revisions": {
+    "009349d4-927b-576e-8036-1acfd134077d": 1,
+    "2e400839-e8da-3d9a-68a8-0416c0041c22": 2,
+    "5173b176-5ac4-b3ad-7c8c-951796558d8d": 5,
+    "b1b5c4db-3b13-1482-3892-3fe32b88f626": 5
+  },
+  "step_total": 4
+}

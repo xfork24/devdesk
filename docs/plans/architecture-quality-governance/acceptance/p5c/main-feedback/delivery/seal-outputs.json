@@ -1,0 +1,73 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "0d6ac2973bd40796e6778b1b28b754e0fe17cd1a365b8813171a301cf8646ae0",
+      "created_at": 1797035810507,
+      "data": {
+        "artifact_id": "61c97eb4-3af2-3ddd-5b58-10a05f27ae03",
+        "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+        "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "port": "result",
+        "provenance": {
+          "call_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+          "kind": "platform",
+          "pointer": "/inputs",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "tool": "materials.capture",
+          "value_digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "scope",
+              "kind": "semantic",
+              "name": "故障、授权与回执",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-improvement:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250"
+        },
+        "value": {
+          "feature": {
+            "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+            "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+            "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+          },
+          "fixture": {
+            "mode": "local_feedback_fixture",
+            "published": false
+          }
+        }
+      },
+      "definition_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+      "id": "cad10963-6372-3ad2-ecc6-99020501e473",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"cad10963-6372-3ad2-ecc6-99020501e473\",\"pointer\":\"\",\"value_digest\":\"cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:cba93c3e-9d99-47ec-b38c-675b1059ed90",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

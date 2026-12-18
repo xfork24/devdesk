@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/tests/live/p5c_release_cycle.py", line 180, in <module>
+    main()
+  File "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/tests/live/p5c_release_cycle.py", line 150, in main
+    candidate_context, candidate = launch(trial, context, args.candidate.resolve(), "adoption-host.log")
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/tests/live/p5c_release_cycle.py", line 55, in launch
+    raise TimeoutError(log)
+TimeoutError: adoption-host.log

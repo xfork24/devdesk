@@ -1,0 +1,19 @@
+{
+  "original_decision": {
+    "confirmation_question": "P4 实测已有两份结果。P4-002 缺地址，已拒绝并保留原订单，销售订单为 0。P4-001 的商品、数量、模拟地址齐全，审核员 Agent 已给出通过结论，确认前销售订单也为 0。是否批准这一次审核输出 3eca624f-d7a0-0cd2-344f-c988a1c8de75，让流程生成销售订单，再由你核对最终结果？",
+    "confirmation_answer": "批准这份审核输出，继续运行",
+    "execution": "64ac2178-69f6-4790-a4b6-746596158dfe",
+    "review_output": "3eca624f-d7a0-0cd2-344f-c988a1c8de75",
+    "reason": "业务方核对 P4-001 的准确审核输出后回复「批准这份审核输出，继续运行」。"
+  },
+  "operation_payload": {
+    "step": "review",
+    "execution_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+    "input_digest": "70af1c7669d28e83cb2cd6bf621eb47b7a26e08a9478718a15d95b8126a83783",
+    "outputs": {
+      "result": "3eca624f-d7a0-0cd2-344f-c988a1c8de75"
+    },
+    "accept_result": true,
+    "reason": "业务方核对 P4-001 的准确审核输出后回复「批准这份审核输出，继续运行」。"
+  }
+}

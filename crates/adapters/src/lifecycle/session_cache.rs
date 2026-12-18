@@ -402,3 +402,169 @@ fn publish_catalog(source: &Path, target: &Path, fetched: std::time::SystemTime)
         .map_err(storage)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(file: &Path, content: impl AsRef<[u8]>) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+
+    #[test]
+    fn idle_index_reuses_node_and_skill_files_and_restores_private_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CodexCache::new(dir.path());
+        let account = format!("codex:{}", "a".repeat(64));
+        let first = dir.path().join("first/state/codex");
+        let second = dir.path().join("second/state/codex");
+        for home in [&first, &second] {
+            put(&home.join("skills/.system/skill/SKILL.md"), b"system skill");
+            put(
+                &home
+                    .parent()
+                    .unwrap()
+                    .join("runtime/node/node_modules/pkg/index.js"),
+                b"package",
+            );
+        }
+        let private = first.parent().unwrap().join("runtime/node/.npmrc");
+        put(&private, b"private configuration");
+        for home in [&first, &second] {
+            cache.retire(home, &account).unwrap();
+            cache.retire(home, &account).unwrap();
+            assert!(!home.join("skills/.system/skill/SKILL.md").exists());
+            assert!(
+                !home
+                    .parent()
+                    .unwrap()
+                    .join("runtime/node/node_modules/pkg/index.js")
+                    .exists()
+            );
+            assert!(session_cache_paths(home).unwrap().1.is_file());
+        }
+        assert_eq!(entries(&cache.objects().unwrap()).unwrap().len(), 2);
+        assert!(private.exists());
+        cache.prepare(&first, &account, "0.167.0").unwrap();
+        let package = first
+            .parent()
+            .unwrap()
+            .join("runtime/node/node_modules/pkg/index.js");
+        assert_eq!(fs::read(&package).unwrap(), b"package");
+        fs::write(&package, b"edited privately").unwrap();
+        cache.prepare(&second, &account, "0.167.0").unwrap();
+        assert_eq!(
+            fs::read(
+                second
+                    .parent()
+                    .unwrap()
+                    .join("runtime/node/node_modules/pkg/index.js")
+            )
+            .unwrap(),
+            b"package"
+        );
+        assert_eq!(
+            fs::read(first.join("skills/.system/skill/SKILL.md")).unwrap(),
+            b"system skill"
+        );
+        assert!(!session_cache_paths(&first).unwrap().1.exists());
+    }
+
+    #[test]
+    fn legacy_hard_link_is_removed_from_idle_session_and_recovered() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CodexCache::new(dir.path());
+        let account = format!("codex:{}", "a".repeat(64));
+        let home = dir.path().join("session/state/codex");
+        let file = home.join("plugins/cache/plugin/package");
+        let content = b"installed plugin";
+        let object = cache
+            .objects()
+            .unwrap()
+            .join(format!("644-{:x}", Sha256::digest(content)));
+        put(&object, content);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::hard_link(&object, &file).unwrap();
+        cache.retire(&home, &account).unwrap();
+        assert_eq!(object.metadata().unwrap().nlink(), 1);
+        assert!(!file.exists());
+        cache.prepare(&home, &account, "0.167.0").unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content);
+        assert_ne!(
+            file.metadata().unwrap().ino(),
+            object.metadata().unwrap().ino()
+        );
+    }
+
+    #[test]
+    fn models_keep_latest_bytes_and_load_only_for_the_frozen_account_and_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().canonicalize().unwrap();
+        let cache = CodexCache::new(&data.join("core"));
+        let account = format!("codex:{}", "a".repeat(64));
+        let other = format!("codex:{}", "b".repeat(64));
+        // A domain project can live beside the core or in a different data parent.
+        let project = data.join("fixture-inventory/projects").join(id());
+        let session = || {
+            let home = project
+                .join("execution/sessions")
+                .join(id())
+                .join("state/codex");
+            fs::create_dir_all(&home).unwrap();
+            home
+        };
+        let body = |version: &str, fetched: &str, etag: &str| {
+            json!({"client_version":version,"identity":"opaque","fetched_at":fetched,"etag":etag,"models":[{}]}).to_string()
+        };
+        let a = session();
+        let b = session();
+        let newest = body("0.167.0", "2026-11-22T10:00:00Z", "latest");
+        put(&a.join(MODEL_FILE), &newest);
+        cache.retire(&a, &account).unwrap();
+        put(
+            &b.join(MODEL_FILE),
+            body("0.167.0", "2026-11-21T10:00:00Z", "older"),
+        );
+        cache.retire(&b, &account).unwrap();
+        assert!(!a.join(MODEL_FILE).exists() && !b.join(MODEL_FILE).exists());
+
+        let different_account = session();
+        let different_version = session();
+        cache
+            .prepare(&different_account, &other, "0.167.0")
+            .unwrap();
+        cache
+            .prepare(&different_version, &account, "0.168.0")
+            .unwrap();
+        assert!(!different_account.join(MODEL_FILE).exists());
+        assert!(!different_version.join(MODEL_FILE).exists());
+
+        cache.prepare(&a, &account, "0.167.0").unwrap();
+        assert_eq!(fs::read_to_string(a.join(MODEL_FILE)).unwrap(), newest);
+    }
+
+    #[test]
+    fn remote_catalog_keeps_latest_snapshot_for_each_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = CodexCache::new(dir.path());
+        let account = format!("codex:{}", "a".repeat(64));
+        let other = format!("codex:{}", "b".repeat(64));
+        let relative = "cache/remote_plugin_catalog/0123456789abcdef.json";
+        let a = dir.path().join("a/state/codex");
+        let b = dir.path().join("b/state/codex");
+        put(&a.join(relative), b"newest");
+        put(&b.join(relative), b"older");
+        File::options()
+            .write(true)
+            .open(b.join(relative))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        cache.retire(&a, &account).unwrap();
+        cache.retire(&b, &account).unwrap();
+        cache.prepare(&b, &other, "0.167.0").unwrap();
+        assert!(!b.join(relative).exists());
+        cache.prepare(&a, &account, "0.167.0").unwrap();
+        assert_eq!(fs::read(a.join(relative)).unwrap(), b"newest");
+    }
+}

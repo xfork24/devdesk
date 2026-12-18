@@ -1,0 +1,15 @@
+devdesk-domain: 生成 3 个 SDK 输入文件
+devdesk-domain: OK — 3 个源定义，0 个平台处理器，0 个扩展组
+devdesk-domain: /Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-01/authoring-package.zip — 7 个文件，3010 字节
+Traceback (most recent call last):
+  File "/Users/hengliu/workspace/devdesk/tests/live/p4_analyst_intake.py", line 115, in <module>
+    main()
+  File "/Users/hengliu/workspace/devdesk/tests/live/p4_analyst_intake.py", line 109, in main
+    interview(Client(url), out, archive, args.brief)
+  File "/Users/hengliu/workspace/devdesk/tests/live/p4_analyst_intake.py", line 67, in interview
+    review = client.rpc("domain.review", {"archive": body})
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hengliu/workspace/devdesk/tests/live/client.py", line 25, in rpc
+    if 'error' in value:raise RuntimeError(method+': '+value['error']['data']['code']+': '+value['error']['message'])
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: domain.review: invalid_source: 引用字段 skills 必须为列表

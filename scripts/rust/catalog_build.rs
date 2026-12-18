@@ -34,9 +34,8 @@ fn read_catalog(root: &Path) -> std::collections::BTreeMap<String, String> {
     schemas::SCHEMAS.assert_valid("template-manifest.schema.json", &manifest);
     let mut files = std::collections::BTreeMap::from([("manifest.json".into(), manifest_text)]);
     for key in ["usage_index", "defaults"] {
-        if let Some(path) = manifest[key].as_str() {
-            files.insert(path.to_owned(), read(path));
-        }
+        let path = manifest[key].as_str().unwrap();
+        files.insert(path.to_owned(), read(path));
     }
     for (kind, paths) in manifest["types"].as_object().unwrap() {
         for path in paths.as_array().unwrap() {

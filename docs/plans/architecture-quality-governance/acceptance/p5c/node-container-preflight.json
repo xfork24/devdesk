@@ -1,0 +1,18 @@
+{
+  "source_commit": "eb8e068936a8f37753698848efb1ed73a2cf6ee7",
+  "image": "sha256:b19f2c5790a8ed41213cab0cf00a21a884d98f1f1c79b57d2158633097edb65c",
+  "runner": "node_test",
+  "environment": {
+    "network": "none",
+    "filesystem": "read-only"
+  },
+  "inputs": {
+    "tests/package.json": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8",
+    "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs": "b1f23a0e91324c65b0190336a72ddbea2fe657cf03b9058bcc25f78eec13a4c4",
+    "plugins/software-development/runtime/node-reporter.mjs": "4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb",
+    "schemas/domain-capability-discovery.schema.json": "4883470085972cdebdf4b81156a64f17a5c26515cf110b5e6691ccda927f911d"
+  },
+  "exit_code": 0,
+  "stdout": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 65.932167\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+  "stderr": ""
+}

@@ -1,0 +1,8 @@
+    Checking devdesk-domain v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/domain)
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/adapters)
+   Compiling devdesk-engineering v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/engineering)
+    Checking devdesk-spi v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/spi)
+    Checking devdesk-core v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/core)
+    Checking devdesk-engineering-adapters v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/engineering-adapters)
+    Checking devdesk-host v0.6.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/src/crates/host)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 36.65s

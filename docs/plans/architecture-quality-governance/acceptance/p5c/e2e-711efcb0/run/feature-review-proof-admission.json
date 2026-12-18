@@ -1,0 +1,71 @@
+{
+  "approval": null,
+  "controller": {
+    "acknowledged_cursor": 5565,
+    "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "bootstrap_epoch": 4,
+    "checkpoint": {
+      "summary": "Task PR #4 已合入确切 Feature 临时分支，候选及合入提交均为 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6，实际候选回归 2/2，平台确认同步及完成。根 implementation 已接纳。已委托 Feature 集成工作区、独立评审与源回归，等待评审并保留 Cargo 缺失导致的格式核验缺口。",
+      "turn_id": "17b6ae22-c349-ed4d-b571-9d5ec9ac7c56",
+      "waiting_for": [
+        "f95280ea-c068-2e0c-e255-8772570adc61"
+      ]
+    },
+    "delivery_id": "controller:7738adbb-a67b-9105-660e-df2c5cf1db90:4:16",
+    "epoch": 4,
+    "event_cursor": 16,
+    "harness_permission_ref": "builtin-permission-harness-full-access:2",
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "policy": {
+      "allow_task_revision": true,
+      "allowed_operations": [
+        "accept",
+        "apply",
+        "cancel",
+        "complete",
+        "configuration.apply",
+        "configuration.preview",
+        "configuration.read",
+        "dispatch",
+        "import",
+        "input",
+        "inspect",
+        "pause",
+        "preview",
+        "project.read",
+        "reconcile",
+        "request_decision",
+        "resume",
+        "retry",
+        "rework",
+        "segment",
+        "start",
+        "stop"
+      ],
+      "human_operations": [
+        "apply"
+      ],
+      "max_tool_calls_per_turn": 64,
+      "max_turns_per_wakeup": 8,
+      "timeout_seconds": 1800,
+      "waivable_requirements": []
+    },
+    "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+    "predecessor_session_id": "9612332c-efe6-b4c6-44c8-ee1cd556b417",
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "reason": "",
+    "role_ref": "software-development.role-team-manager:2",
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "run_state": "runnable",
+    "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+    "snapshot_id": "c571d3ed-eeb0-d9a8-9889-877e63698cd8",
+    "source_cursor": 5874,
+    "status": "active",
+    "timeout_restarts": 0,
+    "wait_deadline": null,
+    "wait_turn_id": "17b6ae22-c349-ed4d-b571-9d5ec9ac7c56",
+    "wakeup_turns": 0,
+    "workspace_only": false
+  },
+  "id": "7738adbb-a67b-9105-660e-df2c5cf1db90"
+}

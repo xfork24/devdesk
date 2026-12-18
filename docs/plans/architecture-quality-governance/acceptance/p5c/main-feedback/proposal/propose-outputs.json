@@ -1,0 +1,83 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "d6fb2f1b392623e09c600434b3c10d7cf5cd75c211e63a75a36dd4859c5e07b8",
+      "created_at": 1797035807634,
+      "data": {
+        "artifact_id": "e7282eb2-1852-2086-a703-5f54820d4fd1",
+        "delivery_ref": "software-development.delivery-platform-improvement-proposal:1",
+        "execution_id": "18b04acf-f431-cfd2-6427-596e4cc1a716",
+        "input_digest": "d8833f568e9e1e977c40f57534f875c5b0758f7876db874512cdc3bc99f8b449",
+        "input_manifest_ref": "workflow-inputs:18b04acf-f431-cfd2-6427-596e4cc1a716",
+        "port": "candidate",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "1924215f-79ee-1b38-b8d8-8458ebf9658e",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "9366b46d-079a-5155-46df-13937142cc85",
+              "protocol_artifact": "21d1abfd-3979-468e-ab4f-804b422ea3cf",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "fd662d3e-96e3-1036-469e-70093d0018b3",
+              "turn_id": "d259cbd2-4573-6819-d32c-cb65806db77a",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "turn_id": "d259cbd2-4573-6819-d32c-cb65806db77a",
+          "value_digest": "476b80ca01d46bbee3eb58cd9674ac41edf78cc960d02388c04c6f3f981ec10b"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "scope",
+              "kind": "semantic",
+              "name": "故障、授权与回执",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-improvement:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-platform-improvement-proposal:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "476b80ca01d46bbee3eb58cd9674ac41edf78cc960d02388c04c6f3f981ec10b"
+        },
+        "value": {
+          "diagnosis": "冻结基线为 software-development.p5c-trial.inspect:1。流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec 的计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 在 verify 步骤记录执行 a61355a0-192f-cedf-9fb6-4213441c2d63，失败码为 domain_handler_rejected，效果为 not_applied。回执显示，已认证的 GET /capabilities?detail=1 响应缺少 agent_improvement 描述符。外部 SDK 可以发现改进 RPC，但无法从详细目录判断 Host 支持的改进目标。缺口位于 Host 的公共能力发现契约，本候选按通用平台层 L2 归类。冻结输入的 editable_fields 为空，现有证据也未指向可补齐描述符的配置或授权。最小改动面是详细能力目录及其 HTTP 和 CLI 表达。配置、流程和执行记录读取均返回 blocked，因此未能独立重放原执行或核实 CLI 当前输出。来源为 execution-input:18b04acf-f431-cfd2-6427-596e4cc1a716:request，原失败回执的证据 SHA-256 为 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43。",
+          "items": [
+            {
+              "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+              "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+              "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+            }
+          ],
+          "layer": "L2"
+        }
+      },
+      "definition_id": "18b04acf-f431-cfd2-6427-596e4cc1a716",
+      "id": "96e727e9-4709-f2ab-b99f-292811815f15",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"96e727e9-4709-f2ab-b99f-292811815f15\",\"pointer\":\"\",\"value_digest\":\"476b80ca01d46bbee3eb58cd9674ac41edf78cc960d02388c04c6f3f981ec10b\"}",
+      "name": "candidate",
+      "revision": 1,
+      "scope": "project:cba93c3e-9d99-47ec-b38c-675b1059ed90",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

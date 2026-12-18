@@ -1,0 +1,1 @@
+devdesk-domain: domain-model-v1.schema.json: deliveries/original-order/acceptance ['按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。'] is not of type 'string'

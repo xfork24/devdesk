@@ -1,0 +1,4 @@
+{
+  "epoch": 4,
+  "input": "暂缓本候选的合入，不降低门禁。GitHub PR #5 候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 的 Required Rust matrix 实际失败，Linux 和 macOS job 先在 python3 tests/entrypoints/rpc_contract_inventory.py 停止，且本机基线 711efcb0 与候选同样报告 skill.rs、workflow.improvement.run 未分类；workbench 也两边为红，具体原因正在核对。候选另有实测 cargo fmt --all -- --check 单处失败，位于 crates/host/src/main.rs 的 build_catalog 闭包。请诊断同一 Feature 如何用现有原生窄返工路径修复本候选引入的 Rust 格式问题，保留旧 PR、回执、原始范围与所有门禁。务必提出明确的返工计划，区分基线失败，任何分支操作限定到原授权范围。等待证据或阻断建议，勿请求对原 hold 合入。"
+}

@@ -1,0 +1,433 @@
+{
+  "delivery_ref": "f4a33e90-9a49-409b-bc9f-a58b00cde9c8:1",
+  "source": "Frozen planning revision, independent rejection and the actual test-runner image binding and preflight",
+  "value": {
+    "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+    "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+    "passed": true,
+    "raw_files": {
+      "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+      "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+      "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+      "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+      "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+      "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+      "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca",
+      "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+      "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+      "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+      "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+      "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+      "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+      "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+      "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+      "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+      "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+      "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+      "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+      "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+      "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+      "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+      "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+      "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+      "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+      "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+      "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+      "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+      "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+      "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+      "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+      "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+      "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+      "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+      "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+      "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+      "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+      "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14"
+    },
+    "previous_plan": {
+      "output_id": "53a2a349-22c5-23d0-1d45-e50bb69d2060",
+      "input_ref": "devdesk-material-input:{\"source_id\":\"53a2a349-22c5-23d0-1d45-e50bb69d2060\",\"pointer\":\"\",\"value_digest\":\"f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618\"}",
+      "value": {
+        "tasks": [
+          {
+            "acceptance": [
+              {
+                "condition": "冻结需求基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 的认证详情请求至少一次返回 HTTP 200 和可解析的目录，顶层缺少 agent_improvement。",
+                "id": "AC-1",
+                "independent_test": "独立验收方复用 tests/live/p5c_verify_candidate.py 的 start、Client、capture 重放原场景，留一份含认证场景、状态、原始目录、版本与实际断言的基线回执。",
+                "regression": "专项审查确认变更仅为闭包排版。项目 Node 回归验证 discovery schema 及嵌入数据。"
+              },
+              {
+                "condition": "同一新候选签名 Host 的认证详情 HTTP 和 CLI --describe 各至少采集一次，完整 agent_improvement 语义一致。两端均须通过整数 1 和三个指定目标的逐项断言。",
+                "id": "AC-2",
+                "independent_test": "保留一份候选回执和两端原始输出，严格验证版本类型及 workflow、skill、platform，按完整成员集合比较无重复的字符串目标。另沿用原 Task 的冻结独立 Node 入口。平台在原验证目录叠加测试并核验其相对路径解析到 /work/crates/spi/src/protocol/agent_improvement.json，基线缺失应触发业务断言，候选应通过。",
+                "regression": "平台在实际 runtime.sandbox.image 上以只读 /work、断网、无 Host gateway 和 60 秒时限执行 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。入口只用 Node 内置模块和工作区嵌入 JSON、schema，无需 npm、认证变量或缓存。平台校验激活领域包注入的报告器摘要 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb，预检实际镜像、精确提交导出和非空结构化事件。需要准备时，在断网前运行 tests/entrypoints/prepare_project_test_runtime.py，来源为 tests/fixtures/project-runtime/Dockerfile 固定的 Node 24.13.0-bookworm-slim 基础镜像 sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f，绑定实际镜像 ID。Rust 依 .github/workflows/rust.yml 在 Ubuntu 与 macOS 跑格式及完整矩阵，复用 Cargo.lock。"
+              },
+              {
+                "condition": "默认 HTTP、详情 HTTP、CLI --print 和 --describe 各完成一组基线与新候选配对测量。",
+                "id": "AC-4",
+                "independent_test": "固定机器、负载、数据、配置、身份并轮换版本顺序。每入口每版本预热 10 次、计量 200 次，记录原始延迟与字节数、P50、最近秩 P95、字节中位数及差异。HTTP 从发起到读取并校验 JSON，CLI 从启动到收齐并校验 stdout。",
+                "regression": "按已复审设计 9f3c2d6c-ba24-c4dc-7449-de9c828355f3 的 AC-4，复用 p5c_verify_candidate.py::benchmark，两个 HTTP 入口分别执行候选 P95 ≤ 基线 P95 × 1.20 + 1 ms。CLI 两项报告实测及差异，适用项目标准待核实，取得对应标准后按其判定。汇总一份报告，字节数按目录契约解释。"
+              },
+              {
+                "condition": "四类目录入口各至少一组基线与候选单次调用对照。详情复用共享目录路径，四组均无新增网络调用。",
+                "id": "AC-5",
+                "independent_test": "验收方先验证所用签名制品环境的进程和套接字跟踪能力并记录工具版本。可复用原验收获准的跟踪设施，先以已知回环连接和失败连接确认可见性。观测 Host、CLI 及子进程的连接和发送，覆盖失败尝试及已建连接流量。认证及监听就绪在窗口外，按进程、目的地和请求窗口比较，单列预期 HTTP 回环流量及四组结果。",
+                "regression": "专项对照 Host 的 detailed_capabilities 与 SPI 的 current_with_discovery、嵌入描述符及默认 current 路径。观测工具或环境故障按实际状态记录，恢复后补跑。"
+              },
+              {
+                "condition": "新候选的签名 Host 验收、独立测试、项目回归和全部适用 CI 的真实结果均绑定确切版本，满足既有门禁后方可进入人工审批。",
+                "id": "AC-6",
+                "independent_test": "验收方接收与提交绑定的同 OS、同架构基线和候选 Host、software-development-p5c.zip、配套 policy.json 及 tests/fixtures/domain-packages/software-development-pre-v7.zip，按摘要交接至只读制品目录。构建方使用 Rust 1.99.1、Cargo.lock 和正式打包入口。签名方在获准 macOS 环境按 scripts/platform/macos/sign-macos.sh 使用获准身份，独立执行 codesign --verify --strict，核对实测二进制与签名制品 SHA-256。执行方预检 Python 标准库、本仓库 tests/live 导入、回环、私有会话引导及可写系统临时目录，并为 HTTP、CLI 和清理设置时限。",
+                "regression": "平台汇总 AC-1 至 AC-5 和三个补丁的专项回归，登记确切基线和候选提交、签名及制品摘要、配方、操作 ID、新证据摘要与真实终态，关联原 verify 623e9da4-8a73-e11f-ceec-fab3f506a8fd 和原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a。候选变更后重走适用门禁。跳过、取消和旧提交结果照实登记。交付、发布、采用与回退分别按实际回执确认。"
+              }
+            ],
+            "dependencies": [],
+            "dependency_reasons": [],
+            "instructions": "以冻结 candidate_rustfmt 的闭包诊断为准，让 json! 直接作为闭包体，逐项比对 JSON 表达式、求值和详细与轻量分支。保留共享详情组装、认证、错误与生命周期语义。实现方用 rust-toolchain.toml 锁定的 Rust 1.99.1 和 rustfmt 单独运行 cargo fmt --all -- --check，避免 inventory 先失败时掩盖格式结果。三个补丁均在同一 Feature、原 Task、PR #5 下单独评审，沿用已授权 P5c 临时分支和 PR 目标 codex/p5c-e2e-711efcb0，保留原提交与评审历史，main 在授权范围之外。三个任务共享候选现有接口，可并行验收各自改动，集成后由平台协调器对同一个新候选完成门禁并提交审批。",
+            "key": "host-build-catalog-format",
+            "scope": "仅修改 crates/host/src/main.rs 中 HTTP capabilities 的 build_catalog 闭包排版。",
+            "title": "修正 Host build_catalog 排版"
+          },
+          {
+            "acceptance": [
+              {
+                "condition": "两个非入口语境均通过，真正的未分类生产入口使检查非零退出并报告方法，两个同名字面量在真实分派入口仍须分类，已登记入口通过。 另行执行一次独立保留任务。冻结基线和新候选在同等配置与身份下各至少一轮，逐项通过默认目录、既有发现与 RPC、既有认证用例。",
+                "id": "AC-3",
+                "independent_test": "独立 node_test 用例在系统临时目录的源码夹具中分别验证两个非入口语境、未登记入口、同名字面量进入真实分派的反例和已登记入口，调用实际 Python 扫描器的生产过滤、字面量提取和分类函数，核对输出和退出状态。由测试平台在冻结 RPC 独立 node_test 配方时，将 recipe.image 与 runtime.sandbox.image 绑定至已观测的专用项目测试镜像 sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839，并核对实际容器镜像 ID。断网前在执行端按完整 ID 核验并准备该镜像。若执行端缺少该 ID，由平台先从保存该镜像的环境按 ID 导出、导入并核对完整摘要。无法取得时记录环境阻塞，由平台按授权流程解决镜像绑定后复跑，不以浮动标签、外层镜像或离线临时安装替代。冻结 python_runtime_evidence（execution-input:b8f6db85-605c-b93f-5f19-13355e7d3052:python_runtime_evidence，摘要 98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f）记录了旧候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 在该镜像及 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b 中的断网、只读 /work 观察。两者均实测 Node v24.13.0、/usr/bin/python3 为 Python 3.11.2，Node 成功启动扫描器，扫描器退出 1 并报告两处已知误判。后一镜像同时是规划外层镜像。正式 Red 和 Green 前，在各自实际绑定的新鲜容器内按冻结配方保持断网、无 Host gateway、只读 /work 和报告器注入，核对 Node v24.13.0。通过 Node 子进程调用 /usr/bin/python3 --version，确认 Python 3.11.2，再以 /work 为工作目录，经 Node 子进程用 /usr/bin/python3 -B 启动 tests/entrypoints/rpc_contract_inventory.py，核验标准库和仓库模块可导入、清单及生产源码可读、扫描器进入分类阶段。用 os.tmpdir() 在容器可写临时目录（/tmp）创建唯一子目录，验证写读和清理，夹具仅写入该子目录。无需 pip、npm、宿主路径或缓存。版本、启动、导入或文件访问失败均按环境故障记录。旧候选的观察用于核验环境可行性。由平台留存冻结基线和新候选各自的正式回执，记录确切提交、配方、镜像、版本、命令和实际 Red/Green 终态。 逐版本采集默认 HTTP 和 --print 并分别比较。对照详情既有字段，从顶层 rpc 和 discovery.rpc 分别定位 query.workflow_improvement 与 workflow.improvement.configure。复用无项目拒绝、项目配置及读取、陈旧版本冲突和不存在记录用例。逐版本运行有会话和无会话的默认及详情 HTTP、既有 /setup 和生命周期用例，保留原 instance_id 并验证 UUID v4 及同进程跨入口稳定。生成一份列明两版本及逐项实际结果的独立回执。",
+                "regression": "CI 在 Ubuntu 与 macOS 用 rust.yml 固定的 Python 3.13.11 运行 python3 -B tests/entrypoints/rpc_contract_inventory.py 与 python3 -B tests/entrypoints/test_architecture_checker.py。预检标准库、/work/scripts/check/rust_production.py、SPI 和 engineering 两个清单及生产源码，专项检查无需 pip 或外网。原动态契约、kernel 与 engineering 分区、HTTP 路由、访问分类和前置条件均须通过。 在 AC-6 的制品环境复用 tests/live/p5c_verify_candidate.py 的原有断言和隔离数据，复核原始输出和结果。Rust 矩阵和冻结 Node 回归照常执行。"
+              }
+            ],
+            "dependencies": [],
+            "dependency_reasons": [],
+            "instructions": "冻结 ci_comparison 的 Ubuntu 150478368522、macOS 150478368312 均在 RPC inventory 失败。只读命令复现了 skill.rs 和 workflow.improvement.run 误报。利用现有 Rust 词元和生产源码视图，只在模块 #[path] 属性和 workflow_start.rs 的 configuration_hash 内部指纹语境识别对应字面量。保持生产源码扫描范围和原有分类门槛，禁止全局豁免、扩大忽略清单或跳过门禁。保留 RPC 清单、分派、权限和指纹计算。",
+            "key": "rpc-inventory-classification",
+            "scope": "仅修改 tests/entrypoints/rpc_contract_inventory.py 及 tests/entrypoints/test_architecture_checker.py 的相应回归用例。",
+            "title": "修复 RPC 静态清单误判"
+          },
+          {
+            "acceptance": [
+              {
+                "condition": "SDK 归档 catalog.json 与同批次归档 Host 的 --describe 完整 JSON 结构和值深等，包括详细 discovery 和符合版本及目标约束的顶层 agent_improvement。",
+                "id": "AC-2",
+                "independent_test": "独立验收方读取经校验的真实 SDK 归档并运行同批次 Host，对全量 JSON 做严格深等，独立断言整数版本、目标成员和 discovery。用测试夹具分别改变、缺失或额外增加详情字段，确认差异会使发行断言失败。",
+                "regression": "复跑 package.sh sdk 与 node tests/entrypoints/domain_release.mjs dist。保留可复现构建、全部归档校验和、SDK-only 构建及版本安装、升级和回退检查。归档、运行和 CI 结果绑定同一候选。"
+              },
+              {
+                "condition": "同一 Host 的 --print 独立通过轻量断言，保留既有 host_version、package_format、domain_protocol 等基础契约，并省略 discovery 与 agent_improvement。",
+                "id": "AC-3",
+                "independent_test": "单独运行 --print 并捕获原始 stdout。核对基础字段以及两项详细字段均缺失。轻量输出的完整跨版本比较由 AC-3 原独立保留任务执行。",
+                "regression": "发行验收独立检查 --print 的 Host 版本与既有基础协议字段、详细字段缺失，继续运行 domain-sdk、两项 independent-build 和 workbench 的发布验收步骤。"
+              }
+            ],
+            "dependencies": [],
+            "dependency_reasons": [],
+            "instructions": "冻结 ci_comparison 记录 domain-sdk 作业 150480610696 通过、workbench 作业 150481046137 第 16 步失败。scripts/release/package.sh sdk 使用 capabilities --describe 写入 catalog.json，发行验收应从同批次 Host 归档解出的二进制分别运行 --describe 和 --print。两次运行均使用干净临时目录及显式超时。CI 依 .github/workflows/domain-release.yml 在 Ubuntu 24.04 准备同一新候选的 Host、SDK、Web 和两个领域归档及校验和。使用该工作流固定的 Node 24.22.0、Python 3.13.11、scripts/check/requirements.txt 的版本与哈希及仓库 npm 锁文件。由 CI 在验收前准备 checkout/web/node_modules 中锁定的 Playwright 1.65.0，安装并预检其 Chromium、系统库与字体。运行 tests/entrypoints/prepare_domain_worker_runtime.py，预检 Docker 和 worker 镜像 node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f。完整发行验收使用 CI 的 dist、回环和系统临时目录。",
+            "key": "sdk-archive-catalog-acceptance",
+            "scope": "仅修改 tests/entrypoints/domain_release.mjs 中的归档目录与轻量目录断言。保留 package.sh、SDK discover、发行配方与其余发行门禁。",
+            "title": "修正 SDK 打包目录验收"
+          }
+        ]
+      }
+    },
+    "rejected_review": {
+      "output_id": "b752aa8d-4355-0597-e282-ae078ce6b8de",
+      "input_ref": "devdesk-material-input:{\"source_id\":\"b752aa8d-4355-0597-e282-ae078ce6b8de\",\"pointer\":\"\",\"value_digest\":\"034381c5a815847a8392966e63ffcccb88d3367d9fa49669ab93101fd49a4f1a\"}",
+      "value": {
+        "approve": false,
+        "checks": [
+          {
+            "evidence": "工作区 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 是恢复规划上游。三项修复限于 Host 闭包排版、RPC 清单语境识别和 SDK 发行断言。计划保留原 Feature、Task、PR #5、目标分支和历史，三项修复汇合后由协调器封存新候选检查点，供后续评审和回归共同引用。",
+            "key": "check-scope-and-version",
+            "locations": [
+              {
+                "locator": {
+                  "pointer": "/revision",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:workspace",
+                "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+              },
+              {
+                "locator": {
+                  "pointer": "/tasks",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "end": 10,
+                  "start": 5,
+                  "type": "lines"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:design",
+                "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+              }
+            ],
+            "passed": true
+          },
+          {
+            "evidence": "Host 任务承接 AC-1、AC-2、AC-4、AC-5、AC-6，覆盖原场景、双端描述符、四组性能和网络对照及真实回执。RPC 任务承接 AC-3 的两版本独立保留任务，并保留真实分派入口的分类门槛。SDK 任务用同批 Host 核对归档与 --describe 的完整 JSON 深等，并单独验证 --print。两组 HTTP 沿用既有 P95 门槛，两组 CLI 记录实测及差异，判定沿用已审设计的待核实状态。",
+            "key": "check-content-and-interfaces",
+            "locations": [
+              {
+                "locator": {
+                  "pointer": "/tasks/0/acceptance",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "pointer": "/tasks/1/acceptance/0",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "pointer": "/tasks/2/acceptance",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "end": 39,
+                  "start": 34,
+                  "type": "lines"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:design",
+                "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+              }
+            ],
+            "passed": true
+          },
+          {
+            "evidence": "常规 Node 回归有冻结入口、60 秒时限、报告器、只读挂载、断网和准备路径。RPC 独立测试的唯一计划路径要求将 recipe.image 与 runtime.sandbox.image 绑定到 sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839。两条旧候选断网 Docker 观察均显示 Node v24.13.0 可通过 /usr/bin/python3（3.11.2）启动扫描器并进入分类阶段。导入镜像可解决执行端镜像存量，现有材料仍未给出正式 tests.run 接受该自定义绑定并将其用于独立容器的证据。平台拒绝读取未转交的 engineering-tool-tests-run:3 和 Green 回执 96f47a97-f399-5559-615a-060b2f487e6a。最小修订是提供平台支持的 62489485… 原生绑定及可解析的冻结配方，或在转交的 Green 回执和合同确认后，改用受支持的 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b 绑定。保留正式 Red、Green 各自的隔离预检、回执及全部后续门禁。",
+            "key": "check-regression-environment-readiness",
+            "locations": [
+              {
+                "locator": {
+                  "pointer": "/tasks/1/acceptance/0/independent_test",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "pointer": "/observations/0",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:python_runtime_evidence",
+                "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+              },
+              {
+                "locator": {
+                  "pointer": "/observations/1",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:python_runtime_evidence",
+                "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+              },
+              {
+                "locator": {
+                  "pointer": "/regression",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:test_configuration",
+                "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+              },
+              {
+                "locator": {
+                  "end": 27,
+                  "start": 21,
+                  "type": "lines"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:design",
+                "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+              }
+            ],
+            "passed": false
+          },
+          {
+            "evidence": "核对本轮计划输出 53a2a349-22c5-23d0-1d45-e50bb69d2060、冻结 PRD 和设计，以及两份上游评审的放行结果。AC-6 保留原 verify 执行和证据 SHA-256，要求登记新候选的真实提交、配方、操作和终态。旧候选观察仅支持环境核验。当前 /work 无源码检出，历史阻断报告 4856c3a6-121c-1167-4635-e19b687335df 未获转交，核对依据为当前冻结材料。",
+            "key": "check-evidence-provenance",
+            "locations": [
+              {
+                "locator": {
+                  "pointer": "/approve",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:requirements_review",
+                "value_digest": "0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59"
+              },
+              {
+                "locator": {
+                  "pointer": "/approve",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:design_review",
+                "value_digest": "dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d"
+              },
+              {
+                "locator": {
+                  "pointer": "/tasks/0/acceptance/4",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              },
+              {
+                "locator": {
+                  "end": 61,
+                  "start": 57,
+                  "type": "lines"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:requirements",
+                "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+              },
+              {
+                "locator": {
+                  "pointer": "/commit",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:python_runtime_evidence",
+                "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+              }
+            ],
+            "passed": true
+          },
+          {
+            "evidence": "三个任务 key 全局唯一，dependencies 与 dependency_reasons 均为空数组，修改路径互不重叠。图中无悬空边、自依赖、重复边或环。源工作区和修复汇合后的新检查点属于工作流执行图。",
+            "key": "check-task-dependency-graph",
+            "locations": [
+              {
+                "locator": {
+                  "pointer": "/tasks",
+                  "type": "json_pointer"
+                },
+                "source_ref": "execution-input:5c7d0511-e2b9-fef8-8770-6ee9b1a859e9:plan",
+                "value_digest": "f2fa05f0a342afe38e5d485bd5ebbbcb2c40b4637125c343feaa63d661b13618"
+              }
+            ],
+            "passed": true
+          }
+        ],
+        "summary": "冻结 P5c 恢复计划暂不放行。三项修复、AC-1 至 AC-6、任务依赖及历史保留均已核对。唯一阻断是 RPC 独立测试指定的 62489485… 镜像缺少正式测试平台可执行的绑定依据。3a329… 镜像已有断网预检，可在确认受支持的原生绑定后作为最小修订候选。"
+      }
+    },
+    "actual_test": {
+      "output_id": "96f47a97-f399-5559-615a-060b2f487e6a",
+      "recipe": {
+        "files": [
+          "tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs"
+        ],
+        "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "runner": "node_test",
+        "timeout_seconds": 60
+      }
+    },
+    "runtime_preflight": [
+      {
+        "tag": "devdesk/project-tests:1",
+        "image": "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+        "argv": [
+          "docker",
+          "run",
+          "--pull",
+          "never",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--mount",
+          "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+          "--entrypoint",
+          "node",
+          "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+          "-e",
+          "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+        ],
+        "exit_code": 0,
+        "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+        "stderr": ""
+      },
+      {
+        "tag": "3a329fe911b2",
+        "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "argv": [
+          "docker",
+          "run",
+          "--pull",
+          "never",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--mount",
+          "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+          "--entrypoint",
+          "node",
+          "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "-e",
+          "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+        ],
+        "exit_code": 0,
+        "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+        "stderr": ""
+      }
+    ],
+    "binding_source": {
+      "commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+      "tool_source": {
+        "type": "tool",
+        "identity": "engineering-tool-tests-run",
+        "revision": 3,
+        "name": "Run Independent Tests",
+        "scope": "global",
+        "data": {
+          "qualified_name": "tests.run",
+          "implementation": "platform",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "workspace": {
+                "type": "object"
+              },
+              "recipe": {
+                "type": "object"
+              },
+              "expect_assertion_failure": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "workspace",
+              "recipe"
+            ],
+            "additionalProperties": false
+          },
+          "output_schema": {
+            "type": "object"
+          },
+          "capabilities": [],
+          "runtime": {
+            "harness_ref": "builtin-harness-codex-managed:2",
+            "sandbox_ref": "builtin-sandbox-docker:2"
+          }
+        }
+      },
+      "planner_source_lines_514_to_551": "                            })?;\n                            let mut recipe = if handler == \"tests.project\" {\n                                configuration.ok_or_else(|| {\n                                    err(\"configuration_required\", \"项目回归缺少冻结配置\")\n                                })?[\"regression\"]\n                                    .clone()\n                            } else {\n                                p[\"recipe\"].clone()\n                            };\n                            if let Some(configuration) = configuration {\n                                if handler == \"tests.run\" {\n                                    require(\n                                        recipe[\"runner\"] == configuration[\"independent_runner\"],\n                                        \"独立测试执行器必须匹配冻结项目配置\",\n                                    )?;\n                                }\n                                if let Some(image) = recipe\n                                    .get(\"image\")\n                                    .and_then(Value::as_str)\n                                    .filter(|_| handler == \"tests.run\")\n                                {\n                                    require(\n                                        runtime.sandbox.image.as_deref() == Some(image),\n                                        \"测试配方镜像与冻结运行环境不同\",\n                                    )?;\n                                }\n                            }\n                            recipe[\"image\"] =\n                                json!(runtime.sandbox.image.as_ref().ok_or_else(|| err(\n                                    \"configuration_required\",\n                                    \"测试镜像未冻结\"\n                                ))?);\n                            let recipe: VerificationRecipe = serde_json::from_value(recipe)\n                                .map_err(|e| err(\"invalid_params\", e.to_string()))?;\n                            recipe.validate()?;\n                            let reporter = self\n                                .domain_reader\n                                .as_ref()"
+    }
+  },
+  "plan_revision_id": "3ed7e501-f6bd-cbbf-580d-37c297133bb8",
+  "control_version": 8
+}

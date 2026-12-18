@@ -1,0 +1,37 @@
+{
+  "feature_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+  "archive_sha256": "239573454328d4cd9d9d5854382c5329959cf1dec37457f6388c217c3e04e4d4",
+  "query_workflow_improvement": {
+    "id": "workflow_improvement_request:93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+    "status": "notifying",
+    "outcome": "delivered",
+    "feedback_output": null
+  },
+  "feedback_workflow": {
+    "id": "017fab2e-8b2a-9291-fb04-c19e24413af4",
+    "status": "running",
+    "execution_id": "f53ed5c0-2aab-af49-116e-9a0a1b3258cd",
+    "step_status": "running",
+    "turn_id": "384d7900-d477-da1c-0b02-a490ef06c56e",
+    "turn_status": "completed"
+  },
+  "read_only_sql": {
+    "live": [],
+    "packed": [
+      {
+        "id": "configured-task:384d7900-d477-da1c-0b02-a490ef06c56e",
+        "type": "configured_execution_task",
+        "revision": 1,
+        "status": null,
+        "feedback_execution_id": null
+      },
+      {
+        "id": "workflow_improvement_request:93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+        "type": "workflow_improvement_request",
+        "revision": 16,
+        "status": "notifying",
+        "feedback_execution_id": "017fab2e-8b2a-9291-fb04-c19e24413af4"
+      }
+    ]
+  }
+}

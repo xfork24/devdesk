@@ -547,13 +547,40 @@ impl Engine {
                                         let assistant =
                                             observed["assistant"].as_str().unwrap_or("");
                                         let mut result =
-                                            crate::agent_output::agent_output_envelope(assistant)?;
+                                            match crate::agent_output::agent_output_envelope(
+                                                assistant,
+                                            ) {
+                                                Ok(parsed) => parsed,
+                                                Err(error) => {
+                                                    if error.code == "output_invalid"
+                                                    && next.step == "propose"
+                                                    && self.can_resubmit_improvement(&mut commit, root, &next)?
+                                                    && self.schedule_workflow_self_repair(
+                                                        &mut commit, resources, &mut next,
+                                                        "原提案的 JSON 封套未通过解析，未接纳任何候选。",
+                                                        "仅重交原提案，保留原依据、适用范围与建议，不执行其他操作。只返回一个合法 JSON 对象。顶层 status、summary、outputs 各出现一次，候选放入 outputs.candidate。检查重复键和括号配对。",
+                                                    )?.is_none()
+                                                {
+                                                    return Ok(());
+                                                }
+                                                    return Err(error);
+                                                }
+                                            };
                                         crate::step_sessions::check_round_output(
                                             &resources.instance,
                                             &next,
                                             assistant,
                                             &mut result,
                                         )?;
+                                        if self.repair_unlinked_review(
+                                            &mut commit,
+                                            root,
+                                            resources,
+                                            &mut next,
+                                            &result.value,
+                                        )? {
+                                            return Ok(());
+                                        }
                                         if !result.repairs.is_empty() {
                                             format_repair = Some((
                                                 tid,
@@ -860,6 +887,7 @@ impl Engine {
     pub(crate) fn evaluate_native_workflows(&self) -> Result<()> {
         let _span = self.store.observe_query("runtime.evaluate_workflows");
         self.drive_native_workflow_reconciliations()?;
+        self.drive_workflow_improvements()?;
         let began = std::time::Instant::now();
         let mut visited = 0;
         let status_key = "workflow-observation-status";

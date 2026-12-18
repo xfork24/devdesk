@@ -1,0 +1,252 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "6bd919a914bfc37e96b6e3bdc2146156f1159ec0315b35ba0adb2b61e06313ac",
+  "created_at": 1797058534526,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 6,
+      "kind": "controller",
+      "session_id": "74851c7d-3613-74fe-2134-53f75b20a8bb",
+      "turn_id": "9ff70db4-a198-2afd-1eb5-40cc936ab1d1"
+    },
+    "plan_revision_id": "2614b631-4231-78c9-d938-847be16fb0c9",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "working_directory": null,
+                  "workspace_input": null
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 1,
+                  "retry_limit": 5,
+                  "timeout_seconds": 7500
+                },
+                "completion": {
+                  "op": "always"
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "p5c_recovery_plan_review"
+                ],
+                "executor": {
+                  "arguments": {
+                    "items": {
+                      "source": {
+                        "pointer": "/tasks",
+                        "port": "result",
+                        "step": "p5c_recovery_plan"
+                      },
+                      "type": "source"
+                    },
+                    "relations": {
+                      "type": "constant",
+                      "value": {
+                        "feature": [
+                          "$owner"
+                        ]
+                      }
+                    },
+                    "type_ref": {
+                      "type": "constant",
+                      "value": "software-development.task:1"
+                    }
+                  },
+                  "output_mapping": {},
+                  "tool_ref": "builtin-tool-entities-create:1",
+                  "type": "tool"
+                },
+                "inputs": {},
+                "key": "p5c_recovery_tasks",
+                "name": "登记经签核的三项 P5c 修复",
+                "node_id": "",
+                "outputs": {
+                  "result": {
+                    "content_checks": false,
+                    "delivery_ref": "software-development.delivery-task-creation-report:3",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [],
+                "responsible_role_ref": "software-development.role-team-manager:2",
+                "spec_refs": [],
+                "stage": "planning",
+                "tags": [],
+                "task_instructions": null
+              },
+              "type": "upsert_step"
+            },
+            {
+              "step": {
+                "access": {
+                  "working_directory": null,
+                  "workspace_input": null
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 21600
+                },
+                "completion": {
+                  "op": "always"
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "p5c_recovery_tasks"
+                ],
+                "executor": {
+                  "foreach": {
+                    "item_input": "item",
+                    "max_concurrency": 4,
+                    "min_items": 1,
+                    "source": {
+                      "pointer": "/created",
+                      "port": "result",
+                      "step": "p5c_recovery_tasks"
+                    }
+                  },
+                  "type": "workflow",
+                  "work_binding": {
+                    "input": "item",
+                    "pointer": "/work_ref"
+                  },
+                  "workflow_ref": "software-development.workflow-task-development:14"
+                },
+                "inputs": {
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "test_configuration": {
+                    "source": {
+                      "pointer": "",
+                      "port": "test_configuration",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "p5c_recovery_implementation",
+                "name": "按原 Task v14 门禁执行三项 P5c 修复",
+                "node_id": "",
+                "outputs": {
+                  "result": {
+                    "content_checks": false,
+                    "delivery_ref": "software-development.delivery-task-merge-receipts:2",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [],
+                "responsible_role_ref": "software-development.role-team-manager:2",
+                "spec_refs": [],
+                "stage": "implementation",
+                "tags": [],
+                "task_instructions": null
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "2614b631-4231-78c9-d938-847be16fb0c9",
+          "reason": "第一阶段：同一 Feature 登记并使用原 Task v14 执行三项已签核的 P5c 修复"
+        },
+        "control_version": 9,
+        "expected_revision": 333,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "2614b631-4231-78c9-d938-847be16fb0c9",
+        "preview_hash": "88d88107294c7791e03190fd9343dcbfcb6c3c324daf1d251d64ffe32f7a9bf5"
+      },
+      "control_version": 9,
+      "expected_revision": 333,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "采用两阶段接入。此审批项取代此前发出的实施审批 1da2bea7-979c-8d7f-0603-45a822a93b30 和联合审批 23ab0b39-fcd2-aa9a-a726-42844d6a835c。",
+        "completed_work": "提交了平台预演返回的完整规范变更对象。两个新增节点的 node_id 均为空字符串。",
+        "evidence": [
+          {
+            "execution_id": "4fde95af-30dd-6d73-e6ab-a3345c0aa13d",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "已签核的恢复规划",
+            "output_id": "8e12d4b2-98ca-3662-c527-42e19d35c37f",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "三项真实 Task 的确切范围与验收",
+            "session_id": "4df44bbc-0efc-0ae7-06ed-0809b45632c0",
+            "turn_id": "e0bf334b-92a7-0f68-6dd0-2128a0c2ef52"
+          },
+          {
+            "execution_id": "3be7b135-dd4f-c961-c8b4-3d975509f041",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "独立复审报告",
+            "output_id": "c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对通过结果和人工签核",
+            "session_id": "404dadab-f4f1-e9dd-b6db-b243aac56476",
+            "turn_id": "2edd7b15-7371-0e1d-05af-6e3e7e415f20"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "4fde95af-30dd-6d73-e6ab-a3345c0aa13d",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "已签核的恢复规划",
+            "output_id": "8e12d4b2-98ca-3662-c527-42e19d35c37f",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "三项真实 Task 的确切范围与验收",
+            "session_id": "4df44bbc-0efc-0ae7-06ed-0809b45632c0",
+            "turn_id": "e0bf334b-92a7-0f68-6dd0-2128a0c2ef52"
+          },
+          {
+            "execution_id": "3be7b135-dd4f-c961-c8b4-3d975509f041",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "独立复审报告",
+            "output_id": "c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对通过结果和人工签核",
+            "session_id": "404dadab-f4f1-e9dd-b6db-b243aac56476",
+            "turn_id": "2edd7b15-7371-0e1d-05af-6e3e7e415f20"
+          }
+        ],
+        "requested_action": "请审批第一阶段实施。Task 启动后，单独预演新检查点和正式交付门禁。",
+        "review_summary": "仅追加同一 Feature 下的三项 Task 登记与原 Task v14 执行，依赖已签核的恢复计划。原 Task、版本及各项签核均保留。",
+        "title": "P5c 第一阶段实施审批（平台规范变更）"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "2614b631-4231-78c9-d938-847be16fb0c9",
+      "reason": "第一阶段：同一 Feature 登记并使用原 Task v14 执行三项已签核的 P5c 修复"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "7c0df295-5b64-1388-fe08-58cfaafa9c95",
+  "immutable": false,
+  "name": "第一阶段：同一 Feature 登记并使用原 Task v14 执行三项已签核的 P5c 修复",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

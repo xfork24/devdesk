@@ -10,6 +10,7 @@
   "model_ref": "builtin-model-glm-5-3:1",
   "harness_ref": "builtin-harness-opencode-managed:2",
   "skills": [
+    "domain-onboarding.skill.engineer:2",
     "domain-onboarding.skill.engineer:3"
   ],
   "tools": [

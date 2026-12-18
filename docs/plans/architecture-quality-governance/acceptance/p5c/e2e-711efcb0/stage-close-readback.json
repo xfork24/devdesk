@@ -1,0 +1,792 @@
+{
+  "request": {
+    "data": {
+      "attempt": 1,
+      "candidate": {
+        "diagnosis": "冻结基线 software-development.p5c-trial.inspect:1 的 verify 步骤记录了 domain_handler_rejected，effect 为 not_applied。记录显示，经认证的 GET /capabilities?detail=1 缺少 agent_improvement 描述符。外部 SDK 已能发现改进 RPC，但无法从 Host 的详细能力目录判断其支持哪些改进目标。缺口位于 Host 的公开能力发现契约，归属 L2 平台层。冻结请求的 editable_fields 为空，现有证据也未显示流程配置或授权调整能补齐该目录字段。最小改动范围是详细能力目录的描述符及其 HTTP、CLI 输出。项目概览、执行记录、流程和配置读取调用均返回权限拦截，诊断以冻结输入记录为依据。失败执行 ID 为 623e9da4-8a73-e11f-ceec-fab3f506a8fd，流程实例为 79a2cbaf-bdae-506e-8402-4c9154a7d5f7，计划修订为 4b875c6a-c2b3-4645-8c48-31ebca53cea5，证据 SHA-256 为 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a。",
+        "items": [
+          {
+            "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+            "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+            "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+          }
+        ],
+        "layer": "L2"
+      },
+      "delivery_execution_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "delivery_work": {
+        "id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "kind": "entity",
+        "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9"
+      },
+      "origin": {
+        "execution_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+        "failure": {
+          "code": "domain_handler_rejected",
+          "effect": "not_applied",
+          "kind": "business",
+          "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+          "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+        },
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+        "kind": "workflow_failure",
+        "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+        "step": "verify",
+        "workflow_ref": "software-development.p5c-trial.inspect:1"
+      },
+      "policy": {
+        "baseline_ref": "software-development.p5c-trial.inspect:1",
+        "editable_fields": {},
+        "enabled": true,
+        "failure_code": "domain_handler_rejected",
+        "failure_step": "verify",
+        "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+        "max_attempts": 1,
+        "platform": {
+          "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+          "entity_type_ref": "software-development.feature:1",
+          "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+        },
+        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+        "proposer_ref": "builtin-devdesk-agent-administrator:2",
+        "required_skill_refs": [
+          "builtin-skill-agent-improvement:1",
+          "builtin-devdesk-skill-platform-improvement:1"
+        ],
+        "selection_ref": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9:1",
+        "verification_cases": []
+      },
+      "policy_revision": 1,
+      "proposal_execution_id": "36a31402-a2e4-2b7b-0d4d-dc3b2d43a038",
+      "proposal_output": {
+        "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+        "digest": "97806dffb41f43c8ab88e29f2d591170c976e6f0be3ef040b8784646ec64ab8c",
+        "execution_id": "0774ba89-8b50-fd3d-89fc-426137f537b5",
+        "harness_ref": "builtin-harness-codex-managed:2",
+        "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+        "native_session": "01a26805-879b-7952-bdbd-b4c0063459fd",
+        "output_id": "11e06f57-1890-6fdd-4d53-25fc512723a0",
+        "session_id": "e28d434b-47f5-1e9f-27b2-ef8cd9dff422",
+        "tool_refs": [
+          "builtin-tool-codex-native:2",
+          "builtin-tool-configuration-catalog:2",
+          "builtin-tool-configuration-read:2",
+          "builtin-tool-workflow-inspect:3",
+          "builtin-tool-workflow-outputs-read:3",
+          "builtin-tool-project-overview:2",
+          "builtin-tool-project-record-read:2"
+        ],
+        "turn_id": "15e520e0-063a-ccde-df67-b5957f2bdb3d"
+      },
+      "reason": null,
+      "registration_receipt": {
+        "agent_revision_id": null,
+        "digest": "a2882f76ea67763b7ea7224a76ef8fd78dbc1ee0223afe57cb5073a14de55608",
+        "execution_id": "161261b2-b00b-8af6-eab0-1ff1b45071de",
+        "output_id": "28e4a059-21c9-f8d9-2ae6-4e3ca1f11a28",
+        "session_id": null,
+        "turn_id": null
+      },
+      "rounds": [],
+      "status": "delivering"
+    },
+    "id": "workflow_improvement_request:623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+    "revision": 12
+  },
+  "feature": {
+    "id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "revision": 345,
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "paused": true,
+    "status": "running",
+    "plan_revision_id": "82835f24-e8d6-da06-e124-0c9d7db8ff3b",
+    "control_version": 11,
+    "steps": {
+      "requirements": {
+        "id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+        "status": "completed",
+        "outputs": {
+          "result": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+        },
+        "reason": "已形成 PRD，明确详细 HTTP 与 CLI 的描述符契约、基线复现、候选验证、独立兼容性任务、性能对照及回执追溯要求。需求基线待独立评审和人工确认。",
+        "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132"
+      },
+      "requirements_review": {
+        "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "status": "completed",
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "reason": "冻结 PRD 通过独立评审，五项检查全部通过。",
+        "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd"
+      },
+      "source_workspace": {
+        "id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "status": "completed",
+        "outputs": {
+          "result": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf"
+        },
+        "reason": "实际工具执行已完成",
+        "session_id": null
+      },
+      "design": {
+        "id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+        "status": "completed",
+        "outputs": {
+          "result": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3"
+        },
+        "reason": "已按独立评审修订 AC-4。四组配对实测均列为必做，认证 HTTP 沿用项目既有 P95 门槛。冻结基线未查到适用于两类 CLI 的性能标准，两组 CLI 均保留实测并将判定记为待核实。",
+        "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e"
+      },
+      "design_review": {
+        "id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+        "status": "completed",
+        "outputs": {
+          "result": "4d90d31e-7aab-0340-833a-1c13a5fa102a"
+        },
+        "reason": "独立设计复审通过。AC-4 保留四组配对实测，两个 HTTP 入口沿用既有门槛，两个 CLI 入口的性能判定按冻结 PRD 标为待核实。",
+        "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d"
+      },
+      "planning": {
+        "id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+        "status": "completed",
+        "outputs": {
+          "result": "0b418f58-c9a9-bcc2-e977-e7eae0c1e893"
+        },
+        "reason": "依据人工退回意见 1d6a7b7d-9227-849a-47f0-6056c2d44a95 和完整独立评审 278fd2c9-7cfb-2bf6-a174-a707038c834a，修订为一个可独立合入的代码 Task，保留 AC-1 至 AC-6 及全部人工门禁。制品验收和实际回执由同一改进请求的 Feature 后续门禁承接。计划通过结构与 DAG 校验。当前工作区 Node 回归观测为 1 项通过，正式隔离测试与制品回执待对应门禁执行。两项 CLI 性能门槛待核实。",
+        "session_id": "6798dd01-59e5-85e7-1383-860a3997234c"
+      },
+      "plan_review": {
+        "id": "0b6b734d-d69b-a155-8707-a98701693249",
+        "status": "completed",
+        "outputs": {
+          "result": "49260dd4-ff32-2100-90f3-6a22b61eb586"
+        },
+        "reason": "冻结任务计划通过独立复审，五项检查全部通过。",
+        "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262"
+      },
+      "tasks": {
+        "id": "6c9e0c65-7877-85d6-a216-1b7a0c9ce357",
+        "status": "completed",
+        "outputs": {
+          "result": "ae8cdf8a-5a6d-52c5-6b6c-b27023ae70ba"
+        },
+        "reason": "实际工具执行已完成",
+        "session_id": null
+      },
+      "implementation": {
+        "id": "c28cea97-9e08-0034-5a0b-87a44d4a7ed3",
+        "status": "completed",
+        "outputs": {
+          "result": "e9637947-05cc-2d74-3001-f1415eb34e22"
+        },
+        "reason": "本次实际子流程已经完成",
+        "session_id": null
+      },
+      "workspace_current": {
+        "id": "26c3fe80-9600-46be-0d97-81b53a565417",
+        "status": "completed",
+        "outputs": {
+          "result": "77c9ffae-d4ea-1c71-65f1-c435b35f2eb4"
+        },
+        "reason": "实际工具执行已完成",
+        "session_id": null
+      },
+      "workspace": {
+        "id": "47d615dd-8d71-da06-b946-b1cb2e4c925a",
+        "status": "completed",
+        "outputs": {
+          "diff": "3e913ab5-d05d-f732-2a6d-e31b7333ced5",
+          "result": "19dae0e4-e6fa-e129-2fcf-a509f047f59d",
+          "scope_diff": "c5ab779d-8b8a-db44-0db5-dc2542b62851"
+        },
+        "reason": "实际工具执行已完成",
+        "session_id": null
+      },
+      "review": {
+        "id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+        "status": "awaiting_acceptance",
+        "outputs": {
+          "result": "ee98d5d0-9958-36b0-25c6-958814ba21de"
+        },
+        "reason": "独立评审完成。PR #5 因候选新增的 Host 闭包未通过 rustfmt 检查而不放行。",
+        "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221"
+      },
+      "regression": {
+        "id": "46753026-19e4-37e9-3587-bdba3642ed71",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "source_publish": {
+        "id": "e6125c24-9436-7904-5363-a0697dc08197",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "target": {
+        "id": "b7645ca7-c681-d169-e26f-06ef0dc6ecae",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "publication": {
+        "id": "f8662ef9-4bb2-13a6-899a-c26d98c08d34",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "merge_regression": {
+        "id": "dd62e87b-4bb5-6c80-395d-5e8a221dfece",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "product_acceptance": {
+        "id": "b7ea7d9a-61ab-9530-bc5a-528d22af16da",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "approval": {
+        "id": "02dfd4c8-d998-fd29-fc41-127a999df678",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "merge": {
+        "id": "d0a38156-997f-d2a4-6683-acf76860851b",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "verified_host_adoption": {
+        "id": "8065cd7a-4771-764d-3a9e-3815092825d8",
+        "status": "queued",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      },
+      "p5c_recovery_plan": {
+        "id": "4fde95af-30dd-6d73-e6ab-a3345c0aa13d",
+        "status": "completed",
+        "outputs": {
+          "result": "8e12d4b2-98ca-3662-c527-42e19d35c37f"
+        },
+        "reason": "依据冻结复审报告 b752aa8d-4355-0597-e282-ae078ce6b8de 增量修订原计划 53a2a349-22c5-23d0-1d45-e50bb69d2060，仅更新 RPC 独立测试镜像及其正式绑定依据。任务结构与依赖图通过校验。保留三个补丁、断网预检、独立复审和原审批门禁。新候选的正式 Red/Green、签名 Host 验收、项目回归与 CI 由下游执行并留存回执。",
+        "session_id": "4df44bbc-0efc-0ae7-06ed-0809b45632c0"
+      },
+      "p5c_recovery_plan_review": {
+        "id": "3be7b135-dd4f-c961-c8b4-3d975509f041",
+        "status": "completed",
+        "outputs": {
+          "result": "c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de"
+        },
+        "reason": "P5c 恢复计划独立复审通过。RPC 独立测试镜像绑定的阻断项已关闭，正式测试和审批门禁继续适用。",
+        "session_id": "404dadab-f4f1-e9dd-b6db-b243aac56476"
+      },
+      "p5c_recovery_tasks": {
+        "id": "bd2454df-dd93-881e-ea57-973f708bb0d1",
+        "status": "completed",
+        "outputs": {
+          "result": "83d48f27-d906-093f-4e28-1efdd86116c1"
+        },
+        "reason": "实际工具执行已完成",
+        "session_id": null
+      },
+      "p5c_recovery_implementation": {
+        "id": "49dd53cc-6ecd-36d0-39e5-38a28de891b5",
+        "status": "running",
+        "outputs": {},
+        "reason": "",
+        "session_id": null
+      }
+    }
+  },
+  "children": [
+    {
+      "id": "203490f0-1c26-555b-0b33-e691eb3efdce",
+      "revision": 10,
+      "owner_id": "5b5297a4-3016-5b8c-9a25-e68c2cd436a8",
+      "paused": true,
+      "status": "running",
+      "plan_revision_id": "e1dd0421-e876-444d-a0bb-7a1deba95eea",
+      "control_version": 2,
+      "steps": {
+        "workspace": {
+          "id": "0d25b7f2-cb21-ce39-3b03-96723c3a9df3",
+          "status": "completed",
+          "outputs": {
+            "result": "744845a6-1f61-8c9a-81a3-c36ada5969a1"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "tests": {
+          "id": "109b3e00-4afe-cc2e-3996-cdfcc4bf3cf9",
+          "status": "running",
+          "outputs": {},
+          "reason": "",
+          "session_id": "1e7f1ee0-06e7-5605-c09c-176de4f1b35b"
+        },
+        "tests_snapshot": {
+          "id": "88ae9fb1-95ba-fe87-ece1-5d04002a63f2",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "red": {
+          "id": "1da2b68b-3727-5183-7b8b-fcbbc45f13b0",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation": {
+          "id": "97bdf5a6-cc31-ceaa-a85b-35f895343134",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation_snapshot": {
+          "id": "3b126c17-88c1-1e29-7416-190d72a8ec29",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "green": {
+          "id": "23fec536-35c5-b235-d0ed-79490c9aee8b",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "review": {
+          "id": "1a42e5e1-bc1f-2270-d3d3-1e96d9fd1429",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "regression": {
+          "id": "e6f40a46-e3fc-490e-266d-cdbf29021968",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "source_publish": {
+          "id": "6b4bb6d7-1544-94c4-79ca-8a9a32efca3b",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "target": {
+          "id": "6921e2b8-83f1-e572-2d2f-b1b11aca322d",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "publication": {
+          "id": "aa8ae89f-6978-1adb-4d3a-179f3a2ba516",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge_regression": {
+          "id": "776ecbcc-6583-4186-df0c-0ee721b0b1d7",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge": {
+          "id": "42d067e8-8491-9a59-2755-cc49e7f7c906",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        }
+      }
+    },
+    {
+      "id": "5c4ccf83-b93d-f2c7-519d-9832f8f0b234",
+      "revision": 11,
+      "owner_id": "816e2a6e-a929-597b-b0d5-7df59e2b48f5",
+      "paused": true,
+      "status": "running",
+      "plan_revision_id": "26d3dd7d-eef3-428a-913c-16711cf5138b",
+      "control_version": 2,
+      "steps": {
+        "workspace": {
+          "id": "7ecebc45-fc4a-e282-730f-18117930378a",
+          "status": "completed",
+          "outputs": {
+            "result": "a88d7c7b-6881-584d-23fe-097f6598b371"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "tests": {
+          "id": "c60594e9-be77-c3f3-0411-5402fba3f85a",
+          "status": "awaiting_acceptance",
+          "outputs": {
+            "result": "c27c482d-6185-07a7-bd11-23e8bc5c7b30"
+          },
+          "reason": "已在当前 Task 的独立测试目录逐字节复用原 P5c Node 用例，并确认相对路径解析到 /work/crates/spi/src/protocol/agent_improvement.json。按 node_test 配方在任务基线 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6 上自检，60 秒时限内执行 1 项，通过 1 项，业务断言失败 0 项，设施错误 0 项，退出码 0（命令观察 7c973d）。当前任务基线已包含描述符，本次闭包排版不改变目录行为，因此未观察到 Red。正式隔离测试镜像、平台 Red/Green 回执及签名 Host 验收仍待各自的实际执行。",
+          "session_id": "87bc3045-9337-702f-e380-e1be876d9f86"
+        },
+        "tests_snapshot": {
+          "id": "20c32334-e4c0-b638-322b-71f500fb8cf9",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "red": {
+          "id": "c11ebdb9-e973-632d-cea4-90aacc7a1628",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation": {
+          "id": "d92591f6-d57d-fc0b-b0b6-578cd5eabcae",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation_snapshot": {
+          "id": "c1dcd539-6b83-6248-dab6-6c0da3606918",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "green": {
+          "id": "acd16133-d4c7-5aaa-9dd8-41f01c729658",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "review": {
+          "id": "6653c615-76ad-3316-44fb-5e5a86df127c",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "regression": {
+          "id": "2ae991ae-c1a0-f44e-0c54-94b93a7cc599",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "source_publish": {
+          "id": "050df1d1-a6d3-3275-5547-4ef0844e7f14",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "target": {
+          "id": "1f38d903-a2cb-8d47-5f96-2ffda4bb80bd",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "publication": {
+          "id": "f6bc6bf5-3767-917e-a777-920ccfd232e9",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge_regression": {
+          "id": "2cda2e97-0c23-940e-7230-92db6d2ac763",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge": {
+          "id": "722572f4-83fc-e5c8-2794-bfe2cc6d3580",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        }
+      }
+    },
+    {
+      "id": "7479e462-774b-3769-1a46-6e4beec0aca9",
+      "revision": 85,
+      "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+      "paused": false,
+      "status": "completed",
+      "plan_revision_id": "e25b5eba-06e1-4a42-8a69-dcad8611e1ad",
+      "control_version": 6,
+      "steps": {
+        "workspace": {
+          "id": "8fa85e42-32a3-49e5-f0f9-43840f06ed6f",
+          "status": "completed",
+          "outputs": {
+            "result": "91107aba-7a5b-34cf-6620-2379763fe38b"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "tests": {
+          "id": "619b2439-ef32-c0a6-2f10-e8adf918e541",
+          "status": "completed",
+          "outputs": {
+            "result": "a6cf8076-be48-267a-9afc-d64dbac1a01b"
+          },
+          "reason": "已交付 1 个独立 Node 测试文件。以平台标识的冻结基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 为自检输入，在 Linux aarch64、Node v24.13.0 下使用仓库报告器运行配方中的唯一文件。命令观察 1f865a 的退出码为 1，共执行 1 项，0 项通过，1 项因描述符文件缺失触发预期的 ERR_ASSERTION，0 项测试设施错误。临时合成数据自检确认有效描述符通过，字符串版本、重复目标和缺失目标均触发对应断言。正式隔离镜像、只读挂载、禁网、Host gateway 关闭及平台报告器挂载条件待平台核验。正式 Red、Green 和项目回归以平台回执为准。",
+          "session_id": "6331c5d7-f87e-378c-1310-d12fe53dea8a"
+        },
+        "tests_snapshot": {
+          "id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+          "status": "completed",
+          "outputs": {
+            "diff": "f7bd3b10-f057-81d2-d510-2579460cb80b",
+            "result": "658e59f2-f5da-6c20-59c8-28b294d47bfc"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "red": {
+          "id": "1edd4282-a432-8294-39ee-87930e4aab33",
+          "status": "completed",
+          "outputs": {
+            "result": "b274bce9-e899-0c29-ff3e-6e70be27cf65"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "implementation": {
+          "id": "0059ead0-d5b7-56d7-a117-cecfb2a60dce",
+          "status": "completed",
+          "outputs": {
+            "result": "2ee02bf9-9d3f-21b3-b77a-27058f7c771f"
+          },
+          "reason": "已实现 Host 详情目录共享的 Agent Improvement 描述符。本地独立断言 1 项和项目回归 2 项通过。正式 Green、项目回归回执及制品验收仍待工作流执行。",
+          "session_id": "cc2f04c5-6a36-ddd6-8b7d-2a6cfb83c954"
+        },
+        "implementation_snapshot": {
+          "id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+          "status": "completed",
+          "outputs": {
+            "diff": "e5a68ef1-7adf-819b-14d5-a4815e221b15",
+            "result": "85706a9d-37d3-edea-8712-53e698febbb2",
+            "scope_diff": "3aee7829-0127-f0ac-07ec-13dd22a4d27c"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "green": {
+          "id": "2ef27848-294f-99f7-8775-ec44d201e0c5",
+          "status": "completed",
+          "outputs": {
+            "result": "96f47a97-f399-5559-615a-060b2f487e6a"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "review": {
+          "id": "f939e072-d61d-10cc-80ff-ee82ef23fd31",
+          "status": "completed",
+          "outputs": {
+            "result": "3de9a6ea-0acf-c2c3-648a-0501d57723d5"
+          },
+          "reason": "Task 代码评审通过。候选版本与冻结范围一致，平台独立 Red/Green 回执有效。用户报告的闭包格式问题已定位，评审容器缺少 Cargo，格式检查结果未能复现。",
+          "session_id": "75280b73-288e-a680-0140-541d31a0cffd"
+        },
+        "regression": {
+          "id": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+          "status": "completed",
+          "outputs": {
+            "result": "459109f4-9398-2ca4-3893-91b77222d564"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "source_publish": {
+          "id": "eedd5d49-a181-aee6-9d95-b3823a119957",
+          "status": "completed",
+          "outputs": {
+            "result": "6c9ae35f-ec9f-fa43-86c4-65fa544671f5"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "target": {
+          "id": "bf1022a0-4bd6-5d19-4750-477df158b936",
+          "status": "completed",
+          "outputs": {
+            "result": "d282e94a-88e1-f031-c328-442f10072445"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "publication": {
+          "id": "08b6522b-f465-fdc3-de4e-501b173be19d",
+          "status": "completed",
+          "outputs": {
+            "result": "101a4a92-a355-689a-703a-a37911dc9108"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "merge_regression": {
+          "id": "5f1493bf-5448-7bb5-1b5f-76e39de0defe",
+          "status": "completed",
+          "outputs": {
+            "result": "ef47bc6a-38dc-6012-d7c2-192c747a8935"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "merge": {
+          "id": "462872a9-f41e-5659-721d-81679fdd8d74",
+          "status": "completed",
+          "outputs": {
+            "result": "1c7d40a4-094c-25a0-e9a7-39c4de840ad3"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        }
+      }
+    },
+    {
+      "id": "a465232a-61a4-1d29-fe5a-55ea0b535577",
+      "revision": 10,
+      "owner_id": "e7aedb20-2b0b-5e47-aeeb-041d241b1e7d",
+      "paused": true,
+      "status": "running",
+      "plan_revision_id": "ef412461-6527-4230-b354-32536dfd403b",
+      "control_version": 2,
+      "steps": {
+        "workspace": {
+          "id": "2589ad46-9273-7415-9ce0-69c00735e10a",
+          "status": "completed",
+          "outputs": {
+            "result": "92af7ecd-804e-c17c-982e-a16f29d48f9e"
+          },
+          "reason": "实际工具执行已完成",
+          "session_id": null
+        },
+        "tests": {
+          "id": "63fff705-0066-02b9-f730-8ef72ede8736",
+          "status": "running",
+          "outputs": {},
+          "reason": "",
+          "session_id": "b3446c0e-0c4d-0337-4d3b-bdb48987653b"
+        },
+        "tests_snapshot": {
+          "id": "d8b84c75-24ee-ff70-7fad-f155819d4350",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "red": {
+          "id": "c5dd44ea-2f14-40f7-a93c-19d512f5affb",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation": {
+          "id": "6c56cbbf-5fcc-29de-6b11-615bd3ebd229",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "implementation_snapshot": {
+          "id": "a66a7f7a-9d47-eb92-c806-b67f14894015",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "green": {
+          "id": "f983c859-5714-51b6-2388-fa9bfceeaffb",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "review": {
+          "id": "81a93db9-b5dc-00f6-b300-8106fd1369c0",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "regression": {
+          "id": "f2e828ae-d407-9d0a-32f7-8078f5ef0abb",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "source_publish": {
+          "id": "7da3b414-25fc-7947-0330-78a8425ff87f",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "target": {
+          "id": "14f6bc2b-fd24-df11-c797-1204605eedaa",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "publication": {
+          "id": "169a39cf-f815-11af-db9d-dbef9334935c",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge_regression": {
+          "id": "6a2198b6-3125-965f-4a3a-86afc92c4724",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        },
+        "merge": {
+          "id": "aac8ae7a-31fe-993f-52a4-6a0cf064e9a9",
+          "status": "queued",
+          "outputs": {},
+          "reason": "",
+          "session_id": null
+        }
+      }
+    }
+  ]
+}

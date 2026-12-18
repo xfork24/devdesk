@@ -416,6 +416,7 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     let pid = devdesk_core::read_models::identifier(entry, "project_id")?;
     let path = experience_index::source_path(root, &pid)?;
     let conn = connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
+    feature_projection::mount(&conn)?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
     let raw: Value = load_table_filtered_params(&conn, "snapshots", "id=?1", &[&snapshot_id])?
         .pop()
@@ -555,6 +556,61 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     Ok(result)
 }
 
+#[cfg(test)]
+fn enrich_entry(state: &ProjectState, value: &Value) -> Value {
+    let mut entry = value.clone();
+    entry["availability"] = json!("available");
+    let source = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "configured_session" && value["session_id"] == r.definition_id);
+    if let Some(source) = source {
+        entry["workflow_instance_id"] = source.data["instance_id"].clone();
+        entry["step_execution_id"] = source.data["execution_id"].clone();
+        entry["plan_revision_id"] = source.data["plan_revision_id"].clone();
+        if entry["plan_revision_id"].is_null() {
+            let mut plans = std::collections::BTreeSet::new();
+            for row in &state.governance {
+                if row.r#type == "workflow_instance" && row.id == source.data["instance_id"] {
+                    if let Some(steps) = row.data["steps"].as_array() {
+                        for step in steps
+                            .iter()
+                            .filter(|step| step["id"] == source.data["execution_id"])
+                        {
+                            if let Some(plan) = step["plan_revision_id"].as_str() {
+                                plans.insert(plan.to_owned());
+                            }
+                        }
+                    }
+                } else if row.r#type == "workflow_execution_history"
+                    && row.data["workflow_instance_id"] == source.data["instance_id"]
+                    && row.data["id"] == source.data["execution_id"]
+                    && let Some(plan) = row.data["plan_revision_id"].as_str()
+                {
+                    plans.insert(plan.to_owned());
+                }
+            }
+            if plans.len() == 1 {
+                entry["plan_revision_id"] = json!(plans.first());
+            }
+        }
+        if let Some(workflow) = source.data["instance_id"]
+            .as_str()
+            .and_then(|id| state.configuration(id).ok())
+        {
+            entry["workflow_name"] = json!(workflow.name);
+        }
+    }
+    if let Some(snapshot) = state
+        .snapshots
+        .iter()
+        .find(|s| value["snapshot_id"] == s.id)
+    {
+        entry["summary"] = json!(snapshot.content.chars().take(320).collect::<String>());
+        entry["content_digest"] = json!(configuration_hash(snapshot));
+    }
+    entry
+}
 
 /// Shared read-only context adapter for UI and Agent calls.
 pub struct Reader {
@@ -775,7 +831,8 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             let path = experience_index::source_path(&self.root, project)?;
             let conn =
                 connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
-                    let artifact: Artifact =
+            feature_projection::mount(&conn)?;
+            let artifact: Artifact =
                 load_table_filtered_params(&conn, "artifacts", "id=?1", &[&artifact])?
                     .pop()
                     .ok_or_else(|| err("not_found", "历史证据不可用"))?;
@@ -932,5 +989,51 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             );
         }
         Err(err("not_found", "历史工作流不存在或来源项目不可用"))
+    }
+}
+
+#[cfg(test)]
+mod provenance_tests {
+    use super::*;
+    fn fact(kind: &str, key: &str, definition: &str, data: Value) -> ConfigurationRecord {
+        ConfigurationRecord {
+            id: key.into(),
+            r#type: kind.into(),
+            definition_id: definition.into(),
+            scope: Scope::global(),
+            name: kind.into(),
+            version: 1,
+            supersedes: None,
+            content_hash: configuration_hash(&data),
+            refs: References::new(),
+            data,
+            immutable: true,
+            revision: 1,
+            created_at: 0,
+        }
+    }
+    #[test]
+    fn legacy_experience_uses_exact_execution_plan_and_keeps_ambiguous_sources_unknown() {
+        let mut state = ProjectState::default();
+        state.governance.push(fact(
+            "configured_session",
+            "link",
+            "old-session",
+            json!({"instance_id":"workflow","execution_id":"old-step"}),
+        ));
+        state.governance.push(fact(
+            "workflow_instance",
+            "workflow",
+            "workflow",
+            json!({"active_plan_revision_id":"latest-plan","steps":[]}),
+        ));
+        state.governance.push(fact("workflow_execution_history","history","old-step",json!({"id":"old-step","workflow_instance_id":"workflow","plan_revision_id":"original-plan"})));
+        let entry = json!({"session_id":"old-session"});
+        assert_eq!(
+            enrich_entry(&state, &entry)["plan_revision_id"],
+            "original-plan"
+        );
+        state.governance.push(fact("workflow_execution_history","conflicting-history","old-step",json!({"id":"old-step","workflow_instance_id":"workflow","plan_revision_id":"other-plan"})));
+        assert!(enrich_entry(&state, &entry)["plan_revision_id"].is_null());
     }
 }

@@ -38,6 +38,7 @@ pub(super) fn load_rows<T: DeserializeOwned>(
 ) -> Result<Vec<T>> {
     let _span = performance::Span::new("sqlite.table_read_decode");
     let _packs = payload_store::read_scope();
+    let _history = history_archive::read_scope();
     let columns = columns(conn, table)?;
     let selection = columns
         .iter()
@@ -95,6 +96,14 @@ pub(super) fn load_rows<T: DeserializeOwned>(
         let mut value = row.map_err(storage)?;
         if table == "snapshots" && hydrate {
             project_storage::restore_snapshot(conn, &mut value)?;
+        }
+        if table == "events" {
+            value["detail"] = json!(history_archive::text(
+                conn,
+                "events",
+                Some(&value["id"].to_string()),
+                value["detail"].as_str().unwrap_or_default().to_owned()
+            )?);
         }
         if table == "events"
             && value["kind"] == "resource.changed"

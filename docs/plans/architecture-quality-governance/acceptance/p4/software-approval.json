@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "domain": {
+    "id": "software-approval-pilot",
+    "version": "1.0.0",
+    "revision": 1,
+    "name": "主干合入审批试点"
+  },
+  "roles": {
+    "reviewer": "人工审核独立代码评审、源版本与合并候选回归、产品验收与 PR 材料。"
+  },
+  "deliveries": {
+    "evidence": {
+      "name": "上游交付证据",
+      "fields": {},
+      "acceptance": "上游证据须与当前待审批变更对应。"
+    },
+    "approval-packet": {
+      "name": "主干合入审批包",
+      "fields": {
+        "inputs": "object",
+        "captured_at": "integer",
+        "operation_id": "string"
+      },
+      "producedBy": "capture",
+      "acceptance": "批准前核对 PR、独立代码评审、源和候选回归与产品验收。"
+    }
+  },
+  "workflows": {
+    "approval": {
+      "name": "主干合入批准",
+      "inputs": {
+        "publication": "evidence",
+        "review": "evidence",
+        "source_regression": "evidence",
+        "merge_regression": "evidence",
+        "product_acceptance": "evidence"
+      },
+      "steps": [
+        {
+          "id": "approval",
+          "name": "Approve Main Branch Merge",
+          "operation": "capture",
+          "arguments": {
+            "publication": {
+              "input": "publication",
+              "pointer": ""
+            },
+            "review": {
+              "input": "review",
+              "pointer": ""
+            },
+            "source_regression": {
+              "input": "source_regression",
+              "pointer": ""
+            },
+            "merge_regression": {
+              "input": "merge_regression",
+              "pointer": ""
+            },
+            "product_acceptance": {
+              "input": "product_acceptance",
+              "pointer": ""
+            }
+          },
+          "output": "approval-packet",
+          "approval": "human"
+        }
+      ]
+    }
+  },
+  "bindings": {
+    "capture": "builtin-tool-materials-capture:2"
+  }
+}

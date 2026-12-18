@@ -1,0 +1,7 @@
+{
+  "mode": "rust",
+  "expected_driver_epoch": 2,
+  "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+  "control_version": 1,
+  "reason": "临时异常恢复的旧调度器在隔离 Host 重启后已失效，设计产物已生成且尚未接纳，恢复原规则驱动处理同一轮。"
+}

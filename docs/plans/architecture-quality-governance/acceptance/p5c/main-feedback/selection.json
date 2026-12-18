@@ -1,0 +1,43 @@
+{
+  "content_hash": "4cc820f48e624217a94cabb6d85a3e99648248ca0fc25c34c26f25e4e64003b4",
+  "created_at": 0,
+  "data": {
+    "base_workflow_ref": null,
+    "extension_configurations": {
+      "test_configuration": {
+        "independent_runner": "node_test",
+        "language": "JavaScript / Node.js",
+        "regression": null
+      }
+    },
+    "harness_permission_ref": null,
+    "manager_turn_timeout_minutes": 30,
+    "orchestration": {
+      "mode": "rust"
+    },
+    "orchestrator_role_ref": null,
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
+    },
+    "sandbox_permission_ref": null,
+    "sandbox_ref": "builtin-sandbox-docker:2",
+    "schema_version": 4,
+    "standard_provenance": null,
+    "standard_ref": null,
+    "test_configuration": {
+      "independent_runner": "node_test",
+      "language": "JavaScript / Node.js",
+      "regression": null
+    },
+    "workflow_ref": "software-development.p5c-trial.inspect:1"
+  },
+  "definition_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+  "id": "cba93c3e-9d99-47ec-b38c-675b1059ed90:1",
+  "immutable": true,
+  "name": "P5c local feedback closure",
+  "revision": 1,
+  "scope": "project:cba93c3e-9d99-47ec-b38c-675b1059ed90",
+  "supersedes": null,
+  "type": "project_configuration",
+  "version": 1
+}

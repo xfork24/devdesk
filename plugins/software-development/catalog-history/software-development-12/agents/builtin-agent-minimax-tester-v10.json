@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-minimax-tester",
+  "revision": 10,
+  "name": "Test Engineer · DSH · MiniMax M3.1 Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-tester-minimax-dsh:8",
+  "role_ref": "software-development.role-tester:2",
+  "data": {}
+}

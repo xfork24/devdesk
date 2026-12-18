@@ -549,6 +549,51 @@ pub fn compose_configuration_catalog(
     Ok(catalog)
 }
 
+/// Retain records matching `visible` and drop any record that transitively refers to
+/// a hidden record, so the remaining slice remains a closed configuration graph.
+pub fn retain_visible_governance(
+    governance: &mut Vec<ConfigurationRecord>,
+    visible: &dyn Fn(&ConfigurationRecord) -> bool,
+) -> Result<()> {
+    let mut hidden = BTreeSet::new();
+    let mut kept = Vec::with_capacity(governance.len());
+    for record in std::mem::take(governance) {
+        if visible(&record) {
+            kept.push(record);
+        } else {
+            hidden.insert(record.id);
+        }
+    }
+    *governance = kept;
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    loop {
+        let mut next = Vec::with_capacity(governance.len());
+        let mut newly_hidden = Vec::new();
+        for record in std::mem::take(governance) {
+            let drop_record = (matches!(
+                record.r#type.as_str(),
+                "template_catalog_member" | "configuration_retirement" | "standard_archive"
+            ) && hidden.contains(&record.definition_id))
+                || configuration_edges(&record)?
+                    .iter()
+                    .any(|edge| hidden.contains(&edge.to));
+            if drop_record {
+                newly_hidden.push(record.id);
+            } else {
+                next.push(record);
+            }
+        }
+        *governance = next;
+        if newly_hidden.is_empty() {
+            break;
+        }
+        hidden.extend(newly_hidden);
+    }
+    Ok(())
+}
+
 /// Retain records matching `visible` and drop any record whose live references target
 /// either a hidden record or an unresolved external reference identified by `unresolved_ref`.
 pub fn retain_closed_governance(

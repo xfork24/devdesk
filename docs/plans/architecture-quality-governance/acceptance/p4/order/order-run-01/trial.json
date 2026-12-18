@@ -1,0 +1,33 @@
+{
+  "project": "ebb27e19-bdc5-4d83-b668-571346e59617",
+  "refs": {
+    "order": "p4-order-intake.order:1",
+    "sale": "p4-order-intake.sales-order:1",
+    "workflow": "p4-order-intake.accept-order:1",
+    "agent": "p4-order-intake.review-agent:1",
+    "relation": "source-order"
+  },
+  "complete": {
+    "entity": "29983211-eb19-48d1-99f6-527758dd5270",
+    "execution": "64ac2178-69f6-4790-a4b6-746596158dfe",
+    "input": {
+      "order-number": "P4-001",
+      "order-data": {
+        "product": "DEMO-ITEM",
+        "quantity": 1,
+        "shipping-address": "模拟地址 A"
+      }
+    }
+  },
+  "missing_address": {
+    "entity": "a2735db0-f820-4997-9a93-f66c8cd4d30d",
+    "execution": "7126f0ee-cf1f-213b-5ac6-73f5cab3dbf1",
+    "input": {
+      "order-number": "P4-002",
+      "order-data": {
+        "product": "DEMO-ITEM",
+        "quantity": 1
+      }
+    }
+  }
+}

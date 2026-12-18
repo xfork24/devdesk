@@ -1,0 +1,1595 @@
+{
+  "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+  "budget_wait_started": null,
+  "budget_waited_ms": 0,
+  "contract_digest": "1d5d3799c8c74dec84cca8d1768452a7d4d196626f760aded78d30fc9c9dcbef",
+  "failure": {
+    "code": "agent_failed_not_applied",
+    "effect": "not_applied",
+    "kind": "technical",
+    "message": "已核对原 Agent 轮次取消及 worker 停止证明，未提交业务结果，可直接重试",
+    "source_ref": "249c1cc1-6960-8587-447f-7c2122e39b25"
+  },
+  "finished": 1797052260013,
+  "id": "f2d29f7c-ece8-60bd-1344-fcc6e7c971e5",
+  "input_digest": "44d995ec816b41efb9d4a3fb1eee887fbf312f8c652e6e0404526261bd11b5b4",
+  "inputs": {
+    "candidate_rustfmt": {
+      "approved_design": {
+        "exact_ac_4": "| AC-4 | 对默认 HTTP、详情 HTTP、CLI `--print`、CLI `--describe` 分别完成一组基线与候选配对，固定机器、负载、数据状态、配置和身份，轮换同一轮内的版本顺序。认证 HTTP 两组直接复用 `p5c_verify_candidate.py::benchmark`，每版本每入口预热 10 次、计量 200 次，从请求发起计至读取并校验 JSON，分别按候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 判定。CLI 两组复用相同的配对采样和统计口径作描述性测量，每次从启动进程计至收齐原始 stdout 并完成同等 JSON 校验。四组分别记录两版本的原始延迟与字节数、P50、最近秩 P95、字节中位数及候选相对基线的实测差异，并汇总成一份性能记录，注明版本、环境、负载、采样次数、计时范围、规则出处和逐组判定。冻结基线所查的 P5c 验证器、原试点验收及 SDK 契约未给出适用于 `--print` 或 `--describe` 的性能标准。两组 CLI 各自保留实测与差异，依冻结 PRD 第 67–69 行将性能判定记为「待核实」，只有取得明确适用于对应命令及计时范围的项目既有标准后才按其判定。字节数按目录兼容断言解释，现有 P5c 脚本未设独立字节阈值。 [HTTP 计时与门槛](tests/live/p5c_verify_candidate.py#L153-L179) · [HTTP 采样调用](tests/live/p5c_verify_candidate.py#L235-L236) · [CLI 兼容断言](tests/live/p5c_verify_candidate.py#L191-L201) · [原试点性能验收](docs/plans/architecture-quality-governance/acceptance/p5c/approved-prd.md#L45-L49) · [SDK 目录契约](docs/sdk/kernel-sdk.md#L52-L56) |",
+        "independent_review_id": "4d90d31e-7aab-0340-833a-1c13a5fa102a",
+        "independent_review_summary": "设计复审通过。上一轮阻断已关闭。AC-4 保留默认及详细 HTTP、默认及详细 CLI 四组基线与候选的配对实测。两组 HTTP 沿用既有 P95 门槛，两组 CLI 按冻结 PRD 记录实测及差异，适用标准待核实。非阻断建议是在制品验收执行时为复用的 HTTP 请求及 CLI 子进程显式配置超时，落实设计第 30 行的时限要求。",
+        "output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3"
+      },
+      "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+      "original_failure": {
+        "origin": {
+          "execution_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+          "failure": {
+            "code": "domain_handler_rejected",
+            "effect": "not_applied",
+            "kind": "business",
+            "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+            "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+          },
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+          "kind": "workflow_failure",
+          "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+          "step": "verify",
+          "workflow_ref": "software-development.p5c-trial.inspect:1"
+        },
+        "original_archive_bytes_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "verify": {
+          "id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+          "reason": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+          "status": "failed"
+        }
+      },
+      "passed": true,
+      "performance": {
+        "cli_detailed": {
+          "p95_budget_ms": null,
+          "passed": null,
+          "summary": {
+            "baseline": {
+              "median_response_bytes": 85418.0,
+              "p50_ms": 8.7229165,
+              "p95_ms": 10.817458,
+              "samples": 200
+            },
+            "candidate": {
+              "median_response_bytes": 85546.0,
+              "p50_ms": 8.868521000000001,
+              "p95_ms": 10.796334,
+              "samples": 200
+            }
+          },
+          "warmup_requests_per_host": 10
+        },
+        "cli_lightweight": {
+          "p95_budget_ms": null,
+          "passed": null,
+          "summary": {
+            "baseline": {
+              "median_response_bytes": 11874.0,
+              "p50_ms": 8.107208,
+              "p95_ms": 10.84725,
+              "samples": 200
+            },
+            "candidate": {
+              "median_response_bytes": 11874.0,
+              "p50_ms": 8.2084795,
+              "p95_ms": 11.822792,
+              "samples": 200
+            }
+          },
+          "warmup_requests_per_host": 10
+        },
+        "detailed": {
+          "p95_budget_ms": 3.4204996,
+          "passed": true,
+          "summary": {
+            "baseline": {
+              "median_response_bytes": 59481.0,
+              "p50_ms": 1.357896,
+              "p95_ms": 2.017083,
+              "samples": 200
+            },
+            "candidate": {
+              "median_response_bytes": 59564.0,
+              "p50_ms": 1.349937,
+              "p95_ms": 1.886416,
+              "samples": 200
+            }
+          },
+          "warmup_requests_per_host": 10
+        },
+        "lightweight": {
+          "p95_budget_ms": 3.2451496,
+          "passed": true,
+          "summary": {
+            "baseline": {
+              "median_response_bytes": 10732.0,
+              "p50_ms": 0.5482085,
+              "p95_ms": 1.870958,
+              "samples": 200
+            },
+            "candidate": {
+              "median_response_bytes": 10732.0,
+              "p50_ms": 0.5479375,
+              "p95_ms": 1.837792,
+              "samples": 200
+            }
+          },
+          "warmup_requests_per_host": 10
+        }
+      },
+      "raw_files": {
+        "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+        "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+        "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+        "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+        "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+        "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+        "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+        "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+        "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+        "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+        "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+        "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+        "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+        "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+        "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+        "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+        "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+        "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+        "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+        "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+        "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+        "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+        "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+        "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+        "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+        "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+        "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14",
+        "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+        "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+        "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+        "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+        "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+        "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+        "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+        "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+        "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+        "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+        "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca"
+      },
+      "rustfmt": {
+        "diagnostic": "Diff in /Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/host/src/main.rs:664:\n         (current.clone(), app.lifecycle.snapshot())\n     };\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\n-    let build_catalog = |domain: Capabilities| {\n-        json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}})\n-    };\n+    let build_catalog = |domain: Capabilities| json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}});\n     let body = if query.get(\"detail\").is_some_and(|detail| detail == \"1\") {\n         match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\n             Ok(catalog) => catalog,\n",
+        "exit_code": 1,
+        "scope": "one closure layout in modified Host code"
+      },
+      "two_binary_observations": {
+        "baseline": {
+          "binary_sha256": "69acdbce1dfb6d4cbaa89c271b29754bbff36c623014b5abcb194f5941e4934c",
+          "cli_detail_descriptor_from_original_recheck": null,
+          "codesign_verify_strict_exit_code": 0,
+          "discovery_entries": {
+            "discovery.rpc": {
+              "query.workflow_improvement": {
+                "access": "read",
+                "extension": null,
+                "layer": "L0",
+                "precondition": "none",
+                "scope": "explicit"
+              },
+              "workflow.improvement.configure": {
+                "access": "mutation",
+                "extension": null,
+                "layer": "L0",
+                "precondition": "resource_read_set",
+                "scope": "explicit"
+              }
+            },
+            "rpc": [
+              "query.workflow_improvement",
+              "workflow.improvement.configure"
+            ]
+          },
+          "git_commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "http": {
+            "detail": {
+              "authenticated_status": 200,
+              "descriptor": null,
+              "endpoint": "/capabilities?detail=1",
+              "lifecycle": {
+                "instance_id": "98a395ce-d31d-437e-99a3-085f1ff58e07",
+                "revision": 1,
+                "status": "ready"
+              },
+              "unauthenticated_response": [
+                401,
+                "text/plain",
+                "Host session required"
+              ]
+            },
+            "lightweight": {
+              "authenticated_status": 200,
+              "descriptor": null,
+              "endpoint": "/capabilities",
+              "lifecycle": {
+                "instance_id": "98a395ce-d31d-437e-99a3-085f1ff58e07",
+                "revision": 1,
+                "status": "ready"
+              },
+              "unauthenticated_response": [
+                401,
+                "text/plain",
+                "Host session required"
+              ]
+            }
+          },
+          "project_rpc": {
+            "configured": {
+              "policy": {
+                "baseline_ref": "software-development.p5c-trial.inspect:1",
+                "editable_fields": {},
+                "enabled": true,
+                "failure_code": "domain_handler_rejected",
+                "failure_step": "verify",
+                "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+                "max_attempts": 1,
+                "platform": {
+                  "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+                  "entity_type_ref": "software-development.feature:1",
+                  "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+                },
+                "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+                "proposer_ref": "builtin-devdesk-agent-administrator:2",
+                "required_skill_refs": [
+                  "builtin-skill-agent-improvement:1",
+                  "builtin-devdesk-skill-platform-improvement:1"
+                ],
+                "selection_ref": "dc468a8c-fa09-4536-9580-9597ef3c54de:1",
+                "verification_cases": []
+              },
+              "revision": 1
+            },
+            "empty": {
+              "revision": 0
+            },
+            "installed_package": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda",
+            "missing_request": {
+              "revision": 0
+            },
+            "project_id": "dc468a8c-fa09-4536-9580-9597ef3c54de",
+            "readback": {
+              "data": {
+                "baseline_ref": "software-development.p5c-trial.inspect:1",
+                "editable_fields": {},
+                "enabled": true,
+                "failure_code": "domain_handler_rejected",
+                "failure_step": "verify",
+                "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+                "max_attempts": 1,
+                "platform": {
+                  "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+                  "entity_type_ref": "software-development.feature:1",
+                  "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+                },
+                "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+                "proposer_ref": "builtin-devdesk-agent-administrator:2",
+                "required_skill_refs": [
+                  "builtin-skill-agent-improvement:1",
+                  "builtin-devdesk-skill-platform-improvement:1"
+                ],
+                "selection_ref": "dc468a8c-fa09-4536-9580-9597ef3c54de:1",
+                "verification_cases": []
+              },
+              "id": "workflow_improvement_policy:dc468a8c-fa09-4536-9580-9597ef3c54de",
+              "revision": 1
+            },
+            "stale_update": {
+              "code": "revision_conflict",
+              "message": "项目改进策略已变化",
+              "method": "workflow.improvement.configure"
+            }
+          },
+          "setup_response": {
+            "code": "invalid_params",
+            "error": "请输入有效的数据目录",
+            "lifecycle": {
+              "instance_id": "b041ae45-28da-4f68-b942-8925e37086a0",
+              "revision": 1,
+              "status": "ready"
+            }
+          }
+        },
+        "candidate": {
+          "binary_sha256": "c444cd1646f91113bd9a01df851240f58f341955c910e215ddde4f4175ee7729",
+          "cli_detail_descriptor_from_original_recheck": {
+            "schema_version": 1,
+            "targets": [
+              "workflow",
+              "skill",
+              "platform"
+            ]
+          },
+          "codesign_verify_strict_exit_code": 0,
+          "discovery_entries": {
+            "discovery.rpc": {
+              "query.workflow_improvement": {
+                "access": "read",
+                "extension": null,
+                "layer": "L0",
+                "precondition": "none",
+                "scope": "explicit"
+              },
+              "workflow.improvement.configure": {
+                "access": "mutation",
+                "extension": null,
+                "layer": "L0",
+                "precondition": "resource_read_set",
+                "scope": "explicit"
+              }
+            },
+            "rpc": [
+              "query.workflow_improvement",
+              "workflow.improvement.configure"
+            ]
+          },
+          "git_commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+          "http": {
+            "detail": {
+              "authenticated_status": 200,
+              "descriptor": {
+                "schema_version": 1,
+                "targets": [
+                  "workflow",
+                  "skill",
+                  "platform"
+                ]
+              },
+              "endpoint": "/capabilities?detail=1",
+              "lifecycle": {
+                "instance_id": "61b0b596-8033-47b6-a2d9-c0bd6266bab7",
+                "revision": 1,
+                "status": "ready"
+              },
+              "unauthenticated_response": [
+                401,
+                "text/plain",
+                "Host session required"
+              ]
+            },
+            "lightweight": {
+              "authenticated_status": 200,
+              "descriptor": null,
+              "endpoint": "/capabilities",
+              "lifecycle": {
+                "instance_id": "61b0b596-8033-47b6-a2d9-c0bd6266bab7",
+                "revision": 1,
+                "status": "ready"
+              },
+              "unauthenticated_response": [
+                401,
+                "text/plain",
+                "Host session required"
+              ]
+            }
+          },
+          "project_rpc": {
+            "configured": {
+              "policy": {
+                "baseline_ref": "software-development.p5c-trial.inspect:1",
+                "editable_fields": {},
+                "enabled": true,
+                "failure_code": "domain_handler_rejected",
+                "failure_step": "verify",
+                "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+                "max_attempts": 1,
+                "platform": {
+                  "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+                  "entity_type_ref": "software-development.feature:1",
+                  "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+                },
+                "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+                "proposer_ref": "builtin-devdesk-agent-administrator:2",
+                "required_skill_refs": [
+                  "builtin-skill-agent-improvement:1",
+                  "builtin-devdesk-skill-platform-improvement:1"
+                ],
+                "selection_ref": "c1f15b73-a27d-4210-a762-78c9b3f968b6:1",
+                "verification_cases": []
+              },
+              "revision": 1
+            },
+            "empty": {
+              "revision": 0
+            },
+            "installed_package": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda",
+            "missing_request": {
+              "revision": 0
+            },
+            "project_id": "c1f15b73-a27d-4210-a762-78c9b3f968b6",
+            "readback": {
+              "data": {
+                "baseline_ref": "software-development.p5c-trial.inspect:1",
+                "editable_fields": {},
+                "enabled": true,
+                "failure_code": "domain_handler_rejected",
+                "failure_step": "verify",
+                "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+                "max_attempts": 1,
+                "platform": {
+                  "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+                  "entity_type_ref": "software-development.feature:1",
+                  "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+                },
+                "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+                "proposer_ref": "builtin-devdesk-agent-administrator:2",
+                "required_skill_refs": [
+                  "builtin-skill-agent-improvement:1",
+                  "builtin-devdesk-skill-platform-improvement:1"
+                ],
+                "selection_ref": "c1f15b73-a27d-4210-a762-78c9b3f968b6:1",
+                "verification_cases": []
+              },
+              "id": "workflow_improvement_policy:c1f15b73-a27d-4210-a762-78c9b3f968b6",
+              "revision": 1
+            },
+            "stale_update": {
+              "code": "revision_conflict",
+              "message": "项目改进策略已变化",
+              "method": "workflow.improvement.configure"
+            }
+          },
+          "setup_response": {
+            "code": "invalid_params",
+            "error": "请输入有效的数据目录",
+            "lifecycle": {
+              "instance_id": "aeed1888-2bd9-4762-9f63-334d26e21272",
+              "revision": 1,
+              "status": "ready"
+            }
+          }
+        }
+      },
+      "unscoped_rejections": {
+        "query.workflow_improvement": {
+          "code": "project_required",
+          "message": "请求需要明确的 project_id",
+          "method": "query.workflow_improvement"
+        },
+        "workflow.improvement.configure": {
+          "code": "invalid_params",
+          "message": "missing field `command_id`",
+          "method": "workflow.improvement.configure"
+        }
+      },
+      "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+    },
+    "ci_comparison": {
+      "baseline_ci": {
+        "checks": [
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926661475/job/150478702579",
+            "id": 150478702579,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926661475/job/150478702022",
+            "id": 150478702022,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926642209/job/150478691896",
+            "id": 150478691896,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926642209/job/150478638738",
+            "id": 150478638738,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924939890/job/150473078475",
+            "id": 150473078475,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924939890/job/150473034521",
+            "id": 150473034521,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "cancelled",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924934386/job/150473032562",
+            "id": 150473032562,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "cancelled",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924934386/job/150473000555",
+            "id": 150473000555,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150449266496",
+            "id": 150449266496,
+            "name": "publish",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448644531",
+            "id": 150448644531,
+            "name": "workbench",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448397826",
+            "id": 150448397826,
+            "name": "independent-build (ecommerce-outbound)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448397761",
+            "id": 150448397761,
+            "name": "independent-build (software-development)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448106999",
+            "id": 150448106999,
+            "name": "domain-sdk",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916817140/job/150445805801",
+            "id": 150445805801,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916817140/job/150445751100",
+            "id": 150445751100,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445701006",
+            "id": 150445701006,
+            "name": "Required Rust matrix",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916778867/job/150445685225",
+            "id": 150445685225,
+            "name": "e2e",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916778867/job/150445620451",
+            "id": 150445620451,
+            "name": "prerequisites",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445401933",
+            "id": 150445401933,
+            "name": "release-source",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445401685",
+            "id": 150445401685,
+            "name": "release-audit",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713965/job/150445401247",
+            "id": 150445401247,
+            "name": "Required Web",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445400633",
+            "id": 150445400633,
+            "name": "Rust (macos-latest)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445400517",
+            "id": 150445400517,
+            "name": "Rust (ubuntu-24.04)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445399834",
+            "id": 150445399834,
+            "name": "core-host (ubuntu-24.04)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713688/job/150445399739",
+            "id": 150445399739,
+            "name": "Required dependency audit",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445399569",
+            "id": 150445399569,
+            "name": "core-host (macos-latest)",
+            "status": "completed"
+          }
+        ],
+        "commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9"
+      },
+      "benchmarks": "prior frozen report",
+      "candidate_ci": {
+        "checks": [
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481579004",
+            "id": 150481579004,
+            "name": "publish",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481046137",
+            "id": 150481046137,
+            "name": "workbench",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480844571",
+            "id": 150480844571,
+            "name": "independent-build (ecommerce-outbound)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480844557",
+            "id": 150480844557,
+            "name": "independent-build (software-development)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480610696",
+            "id": 150480610696,
+            "name": "domain-sdk",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478643516",
+            "id": 150478643516,
+            "name": "Required Rust matrix",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478370263",
+            "id": 150478370263,
+            "name": "release-audit",
+            "status": "completed"
+          },
+          {
+            "conclusion": "skipped",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478370188",
+            "id": 150478370188,
+            "name": "release-source",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559362/job/150478368957",
+            "id": 150478368957,
+            "name": "Required Web",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478368785",
+            "id": 150478368785,
+            "name": "core-host (macos-latest)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478368555",
+            "id": 150478368555,
+            "name": "core-host (ubuntu-24.04)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368522",
+            "id": 150478368522,
+            "name": "Rust (ubuntu-24.04)",
+            "status": "completed"
+          },
+          {
+            "conclusion": "success",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559247/job/150478368341",
+            "id": 150478368341,
+            "name": "Required dependency audit",
+            "status": "completed"
+          },
+          {
+            "conclusion": "failure",
+            "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368312",
+            "id": 150478368312,
+            "name": "Rust (macos-latest)",
+            "status": "completed"
+          }
+        ],
+        "failed_jobs": [
+          {
+            "conclusion": "failure",
+            "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481046137",
+            "id": 150481046137,
+            "name": "workbench",
+            "run_id": 48926559205,
+            "steps": [
+              {
+                "completed_at": "2026-12-12T03:50:41Z",
+                "conclusion": "success",
+                "name": "Set up job",
+                "number": 1,
+                "started_at": "2026-12-12T03:50:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:50:43Z",
+                "conclusion": "success",
+                "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 2,
+                "started_at": "2026-12-12T03:50:41Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:50:49Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 3,
+                "started_at": "2026-12-12T03:50:43Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:50:51Z",
+                "conclusion": "success",
+                "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+                "number": 4,
+                "started_at": "2026-12-12T03:50:49Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:50:52Z",
+                "conclusion": "success",
+                "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+                "number": 5,
+                "started_at": "2026-12-12T03:50:51Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:50:59Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 6,
+                "started_at": "2026-12-12T03:50:52Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:00Z",
+                "conclusion": "success",
+                "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+                "number": 7,
+                "started_at": "2026-12-12T03:50:59Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:02Z",
+                "conclusion": "success",
+                "name": "Run pip install -r scripts/check/requirements.txt",
+                "number": 8,
+                "started_at": "2026-12-12T03:51:00Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:32Z",
+                "conclusion": "success",
+                "name": "Build Web Core twice from the same lock and tools",
+                "number": 9,
+                "started_at": "2026-12-12T03:51:02Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:37Z",
+                "conclusion": "success",
+                "name": "Build the software domain archive",
+                "number": 10,
+                "started_at": "2026-12-12T03:51:32Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:41Z",
+                "conclusion": "success",
+                "name": "Run ./scripts/release/package.sh ecommerce-outbound",
+                "number": 11,
+                "started_at": "2026-12-12T03:51:37Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:51:41Z",
+                "conclusion": "success",
+                "name": "Compare checkout and SDK-only builds",
+                "number": 12,
+                "started_at": "2026-12-12T03:51:41Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:05Z",
+                "conclusion": "success",
+                "name": "Run ./web/node_modules/.bin/playwright install --with-deps chromium",
+                "number": 13,
+                "started_at": "2026-12-12T03:51:41Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:15Z",
+                "conclusion": "success",
+                "name": "Run python3 tests/entrypoints/prepare_domain_worker_runtime.py",
+                "number": 14,
+                "started_at": "2026-12-12T03:52:05Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:15Z",
+                "conclusion": "success",
+                "name": "Run node --test tests/entrypoints/domain_delivery_evidence.mjs",
+                "number": 15,
+                "started_at": "2026-12-12T03:52:15Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "failure",
+                "name": "Validate the published archives and version rollback",
+                "number": 16,
+                "started_at": "2026-12-12T03:52:15Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "skipped",
+                "name": "Validate hot loading from empty Core with both clients",
+                "number": 17,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "skipped",
+                "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+                "number": 18,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 34,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 35,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "success",
+                "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 36,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:52:16Z",
+                "conclusion": "success",
+                "name": "Complete job",
+                "number": 37,
+                "started_at": "2026-12-12T03:52:16Z",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "conclusion": "failure",
+            "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478643516",
+            "id": 150478643516,
+            "name": "Required Rust matrix",
+            "run_id": 48926559135,
+            "steps": [
+              {
+                "completed_at": "2026-12-12T03:42:48Z",
+                "conclusion": "success",
+                "name": "Set up job",
+                "number": 1,
+                "started_at": "2026-12-12T03:42:48Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:49Z",
+                "conclusion": "failure",
+                "name": "Require success on all matrix runners",
+                "number": 2,
+                "started_at": "2026-12-12T03:42:48Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:49Z",
+                "conclusion": "success",
+                "name": "Complete job",
+                "number": 3,
+                "started_at": "2026-12-12T03:42:49Z",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "conclusion": "failure",
+            "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368522",
+            "id": 150478368522,
+            "name": "Rust (ubuntu-24.04)",
+            "run_id": 48926559135,
+            "steps": [
+              {
+                "completed_at": "2026-12-12T03:41:58Z",
+                "conclusion": "success",
+                "name": "Set up job",
+                "number": 1,
+                "started_at": "2026-12-12T03:41:54Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:04Z",
+                "conclusion": "success",
+                "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 2,
+                "started_at": "2026-12-12T03:41:58Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:16Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 3,
+                "started_at": "2026-12-12T03:42:04Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:26Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 4,
+                "started_at": "2026-12-12T03:42:16Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "failure",
+                "name": "Run python3 tests/entrypoints/rpc_contract_inventory.py",
+                "number": 5,
+                "started_at": "2026-12-12T03:42:26Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 scripts/check/check-docs.py",
+                "number": 6,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 -m pip install -r scripts/check/requirements.txt",
+                "number": 7,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659",
+                "number": 8,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "number": 9,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo fmt --all -- --check",
+                "number": 10,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo clippy --workspace --all-targets --locked -- -D warnings",
+                "number": 11,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings",
+                "number": 12,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo test -p devdesk-host --no-default-features --locked",
+                "number": 13,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo test --workspace --locked",
+                "number": 14,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run cargo build --bin devdesk-host --locked",
+                "number": 15,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs",
+                "number": 16,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-architecture.sh",
+                "number": 17,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/test_architecture_checker.py",
+                "number": 18,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-defaults.sh",
+                "number": 19,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-permissions.sh",
+                "number": 20,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/permission_schema.py",
+                "number": 21,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host",
+                "number": 22,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host",
+                "number": 23,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 44,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 45,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "success",
+                "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 46,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:29Z",
+                "conclusion": "success",
+                "name": "Complete job",
+                "number": 47,
+                "started_at": "2026-12-12T03:42:29Z",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "conclusion": "failure",
+            "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368312",
+            "id": 150478368312,
+            "name": "Rust (macos-latest)",
+            "run_id": 48926559135,
+            "steps": [
+              {
+                "completed_at": "2026-12-12T03:41:57Z",
+                "conclusion": "success",
+                "name": "Set up job",
+                "number": 1,
+                "started_at": "2026-12-12T03:41:53Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:01Z",
+                "conclusion": "success",
+                "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 2,
+                "started_at": "2026-12-12T03:41:57Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:08Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 3,
+                "started_at": "2026-12-12T03:42:01Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:36Z",
+                "conclusion": "success",
+                "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 4,
+                "started_at": "2026-12-12T03:42:08Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "failure",
+                "name": "Run python3 tests/entrypoints/rpc_contract_inventory.py",
+                "number": 5,
+                "started_at": "2026-12-12T03:42:36Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 scripts/check/check-docs.py",
+                "number": 6,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 -m pip install -r scripts/check/requirements.txt",
+                "number": 7,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659",
+                "number": 8,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "number": 9,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo fmt --all -- --check",
+                "number": 10,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo clippy --workspace --all-targets --locked -- -D warnings",
+                "number": 11,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings",
+                "number": 12,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo test -p devdesk-host --no-default-features --locked",
+                "number": 13,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo test --workspace --locked",
+                "number": 14,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run cargo build --bin devdesk-host --locked",
+                "number": 15,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs",
+                "number": 16,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-architecture.sh",
+                "number": 17,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/test_architecture_checker.py",
+                "number": 18,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-defaults.sh",
+                "number": 19,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run ./scripts/check/check-permissions.sh",
+                "number": 20,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/permission_schema.py",
+                "number": 21,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host",
+                "number": 22,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Run python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host",
+                "number": 23,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "number": 44,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "skipped",
+                "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+                "number": 45,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:39Z",
+                "conclusion": "success",
+                "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+                "number": 46,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              },
+              {
+                "completed_at": "2026-12-12T03:42:41Z",
+                "conclusion": "success",
+                "name": "Complete job",
+                "number": 47,
+                "started_at": "2026-12-12T03:42:39Z",
+                "status": "completed"
+              }
+            ]
+          }
+        ],
+        "pr": {
+          "base_branch": "codex/p5c-e2e-711efcb0",
+          "head": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+          "merged": false,
+          "number": 5
+        }
+      },
+      "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+      "passed": true,
+      "raw_files": {
+        "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+        "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+        "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+        "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+        "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+        "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+        "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+        "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+        "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+        "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+        "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+        "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+        "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+        "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+        "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+        "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+        "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+        "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+        "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+        "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+        "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+        "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+        "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+        "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+        "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+        "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+        "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14",
+        "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+        "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+        "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+        "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+        "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+        "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+        "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+        "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+        "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+        "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+        "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca"
+      },
+      "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+    },
+    "design": "# Host 详细能力目录的 Agent Improvement 描述符\n\n设计基于平台标识的只读代码基线 `711efcb0a26fb36c5baab6c0a21945fb66b6a4d9`、冻结 PRD `execution-input:67eff6c4-dbbc-e283-62d4-42550e476b1e:requirements`（输出 `adf3c318-af26-7c82-25b2-3f80ee13e6fa`，摘要 `a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462`）和同一执行的 `test_configuration`（摘要 `423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291`）。恢复轮次已能读取挂载的基线与测试入口，本次核查使用了分批源码读取。\n\n## 架构边界\n\n- **SPI 目录与数据源。** `crates/spi/src/protocol/domain_protocol.rs` 已通过 `Capabilities::current_with_discovery()` 从本地注册表和 RPC 清单装配详情，Core 原样重导出该模块。新增同目录的 `agent_improvement.json` 作为 Host 级描述符的唯一数据源，由 SPI 编译嵌入，沿用领域层 `ImprovementCapability` 和 `ImprovementAsset` 的表示及序列化约定。保留 `Capabilities::current()`、`current_with_discovery()` 及现有目录类型的签名。`crates/core/src/workflow/improvement/intake.rs` 仍以项目策略和所绑定的 Agent Capability 校验实际改进权限。\n- **Host 输出。** 在 `crates/host/src/main.rs` 复用一个详情组装函数，把原 `discovery` 和新 `agent_improvement` 一次写入各自的 JSON 目录。HTTP 路径沿用现有 `guard`、workspace 状态检查和 `detail=1` 判定。CLI 路径沿用 `capabilities --describe` 及已有注册步骤。两条默认路径继续调用 `Capabilities::current()`，`capabilities --print` 保留其既有 `host_version` 和输出格式。RPC 清单、分派、作用域、认证及 Host 生命周期逻辑沿用现有实现。[HTTP 与 CLI 源码](crates/host/src/main.rs) · [SPI 目录源码](crates/spi/src/protocol/domain_protocol.rs)\n- **文件与协作边界。** 实现侧负责 SPI、Host、`docs/sdk/kernel-sdk.md` 的目录契约，以及在冻结回归入口中保留既有断言并补充嵌入数据检查。独立测试方在平台划定的独立测试目录编写断言，制品验收方复用 `tests/live/p5c_verify_candidate.py` 的采集和比较入口。双方通过公开 JSON 契约、编译输入路径和确切制品摘要协作。`schemas/domain-capability-discovery.schema.json` 约束嵌套 `discovery`，其闭合结构继续有效。SDK 发行脚本已经从 `--describe` 生成原始 `catalog.json`，新字段随正常发行快照提供。SDK `discover` 的派生输出沿用现有契约。[发行脚本](scripts/release/package.sh) · [SDK 目录契约](docs/sdk/kernel-sdk.md)\n\n## 接口与数据\n\n经认证的 `GET /capabilities?detail=1` 与同一 Host 制品的 `devdesk-host capabilities --describe` 均在顶层 `$.agent_improvement` 输出 `{ \"schema_version\": 1, \"targets\": [\"workflow\", \"skill\", \"platform\"] }`。顶层位置与现有 P5c 探针的 `snapshot.get(\"agent_improvement\")` 一致。`schema_version` 是描述符自身的 JSON 整数版本。`targets` 是无重复的字符串数组，本版声明三个已支持目标，验收按成员比较完整集合，允许未来声明更多目标。默认 HTTP 与默认 CLI 轻量目录省略该字段。两端分别保留既有目录封装和字段语义，包括顶层 `rpc`、`discovery.rpc` 和 `discovery.handlers`。SDK 可通过认证 HTTP 原始目录或发行快照读取描述符。旧 Host 允许省略该字段，调用授权仍由既有 RPC 和项目策略决定。[原探针](tests/live/p5c_platform_improvement.py) · [RPC 清单](crates/spi/src/rpc_contracts.json)\n\n## 状态与不变量\n\n描述符随制品固定。详情分支首次使用时从嵌入字节解析并校验版本及目标，后续调用复用进程内只读值。两条轻量路径均不触发初始化或序列化。新增逻辑无网络、文件读取和持久化查询，目录读取无写入或迁移。HTTP 认证拒绝和 workspace 不可用沿用现有响应。嵌入数据异常应由发布前回归拦截，若异常制品仍被运行，两端在详情路径明确失败，HTTP 返回内部错误，CLI 以非零状态退出，避免返回部分目录。修复后按新制品摘要复跑受影响验收。实际回退使用已记录的旧制品，并核对切回后的目录与原有 RPC。\n\n## 验证与演进\n\n### 冻结回归与隔离环境\n\n冻结配置指定 JavaScript、独立运行器 `node_test`，项目回归为 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs`，时限 60 秒。该入口只导入 `node:assert/strict`、`node:fs` 和 `node:test`，从测试文件所在目录经 `../../../` 读取 `/work/schemas/domain-capability-discovery.schema.json`。`tests/package.json` 无依赖声明，报告器无第三方导入。新增的嵌入数据断言和独立数据契约断言同样使用 Node 内置模块和工作区相对路径。它们无需 npm 安装、额外环境变量、缓存、认证材料或 Host 进程。独立 Node 测试须将基线缺失识别为有明确信息的业务断言失败，候选检查整数、目标和唯一性。另由下述制品验收证明真实 HTTP 与 CLI 的行为。\n\n- **本轮观察。** 设计执行 `67eff6c4-dbbc-e283-62d4-42550e476b1e` 的外层运行镜像为 `sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b`。在该环境观察到 Linux aarch64、Node `v24.13.0`。冻结入口用普通报告器和仓库内 `plugins/software-development/runtime/node-reporter.mjs` 分别运行，各通过 1 项（命令观察 `8a5a` 以外的实际标识为 `f95b26`，对应结构化报告器运行）。仓库历史 `node-container-preflight.json` 中的四个输入摘要与本轮文件一致，历史镜像和提交只作为旁证。设计容器无 Docker CLI，正式测试镜像和执行结果待平台核验。[历史环境记录](docs/plans/architecture-quality-governance/acceptance/p5c/node-container-preflight.json)\n- **正式运行前置。** 测试平台按 `crates/engineering-adapters/src/execution/command_tests.rs` 将确切提交挂载至只读 `/work`，关闭网络和 Host gateway，以 `node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 执行。报告器取自激活的软件开发领域包并校验摘要，当前源码摘要为 `4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb`。执行方在冻结的 `runtime.sandbox.image` 上按相同只读挂载、断网、报告器路径预检 Node 版本、源码导出与入口可读性，并确认产生非空结构化测试事件。需要准备镜像时，由平台在断网测试前使用 `python3 tests/entrypoints/prepare_project_test_runtime.py`，其仓库 Dockerfile 固定 Node `24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`。记录实际镜像 ID 并绑定正式配方，离线运行阶段无需安装依赖。导出、镜像、报告器或启动故障按环境故障记录，修复后复跑。[执行器](crates/engineering-adapters/src/execution/command_tests.rs) · [镜像准备入口](tests/entrypoints/prepare_project_test_runtime.py)\n\n### 制品验收与证据\n\n由独立验收方在另行授权的制品验证环境运行实际 Host。使用适配同一 OS 和架构的基线与候选制品，核对各自提交和二进制 SHA-256。需要从源码构建时，在构建环境以 `rust-toolchain.toml` 的 `1.99.1` 和 `Cargo.lock` 通过正式 Host 打包入口或 `cargo build --release --locked -p devdesk-host` 准备，编译依赖在构建阶段取得。两套制品以只读方式提供给验收环境，试点 ZIP、匹配的 `policy.json` 及旧包夹具按摘要交接。可使用维护的 `tests/fixtures/domain-packages/software-development-pre-v7.zip` 核对旧包兼容性。`python3 -B tests/live/p5c_verify_candidate.py --help` 已在设计环境验证本地导入和入口装载。运行时复用该入口的 `--baseline`、`--candidate`、`--commit`、`--legacy-package`、`--trial`、`--output` 参数与辅助函数，按下表在独立执行中调用相应场景。该入口使用 Python 标准库及仓库内模块；Host 绑定 `127.0.0.1`，经现有 `Client` 读取隔离账号的端口引导令牌并换取会话 Cookie。分别提供同源的临时数据和私有引导目录，认证材料不进入回执。制品验收需要可用的回环网络、可执行的 Host 和可写临时目录，相关授权及网络仅用于测试环境。HTTP、CLI、启动和清理均有时限，退出时回收进程及临时资源。\n\n| 验收项 | 独立执行与证据 |\n| --- | --- |\n| AC-1 | 从冻结基线至少一次复用原 P5c 认证详情采集路径，使用候选验证入口共享的 `start`、`Client` 和 `capture` 重放原请求。HTTP 成功、目录可解析且顶层字段缺失方可复现。保留一份基线回执，含版本、入口、认证场景、状态、响应原文与本次摘要。 |\n| AC-2 | 在候选上至少一次复跑同一认证 HTTP 请求，至少一次用同制品运行 `--describe`，进行一次完整描述符语义对照。在两端分别断言整数版本，并逐一核验三个目标，按成员比较完整目标集合。保留一份候选功能回执，附原始 HTTP 与 CLI 输出。 |\n| AC-3 | 另起一次独立保留任务，基线和候选各至少一轮。每轮分别采集认证默认 HTTP、CLI `--print`，各完成一次跨版本契约比较。对照既有详情中的处理器、扩展、内核输入和 RPC 等字段，从各版本的顶层 `rpc` 及 `discovery.rpc` 定位 `query.workflow_improvement`、`workflow.improvement.configure`，再复用既有无项目拒绝、项目配置与读取、陈旧版本冲突及不存在记录用例。逐版本执行既有认证用例，覆盖会话下的默认和详情请求、无会话的默认和详情请求，以及现有辅助 `/setup` 检查。沿用 `http_compatibility_envelope` 的生命周期核对，保留原值，验证 `instance_id` 的 UUID v4 形式及同进程跨入口稳定性，其他既有字段按值比较。汇总为一份独立保留回执，逐版本列出默认 HTTP、默认 CLI、RPC 发现和每个认证场景的实际结果。 |\n| AC-4 | 对默认 HTTP、详情 HTTP、CLI `--print`、CLI `--describe` 分别完成一组基线与候选配对，固定机器、负载、数据状态、配置和身份，轮换同一轮内的版本顺序。认证 HTTP 两组直接复用 `p5c_verify_candidate.py::benchmark`，每版本每入口预热 10 次、计量 200 次，从请求发起计至读取并校验 JSON，分别按候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 判定。CLI 两组复用相同的配对采样和统计口径作描述性测量，每次从启动进程计至收齐原始 stdout 并完成同等 JSON 校验。四组分别记录两版本的原始延迟与字节数、P50、最近秩 P95、字节中位数及候选相对基线的实测差异，并汇总成一份性能记录，注明版本、环境、负载、采样次数、计时范围、规则出处和逐组判定。冻结基线所查的 P5c 验证器、原试点验收及 SDK 契约未给出适用于 `--print` 或 `--describe` 的性能标准。两组 CLI 各自保留实测与差异，依冻结 PRD 第 67–69 行将性能判定记为「待核实」，只有取得明确适用于对应命令及计时范围的项目既有标准后才按其判定。字节数按目录兼容断言解释，现有 P5c 脚本未设独立字节阈值。 [HTTP 计时与门槛](tests/live/p5c_verify_candidate.py#L153-L179) · [HTTP 采样调用](tests/live/p5c_verify_candidate.py#L235-L236) · [CLI 兼容断言](tests/live/p5c_verify_candidate.py#L191-L201) · [原试点性能验收](docs/plans/architecture-quality-governance/acceptance/p5c/approved-prd.md#L45-L49) · [SDK 目录契约](docs/sdk/kernel-sdk.md#L52-L56) |\n| AC-5 | 对同样四类入口各执行至少一次基线与候选的单次调用成对观测。验收方在隔离环境预先验证进程跟踪可用，例如在明确获准的 Linux 验收环境使用 `strace` 跟踪 Host、CLI 与子进程的套接字调用，并结合按请求时间窗和端点区分的连接观测；记录工具版本及执行环境。认证建立和 HTTP 监听就绪放在观察窗口之外，记录 HTTP 预期的客户端到 Host 回环请求，独立记录 Host/CLI 的连接与发送尝试，包含失败尝试及既有连接上的流量。按进程与目的地对比四组观测，并引用共享目录函数及轻量分支的代码路径。缺少有效跟踪时保留实际故障并在恢复观测条件后补跑。可与 AC-4 共用报告，须单列四组结果。 |\n| AC-6 | 汇总上述实际回执，关联原 `verify` 执行 `623e9da4-8a73-e11f-ceec-fab3f506a8fd` 与原证据 SHA-256 `0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a`，并记录本次实际受测提交、制品摘要和新观测摘要。原证据标识来自冻结 PRD，验收方从平台原记录核对来源。交付、发布、采用、回退分别引用各自真实回执，缺少实际回执的环节记为待证实。 |\n\n本轮必做验证包括冻结的独立 Node 测试、项目回归及 AC-1 至 AC-6 的实际制品验收。后续扩展描述符版本或目标时，同步调整 Host 契约与双端一致性断言。",
+    "requirements": "# 在 Host 详细能力目录中公开 Agent Improvement 支持目标\n\n## 问题与目标\n\nSDK 需要从 Host 的详细能力目录发现 Agent Improvement 支持的目标。原始请求指出，既有场景中的经认证详细 HTTP 目录缺少 `agent_improvement` 描述符。本次交付应让同一 Host 的详细 HTTP 和 CLI 目录均公开该描述符并表达相同语义，同时保持既有能力发现、默认轻量目录、RPC 发现及认证行为的兼容性。\n\n需求依据为本步骤冻结的 `user_request.initial_requirement` 和 `user_request.summary`。基线缺失情况由 AC-1 独立复现，实际结果以执行记录为准。\n\n## 范围与非目标\n\n- 通过项目固定的仓库和正式工程流程交付。功能范围为经认证的 `GET /capabilities?detail=1` 和现有 CLI 详细能力目录。两者应为同一 Host 公开 `agent_improvement`，其 `schema_version` 为整数 `1`，`targets` 至少包含 `workflow`、`skill` 和 `platform`。\n- 描述符复用现有目录读取路径。验证单次发现请求的网络调用情况，要求相对于基线无新增网络调用。\n- 保留现有能力发现字段及其语义、默认 HTTP 和 CLI 轻量目录的输出契约，以及现有改进 RPC 的发现和既有认证行为。现有 RPC 协议、认证规则和默认目录契约的重新设计均属非目标。\n- 独立验收使用冻结基线、现有验证入口及候选版本。性能判定沿用项目已有标准。仓库、基线、候选、入口和性能标准的具体版本或标识由正式工程流程在执行时记录。\n\n## 用户与流程\n\nSDK 或其他获授权的调用方通过 `GET /capabilities?detail=1` 获取详细目录，CLI 使用者通过现有详细模式查询同一 Host。两种入口均可读到描述符的版本与支持目标。调用方沿用默认发现入口获取轻量目录，并继续通过原有发现字段定位改进 RPC。\n\n## 验收条目\n\n以下次数为最低核验次数。一次运行可以覆盖同一任务中的多个断言或测试文件，回执须逐项标明覆盖对象和结果。基线和候选各自的运行结果必须可追溯，性能采样次数遵循项目已有标准。\n\n### AC-1 冻结基线复现\n\n- 前置与触发：使用项目冻结基线、原验证场景和现有验证入口，按原场景认证后调用 `GET /capabilities?detail=1`，独立执行至少一次。\n- 预期：成功取得可检查的详细目录，目录缺少 `agent_improvement`。认证失败、启动失败或入口故障须记录其实际原因，不能作为目录缺少描述符的判据。\n- 证据：保留一份基线复现回执，包含受测版本、验证入口、认证场景、目录响应及实际断言结果，并按 AC-6 关联原验证证据。\n\n### AC-2 候选功能与详细目录一致性\n\n- 前置与触发：同一候选版本和同一 Host 下，通过现有验证入口至少一次复跑 AC-1 的经认证 HTTP 场景，并至少一次读取现有 CLI 详细目录，完成至少一次两端对照。\n- 预期：两端均公开 `agent_improvement`。按各入口的输出契约读取后，`schema_version` 严格等于整数 `1`，字符串 `\"1\"` 不通过。两端的 `targets` 均包含 `workflow`、`skill` 和 `platform`，允许声明其他目标。对照完整描述符的字段含义与值，按目标成员比较支持目标。\n- 证据：保留一份候选功能验证回执，记录两种详细输出、严格类型断言、三个目标的逐项断言及描述符语义对照结果。\n\n### AC-3 独立保留任务\n\n- 前置与触发：另行运行一次独立保留任务，在同等身份和配置下对冻结基线、候选各执行至少一轮。每轮对默认 HTTP、默认 CLI、原有 RPC 发现和既有认证检查各核验至少一次。认证检查覆盖现有验证入口规定的全部场景，每个场景在两个受测版本上各覆盖至少一次。\n- 默认 HTTP：分别读取基线和候选的默认轻量目录，完成一次对照，验证输出契约兼容。\n- 默认 CLI：分别读取基线和候选的默认轻量目录，完成一次对照，验证输出契约兼容。\n- 既有能力发现与 RPC：对照两个版本相应目录中的既有发现字段和语义，验证候选保留现有契约。使用原有发现字段在基线和候选上分别定位现有改进 RPC，验证定位行为与原有发现契约一致。\n- 认证：按既有入口逐项验证基线和候选的认证结果及访问行为，验证候选符合既有认证预期。\n- 证据：保留一份独立保留任务回执，分别列出上述四类检查在基线与候选上的实际结果，附默认目录对照、RPC 定位结果及逐项认证结果。\n\n### AC-4 目录性能对照\n\n- 前置与触发：对冻结基线和候选使用相同环境和负载采样，保持身份及配置可比。对默认 HTTP、详细 HTTP、默认 CLI、详细 CLI 各完成至少一组基线与候选的配对测量。每组分别记录两个版本的响应延迟和响应大小，采样次数、统计口径和通过条件沿用项目已有性能标准。\n- 预期：逐组报告两个版本的实测值、实测差异及按已有标准作出的判定。性能通过以项目已有标准为准。\n- 证据：保留一份性能对照记录，覆盖四组测量，注明受测版本、环境、负载、采样次数、计量口径、实测差异及所用标准。\n\n### AC-5 目录读取路径与网络调用\n\n- 前置与触发：使用可核查的代码路径和请求观测，对 AC-4 的四类目录入口各完成至少一次基线与候选的单次发现调用对照。\n- 预期：详细目录中的 `agent_improvement` 通过现有目录读取路径取得。四类目录入口的单次发现调用相对基线均无新增网络调用。\n- 证据：保留一份路径与网络调用核验记录，列明用于判定的目录读取路径、各入口在两个版本上的网络调用观测及有无新增调用的结论。可与 AC-4 共用同一份报告，须单列本条结果。\n\n### AC-6 验收追溯及实际回执\n\n- 前置与触发：汇总 AC-1 至 AC-5 的真实执行记录，并在正式工程流程中登记相关环节的结果。\n- 预期：验收记录关联原 `verify` 执行 `623e9da4-8a73-e11f-ceec-fab3f506a8fd`、原证据 SHA-256 `0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a`、本次基线和候选的实际受测版本，以及每项实际运行结果。交付、发布、采用与回退分别以各自的实际回执判定。\n- 证据：复核每项验收结果可追溯至真实运行，逐项核对交付、发布、采用、回退各自适用的回执及其结果。尚无实际回执的环节记为待证实。\n\n## 异常与恢复\n\n认证、依赖、入口或运行环境出现故障时，记录具体失败及受影响的验收项。恢复到可比条件后复跑受影响的组合，并保留实际执行结果。正式工程流程如执行回退，以该次实际回退回执确认结果。\n\n## 约束与未决问题\n\nPRD 将性能与网络调用核验按 HTTP 和 CLI 的默认、详细模式逐项展开。执行方须从项目现有材料确认性能标准、验证入口与受测版本。缺少其中任何判定依据时，对应验收项记录为待核实。本文档经独立评审和人工确认后生效。",
+    "test_configuration": {
+      "independent_runner": "node_test",
+      "language": "JavaScript",
+      "regression": {
+        "files": [
+          "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+        ],
+        "runner": "node_test",
+        "timeout_seconds": 60
+      }
+    },
+    "workspace": {
+      "changes": {
+        "base_revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+        "diff": "",
+        "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6"
+      },
+      "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+      "scope_changes": {
+        "base_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+        "diff": "diff --git a/crates/host/src/main.rs b/crates/host/src/main.rs\nindex 0284dd9d5df5a9c1fa1e0719136ff00ff0d2495b..513c9711763cfc568afce5fe9e8efae4a65e6f1f 100644\n--- a/crates/host/src/main.rs\n+++ b/crates/host/src/main.rs\n@@ -29,6 +29,7 @@ use axum::{\n     },\n     routing::{get, post},\n };\n+use devdesk_core::domain_protocol::{Capabilities, agent_improvement_descriptor};\n use devdesk_domain::{Error, HARNESS_PROVIDERS, err};\n use futures_util::{StreamExt, stream};\n use serde_json::{Value, json};\n@@ -637,6 +638,17 @@ async fn integration_oauth_callback(\n             .into_response(),\n     }\n }\n+fn detailed_capabilities(\n+    build_catalog: impl FnOnce(Capabilities) -> serde_json::Result<Value>,\n+) -> Result<Value, Box<dyn std::error::Error>> {\n+    let improvement = agent_improvement_descriptor()?;\n+    let (capabilities, discovery) = Capabilities::current_with_discovery();\n+    let mut catalog = build_catalog(capabilities)?;\n+    catalog[\"discovery\"] = serde_json::to_value(discovery)?;\n+    catalog[\"agent_improvement\"] = serde_json::to_value(improvement)?;\n+    Ok(catalog)\n+}\n+\n async fn capabilities(\n     State(app): State<Arc<App>>,\n     Query(query): Query<HashMap<String, String>>,\n@@ -652,17 +664,24 @@ async fn capabilities(\n         (current.clone(), app.lifecycle.snapshot())\n     };\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\n-    use devdesk_core::domain_protocol::Capabilities;\n-    let (domain, discovery) = if query.get(\"detail\").is_some_and(|detail| detail == \"1\") {\n-        let (catalog, discovery) = Capabilities::current_with_discovery();\n-        (catalog, Some(discovery))\n+    let build_catalog = |domain: Capabilities| {\n+        json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}})\n+    };\n+    let body = if query.get(\"detail\").is_some_and(|detail| detail == \"1\") {\n+        match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\n+            Ok(catalog) => catalog,\n+            Err(error) => {\n+                eprintln!(\"DevDesk: {error}\");\n+                return (\n+                    StatusCode::INTERNAL_SERVER_ERROR,\n+                    Json(json!({\"error\": \"Capability discovery unavailable\", \"code\": \"internal\"})),\n+                )\n+                    .into_response();\n+            }\n+        }\n     } else {\n-        (Capabilities::current(), None)\n+        build_catalog(Capabilities::current())\n     };\n-    let mut body = json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}});\n-    if let Some(discovery) = discovery {\n-        body[\"discovery\"] = json!(discovery);\n-    }\n     Json(body).into_response()\n }\n async fn artifact(\n@@ -933,17 +952,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {\n         match options {\n             [action] if action == \"--print\" => {\n                 devdesk_adapters::register_core_extensions();\n-                let mut catalog =\n-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;\n+                let mut catalog = serde_json::to_value(Capabilities::current())?;\n                 catalog[\"host_version\"] = json!(env!(\"CARGO_PKG_VERSION\"));\n                 println!(\"{}\", serde_json::to_string_pretty(&catalog)?);\n             }\n             [action] if action == \"--describe\" => {\n                 devdesk_adapters::register_core_extensions();\n-                let (capabilities, discovery) =\n-                    devdesk_core::domain_protocol::Capabilities::current_with_discovery();\n-                let mut catalog = serde_json::to_value(capabilities)?;\n-                catalog[\"discovery\"] = serde_json::to_value(discovery)?;\n+                let catalog = detailed_capabilities(serde_json::to_value)?;\n                 println!(\"{}\", serde_json::to_string_pretty(&catalog)?);\n             }\n             _ => return Err(\"Usage: devdesk-host capabilities --print|--describe\".into()),\ndiff --git a/crates/spi/src/protocol/agent_improvement.json b/crates/spi/src/protocol/agent_improvement.json\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..673674a766b874fd051292d299fbd1abda7d331d\n--- /dev/null\n+++ b/crates/spi/src/protocol/agent_improvement.json\n@@ -0,0 +1,4 @@\n+{\n+  \"schema_version\": 1,\n+  \"targets\": [\"workflow\", \"skill\", \"platform\"]\n+}\ndiff --git a/crates/spi/src/protocol/domain_protocol.rs b/crates/spi/src/protocol/domain_protocol.rs\nindex c53d7f623897699dfc94ec53f6227c534387948d..7b9a4d83a99ea663863ffe72fb897f7008836889 100644\n--- a/crates/spi/src/protocol/domain_protocol.rs\n+++ b/crates/spi/src/protocol/domain_protocol.rs\n@@ -1,12 +1,47 @@\n //! What a domain package asks of the kernel, and what this Host answers.\n use crate::{handler_registry, rpc_contracts};\n-use devdesk_domain::{Result, err};\n+use devdesk_domain::{ImprovementAsset, ImprovementCapability, Result, err};\n use serde::{Deserialize, Serialize};\n-use std::{borrow::Cow, collections::BTreeMap};\n+use std::{borrow::Cow, collections::BTreeMap, sync::OnceLock};\n \n pub const PACKAGE_FORMAT: u32 = 2;\n pub const DOMAIN_PROTOCOL: u32 = 3;\n \n+/// The Host-wide improvement capability compiled into the detailed catalog.\n+pub fn agent_improvement_descriptor() -> Result<&'static ImprovementCapability> {\n+    static DESCRIPTOR: OnceLock<Result<ImprovementCapability>> = OnceLock::new();\n+    DESCRIPTOR\n+        .get_or_init(|| {\n+            let descriptor: ImprovementCapability =\n+                serde_json::from_slice(include_bytes!(\"agent_improvement.json\"))\n+                    .map_err(|error| {\n+                        err(\"internal\", format!(\"Invalid agent_improvement.json: {error}\"))\n+                    })?;\n+            let targets = &descriptor.targets;\n+            if descriptor.schema_version != 1\n+                || ![\n+                    ImprovementAsset::Workflow,\n+                    ImprovementAsset::Skill,\n+                    ImprovementAsset::Platform,\n+                ]\n+                .iter()\n+                .all(|target| targets.contains(target))\n+                || targets\n+                    .iter()\n+                    .enumerate()\n+                    .any(|(index, target)| targets[..index].contains(target))\n+            {\n+                return Err(err(\n+                    \"internal\",\n+                    \"Invalid agent_improvement.json: expected version 1 and unique supported targets\",\n+                ));\n+            }\n+            Ok(descriptor)\n+        })\n+        .as_ref()\n+        .map_err(Clone::clone)\n+}\n+\n /// The kernel surface a package depends on. Its build tool derives the lists from the package.\n #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n #[serde(deny_unknown_fields)]\ndiff --git a/docs/crates/devdesk-spi/files.md b/docs/crates/devdesk-spi/files.md\nindex 706d586b67255bbdc60e2f052751cff02f2efbc6..e3264dd8c1d8566a24f9114c364f6c7dded2ae6e 100644\n--- a/docs/crates/devdesk-spi/files.md\n+++ b/docs/crates/devdesk-spi/files.md\n@@ -11,6 +11,7 @@\n | [src/extensions/extensions.rs](../../../crates/spi/src/extensions/extensions.rs) | Extension groups are kernel-provided capabilities that only some domains need. A domain package binds its own handlers to the hooks a group declares. |\n | [src/extensions/handler_registry.rs](../../../crates/spi/src/extensions/handler_registry.rs) | Dynamic registration of kernel and extension platform handlers, capabilities, and domain-neutral tool semantics (P4 / M-1 & M-2). |\n | [src/lib.rs](../../../crates/spi/src/lib.rs) | Domain-agnostic SPI contracts, concurrency primitives, extension registries, RPC contract inventory, and Domain Protocol v3 capability negotiation. |\n+| [src/protocol/agent_improvement.json](../../../crates/spi/src/protocol/agent_improvement.json) | 编译嵌入 Host 详细能力目录的改进协议版本与支持目标。 |\n | [src/protocol/domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs) | What a domain package asks of the kernel, and what this Host answers. |\n | [src/protocol/rpc_contracts.rs](../../../crates/spi/src/protocol/rpc_contracts.rs) | Explicit ingress inventory shared by admission and regression checks. |\n | [src/resources/concurrency.rs](../../../crates/spi/src/resources/concurrency.rs) | Storage-independent, resource-level optimistic commit contracts. |\ndiff --git a/docs/sdk/kernel-sdk.md b/docs/sdk/kernel-sdk.md\nindex 5436685808d93b5993da8ac1d00769eda8db4bdc..34b0264878a9077a522784b4cfb2479bc8db10e4 100644\n--- a/docs/sdk/kernel-sdk.md\n+++ b/docs/sdk/kernel-sdk.md\n@@ -55,6 +55,8 @@\n \n 新发行 SDK 的离线快照由 `devdesk-host capabilities --describe` 生成，在线版本可从 `GET /capabilities?detail=1` 获取。在简版快照的基础上，两者都包含 [discovery v1](../../schemas/domain-capability-discovery.schema.json)。能力详情从当前登记的处理器和 RPC 契约导出。动态 RPC 缺少静态契约时，其访问类型、作用域和版本前置条件为 `null`。详情仅描述 Host 装配的能力。领域、项目和会话的实际调用仍依声明和权限判定。\n \n+同一 Host 的在线详情与离线详情都在顶层提供 `agent_improvement`，其 `schema_version` 为整数 `1`，`targets` 为包含 `workflow`、`skill`、`platform` 的无重复字符串数组。SDK 可从认证 HTTP 详情或发行包的 `catalog.json` 读取该字段。默认 HTTP 和 `--print` 简版目录省略该字段，旧 Host 的详情也可能省略。改进操作仍按现有 RPC 作用域与项目策略授权。\n+\n | 字段 | 当前 `0.6.0` 值 / 结构 | 说明 |\n |---|---|---|\n | `host_version`（HTTP 端点中含 `version`） | `\"0.6.0\"` | Host 版本号 |\ndiff --git a/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..b925f2dea1929bc13ed6d983e5cf2a371f301674\n--- /dev/null\n+++ b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\n@@ -0,0 +1,26 @@\n+import assert from \"node:assert/strict\";\n+import { existsSync, readFileSync, statSync } from \"node:fs\";\n+import test from \"node:test\";\n+\n+const protocolDirectory = new URL(\"../../../crates/spi/src/protocol/\", import.meta.url);\n+const descriptorFile = new URL(\"agent_improvement.json\", protocolDirectory);\n+const requiredTargets = [\"workflow\", \"skill\", \"platform\"];\n+\n+test(\"The embedded agent improvement descriptor declares version 1 and unique supported targets\", () => {\n+  assert.ok(statSync(protocolDirectory).isDirectory(), \"The SPI source directory must be available\");\n+  assert.ok(existsSync(descriptorFile), \"The embedded agent_improvement.json descriptor must exist\");\n+\n+  const descriptor = JSON.parse(readFileSync(descriptorFile, \"utf8\"));\n+  assert.ok(descriptor && typeof descriptor === \"object\" && !Array.isArray(descriptor),\n+    \"The descriptor must be a JSON object\");\n+  assert.equal(descriptor.schema_version, 1, \"schema_version must be the integer 1\");\n+  assert.ok(Array.isArray(descriptor.targets), \"targets must be an array\");\n+  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"),\n+    \"Each target must be a string\");\n+\n+  const targets = new Set(descriptor.targets);\n+  assert.equal(targets.size, descriptor.targets.length, \"targets must be unique\");\n+  for (const target of requiredTargets) {\n+    assert.ok(targets.has(target), `targets must include ${target}`);\n+  }\n+});\ndiff --git a/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs b/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs\nindex 5d8a0ee0cfd74782056696ce5ec0fb98211dab36..a24a47c8fa42c799b98d8d64602b0e9739c723c2 100644\n--- a/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs\n+++ b/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs\n@@ -14,3 +14,16 @@ test(\"Capability discovery preserves the existing handler and RPC contract\", ()\n   assert.ok(schema.$defs.layer.enum.includes(\"L0\"));\n   assert.ok(schema.$defs.layer.enum.includes(\"L1\"));\n });\n+\n+test(\"The embedded agent improvement descriptor declares supported targets\", () => {\n+  const descriptor = projectJson(\"crates/spi/src/protocol/agent_improvement.json\");\n+  assert.equal(descriptor.schema_version, 1);\n+  assert.ok(Array.isArray(descriptor.targets));\n+  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"));\n+\n+  const targets = new Set(descriptor.targets);\n+  assert.equal(targets.size, descriptor.targets.length);\n+  for (const target of [\"workflow\", \"skill\", \"platform\"]) {\n+    assert.ok(targets.has(target), `targets must include ${target}`);\n+  }\n+});",
+        "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6"
+      },
+      "workspace_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+    }
+  },
+  "node_id": "node-752221e63a5eebe68a288342f2ca7542",
+  "outputs": {},
+  "path": "/p5c_recovery_plan",
+  "plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+  "reason": "已核对原 Agent 轮次取消及 worker 停止证明，未提交业务结果，可直接重试",
+  "round": 1,
+  "runtime_context": {
+    "binding": {
+      "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+      "artifact": {
+        "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "kind": "docker_image"
+      },
+      "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+      "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+      "runtime_key": {
+        "arch": "aarch64",
+        "os": "linux",
+        "provider": "codex",
+        "version": "0.167.0"
+      },
+      "session_id": "cf32758d-db5e-956a-0397-21e1e46191dc"
+    },
+    "human_exceptions": [],
+    "inputs": {
+      "design": {
+        "runtime_executions": [
+          {
+            "execution_id": "68eb5349-b808-fe06-032e-0dc77b6ce5f1",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "03512dac-db5a-6777-ebe6-a2c4f7ea7913",
+            "protocol_artifact": "4352761f-8f8d-46c4-83b1-80e6566f78a9",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+            "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5",
+            "writer_revoked": true
+          }
+        ],
+        "source_output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3"
+      },
+      "requirements": {
+        "runtime_executions": [
+          {
+            "execution_id": "bcaba5ce-0a9d-4826-920f-8540cd8bbb7d",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "167482e1-a99e-c11d-a631-a865bf0b4bcc",
+            "protocol_artifact": "d30d0972-ce9d-40a8-89d8-3c3839603e94",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+            "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89",
+            "writer_revoked": true
+          }
+        ],
+        "source_output_id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+      }
+    },
+    "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+    "repair_history": [],
+    "repair_protocol": 1,
+    "review_human_input": true,
+    "technical_recovery": true,
+    "test_execution_policy": {
+      "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+    },
+    "workspace_policy": {
+      "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+      "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+      "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+      "runtime_directory": "/tmp/devdesk-runtime",
+      "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+      "source_directory": "/work"
+    }
+  },
+  "sequence": 1,
+  "session_id": "cf32758d-db5e-956a-0397-21e1e46191dc",
+  "started": 1797049505068,
+  "status": "cancelled",
+  "step": "p5c_recovery_plan",
+  "tool_call_id": null,
+  "turn_id": "249c1cc1-6960-8587-447f-7c2122e39b25",
+  "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+}

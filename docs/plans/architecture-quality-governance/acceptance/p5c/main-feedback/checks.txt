@@ -1,0 +1,22 @@
+c396c4bc0db4c8123aec247787c6611e6306b792
+architecture: OK — layer dependencies, pure domain, resource boundary, application authority, kernel/domain boundary, engineering vocabulary (0 hits), lock recovery guard, deep engineering debt ratchet (0 files / 0 hits)
+docs: OK — 117 current documents, crate inventories and local links
+✔ Capability discovery preserves the existing handler and RPC contract (0.828833ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 52.008417
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src/lib.rs (target/debug/deps/devdesk_adapters-7ed0ce14963bfbaf)
+
+running 4 tests
+test feature_pack::tests::archive_cleanup_keeps_stable_execution_mount_ancestors ... ok
+test feature_pack::tests::reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack ... ok
+test feature_pack::tests::archive_waits_for_a_linked_improvement_to_finish_feedback ... ok
+test feature_pack::tests::snapshot_copies_extension_resources_and_their_operation_by_full_identity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.16s

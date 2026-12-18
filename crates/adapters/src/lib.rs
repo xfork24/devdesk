@@ -74,8 +74,19 @@ mod conversation_sources;
 #[path = "configuration/factory_bundle.rs"]
 mod factory_bundle;
 pub use factory_bundle::packaged_runtime;
+#[path = "lifecycle/feature_cache.rs"]
+mod feature_cache;
+#[path = "lifecycle/feature_pack/mod.rs"]
+mod feature_pack;
+pub use feature_cache::feature_read_scope;
+#[path = "lifecycle/feature_projection.rs"]
+mod feature_projection;
+#[path = "lifecycle/history_archive.rs"]
+mod history_archive;
 #[path = "storage/payload_store.rs"]
 mod payload_store;
+#[path = "lifecycle/project_migration.rs"]
+mod project_migration;
 #[path = "configuration/project_records.rs"]
 mod project_records;
 #[path = "lifecycle/project_storage.rs"]
@@ -165,6 +176,8 @@ fn storage(e: impl std::fmt::Display + std::fmt::Debug) -> Error {
 mod dataset;
 #[path = "storage/file_artifacts.rs"]
 mod file_artifacts;
+#[path = "storage/schema_migration/mod.rs"]
+pub mod schema_migration;
 #[path = "storage/sql_rows.rs"]
 mod sql_rows;
 #[path = "storage/store_impls/catalog.rs"]
@@ -182,7 +195,7 @@ mod sqlite_workflow;
 
 use dataset::*;
 pub use dataset::{core_data_root, reject_symlink};
-use file_artifacts::artifact_directory;
+use file_artifacts::{ARTIFACT_DIRECTORIES, artifact_directory};
 pub use file_artifacts::{FileArtifacts, project_storage_idle};
 use sql_rows::*;
 pub use sqlite_store::SqliteStore;

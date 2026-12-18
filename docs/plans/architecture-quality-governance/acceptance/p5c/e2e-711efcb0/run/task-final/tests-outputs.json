@@ -1,0 +1,114 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "9190b05510cfdc706a5a80bcf4b1a23854ee32d49cda597668a5a71c46da938c",
+      "created_at": 1797044454623,
+      "data": {
+        "artifact_id": "fe21951a-ec18-bbb7-e402-fb1f6bd71a3b",
+        "delivery_ref": "software-development.delivery-test-design:3",
+        "execution_id": "619b2439-ef32-c0a6-2f10-e8adf918e541",
+        "input_digest": "dd3cfe9ded0c103f3216234d398139ea70f9a2ce2f9f656e106fb8a54ad62d59",
+        "input_manifest_ref": "workflow-inputs:619b2439-ef32-c0a6-2f10-e8adf918e541",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "cf932675-94b8-1a1a-6a78-1ac4d94ff16f",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "906646bd-e3f0-7918-e1e1-88d6ad57e8dd",
+              "protocol_artifact": "e5126e6e-677e-494c-9642-3c5f4c26f73a",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "6331c5d7-f87e-378c-1310-d12fe53dea8a",
+              "turn_id": "6de89c5d-b256-44c3-0b94-be013a39c839",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-test-design:3"
+          ],
+          "turn_id": "6de89c5d-b256-44c3-0b94-be013a39c839",
+          "value_digest": "398a7c1d180dcee543347083e7980670334edf00af34db879d819d11b2b4544d"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-scope-and-version",
+              "kind": "semantic",
+              "name": "范围与运行器配置",
+              "passed": null,
+              "spec_ref": "software-development.spec-test-design:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-content-and-interfaces",
+              "kind": "semantic",
+              "name": "核心行为覆盖与用例稳定性",
+              "passed": null,
+              "spec_ref": "software-development.spec-test-design:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-evidence-provenance",
+              "kind": "semantic",
+              "name": "基线来源与阶段边界",
+              "passed": null,
+              "spec_ref": "software-development.spec-test-design:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-test-design:3",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-test-design:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "398a7c1d180dcee543347083e7980670334edf00af34db879d819d11b2b4544d"
+        },
+        "value": {
+          "cases": [
+            {
+              "acceptance": [
+                "AC-1",
+                "AC-2"
+              ],
+              "expected": "基线在 SPI 源目录可用时因缺少 agent_improvement.json 触发显式业务断言。候选的同一路径须提供可解析的 JSON 对象，schema_version 严格等于数值 1，targets 为包含 workflow、skill、platform 的无重复字符串数组，允许其他成员且顺序任意。",
+              "files": [
+                "tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs"
+              ],
+              "id": "embedded-descriptor-contract"
+            }
+          ],
+          "interfaces": [],
+          "recipe": {
+            "files": [
+              "tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs"
+            ],
+            "runner": "node_test",
+            "timeout_seconds": 60
+          },
+          "scope": "Task 9699a77c-e4c8-5a1a-84a1-2899e27bf899 的独立源码数据契约测试，对应 AC-1 和 AC-2 的 Task 层断言。依据冻结需求 execution-input:619b2439-ef32-c0a6-2f10-e8adf918e541:requirements 和冻结设计 execution-input:619b2439-ef32-c0a6-2f10-e8adf918e541:design。真实认证 HTTP 基线复现、候选 HTTP 与 CLI 一致性及 AC-3 至 AC-6 由 Feature 制品验收核验。"
+        }
+      },
+      "definition_id": "619b2439-ef32-c0a6-2f10-e8adf918e541",
+      "id": "a6cf8076-be48-267a-9afc-d64dbac1a01b",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"a6cf8076-be48-267a-9afc-d64dbac1a01b\",\"pointer\":\"\",\"value_digest\":\"398a7c1d180dcee543347083e7980670334edf00af34db879d819d11b2b4544d\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

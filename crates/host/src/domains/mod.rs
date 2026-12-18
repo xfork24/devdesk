@@ -401,15 +401,14 @@ fn start_configured_domain_work(
                 "当前执行配置没有有效的调度模式",
             )
         })?;
-    let fallback_workflow = if configuration["data"]["workflow_ref"].is_null()
-        && mode == "agent_auto"
-    {
-        packages
-            .defaults_at(domain_id, epoch)?
-            .and_then(|d| d["workflow_ref"].as_str().map(str::to_owned))
-    } else {
-        None
-    };
+    let fallback_workflow =
+        if configuration["data"]["workflow_ref"].is_null() && mode == "agent_auto" {
+            packages
+                .defaults_at(domain_id, epoch)?
+                .and_then(|d| d["workflow_ref"].as_str().map(str::to_owned))
+        } else {
+            None
+        };
     let reference = configuration["data"]["workflow_ref"]
         .as_str()
         .or(fallback_workflow.as_deref())
@@ -700,7 +699,15 @@ fn dispatch_inner(
             let bytes = STANDARD
                 .decode(archive)
                 .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;
-            packages.install(&bytes)
+            let approved_review_digest = params["approved_review_digest"].as_str();
+            let require_trusted = params["require_trusted_signature"]
+                .as_bool()
+                .unwrap_or_else(|| {
+                    std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
+                        .ok()
+                        .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
+                });
+            packages.install_with_options(&bytes, approved_review_digest, require_trusted)
         }
         "domain.activate" | "domain.deactivate" | "domain.uninstall" => {
             let uninstall = name == "domain.uninstall";
@@ -739,7 +746,8 @@ fn dispatch_inner(
                 packages.activate(digest()?, epoch()?, prepare, quiescent)?
             } else {
                 let target_digest = digest()?;
-                if uninstall && !force
+                if uninstall
+                    && !force
                     && let Some(request_id) =
                         crate::services::digest_in_use(&workspace, target_digest)?
                 {
@@ -1567,7 +1575,13 @@ pub(super) async fn asset(
     }
 }
 
+#[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "engineering_tests.rs"]
+mod tests;
+
 #[cfg(test)]
 #[path = "tests.rs"]
 pub(crate) mod multi_domain_tests;
 
+#[cfg(test)]
+mod report_dispatch_tests;

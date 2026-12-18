@@ -197,7 +197,7 @@ pub fn restore_task_source(
     }
     let renderer = value["renderer_version"]
         .as_str()
-        .unwrap_or(AGENT_TASK_RENDERER);
+        .unwrap_or(crate::configured_runtime::LEGACY_AGENT_TASK_RENDERER);
     let input = crate::configured_runtime::task_input_with_renderer(
         &instance,
         step,

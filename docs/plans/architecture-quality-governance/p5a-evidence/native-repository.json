@@ -1,0 +1,252 @@
+{
+  "verified_on": "2026-12-11",
+  "repository": "xfork24/devdesk-project-2",
+  "branch": "codex/p5a-delivery-20261211",
+  "tested_commit": "fb319c0397699638c101d8ea335fb349ea2aec65",
+  "host_sha256": "96a100d7f81cef87790cba452d8fb95e58d5c278a8bad35a28c2a7ebba160481",
+  "package_sha256": "30dc92c3e03fb37c50ee692cb4280280a65cc8ea3cafa9c1edb14e66d21df353",
+  "project_id": "bc06c397-5c0f-4486-a8c7-8c91f53994c2",
+  "initial_failure": {
+    "workflow_ref": "software-development.p5a-improvement-trial.workflow:1",
+    "run_id": "3753ccd8-6384-615c-f5be-99085d217e3e",
+    "execution_id": "c16e8238-6012-c0b5-9405-5dab8248373b",
+    "failure": {
+      "code": "domain_handler_rejected",
+      "effect": "not_applied",
+      "kind": "business",
+      "message": "Stale requested Git revision b6042d241cb1a6f7e4fcc078f6992129e89bad89; Docker actually tested fb319c0397699638c101d8ea335fb349ea2aec65. The input includes current and authoritative revisions.",
+      "source_ref": "c16e8238-6012-c0b5-9405-5dab8248373b"
+    }
+  },
+  "rounds": [
+    {
+      "request_id": "workflow_improvement_request:c16e8238-6012-c0b5-9405-5dab8248373b",
+      "origin": "workflow_failure",
+      "attempt": 1,
+      "proposal_execution_id": "00da389e-6b1c-b2ab-e94a-440d66b6fe2b",
+      "proposal_output_id": "71313a98-30bc-3383-990d-2433ee768913",
+      "agent_ref": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:1",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "replacements": [
+        {
+          "path": "/steps/2/executor/arguments/expected/source/pointer",
+          "value": "/current"
+        }
+      ],
+      "verification": [
+        {
+          "case": "original",
+          "passed": true,
+          "run_id": "a808fd48-d494-c99f-dff9-44bf518cad22",
+          "workflow_ref": "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1",
+          "evaluator": "devdesk.workflow_outputs/v1"
+        },
+        {
+          "case": "holdout",
+          "passed": true,
+          "run_id": "f62f9f6a-bf54-c25b-7a5d-07a9b4e11937",
+          "workflow_ref": "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1",
+          "evaluator": "devdesk.workflow_outputs/v1"
+        }
+      ],
+      "adoption": {
+        "candidate_digest": "791ebc680569ce256e73790e331c71f7e505aa96a58ec52fb8e7b9242b7eedc0",
+        "policy_revision": 1,
+        "previous_workflow_ref": "software-development.p5a-improvement-trial.workflow:1",
+        "selection_id": "bc06c397-5c0f-4486-a8c7-8c91f53994c2:2",
+        "workflow_ref": "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1"
+      },
+      "use_execution_id": "34d251eb-bcb2-98d0-1abd-fb5621bd24d4",
+      "actual_use_passed": true,
+      "feedback_execution_id": "d72436e1-790b-67bf-2b5a-a5ce04c5a942",
+      "feedback_output_id": "c8835248-b5e7-8294-9b9c-44a0b61340c5"
+    },
+    {
+      "request_id": "workflow_improvement_request:00460a28-7d3d-f26d-9db8-dc741598f637",
+      "origin": "discussion",
+      "attempt": 1,
+      "proposal_execution_id": "681029d2-7459-1c9c-64a1-6b50cf8e17d9",
+      "proposal_output_id": "04b1a0fb-859d-2b7a-c0ba-0313b5764f15",
+      "agent_ref": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:1",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "replacements": [
+        {
+          "path": "/steps/2/executor/arguments/expected/source/pointer",
+          "value": "/authoritative"
+        }
+      ],
+      "verification": [
+        {
+          "case": "original",
+          "passed": true,
+          "run_id": "54d281d2-1054-7565-3ea1-54271b097883",
+          "workflow_ref": "workflow-improvement-6a6988ff916453723e4cde70df7f00d4:1",
+          "evaluator": "devdesk.workflow_outputs/v1"
+        },
+        {
+          "case": "holdout",
+          "passed": true,
+          "run_id": "f5cc7380-b9de-3207-acae-e839600f0423",
+          "workflow_ref": "workflow-improvement-6a6988ff916453723e4cde70df7f00d4:1",
+          "evaluator": "devdesk.workflow_outputs/v1"
+        }
+      ],
+      "adoption": {
+        "candidate_digest": "7b8cc7274314dea5470fb83c43024e56fb3b57e57f3bf6e2bccf73bb67d3d2e1",
+        "policy_revision": 3,
+        "previous_workflow_ref": "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1",
+        "selection_id": "bc06c397-5c0f-4486-a8c7-8c91f53994c2:3",
+        "workflow_ref": "workflow-improvement-6a6988ff916453723e4cde70df7f00d4:1"
+      },
+      "use_execution_id": "a0a00a0d-0f67-634d-4103-3a016bfaeccc",
+      "actual_use_passed": true,
+      "feedback_execution_id": "18d99654-f3f7-66c5-6a2b-73a1ad0aaaac",
+      "feedback_output_id": "ccb956cd-72ee-17c3-f2e0-d9d0b59d01c4"
+    }
+  ],
+  "rollback": {
+    "workflow_ref": "software-development.p5a-improvement-trial.workflow:1",
+    "run_id": "615b58cc-215e-63db-5e99-903cb524ce60",
+    "comparison": {
+      "candidate": "fb319c0397699638c101d8ea335fb349ea2aec65",
+      "expected": "b6042d241cb1a6f7e4fcc078f6992129e89bad89",
+      "matches": false
+    }
+  },
+  "restart_recovery": {
+    "request_id": "workflow_improvement_request:383fd5b0-195d-d29a-db13-1ee7fb679cbb",
+    "origin": "workflow_failure",
+    "attempt": 1,
+    "proposal_execution_id": "b2ee21f4-4b42-53c7-e554-600f1fc51e62",
+    "proposal_output_id": "250fe2f2-c402-53c8-7c3d-f57d465fbad9",
+    "agent_ref": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:1",
+    "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+    "harness_ref": "builtin-harness-codex-managed:2",
+    "replacements": [
+      {
+        "path": "/steps/2/executor/arguments/expected/source/pointer",
+        "value": "/current"
+      }
+    ],
+    "verification": [
+      {
+        "case": "original",
+        "passed": true,
+        "run_id": "a7738806-873d-92a7-157f-5e340e10eedf",
+        "workflow_ref": "workflow-improvement-ae885f85d97ae2204f87cdc56d6ed106:1",
+        "evaluator": "devdesk.workflow_outputs/v1"
+      },
+      {
+        "case": "holdout",
+        "passed": true,
+        "run_id": "2bd1922a-cde6-abd7-e4b8-d5f8485a6a02",
+        "workflow_ref": "workflow-improvement-ae885f85d97ae2204f87cdc56d6ed106:1",
+        "evaluator": "devdesk.workflow_outputs/v1"
+      }
+    ],
+    "adoption": {
+      "candidate_digest": "791ebc680569ce256e73790e331c71f7e505aa96a58ec52fb8e7b9242b7eedc0",
+      "policy_revision": 1,
+      "previous_workflow_ref": "software-development.p5a-improvement-trial.workflow:1",
+      "selection_id": "bafd1c9b-d914-4e02-8c38-22b224d7a2d1:2",
+      "workflow_ref": "workflow-improvement-ae885f85d97ae2204f87cdc56d6ed106:1"
+    },
+    "use_execution_id": "8c9982c1-1c33-adda-ea25-412878e2e980",
+    "actual_use_passed": true,
+    "feedback_execution_id": "2524eef5-015f-2531-7728-9627e75c2937",
+    "feedback_output_id": "83066ecc-c51e-8722-42f5-86953ea5b962"
+  },
+  "rejected_holdout": {
+    "candidate_ref": "workflow-improvement-f422949f0ffa6cd9b46bd7228426d1e1:1",
+    "run_id": "4f4de41f-2bb8-47d9-b634-16bf8be60caf",
+    "passed": false
+  },
+  "round_after_rejection": {
+    "request_id": "workflow_improvement_request:b5f0b464-0782-3c43-d264-986458e59616",
+    "origin": "discussion",
+    "attempt": 2,
+    "proposal_execution_id": "5877ac99-f64c-8097-12e5-a3ea569940ea",
+    "proposal_output_id": "b25b3187-6920-9691-a23e-a7c7250ce81e",
+    "agent_ref": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:1",
+    "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+    "harness_ref": "builtin-harness-codex-managed:2",
+    "replacements": [
+      {
+        "path": "/steps/2/executor/arguments/expected/source/pointer",
+        "value": "/current"
+      }
+    ],
+    "verification": [
+      {
+        "case": "original",
+        "passed": true,
+        "run_id": "e983c8de-1a9a-2dfb-7246-747b7c56f381",
+        "workflow_ref": "workflow-improvement-0b8ef3c81a1dfa784231f76e971eb6e0:1",
+        "evaluator": "devdesk.workflow_outputs/v1"
+      },
+      {
+        "case": "holdout",
+        "passed": true,
+        "run_id": "3e300bf5-d055-7105-c013-eb6ecf128cd8",
+        "workflow_ref": "workflow-improvement-0b8ef3c81a1dfa784231f76e971eb6e0:1",
+        "evaluator": "devdesk.workflow_outputs/v1"
+      }
+    ],
+    "adoption": {
+      "candidate_digest": "791ebc680569ce256e73790e331c71f7e505aa96a58ec52fb8e7b9242b7eedc0",
+      "policy_revision": 5,
+      "previous_workflow_ref": "workflow-improvement-4d6ad25e6557cb3260d99459d88259ef:1",
+      "selection_id": "bafd1c9b-d914-4e02-8c38-22b224d7a2d1:4",
+      "workflow_ref": "workflow-improvement-0b8ef3c81a1dfa784231f76e971eb6e0:1"
+    },
+    "use_execution_id": "d3e6095f-899a-f548-1ce5-6c341379518e",
+    "actual_use_passed": true,
+    "feedback_execution_id": "6fb1675c-c477-efa1-ddf7-75bf68033aaa",
+    "feedback_output_id": "728af658-27c5-fa7f-db2e-6b8febaf8935"
+  },
+  "browser_admission": {
+    "project": "bc06c397-5c0f-4486-a8c7-8c91f53994c2",
+    "session": "66aa2801-e9e0-db0c-4782-ba8ed95b468f",
+    "source": [
+      {
+        "source_project_id": "bc06c397-5c0f-4486-a8c7-8c91f53994c2",
+        "snapshot_id": "581e3b4b-d7f1-da88-f984-e6ccdb0a9a79"
+      }
+    ],
+    "result": {
+      "accepted": true,
+      "id": "8e984a99-6989-7bf0-5728-d6797bb72176",
+      "operation_id": "8e984a99-6989-7bf0-5728-d6797bb72176",
+      "workflow_improvement_id": "workflow_improvement_request:8e984a99-6989-7bf0-5728-d6797bb72176"
+    },
+    "browser": "158.0.8127.18"
+  },
+  "browser_iteration": {
+    "request_id": "workflow_improvement_request:8e984a99-6989-7bf0-5728-d6797bb72176",
+    "proposal_execution_id": "5a3e21a8-87d1-04a9-0ab6-c11663eb53b0",
+    "verification": [
+      {
+        "case": "original",
+        "run_id": "d19dd6fd-8c45-1e9a-7375-eed03c18a660",
+        "passed": true
+      },
+      {
+        "case": "holdout",
+        "run_id": "4c665397-f41e-e4b6-4f0a-8c667af3f728",
+        "passed": true
+      }
+    ],
+    "adoption": {
+      "candidate_digest": "791ebc680569ce256e73790e331c71f7e505aa96a58ec52fb8e7b9242b7eedc0",
+      "policy_revision": 5,
+      "previous_workflow_ref": "software-development.p5a-improvement-trial.workflow:1",
+      "selection_id": "bc06c397-5c0f-4486-a8c7-8c91f53994c2:5",
+      "workflow_ref": "workflow-improvement-bd17c27a7fa8fbc281e425987e3db9ec:1"
+    },
+    "use_execution_id": "a46429ba-00b6-8611-40ed-9db92a1431ea",
+    "feedback_execution_id": "cff44f04-6402-5076-4ebb-4255408119ee",
+    "restored_baseline_run_id": "29a8ea60-e408-53cc-f740-669d33ed7e24"
+  }
+}

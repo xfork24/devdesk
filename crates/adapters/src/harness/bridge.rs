@@ -624,3 +624,434 @@ impl Drop for Waiting<'_> {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::mpsc;
+
+    #[derive(Clone)]
+    struct Client {
+        authority: String,
+        token: String,
+        transport: String,
+    }
+
+    impl Client {
+        fn post(&self, frame: Value) -> (u16, BTreeMap<String, String>, Value) {
+            self.send("POST", &frame.to_string())
+        }
+
+        fn send(&self, method: &str, body: &str) -> (u16, BTreeMap<String, String>, Value) {
+            let port = self.authority.rsplit_once(':').unwrap().1.parse().unwrap();
+            let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let session = if self.transport.is_empty() {
+                String::new()
+            } else {
+                format!("Mcp-Session-Id: {}\r\n", self.transport)
+            };
+            // An unauthorized request can be rejected as soon as the headers
+            // arrive. Send the small test body with them to avoid racing close.
+            let request = format!(
+                "{method} /mcp HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n{session}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                self.authority,
+                self.token,
+                body.len()
+            );
+            socket.write_all(request.as_bytes()).unwrap();
+            let mut response = String::new();
+            socket.read_to_string(&mut response).unwrap();
+            let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+            let status = headers
+                .lines()
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .parse()
+                .unwrap();
+            let headers = headers
+                .lines()
+                .skip(1)
+                .filter_map(|line| line.split_once(':'))
+                .map(|(name, value)| (name.to_ascii_lowercase(), value.trim().to_owned()))
+                .collect();
+            (
+                status,
+                headers,
+                serde_json::from_str(body).unwrap_or(Value::Null),
+            )
+        }
+
+        fn call(&self, id: u32, value: &str) -> (u16, Value) {
+            let (status, _, response) = self
+                .post(json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":"materials_capture","arguments":{"value":value}}}));
+            (status, response)
+        }
+
+        fn initialize(&self) -> (u16, BTreeMap<String, String>, Value) {
+            let client = Self {
+                transport: String::new(),
+                ..self.clone()
+            };
+            client.post(json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}))
+        }
+
+        fn reconnect(&self) -> Self {
+            let (status, headers, body) = self.initialize();
+            assert_eq!(status, 200);
+            assert!(body["error"].is_null(), "{body}");
+            Self {
+                transport: headers["mcp-session-id"].clone(),
+                ..self.clone()
+            }
+        }
+    }
+
+    fn bridge(timeout: Duration) -> (Bridge, Client, mpsc::Receiver<()>) {
+        bridge_with_tools(
+            timeout,
+            HarnessProvider::Opencode,
+            vec![
+                json!({"name":"materials.capture","description":"fixture","inputSchema":{"type":"object"}}),
+            ],
+        )
+    }
+
+    fn bridge_with_tools(
+        timeout: Duration,
+        provider: HarnessProvider,
+        tools: Vec<Value>,
+    ) -> (Bridge, Client, mpsc::Receiver<()>) {
+        let (notify, events) = mpsc::channel();
+        let (bridge, url, token) = Bridge::start(
+            Ipv4Addr::LOCALHOST.into(),
+            tools,
+            provider,
+            Arc::new(move || {
+                let _ = notify.send(());
+            }),
+            timeout,
+        )
+        .unwrap();
+        let mut client = Client {
+            authority: url
+                .strip_prefix("http://")
+                .unwrap()
+                .strip_suffix(PATH)
+                .unwrap()
+                .into(),
+            token,
+            transport: String::new(),
+        };
+        let (status, headers, _) = client.post(json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}));
+        assert_eq!(status, 200);
+        client.transport = headers["mcp-session-id"].clone();
+        (bridge, client, events)
+    }
+
+    #[test]
+    fn mcode_receives_workflow_dispatch_in_the_initial_catalog_page() {
+        let tools: Vec<_> = (0..41)
+            .map(|index| {
+                let name = if index == 40 {
+                    "workflow.segment.dispatch".into()
+                } else {
+                    format!("fixture_{index:02}")
+                };
+                json!({"name":name,"description":"fixture","inputSchema":{"type":"object"}})
+            })
+            .collect();
+        for (provider, expected) in [
+            (HarnessProvider::Opencode, PAGE_SIZE),
+            (HarnessProvider::Mcode, tools.len()),
+        ] {
+            let (_bridge, client, _) =
+                bridge_with_tools(Duration::from_secs(1), provider, tools.clone());
+            let (_, _, response) =
+                client.post(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+            let page = &response["result"];
+            assert_eq!(page["tools"].as_array().unwrap().len(), expected);
+            let includes_dispatch = page["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["name"] == "workflow_segment_dispatch");
+            assert_eq!(includes_dispatch, provider == HarnessProvider::Mcode);
+            assert_eq!(
+                page.get("nextCursor").is_some(),
+                provider != HarnessProvider::Mcode
+            );
+        }
+    }
+
+    #[test]
+    fn mcode_reconnect_reads_the_same_frozen_material_tool_with_a_fresh_request_sequence() {
+        let tool = "devdesk_workflow_outputs_read";
+        let (bridge, first, events) = bridge_with_tools(
+            Duration::from_secs(3),
+            HarnessProvider::Mcode,
+            vec![
+                json!({"name":tool,"description":"Frozen delivery","inputSchema":{"type":"object"}}),
+            ],
+        );
+        bridge.arm("workflow-turn").unwrap();
+        let read = |id: &str| json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":tool,"arguments":{"ids":[id]}}});
+        let mut previous = None;
+        let mut current = first.clone();
+        for (index, material) in ["design", "recipe"].into_iter().enumerate() {
+            if index == 1 {
+                // Matches the idle reconnect in MiniMax Code, without a DELETE.
+                current = first.reconnect();
+                assert_ne!(current.transport, first.transport);
+                assert_eq!(first.post(read(material)).0, 404);
+                let (_, _, page) =
+                    current.post(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+                assert_eq!(page["result"]["tools"][0]["name"], tool);
+            }
+            std::thread::scope(|scope| {
+                let pending = scope.spawn(|| current.post(read(material)));
+                events.recv_timeout(Duration::from_secs(2)).unwrap();
+                let calls = bridge.drain("workflow-turn").unwrap();
+                assert_eq!(calls.len(), 1);
+                assert_ne!(
+                    previous.replace(calls[0].id.clone()),
+                    Some(calls[0].id.clone())
+                );
+                assert_eq!(calls[0].tool, tool);
+                assert_eq!(calls[0].arguments["ids"], json!([material]));
+                bridge
+                    .answer(
+                        "workflow-turn",
+                        &calls[0].id,
+                        &ToolReceipt {
+                            invocation_id: calls[0].id.clone(),
+                            success: true,
+                            content: vec![json!({"type":"text","text":material})],
+                            structured_content: None,
+                            remote_effect: "none".into(),
+                            error: None,
+                            origin: Origin::External,
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(
+                    pending.join().unwrap().2["result"]["content"][0]["text"],
+                    material
+                );
+            });
+        }
+        assert_eq!(current.send("DELETE", "").0, 204);
+        assert_eq!(current.post(read("design")).0, 404);
+        let next = current.reconnect();
+        bridge.revoke();
+        assert_eq!(next.initialize().0, 410);
+    }
+
+    #[test]
+    fn replacing_transport_cannot_replay_an_unconfirmed_handoff() {
+        let (bridge, client, events) = bridge(Duration::from_secs(3));
+        bridge.arm("turn").unwrap();
+        std::thread::scope(|scope| {
+            let pending = scope.spawn(|| client.call(2, "once"));
+            events.recv_timeout(Duration::from_secs(2)).unwrap();
+            let calls = bridge.drain("turn").unwrap();
+            assert_eq!(calls.len(), 1);
+            let next = client.reconnect();
+            assert!(
+                next.call(2, "retry")
+                    .1
+                    .to_string()
+                    .contains("needs_reconciliation")
+            );
+            assert!(bridge.drain("turn").unwrap().is_empty());
+            bridge
+                .answer(
+                    "turn",
+                    &calls[0].id,
+                    &ToolReceipt {
+                        invocation_id: calls[0].id.clone(),
+                        success: true,
+                        content: vec![json!({"type":"text","text":"original receipt"})],
+                        structured_content: None,
+                        remote_effect: "applied".into(),
+                        error: None,
+                        origin: Origin::External,
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                pending.join().unwrap().1["result"]["content"][0]["text"],
+                "original receipt"
+            );
+        });
+    }
+
+    #[test]
+    fn simultaneous_evidence_reads_preserve_each_original_reply() {
+        let (bridge, client, events) = bridge(Duration::from_secs(4));
+        bridge.arm("review").unwrap();
+        std::thread::scope(|scope| {
+            let pending: Vec<_> = (2..=10)
+                .map(|id| {
+                    let requester = client.clone();
+                    scope.spawn(move || requester.call(id, &format!("evidence-{id}")))
+                })
+                .collect();
+            for _ in &pending {
+                events.recv_timeout(Duration::from_secs(3)).unwrap();
+            }
+            let calls = bridge.drain("review").unwrap();
+            assert_eq!(calls.len(), pending.len());
+            for call in calls.iter().rev() {
+                bridge
+                    .answer(
+                        "review",
+                        &call.id,
+                        &ToolReceipt {
+                            invocation_id: call.id.clone(),
+                            success: true,
+                            content: vec![json!({"type":"text","text":call.arguments.to_string()})],
+                            structured_content: None,
+                            remote_effect: "none".into(),
+                            error: None,
+                            origin: Origin::External,
+                        },
+                    )
+                    .unwrap();
+            }
+            for (i, worker) in pending.into_iter().enumerate() {
+                let (status, response) = worker.join().unwrap();
+                assert_eq!(status, 200);
+                assert!(
+                    response["result"]["content"][0]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains(&format!("evidence-{}", i + 2))
+                );
+            }
+            assert!(bridge.drain("review").unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn mcp_tool_failure_keeps_structured_diagnostics_in_valid_text_blocks() {
+        let error = json!({"code":"invalid_plan","message":"日期错误","location":{"row":3}});
+        let response = tool_response(&ToolReceipt {
+            invocation_id: "preview".into(),
+            success: false,
+            content: vec![
+                json!({"type":"text","text":"source"}),
+                json!({"type":"text","text":{"sheet":"日报"}}),
+            ],
+            error: Some(error.clone()),
+            structured_content: Some(json!(["bad-date"])),
+            remote_effect: "not_applied".into(),
+            origin: Origin::External,
+        });
+        assert_eq!(response["isError"], true);
+        assert!(response.get("structuredContent").is_none());
+        assert!(
+            response["content"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["text"].is_string())
+        );
+        assert_eq!(response["content"][0]["text"], "source");
+        assert_eq!(
+            serde_json::from_str::<Value>(response["content"][2]["text"].as_str().unwrap())
+                .unwrap(),
+            error
+        );
+    }
+
+    #[test]
+    fn early_call_is_bound_once_and_previous_token_cannot_enter_next_turn() {
+        let (bridge, client, events) = bridge(Duration::from_secs(3));
+        assert_eq!(
+            client.call(1, "before dispatch").1["result"]["isError"],
+            true
+        );
+        assert!(events.try_recv().is_err());
+        bridge.arm("turn-one").unwrap();
+        assert!(bridge.arm("turn-two").is_err());
+        std::thread::scope(|scope| {
+            let pending = scope.spawn(|| client.call(2, "early"));
+            events.recv_timeout(Duration::from_secs(2)).unwrap();
+            let calls = bridge.drain("turn-one").unwrap();
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].turn, "turn-one");
+            assert_eq!(calls[0].tool, "materials.capture");
+            assert!(bridge.drain("turn-two").is_err());
+            let receipt = ToolReceipt {
+                invocation_id: "original".into(),
+                success: true,
+                content: vec![json!({"type":"text","text":"accepted"})],
+                structured_content: None,
+                remote_effect: "none".into(),
+                error: None,
+                origin: Origin::External,
+            };
+            assert!(bridge.answer("turn-two", &calls[0].id, &receipt).is_err());
+            bridge.answer("turn-one", &calls[0].id, &receipt).unwrap();
+            let (_, first) = pending.join().unwrap();
+            assert_eq!(first["result"]["content"][0]["text"], "accepted");
+            assert_eq!(client.call(2, "early").1, first);
+            assert_eq!(client.call(2, "changed").1["error"]["code"], -32602);
+        });
+        assert!(bridge.drain("turn-one").unwrap().is_empty());
+        bridge.revoke();
+        assert_eq!(client.call(3, "late").0, 410);
+        let (next, next_client, next_events) = self::bridge(Duration::from_secs(3));
+        next.arm("turn-two").unwrap();
+        let stale = Client {
+            authority: next_client.authority.clone(),
+            ..client
+        };
+        assert_eq!(stale.call(2, "old request").0, 401);
+        assert!(next_events.try_recv().is_err());
+    }
+
+    #[test]
+    fn timed_out_handoff_fences_new_request_ids_and_retains_original_receipt() {
+        let (bridge, client, events) = bridge(Duration::from_millis(500));
+        bridge.arm("turn").unwrap();
+        std::thread::scope(|scope| {
+            let pending = scope.spawn(|| client.call(2, "once"));
+            events.recv_timeout(Duration::from_secs(2)).unwrap();
+            let calls = bridge.drain("turn").unwrap();
+            assert_eq!(calls.len(), 1);
+            let (_, result) = pending.join().unwrap();
+            assert!(result.to_string().contains("needs_reconciliation"));
+            assert!(
+                client
+                    .call(3, "retry")
+                    .1
+                    .to_string()
+                    .contains("needs_reconciliation")
+            );
+            assert!(bridge.drain("turn").unwrap().is_empty());
+            let receipt = ToolReceipt {
+                invocation_id: "original".into(),
+                success: true,
+                content: vec![json!({"type":"text","text":"recovered"})],
+                structured_content: None,
+                remote_effect: "applied".into(),
+                error: None,
+                origin: Origin::External,
+            };
+            bridge.answer("turn", &calls[0].id, &receipt).unwrap();
+            assert_eq!(
+                client.call(2, "once").1["result"]["content"][0]["text"],
+                "recovered"
+            );
+        });
+    }
+}

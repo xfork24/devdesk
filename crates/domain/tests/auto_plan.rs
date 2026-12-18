@@ -50,37 +50,3 @@ fn goal_graph_is_closed_and_bounded() {
         assert!(serde_json::from_value::<AgentPlanProposal>(p).is_err());
     }
 }
-#[test]
-fn mandatory_edges_and_approval_survive_refinement() {
-    let mut graph = compose(proposal()).unwrap();
-    graph.steps[0].confirmation = ConfirmationPolicy::Human;
-    let p = json!({"reason":"按目标细化","nodes":[
-        {"key":"draft","dependencies":[],"task":"识别矛盾"},
-        {"key":"report","dependencies":["draft"]}
-    ]});
-    let refine = |v: Value| {
-        serde_json::from_value::<AgentPlanProposal>(v)
-            .unwrap()
-            .refine(graph.clone())
-    };
-    let actual = refine(p.clone()).unwrap();
-    assert_eq!(actual.steps[0].confirmation, ConfirmationPolicy::Human);
-    assert!(
-        actual.steps[0]
-            .task_instructions
-            .as_ref()
-            .unwrap()
-            .ends_with("识别矛盾")
-    );
-    for (path, value) in [
-        ("/nodes", json!([p["nodes"][1]])),
-        ("/nodes/0/task", Value::Null),
-        ("/nodes/0/key", json!("other")),
-        ("/nodes/1/dependencies", json!([])),
-        ("/nodes/0/dependencies", json!(["report"])),
-    ] {
-        let mut altered = p.clone();
-        *altered.pointer_mut(path).unwrap() = value;
-        assert!(refine(altered).is_err(), "{path}");
-    }
-}

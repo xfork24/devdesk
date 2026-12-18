@@ -1,0 +1,97 @@
+{
+  "arguments": {
+    "delivery_ref": "software-development.delivery-task-plan:4",
+    "value": {
+      "tasks": [
+        {
+          "acceptance": [
+            {
+              "condition": "复用原认证详情场景，冻结需求基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 至少一次返回 HTTP 200、可解析目录且顶层无 agent_improvement。",
+              "id": "AC-1",
+              "independent_test": "独立验收方复用 tests/live/p5c_verify_candidate.py 的 start、Client、capture，保留基线版本、认证场景、响应与实际断言回执。启动、认证或数据访问故障按真实错误记录。",
+              "regression": "项目回归运行冻结的 capability-discovery-compatibility.test.mjs，确认既有 discovery schema 要求及嵌入描述符。本入口使用 Node 内置 assert/fs/test，从文件位置回溯到 /work 下的 schema 和嵌入 JSON。tests/package.json 无外部依赖。"
+            },
+            {
+              "condition": "新候选同一签名 Host 制品的认证 HTTP 详情和 CLI --describe 各成功采集至少一次，顶层有语义一致的完整描述符，版本严格为整数 1，目标为含 workflow、skill、platform 的无重复字符串数组。",
+              "id": "AC-2",
+              "independent_test": "保留两端原始输出、逐目标断言及完整描述符对照，目标按完整成员集合比较。另由平台按原任务回执冻结的 tests/.devdesk/<task>/ 路径叠加独立 Node 断言源码，核对实际文件目录解析至 /work/crates/spi/src/protocol/agent_improvement.json。docs 下的归档副本相对路径不同，直接运行触发了路径断言，正式运行须使用已冻结入口。",
+              "regression": "平台以冻结 node_test 配方在实际 runtime.sandbox.image 预检只读 /work、断网、60 秒时限及 /run/devdesk/test-reporter.mjs，确认入口产生非空事件。回归命令为 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。必要时由平台提前运行 tests/entrypoints/prepare_project_test_runtime.py，Node 基础镜像为 24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f，记录实际镜像 ID。报告器由激活领域包注入并核验，所查仓库副本 SHA-256 为 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb。离线运行无需装包、缓存、认证变量或 Host 进程。Rust 两平台格式门禁均须通过。"
+            },
+            {
+              "condition": "对默认 HTTP、详情 HTTP、--print、--describe 分别完成基线与新候选配对实测，保持环境、负载、数据、配置与身份可比并轮换执行顺序。",
+              "id": "AC-4",
+              "independent_test": "独立制品验收按设计中 AC-4 的口径，每入口每版本预热 10 次、采样 200 次，保留原始延迟、字节数、P50、最近秩 P95、字节中位数及差异。HTTP 两组各用 P95 ≤ 基线 P95 × 1.20 + 1 ms。CLI 从启动到收齐并校验 stdout，分别报告数据和差异，适用项目标准仍待核实。",
+              "regression": "复用 p5c_verify_candidate.py::benchmark 核对 HTTP 采样和阈值。专项复核四组版本、样本与统计口径，字节数按目录契约解释。"
+            },
+            {
+              "condition": "四类入口在基线与新候选各观察至少一次独立目录调用，逐入口无新增网络调用。",
+              "id": "AC-5",
+              "independent_test": "独立验收方先预检获准的进程或套接字跟踪，记录版本和端点。按进程和请求时间窗观测 Host、CLI 及子进程的连接和发送尝试，含失败及已有连接流量。窗口外建立认证和监听，单列预期 HTTP 回环调用并保留八次观测对应的四组结果。",
+              "regression": "专项复核 diff 与原始观察，确认详细分支仍读取共享目录及嵌入描述符，默认分支仍走轻量路径。观测缺失记录为未完成并在恢复后重跑。"
+            },
+            {
+              "condition": "同一新候选提交具备签名 Host 验收、独立验证、项目回归及必需 CI 的真实回执后方可进入人工审批。",
+              "id": "AC-6",
+              "independent_test": "验收方从正式构建环境接收基线与候选的同 OS/架构 Host、试点 ZIP、policy.json 及旧包夹具，逐项核验提交和 SHA-256。由授权 macOS 环境使用项目签名入口和获准身份，记录 codesign --verify --strict 与制品 SHA-256，核对被签名与被测文件一致。在另行授权环境以只读方式供给二进制和夹具，预检 Python 标准库与仓库模块、回环、可写临时目录、私有引导路径。对请求、CLI 和清理设置超时。",
+              "regression": "平台把 AC-1 至 AC-5 和任务专项回归绑定到实际受测版本、二进制摘要、测试配方、操作 ID 与实际结果，关联原 verify 623e9da4-8a73-e11f-ceec-fab3f506a8fd 和证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a。保持适用门禁和真实终态，跳过、取消或旧提交结果不得充作通过。候选版本变动后按适用门禁重验。交付、发布、采用和回退分别按自身实际回执登记。"
+            }
+          ],
+          "dependencies": [],
+          "dependency_reasons": [],
+          "instructions": "按冻结 candidate_rustfmt 诊断应用 Rust 1.99.1 rustfmt 对闭包的布局，逐项核对表达式、字段、求值与分支等价。保持现有共享详情组装、轻量分支、认证、错误和 lifecycle 行为。实现方在冻结 rust-toolchain.toml 指定的 Rust 1.99.1 与 rustfmt 上跑 cargo fmt --all -- --check，CI 依原 Rust 矩阵准备工具链，编译使用 Cargo.lock。临时产物放在系统临时目录或授权 CI 构建目录。三个补丁均从同一已授权 P5c 临时分支上的现有代码增量审阅。保留同一 Feature、原 Task 与 PR #5 的提交和评审历史，PR 目标仍为 codex/p5c-e2e-711efcb0。任务键标识补丁，平台协调器负责候选与审批操作，修改范围仅为临时分支，main 与原门禁保持原状。",
+          "key": "host-build-catalog-format",
+          "scope": "仅限 crates/host/src/main.rs 内 capabilities 的 build_catalog 闭包排版。",
+          "title": "修正 Host build_catalog 排版"
+        },
+        {
+          "acceptance": [
+            {
+              "condition": "两处已定位的非 RPC 字面量免于误报，真正未分类生产入口继续使 inventory 失败并报告方法，原 RPC 发现及认证继续符合基线。",
+              "id": "AC-3",
+              "independent_test": "独立验证用例覆盖两个真实非入口语境、一个未登记的新入口、相同字面量在真实入口语境以及合法已登记入口。沿用平台独立验证的 node_test 契约与专属测试目录。若执行 Python 扫描器，使用声明了 Python 与可写系统临时目录的准备镜像，先核验命令和工作区路径。在另起的独立保留任务中，基线与候选各至少一轮，逐版本核对顶层 rpc 和 discovery.rpc 中 query.workflow_improvement 与 workflow.improvement.configure，复用无项目拒绝、配置读取、陈旧版本冲突及记录不存在用例。对照默认 HTTP 和 --print，逐版本执行有会话和无会话的默认及详情 HTTP、既有 /setup 与 lifecycle 检查，留一份逐项可追溯回执。",
+              "regression": "运行 python3 -B tests/entrypoints/rpc_contract_inventory.py、python3 -B tests/entrypoints/test_architecture_checker.py 和既有 Rust 矩阵。保留动态契约、kernel 与 engineering 分区、HTTP 路由、访问分类和前置条件检查。独立制品保留任务使用同等身份与配置，不修改原断言。"
+            }
+          ],
+          "dependencies": [],
+          "dependency_reasons": [],
+          "instructions": "当前只读扫描复现 skill.rs 与 workflow.improvement.run 两个误报，冻结 ci_comparison 记录两条 Rust runner 在相同 inventory 步骤失败。按出现位置和语法精确识别 crates/core/src/workflow/improvement/intake.rs 的 #[path] 值及 crates/core/src/workflow/execution/workflow_start.rs 中 configuration_hash 的内部指纹标识，保留原有生产源码扫描范围与清单校验。保留同名字符串在真实分派语境中的分类要求，避免用全局豁免、前缀过滤、删文件或捕获失败来通过检查。实现方复用 CI 固定 Python 3.13.11。扫描器依赖 Python 标准库、/work/scripts/check/rust_production.py、两个清单及生产源码，架构自测还需系统临时目录可写。执行方在 CI 或获准测试环境预检这些前置，专项检查无需外网或 pip 依赖。",
+          "key": "rpc-inventory-classification",
+          "scope": "仅限 tests/entrypoints/rpc_contract_inventory.py 及 tests/entrypoints/test_architecture_checker.py 中对应回归。生产 RPC 清单、分派、认证和指纹计算均沿用现有实现。",
+          "title": "修复 RPC 静态清单误判"
+        },
+        {
+          "acceptance": [
+            {
+              "condition": "SDK 的 catalog.json 与同一归档 Host 的 --describe 完整 JSON 结构和值逐项深等，含详细 discovery 和符合冻结契约的顶层 agent_improvement。",
+              "id": "AC-2",
+              "independent_test": "独立使用校验过的真实 Host 与 SDK 归档，分别读取 catalog.json 和同 Host --describe。断言全量深等及目标、版本约束。用仅在详情中多出、少掉或改动字段的测试夹具验证差异会失败。",
+              "regression": "继续运行 package.sh sdk 和 node tests/entrypoints/domain_release.mjs dist，保留两次构建一致性、所有归档校验和、SDK-only 构建、安装和版本回退等现有检查。记录 domain-sdk 和 workbench 的实际 CI 结果。"
+            },
+            {
+              "condition": "同 Host --print 仍输出既有轻量契约，含 host_version、package_format、domain_protocol 等稳定字段，省略 discovery 与 agent_improvement。",
+              "id": "AC-3",
+              "independent_test": "另外读取 --print，比较与同版本基线的轻量契约，并验证新增详情字段或缺失稳定字段能触发断言。",
+              "regression": "发行验收保留独立的 --print 轻量断言，核对 Host 版本与基础协议字段及详情字段缺失。基线与候选完整轻量比较由原独立保留任务覆盖。"
+            }
+          ],
+          "dependencies": [],
+          "dependency_reasons": [],
+          "instructions": "以 scripts/release/package.sh sdk 的既有 --describe 数据来源为契约，修正发行测试取样。冻结 ci_comparison 显示候选 domain-sdk 构建通过，workbench 的归档及回退验证步骤失败。源码显示该步骤仍把详细归档与 --print 比较。使用同一归档解出的 Host，在干净临时目录为两次 CLI 进程设置超时。实现方在现有 domain-release.yml 的 Ubuntu 24.04 runner 复现，使用 CI 固定 Node 24.22.0、Python 3.13.11、scripts/check/requirements.txt 的固定版本和哈希以及 Web 与两领域的 npm 锁文件。由 CI 预先下载同一执行的校验和与归档，运行现有构建与依赖准备步骤，使 Playwright 1.65.0 可从 checkout/web/node_modules 加载，预装对应 Chromium、系统库与字体并验证其路径可读。运行 prepare_domain_worker_runtime.py 准备固定摘要的 worker 镜像，并在执行前确认 Docker 可见。完整 workbench 使用 CI 已准备的 dist、回环及可写系统临时目录，离线 Node 项目回归容器仅承担冻结 Node 入口。",
+          "key": "sdk-archive-catalog-acceptance",
+          "scope": "仅限 tests/entrypoints/domain_release.mjs 的归档 catalog 与轻量目录断言。保留打包脚本、SDK discover、发行配方及归档、升级和回退门禁。",
+          "title": "修正 SDK 打包目录验收"
+        }
+      ]
+    }
+  },
+  "completedAtMs": null,
+  "contentItems": null,
+  "durationMs": null,
+  "id": "exec-da96e7ef-669f-4558-8a53-ab996ac4a6df",
+  "namespace": null,
+  "startedAtMs": 1797049741074,
+  "status": "inProgress",
+  "success": null,
+  "tool": "devdesk_spec_lint",
+  "type": "dynamicToolCall"
+}

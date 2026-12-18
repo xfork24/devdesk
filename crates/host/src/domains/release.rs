@@ -13,6 +13,8 @@ use std::{fs, process::Command as Process};
 
 const NS: &str = "devdesk.release.v1";
 
+#[cfg(test)]
+mod controller_tests;
 
 fn text<'a>(value: &'a Value, name: &str) -> Result<&'a str> {
     value[name]

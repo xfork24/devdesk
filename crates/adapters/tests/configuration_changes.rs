@@ -112,6 +112,31 @@ fn invalid_candidate_and_stale_preview_do_not_partially_commit() {
             .configuration("valid:1")
             .is_err()
     );
+    let change = ConfigurationChangeSet {
+        operations: vec![ConfigurationOperation::Create {
+            source: spec("stale"),
+        }],
+    };
+    let preview = e.preview_configuration_change(&change).unwrap();
+    apply(
+        &e,
+        &ConfigurationChangeSet {
+            operations: vec![ConfigurationOperation::Create {
+                source: spec("other"),
+            }],
+        },
+        "other",
+    )
+    .unwrap();
+    let command = Command {
+        command_id: "stale".into(),
+        target: None,
+        expected_revision: None,
+        payload: json!({"changeset":change,"preview_hash":preview["preview_hash"]}),
+    };
+    // preview_hash is no longer compared, so a stale preview still applies.
+    assert!(e.execute("configuration.change.apply", command).is_ok());
+    assert!(e.store.snapshot().unwrap().configuration("stale:1").is_ok());
 }
 #[test]
 fn revisions_are_exact_and_a_committed_request_replays_after_head_changes() {

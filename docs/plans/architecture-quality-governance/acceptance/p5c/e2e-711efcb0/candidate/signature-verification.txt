@@ -1,0 +1,2 @@
+/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/devdesk-host: valid on disk
+/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/devdesk-host: satisfies its Designated Requirement

@@ -1,0 +1,72 @@
+{
+  "input": "工作区来源已核对并恢复。Task 2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17 的工作树是干净的，上一版确切提交 c1b51f7b54397fee11f79744d5d2cd9e036c50da 已在本地保留引用和通过验证的 Git bundle。工作树已恢复到原测试快照 a5f1fd71b0f87b77309ef0160e5fb8922882a22f，原 Red 1454d558-11cb-7339-535c-74effaa842b8 继续保留，未编辑业务代码和冻结测试。现有恢复已走正常 resume。请核对现场并派发新计划下的实现，使用已封存的原实现差异作为依据，完成批准的 SPI 文件索引更新，随后重新执行同一份独立测试和评审。",
+  "receipt": {
+    "approval": null,
+    "controller": {
+      "acknowledged_cursor": 6750,
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "bootstrap_epoch": 1,
+      "checkpoint": {
+        "summary": "Task 已暂停，控制版本 5。获批 SPI 清单修复尚未启动，等待平台工作区恢复与后续恢复派发事件。",
+        "turn_id": "8ccb6c54-dd56-2e97-1d65-fe4b03fbb89c",
+        "waiting_for": []
+      },
+      "delivery_id": "controller:5e0a50d5-321f-9ba3-65be-d42c4810929c:1:26",
+      "epoch": 1,
+      "event_cursor": 26,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+      "policy": {
+        "allow_task_revision": true,
+        "allowed_operations": [
+          "accept",
+          "apply",
+          "cancel",
+          "complete",
+          "configuration.apply",
+          "configuration.preview",
+          "configuration.read",
+          "dispatch",
+          "import",
+          "input",
+          "inspect",
+          "pause",
+          "preview",
+          "project.read",
+          "reconcile",
+          "request_decision",
+          "resume",
+          "retry",
+          "rework",
+          "segment",
+          "start",
+          "stop"
+        ],
+        "human_operations": [
+          "apply"
+        ],
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 1800,
+        "waivable_requirements": []
+      },
+      "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+      "predecessor_session_id": null,
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "reason": "",
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "run_state": "runnable",
+      "session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "snapshot_id": null,
+      "source_cursor": 6750,
+      "status": "active",
+      "timeout_restarts": 0,
+      "wait_deadline": null,
+      "wait_turn_id": "8ccb6c54-dd56-2e97-1d65-fe4b03fbb89c",
+      "wakeup_turns": 0,
+      "workspace_only": false
+    },
+    "id": "5e0a50d5-321f-9ba3-65be-d42c4810929c"
+  }
+}

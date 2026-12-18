@@ -1,0 +1,4 @@
+{
+  "epoch": 3,
+  "input": "已修复本试点数据集缺失的 GitHub 发布策略。按真实 GitHub ID 只登记 xfork24/devdesk 的 codex/p5c-e2e-711efcb0 和本次 Feature 的确切临时分支 devdesk/features/db56aab1-5b3b-5eca-9cc5-dadc19530f9d。原 publication 技术失败标为 not_applied，继续通过正常机制重试原 Task 的发布、实际合入候选回归和合入。保留证据及原授权范围。"
+}

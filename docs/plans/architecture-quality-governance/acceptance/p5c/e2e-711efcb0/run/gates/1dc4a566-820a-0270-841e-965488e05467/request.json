@@ -1,0 +1,230 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "2a3852c760d2feaf38d296180847f0da037c2e697dbe68085f4802ba9ac4773d",
+  "created_at": 1797048944385,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 4,
+      "kind": "controller",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "turn_id": "ca4d9578-838f-9ea4-db34-a2f8a2050658"
+    },
+    "plan_revision_id": "d5c23a58-5778-dc8d-5ca0-8ebba653901b",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": "workspace"
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "all",
+                  "rules": [
+                    {
+                      "op": "equals",
+                      "source": {
+                        "pointer": "/approve",
+                        "port": "result",
+                        "step": "review"
+                      },
+                      "value": true
+                    },
+                    {
+                      "author": "design",
+                      "op": "independent",
+                      "reviewer": "review"
+                    }
+                  ]
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "workspace"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-reviewer:2",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "baseline": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "source_workspace"
+                    },
+                    "type": "source"
+                  },
+                  "candidate_rustfmt": {
+                    "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+                    "type": "material"
+                  },
+                  "ci_comparison": {
+                    "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+                    "type": "material"
+                  },
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "diff": {
+                    "source": {
+                      "pointer": "",
+                      "port": "scope_diff",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  },
+                  "plan": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "planning"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "tasks": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "implementation"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "review",
+                "name": "Review Feature Changes",
+                "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+                "outputs": {
+                  "result": {
+                    "content_checks": true,
+                    "delivery_ref": "software-development.delivery-review:5",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-code-review:2"
+                ],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [
+                  "software-development.spec-feature-code-review:3"
+                ],
+                "stage": "delivery",
+                "tags": [],
+                "task_instructions": "在全部 Task 完成并汇合至 Feature 分支后，依据冻结 PRD、设计文档、任务计划、Task 合入回执与 Feature 完整范围差异，对照 Feature Code Review Spec 完成独立只读评审。\n- 重点审查跨 Task 接口衔接、完整需求覆盖、关键运行期/安全风险及各 Task 验证闭环；仅记录有助于下游的明确结论与精确定位，不复制源码和日志全文。\n- 坚持「无阻断即放行」原则，明确区分阻断缺陷与非阻断建议；不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n本轮只读核对 PR #5 现有候选的正式 CI 对照与格式原始诊断。区分候选独有的 Host build_catalog 闭包排版、基线与候选共有的 RPC 静态清单和 Workbench 失败。按原规范独立决定是否出现需返工的候选缺陷，精确定位相关证据。禁止写代码、发布、重建 PR 或放宽门禁。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "d5c23a58-5778-dc8d-5ca0-8ebba653901b",
+          "reason": "仅重开独立 Feature 代码评审，为同一候选的单处 Rust 格式修复建立原生返工依据"
+        },
+        "control_version": 3,
+        "expected_revision": 253,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "d5c23a58-5778-dc8d-5ca0-8ebba653901b",
+        "preview_hash": "7a69f6c45629388ca971cd784f2782ede35e9df4262fc630dab89e48858d70ea",
+        "reason": "仅重开独立 Feature 代码评审，为同一候选的单处 Rust 格式修复建立原生返工依据"
+      },
+      "control_version": 3,
+      "expected_revision": 253,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "同一候选存在一处 rustfmt 排版失败，RPC 清单和 Workbench 的红项也见于基线。当前独立评审已接纳，原生返工预演被平台拒绝。",
+        "completed_work": "已绑定真实 CI 对照和原始格式诊断，预演只直接修改独立只读评审。",
+        "evidence": [
+          {
+            "execution_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "当前独立评审",
+            "output_id": "2e1851b1-07ca-e79f-d858-bc3d392b7abd",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "现已接纳，缺少可处置的原生返工入口",
+            "session_id": "6ddb4976-9731-8a7c-54ce-6242a027d6d2",
+            "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990"
+          }
+        ],
+        "issues": "本次仅处理格式修复的入口。RPC 清单与 Workbench 的代码修复需要独立授权与评审。保持所有门禁。",
+        "materials": [
+          {
+            "execution_id": "87fe413a-edd7-f5b8-60e6-f61bd3ca6f71",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "PR #5",
+            "output_id": "b6627197-8ab4-9566-dec6-6058b99eaf54",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "绑定当前确切候选并保留原发布记录",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "4c65275e-8537-1ca3-2e4c-925d51a51568",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "平台候选回归",
+            "output_id": "2f2873b7-0070-39bb-74f8-afe25e1e268b",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "保留既有正式回执",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "requested_action": "签署只读评审入口变更。此授权不包含远端 PR 或已合入 Task 的变更。",
+        "review_summary": "原 Task、需求、设计、任务计划和工作区检查点不在失效范围。平台会重建 Feature 评审及下游执行记录，包括发布和审批节点，旧 PR 及回执保留为历史。获批后只运行评审，随后预演返工，核对范围后再决定是否派发。",
+        "title": "重开独立评审以处理候选 Rust 格式问题"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "d5c23a58-5778-dc8d-5ca0-8ebba653901b",
+      "reason": "仅重开独立 Feature 代码评审，为同一候选的单处 Rust 格式修复建立原生返工依据"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "1dc4a566-820a-0270-841e-965488e05467",
+  "immutable": false,
+  "name": "仅重开独立 Feature 代码评审，为同一候选的单处 Rust 格式修复建立原生返工依据",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

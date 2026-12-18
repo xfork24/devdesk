@@ -1,0 +1,606 @@
+{
+  "driver": {
+    "approvals": [],
+    "children_inherit": true,
+    "driver": {
+      "content_hash": "affce9cc017857d50fee1324288c77dfa2ce1452be451f6ede531bf6d5fee54e",
+      "created_at": 1797041574854,
+      "data": {
+        "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+        "epoch": 2,
+        "expires_at": 1797041848541,
+        "mode": "agent",
+        "origin": {
+          "driver_id": "workflow-driver:1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+          "epoch": 1,
+          "kind": "driver"
+        },
+        "policy": {
+          "agent": {
+            "max_tool_calls_per_turn": 64,
+            "max_turns_per_wakeup": 8,
+            "timeout_seconds": 600
+          },
+          "lease_seconds": 60,
+          "max_actions_per_tick": 16,
+          "max_concurrency": 4,
+          "max_retries": 0,
+          "retry_error_codes": []
+        },
+        "reason": "自动调度已将异常交给调度 Agent",
+        "recovery_execution_id": "ece808d0-0cb8-37dc-f395-3323d0dccc4a"
+      },
+      "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "id": "workflow-driver:1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "immutable": false,
+      "name": "工作流驱动",
+      "revision": 9,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_driver",
+      "version": 1
+    },
+    "next_after": null,
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "runtime_approvals": [],
+    "runtime_questions": [],
+    "step_limit": 16,
+    "waiting": [
+      {
+        "actions": {
+          "accept": {
+            "allowed": true,
+            "code": "ready",
+            "reason": ""
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤已派发或结束"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "67eff6c4-dbbc-e283-62d4-42550e476b1e",
+        "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "materials": [
+          {
+            "execution_id": "67eff6c4-dbbc-e283-62d4-42550e476b1e",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Design Document",
+            "output_id": "276f000c-d858-36da-a9b2-a27551e82c66",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Design Architecture and Interfaces」第 1 轮产出，用作本次审批的待确认产物。",
+            "session_id": "f810b438-553a-ae32-8325-6eb0eb0acb43",
+            "turn_id": "281bdb3e-36de-0850-35ca-002cd9c7a59c"
+          }
+        ],
+        "outputs": {
+          "result": "276f000c-d858-36da-a9b2-a27551e82c66"
+        },
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/design",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "已完成 Host 详细能力目录的架构与接口设计。冻结 Node 回归入口在设计容器中通过 1 项预检。文档给出了正式隔离回归及 HTTP、CLI 制品验收的执行路径。",
+        "revision": 34,
+        "status": "awaiting_acceptance",
+        "step": "design",
+        "step_name": "Design Architecture and Interfaces",
+        "step_revision": 5,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "2765a3e5-f995-c3ef-09ee-92870582c925",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/design_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "design_review",
+        "step_name": "Review and Approve Design",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "3a19e680-4f86-c5db-ae2b-6359820ab8a1",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/planning",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "planning",
+        "step_name": "Plan Tasks and Dependencies",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "819c69b5-04f7-d385-eec0-35bb540758d4",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/plan_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "plan_review",
+        "step_name": "Review and Approve Task Plan",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "8c45852f-163d-e6d1-c145-8a87d0172843",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/tasks",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "tasks",
+        "step_name": "Register Approved Task Graph",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "0bb197ad-b57f-c8b5-aa04-cd7c272a669f",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/implementation",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "implementation",
+        "step_name": "Execute Task Dependency Graph",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "d5196bee-5f26-c23b-f428-d4b0e3c380d3",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/workspace_current",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "workspace_current",
+        "step_name": "Read Integrated Feature Workspace",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "87b54cb5-6c89-ae2e-9639-bfe7d7259b3f",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "workspace",
+        "step_name": "Capture Feature Checkpoint and Diff",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "6b6ad489-4fd6-90da-856c-d7c7afc270db",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "review",
+        "step_name": "Review Feature Changes",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "454e704f-56a2-84c9-40ef-14d9209fe7af",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/regression",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "regression",
+        "step_name": "Run Feature Source Regression Tests",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "9503a475-a931-14ae-6c5d-aefbd8ccdd6b",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/source_publish",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "source_publish",
+        "step_name": "Commit and Push Feature Branch",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "336d56cb-9b1d-c323-c51f-be96b4149296",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/target",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "target",
+        "step_name": "Resolve Main Branch Baseline",
+        "step_revision": 1,
+        "waiting_for": []
+      },
+      {
+        "actions": {
+          "accept": {
+            "allowed": false,
+            "code": "blocked",
+            "reason": "步骤没有可接纳的结果"
+          },
+          "dispatch": {
+            "allowed": false,
+            "code": "dependencies",
+            "reason": "步骤依赖尚未接纳"
+          },
+          "retry": {
+            "allowed": false,
+            "code": "execution_state",
+            "reason": "步骤不在技术失败或取消状态"
+          }
+        },
+        "ancestor_instance_ids": [],
+        "control_version": 1,
+        "execution_id": "8dcbadc0-dd3e-4eb2-9404-d2da7b7f53db",
+        "input_digest": "",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {},
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "path": "/publication",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "revision": 34,
+        "status": "queued",
+        "step": "publication",
+        "step_name": "Prepare Merge Candidate and Open Pull Request",
+        "step_revision": 1,
+        "waiting_for": []
+      }
+    ]
+  },
+  "controller": {
+    "calls": [
+      {
+        "error": null,
+        "id": "controller-call-3da3c692dd83731fe5c5344af444532fdc27da0addee4cf0c9c62439cf5f8eab",
+        "method": "workflow.controller.wait",
+        "receipt_status": "waiting",
+        "status": "succeeded"
+      },
+      {
+        "error": null,
+        "id": "controller-call-3076dccb6bd19b6e8c0bd97091c955edc4e204e5b69d57cd26d0afc0364e8872",
+        "method": "workflow.segment.dispatch",
+        "receipt_status": "active",
+        "status": "succeeded"
+      },
+      {
+        "error": null,
+        "id": "controller-call-4b852d1a6d9349d5403e679d44dce696d7a553edbf2aac93fab7390006d1684c",
+        "method": "workflow.inspect",
+        "receipt_status": null,
+        "status": "succeeded"
+      },
+      {
+        "error": null,
+        "id": "controller-call-77020cd25dd294a944767d15f7d06d768eb081f5d4fc2c5b307d1fa67857f5be",
+        "method": "workflow.step.retry",
+        "receipt_status": null,
+        "status": "succeeded"
+      },
+      {
+        "error": null,
+        "id": "controller-call-81ed7c2b6c023e32ec93577e389f2494ea80f0e10818ad00943449e29c1836ad",
+        "method": "workflow.execution.inspect",
+        "receipt_status": null,
+        "status": "succeeded"
+      }
+    ],
+    "cursor": 910,
+    "decisions": [],
+    "interactions": [],
+    "messages": [
+      {
+        "content_excerpt": "工作流已启动首次设计重试，正在等待平台回执。\n\n原设计执行 `ece808d0-0cb8-37dc-f395-3323d0dccc4a` 返回错误 `blocked`，诊断为「代码文件或总量超过导出限制」。平台确认该次执行未写入、未生成设计产物。已提交 1 次重试，额度为 5 次。重试沿用冻结基线 `711efcb0a26fb36c5baab6c0a21945fb66b6a4d9`，并要求分批读取设计所需源码。\n\n后续步骤已委托平台按依赖推进，人工确认仍由授权人员签核。目前待核对的是设计重试能否成功读取基线并产出设计文档。",
+        "id": "991135d7-e8ce-4a8d-881e-7f0c8e340b22",
+        "sequence": 23,
+        "session_id": "0a80b608-5227-6d39-25df-5ef67bbdc1a1",
+        "truncated": false,
+        "turn_id": "5845302a-22db-90f7-1409-b10d0596a655"
+      },
+      {
+        "content_excerpt": "我会用工作流编排与进度协调技能核对设计步骤的失败回执，确认导出限制卡在哪里，以及平台是否提供恢复路径。",
+        "id": "30012288-695b-45dc-abf9-18e45a7b05ce",
+        "sequence": 2,
+        "session_id": "0a80b608-5227-6d39-25df-5ef67bbdc1a1",
+        "truncated": false,
+        "turn_id": "5845302a-22db-90f7-1409-b10d0596a655"
+      }
+    ],
+    "more": {
+      "calls": true,
+      "decisions": false,
+      "messages": false
+    },
+    "next_decision_before": null,
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "record": {
+      "data": {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+        "epoch": 1,
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+        "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+        "reason": "原经理轮次结果未知，需先停止并核对",
+        "reason_truncated": false,
+        "role_ref": "software-development.role-team-manager:2",
+        "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "session_id": "0a80b608-5227-6d39-25df-5ef67bbdc1a1",
+        "status": "needs_reconciliation"
+      },
+      "id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "name": "流程经理",
+      "revision": 6
+    },
+    "runtime_questions": []
+  }
+}

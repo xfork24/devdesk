@@ -1,0 +1,8 @@
+   Compiling devdesk-domain v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/domain)
+   Compiling devdesk-engineering v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/engineering)
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/adapters)
+   Compiling devdesk-spi v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/spi)
+   Compiling devdesk-core v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/core)
+   Compiling devdesk-engineering-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/engineering-adapters)
+   Compiling devdesk-host v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/host)
+    Finished `release` profile [optimized] target(s) in 2m 49s

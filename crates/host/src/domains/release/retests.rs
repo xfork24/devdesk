@@ -154,3 +154,40 @@ pub(crate) fn prepare_return(
     Ok(reason)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn supplementary_case_is_additive_and_cannot_select_another_service_or_change_a_rule() {
+        let original = json!({"delivery_route":"delegated","contract":{"exceptions":"BAD_INPUT","outputs":"n"},
+            "verification":{"kind":"service","business_id":"example","service":"example.sum","version":1,
+            "pilot":{"source":"client","subject":"user"},"first":{"input":{},"expected":{"n":1}},"result_fields":["n"],
+            "cases":[{"kind":"positive","input":{},"expected":{"n":1}},{"kind":"negative","input":{"x":0},"expected":{},"reason":"BAD_INPUT"},
+                {"kind":"holdout","input":{"x":3},"expected":{"n":3}}]}});
+        let mut current = original.clone();
+        let mut evidence = json!({"clause":"exceptions","actual":"accepted","case":{"kind":"negative","input":{"x":-1},"expected":{},"reason":"BAD_INPUT"}});
+        append(&mut current, &evidence).unwrap();
+        append(&mut current, &evidence).unwrap();
+        assert_eq!(
+            current["verification"]["cases"].as_array().unwrap().len(),
+            4
+        );
+        assert_eq!(
+            original["verification"]["cases"].as_array().unwrap().len(),
+            3
+        );
+        for (field, value) in [
+            ("kind", json!("holdout")),
+            ("reason", json!("NEW_RULE")),
+            ("entry", json!({})),
+            ("input", json!({})),
+            ("files", json!([])),
+        ] {
+            let mut bad = evidence.clone();
+            bad["case"][field] = value;
+            assert!(append(&mut current.clone(), &bad).is_err());
+        }
+        evidence["clause"] = json!("internal");
+        assert!(append(&mut current, &evidence).is_err());
+    }
+}

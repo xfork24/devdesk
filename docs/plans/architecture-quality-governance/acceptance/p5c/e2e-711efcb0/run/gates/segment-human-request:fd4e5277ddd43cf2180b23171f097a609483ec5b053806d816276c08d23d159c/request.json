@@ -1,0 +1,113 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "35387d92a2364615ea9bfa8a070e5702db00f36940213f10015e5fde4d887ee4",
+  "created_at": 1797044284104,
+  "current": true,
+  "data": {
+    "actor": {
+      "authorization_id": "922aae37-0165-8522-b6ce-a79d4563ee94",
+      "kind": "segment"
+    },
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "arguments": {
+        "accept_result": false,
+        "control_version": 1,
+        "execution_id": "0b6b734d-d69b-a155-8707-a98701693249",
+        "expected_step_revision": 5,
+        "input_digest": "670d37109a88618fe29db1d5b2c79c570dc92837c5b67e89d4e1b6624c306993",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {
+          "result": "49260dd4-ff32-2100-90f3-6a22b61eb586"
+        },
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "step": "plan_review"
+      },
+      "control_version": 1,
+      "interaction": {
+        "background": "Review and Approve Task Plan正在等待人工决定。",
+        "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+        "evidence": [
+          {
+            "execution_id": "0b6b734d-d69b-a155-8707-a98701693249",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review and Approve Task Plan",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对本轮执行与校验结果",
+            "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262",
+            "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Task Plan",
+            "output_id": "0b418f58-c9a9-bcc2-e977-e7eae0c1e893",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Plan Tasks and Dependencies」第 2 轮产出，用作本次审批的输入材料。",
+            "session_id": "6798dd01-59e5-85e7-1383-860a3997234c",
+            "turn_id": "bbfb004c-550e-2b43-7790-267f10b9653f"
+          },
+          {
+            "execution_id": "0b6b734d-d69b-a155-8707-a98701693249",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review Report",
+            "output_id": "49260dd4-ff32-2100-90f3-6a22b61eb586",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Review and Approve Task Plan」第 2 轮产出，用作本次审批的待确认产物。",
+            "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262",
+            "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6"
+          },
+          {
+            "execution_id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Design Document",
+            "output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Design Architecture and Interfaces」第 2 轮产出，用作本次审批的输入材料。",
+            "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+            "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5"
+          },
+          {
+            "execution_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Workspace Snapshot",
+            "output_id": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Capture Source Baseline」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "PRD",
+            "output_id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Draft Product Requirements」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+            "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+          }
+        ],
+        "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+        "review_summary": "步骤完成条件已满足，等待人工确认。",
+        "source_label": "P5c Feature engineering delivery and Host adoption / P5c Feature engineering delivery and Host adoption / Review and Approve Task Plan",
+        "title": "确认Review and Approve Task Plan"
+      },
+      "operation": "workflow.step.confirm",
+      "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+      "reason": "原有界委托准备普通人工签核材料；不授予签署或豁免权"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c",
+  "immutable": false,
+  "name": "原有界委托准备普通人工签核材料；不授予签署或豁免权",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

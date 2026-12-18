@@ -1,0 +1,335 @@
+{
+  "content_hash": "dd81abc8293ab16e3eb0508d829e85875481922cefe77659eeb68693bba6a2aa",
+  "created_at": 1797058247095,
+  "data": {
+    "artifact_id": "c583c1cf-9055-cb29-cc04-243156ba9a4f",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "3be7b135-dd4f-c961-c8b4-3d975509f041",
+    "input_digest": "4cddb91f45379231a8fc811fef0fbf94dae1a6ef4afc0634062e1e31518bfdb4",
+    "input_manifest_ref": "workflow-inputs:3be7b135-dd4f-c961-c8b4-3d975509f041",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "8d0d10d6-7e5c-2513-effa-1608928b48ca",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "bcc2f8b4-4542-b14f-20f0-77267dd7f8d9",
+          "protocol_artifact": "4d361d69-48a4-4652-a4e1-902e6cdd1ce6",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "404dadab-f4f1-e9dd-b6db-b243aac56476",
+          "turn_id": "2edd7b15-7371-0e1d-05af-6e3e7e415f20",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "2edd7b15-7371-0e1d-05af-6e3e7e415f20",
+      "value_digest": "e1d54fa996b296f2b58333c01e5098218b30c7e419fc0173725c84d1a26c6e42"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "e1d54fa996b296f2b58333c01e5098218b30c7e419fc0173725c84d1a26c6e42"
+    },
+    "value": {
+      "approve": true,
+      "checks": [
+        {
+          "evidence": "逐字段比较上一版与本轮冻结计划，唯一变更为 /tasks/1/acceptance/0/independent_test，切换 RPC 独立测试镜像并补充正式绑定依据。三项修复仍限于 Host 闭包排版、RPC 静态清单语境识别、SDK 归档目录及轻量目录断言。工作区 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 为恢复规划上游。原 Feature、Task 和 PR #5 历史及目标分支保留，修复汇合后由协调器封存新候选，供后续评审和回归引用。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "pointer": "/previous_plan/value",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:workspace",
+              "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+            },
+            {
+              "locator": {
+                "end": 15,
+                "start": 9,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "Host 任务承接 AC-1、AC-2、AC-4、AC-5、AC-6，含基线认证详情缺项复现、候选 HTTP 与 CLI 的整数版本及三个目标断言、四组性能与网络对照和回执。RPC 任务承接 AC-3，保留两版本的默认 HTTP、默认 CLI、RPC 发现与逐项认证，另验证真实分派入口仍须分类。SDK 任务对同批制品执行归档与 --describe 完整 JSON 深等及单独的 --print 检查。两组 HTTP 使用既有 P95 门槛，两组 CLI 按已审设计保留实测差异并将标准判定记为待核实。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks/0/acceptance",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/1/acceptance/0",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/2/acceptance",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "end": 41,
+                "start": 28,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "上一轮阻断已关闭。engineering-tool-tests-run:3 的 tests.run 采用 recipe，绑定源码 514–551 行要求显式 recipe.image 等于冻结 runtime.sandbox.image，并以冻结值写入正式配方。原描述符 Green 输出 96f47a97-f399-5559-615a-060b2f487e6a 的正式配方使用 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b，本轮 RPC 计划绑定同一完整 ID。旧候选断网、只读 /work 预检中，Node v24.13.0 调用 /usr/bin/python3（3.11.2）成功进入扫描器分类并报告已知误判。平台负责按 ID 准备镜像，在正式 Red 和 Green 各自的隔离容器中核对绑定、解释器、导入、源码、可写临时目录与报告事件。冻结项目回归沿用 node_test、60 秒、Node 内置模块、工作区内 schema 和注入报告器，已有固定镜像准备路径。Rust 与 SDK 发行检查由既有 CI 准备锁定依赖，制品验收另有签名制品、Python 和回环预检。",
+          "key": "check-regression-environment-readiness",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks/1/acceptance/0/independent_test",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "pointer": "/binding_source/tool_source",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/binding_source/planner_source_lines_514_to_551",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/actual_test/recipe",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/rejected_review/value/checks/2",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/runtime_preflight/1",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/observations/1",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:python_runtime_evidence",
+              "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+            },
+            {
+              "locator": {
+                "pointer": "/regression",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:test_configuration",
+              "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+            },
+            {
+              "locator": {
+                "end": 27,
+                "start": 21,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/acceptance/4",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/2/instructions",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "冻结 PRD 和设计的绑定评审均为通过。旧候选 Docker 观察用于核验镜像内 Python 和扫描器就绪，原描述符 Green 配方用于证明正式测试已有镜像绑定先例。AC-6 要求新候选另行留存确切提交、制品摘要、配方、操作 ID 和真实终态，关联原 verify 与原证据摘要，并分别追溯交付、发布、采用和回退回执。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/approve",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:requirements_review",
+              "value_digest": "0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59"
+            },
+            {
+              "locator": {
+                "pointer": "/approve",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:design_review",
+              "value_digest": "dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d"
+            },
+            {
+              "locator": {
+                "pointer": "/commit",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:python_runtime_evidence",
+              "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+            },
+            {
+              "locator": {
+                "pointer": "/actual_test/output_id",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:formal_image_evidence",
+              "value_digest": "ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/acceptance/4",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            },
+            {
+              "locator": {
+                "end": 61,
+                "start": 57,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "三个任务 key 唯一，dependencies 与 dependency_reasons 均为空数组。修改边界互不重叠，复用候选现有接口，任务之间无自依赖、悬空边、重复边或环。已有工作区与修复汇合后封存的新候选检查点分别属于工作流的上游与下游执行节点。",
+          "key": "check-task-dependency-graph",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:3be7b135-dd4f-c961-c8b4-3d975509f041:plan",
+              "value_digest": "73a32883af1cfc26c5a8f2b82acaf07a40731a63867cb2784f3fbcac0c5218c0"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "P5c 恢复计划复审通过。上一轮 RPC 独立测试镜像绑定阻断已关闭。本轮仅调整 RPC 独立测试的镜像及绑定说明，保留三项修复、原 Task 和 PR #5 历史、断网预检、正式 Red/Green 及原审批与独立复审门禁。"
+    }
+  },
+  "definition_id": "3be7b135-dd4f-c961-c8b4-3d975509f041",
+  "id": "c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de\",\"pointer\":\"\",\"value_digest\":\"e1d54fa996b296f2b58333c01e5098218b30c7e419fc0173725c84d1a26c6e42\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

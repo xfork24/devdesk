@@ -1,0 +1,79 @@
+{
+  "input": "已签计划调整在 Task 2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17 生成确切新计划 b9e285eb-5053-0647-3ad0-c005244e35ce。现场读取 workflow_control 表明 Task 未暂停，implementation 执行 54736e47-bdab-31dd-82fb-1fb6f4e89f9a 状态 queued，dispatchable=true，原 Red 1454d558-11cb-7339-535c-74effaa842b8 保持。当前没有实现执行在跑。请重新读取实际控制游标，按现有批准范围派发重做，不要把已排队当成已启动。",
+  "state": {
+    "root": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+    "child": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+    "plan": "b9e285eb-5053-0647-3ad0-c005244e35ce",
+    "implementation": "54736e47-bdab-31dd-82fb-1fb6f4e89f9a",
+    "original_red": "1454d558-11cb-7339-535c-74effaa842b8"
+  },
+  "receipt": {
+    "approval": null,
+    "controller": {
+      "acknowledged_cursor": 6412,
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "bootstrap_epoch": 1,
+      "checkpoint": {
+        "summary": "修复实施尚未启动。委托及直接派发均报 workspace_recovery_required（not_applied）。冻结输入为独立测试快照 a5f1fd71b0f87b77309ef0160e5fb8922882a22f，旧封存候选 c1b51f7b54397fee11f79744d5d2cd9e036c50da 保留。等待平台保留现场并恢复安全派发条件。",
+        "turn_id": "ea282387-2957-aea1-7760-86bda9de8dd7",
+        "waiting_for": []
+      },
+      "delivery_id": "controller:5e0a50d5-321f-9ba3-65be-d42c4810929c:1:24",
+      "epoch": 1,
+      "event_cursor": 24,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+      "policy": {
+        "allow_task_revision": true,
+        "allowed_operations": [
+          "accept",
+          "apply",
+          "cancel",
+          "complete",
+          "configuration.apply",
+          "configuration.preview",
+          "configuration.read",
+          "dispatch",
+          "import",
+          "input",
+          "inspect",
+          "pause",
+          "preview",
+          "project.read",
+          "reconcile",
+          "request_decision",
+          "resume",
+          "retry",
+          "rework",
+          "segment",
+          "start",
+          "stop"
+        ],
+        "human_operations": [
+          "apply"
+        ],
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 1800,
+        "waivable_requirements": []
+      },
+      "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+      "predecessor_session_id": null,
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "reason": "",
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "run_state": "runnable",
+      "session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "snapshot_id": null,
+      "source_cursor": 6412,
+      "status": "active",
+      "timeout_restarts": 0,
+      "wait_deadline": null,
+      "wait_turn_id": null,
+      "wakeup_turns": 0,
+      "workspace_only": false
+    },
+    "id": "5e0a50d5-321f-9ba3-65be-d42c4810929c"
+  }
+}

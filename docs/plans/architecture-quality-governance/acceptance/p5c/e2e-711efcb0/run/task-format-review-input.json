@@ -1,0 +1,4 @@
+{
+  "epoch": 3,
+  "input": "同一 Task 的独立外层源码预检发现一项本仓库 Rust 格式门禁失败。冻结实现提交 2ce520117af2ca38a0c041149bafd8d29fde864d 的 cargo fmt --all -- --check 在 crates/host/src/main.rs 的 build_catalog 闭包要求去掉大括号外层并采用单表达式形式。输出 SHA-256 faa11a07c91854705f56a5b95f15a0ab21be60bbeff7b1c7495066ad47dbc5bb，原始输出已保留。请检查该确切候选，经本工作流的开发者窄范围返工和独立复评处理，不要代写实现或绕过 Red/Green、项目回归和合入门禁。当前本机 compile check 仍在运行，结果另核对。"
+}

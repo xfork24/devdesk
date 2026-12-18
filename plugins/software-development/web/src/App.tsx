@@ -534,6 +534,17 @@ function FeatureCacheProgress({
   );
 }
 
+const configurationLinkKeys = [
+  "config_tab",
+  "config_object",
+  "permission_ref",
+  "tool_ref",
+  "workflow_id",
+  "workflow_node",
+  "workflow_port",
+  "standard_id",
+] as const;
+
 function App({
   domain,
   initialTab,
@@ -543,21 +554,13 @@ function App({
 }) {
   const route = domain.route.params;
   const routeTab = routeTabValue(route, initialTab);
-  const configurationLinkKeys = [
-    "config_tab",
-    "config_object",
-    "permission_ref",
-    "tool_ref",
-    "workflow_id",
-    "workflow_node",
-    "workflow_port",
-    "standard_id",
-  ] as const;
   const linkedConfiguration = JSON.stringify(
     configurationLinkKeys.map((key) => route[key]),
   );
-  const syncIsolatedConfigurationQuery = () => {
+  const syncIsolatedConfigurationQuery = useCallback(() => {
     if (!domain.isolated) return;
+    // An isolated page owns its iframe URL; core cannot sync it through useDomain().
+    // eslint-disable-next-line no-restricted-globals
     const query = new URLSearchParams(location.search);
     let changed = false;
     for (const key of configurationLinkKeys) {
@@ -572,13 +575,13 @@ function App({
         changed = true;
       }
     }
+    // eslint-disable-next-line no-restricted-globals
     if (changed) history.replaceState(null, "", "?" + query);
-  };
+  }, [domain.isolated, route]);
   // Sync before rendering DomainCatalogPage so initializers reading location.search see deep-link params.
   syncIsolatedConfigurationQuery();
   useLayoutEffect(syncIsolatedConfigurationQuery, [
-    domain.isolated,
-    linkedConfiguration,
+    syncIsolatedConfigurationQuery,
   ]);
   // A domain page is given the core's request boundary, bound to its epoch.
   const rpc = domain.request;

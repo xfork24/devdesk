@@ -15,7 +15,7 @@ mod storage;
 pub mod wasm_worker;
 pub mod worker;
 pub(crate) use storage::{
-    externally_stored_projects, project_domain_id, project_storage_root,
+    externally_stored_projects, migration_project_roots, project_domain_id, project_storage_root,
 };
 pub use worker::limits as worker_limits;
 
@@ -32,6 +32,7 @@ mod project_scope;
 mod registry;
 pub(crate) use registry::registered_archive;
 mod release_gate;
+mod release_trust;
 mod service_upgrade;
 
 use lifecycle::next_epoch;
@@ -112,8 +113,11 @@ impl ProjectVisibility {
 pub struct DomainPackages {
     pub(crate) root: PathBuf,
     data_parent: PathBuf,
+    release_trust: release_trust::ReleaseTrust,
     pub(crate) db: Mutex<Connection>,
     clock: RwLock<ClockState>,
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
 }
 
+#[cfg(test)]
+mod tests;

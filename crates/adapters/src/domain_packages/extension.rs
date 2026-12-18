@@ -32,7 +32,8 @@ impl DomainPackages {
                     serde_json::from_slice(package.files.get(key)?).ok()
                 };
                 // These two optional SDK files are expressly for public distribution.
-                let signature = package.signature_report(&self.trusted_keys()?);
+                let signature =
+                    package.signature_report(self.release_trust.keys(id, &self.trusted_keys()?));
                 let source = package
                     .manifest
                     .source
@@ -133,7 +134,11 @@ pub(super) fn home(package: &Package) -> Option<&Binding> {
 impl Package {
     // Package upgrades are unrestricted as long as the domain identity matches;
     // concept integer versions are validated in `Package::read`.
-    pub(super) fn validate_upgrade(&self, prior: &Package, _approved: Option<&Value>) -> Result<()> {
+    pub(super) fn validate_upgrade(
+        &self,
+        prior: &Package,
+        _approved: Option<&Value>,
+    ) -> Result<()> {
         require(
             self.manifest.id == prior.manifest.id,
             "升级目标领域标识不匹配",

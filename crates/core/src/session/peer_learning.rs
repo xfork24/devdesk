@@ -114,7 +114,7 @@ impl Engine {
         fields(&command.payload, &["learning"])?;
         let body = &command.payload["learning"];
         let action = text(body, "action")?;
-        let guards = self.peer_sources(ch, None)?;
+        let mut guards = self.peer_sources(ch, None)?;
         let event = if action == "offer" {
             fields(
                 body,
@@ -151,7 +151,36 @@ impl Engine {
             };
             let mut event = json!({"action":action,"offer_id":id,"digest":digest});
             if action == "feedback" {
-                return Err(err("unsupported", "工作流改进反馈已移除"));
+                fields(body, &["action", "offer_id", "digest", "request_id"])?;
+                let request = text(body, "request_id")?;
+                let project = &ch.peers[0].project_id;
+                let current = one(self.store.as_ref(), "governance", &request)?;
+                let observed =
+                    self.query_workflow_improvement(&json!({"project_id":project,"id":request}))?;
+                let data = &observed["data"];
+                let source = &data["policy"]["delegation"]["peer_suggestion"];
+                require(
+                    current.revision == observed["revision"]
+                        && source["link"]["message_id"] == id
+                        && source["link"]["digest"] == *digest
+                        && source["binding"] == row.data["binding"]
+                        && (data["use_receipt"].is_object()
+                            || observed["rollback"].is_object()
+                            || data["outcome"] == "rejected"),
+                    "反馈需要实际使用、拒绝或回退的本地依据",
+                )?;
+                guards.push(version(&current));
+                event["outcome"] = if observed["rollback"].is_object() {
+                    json!("rolled_back")
+                } else {
+                    data["outcome"].clone()
+                };
+                event["evidence_digest"] = json!(configuration_hash(&(
+                    &data["use_receipt"],
+                    &data["evaluation_report"],
+                    &observed["rollback"]
+                )));
+                require(!prior().any(|v| v == event), "该结果已反馈")?;
             } else {
                 fields(body, &["action", "offer_id", "digest", "reason"])?;
                 require(
@@ -183,5 +212,58 @@ impl Engine {
         ch.append(sid, &context, &context, message, now())?;
         self.enqueue_remote(row, ch)?;
         Ok(guards)
+    }
+
+    pub(crate) fn peer_suggestion(
+        &self,
+        project: &str,
+        link: &Value,
+    ) -> Result<(Value, Vec<ResourceVersion>)> {
+        fields(link, &["session_id", "message_id", "digest"])?;
+        let sid = text(link, "session_id")?;
+        let id = text(link, "message_id")?;
+        let (row, basis) = self.peer_record(project, &sid)?;
+        let ch = channel(&row, project)?;
+        ch.authorized(now())?;
+        self.current_peer_grant(&row)?;
+        require(
+            ch.peers[1].host != "local" && ch.peers[0].session_id == sid && !withdrawn(&ch, &id),
+            "跨项目建议已撤回或不属于本项目",
+        )?;
+        let item = offer(&row, &ch, &id, true, &link["digest"])?;
+        let decision = ch
+            .messages
+            .iter()
+            .find(|m| {
+                m.sender == sid
+                    && decode(m).is_some_and(|v| {
+                        v["offer_id"] == id
+                            && v["action"] == "evaluate"
+                            && v["digest"] == link["digest"]
+                    })
+            })
+            .ok_or_else(|| err("permission_denied", "接收方未选择独立评价"))?;
+        let message = ch
+            .messages
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| err("storage", "建议原件缺失"))?;
+        self.require_remote_sender(&row, &ch, message)?;
+        let mut guards = self.peer_sources(&ch, Some(message))?;
+        guards.push(version(&basis));
+        // Model regeneration can replace the installed package before the
+        // selected project configuration changes. Pin both authorities.
+        let revision = self
+            .domain_reader
+            .as_ref()
+            .map(|reader| reader.project_package_revision(project))
+            .transpose()?
+            .flatten();
+        Ok((
+            json!({"link":link,"binding":row.data["binding"],"offer":item,"decision":decision.id,
+            "target_package":revision,
+            "source_project":ch.peers[1].project_id}),
+            guards,
+        ))
     }
 }

@@ -931,6 +931,8 @@ impl Engine {
         let decision = commit.decision(root, None, "complete", reason)?;
         let submitted = commit.commit_domain_outputs(&root.instance, &facts.facts, &decision)?;
         commit.record_domain_submission(&root.instance, &submitted)?;
+        self.observe_improvement_use(root, &decision, commit)?;
+        self.observe_periodic_tasks(root, &decision, commit)?;
         commit.new_record(record("workflow_completion",root.record.id.clone(),root.record.scope.clone(),reason.into(),1,None,json!({"plan_revision_id":root.instance.active_plan_revision_id,"decision_id":decision}),true),"workflow-completion")?;
         let mut next = root.instance.as_ref().clone();
         next.status = StepExecutionStatus::Completed;

@@ -148,6 +148,7 @@ pub(super) fn read_only_snapshot<T>(
     let conn = reader.connection.read()?;
     // Experience snapshots span live rows and terminal work packs. This
     // read-only catalog pool does not mount project history on checkout.
+    feature_projection::mount(&conn)?;
     let transaction = conn.unchecked_transaction().map_err(storage)?;
     let result = read(&transaction, &reader.cache)?;
     transaction.commit().map_err(storage)?;

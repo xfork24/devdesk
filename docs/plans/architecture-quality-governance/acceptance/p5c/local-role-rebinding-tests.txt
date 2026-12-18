@@ -1,0 +1,17 @@
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/crates/adapters)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.51s
+     Running tests/standard_snapshots.rs (/Users/hengliu/workspace/devdesk/target/debug/deps/standard_snapshots-2018fa805516ebbd)
+
+running 9 tests
+test destructive_configuration_reset_rolls_back_and_restores_immutability_guards ... ok
+test changing_a_local_role_keeps_completed_evidence_and_requeues_its_consumers ... ok
+test invalid_standard_shapes_and_wrong_entry_are_rejected ... ok
+test input_and_agent_binding_changes_preserve_the_normative_snapshot ... ok
+test standard_overrides_reject_invalid_or_stale_substitutions_atomically ... ok
+test standard_overrides_publish_new_revisions_with_frozen_sources_and_read_only_previews ... ok
+test standards_freeze_only_normative_sources_and_detect_relationship_changes ... ok
+test project_execution_selections_rebuild_in_their_own_access_context ... ok
+test tasks_in_one_feature_execute_distinct_standards_and_keep_history_after_switch_and_restart ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.08s
+

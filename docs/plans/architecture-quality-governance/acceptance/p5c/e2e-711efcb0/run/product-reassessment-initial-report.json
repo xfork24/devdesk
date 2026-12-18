@@ -1,0 +1,93 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "a84dde31e7fccf619c03241b2d1b4ad0809af4c2e0e53bbb30bc3ac5f6aa74e4",
+      "created_at": 1797048539581,
+      "data": {
+        "artifact_id": "b036cda3-80bd-f7c4-1fc8-5708633c1cc6",
+        "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+        "execution_id": "4034aeff-0e2f-aa35-c957-309a3d2eac3a",
+        "input_digest": "784a474f9e7ecf5d2959a82d966000e6dfa86c939f67692d7e934d68de8da931",
+        "input_manifest_ref": "workflow-inputs:4034aeff-0e2f-aa35-c957-309a3d2eac3a",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "0fe9f1c1-07f6-eae8-6e8a-274b1e49324d",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "36796a09-ebe5-4f45-959f-bd6777064524",
+              "protocol_artifact": "44a68e9e-d071-4da7-a69b-a5e20ccfa3d3",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "0e22a1ca-efe1-058a-e266-b88e274a695d",
+              "turn_id": "8f1919ca-f2c2-d86a-aff6-2d55041f8bc0",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-product-acceptance-opinion:1"
+          ],
+          "turn_id": "8f1919ca-f2c2-d86a-aff6-2d55041f8bc0",
+          "value_digest": "31866fd43ecaaddac361ea255054d271a7f628a55a16110151fb679a464fb4df"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "acceptance-evidence",
+              "kind": "semantic",
+              "name": "验收结论与证据追溯",
+              "passed": null,
+              "spec_ref": "software-development.spec-product-acceptance-opinion:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-product-acceptance-opinion:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "31866fd43ecaaddac361ea255054d271a7f628a55a16110151fb679a464fb4df"
+        },
+        "value": {
+          "evidence": [
+            "验收依据为冻结 PRD adf3c318-af26-7c82-25b2-3f80ee13e6fa 的 AC-1 至 AC-6。独立 Feature 代码评审 2e1851b1-07ca-e79f-d858-bc3d392b7abd 的三项检查全部通过，覆盖目标基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 至 Feature 源提交 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6。",
+            "子工作流 7479e462-774b-3769-1a46-6e4beec0aca9 的 Red/Green 回执摘要均与平台索引 candidate-test-receipt:4034aeff-0e2f-aa35-c957-309a3d2eac3a:index 一致。Red 回执 1edd4282-a432-8294-39ee-87930e4aab33 在 d4f91d36217b0d86261294bc5b0d1b03cd1a02bc 上因嵌入的 SPI 描述符文件缺失触发预期 ERR_ASSERTION，1 项失败，退出码 1。Green 回执 2ef27848-294f-99f7-8775-ec44d201e0c5 在 2ce520117af2ca38a0c041149bafd8d29fde864d 上通过 1 项，退出码 0。两次执行的配方摘要、命令、镜像和断言文件一致，均无跳过、取消或超时。独立评审另列出的归档原件 ID 分别为 b274bce9-e899-0c29-ff3e-6e70be27cf65 和 96f47a97-f399-5559-615a-060b2f487e6a。",
+            "平台索引确认 Green 的受测提交与子任务发布源一致。子任务合入回执 462872a9-f41e-5659-721d-81679fdd8d74 的合入提交与父流程源提交 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6 相同。索引关联父流程源发布回执 87fe413a-edd7-f5b8-60e6-f61bd3ca6f71，并确认候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 在 tests/.devdesk 和 evidence/.devdesk 之外保留子任务合入变更。发布及合入原件的直接读取受平台范围限制，此处依据索引和独立评审。",
+            "Feature 源分支回归回执 fdfd5c6f-a599-d877-5f8b-66bf9740ff15，操作 7dc74440-16fa-dfbb-bef0-3b6256a75b72，在 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6 上通过 2/2。候选回归回执 2f2873b7-0070-39bb-74f8-afe25e1e268b，操作 4c65275e-8537-1ca3-2e4c-925d51a51568，在 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 上按同一冻结配方通过 2/2。两次退出码均为 0，失败、跳过、取消和超时均为 0。配方检查既有 discovery schema 与 SPI 描述符，运行态接口由独立 Host 材料验证。",
+            "AC-1、AC-2。独立签名 Host 验收材料 c3253609-2d0a-7588-354b-3010c7d82251 的报告 SHA-256 为 cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50。报告记录基线原场景复现成功，候选描述符为整数 schema_version 1，目标包含 workflow、skill、platform，并列有候选 HTTP 与 CLI 详细输出的原始文件摘要。独立评审确认认证 HTTP 和 CLI --describe 共用目录装配。平台可读材料支持功能达标，原始响应正文及逐端断言尚未直接复核。",
+            "AC-3。独立 Host 材料的 /holdout_lightweight_compatible 与 /project_rpc_compatible 均为 true。两版离线默认 CLI 输出的 SHA-256 相同，材料同时列有两版默认 HTTP、项目兼容性、未认证请求和无范围 RPC 的原始记录摘要。独立评审确认默认目录读取路径、认证和 RPC 路由沿用既有实现。现有记录支持轻量目录和 RPC 兼容性，认证场景的基线与候选逐项结果待复核。",
+            "AC-4。独立 Host 材料 /performance 每个版本、每种模式各 200 次采样。以下数值为基线→候选，延迟单位 ms，大小为响应字节数中位数。默认 HTTP 的 p50 0.5482→0.5479、p95 1.8710→1.8378（−0.0332）、大小 10732→10732，达到报告的 p95 阈值 3.2451。详细 HTTP 的 p50 1.3579→1.3499、p95 2.0171→1.8864（−0.1307）、大小 59481→59564（+83），达到阈值 3.4205。默认 CLI 的 p50 8.1072→8.2085、p95 10.8473→11.8228（+0.9755）、大小 11874→11874。详细 CLI 的 p50 8.7229→8.8685、p95 10.8175→10.7963（−0.0211）、大小 85418→85546（+128）。两组 CLI 的阈值及通过判定均为 null。",
+            "AC-5。独立评审 /checks/1 确认描述符来自编译嵌入数据，由现有目录组装路径读取。独立 Host 材料 /network_observations 在 Darwin 上对启动后的单次请求作观测。默认和详细 HTTP 在两版均只记录一次回环响应写入，默认和详细 CLI 在两版均无 socket 操作，未观测到外连或外发。/without_external_network 记录两版四种模式在限制外部网络的条件下均通过。",
+            "AC-6。PRD 指定原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd 和原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a。Host 材料给出了候选提交、基线二进制摘要 69acdbce1dfb6d4cbaa89c271b29754bbff36c623014b5abcb194f5941e4934c 及候选二进制摘要 c444cd1646f91113bd9a01df851240f58f341955c910e215ddde4f4175ee7729。材料未给出基线二进制与冻结 Git 基线的绑定，也未给出本次运行与原 verify 及原证据摘要的关联。原 verify 在当前步骤的直接读取范围之外。"
+          ],
+          "open_issues": [
+            "AC-1 至 AC-3、AC-6。补齐可审计记录，核实基线制品对应的冻结 Git 提交、原验证入口与本次运行的关联、候选两端的描述符断言，以及同等身份与配置下两版的 RPC 定位和全部既有认证场景。当前可读材料提供汇总判定和文件摘要，逐项原始结果尚待核实。",
+            "AC-4。核实项目既有性能标准和基线、候选的可比负载记录。HTTP 已达到报告所列阈值，CLI 已有实测但判定缺失。默认 CLI p95 实测增加约 0.976 ms，是否可接受仍待按项目标准判定。",
+            "独立 Host 材料的 /source_checks/rustfmt_clean 为 false。格式检查原始诊断及其门禁适用性待核实。",
+            "AC-6。已证实子任务 PR #4 合入和同步，以及 Feature 源分支发布与候选验证。Feature PR #5 的最终交付与合并、正式发布、采用和回退均待各自实际回执确认。由授权人员在证据补齐后对当前版本组合签核。若拟调整验收口径或例外放行，须由授权人员明确决定并登记，当前无例外记录。"
+          ],
+          "recommendation": "hold",
+          "summary": "候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 的独立 Host 报告支持描述符功能和兼容性，四种发现入口的观测均未发现新增网络调用。冻结 PRD 的完整验收仍有证据缺口。补齐后，由授权人员对确切候选作最终合并与发布签核。"
+        }
+      },
+      "definition_id": "4034aeff-0e2f-aa35-c957-309a3d2eac3a",
+      "id": "f76b5e07-9303-69a7-3bf5-a181ae4752c4",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"f76b5e07-9303-69a7-3bf5-a181ae4752c4\",\"pointer\":\"\",\"value_digest\":\"31866fd43ecaaddac361ea255054d271a7f628a55a16110151fb679a464fb4df\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

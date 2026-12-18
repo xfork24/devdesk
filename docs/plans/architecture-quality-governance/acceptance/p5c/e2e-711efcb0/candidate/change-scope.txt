@@ -1,0 +1,7 @@
+ crates/host/src/main.rs                            | 45 ++++++++++++++--------
+ crates/spi/src/protocol/agent_improvement.json     |  4 ++
+ crates/spi/src/protocol/domain_protocol.rs         | 39 ++++++++++++++++++-
+ docs/crates/devdesk-spi/files.md                   |  1 +
+ docs/sdk/kernel-sdk.md                             |  2 +
+ .../capability-discovery-compatibility.test.mjs    | 13 +++++++
+ 6 files changed, 87 insertions(+), 17 deletions(-)

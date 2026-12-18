@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-dsh-minimax-m3",
+  "revision": 7,
+  "name": "Team Manager · DSH · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-dsh-minimax-m3:6",
+  "role_ref": "software-development.role-team-manager:2",
+  "data": {}
+}

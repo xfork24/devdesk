@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "baseline_ref": "software-development.p5c-trial.inspect:1",
+  "proposer_ref": "builtin-devdesk-agent-administrator:2",
+  "required_skill_refs": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-devdesk-skill-platform-improvement:1"
+  ],
+  "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+  "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+  "failure_step": "verify",
+  "failure_code": "domain_handler_rejected",
+  "platform": {
+    "entity_type_ref": "software-development.feature:1",
+    "delivery_workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+  },
+  "verification_cases": [],
+  "max_attempts": 1
+}

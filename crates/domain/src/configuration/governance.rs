@@ -165,6 +165,12 @@ impl ConfigurationRecord {
         ]
         .contains(&self.r#type.as_str())
     }
+    /// Records persisted as source definitions: concept revisions and project selections.
+    pub fn is_source_definition(&self) -> bool {
+        self.is_definition()
+            || ["project_configuration", "integration_project_configuration"]
+                .contains(&self.r#type.as_str())
+    }
     /// Column stores nest references under a dedicated key instead of the wire flattening.
     pub fn to_storage(&self) -> Value {
         let mut value = serde_json::to_value(self).expect("serializable configuration");
@@ -411,7 +417,9 @@ impl ProjectState {
                         && old.scope == r.scope,
                     "配置身份和 Scope 不可更改",
                 )?;
-                if old.immutable {
+                // Source definitions are identified by `identity:revision` alone; a
+                // later write under the same reference replaces the earlier content.
+                if old.immutable && !r.is_source_definition() {
                     require(old == r, "已发布配置和锁不可更改")?;
                 }
                 if r.r#type == "agent_instance" {

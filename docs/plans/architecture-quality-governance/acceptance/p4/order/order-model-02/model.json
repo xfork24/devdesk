@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "domain": {
+    "id": "p4-order-intake",
+    "version": "0.1.0",
+    "revision": 1,
+    "name": "原订单到销售订单试点"
+  },
+  "roles": {
+    "order-reviewer": "对通过检查的原订单执行审核，提交实际审核结论。",
+    "human-confirmer": "由本轮授权人员对指定原订单的指定审核结论作出人工确认。",
+    "business-verifier": "核对两例实际结果、销售订单数量和关联证据。"
+  },
+  "entities": {
+    "order": {
+      "name": "原订单",
+      "fields": {
+        "order-number": "string",
+        "order-data": "object"
+      }
+    },
+    "sales-order": {
+      "name": "销售订单",
+      "fields": {
+        "sales-order-number": "string",
+        "order-number": "string"
+      },
+      "relations": {
+        "source-order": {
+          "target": "order",
+          "max": 1
+        }
+      }
+    }
+  },
+  "deliveries": {
+    "original-order": {
+      "name": "原订单记录",
+      "fields": {
+        "order-number": "string",
+        "order-data": "object"
+      },
+      "acceptance": "按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。"
+    },
+    "validation-result": {
+      "name": "校验结果",
+      "fields": {
+        "order-number": "string",
+        "passed": "boolean",
+        "findings": "array"
+      },
+      "acceptance": "记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。"
+    },
+    "review-conclusion": {
+      "name": "审核结论",
+      "fields": {
+        "order-number": "string",
+        "reviewer-id": "string",
+        "approved": "boolean"
+      },
+      "acceptance": "结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。"
+    },
+    "sales-order": {
+      "name": "销售订单记录",
+      "fields": {
+        "sales-order-number": "string",
+        "order-number": "string"
+      },
+      "acceptance": "人工确认通过前，关联销售订单数为 0。确认通过后，关联销售订单数为 1，且该销售订单仅指向本例原订单。缺收货地址的订单拒绝后，关联销售订单数为 0。"
+    }
+  },
+  "bindings": {}
+}

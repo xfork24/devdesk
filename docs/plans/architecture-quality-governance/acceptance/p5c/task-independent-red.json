@@ -1,0 +1,208 @@
+[
+  {
+    "content_hash": "f1def0281a5ce72a1e5f887c76bbe2de2d31b3059ca0025f2ee04d02511df0ea",
+    "created_at": 1797007969803,
+    "data": {
+      "artifact_id": "d741761a-7426-be2e-680b-51fb336730f4",
+      "delivery_ref": "software-development.delivery-independent-test-report:2",
+      "execution_id": "cbb0289e-c326-8840-ab39-bcf8f1f17958",
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input_manifest_ref": "workflow-inputs:cbb0289e-c326-8840-ab39-bcf8f1f17958",
+      "port": "result",
+      "provenance": {
+        "call_id": "cbb0289e-c326-8840-ab39-bcf8f1f17958",
+        "kind": "platform",
+        "pointer": "",
+        "spec_refs": [
+          "software-development.spec-delivery-test-report:3"
+        ],
+        "tool": "tests.run",
+        "value_digest": "762a94c66f199d2f169673d6f2d28e23782658e14b45988e9c348949855be34b"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "check-test-execution-and-results",
+            "kind": "semantic",
+            "name": "测试执行与结果分类",
+            "passed": null,
+            "spec_ref": "software-development.spec-delivery-test-report:3",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "check-test-run-receipt-provenance",
+            "kind": "semantic",
+            "name": "平台测试回执来源",
+            "passed": null,
+            "spec_ref": "software-development.spec-delivery-test-report:3",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "check-test-report-consistency",
+            "kind": "semantic",
+            "name": "版本与阶段条件一致性",
+            "passed": null,
+            "spec_ref": "software-development.spec-delivery-test-report:3",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "software-development.delivery-independent-test-report:2",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "software-development.spec-delivery-test-report:3"
+        ],
+        "structure_valid": true,
+        "value_digest": "762a94c66f199d2f169673d6f2d28e23782658e14b45988e9c348949855be34b"
+      },
+      "value": {
+        "assertion_failed": true,
+        "candidate": "a5f1fd71b0f87b77309ef0160e5fb8922882a22f",
+        "container_id": "638eca8e000a0ac5e1ba033191ba4c310f8cc01464a09b14b49c3e1245008e70",
+        "counts": {
+          "cancelled": 0,
+          "failed": 1,
+          "passed": 0,
+          "skipped": 0,
+          "suites": 0,
+          "tests": 1,
+          "todo": 0,
+          "topLevel": 1
+        },
+        "environment": "cbb0289e-c326-8840-ab39-bcf8f1f17958",
+        "execution": {
+          "command": "[\"node\",\"--test\",\"--test-reporter=/run/devdesk/test-reporter.mjs\",\"/work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs\"]",
+          "cwd": "/work",
+          "exit_code": 1,
+          "files": [
+            {
+              "content": "import assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport test from \"node:test\";\n\ntest(\"the Host detail descriptor declares protocol version 1 and each supported target once\", () => {\n  const source = new URL(\n    \"../../../crates/spi/src/protocol/agent_improvement.json\",\n    import.meta.url,\n  );\n  let raw;\n  try {\n    raw = readFileSync(source, \"utf8\");\n  } catch (error) {\n    if (error.code !== \"ENOENT\") throw error;\n    assert.fail(\"Host detail catalog is missing its agent_improvement descriptor compile input\");\n  }\n\n  const descriptor = JSON.parse(raw);\n  assert.ok(\n    descriptor !== null && typeof descriptor === \"object\" && !Array.isArray(descriptor),\n    \"agent_improvement must be a JSON object\",\n  );\n  assert.equal(descriptor.schema_version, 1, \"schema_version must be the integer 1\");\n  assert.ok(Array.isArray(descriptor.targets), \"targets must be an array\");\n  assert.deepEqual(\n    descriptor.targets.toSorted(),\n    [\"platform\", \"skill\", \"workflow\"],\n    \"targets must contain platform, skill and workflow exactly once each\",\n  );\n});\n",
+              "path": "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs",
+              "sha256": "95faf0b5217f208ad89b4d36a727ebda5b4761c9082b9d76d859c50379fbdb1d"
+            }
+          ],
+          "finished_at": "unix_ms:1797007969532",
+          "recipe_digest": "e7e261b0909d0f7915b432cf78c978f10c1c80246467fa1a737c30ef24c55c65",
+          "started_at": "unix_ms:1797007969212",
+          "stderr": "",
+          "stdout": "{\"devdesk_test_report\":1,\"event\":\"fail\",\"classification\":\"assertion\",\"codes\":[\"ERR_TEST_FAILURE\",\"ERR_ASSERTION\"],\"diagnostic\":{\"name\":\"the Host detail descriptor declares protocol version 1 and each supported target once\",\"nesting\":0,\"testNumber\":1,\"details\":{\"duration_ms\":4.988292,\"type\":\"test\",\"error\":{\"name\":\"Error\",\"message\":\"Host detail catalog is missing its agent_improvement descriptor compile input\",\"stack\":\"Error [ERR_TEST_FAILURE]: Host detail catalog is missing its agent_improvement descriptor compile input\",\"code\":\"ERR_TEST_FAILURE\",\"failureType\":\"testCodeFailure\",\"cause\":{\"name\":\"AssertionError\",\"message\":\"Host detail catalog is missing its agent_improvement descriptor compile input\",\"stack\":\"AssertionError [ERR_ASSERTION]: Host detail catalog is missing its agent_improvement descriptor compile input\\n    at TestContext.<anonymous> (file:///work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs:15:12)\\n    at Test.runInAsyncScope (node:async_hooks:214:14)\\n    at Test.run (node:internal/test_runner/test:1106:25)\\n    at Test.start (node:internal/test_runner/test:1003:17)\\n    at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\",\"generatedMessage\":false,\"code\":\"ERR_ASSERTION\",\"actual\":\"undefined\",\"expected\":\"undefined\",\"operator\":\"fail\",\"diff\":\"simple\"}}},\"line\":5,\"column\":1,\"file\":\"/work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":1,\"passed\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 147.536875\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":1,\"passed\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+          "termination": {
+            "cancelled": false,
+            "timed_out": false,
+            "writer_revoked": true
+          }
+        },
+        "exit_code": 1,
+        "expected_failure": true,
+        "failure_type": null,
+        "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "operation_id": "cbb0289e-c326-8840-ab39-bcf8f1f17958",
+        "origin": "external",
+        "permissions": {
+          "approval": "never",
+          "enforcement": {
+            "asset_digests": {},
+            "compiler_version": "isolated-tests/v2",
+            "harness_backend": "node-test",
+            "native_options": null,
+            "rules": {
+              "filesystem": "docker-read-only-export",
+              "network": "docker-none"
+            },
+            "sandbox_backend": "docker-default-v1"
+          },
+          "harness": {
+            "policy": {
+              "filesystem": {
+                "mode": "read_only"
+              },
+              "network": {
+                "mode": "disabled"
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "reference": {
+              "revision_id": "system-isolated-tests-v2"
+            },
+            "sources": [
+              "isolated-tests:v2",
+              "execution_scope:fixed-read-only-export"
+            ]
+          },
+          "isolation": {
+            "backend": "docker-default-v1",
+            "credential_boundary": "credential-free",
+            "executable_tmp": false,
+            "nested_sandbox": false,
+            "protected_metadata": [
+              ".codex",
+              ".agents"
+            ],
+            "read_only_root": true
+          },
+          "limits": {
+            "cpus": 2,
+            "memory_mb": 1024,
+            "pids": 256,
+            "tmp_mb": 128
+          },
+          "sandbox": {
+            "policy": {
+              "filesystem": {
+                "mode": "read_only"
+              },
+              "network": {
+                "mode": "disabled"
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "reference": {
+              "revision_id": "system-isolated-tests-v2"
+            },
+            "sources": [
+              "isolated-tests:v2",
+              "execution_scope:fixed-read-only-export"
+            ]
+          },
+          "scope": {
+            "read_only_paths": [
+              "."
+            ],
+            "work_type": "workflow",
+            "writable_paths": []
+          }
+        },
+        "recipe": {
+          "files": [
+            "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs"
+          ],
+          "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "timeout_seconds": 60
+        },
+        "report": "{\"devdesk_test_report\":1,\"event\":\"fail\",\"classification\":\"assertion\",\"codes\":[\"ERR_TEST_FAILURE\",\"ERR_ASSERTION\"],\"diagnostic\":{\"name\":\"the Host detail descriptor declares protocol version 1 and each supported target once\",\"nesting\":0,\"testNumber\":1,\"details\":{\"duration_ms\":4.988292,\"type\":\"test\",\"error\":{\"name\":\"Error\",\"message\":\"Host detail catalog is missing its agent_improvement descriptor compile input\",\"stack\":\"Error [ERR_TEST_FAILURE]: Host detail catalog is missing its agent_improvement descriptor compile input\",\"code\":\"ERR_TEST_FAILURE\",\"failureType\":\"testCodeFailure\",\"cause\":{\"name\":\"AssertionError\",\"message\":\"Host detail catalog is missing its agent_improvement descriptor compile input\",\"stack\":\"AssertionError [ERR_ASSERTION]: Host detail catalog is missing its agent_improvement descriptor compile input\\n    at TestContext.<anonymous> (file:///work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs:15:12)\\n    at Test.runInAsyncScope (node:async_hooks:214:14)\\n    at Test.run (node:internal/test_runner/test:1106:25)\\n    at Test.start (node:internal/test_runner/test:1003:17)\\n    at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\",\"generatedMessage\":false,\"code\":\"ERR_ASSERTION\",\"actual\":\"undefined\",\"expected\":\"undefined\",\"operator\":\"fail\",\"diff\":\"simple\"}}},\"line\":5,\"column\":1,\"file\":\"/work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":1,\"passed\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 147.536875\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":1,\"passed\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+        "report_sha256": "5b7067937e1c60a904ae087c5edf060d936633d0d03d4cc9802ba9a5fa1882bd",
+        "status": "succeeded",
+        "writer_revoked": true
+      }
+    },
+    "definition_id": "cbb0289e-c326-8840-ab39-bcf8f1f17958",
+    "id": "1454d558-11cb-7339-535c-74effaa842b8",
+    "immutable": true,
+    "input_ref": "devdesk-material-input:{\"source_id\":\"1454d558-11cb-7339-535c-74effaa842b8\",\"pointer\":\"\",\"value_digest\":\"762a94c66f199d2f169673d6f2d28e23782658e14b45988e9c348949855be34b\"}",
+    "name": "result",
+    "revision": 1,
+    "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "supersedes": null,
+    "type": "workflow_output",
+    "version": 1
+  }
+]

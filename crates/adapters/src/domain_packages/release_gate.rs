@@ -104,10 +104,21 @@ impl DomainPackages {
     pub fn release_source(&self, domain: &str, digest: &str) -> Result<Vec<u8>> {
         let bytes = {
             let db = self.registry_connection()?;
+            let found: bool = db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM domain_packages WHERE id=?1 AND digest=?2)",
+                    params![domain, digest],
+                    |row| row.get(0),
+                )
+                .map_err(storage)?;
+            require(found, "历史包身份不符")?;
             registered_archive(&db, &self.root, digest)?
         };
         let package = Package::read(&bytes, Some(&self.root))?;
-        require(package.manifest.id == domain, "历史包身份不符")?;
+        require(
+            package.digest == digest && package.manifest.id == domain,
+            "历史包身份不符",
+        )?;
         Ok(bytes)
     }
 

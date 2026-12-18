@@ -1,0 +1,77 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "a0942033920f703ae5c82129bde3ffaf22a663b6a175eab733af1f175a7d9b5f",
+      "created_at": 1797040319432,
+      "data": {
+        "artifact_id": "2ce3635f-f2de-16a0-f3c2-184f59cf5fdf",
+        "delivery_ref": "p4-order-intake.review-conclusion:1",
+        "execution_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+        "input_digest": "70af1c7669d28e83cb2cd6bf621eb47b7a26e08a9478718a15d95b8126a83783",
+        "input_manifest_ref": "workflow-inputs:b1b5c4db-3b13-1482-3892-3fe32b88f626",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "526de435-052b-d6fe-ab73-4d506e10deb6",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "b44258c8-774b-07bb-f171-0cecff96f3c1",
+              "protocol_artifact": "705f5851-7188-4680-9b13-ad3e7fcbca99",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+              "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "p4-order-intake.spec.review-conclusion:1"
+          ],
+          "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+          "value_digest": "b4ca0e99bb65de8f819a6c1dba40b63908e45a12190cbe094cdf31b957d4bd6c"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "acceptance",
+              "kind": "semantic",
+              "name": "审核结论",
+              "passed": null,
+              "spec_ref": "p4-order-intake.spec.review-conclusion:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "p4-order-intake.review-conclusion:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "p4-order-intake.spec.review-conclusion:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "b4ca0e99bb65de8f819a6c1dba40b63908e45a12190cbe094cdf31b957d4bd6c"
+        },
+        "value": {
+          "approved": true,
+          "order-number": "P4-001",
+          "reviewer-id": "p4-order-intake.review-agent:1"
+        }
+      },
+      "definition_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+      "id": "3eca624f-d7a0-0cd2-344f-c988a1c8de75",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"3eca624f-d7a0-0cd2-344f-c988a1c8de75\",\"pointer\":\"\",\"value_digest\":\"b4ca0e99bb65de8f819a6c1dba40b63908e45a12190cbe094cdf31b957d4bd6c\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:ebb27e19-bdc5-4d83-b668-571346e59617",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

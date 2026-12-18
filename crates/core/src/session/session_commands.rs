@@ -111,7 +111,6 @@ impl Engine {
             source.r#type == "agent"
                 && instance.r#type == "agent_instance"
                 && source.id == configuration.agent_revision_id
-                && true
                 && instance.data["agent_revision_id"] == agent
                 && c.payload["agent_instance_id"] == configuration.agent_instance_id
                 && !configuration_retired(&catalog.state, source)
@@ -120,6 +119,7 @@ impl Engine {
             "会话不能替换原 Agent 组合、实例或已停用选择",
         )?;
         let composition = catalog.state.resolve_agent(&agent)?;
+        self.check_method_imports(&composition.skills)?;
         let model: ModelDefinition = catalog
             .state
             .configuration(&composition.model_ref)?

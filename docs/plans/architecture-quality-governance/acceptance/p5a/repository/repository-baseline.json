@@ -1,0 +1,10 @@
+{
+  "repository": "xfork24/devdesk-project-2",
+  "initial_main": "b6042d241cb1a6f7e4fcc078f6992129e89bad89",
+  "acceptance_base": "943f5151fc13c39ba0b2aa119a14ed58c0687515",
+  "branch": "codex/p5a-delivery-20261211",
+  "changed_files": [
+    ".devdesk/tests.json",
+    "tests/index-regression.test.mjs"
+  ]
+}

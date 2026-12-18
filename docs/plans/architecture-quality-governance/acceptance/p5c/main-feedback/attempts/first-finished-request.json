@@ -1,0 +1,151 @@
+{
+  "data": {
+    "attempt": 1,
+    "candidate": {
+      "diagnosis": "冻结记录显示，已认证的 GET /capabilities?detail=1 缺少 agent_improvement 描述项。外部 SDK 已能发现改进 RPC，但无法从公开能力目录判断 Host 支持哪些改进目标。缺口位于 Host 的详细能力发布契约。现有证据没有显示项目配置、流程权限或领域规则能补足该描述项，也不足以定位具体代码路径或确认 CLI 当前的实测输出。最小范围是发布该描述项并保证 HTTP 与 CLI 的详细目录一致。冻结基线为 software-development.p5c-trial.inspect:1，实例为 6eb2867f-4113-fbb2-26da-db722d03926b，计划修订为 121f59c6-87f4-473f-9a10-2b1ea5a0f1f1，失败步骤为 verify，执行及 failure.source_ref 均为 6194eb57-18b5-2602-c016-5f10232eb11a，错误为 domain_handler_rejected，effect 为 not_applied。来源记录载明证据 SHA-256 为 c71e122788380b9d3f3076b46eed252888f4d1890a80cdba779ae7fd12fa0ac6。本轮的项目概览、基线、流程及执行记录查询均返回 blocked，因此诊断以冻结输入所附失败记录为依据。",
+      "items": [
+        {
+          "initial_requirement": "原行为：以冻结基线 software-development.p5c-trial.inspect:1 的 verify 执行 6194eb57-18b5-2602-c016-5f10232eb11a 为复现入口。在已认证的客户端发出 GET /capabilities?detail=1，检查返回的详细目录。来源记录显示其中没有 agent_improvement，客户端能列出改进 RPC，却无法通过目录读取支持的目标。\n\n预期：在该 HTTP 接口和既有 CLI 详细能力查询中公开机器可读的 agent_improvement 描述项。schema_version 为整数 1，targets 至少包含 workflow、skill、platform，并与 Host 实际支持的目标一致。同一 Host 版本及等效访问条件下，CLI 与 HTTP 返回的描述项在字段和值上等价。\n\n兼容与范围：保留轻量能力目录的响应形状和发现内容，保留详细目录已有字段的名称、类型和语义。维持现有 HTTP 鉴权、CLI 调用方式及改进 RPC 的发现、权限与执行行为。交付范围限于 Host 详细能力发布和相关回归验证，沿用项目指定仓库、立项类型及正式工程流程。\n\n验收：独立验收先保存基线已认证 HTTP 响应及其构建身份，确认描述项缺失，再在候选构建上重跑原 verify 场景并保存 HTTP 与 CLI 原始输出。断言 schema_version 的值及类型、三个必需目标、两入口的描述项等价，以及旧发现字段兼容。由独立保留用例使用现有客户端查询轻量目录，核对基线响应契约及原有 RPC 发现，并验证既有鉴权行为。使用同一环境、身份和请求条件对比基线与候选的轻量及详细查询，记录响应大小和延迟。轻量路径不得为新描述项增加数据访问或产生可重复的延迟回归，详细查询不得产生超出新增描述项所需的响应开销或额外外部调用。独立验收报告记录基线和候选构建身份、实际执行 ID 及断言结果，关联原执行 6194eb57-18b5-2602-c016-5f10232eb11a 和来源证据 SHA-256 c71e122788380b9d3f3076b46eed252888f4d1890a80cdba779ae7fd12fa0ac6。交付、发布、采用和回退各以对应实际回执为准。",
+          "summary": "让外部 SDK 通过现有详细能力发现接口读取 Host 支持的改进目标，并保留轻量发现与现有调用行为。",
+          "title": "在 Host 详细能力目录公开 agent_improvement 支持目标"
+        }
+      ],
+      "layer": "L0"
+    },
+    "delivery_execution_id": "f10e2b9e-a60a-e7f3-e275-9236cd610da1",
+    "delivery_receipt": {
+      "delivery": {
+        "agent_revision_id": null,
+        "digest": "4918ff330ae21dc11dc92fcc67fad7eac7fbad90f24b017faf6654e42ff82f45",
+        "execution_id": "1f8699b1-362a-0e04-fe58-3671b2ea0ef6",
+        "output_id": "0874ef79-305e-2114-d5cf-e6a2ee3e8d8d",
+        "session_id": null,
+        "turn_id": null
+      },
+      "registration": {
+        "agent_revision_id": null,
+        "digest": "371013f38199c7adcc43f9eda4a05ba9b16b87fe71e3b7095668554e9e1b1725",
+        "execution_id": "25332c36-4e5c-4e35-bd24-5b5155198adc",
+        "output_id": "af88d4e4-633c-ce34-0dcb-ce3adc8bfa70",
+        "session_id": null,
+        "turn_id": null
+      },
+      "result": {
+        "feature": {
+          "initial_requirement": "原行为：以冻结基线 software-development.p5c-trial.inspect:1 的 verify 执行 6194eb57-18b5-2602-c016-5f10232eb11a 为复现入口。在已认证的客户端发出 GET /capabilities?detail=1，检查返回的详细目录。来源记录显示其中没有 agent_improvement，客户端能列出改进 RPC，却无法通过目录读取支持的目标。\n\n预期：在该 HTTP 接口和既有 CLI 详细能力查询中公开机器可读的 agent_improvement 描述项。schema_version 为整数 1，targets 至少包含 workflow、skill、platform，并与 Host 实际支持的目标一致。同一 Host 版本及等效访问条件下，CLI 与 HTTP 返回的描述项在字段和值上等价。\n\n兼容与范围：保留轻量能力目录的响应形状和发现内容，保留详细目录已有字段的名称、类型和语义。维持现有 HTTP 鉴权、CLI 调用方式及改进 RPC 的发现、权限与执行行为。交付范围限于 Host 详细能力发布和相关回归验证，沿用项目指定仓库、立项类型及正式工程流程。\n\n验收：独立验收先保存基线已认证 HTTP 响应及其构建身份，确认描述项缺失，再在候选构建上重跑原 verify 场景并保存 HTTP 与 CLI 原始输出。断言 schema_version 的值及类型、三个必需目标、两入口的描述项等价，以及旧发现字段兼容。由独立保留用例使用现有客户端查询轻量目录，核对基线响应契约及原有 RPC 发现，并验证既有鉴权行为。使用同一环境、身份和请求条件对比基线与候选的轻量及详细查询，记录响应大小和延迟。轻量路径不得为新描述项增加数据访问或产生可重复的延迟回归，详细查询不得产生超出新增描述项所需的响应开销或额外外部调用。独立验收报告记录基线和候选构建身份、实际执行 ID 及断言结果，关联原执行 6194eb57-18b5-2602-c016-5f10232eb11a 和来源证据 SHA-256 c71e122788380b9d3f3076b46eed252888f4d1890a80cdba779ae7fd12fa0ac6。交付、发布、采用和回退各以对应实际回执为准。",
+          "summary": "让外部 SDK 通过现有详细能力发现接口读取 Host 支持的改进目标，并保留轻量发现与现有调用行为。",
+          "title": "在 Host 详细能力目录公开 agent_improvement 支持目标"
+        },
+        "fixture": {
+          "mode": "local_feedback_fixture",
+          "published": false
+        }
+      },
+      "work": {
+        "id": "64327093-eec1-534c-812a-fefefd7e999c",
+        "kind": "entity",
+        "project": "e5a0f93f-86b2-494b-aeb7-6f610470b2b7"
+      },
+      "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+    },
+    "delivery_work": {
+      "id": "64327093-eec1-534c-812a-fefefd7e999c",
+      "kind": "entity",
+      "project": "e5a0f93f-86b2-494b-aeb7-6f610470b2b7"
+    },
+    "feedback_execution_id": "eebb5d06-7ae6-911a-63b6-75bd6025b15d",
+    "feedback_output": {
+      "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+      "digest": "ff64b3ee476f8f3647133a15222b33657590283a32423049525fe42fc26b0959",
+      "execution_id": "e96d11c8-b951-0423-9df9-67bc96f17ffb",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a267ab-72f2-7da1-9a2c-15cb69bf43b6",
+      "output_id": "0178866b-5120-5c39-ed05-314160c75f03",
+      "session_id": "52c3fb48-9fc8-76a3-b3e6-f5e2a515e047",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-configuration-catalog:2",
+        "builtin-tool-configuration-read:2",
+        "builtin-tool-workflow-inspect:3",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-project-overview:2",
+        "builtin-tool-project-record-read:2"
+      ],
+      "turn_id": "20f2a27d-403d-a516-68ae-adfa8af58c80"
+    },
+    "origin": {
+      "execution_id": "6194eb57-18b5-2602-c016-5f10232eb11a",
+      "failure": {
+        "code": "domain_handler_rejected",
+        "effect": "not_applied",
+        "kind": "business",
+        "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: c71e122788380b9d3f3076b46eed252888f4d1890a80cdba779ae7fd12fa0ac6",
+        "source_ref": "6194eb57-18b5-2602-c016-5f10232eb11a"
+      },
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "instance_id": "6eb2867f-4113-fbb2-26da-db722d03926b",
+      "kind": "workflow_failure",
+      "plan_revision_id": "121f59c6-87f4-473f-9a10-2b1ea5a0f1f1",
+      "step": "verify",
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "outcome": "delivered",
+    "policy": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "fb15973001aad2b6a032830368c21ee413ee859b607495e54f1139689a1e7dbe"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "e5a0f93f-86b2-494b-aeb7-6f610470b2b7:1",
+      "verification_cases": []
+    },
+    "policy_revision": 1,
+    "proposal_execution_id": "08c03f0b-ae00-d59c-606d-14b098f262fb",
+    "proposal_output": {
+      "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+      "digest": "0042b99dfb93850c807c9b52b884c3f6c7178dd9e94d8dc4fc140780bb53b18a",
+      "execution_id": "c73ba25a-4f43-a513-5604-8b3251d69e16",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a267aa-aa97-7d61-a848-f4674e3e9f0e",
+      "output_id": "a36e4973-2e8a-a7ab-6b0b-15707f93a591",
+      "session_id": "e1233b6b-9dee-d0c9-257e-117d9e703b03",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-configuration-catalog:2",
+        "builtin-tool-configuration-read:2",
+        "builtin-tool-workflow-inspect:3",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-project-overview:2",
+        "builtin-tool-project-record-read:2"
+      ],
+      "turn_id": "0cd79b04-7653-73eb-225d-5cd447d41508"
+    },
+    "registration_receipt": {
+      "agent_revision_id": null,
+      "digest": "371013f38199c7adcc43f9eda4a05ba9b16b87fe71e3b7095668554e9e1b1725",
+      "execution_id": "25332c36-4e5c-4e35-bd24-5b5155198adc",
+      "output_id": "af88d4e4-633c-ce34-0dcb-ce3adc8bfa70",
+      "session_id": null,
+      "turn_id": null
+    },
+    "rounds": [],
+    "status": "finished"
+  },
+  "id": "workflow_improvement_request:6194eb57-18b5-2602-c016-5f10232eb11a",
+  "revision": 7
+}

@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "project_id": "bbe6373b-72d8-495d-9a34-48e935a857eb",
+  "tested_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+  "rollback_run": "fd6d3928-41d7-7a1b-f949-3fc22af5ab43",
+  "skills": [
+    "software-development.p5b-trial.oracle:1",
+    "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+    "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1"
+  ]
+}

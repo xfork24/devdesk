@@ -1,0 +1,4 @@
+{
+  "epoch": 3,
+  "input": "现场核对：暂停了 Task 之后，同一独立评审仍停在 dispatching。Codex 原生帧已确认 thread/start，尚无 turn/start。继续该 Task 以让已授权的只读评审派发。格式修复正式复评前请继续阻止旧候选发布，不放宽任何证据要求。"
+}

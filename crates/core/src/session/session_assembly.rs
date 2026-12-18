@@ -219,6 +219,9 @@ impl Engine {
             &record.id,
             formal.and_then(|p| p.request.role_runtime_binding.as_ref()),
         )?;
+        // Check risk revocation before creating an implicit instance or
+        // materializing a worker. Commit and dispatch check it again.
+        self.check_method_imports(&agent.skills)?;
         let owner = command.target.as_deref().unwrap_or("");
         let configured = formal.map(|prepared| prepared.request.clone());
         let frozen = configured.is_some();

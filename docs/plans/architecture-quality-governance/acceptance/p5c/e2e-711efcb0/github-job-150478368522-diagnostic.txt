@@ -1,0 +1,3 @@
+2026-12-12T03:42:28.9947891Z     assert not missing, f"unreviewed ingress literals: {sorted(missing)}"
+2026-12-12T03:42:28.9948877Z AssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']
+2026-12-12T03:42:29.0027401Z ##[error]Process completed with exit code 1.

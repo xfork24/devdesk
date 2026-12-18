@@ -1,0 +1,12 @@
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/crates/adapters)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.80s
+     Running unittests src/lib.rs (/Users/hengliu/workspace/devdesk/target/debug/deps/devdesk_adapters-7ed0ce14963bfbaf)
+
+running 4 tests
+test feature_pack::tests::archive_cleanup_keeps_stable_execution_mount_ancestors ... ok
+test feature_pack::tests::reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack ... ok
+test feature_pack::tests::archive_waits_for_a_linked_improvement_to_finish_feedback ... ok
+test feature_pack::tests::snapshot_copies_extension_resources_and_their_operation_by_full_identity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.13s
+

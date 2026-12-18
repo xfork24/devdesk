@@ -241,6 +241,14 @@ impl Workspace {
         let project = devdesk_core::read_models::identifier(params, "project_id")?;
         let query = devdesk_core::read_models::ExecutionWorkspaceQuery::parse(params)?;
         let engine = self.project_engine(Some(&project))?;
+        if let Some(feature) = &query.feature_id {
+            self.prefetch_feature_cache(&engine, feature);
+        }
+        let _cache = feature_read_scope(
+            Path::new(&engine.store.root()),
+            "query.execution_workspace",
+            params,
+        );
         let view = engine.store.execution_workspace(&query)?;
         let cursor = view.cursor;
         let mut result = json!(view);
@@ -571,3 +579,515 @@ pub(super) fn local_directory(
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::tests::create;
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn discussion_agent_lookup_returns_one_exact_revision_in_its_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
+        let project = create(&w, "discussion owner");
+        let other = create(&w, "other project");
+        let defaults = w
+            .dispatch("query.configuration_defaults", json!({}))
+            .unwrap();
+        let reference = &defaults["role_agent_bindings"]["software-development.role-analyst:2"];
+        let template = defaults["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == *reference)
+            .unwrap();
+        let agent = w.dispatch("agent.create",json!({"project_id":project,"command_id":id(),"payload":{
+            "name":"Historical discussion agent","scope":format!("project:{project}"),
+            "role_ref":template["role_ref"],"capability_ref":template["capability_ref"],"data":{}
+        }})).unwrap();
+        let result = w
+            .dispatch(
+                "query.agent_revision",
+                json!({"project_id":project,"id":agent["id"]}),
+            )
+            .unwrap();
+        assert_eq!(result["id"], agent["id"]);
+        assert_eq!(result["type"], "agent");
+        assert_eq!(result["capability_ref"], template["capability_ref"]);
+        assert!(
+            w.dispatch(
+                "query.agent_revision",
+                json!({"project_id":other,"id":agent["id"]}),
+            )
+            .is_err()
+        );
+        assert!(
+            w.dispatch(
+                "query.agent_revision",
+                json!({"project_id":project,"id":template["role_ref"]}),
+            )
+            .is_err()
+        );
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn thin_catalog_exact_records_and_memo_respect_committed_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
+        let project = create(&w, "thin configuration");
+        let index = w.dispatch("query.configuration_index", json!({})).unwrap();
+        let rows = index["records"].as_array().unwrap();
+        let index_bytes = serde_json::to_vec(&index).unwrap().len();
+        assert!(!rows.is_empty());
+        assert!(
+            index_bytes < 1024 * rows.len(),
+            "index bytes {index_bytes} for {} rows",
+            rows.len()
+        );
+        for row in rows {
+            assert!(row["data"]["instructions"].is_null());
+            assert!(row["data"]["steps"].is_null());
+            assert!(row["data"]["installations"].is_null());
+        }
+        let role = index["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["type"] == "role")
+            .unwrap();
+        let detail = w
+            .dispatch("query.configuration_records", json!({"refs":[role["id"]]}))
+            .unwrap();
+        assert!(detail["records"][0]["data"]["instructions"].is_string());
+        let params = json!({"project_id":project,"view":"selection"});
+        let first = w
+            .dispatch("query.configuration_defaults", params.clone())
+            .unwrap();
+        let trace = performance::Trace::start();
+        let second = w.dispatch("query.configuration_defaults", params).unwrap();
+        let measured = trace.finish();
+        assert_eq!(first, second);
+        assert!(first["records"].is_null());
+        assert_eq!(measured["spans"]["catalog.memo_hit"]["calls"], 1);
+        assert!(measured["spans"]["project.full_snapshot"].is_null());
+        let published=w.dispatch("role.create",json!({"command_id":id(),"payload":{"name":"another role","scope":"global","data":{"instructions":"body only on selection"}}})).unwrap();
+        let after = w.dispatch("query.configuration_index", json!({})).unwrap();
+        assert_ne!(index["index_version"], after["index_version"]);
+        let stale = w
+            .dispatch(
+                "query.configuration_index",
+                json!({"offset":1,"index_version":index["index_version"]}),
+            )
+            .unwrap_err();
+        assert_eq!(stale.code, "catalog_changed");
+        assert!(
+            after["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == published["id"])
+        );
+        let identity = w
+            .dispatch(
+                "query.model_catalog_identity",
+                json!({"model_provider":"openai"}),
+            )
+            .unwrap();
+        assert_eq!(identity["available"], false);
+        assert!(identity["identity"].is_string());
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn reference_usage_reads_packaged_positions_and_tracks_scoped_committed_heads() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
+        let project = create(&w, "usage owner");
+        let other = create(&w, "usage other");
+        let skill = "software-development.skill-engineering-context:4";
+        let params = json!({"id":skill,"project_id":project});
+        let before = w
+            .dispatch("query.configuration_usage", params.clone())
+            .unwrap();
+        assert!(!before["users"].as_array().unwrap().is_empty());
+        let factory = w
+            .dispatch(
+                "query.configuration_usage",
+                json!({"id":"builtin-tool-codex-native:2","view":"builtin"}),
+            )
+            .unwrap();
+        let factory_users = factory["users"].as_array().unwrap();
+        for reference in [
+            "builtin-devdesk-capability-administrator:3",
+            "builtin-capability-agent-improvement:1",
+        ] {
+            assert!(
+                factory_users.iter().any(|usage| {
+                    usage["reference"] == reference && usage["path"] == "/tools/0"
+                }),
+                "missing packaged Codex reference in {reference}"
+            );
+        }
+        let payload = json!({"name":"Scoped usage","scope":format!("project:{project}"),
+            "model_ref":"builtin-model-gpt-6-2-sol-high:1","harness_ref":"builtin-harness-codex-managed:2",
+            "skills":[skill],"tools":["builtin-tool-codex-native:2"],"data":{}});
+        let capability = w
+            .dispatch(
+                "capability.create",
+                json!({"command_id":id(),"project_id":project,"payload":payload}),
+            )
+            .unwrap();
+        let after = w
+            .dispatch("query.configuration_usage", params.clone())
+            .unwrap();
+        assert!(
+            after["users"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|u| u["reference"] == capability["id"])
+        );
+        let isolated = w
+            .dispatch(
+                "query.configuration_usage",
+                json!({"id":skill,"project_id":other}),
+            )
+            .unwrap();
+        assert!(
+            !isolated["users"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|u| u["reference"] == capability["id"])
+        );
+        assert!(w.dispatch("query.configuration_usage",json!({"id":skill,"project_id":project,"offset":1,"index_version":before["index_version"]})).is_err());
+        let mut revised = payload;
+        revised["skills"] = json!([]);
+        w.dispatch("capability.revise",json!({"command_id":id(),"project_id":project,"target":capability["id"],"expected_revision":capability["revision"],"payload":revised})).unwrap();
+        let changed = w.dispatch("query.configuration_usage", params).unwrap();
+        assert!(
+            !changed["users"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|u| u["name"] == "Scoped usage")
+        );
+        assert_eq!(
+            w.dispatch(
+                "query.configuration_usage",
+                json!({"id":"builtin-tool-codex-native:2","view":"builtin"})
+            )
+            .unwrap()["users"],
+            factory["users"]
+        );
+        let delivery = w
+            .dispatch(
+                "query.configuration_usage",
+                json!({"id":"software-development.delivery-prd:7"}),
+            )
+            .unwrap();
+        let locations = delivery["users"].as_array().unwrap();
+        assert!(locations.iter().any(|u| u["step"]["key"] == "requirements"
+            && u["kind"] == "step_output"
+            && u["stage"]["name"] == "需求分析"));
+        assert!(
+            locations
+                .iter()
+                .any(|u| u["step"]["key"] == "requirements_review" && u["kind"] == "step_input")
+        );
+        let recipe = w
+            .dispatch(
+                "query.configuration_usage",
+                json!({"id":"software-development.delivery-test-design:3"}),
+            )
+            .unwrap();
+        assert!(
+            recipe["users"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|u| u["kind"] == "step_argument"
+                    && u["step"]["key"] == "red"
+                    && u["port"] == "recipe")
+        );
+        let trace = performance::Trace::start();
+        w.dispatch(
+            "query.configuration_usage",
+            json!({"id":"software-development.delivery-prd:7"}),
+        )
+        .unwrap();
+        let measured = trace.finish();
+        assert!(measured["spans"]["project.full_snapshot"].is_null());
+    }
+
+    #[test]
+    fn index_scope_history_and_record_visibility_are_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "scope");
+        let owned=w.dispatch("role.create",json!({"command_id":id(),"project_id":project,"payload":{"name":"private","scope":format!("project:{project}"),"data":{"instructions":"private body"}}})).unwrap();
+        let global = w
+            .dispatch("query.configuration_index", json!({"kind":"role"}))
+            .unwrap();
+        // The global administration catalog intentionally sees all sources. A project must not.
+        assert!(
+            global["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == owned["id"])
+        );
+        let snapshot = w.configuration.store.configuration_snapshot().unwrap();
+        let other = id();
+        let isolated =
+            configuration_index(&snapshot, &json!({"kind":"role"}), Some(&other)).unwrap();
+        assert!(
+            !isolated["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == owned["id"])
+        );
+        assert!(
+            configuration_records(&snapshot, &json!({"refs":[owned["id"]]}), Some(&other)).is_err()
+        );
+        let local = w
+            .dispatch(
+                "query.configuration_index",
+                json!({"kind":"role","project_id":project,"scope":format!("project:{project}")}),
+            )
+            .unwrap();
+        assert!(
+            local["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == owned["id"])
+        );
+        let detail = w
+            .dispatch(
+                "query.configuration_records",
+                json!({"refs":[owned["id"]],"project_id":project}),
+            )
+            .unwrap();
+        assert_eq!(detail["records"][0]["data"]["instructions"], "private body");
+    }
+
+    #[test]
+    fn directory_read_does_not_wait_for_definition_writer_or_restore_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "configuration read isolation");
+        let params = json!({"local":true,"project_id":project,"include_history":true,"limit":100});
+        w.dispatch("query.configurations", params.clone()).unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let reader = w.clone();
+        let thread = std::thread::spawn(move || {
+            let trace = performance::Trace::start();
+            let result = reader.dispatch("query.configurations", params);
+            send.send((result, trace.finish())).unwrap();
+        });
+        let received = receive.recv_timeout(std::time::Duration::from_secs(3));
+        thread.join().unwrap();
+        let (result, measurement) =
+            received.expect("a directory reader must not hold the writer gate");
+        assert!(!result.unwrap()["records"].as_array().unwrap().is_empty());
+        for name in [
+            "project.full_snapshot",
+            "global.full_snapshot",
+            "global.transaction",
+            "project.transaction",
+        ] {
+            assert!(measurement["spans"][name].is_null(), "{measurement}");
+        }
+    }
+
+    #[test]
+    fn newly_published_sources_are_visible_without_read_side_synchronization() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "new committed source");
+        let params = json!({"project_id":project,"local":true,"kind":"role","include_history":true,"limit":100});
+        let before = w.dispatch("query.configurations", params.clone()).unwrap();
+        let published=w.dispatch("role.create",json!({"command_id":id(),"payload":{"name":"new role","data":{"instructions":"new role instructions"},"scope":"global"}})).unwrap();
+        let engine = w.project_engine(Some(&project)).unwrap();
+        assert!(
+            engine
+                .store
+                .configuration_snapshot()
+                .unwrap()
+                .record(published["id"].as_str().unwrap())
+                .is_none()
+        );
+        let trace = performance::Trace::start();
+        let after = w.dispatch("query.configurations", params).unwrap();
+        let measurement = trace.finish();
+        assert!(
+            after["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == published["id"])
+        );
+        assert_ne!(before["catalog_version"], after["catalog_version"]);
+        assert!(measurement["spans"]["project.transaction"].is_null());
+        assert!(measurement["spans"]["global.transaction"].is_null());
+        assert!(
+            engine
+                .store
+                .configuration_snapshot()
+                .unwrap()
+                .record(published["id"].as_str().unwrap())
+                .is_none()
+        );
+        assert_eq!(
+            w.dispatch(
+                "query.configurations",
+                json!({"local":true,"project_id":id()})
+            )
+            .unwrap_err()
+            .code,
+            "not_found"
+        );
+    }
+
+    #[test]
+    fn bootstrap_and_project_directory_do_not_read_engineering_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "light bootstrap");
+        let trace = performance::Trace::start();
+        let bootstrap = w
+            .dispatch(
+                "query.ui_bootstrap",
+                json!({"project_id":project,"limit":100}),
+            )
+            .unwrap();
+        let directory = w
+            .dispatch("query.project_directory", json!({"limit":100}))
+            .unwrap();
+        let measurement = trace.finish();
+        assert_eq!(bootstrap["active_project"]["id"], project);
+        assert_eq!(directory["projects"][0]["id"], project);
+        assert_eq!(bootstrap["catalog_version"]["host"], w.catalog_instance);
+        assert!(measurement["spans"]["project.full_snapshot"].is_null());
+        assert!(measurement["spans"]["global.full_snapshot"].is_null());
+        assert!(bootstrap.get("project_snapshots").is_none());
+    }
+
+    #[test]
+    fn project_owned_role_is_discoverable_without_query_publishing_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "project role source");
+        let engine = w.project_engine(Some(&project)).unwrap();
+        let before = w.configuration_version(&engine, None).unwrap();
+        let role = engine.execute("role.create", Command {
+            command_id: id(), target: None, expected_revision: None,
+            payload: json!({"name":"Project role","scope":format!("project:{project}"),"data":{"instructions":"Project owned instructions"}}),
+        }).unwrap();
+        let trace = performance::Trace::start();
+        let directory = w
+            .dispatch("query.roles", json!({"include_history":true,"limit":100}))
+            .unwrap();
+        let after = w.configuration_version(&engine, None).unwrap();
+        let measurement = trace.finish();
+        assert_ne!(before, after);
+        assert!(
+            directory["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == role["id"])
+        );
+        assert!(
+            w.global
+                .configuration_snapshot()
+                .unwrap()
+                .record(role["id"].as_str().unwrap())
+                .is_none()
+        );
+        for name in [
+            "project.full_snapshot",
+            "global.full_snapshot",
+            "project.transaction",
+            "global.transaction",
+        ] {
+            assert!(measurement["spans"][name].is_null(), "{measurement}");
+        }
+    }
+
+    #[test]
+    fn pinned_directory_queries_preserve_existing_query_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "read contract parity");
+        let cases = [
+            (
+                "query.configurations",
+                json!({"local":true,"project_id":project,"limit":100,"include_history":true}),
+            ),
+            (
+                "query.configurations",
+                json!({"local":true,"project_id":project,"limit":100,"offset":100,"include_history":true}),
+            ),
+            ("query.configurations", json!({"limit":100})),
+            (
+                "query.configurations",
+                json!({"local":true,"project_id":project,"kind":"role","include_history":false}),
+            ),
+            (
+                "query.roles",
+                json!({"local":true,"project_id":project,"include_history":true}),
+            ),
+            ("query.capabilities", json!({"project_id":project})),
+            (
+                "query.workflows",
+                json!({"project_id":project,"local":true,"include_history":true}),
+            ),
+            ("query.standard_catalog", json!({"project_id":project})),
+            ("query.project_configuration", json!({"project_id":project})),
+            (
+                "query.configuration_defaults",
+                json!({"project_id":project}),
+            ),
+            (
+                "query.integrations",
+                json!({"project_id":project,"local":true,"include_history":true}),
+            ),
+            (
+                "query.integration_bindings",
+                json!({"project_id":project,"local":true,"include_history":true}),
+            ),
+            ("query.permission_resources", json!({"project_id":project})),
+        ];
+        for (method, params) in cases {
+            let old = w.dispatch_inner(method, params.clone(), None).unwrap();
+            let trace = performance::Trace::start();
+            let mut current = w.dispatch(method, params).unwrap();
+            let measurement = trace.finish();
+            for name in [
+                "project.full_snapshot",
+                "global.full_snapshot",
+                "project.transaction",
+                "global.transaction",
+            ] {
+                assert!(
+                    measurement["spans"][name].is_null(),
+                    "{method}: {measurement}"
+                );
+            }
+            let object = current.as_object_mut().unwrap();
+            object.remove("catalog_version");
+            object.remove("template_sources");
+            if old.get("catalog_generation").is_none() {
+                object.remove("catalog_generation");
+            }
+            assert_eq!(current, old, "read response changed for {method}");
+        }
+    }
+}

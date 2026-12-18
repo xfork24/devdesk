@@ -1,0 +1,238 @@
+"""Offline regression tests for the kernel/domain boundary of the architecture checker."""
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+SPEC = importlib.util.spec_from_file_location(
+    'architecture_checker',
+    Path(__file__).resolve().parents[2] / 'scripts/check/check-architecture.py'
+)
+sys.path.insert(0, str(Path(SPEC.origin).parent))
+architecture = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(architecture)
+
+
+from rpc_contract_inventory import contracts, http_routes, require_classified, require_generic_ingress, rpc_literals
+from rust_production import ProductionSources, RustSource
+
+
+NAMESPACE = '"software-development.role-"'
+RETIRED = '"builtin-role-reviewer"'
+SHIM = 'crates/kernel/src/shim.rs'
+
+
+class KernelDomainBoundary(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+        self.write('kernel/core/manifest.json', '{"types": {"role": [], "tool": ["tools/t.json"]}}')
+        (self.root / 'plugins/software-development').mkdir(parents=True)
+        self.write('crates/kernel/src/lib.rs', 'pub fn entry() {}\n')
+        self.write('crates/adapters/build.rs', 'fn main() {}\n')
+        known = architecture.KNOWN_DOMAIN_REFERENCES
+        architecture.KNOWN_DOMAIN_REFERENCES = {}
+        self.addCleanup(setattr, architecture, 'KNOWN_DOMAIN_REFERENCES', known)
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def boundary_errors(self):
+        sources = architecture.kernel_sources(self.root / 'crates')
+        return architecture.kernel_domain_errors(self.root, sources, ProductionSources(sources))
+
+    def test_middle_test_items_do_not_hide_later_production(self):
+        self.write(SHIM, f'''const COMMENT: &str = r#"#[cfg(test)] {{ mod apparent; }}"#;
+        /* #[cfg(test)] mod apparent {{ /* nested */ }} */
+        #[cfg(all(unix, test))]
+        mod middle {{ const HIDDEN: &str = {RETIRED}; }}
+        #[cfg(test)]
+        const VALUE: &str = {{ {RETIRED} }};
+        #[cfg(not(test))]
+        const VISIBLE: &str = {NAMESPACE};
+        ''')
+        self.assertEqual(self.boundary_errors(), [f'{SHIM}:8 names a domain package namespace'])
+
+    def test_same_file_reached_by_test_and_production_edges(self):
+        self.write('crates/kernel/src/lib.rs', '''#[cfg(test)]
+#[path = "shared.rs"]
+mod fixture;
+#[cfg(any(test, unix))]
+#[cfg_attr(not(test), path = "shared.rs")]
+pub(self) mod conditional;
+#[cfg(test)]
+mod inline { mod nested; }
+''')
+        self.write('crates/kernel/src/shared.rs', f'const A: &str = {NAMESPACE};')
+        self.write('crates/kernel/src/conditional.rs', f'const FIXTURE: &str = {RETIRED};')
+        self.write('crates/kernel/src/inline/nested.rs', f'const B: &str = {RETIRED};')
+        self.assertEqual(self.boundary_errors(),
+                         ['crates/kernel/src/shared.rs:1 names a domain package namespace'])
+
+    def test_rpc_literal_classification_after_middle_tests(self):
+        source = RustSource('''// "query.in_comment" #[cfg(test)]
+            const MARKER: &str = r#"#[cfg(test)] "query.inside_string""#;
+            #[cfg(test)]
+            fn fixture() { fake("query.test_only"); }
+            fn route() { method(r"query.new_production"); }
+        ''').production
+        found = set(rpc_literals(source))
+        self.assertEqual(found, {'query.new_production'})
+        with self.assertRaisesRegex(AssertionError, 'query.new_production'):
+            require_classified(found, {}, set())
+        require_classified(found, {'query.new_production': {}}, set())
+
+    def test_rpc_inventory_distinguishes_path_attributes_from_method_names(self):
+        source = '''
+            #[path /* module */ = "skill.rs"] mod skill;
+            #[path = r"workflow.hidden"] mod workflow;
+            let fingerprint = configuration_hash(&("workflow.improvement.run", command, &context));
+            if method == "workflow.improvement.run" { execute(); }
+            fn route() { method("skill.rs"); method("workflow.undocumented"); }
+        '''
+        self.assertEqual(list(rpc_literals(source)),
+                         ["workflow.improvement.run", "skill.rs", "workflow.undocumented"])
+
+    def test_rpc_inventory_rejects_duplicates_and_missing_dynamic_methods(self):
+        with self.assertRaisesRegex(AssertionError, "duplicate kernel"):
+            contracts({"entries": [{"method": "query.a"}] * 2}, "kernel")
+        with self.assertRaisesRegex(AssertionError, "non-method"):
+            require_classified(set(), {"query.a": {}}, {"query.a"})
+        entries = {f"{family}.{action}" for family in ("agent", "delivery_type", "skill")
+                   for action in ("create", "revise")}
+        source = """let config_create = ["skill"].contains(&family)
+                    && ["create","revise"].contains(&method.split('.').nth(1).unwrap_or(""))"""
+        require_generic_ingress(source, entries)
+        with self.assertRaisesRegex(AssertionError, "skill.revise"):
+            require_generic_ingress(source, entries - {"skill.revise"})
+
+        with self.assertRaisesRegex(AssertionError, "skill_v2"):
+            require_generic_ingress(source.replace('"skill"', 'r"skill_v2"'), entries)
+        with self.assertRaisesRegex(AssertionError, "archive"):
+            require_generic_ingress(source.replace('"revise"', '"archive"'), entries)
+
+    def test_rpc_inventory_covers_new_families_and_reused_non_method_names(self):
+        for name in ("entities.create", "entities.patch", "entities.unregistered",
+                     "query.reports_v2", "unknown.category", "new.qualified-name"):
+            source = f'match method {{ "{name}" => execute(), _ => reject() }}'
+            with self.subTest(name=name), self.assertRaisesRegex(AssertionError, name):
+                require_classified(set(rpc_literals(source)), {}, set())
+        ignored = {"catalog.query"}
+        require_classified(set(rpc_literals('measure("catalog.query")', ignored)), {}, ignored)
+        for source in [
+            'match method { "catalog.query" /* comment */ => execute(), _ => reject() }',
+            'match request.definition.qualified_name.as_str() { "catalog.query" | "test.cmd" => {} }',
+            'if method == "catalog.query" { execute() }',
+            'if matches!(method, "catalog.query") { execute() }',
+        ]:
+            with self.subTest(source=source), self.assertRaisesRegex(AssertionError, "non-method"):
+                list(rpc_literals(source, ignored))
+
+    def test_rpc_inventory_checks_http_verb_and_path_together(self):
+        routes = 'router.route("/session", post(login).delete(leave).layer(limit(1)))'
+        http = [{"path": "/session", "method": method} for method in ("POST", "DELETE")]
+        self.assertEqual(http_routes(routes, http), {"/session"})
+        with self.assertRaisesRegex(AssertionError, "duplicate HTTP"):
+            http_routes(routes, http + http[:1])
+        with self.assertRaisesRegex(AssertionError, "duplicate HTTP"):
+            http_routes(routes + '.route("/session", post(login))', http)
+        with self.assertRaisesRegex(AssertionError, "DELETE"):
+            http_routes(routes, http[:1])
+
+    def test_lock_guard_checks_unwrap_and_expect_in_production_only(self):
+        source = RustSource('''// cell.lock().expect("comment")
+            const MARKER: &str = "cell.lock().unwrap()";
+            #[cfg(test)] fn fixture() { cell.lock().unwrap(); }
+            fn real() { cell.0.lock().unwrap(); self.other.write().expect("broken"); }
+        ''').production
+        self.assertEqual(architecture.lock_unpack_counts(source), {
+            'cell.0.lock().unwrap(': 1, 'self.other.write().expect(': 1,
+        })
+
+    def test_production_code_may_not_name_a_domain_package(self):
+        self.write(SHIM, f'pub const A: &str = {NAMESPACE};\n')
+        self.write('crates/kernel/src/paths.rs',
+                   'pub const B: &str = "../../../plugins/software-development/runtime/worker.mjs";\n')
+        errors = self.boundary_errors()
+        self.assertEqual(errors, [
+            'crates/kernel/src/paths.rs:1 references a domain package path',
+            f'{SHIM}:1 names a domain package namespace',
+        ])
+
+    def test_integration_tests_and_test_only_modules_are_not_production(self):
+        self.write('crates/kernel/tests/flow.rs', f'pub const A: &str = {NAMESPACE}{RETIRED};\n')
+        self.write('crates/kernel/src/lib.rs', '''pub fn entry() {}
+#[cfg(test)]
+#[path = "probe.rs"]
+mod probe;
+#[cfg(test)]
+mod tests {
+    fn probe() { let _ = "builtin-role-inline"; }
+}
+''')
+        self.write('crates/kernel/src/probe.rs', f'''pub const A: &str = {RETIRED};
+#[path = "nested.rs"]
+mod nested;
+''')
+        self.write('crates/kernel/src/nested.rs', f'pub const A: &str = {NAMESPACE};\n')
+        self.assertEqual(self.boundary_errors(), [])
+
+    def test_a_module_reached_without_cfg_test_remains_production(self):
+        self.write('crates/kernel/src/lib.rs', 'mod probe;\n')
+        self.write('crates/kernel/src/probe.rs', f'pub const A: &str = {RETIRED};\n')
+        self.assertEqual(self.boundary_errors(),
+                         ['crates/kernel/src/probe.rs:1 names a retired factory identity'])
+
+    def test_retired_identities_follow_the_factory_manifest(self):
+        self.write(SHIM, f'pub const A: &str = {RETIRED};\n')
+        self.assertEqual(self.boundary_errors(),
+                         [f'{SHIM}:1 names a retired factory identity'])
+        self.write('kernel/core/manifest.json',
+                   '{"types": {"role": ["roles/builtin-devdesk-role-administrator-v1.json"]}}')
+        self.assertEqual(self.boundary_errors(),
+                         [f'{SHIM}:1 names a retired factory identity'])
+        self.write('kernel/core/manifest.json',
+                   '{"types": {"role": ["roles/builtin-role-reviewer-v1.json"], "tool": []}}')
+        self.write('crates/kernel/src/tool.rs', 'pub const A: &str = "builtin-tool-review:1";\n')
+        self.assertEqual(self.boundary_errors(), [])
+
+    def test_only_the_factory_loader_names_the_factory_directory(self):
+        self.write('crates/adapters/examples/export.rs',
+                   'fn main() { let _ = "../../kernel/core/manifest.json"; }\n')
+        self.assertEqual(self.boundary_errors(),
+                         ['crates/adapters/examples/export.rs:1 names the factory directory'])
+        self.write('crates/adapters/examples/export.rs', 'fn main() {}\n')
+        self.write('crates/adapters/build.rs', 'fn main() { let _ = "../../kernel"; }\n')
+        self.assertEqual(self.boundary_errors(), [])
+
+    def test_known_references_cover_exactly_what_remains(self):
+        architecture.KNOWN_DOMAIN_REFERENCES = {
+            SHIM: ('A1 legacy roles', ('names a retired factory identity',)),
+        }
+        self.write(SHIM, f'pub const A: &str = {RETIRED};\n')
+        self.assertEqual(self.boundary_errors(), [])
+
+        self.write(SHIM, f'pub const A: &str = {NAMESPACE}{RETIRED};\n')
+        self.assertEqual(self.boundary_errors(),
+                         [f'{SHIM}:1 names a domain package namespace'])
+
+        self.write(SHIM, f'pub const A: &str = {NAMESPACE};\n')
+        self.assertEqual(self.boundary_errors(), [
+            f'{SHIM}:1 names a domain package namespace',
+            f'known domain reference is stale: {SHIM} (names a retired factory identity)',
+        ])
+
+        self.write(SHIM, 'pub const A: &str = "builtin-model-x:1";\n')
+        self.assertEqual(self.boundary_errors(), [
+            f'known domain reference is stale: {SHIM} (names a retired factory identity)',
+        ])
+
+
+if __name__ == '__main__':
+    unittest.main()

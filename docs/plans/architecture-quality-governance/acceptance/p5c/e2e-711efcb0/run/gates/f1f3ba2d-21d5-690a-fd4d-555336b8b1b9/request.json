@@ -1,0 +1,221 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "d07ea850e351b3de529e7fde65ddf50c0a9f06f3962daae2628ff9fb67569e96",
+  "created_at": 1797046771841,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 4,
+      "kind": "controller",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "turn_id": "63d26827-9ca4-9f40-c90a-13eb5c7c46eb"
+    },
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": "workspace"
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "all",
+                  "rules": [
+                    {
+                      "op": "equals",
+                      "source": {
+                        "pointer": "/approve",
+                        "port": "result",
+                        "step": "review"
+                      },
+                      "value": true
+                    },
+                    {
+                      "author": "design",
+                      "op": "independent",
+                      "reviewer": "review"
+                    }
+                  ]
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "workspace"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-reviewer:2",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "baseline": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "source_workspace"
+                    },
+                    "type": "source"
+                  },
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "diff": {
+                    "source": {
+                      "pointer": "",
+                      "port": "scope_diff",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  },
+                  "plan": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "planning"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "tasks": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "implementation"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "review",
+                "name": "Review Feature Changes",
+                "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+                "outputs": {
+                  "result": {
+                    "content_checks": true,
+                    "delivery_ref": "software-development.delivery-review:5",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-code-review:2"
+                ],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [
+                  "software-development.spec-feature-code-review:3"
+                ],
+                "stage": "delivery",
+                "tags": [],
+                "task_instructions": "在全部 Task 完成并汇合至 Feature 分支后，依据冻结 PRD、设计文档、任务计划、Task 合入回执与 Feature 完整范围差异，对照 Feature Code Review Spec 完成独立只读评审。\n- 重点审查跨 Task 接口衔接、完整需求覆盖、关键运行期/安全风险及各 Task 验证闭环；仅记录有助于下游的明确结论与精确定位，不复制源码和日志全文。\n- 坚持「无阻断即放行」原则，明确区分阻断缺陷与非阻断建议；不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n保留前次正式复审对 Red、Green 与 Task 源回归的原件核验，并根据冻结证据独立核对。提交新结论前，必须先通过 needs_input 请求第四份正式 Task 合入候选回归原件，输出 ID ef47bc6a-38dc-6012-d7c2-192c747a8935。收到平台授权后读取原件，核对受测合入候选、报告摘要、冻结入口和实际通过数，将结果与 PR #4 合入版本及前三份回执关联后再提交。若需重读前三份原件，逐一请求原件的授权引用。\n前次正式 Feature 复审报告输出 ID 为 2e1851b1-07ca-e79f-d858-bc3d392b7abd，可在移交第四份原件后请求该报告原文，以继续使用其对前三份原件的证据核验。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "补齐用户要求的第四份 Task 合入候选回归原件，仅复开 Feature 独立只读评审和后续依赖"
+        },
+        "control_version": 1,
+        "expected_revision": 207,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "preview_hash": "b9e27d212572320b2d72a96ce249965125090c2aa154db0f4d76580f5b131e5c",
+        "reason": "补齐用户要求的第四份 Task 合入候选回归原件，仅复开 Feature 独立只读评审和后续依赖"
+      },
+      "control_version": 1,
+      "expected_revision": 207,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "Task 已通过 PR #4 合入。Feature 复审核对前三份正式回执后提交了通过报告。",
+        "completed_work": "核对四份平台原件与上一份复审报告，预演仅修改独立只读评审的接收指引。",
+        "evidence": [
+          {
+            "execution_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原 Feature 复审执行",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "本次补交的接收方及保留的评审历史",
+            "session_id": "6ddb4976-9731-8a7c-54ce-6242a027d6d2",
+            "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990"
+          }
+        ],
+        "issues": "工作流计划变更由平台要求人工签署。原评审、合入的 Task 和已签署需求、设计与计划均保留。",
+        "materials": [
+          {
+            "execution_id": "5f1493bf-5448-7bb5-1b5f-76e39de0defe",
+            "instance_id": "7479e462-774b-3769-1a46-6e4beec0aca9",
+            "label": "Task 合入候选回归原件",
+            "output_id": "ef47bc6a-38dc-6012-d7c2-192c747a8935",
+            "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+            "purpose": "本次应补交的第四份正式回执",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "现有 Feature 复审报告",
+            "output_id": "2e1851b1-07ca-e79f-d858-bc3d392b7abd",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "保留前三份原件的独立核验",
+            "session_id": "6ddb4976-9731-8a7c-54ce-6242a027d6d2",
+            "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990"
+          }
+        ],
+        "requested_action": "在工作流中签署这次仅用于复审接收原件的计划变更。",
+        "review_summary": "第四份 Task 合入候选回归在实际合入提交上通过 2 项。已提交报告的复审步骤现已关闭输入，平台拒绝直接补交。应用变更后复审将先请求并读取该原件。",
+        "title": "补交 Feature 复审的第四份 Task 原件"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+      "reason": "补齐用户要求的第四份 Task 合入候选回归原件，仅复开 Feature 独立只读评审和后续依赖"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "f1f3ba2d-21d5-690a-fd4d-555336b8b1b9",
+  "immutable": false,
+  "name": "补齐用户要求的第四份 Task 合入候选回归原件，仅复开 Feature 独立只读评审和后续依赖",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

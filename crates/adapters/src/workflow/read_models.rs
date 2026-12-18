@@ -144,8 +144,9 @@ pub(super) fn orchestration(
                 .map_err(storage)?
                 .collect::<rusqlite::Result<_>>()
                 .map_err(storage)?;
+            let _history = history_archive::read_scope();
             for message in &mut result.messages {
-                if false
+                if history_archive::is_archived_text(&message.content_excerpt)
                     || message
                         .content_excerpt
                         .starts_with("\u{1d}devdesk-payload/v1:")

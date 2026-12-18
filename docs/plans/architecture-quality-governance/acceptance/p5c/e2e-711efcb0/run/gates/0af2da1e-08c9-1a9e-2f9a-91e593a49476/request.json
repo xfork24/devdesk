@@ -1,0 +1,109 @@
+{
+  "id": "0af2da1e-08c9-1a9e-2f9a-91e593a49476",
+  "revision": 3,
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "approval_source": "workflow_step",
+  "current": true,
+  "data": {
+    "status": "pending",
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "operation": "workflow.step.confirm",
+      "arguments": {
+        "accept_result": true,
+        "control_version": 1,
+        "execution_id": "0af2da1e-08c9-1a9e-2f9a-91e593a49476",
+        "expected_revision": 239,
+        "expected_step_revision": 3,
+        "input_digest": "de540a3ac8bbe7272fcae28e026b7a7eec54e473e7cda79889a6e11e68e6a8eb",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {
+          "result": "573e2e8b-46a3-679c-265e-f1e630dcb522"
+        },
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "step": "approval"
+      },
+      "interaction": {
+        "background": "Approve Main Branch Merge正在等待人工决定。",
+        "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+        "evidence": [
+          {
+            "execution_id": "0af2da1e-08c9-1a9e-2f9a-91e593a49476",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Approve Main Branch Merge",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对本轮执行与校验结果",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review Report",
+            "output_id": "2e1851b1-07ca-e79f-d858-bc3d392b7abd",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Review Feature Changes」第 2 轮产出，用作本次审批的输入材料。",
+            "session_id": "6ddb4976-9731-8a7c-54ce-6242a027d6d2",
+            "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990"
+          },
+          {
+            "execution_id": "4c65275e-8537-1ca3-2e4c-925d51a51568",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Regression Test Receipt",
+            "output_id": "2f2873b7-0070-39bb-74f8-afe25e1e268b",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Run Merge Candidate Regression Tests」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "ee334c31-e2ac-12ea-25cf-75bc836379dd",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Product Acceptance and Release Opinion",
+            "output_id": "50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Prepare Product Acceptance and Release Opinion」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": "84dc535f-5a66-1bbc-07b5-8b7419e7422f",
+            "turn_id": "4809554a-7de7-5f48-39c4-f0e0b0725bf9"
+          },
+          {
+            "execution_id": "0af2da1e-08c9-1a9e-2f9a-91e593a49476",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Merge Approval Packet",
+            "output_id": "573e2e8b-46a3-679c-265e-f1e630dcb522",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Approve Main Branch Merge」第 1 轮产出，用作本次审批的待确认产物。",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "87fe413a-edd7-f5b8-60e6-f61bd3ca6f71",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Pull Request Record",
+            "output_id": "b6627197-8ab4-9566-dec6-6058b99eaf54",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Prepare Merge Candidate and Open Pull Request」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Regression Test Receipt",
+            "output_id": "fdfd5c6f-a599-d877-5f8b-66bf9740ff15",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Run Feature Source Regression Tests」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+        "review_summary": "步骤完成条件已满足，等待人工确认。",
+        "source_label": "P5c Feature engineering delivery and Host adoption / P5c Feature engineering delivery and Host adoption / Approve Main Branch Merge",
+        "title": "确认Approve Main Branch Merge"
+      }
+    }
+  }
+}

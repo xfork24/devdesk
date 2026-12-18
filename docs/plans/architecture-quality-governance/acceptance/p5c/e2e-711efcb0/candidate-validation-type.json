@@ -1,0 +1,42 @@
+{
+  "content_hash": "193cfd26b4fc779d5ecdef9240284decb97ed64edceb262ef65817979977586a",
+  "created_at": 0,
+  "data": {
+    "content_schema": {
+      "properties": {
+        "commit": {
+          "const": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c"
+        },
+        "passed": {
+          "const": true
+        },
+        "raw_files": {
+          "type": "object"
+        },
+        "verification_sha256": {
+          "const": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+        }
+      },
+      "required": [
+        "commit",
+        "verification_sha256",
+        "passed",
+        "raw_files"
+      ],
+      "type": "object"
+    },
+    "format": "json"
+  },
+  "definition_id": "f4a33e90-9a49-409b-bc9f-a58b00cde9c8",
+  "id": "f4a33e90-9a49-409b-bc9f-a58b00cde9c8:1",
+  "immutable": true,
+  "name": "P5c 真实候选 Host 独立验收材料",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "spec_refs": [
+    "software-development.spec-platform-improvement:1"
+  ],
+  "supersedes": null,
+  "type": "delivery_type",
+  "version": 1
+}

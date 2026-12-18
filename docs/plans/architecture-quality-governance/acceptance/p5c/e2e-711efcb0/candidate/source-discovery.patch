@@ -1,0 +1,148 @@
+diff --git a/crates/host/src/main.rs b/crates/host/src/main.rs
+index 0284dd9d..513c9711 100644
+--- a/crates/host/src/main.rs
++++ b/crates/host/src/main.rs
+@@ -29,6 +29,7 @@ use axum::{
+     },
+     routing::{get, post},
+ };
++use devdesk_core::domain_protocol::{Capabilities, agent_improvement_descriptor};
+ use devdesk_domain::{Error, HARNESS_PROVIDERS, err};
+ use futures_util::{StreamExt, stream};
+ use serde_json::{Value, json};
+@@ -637,6 +638,17 @@ async fn integration_oauth_callback(
+             .into_response(),
+     }
+ }
++fn detailed_capabilities(
++    build_catalog: impl FnOnce(Capabilities) -> serde_json::Result<Value>,
++) -> Result<Value, Box<dyn std::error::Error>> {
++    let improvement = agent_improvement_descriptor()?;
++    let (capabilities, discovery) = Capabilities::current_with_discovery();
++    let mut catalog = build_catalog(capabilities)?;
++    catalog["discovery"] = serde_json::to_value(discovery)?;
++    catalog["agent_improvement"] = serde_json::to_value(improvement)?;
++    Ok(catalog)
++}
++
+ async fn capabilities(
+     State(app): State<Arc<App>>,
+     Query(query): Query<HashMap<String, String>>,
+@@ -652,17 +664,24 @@ async fn capabilities(
+         (current.clone(), app.lifecycle.snapshot())
+     };
+     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();
+-    use devdesk_core::domain_protocol::Capabilities;
+-    let (domain, discovery) = if query.get("detail").is_some_and(|detail| detail == "1") {
+-        let (catalog, discovery) = Capabilities::current_with_discovery();
+-        (catalog, Some(discovery))
++    let build_catalog = |domain: Capabilities| {
++        json!({"version":env!("CARGO_PKG_VERSION"),"protocol_version":1,"setup_required":workspace.is_none(),"lifecycle":lifecycle,"domain_protocol":domain.domain_protocol,"package_format":domain.package_format,"platform_handlers":domain.platform_handlers,"core_inputs":domain.core_inputs,"extensions":domain.extensions,"rpc":domain.rpc,"worker":devdesk_adapters::domain_packages::worker_limits(),"project_selection":"frontend","storage_layout":"global-and-project-databases","execution_mode":"live","live":"requires_registered_runtime_and_credentials","conversations":{"providers":providers,"managed_linux_workers":true,"engineering_run_contract":true},"platform":{"linux":"runtime_verified_by_reports","macos":"runtime_verified_by_reports"},"runtime":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},"harness":{"providers":providers,"capabilities":["structured-output","cancel","poll"]},"sandbox":{"provider":"docker","capabilities":["managed-container","resource-cleanup"]}})
++    };
++    let body = if query.get("detail").is_some_and(|detail| detail == "1") {
++        match detailed_capabilities(|domain| Ok(build_catalog(domain))) {
++            Ok(catalog) => catalog,
++            Err(error) => {
++                eprintln!("DevDesk: {error}");
++                return (
++                    StatusCode::INTERNAL_SERVER_ERROR,
++                    Json(json!({"error": "Capability discovery unavailable", "code": "internal"})),
++                )
++                    .into_response();
++            }
++        }
+     } else {
+-        (Capabilities::current(), None)
++        build_catalog(Capabilities::current())
+     };
+-    let mut body = json!({"version":env!("CARGO_PKG_VERSION"),"protocol_version":1,"setup_required":workspace.is_none(),"lifecycle":lifecycle,"domain_protocol":domain.domain_protocol,"package_format":domain.package_format,"platform_handlers":domain.platform_handlers,"core_inputs":domain.core_inputs,"extensions":domain.extensions,"rpc":domain.rpc,"worker":devdesk_adapters::domain_packages::worker_limits(),"project_selection":"frontend","storage_layout":"global-and-project-databases","execution_mode":"live","live":"requires_registered_runtime_and_credentials","conversations":{"providers":providers,"managed_linux_workers":true,"engineering_run_contract":true},"platform":{"linux":"runtime_verified_by_reports","macos":"runtime_verified_by_reports"},"runtime":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},"harness":{"providers":providers,"capabilities":["structured-output","cancel","poll"]},"sandbox":{"provider":"docker","capabilities":["managed-container","resource-cleanup"]}});
+-    if let Some(discovery) = discovery {
+-        body["discovery"] = json!(discovery);
+-    }
+     Json(body).into_response()
+ }
+ async fn artifact(
+@@ -933,17 +952,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
+         match options {
+             [action] if action == "--print" => {
+                 devdesk_adapters::register_core_extensions();
+-                let mut catalog =
+-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;
++                let mut catalog = serde_json::to_value(Capabilities::current())?;
+                 catalog["host_version"] = json!(env!("CARGO_PKG_VERSION"));
+                 println!("{}", serde_json::to_string_pretty(&catalog)?);
+             }
+             [action] if action == "--describe" => {
+                 devdesk_adapters::register_core_extensions();
+-                let (capabilities, discovery) =
+-                    devdesk_core::domain_protocol::Capabilities::current_with_discovery();
+-                let mut catalog = serde_json::to_value(capabilities)?;
+-                catalog["discovery"] = serde_json::to_value(discovery)?;
++                let catalog = detailed_capabilities(serde_json::to_value)?;
+                 println!("{}", serde_json::to_string_pretty(&catalog)?);
+             }
+             _ => return Err("Usage: devdesk-host capabilities --print|--describe".into()),
+diff --git a/crates/spi/src/protocol/agent_improvement.json b/crates/spi/src/protocol/agent_improvement.json
+new file mode 100644
+index 00000000..673674a7
+--- /dev/null
++++ b/crates/spi/src/protocol/agent_improvement.json
+@@ -0,0 +1,4 @@
++{
++  "schema_version": 1,
++  "targets": ["workflow", "skill", "platform"]
++}
+diff --git a/crates/spi/src/protocol/domain_protocol.rs b/crates/spi/src/protocol/domain_protocol.rs
+index c53d7f62..7b9a4d83 100644
+--- a/crates/spi/src/protocol/domain_protocol.rs
++++ b/crates/spi/src/protocol/domain_protocol.rs
+@@ -1,12 +1,47 @@
+ //! What a domain package asks of the kernel, and what this Host answers.
+ use crate::{handler_registry, rpc_contracts};
+-use devdesk_domain::{Result, err};
++use devdesk_domain::{ImprovementAsset, ImprovementCapability, Result, err};
+ use serde::{Deserialize, Serialize};
+-use std::{borrow::Cow, collections::BTreeMap};
++use std::{borrow::Cow, collections::BTreeMap, sync::OnceLock};
+ 
+ pub const PACKAGE_FORMAT: u32 = 2;
+ pub const DOMAIN_PROTOCOL: u32 = 3;
+ 
++/// The Host-wide improvement capability compiled into the detailed catalog.
++pub fn agent_improvement_descriptor() -> Result<&'static ImprovementCapability> {
++    static DESCRIPTOR: OnceLock<Result<ImprovementCapability>> = OnceLock::new();
++    DESCRIPTOR
++        .get_or_init(|| {
++            let descriptor: ImprovementCapability =
++                serde_json::from_slice(include_bytes!("agent_improvement.json"))
++                    .map_err(|error| {
++                        err("internal", format!("Invalid agent_improvement.json: {error}"))
++                    })?;
++            let targets = &descriptor.targets;
++            if descriptor.schema_version != 1
++                || ![
++                    ImprovementAsset::Workflow,
++                    ImprovementAsset::Skill,
++                    ImprovementAsset::Platform,
++                ]
++                .iter()
++                .all(|target| targets.contains(target))
++                || targets
++                    .iter()
++                    .enumerate()
++                    .any(|(index, target)| targets[..index].contains(target))
++            {
++                return Err(err(
++                    "internal",
++                    "Invalid agent_improvement.json: expected version 1 and unique supported targets",
++                ));
++            }
++            Ok(descriptor)
++        })
++        .as_ref()
++        .map_err(Clone::clone)
++}
++
+ /// The kernel surface a package depends on. Its build tool derives the lists from the package.
+ #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]

@@ -1,0 +1,108 @@
+[
+  {
+    "content_hash": "78346d7d1d110f67b9cc77a89434a2a6e537c8aa56eef6c742229cf3b144492c",
+    "created_at": 1797007925678,
+    "data": {
+      "artifact_id": "9b8d1b35-12d0-8437-7a77-ae49de9423d7",
+      "delivery_ref": "software-development.delivery-test-design:3",
+      "execution_id": "0c2e6621-e0e6-b961-7597-65ab86aa0e95",
+      "input_digest": "09d115bd66dc316788a00f9cbcb2f2bf19fc38fdf37eac7a8c3f2cb9fb91f6f8",
+      "input_manifest_ref": "workflow-inputs:0c2e6621-e0e6-b961-7597-65ab86aa0e95",
+      "port": "result",
+      "provenance": {
+        "kind": "agent",
+        "runtime_executions": [
+          {
+            "execution_id": "d74720c0-3495-c52f-9a33-3e7dd352d2fb",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "b7cdba6c-8771-9efb-f9f8-ee5e90676a68",
+            "protocol_artifact": "d3523c42-2f28-46bc-96cf-6d85f6e4ca3c",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "6aba14f3-ffb3-3d98-c995-006f0f471af6",
+            "turn_id": "dcefe4da-d46f-e855-8bd1-df4c0c3169ff",
+            "writer_revoked": true
+          }
+        ],
+        "spec_refs": [
+          "software-development.spec-test-design:3"
+        ],
+        "turn_id": "dcefe4da-d46f-e855-8bd1-df4c0c3169ff",
+        "value_digest": "6d7c1d157a07cf23fd02559c15b00d52318e1660b7093d5c0fac3040e3c7ef8c"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "check-scope-and-version",
+            "kind": "semantic",
+            "name": "范围与运行器配置",
+            "passed": null,
+            "spec_ref": "software-development.spec-test-design:3",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": true,
+            "key": "check-content-and-interfaces",
+            "kind": "semantic",
+            "name": "核心行为覆盖与用例稳定性",
+            "passed": null,
+            "spec_ref": "software-development.spec-test-design:3",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "check-evidence-provenance",
+            "kind": "semantic",
+            "name": "基线来源与阶段边界",
+            "passed": null,
+            "spec_ref": "software-development.spec-test-design:3",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "software-development.delivery-test-design:3",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "software-development.spec-test-design:3"
+        ],
+        "structure_valid": true,
+        "value_digest": "6d7c1d157a07cf23fd02559c15b00d52318e1660b7093d5c0fac3040e3c7ef8c"
+      },
+      "value": {
+        "cases": [
+          {
+            "acceptance": [
+              "AC-1",
+              "AC-2"
+            ],
+            "expected": "SPI 的 agent_improvement.json 提供 JSON 对象，schema_version 严格等于整数 1，targets 恰好包含 workflow、skill 和 platform 各一次，顺序不限。基线缺少描述符时触发明确的业务断言。",
+            "files": [
+              "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs"
+            ],
+            "id": "host-detail-descriptor-compile-input"
+          }
+        ],
+        "interfaces": [],
+        "recipe": {
+          "files": [
+            "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs"
+          ],
+          "runner": "node_test",
+          "timeout_seconds": 60
+        },
+        "scope": "基于平台标识的冻结提交 eb8e068936a8f37753698848efb1ed73a2cf6ee7，验证 Host 详情描述符编译输入的数据契约。冻结来源为 execution-input:0c2e6621-e0e6-b961-7597-65ab86aa0e95 的 task、requirements、design 和 test_configuration。实际 HTTP 与 CLI 输出及兼容性、认证授权与 RPC、性能、交付状态由制品验收覆盖。"
+      }
+    },
+    "definition_id": "0c2e6621-e0e6-b961-7597-65ab86aa0e95",
+    "id": "d5678b65-9ff6-135f-1409-2e7863c96638",
+    "immutable": true,
+    "input_ref": "devdesk-material-input:{\"source_id\":\"d5678b65-9ff6-135f-1409-2e7863c96638\",\"pointer\":\"\",\"value_digest\":\"6d7c1d157a07cf23fd02559c15b00d52318e1660b7093d5c0fac3040e3c7ef8c\"}",
+    "name": "result",
+    "revision": 1,
+    "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "supersedes": null,
+    "type": "workflow_output",
+    "version": 1
+  }
+]

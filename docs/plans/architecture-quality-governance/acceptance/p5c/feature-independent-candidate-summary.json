@@ -1,0 +1,95 @@
+{
+  "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+  "baseline_sha256": "a541400302c0f969a5f5f2d616b9c42214e7e1adc454e35f2e9f92c7f27205f2",
+  "candidate_sha256": "47be2babe5e4cee21379704a183621a8b58a4b2d553e4204cf4a108d6a6b0cb6",
+  "original_gap_reproduced": true,
+  "candidate_descriptor": {
+    "schema_version": 1,
+    "targets": [
+      "workflow",
+      "skill",
+      "platform"
+    ]
+  },
+  "holdout_lightweight_compatible": true,
+  "legacy_package_accepted": true,
+  "project_rpc_compatible": true,
+  "passed": true,
+  "performance": {
+    "lightweight": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.6134165,
+          "p95_ms": 1.954958,
+          "median_response_bytes": 10732.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 0.6078749999999999,
+          "p95_ms": 2.093125,
+          "median_response_bytes": 10732.0
+        }
+      },
+      "p95_budget_ms": 3.3459496,
+      "passed": true
+    },
+    "detailed": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 1.3477085,
+          "p95_ms": 2.021042,
+          "median_response_bytes": 59481.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 1.335666,
+          "p95_ms": 2.15175,
+          "median_response_bytes": 59564.0
+        }
+      },
+      "p95_budget_ms": 3.4252504,
+      "passed": true
+    }
+  },
+  "calibration": {
+    "requests_per_host_per_endpoint": 200,
+    "p95_budget": "1.20 × matching baseline p95 + 1 ms",
+    "scope": "isolated local Hosts rooted in identical fresh datasets",
+    "original_probe_execution": "93c3031b-addd-83af-cb7b-7b19c21ff1ee"
+  },
+  "raw_files": {
+    "RESULT.json": "25fbb84e5497095d99ac9aef8831ed47c7afcb19342bf5dcc89a220e872030f9",
+    "baseline/process.json": "37819fe4a9b44ee1e157dac7fc98cdd144662e35e75ec86edd90560408e3d815",
+    "baseline-project-compatibility.json": "f2b8cfb14ab23fb31395020ab3046ec86377a409d259417a2d84cbaafe63291f",
+    "candidate/process.json": "fba5dc91ff4f407cb9cd216a400508b040d369e80ec110bf02e8586f6b46c190",
+    "candidate-project-compatibility.json": "59409b65fae64b42e1056a094d4856c70f9365d571c868359777b01edf4f4aaf",
+    "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+    "held-out-baseline-http-detail.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+    "held-out-baseline-http-lightweight.json": "3ae5fd62c8052ba69ad3aae71c6e4b9b501290df97b3301283add4ff02bf9ec9",
+    "held-out-baseline-setup-response.json": "8946ec1f5910841af8fdd5417258647c794eaa44008bbc587f697e062ef50234",
+    "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+    "held-out-candidate-http-detail.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+    "held-out-candidate-http-lightweight.json": "3858209067828232e68fe866ff294bbbeed840c58ebf57125faadb1183cc40df",
+    "held-out-candidate-setup-response.json": "efbeee67d819ce71535b61cba60ec09475b4e83c516a82e5e4e542a1aa0b74b2",
+    "held-out-http-lifecycle.json": "301b04ee952126ea9d0db08b8218f52b960a23ac95d9ec1ed9fdd9255986b145",
+    "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+    "legacy-review.json": "b02575f51f33137869dc488bd6a917c74ef0bf0bd5ebd4fe143d0a9cb10c9d0d",
+    "original-scene-baseline.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+    "original-scene-candidate.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+    "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d"
+  },
+  "tree": "1c1aecd20be9567e07b4f2257a2989f8ea3d1f16",
+  "source_checks": {
+    "docs": "docs: OK — 117 current documents, crate inventories and local links",
+    "rustfmt": "passed",
+    "release_build": "cargo build --release --locked -p devdesk-host passed"
+  },
+  "state": {
+    "candidate_built_and_tested": true,
+    "published_pr": "https://github.com/xfork24/devdesk/pull/3",
+    "adoption": "pending human merge and isolated activation",
+    "rollback": "pending adoption"
+  }
+}

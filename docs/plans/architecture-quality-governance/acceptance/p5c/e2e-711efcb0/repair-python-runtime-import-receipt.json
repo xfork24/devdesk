@@ -1,0 +1,243 @@
+{
+  "import": {
+    "id": "a6b1e1e2-6467-f3f1-a4af-366e9988095a",
+    "material": {
+      "artifact_id": "cf0f7ec7-4626-feca-7df3-251927718bf5",
+      "delivery_ref": "f4a33e90-9a49-409b-bc9f-a58b00cde9c8:1",
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "source": "Independent runtime proof: Node launches fixed Python scanner in two pinned offline images with read-only candidate source",
+      "value": {
+        "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+        "configuration": {
+          "network": "none",
+          "python": "/usr/bin/python3",
+          "workspace": "read-only /work"
+        },
+        "observations": [
+          {
+            "argv": [
+              "docker",
+              "run",
+              "--pull",
+              "never",
+              "--rm",
+              "--network",
+              "none",
+              "--read-only",
+              "--mount",
+              "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+              "--entrypoint",
+              "node",
+              "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+              "-e",
+              "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+            ],
+            "exit_code": 0,
+            "image": "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+            "stderr": "",
+            "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+            "tag": "devdesk/project-tests:1"
+          },
+          {
+            "argv": [
+              "docker",
+              "run",
+              "--pull",
+              "never",
+              "--rm",
+              "--network",
+              "none",
+              "--read-only",
+              "--mount",
+              "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+              "--entrypoint",
+              "node",
+              "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "-e",
+              "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+            ],
+            "exit_code": 0,
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "stderr": "",
+            "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+            "tag": "3a329fe911b2"
+          }
+        ],
+        "passed": true,
+        "raw_files": {
+          "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+          "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+          "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+          "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+          "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+          "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+          "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+          "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+          "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+          "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+          "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+          "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+          "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+          "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+          "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+          "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+          "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+          "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+          "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+          "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+          "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+          "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+          "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+          "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+          "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+          "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+          "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14",
+          "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+          "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+          "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+          "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+          "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+          "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+          "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+          "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+          "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+          "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+          "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca"
+        },
+        "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+      },
+      "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+    }
+  },
+  "readback": {
+    "material_transfer": {
+      "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+      "tool": "workflow.step.input"
+    },
+    "outputs": [
+      {
+        "content_hash": "52c3f6c681a6a93ebadb52b539b5beff34d6ca46bf57cf1e4dc0eba72fec5cae",
+        "created_at": 1797053678642,
+        "data": {
+          "artifact_id": "cf0f7ec7-4626-feca-7df3-251927718bf5",
+          "delivery_ref": "f4a33e90-9a49-409b-bc9f-a58b00cde9c8:1",
+          "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+          "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+          "source": "Independent runtime proof: Node launches fixed Python scanner in two pinned offline images with read-only candidate source",
+          "value": {
+            "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+            "configuration": {
+              "network": "none",
+              "python": "/usr/bin/python3",
+              "workspace": "read-only /work"
+            },
+            "observations": [
+              {
+                "argv": [
+                  "docker",
+                  "run",
+                  "--pull",
+                  "never",
+                  "--rm",
+                  "--network",
+                  "none",
+                  "--read-only",
+                  "--mount",
+                  "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+                  "--entrypoint",
+                  "node",
+                  "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+                  "-e",
+                  "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+                ],
+                "exit_code": 0,
+                "image": "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+                "stderr": "",
+                "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+                "tag": "devdesk/project-tests:1"
+              },
+              {
+                "argv": [
+                  "docker",
+                  "run",
+                  "--pull",
+                  "never",
+                  "--rm",
+                  "--network",
+                  "none",
+                  "--read-only",
+                  "--mount",
+                  "type=bind,source=/Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk,target=/work,readonly",
+                  "--entrypoint",
+                  "node",
+                  "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+                  "-e",
+                  "const {spawnSync} = require('node:child_process'); const assert = require('node:assert/strict'); const version=spawnSync('/usr/bin/python3',['--version'],{encoding:'utf8'}); assert.equal(version.status,0); const result=spawnSync('/usr/bin/python3',['-B','tests/entrypoints/rpc_contract_inventory.py'],{cwd:'/work',encoding:'utf8'}); assert.equal(result.status,1); assert.match(result.stderr,/unreviewed ingress literals/); assert.match(result.stderr,/skill\\.rs/); assert.match(result.stderr,/workflow\\.improvement\\.run/); console.log(JSON.stringify({node:process.version,python:version.stdout.trim(),scanner_exit:result.status,expected_red:result.stderr}));"
+                ],
+                "exit_code": 0,
+                "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+                "stderr": "",
+                "stdout": "{\"node\":\"v24.13.0\",\"python\":\"Python 3.11.2\",\"scanner_exit\":1,\"expected_red\":\"Traceback (most recent call last):\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 84, in <module>\\n    main()\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 61, in main\\n    require_classified(found, entries, ignored)\\n  File \\\"/work/tests/entrypoints/rpc_contract_inventory.py\\\", line 28, in require_classified\\n    assert not missing, f\\\"unreviewed ingress literals: {sorted(missing)}\\\"\\nAssertionError: unreviewed ingress literals: ['skill.rs', 'workflow.improvement.run']\\n\"}\n",
+                "tag": "3a329fe911b2"
+              }
+            ],
+            "passed": true,
+            "raw_files": {
+              "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+              "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+              "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+              "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+              "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+              "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+              "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+              "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+              "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+              "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+              "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+              "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+              "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+              "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+              "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+              "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+              "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+              "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+              "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+              "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+              "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+              "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+              "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+              "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+              "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+              "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+              "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14",
+              "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+              "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+              "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+              "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+              "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+              "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+              "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+              "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+              "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+              "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+              "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca"
+            },
+            "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+          },
+          "value_digest": "98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f"
+        },
+        "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "id": "a6b1e1e2-6467-f3f1-a4af-366e9988095a",
+        "immutable": true,
+        "input_ref": "devdesk-material-input:{\"source_id\":\"a6b1e1e2-6467-f3f1-a4af-366e9988095a\",\"pointer\":\"\",\"value_digest\":\"98a8ff6779997421a42b569c9962018f1401274e2adf1f8fc69162d99b7c363f\"}",
+        "name": "workflow.materials.import",
+        "revision": 1,
+        "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+        "supersedes": null,
+        "type": "typed_material",
+        "version": 1
+      }
+    ]
+  }
+}

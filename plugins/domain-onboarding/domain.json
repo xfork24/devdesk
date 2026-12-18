@@ -78,6 +78,7 @@
       "query.workflow_driver",
       "query.workflow_driver_summary",
       "query.workflow_executions",
+      "query.workflow_improvement",
       "query.workflow_instance",
       "query.workflow_management_summary",
       "query.workflow_materials",
@@ -104,6 +105,10 @@
       "workflow.delete",
       "workflow.draft.create",
       "workflow.draft.update",
+      "workflow.improvement.configure",
+      "workflow.improvement.decide",
+      "workflow.improvement.experience",
+      "workflow.improvement.rollback",
       "workflow.outputs.read",
       "workflow.pause",
       "workflow.publish",
@@ -392,6 +397,10 @@
           "kind": "query",
           "target": "query.workflow_executions"
         },
+        "matter.execution.improvement": {
+          "kind": "query",
+          "target": "query.workflow_improvement"
+        },
         "matter.execution.instance": {
           "kind": "query",
           "target": "query.workflow_instance"
@@ -463,6 +472,22 @@
         "matter.execution.delegation.review": {
           "kind": "command",
           "target": "workflow.delegation.review"
+        },
+        "matter.execution.improvement.configure": {
+          "kind": "command",
+          "target": "workflow.improvement.configure"
+        },
+        "matter.execution.improvement.decide": {
+          "kind": "command",
+          "target": "workflow.improvement.decide"
+        },
+        "matter.execution.improvement.experience": {
+          "kind": "command",
+          "target": "workflow.improvement.experience"
+        },
+        "matter.execution.improvement.rollback": {
+          "kind": "command",
+          "target": "workflow.improvement.rollback"
         },
         "matter.execution.outputs.read": {
           "kind": "query",

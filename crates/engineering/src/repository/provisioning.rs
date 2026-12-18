@@ -11,6 +11,17 @@ pub enum RepositoryMode {
 }
 
 /// Frozen from workflow intake, never supplied as writable tool arguments.
+/// Picks the frozen intake that carries the repository choice. A step that binds its own
+/// `repository_request` input keeps it; a step without one (a model-written dynamic plan
+/// often omits the binding) uses the workflow's frozen root request, which is the same
+/// intake the static workflow binds with `$input.request`.
+pub fn frozen_source<'a>(
+    step_input: Option<&'a Value>,
+    root_request: Option<&'a Value>,
+) -> Option<&'a Value> {
+    step_input.or(root_request)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepositoryRequest {
@@ -123,6 +134,37 @@ mod tests {
         assert!(RepositoryRequest::from_frozen(&json!({}), None).is_err());
         assert!(
             RepositoryRequest::from_frozen(&json!({}), Some(&json!({"confirmed":true}))).is_err()
+        );
+    }
+    #[test]
+    fn dynamic_plans_fall_back_to_the_frozen_root_request() {
+        let root = json!({"title":"intake","repository_request":{"mode":"reuse","repository":"owner/existing","private":true}});
+        let bound = json!({"repository_request":{"mode":"create","repository":"owner/step","private":false}});
+        // A step that declares its own binding keeps it.
+        let chosen = frozen_source(Some(&bound), Some(&root));
+        assert_eq!(
+            RepositoryRequest::from_frozen(&json!({}), chosen)
+                .unwrap()
+                .repository,
+            "owner/step"
+        );
+        // An unbound step (e.g. a model-written dynamic plan) uses the frozen intake.
+        let chosen = frozen_source(None, Some(&root));
+        assert_eq!(
+            RepositoryRequest::from_frozen(&json!({}), chosen)
+                .unwrap()
+                .repository,
+            "owner/existing"
+        );
+        // Nothing frozen at all still fails closed.
+        assert!(RepositoryRequest::from_frozen(&json!({}), frozen_source(None, None)).is_err());
+        // The fallback never lets tool arguments replace the choice.
+        assert!(
+            RepositoryRequest::from_frozen(
+                &json!({"repository":"owner/other"}),
+                frozen_source(None, Some(&root))
+            )
+            .is_err()
         );
     }
     #[test]

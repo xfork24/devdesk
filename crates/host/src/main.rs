@@ -795,6 +795,11 @@ async fn artifact(
         workspace.with_public_project(project, epoch, |_| {
             let e = workspace.project_engine(project)?;
             let params = json!({"id":id});
+            let _cache = devdesk_adapters::feature_read_scope(
+                std::path::Path::new(&e.store.root()),
+                "query.artifact",
+                &params,
+            );
             if !lease.principal.operator {
                 e.store
                     .project_records("project.record.read", &json!({"kind":"artifacts","id":id}))?;
@@ -1094,6 +1099,54 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             _ => return Err("Usage: devdesk-host sandbox-policy --print|--check|--install".into()),
         }
+        return Ok(());
+    }
+    if args.first().is_some_and(|command| command == "storage") {
+        use devdesk_adapters::schema_migration::{Action, online, run};
+        if let [_, operation, data, path, option, value] = args.as_slice()
+            && data == "--data"
+            && !path.is_empty()
+            && !value.is_empty()
+        {
+            let path = std::path::Path::new(path);
+            let result = match (operation.as_str(),option.as_str()) {
+                ("backup","--out") => online::backup(path,std::path::Path::new(value)),
+                ("restore","--from") => online::restore(std::path::Path::new(value),path),
+                ("admit","--reconciliation") => online::admit(path,std::path::Path::new(value)),
+                _ => return Err("Usage: storage backup|restore|admit --data PATH --out|--from|--reconciliation PATH".into()),
+            };
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result.map_err(|e| e.to_string())?)?
+            );
+            return Ok(());
+        }
+        let usage = "Usage: devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH";
+        let [_, operation, option, path] = args.as_slice() else {
+            return Err(usage.into());
+        };
+        if option != "--data" || path.is_empty() {
+            return Err(usage.into());
+        }
+        let action = match operation.as_str() {
+            "plan" => Action::Plan,
+            "migrate" => Action::Upgrade,
+            "upgrade-global" => Action::UpgradeGlobal,
+            "rollback" => Action::Rollback,
+            _ => return Err(usage.into()),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&run(std::path::Path::new(path), action).map_err(
+                |error| {
+                    format!(
+                        "{} ({})",
+                        error,
+                        serde_json::to_string(&error.context).unwrap_or_default()
+                    )
+                }
+            )?)?
+        );
         return Ok(());
     }
     let option = |name: &str| {
@@ -1441,6 +1494,16 @@ fn router(app: Arc<App>) -> Router {
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app.clone())
 }
+
+#[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "diagnostics/active_frontend_performance.rs"]
+mod active_frontend_performance;
+#[cfg(test)]
+#[path = "diagnostics/loading_performance.rs"]
+mod loading_performance;
+#[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "diagnostics/workflow_snapshot.rs"]
+mod workflow_snapshot;
 
 fn performance_logging() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

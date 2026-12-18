@@ -1,0 +1,102 @@
+"""Bind the original failure, signed binaries and direct compatibility observations."""
+
+from pathlib import Path
+import json
+import subprocess
+
+from p5a_repository_delivery import digest, read, save
+from p5c_platform_improvement import connection
+from p5c_verify_candidate import start, descriptor, unauthenticated
+
+
+trial = Path(__file__).resolve().parent
+run = trial / "run"
+verification = trial / "candidate-verification-02"
+verified = read(verification / "RESULT.json")
+baseline_response = run / "baseline-http-capabilities.json"
+original = read(run / "request-r2.json")["data"]["origin"]
+failed = read(run / "baseline-failure" / "run.json")["record"]
+failure = next(step for step in failed["data"]["steps"] if step["step"] == "verify")
+assert failed["id"] == original["instance_id"] and failure["id"] == original["execution_id"]
+assert failure["status"] == "failed" and digest(baseline_response) in failure["reason"]
+assert "agent_improvement" not in read(baseline_response)
+
+design_record = read(run / "feature-candidate" / "design-outputs.json")["outputs"][0]
+design = design_record["data"]["value"]
+criteria = [line for line in design.splitlines() if line.startswith("| AC-4 |")]
+assert len(criteria) == 1
+review = read(run / "feature-candidate" / "design_review-outputs.json")["outputs"][0]
+assert "设计复审通过" in review["data"]["value"]["summary"]
+
+exhibits = {
+    "commit": verified["commit"], "verification_sha256": digest(verification / "RESULT.json"),
+    "passed": verified["passed"], "raw_files": read(trial / "candidate-independent-evidence.json")["raw_files"],
+    "original_failure": {"origin": original, "verify": {key: failure[key] for key in ("id", "status", "reason")},
+                         "original_archive_bytes_sha256": digest(baseline_response)},
+    "approved_design": {"output_id": design_record["id"], "independent_review_id": review["id"],
+                        "exact_ac_4": criteria[0], "independent_review_summary": review["data"]["value"]["summary"]},
+    "two_binary_observations": {}, "performance": {key: {k: v for k, v in value.items()
+                                                          if k not in {"measured_ms", "response_bytes"}}
+                                                    for key, value in verified["performance"].items()},
+    "rustfmt": {"exit_code": int((trial / "candidate" / "format-status.txt").read_text()),
+                "diagnostic": (trial / "candidate" / "format.txt").read_text(),
+                "scope": "one closure layout in modified Host code"},
+}
+source = trial / "product-exhibit-recheck"
+source.mkdir()
+methods = {"query.workflow_improvement", "workflow.improvement.configure"}
+for label in ("baseline", "candidate"):
+    binary = trial / label / "devdesk-host"
+    revision = (trial / label / "source.txt").read_text().split()[0]
+    assert digest(binary) == verified[label + "_sha256"]
+    assert revision == (verified["commit"] if label == "candidate" else "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9")
+    signature = subprocess.run(["codesign", "--verify", "--strict", binary], capture_output=True, check=True)
+    assert signature.returncode == 0
+    before = read(verification / f"original-scene-{label}.json")
+    cli_detail = read(verification / f"held-out-{label}-cli-detail.json")
+    if label == "candidate":
+        assert descriptor(before) == descriptor(cli_detail) == verified["candidate_descriptor"]
+    else:
+        assert "agent_improvement" not in before and "agent_improvement" not in cli_detail
+    with start(binary, source / label) as client:
+        http = {}
+        for mode, detail in (("lightweight", False), ("detail", True)):
+            endpoint = "/capabilities?detail=1" if detail else "/capabilities"
+            with client.http.open(client.url + endpoint, timeout=5) as response:
+                assert response.status == 200
+                raw = response.read()
+                (source / f"{label}-http-{mode}.json").write_bytes(raw)
+                body = json.loads(raw)
+                http[mode] = {"authenticated_status": response.status, "endpoint": endpoint,
+                              "lifecycle": body["lifecycle"], "descriptor": body.get("agent_improvement"),
+                              "unauthenticated_response": unauthenticated(client, detail)}
+        # The original probe and recorded recheck files verify discovery before any project is selected.
+        rpc = {"rpc": sorted(methods.intersection(before["rpc"])),
+               "discovery.rpc": {method: before["discovery"]["rpc"][method] for method in sorted(methods)}}
+        assert set(rpc["rpc"]) == methods
+    exhibits["two_binary_observations"][label] = {
+        "git_commit": revision, "binary_sha256": digest(binary), "codesign_verify_strict_exit_code": signature.returncode,
+        "http": http, "cli_detail_descriptor_from_original_recheck": cli_detail.get("agent_improvement"),
+        "discovery_entries": rpc,
+        "setup_response": read(verification / f"held-out-{label}-setup-response.json"),
+        "project_rpc": read(verification / f"{label}-project-compatibility.json"),
+    }
+exhibits["unscoped_rejections"] = read(verification / "unscoped-rpc.json")
+save(trial / "product-exhibits.json", exhibits)
+exhibits = read(trial / "product-exhibits.json")
+
+context, client = connection(run)
+request = client.rpc("query.workflow_improvement", {"id": context["request_id"]})
+root = request["data"]["delivery_execution_id"]
+assert request["data"]["origin"] == original
+view = client.rpc("query.workflow_control", {"id": root, "view": "summary", "limit": 64})
+original_receipt = read(trial / "candidate-validation-material.json")["import"]
+payload = {"delivery_ref": original_receipt["material"]["delivery_ref"], "value": exhibits,
+           "source": "Direct independent signed Host observations, frozen AC-4, original verify evidence and format diagnostic",
+           "plan_revision_id": view["runtime"]["active_plan_revision_id"], "control_version": view["runtime"]["control_version"]}
+save(trial / "product-exhibits-import-input.json", payload)
+imported = client.command("workflow.materials.import", root, view["record"]["revision"], payload)
+readback = client.rpc("workflow.outputs.read", {"id": root, "ids": [imported["id"]], "max_bytes": 65536})
+assert imported["material"]["value"] == exhibits
+save(trial / "product-exhibits-import-receipt.json", {"import": imported, "readback": readback})
+print(imported["id"])

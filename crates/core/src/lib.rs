@@ -312,6 +312,8 @@ mod permission_switch;
 pub use permission_switch::permission_switch_id;
 #[path = "workflow/planning/auto_planning.rs"]
 mod auto_planning;
+#[path = "workflow/planning/plan_scope.rs"]
+mod plan_scope;
 #[path = "runtime/bootstrap_recovery.rs"]
 mod bootstrap_recovery;
 #[path = "workflow/controller/controller_definitions.rs"]
@@ -352,6 +354,8 @@ mod workflow_evaluation;
 mod workflow_execution_controls;
 #[path = "workflow/evidence/workflow_facts.rs"]
 mod workflow_facts;
+#[path = "workflow/improvement/intake.rs"]
+mod workflow_improvement;
 #[path = "workflow/evidence/workflow_material_inputs.rs"]
 mod workflow_material_inputs;
 #[path = "workflow/evidence/workflow_observation_facts.rs"]
@@ -640,6 +644,11 @@ impl Engine {
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
                 | "agent.channel.configure"
+                | "workflow.improvement.decide"
+                | "workflow.improvement.experience"
+                | "workflow.improvement.configure"
+                | "workflow.improvement.rollback"
+                | "workflow.improvement.release"
                 | "orchestration.input"
         ) && let Some(operator) = context.operator_identity()
         {
@@ -647,8 +656,23 @@ impl Engine {
         } else {
             fingerprint
         };
+        if method == "workflow.improvement.release" {
+            return self.observe_platform_release(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.experience" {
+            return self.configure_rsi_experience(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.decide" {
+            return self.decide_improvement(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.rollback" {
+            return self.rollback_improvement(&c, &fingerprint, context);
+        }
         if method == "agent.channel.configure" {
             return self.configure_agent_channel(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.configure" {
+            return self.configure_workflow_improvement(&c, &fingerprint, context);
         }
         if let Some(result) = self.native_workspace_command(method, &c, &fingerprint, context)? {
             return Ok(result);
@@ -926,6 +950,9 @@ impl Engine {
         }
         if method == "query.workflow_executions" {
             return self.workflow_executions(p);
+        }
+        if method == "query.workflow_improvement" {
+            return self.query_workflow_improvement(p);
         }
         if method == "query.workflow_record" {
             return self.workflow_record(p);

@@ -54,11 +54,15 @@ impl SqliteStore {
     pub fn open(path: &Path) -> Result<Self> {
         factory_bundle::initialize()?;
         let (root, lock) = lock_dataset(path)?;
+        schema_migration::require_no_pending(&root)?;
+        schema_migration::check_old_filename(&root)?;
         require(
             !root.join("global.sqlite3").exists(),
             "此目录是全局配置库；请打开其项目数据库",
         )?;
-        let connection = open_engineering_connection(&root.join("project.sqlite3"))?;
+        let mut connection = open_engineering_connection(&root.join("project.sqlite3"))?;
+        feature_pack::migrate_directory(&root)?;
+        feature_pack::recover_replacements(&connection, &root)?;
         if !connection
             .query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
                 r.get::<_, String>(0)
@@ -66,12 +70,16 @@ impl SqliteStore {
             .is_ok_and(|layout| {
                 matches!(
                     layout.as_str(),
-                    "single-host-resource-v2-feature-packs" | "single-host-resource-v2-feature-projection"
+                    feature_pack::LAYOUT | feature_projection::LAYOUT
                 )
             })
         {
             fs::create_dir_all(root.join("artifacts")).map_err(storage)?;
         }
+        if !payload_store::enabled(&connection)? {
+            project_storage::maintain(&mut connection, &root)?;
+        }
+        source_store::update_builtin_codex_name(&connection)?;
         Ok(Self {
             connection: connection_pool::ConnectionPool::new_engineering(
                 &root.join("project.sqlite3"),
@@ -121,6 +129,18 @@ impl SqliteStore {
             "项目数据库身份不匹配",
         )?;
         Ok(store)
+    }
+    pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<ProjectState> {
+        let root = Self::project_path(data_root, project_id)?;
+        let conn = connection_pool::ManagedConnection::read_only(&root.join("project.sqlite3"))?;
+        feature_projection::mount(&conn)?;
+        conn.execute_batch("BEGIN;").map_err(storage)?;
+        let state = Self::load(&conn)?;
+        require(
+            state.projects.iter().all(|p| p.id == project_id),
+            "历史项目身份不符",
+        )?;
+        Ok(state)
     }
     pub fn read_project_catalog(
         data_root: &Path,

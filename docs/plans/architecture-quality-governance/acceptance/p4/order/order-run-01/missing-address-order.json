@@ -1,0 +1,14 @@
+{
+  "data": {
+    "order-data": {
+      "product": "DEMO-ITEM",
+      "quantity": 1
+    },
+    "order-number": "P4-002"
+  },
+  "id": "a2735db0-f820-4997-9a93-f66c8cd4d30d",
+  "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+  "relations": {},
+  "revision": 1,
+  "type_ref": "p4-order-intake.order:1"
+}

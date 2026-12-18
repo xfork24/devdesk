@@ -136,13 +136,45 @@ pub(crate) fn page(
             LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
             WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
               AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
+        ), requests AS (
+            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
+        ), rounds AS (
+            SELECT id,data FROM requests UNION ALL
+            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
+        ), request_runs AS MATERIALIZED (
+            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
+                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
+                                    'use_execution_id','feedback_execution_id','review_execution_id')
+            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.independent_review.run_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
+                WHERE v.type='object'
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
+                WHERE v.type='object'
+        ), attributed AS (
+            SELECT *,(
+                SELECT json_group_array(id ORDER BY id) FROM (
+                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
+                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
+                    UNION
+                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
+                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
+                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
+                          AND feedback.owner_project=?1 AND item.type='text'
+                    UNION
+                    SELECT id FROM request_runs WHERE root=runs.root
+                )
+            ) AS improvements FROM runs
         )
         SELECT json_object('turn_id',id,'session_id',session_id,'owner_id',owner_id,'status',status,'started',started,'finished',finished,
             'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
             'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
-            'plan_revision_id',plan,'improvement_request_id',?7,
-            'improvement_request_ids',json('[]'),'model_revision_id',model_ref,'model',model,'provider',provider)
-        FROM runs WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
+            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
+            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
+        FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
           AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
         ORDER BY session_id,serial,id
     "#).map_err(storage)?;
@@ -584,6 +616,7 @@ fn interaction_wait(conn: &Connection, turn: &Value) -> Result<Option<u64>> {
 fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     // A history entry can itself contain an external poll value. Resolve both
     // layers, but never fetch the frozen session, turn or authority bodies.
+    let _blocks = history_archive::read_scope();
     let mut polls = conn
         .prepare_cached(
             "SELECT id,created_at,data FROM governance_records
@@ -594,10 +627,15 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     let mut rows = polls.query(params![turn, session]).map_err(storage)?;
     let mut events = Vec::new();
     while let Some(row) = rows.next().map_err(storage)? {
-        let _id: String = row.get(0).map_err(storage)?;
+        let id: String = row.get(0).map_err(storage)?;
         let at: u64 = row.get(1).map_err(storage)?;
         let mut data: Value =
             serde_json::from_str(&row.get::<_, String>(2).map_err(storage)?).map_err(storage)?;
+        if history_archive::json_body(conn, "governance_records", Some(&id), &mut data).is_err()
+            || data["basis"]["session_id"] != session
+        {
+            return Ok(Value::Null);
+        }
         if payload_store::is_external_reference(&data["value"]) {
             let mut poll = json!({});
             poll["value"] = data["value"].take();
@@ -663,6 +701,141 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
       FROM native
     "#,params![turn,session,events],|r|r.get(0)).map_err(storage)?;
     serde_json::from_str(&raw).map_err(storage)
+}
+
+#[test]
+fn timing_restores_large_and_archived_tool_observations() {
+    let expected = json!({"provider_observed_ms":80,"model_inference_ms":null,
+        "observed_tool_calls":1,"tool_ms":20,"wait_ms":20,"provider_excluding_tools_and_wait_ms":40});
+    fn insert(conn: &Connection, id: &str, kind: &str, definition: &str, at: i64, data: Value) {
+        conn.execute(r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+            VALUES(?1,?2,?3,'"project:p"',?1,1,'hash','{}',?4,?2!='provider_poll_pending',1,?5)"#,
+            params![id,kind,definition,data.to_string(),at]).unwrap();
+    }
+    let catalog = ConfigurationCatalogSnapshot::new(Default::default(), 0, false).unwrap();
+    let read = |conn: &Connection| {
+        let query = json!({"project_id":"p","id":"s","view":"usage"});
+        let ledger = page(conn, &catalog, "query.session", &query, 1).unwrap();
+        assert_eq!(ledger["scope_totals"]["known_tokens"], 20);
+        assert_eq!(ledger["turns"][0]["interaction_wait_ms"], 20);
+        assert!(!ledger.to_string().contains("xxxxx"));
+        ledger["turns"][0]["timing"].clone()
+    };
+    for large_until in [0, 20, 60] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let db = root.join("project.sqlite3");
+        let mut conn = Connection::open(&db).unwrap();
+        conn.execute_batch(r#"
+            INSERT INTO projects VALUES ('p','p','/fixture','local',1,1,NULL,NULL);
+            INSERT INTO source_definitions VALUES ('agent',1,'agent','agent','"project:p"','{}','{}');
+            INSERT INTO sessions(id,owner_id,agent,harness,sandbox,origin,project_id,runtime_binding,scope)
+                VALUES ('s','p','agent:1','fixture','fixture','external','p','{}','project');
+            INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,started,finished,revision)
+                VALUES ('t','p','s','message','fixture','hash','completed',1,10,90,1);
+            INSERT INTO interactions VALUES ('wait','p','s','t','request','input','answered','[]',NULL,'','{}',30,50,1);
+            INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,time,provider_item,content)
+                VALUES ('event','s','t',1,'key','usage',85,'pi:usage:sample',
+                '{"last":{"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":2,"outputTokens":5,"totalTokens":20}}');
+        "#).unwrap();
+        insert(
+            &conn,
+            "root",
+            "workflow_instance",
+            "workflow",
+            1,
+            json!({"root_instance_id":"root","status":"completed"}),
+        );
+        insert(
+            &conn,
+            "formal-session-source:s",
+            "configured_session",
+            "s",
+            2,
+            json!({"instance_id":"root"}),
+        );
+        for (at, kind) in [
+            (10, "admitted"),
+            (20, "started"),
+            (60, "complete"),
+            (90, "terminal"),
+        ] {
+            let large = matches!(at, 20 | 60) && at <= large_until;
+            let obs = if matches!(at, 20 | 60) {
+                let (item, key) = if large_until == 60 {
+                    let event = if at == 20 {
+                        "tool_execution_start"
+                    } else {
+                        "tool_execution_end"
+                    };
+                    let item = format!("t:pi-tool:x:{event}");
+                    (item.clone(), item)
+                } else {
+                    ("x".to_owned(), format!("t:x:{kind}"))
+                };
+                json!({"turn":"t","type":"message","kind":"tool","item":item,"key":key,
+                    "content":"x".repeat(if large {5000} else {1})})
+            } else {
+                json!({"turn":"t","type":kind})
+            };
+            let mut data = json!({"basis":{"session_id":"s"},"value":{"observations":[obs]}});
+            payload_store::governance(&root, "provider_poll_observation", &mut data, None).unwrap();
+            assert_eq!(
+                data["value"].get("$devdesk_project_payload_v1").is_some(),
+                large
+            );
+            insert(
+                &conn,
+                &format!("provider-poll:{at}"),
+                "provider_poll_observation",
+                "t",
+                at,
+                data,
+            );
+        }
+        assert_eq!(read(&conn), expected, "large through {large_until}");
+        for at in [20, 60, 10, 90] {
+            insert(
+                &conn,
+                &format!("provider-poll-pending:{at}"),
+                "provider_poll_pending",
+                &format!("provider-poll:{at}"),
+                at,
+                json!({"status":"completed"}),
+            );
+            assert_eq!(history_archive::archive(&mut conn).unwrap(), 2);
+            drop(conn);
+            conn = Connection::open(&db).unwrap();
+            assert_eq!(
+                read(&conn),
+                expected,
+                "large through {large_until}, archived through {at}"
+            );
+        }
+        // A missing payload or another row's marker cannot stand in for a poll.
+        let missing = if large_until == 0 {
+            json!({"basis":{"session_id":"s"},"value":{"$devdesk_project_payload_v1":{"bytes":5000,"sha256":"a".repeat(64)}}})
+        } else {
+            let marker: String = conn
+                .query_row(
+                    "SELECT data FROM governance_records WHERE id='provider-poll:20'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            serde_json::from_str(&marker).unwrap()
+        };
+        insert(
+            &conn,
+            "provider-poll:wrong",
+            "provider_poll_observation",
+            "t",
+            25,
+            missing,
+        );
+        assert_eq!(read(&conn), Value::Null);
+    }
 }
 
 #[cfg(test)]

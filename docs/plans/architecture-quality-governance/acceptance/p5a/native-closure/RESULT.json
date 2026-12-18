@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "repository": "xfork24/devdesk-project-2",
+  "project": "bc06c397-5c0f-4486-a8c7-8c91f53994c2",
+  "tested_commit": "fb319c0397699638c101d8ea335fb349ea2aec65",
+  "rollback_run": "615b58cc-215e-63db-5e99-903cb524ce60",
+  "workflow_versions": [
+    "software-development.p5a-improvement-trial.workflow:1",
+    "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1",
+    "workflow-improvement-6a6988ff916453723e4cde70df7f00d4:1"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "role": "order-reviewer",
+  "order": "order",
+  "sale": "sales-order",
+  "relation": "source-order",
+  "deliveries": {
+    "input": "original-order",
+    "check": "validation-result",
+    "review": "review-conclusion",
+    "sale": "sales-order"
+  },
+  "worker": "order-worker.mjs",
+  "reject_reason": "缺收货地址",
+  "review_instructions": "以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\"status\":\"completed\",\"summary\":\"简要事实\",\"outputs\":{\"result\":{\"order-number\":\"冻结输入里的订单编号\",\"approved\":true,\"reviewer-id\":\"p4-order-intake.review-agent:1\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。",
+  "cases": {
+    "complete": {
+      "order-number": "P4-001",
+      "order-data": { "product": "DEMO-ITEM", "quantity": 1, "shipping-address": "模拟地址 A" }
+    },
+    "missing_address": {
+      "order-number": "P4-002",
+      "order-data": { "product": "DEMO-ITEM", "quantity": 1 }
+    }
+  }
+}

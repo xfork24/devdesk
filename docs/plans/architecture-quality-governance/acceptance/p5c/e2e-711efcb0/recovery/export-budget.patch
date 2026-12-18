@@ -1,0 +1,13 @@
+diff --git a/crates/engineering-adapters/src/git/mod.rs b/crates/engineering-adapters/src/git/mod.rs
+index 8b2b3c0a..3a974ee5 100644
+--- a/crates/engineering-adapters/src/git/mod.rs
++++ b/crates/engineering-adapters/src/git/mod.rs
+@@ -1611,7 +1611,7 @@ impl CliGit {
+             .filter(|v| !v.is_empty())
+             .collect();
+         const MAX_EXPORT_FILES: usize = 4096;
+-        const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
++        const MAX_EXPORT_BYTES: usize = 48 * 1024 * 1024;
+         require(
+             entries.len() <= MAX_EXPORT_FILES,
+             format!("代码导出最多 {MAX_EXPORT_FILES} 个文件"),

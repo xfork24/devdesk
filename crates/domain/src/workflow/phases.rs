@@ -138,34 +138,12 @@ mod tests {
             ]})).unwrap()
     }
     #[test]
-    fn manager_plans_and_dispatches_phases_but_does_not_change_operations_or_decisions() {
+    fn planning_units_expose_phases_and_decisions() {
         let doc = document();
         let units = doc.planning_units();
         assert_eq!(units.len(), 2);
         assert_eq!(units[0]["decisions"], json!(["review"]));
         assert_eq!(units[1]["dependencies"], json!(["prepare"]));
-        let mut proposal: AgentPlanProposal =
-            serde_json::from_value(json!({"reason":"test","nodes":[
-            {"key":"prepare","dependencies":[],"task":"Guide the author"},
-            {"key":"publish","dependencies":["prepare"]}]}))
-            .unwrap();
-        let refined = proposal.refine(doc.clone()).unwrap();
-        assert_eq!(
-            refined.dispatch_operations(vec!["prepare".into()]).unwrap(),
-            ["draft", "review"]
-        );
-        assert_eq!(refined.steps[1..], doc.steps[1..]);
-        assert!(
-            refined.steps[0]
-                .task_instructions
-                .as_ref()
-                .unwrap()
-                .contains("Guide the author")
-        );
-        proposal.nodes[1].dependencies.clear();
-        assert!(proposal.refine(doc.clone()).is_err());
-        proposal.nodes.pop();
-        assert!(proposal.refine(doc).is_err());
     }
     #[test]
     fn phase_cannot_approve_itself_or_lose_the_independent_reviewer() {

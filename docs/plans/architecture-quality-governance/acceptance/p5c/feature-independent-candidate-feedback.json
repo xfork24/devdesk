@@ -1,0 +1,72 @@
+{
+  "input": "候选 0023ad61b9f272d4887385c7f3ba708db9686e43 的独立 Host 验收实测通过。原场景、独立保留、旧领域包、项目改进 RPC、性能和源码检查已封存在 2b0e7370-cf6b-c88c-66fb-0143fb6db22d。请实际读取此材料，并把它绑定到产品验收输入。切换同职责 Codex Agent 时，SetBindings 是整张映射，读当前冻结 role_agent_bindings，再仅替换 role-product-project-manager:1。请通过正式预演和人工决定，保持此前步骤、候选、回归及后续合入门禁。原材料封存已完成，现场读取成功。",
+  "receipt": {
+    "approval": null,
+    "controller": {
+      "acknowledged_cursor": 0,
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "bootstrap_epoch": 2,
+      "checkpoint": {
+        "summary": "Task 已完成并同步合入 ce90e73608b4708446a6bb8e0ec240779708810b；根流程已接纳集成并在运行 Feature 整体评审，等待后续事件。",
+        "turn_id": "04295bef-1e02-3763-85a9-05a899cfcfbc",
+        "waiting_for": []
+      },
+      "delivery_id": "controller:5e0a50d5-321f-9ba3-65be-d42c4810929c:2:40",
+      "epoch": 2,
+      "event_cursor": 40,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+      "policy": {
+        "allow_task_revision": true,
+        "allowed_operations": [
+          "accept",
+          "apply",
+          "cancel",
+          "complete",
+          "configuration.apply",
+          "configuration.preview",
+          "configuration.read",
+          "dispatch",
+          "import",
+          "input",
+          "inspect",
+          "pause",
+          "preview",
+          "project.read",
+          "reconcile",
+          "request_decision",
+          "resume",
+          "retry",
+          "rework",
+          "segment",
+          "start",
+          "stop"
+        ],
+        "human_operations": [
+          "apply"
+        ],
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 1800,
+        "waivable_requirements": []
+      },
+      "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+      "predecessor_session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "reason": "",
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "run_state": "runnable",
+      "session_id": "677faee6-4138-d96d-4bf8-77780281ddfb",
+      "snapshot_id": "c33557fe-edcb-ef87-798e-00b7e8e3da23",
+      "source_cursor": 9668,
+      "status": "active",
+      "timeout_restarts": 0,
+      "wait_deadline": null,
+      "wait_turn_id": null,
+      "wakeup_turns": 0,
+      "workspace_only": false
+    },
+    "id": "5e0a50d5-321f-9ba3-65be-d42c4810929c"
+  }
+}

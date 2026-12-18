@@ -1,0 +1,71 @@
+{
+  "approval": null,
+  "controller": {
+    "acknowledged_cursor": 0,
+    "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "bootstrap_epoch": 0,
+    "checkpoint": {
+      "summary": "Feature 评审通过，两个冻结回归回执均为 2/2。已委托产品验收重试及后继人工审批与合入，等待原 Pi Host 启动预检的新执行结果。",
+      "turn_id": "0424d9b4-d481-2423-3a4c-eb9845cc5be1",
+      "waiting_for": [
+        "efced614-c779-a02b-1645-fbd3d868a7ea"
+      ]
+    },
+    "delivery_id": "",
+    "epoch": 3,
+    "event_cursor": 42,
+    "harness_permission_ref": "builtin-permission-harness-full-access:2",
+    "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+    "policy": {
+      "allow_task_revision": true,
+      "allowed_operations": [
+        "accept",
+        "apply",
+        "cancel",
+        "complete",
+        "configuration.apply",
+        "configuration.preview",
+        "configuration.read",
+        "dispatch",
+        "import",
+        "input",
+        "inspect",
+        "pause",
+        "preview",
+        "project.read",
+        "reconcile",
+        "request_decision",
+        "resume",
+        "retry",
+        "rework",
+        "segment",
+        "start",
+        "stop"
+      ],
+      "human_operations": [
+        "apply"
+      ],
+      "max_tool_calls_per_turn": 64,
+      "max_turns_per_wakeup": 8,
+      "timeout_seconds": 1800,
+      "waivable_requirements": []
+    },
+    "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+    "predecessor_session_id": "677faee6-4138-d96d-4bf8-77780281ddfb",
+    "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "reason": "",
+    "role_ref": "software-development.role-team-manager:2",
+    "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+    "run_state": "runnable",
+    "session_id": null,
+    "snapshot_id": "bac3c4b6-3ec6-5de0-3f35-8930b5444295",
+    "source_cursor": 0,
+    "status": "active",
+    "timeout_restarts": 0,
+    "wait_deadline": null,
+    "wait_turn_id": null,
+    "wakeup_turns": 0,
+    "workspace_only": false
+  },
+  "id": "5e0a50d5-321f-9ba3-65be-d42c4810929c"
+}

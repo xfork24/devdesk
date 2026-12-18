@@ -2,6 +2,9 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) const LEGACY_AGENT_TASK_RENDERER: &str = "agent-task/v6";
+// Only for replay of tasks already sealed by the v6 renderer.
+const LEGACY_JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Your final reply MUST be exactly one valid JSON object starting with '{' and ending with '}', with NO prose before or after it and NO markdown code fences (do not wrap in ```json). Put every required deliverable body as a properly escaped JSON string inside `outputs.<port>` (for example {\"status\":\"completed\",\"summary\":\"...\",\"outputs\":{\"result\":\"...\"}}); never place the deliverable outside JSON or write placeholders like 'see above'. Verify valid JSON syntax before sending.";
 const JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Return exactly one valid JSON object with no surrounding prose or Markdown fences. Put each required deliverable directly in `outputs.<port>` using its frozen schema in `output_contract.properties.outputs.properties`. When that schema requires an object or array, submit that JSON value directly without encoding it as a string. When the schema requires a string, put the text in a JSON string with proper escaping. Include the actual deliverables and verify valid JSON syntax before sending.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,6 +190,7 @@ pub(crate) fn task_input_with_renderer(
 ) -> Result<String> {
     let envelope_rule = match renderer {
         AGENT_TASK_RENDERER | "agent-task/v7" => JSON_ENVELOPE_FORMAT_RULE,
+        LEGACY_AGENT_TASK_RENDERER => LEGACY_JSON_ENVELOPE_FORMAT_RULE,
         _ => return Err(err("task_contract_mismatch", "未知冻结任务渲染版本")),
     };
     let definitions = &instance.plan.definitions;
@@ -640,6 +644,13 @@ impl Engine {
         )
     }
 
+    pub fn configured_agent_request(
+        &self,
+        command: &Command,
+    ) -> Result<Option<ConfiguredAgentRequest>> {
+        self.prepare_formal_session(command)
+            .map(|prepared| prepared.map(|prepared| prepared.request))
+    }
 
     pub(crate) fn validate_configured_value(
         &self,

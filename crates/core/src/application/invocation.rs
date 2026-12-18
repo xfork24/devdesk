@@ -24,12 +24,17 @@ impl ProjectGrant {
                 true
             }
             "query.project_workflow_summary" => self.role != ProjectRole::Service,
-            "query.agent_messages" => {
+            "query.agent_messages" | "query.workflow_improvement" => {
                 matches!(self.role, ProjectRole::Operator | ProjectRole::Auditor)
             }
             "workflow.decision.request"
             | "agent.channel.configure"
             | "conversation.send"
+            | "workflow.improvement.decide"
+            | "workflow.improvement.experience"
+            | "workflow.improvement.configure"
+            | "workflow.improvement.rollback"
+            | "workflow.improvement.release"
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.step.dispatch" => self.role == ProjectRole::Operator,
@@ -450,6 +455,11 @@ impl InvocationContext {
                 | "workflow.workspace.reconcile"
                 | "workflow.publish"
                 | "agent.channel.configure"
+                | "workflow.improvement.decide"
+                | "workflow.improvement.experience"
+                | "workflow.improvement.configure"
+                | "workflow.improvement.rollback"
+                | "workflow.improvement.release"
                 | "workflow.segment.dispatch"
         )
     }

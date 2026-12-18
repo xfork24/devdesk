@@ -802,6 +802,7 @@ impl DockerSandbox {
         let _span = performance::Span::new("docker.inspect");
         let operation = Self::operation(operation_id)?;
         let identity = operation.to_string();
+        let legacy_name = format!("devdesk-{}", operation.simple());
         let output = self.call(vec![
             "container".into(),
             "ls".into(),
@@ -824,12 +825,14 @@ impl DockerSandbox {
         let mut found = None;
         for line in listing.lines() {
             let mut columns = line.split('\t');
-            let (Some(id), Some(_name), Some(label)) =
+            let (Some(id), Some(name), Some(label)) =
                 (columns.next(), columns.next(), columns.next())
             else {
                 return Err(err("needs_reconciliation", "无法解析 Docker 容器列表"));
             };
-            if label == identity && found.replace(id).is_some() {
+            if (label == identity || (label.is_empty() && name == legacy_name))
+                && found.replace(id).is_some()
+            {
                 return Err(err("needs_reconciliation", "同一操作存在多个 Docker 容器"));
             }
         }
@@ -852,7 +855,8 @@ impl DockerSandbox {
         require(
             row["Id"] == id
                 && labels["devdesk.root"] == self.root.to_string_lossy().as_ref()
-                && labels[OPERATION_LABEL] == identity,
+                && (labels[OPERATION_LABEL] == identity
+                    || (labels[OPERATION_LABEL].is_null() && name == legacy_name)),
             "容器归属与当前执行操作不符",
         )?;
         let digest = labels["devdesk.spec"]

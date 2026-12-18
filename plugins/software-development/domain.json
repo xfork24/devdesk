@@ -69,6 +69,7 @@
       "query.workflow_delegation",
       "query.workflow_driver",
       "query.workflow_executions",
+      "query.workflow_improvement",
       "query.workflow_instance",
       "query.workflow_management_summary",
       "query.workflow_materials",
@@ -105,6 +106,10 @@
       "workflow.draft.update",
       "workflow.events.read",
       "workflow.execution.inspect",
+      "workflow.improvement.configure",
+      "workflow.improvement.decide",
+      "workflow.improvement.experience",
+      "workflow.improvement.rollback",
       "workflow.inspect",
       "workflow.outputs.read",
       "workflow.pause",
@@ -418,6 +423,7 @@
     }
   ],
   "exclude": [
+    "catalog-history",
     "web",
     "build.py"
   ],
@@ -655,6 +661,10 @@
           "kind": "query",
           "target": "query.workflow_executions"
         },
+        "feature.execution.improvement": {
+          "kind": "query",
+          "target": "query.workflow_improvement"
+        },
         "feature.execution.instance": {
           "kind": "query",
           "target": "query.workflow_instance"
@@ -766,6 +776,22 @@
         "feature.execution.execution.inspect": {
           "kind": "query",
           "target": "workflow.execution.inspect"
+        },
+        "feature.execution.improvement.configure": {
+          "kind": "command",
+          "target": "workflow.improvement.configure"
+        },
+        "feature.execution.improvement.decide": {
+          "kind": "command",
+          "target": "workflow.improvement.decide"
+        },
+        "feature.execution.improvement.experience": {
+          "kind": "command",
+          "target": "workflow.improvement.experience"
+        },
+        "feature.execution.improvement.rollback": {
+          "kind": "command",
+          "target": "workflow.improvement.rollback"
         },
         "feature.execution.inspect": {
           "kind": "query",

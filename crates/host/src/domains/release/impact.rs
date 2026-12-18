@@ -297,3 +297,66 @@ pub(super) fn report_config(selection: &Value) -> Value {
     config
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reusing_an_inactive_pilot_requires_the_same_reverted_deployment() {
+        let baseline = json!({"active":null,"pilot":"p","projects":["p"],"impacts":[
+            {"project":"p","selection":null,"in_flight":false,"revision":1}]});
+        let plan = json!({"kind":"service","service":"demo.run","version":1});
+        let job = json!({"root":"r","project":"p","installed_digest":"sha","approvals":["h1"],
+            "candidate":{"requirements":"h1","archive":{"sha256":"sha"},"plan":plan,"signature":"trusted",
+                         "baseline":{"active":null}},"state":"rolled_back","restored":baseline});
+        let ok = |old: &Value, now: &Value| restored_pilot([old], now, "r", "h1", "sha", &plan);
+        assert!(ok(&job, &baseline));
+        assert!(!restored_pilot([], &baseline, "r", "h1", "sha", &plan));
+        let mut newer = job.clone();
+        newer["state"] = json!("handed_over");
+        assert!(!restored_pilot(
+            [&job, &newer],
+            &baseline,
+            "r",
+            "h1",
+            "sha",
+            &plan
+        ));
+        for (path, value) in [
+            ("/candidate/plan/version", json!(2)),
+            ("/candidate/signature", json!("untrusted")),
+            ("/candidate/archive/sha256", json!("other")),
+            ("/candidate/requirements", json!("other")),
+            ("/candidate/baseline/active", json!({"digest":"old"})),
+            ("/restored/impacts/0/revision", json!(2)),
+        ] {
+            let mut changed = job.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert!(!ok(&changed, &baseline), "{path}");
+        }
+        for (field, v) in [
+            ("root", json!("other")),
+            ("project", json!("other")),
+            ("approvals", json!(["other"])),
+            ("installed_digest", json!("other")),
+            ("first", json!({"root":"used"})),
+            ("state", json!("blocked")),
+        ] {
+            let mut old = job.clone();
+            old[field] = v;
+            assert!(!ok(&old, &baseline));
+        }
+        for (path, v) in [
+            ("/projects", json!(["p", "other"])),
+            ("/impacts/0/in_flight", json!(true)),
+            ("/impacts/0/selection", json!({"id":"other"})),
+            ("/active", json!({"digest":"other"})),
+        ] {
+            let mut changed = baseline.clone();
+            *changed.pointer_mut(path).unwrap() = v;
+            assert!(!ok(&job, &changed));
+            let mut old = job.clone();
+            old["restored"] = changed.clone();
+            assert!(!ok(&old, &changed));
+        }
+    }
+}

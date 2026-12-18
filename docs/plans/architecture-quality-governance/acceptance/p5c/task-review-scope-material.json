@@ -1,0 +1,362 @@
+{
+  "content_hash": "08ba2fd02d2d4acb83b83781c072d59a4cc53146773fc32aac5e6b6cde455016",
+  "created_at": 1797009408048,
+  "data": {
+    "artifact_id": "cc4c1660-3223-f77a-203b-cc3f97ee64b2",
+    "delivery_ref": "57031eef-a29b-4b65-8514-bc4683e7abbd:1",
+    "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+    "source": "DevDesk governance 557a097c-eabb-9f42-b15b-bc1d4d224e46 revision 1 value_digest 7b5138c62aebef0bc1fec8c9a54574b42e5c54861b3a1d4795dada3a0cfb6d8b; workflow decision event 6290",
+    "value": {
+      "decision_receipt": {
+        "decision_ref": "557a097c-eabb-9f42-b15b-bc1d4d224e46",
+        "id": "94d9cf64-a7b1-cc13-50a6-1bd1c2a623ae",
+        "status": "approved"
+      },
+      "request": {
+        "content_hash": "7135d64705abfa793913898b66e7313756bdd8db593aa1f2572fb5684d1ef8c7",
+        "created_at": 1797008520545,
+        "data": {
+          "actor": {
+            "kind": "human"
+          },
+          "approved": true,
+          "operator": null,
+          "plan_revision_id": "cbd99e72-5774-4549-b26d-31d35be67420",
+          "reason": "按用户委托核对已结束原评审后重新生成的预演。两次变更操作逐项一致，当前实例、计划、控制版本和预演已重新核对。只增加维护 SPI 生成清单及新候选独立复评，保留所有测试与门禁。",
+          "request": {
+            "arguments": {
+              "changeset": {
+                "operations": [
+                  {
+                    "step": {
+                      "access": {
+                        "delivery_input_references": true,
+                        "tool_refs": [
+                          "builtin-tool-workflow-outputs-read:3",
+                          "builtin-tool-spec-lint:2"
+                        ],
+                        "working_directory": null,
+                        "workspace_input": "workspace",
+                        "workspace_input_internal": true,
+                        "writable_paths": [
+                          "."
+                        ]
+                      },
+                      "allow_completion_override": false,
+                      "budget": {
+                        "max_turns": 30,
+                        "retry_limit": 5,
+                        "timeout_seconds": 1800
+                      },
+                      "completion": {
+                        "op": "always"
+                      },
+                      "condition": {
+                        "op": "always"
+                      },
+                      "confirmation": "automatic",
+                      "dependencies": [
+                        "red"
+                      ],
+                      "executor": {
+                        "role_ref": "software-development.role-developer:2",
+                        "type": "agent"
+                      },
+                      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+                      "inputs": {
+                        "design": {
+                          "source": {
+                            "pointer": "",
+                            "port": "design",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "recipe": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "tests"
+                          },
+                          "type": "source"
+                        },
+                        "red": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "red"
+                          },
+                          "type": "source"
+                        },
+                        "task": {
+                          "source": {
+                            "pointer": "",
+                            "port": "item",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "test_configuration": {
+                          "source": {
+                            "pointer": "",
+                            "port": "test_configuration",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "workspace": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "tests_snapshot"
+                          },
+                          "type": "source"
+                        }
+                      },
+                      "key": "implementation",
+                      "name": "Implement and Verify Task",
+                      "node_id": "node-2a266ddea30e97224e033fcd386459b9",
+                      "outputs": {
+                        "result": {
+                          "content_checks": false,
+                          "delivery_ref": "software-development.delivery-implementation-report:3",
+                          "required": true
+                        }
+                      },
+                      "required_skill_refs": [
+                        "software-development.skill-test-driven-development:1"
+                      ],
+                      "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
+                      "spec_refs": [
+                        "software-development.spec-implementation-report:3"
+                      ],
+                      "stage": "implementation",
+                      "tags": [],
+                      "task_instructions": "依据冻结的 Task 说明、设计文档、测试配置及平台 Red 报告完成代码实现与开发者验证，并提交简明实现报告。\n- 目录与产物边界：严禁修改受保护的独立测试目录（tests/.devdesk/）；截图、调试日志、临时浏览器验收脚本、核对清单及临时验收依赖仅可放在 evidence/.devdesk/<本 Task 完整 UUID>/ 下（仅留存于分支，不进入最终代码 PR）；项目正式源码、正式测试、依赖与文档必须放在项目约定位置正常交付。\n- 报告与权限边界：原始输出与原生命令执行记录由平台存档，报告只需简明说明核心改动、AC 对应关系、本地验证及限制，不复制源码和日志全文；严禁自行执行 Git、替代平台测试回执或代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n本任务的人工批准补充写入范围仅增加 docs/crates/devdesk-spi/files.md，用于更新新增 agent_improvement.json 后的 SPI 生成文件清单。按仓库维护的生成方式更新该文件，运行 python3 scripts/check/check-docs.py 留存实际结果。保持平台冻结的独立测试与其配方完整。"
+                    },
+                    "type": "upsert_step"
+                  },
+                  {
+                    "step": {
+                      "access": {
+                        "delivery_input_references": true,
+                        "read_only_paths": [
+                          "."
+                        ],
+                        "tool_refs": [
+                          "builtin-tool-workflow-outputs-read:3",
+                          "builtin-tool-spec-lint:2"
+                        ],
+                        "working_directory": null,
+                        "workspace_input": "workspace"
+                      },
+                      "allow_completion_override": false,
+                      "budget": {
+                        "max_turns": 30,
+                        "retry_limit": 5,
+                        "timeout_seconds": 1800
+                      },
+                      "completion": {
+                        "op": "all",
+                        "rules": [
+                          {
+                            "op": "equals",
+                            "source": {
+                              "pointer": "/approve",
+                              "port": "result",
+                              "step": "review"
+                            },
+                            "value": true
+                          },
+                          {
+                            "author": "implementation",
+                            "op": "independent",
+                            "reviewer": "review"
+                          }
+                        ]
+                      },
+                      "condition": {
+                        "op": "always"
+                      },
+                      "confirmation": "automatic",
+                      "dependencies": [
+                        "green"
+                      ],
+                      "executor": {
+                        "role_ref": "software-development.role-reviewer:2",
+                        "type": "agent"
+                      },
+                      "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                      "inputs": {
+                        "changes": {
+                          "source": {
+                            "pointer": "/changes",
+                            "port": "result",
+                            "step": "implementation_snapshot"
+                          },
+                          "type": "source"
+                        },
+                        "design": {
+                          "source": {
+                            "pointer": "",
+                            "port": "design",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "diff": {
+                          "source": {
+                            "pointer": "",
+                            "port": "scope_diff",
+                            "step": "implementation_snapshot"
+                          },
+                          "type": "source"
+                        },
+                        "green": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "green"
+                          },
+                          "type": "source"
+                        },
+                        "implementation": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "implementation"
+                          },
+                          "type": "source"
+                        },
+                        "red": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "red"
+                          },
+                          "type": "source"
+                        },
+                        "requirements": {
+                          "source": {
+                            "pointer": "",
+                            "port": "requirements",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "task": {
+                          "source": {
+                            "pointer": "",
+                            "port": "item",
+                            "step": "$input"
+                          },
+                          "type": "source"
+                        },
+                        "workspace": {
+                          "source": {
+                            "pointer": "",
+                            "port": "result",
+                            "step": "implementation_snapshot"
+                          },
+                          "type": "source"
+                        }
+                      },
+                      "key": "review",
+                      "name": "Review Task Changes Independently",
+                      "node_id": "node-da3415b7be13a0f2fdcdde8f9910e8ad",
+                      "outputs": {
+                        "result": {
+                          "content_checks": true,
+                          "delivery_ref": "software-development.delivery-review:5",
+                          "required": true
+                        }
+                      },
+                      "required_skill_refs": [
+                        "software-development.skill-code-review:2"
+                      ],
+                      "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                      "spec_refs": [
+                        "software-development.spec-task-code-review:3"
+                      ],
+                      "stage": "acceptance",
+                      "tags": [],
+                      "task_instructions": "使用已绑定的冻结需求、设计、任务记录、工作区变更清单（changes）、差异（diff）及平台真实 Red/Green 测试回执，对照 Task Code Review Spec 完成独立只读代码评审。\n- 优先读取已绑定的输入材料，按 changes 差异清单定位未内联补丁的具体文件；确有原件缺失时再向团队经理请求确切材料。\n- 坚持「无阻断即放行」原则，聚焦核心 AC 达标、运行期/安全缺陷、接口兼容与独立测试真实性；仅记录有助于下游的结论与精确定位，不复制源码和日志全文。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n复核独立制品预检报告：基线 eb8e068936a8f37753698848efb1ed73a2cf6ee7 检查退出 0，原任务候选 c1b51f7b54397fee11f79744d5d2cd9e036c50da 检查退出 1，诊断 docs/crates/devdesk-spi/files.md: file inventory is stale; run with --write。使用最新封存候选独立执行 python3 scripts/check/check-docs.py，记录退出码和识别到的候选，确认新增清单项、写入范围及冻结独立测试。文档清单检查失败时保留实际回执并按工程评审处理。"
+                    },
+                    "type": "upsert_step"
+                  }
+                ],
+                "plan_revision_id": "cbd99e72-5774-4549-b26d-31d35be67420",
+                "reason": "用户报告原候选的 SPI 文件清单检查失败。拟仅增加生成清单的实现写入范围，并由原独立工程评审核验修复候选。"
+              },
+              "control_version": 2,
+              "expected_revision": 37,
+              "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+              "plan_revision_id": "cbd99e72-5774-4549-b26d-31d35be67420",
+              "preview_hash": "ee18b950981e521e40f4be59cdde305bfe33bd8282e5144393834f34b6024451"
+            },
+            "control_version": 2,
+            "expected_revision": 37,
+            "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+            "interaction": {
+              "background": "已封存的任务候选 c1b51f7b54397fee11f79744d5d2cd9e036c50da 新增 agent_improvement.json，差异未包含 SPI 文件清单。用户提供的同机文档检查结果为冻结基线退出 0、此候选退出 1。",
+              "completed_work": "已核对候选快照和平台 Green 回执。Green 在同一候选通过 1 项，只覆盖独立描述符测试。已暂停子流程后续派发。",
+              "evidence": [
+                {
+                  "execution_id": "1db703f5-c356-9f61-9af5-a546613aceef",
+                  "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+                  "label": "已完成的原工程评审",
+                  "output_id": "9a0ceab4-cfa2-5e34-eb1e-2965825edb50",
+                  "owner_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+                  "purpose": "核对预演状态变化",
+                  "session_id": "20c4d54f-87bf-eac3-145a-968e016a79d2",
+                  "turn_id": "f780c9d0-1467-c72e-83f0-19cb1e5a3b55"
+                }
+              ],
+              "issues": "原工程评审已结束，当前预演无需停止任何执行。原签核所绑定的预演哈希已被平台判定过期。",
+              "materials": [
+                {
+                  "execution_id": "461e51a7-5140-61b5-8bac-cf46a9301c1b",
+                  "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+                  "label": "原候选快照",
+                  "output_id": "721cdc69-ae6f-f8a1-8af3-e37344f94ec9",
+                  "owner_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+                  "purpose": "核对修复前提交",
+                  "session_id": null,
+                  "turn_id": null
+                }
+              ],
+              "requested_action": "请重新签核同一单文件写入范围及独立复评安排。",
+              "review_summary": "拟让原实现角色增补 docs/crates/devdesk-spi/files.md，并由原独立工程评审在新封存候选上执行仓库文档检查。预演从实现起重跑相关步骤，保留独立测试定义、原 Red、其余写入范围和既有审批。",
+              "title": "授权更新 SPI 生成文件清单"
+            },
+            "operation": "workflow.change.apply",
+            "plan_revision_id": "cbd99e72-5774-4549-b26d-31d35be67420",
+            "reason": "原批准预演因工程评审结束而过期。相同的单文件写入范围和复评要求需绑定当前预演重新签核。"
+          }
+        },
+        "definition_id": "94d9cf64-a7b1-cc13-50a6-1bd1c2a623ae",
+        "id": "557a097c-eabb-9f42-b15b-bc1d4d224e46",
+        "immutable": true,
+        "name": "按用户委托核对已结束原评审后重新生成的预演。两次变更操作逐项一致，当前实例、计划、控制版本和预演已重新核对。只增加维护 SPI 生成清单及新候选独立复评，保留所有测试与门禁。",
+        "refs": {},
+        "revision": 1,
+        "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+        "supersedes": null,
+        "type": "workflow_human_decision",
+        "version": 1
+      }
+    },
+    "value_digest": "65544b85d48b2e173f379a2f721e6c454a30575991964094d7100b02fd273d36"
+  },
+  "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "id": "960a9866-c1d2-a724-4ce6-de671d98068f",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"960a9866-c1d2-a724-4ce6-de671d98068f\",\"pointer\":\"\",\"value_digest\":\"65544b85d48b2e173f379a2f721e6c454a30575991964094d7100b02fd273d36\"}",
+  "name": "封存已签单文件写范围决定的原记录及批准状态，供原独立工程评审复核。",
+  "revision": 1,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "supersedes": null,
+  "type": "typed_material",
+  "version": 1
+}

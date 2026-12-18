@@ -337,7 +337,11 @@ pub(super) fn prepare_writes(
                 .ok_or_else(|| err("invalid_params", "缺少源身份"))?;
             let head = ResourceKey::new("source_head", identity);
             let original = prepared.read_set.require(&head)?;
-            if !changed.contains(&head)
+            // Rewriting an existing reference cannot move the head; only a new
+            // revision must be published together with its head.
+            let is_new = prepared.read_set.require(&change.resource)? == 0;
+            if is_new
+                && !changed.contains(&head)
                 && change.value["revision"]
                     .as_u64()
                     .is_none_or(|revision| revision > original)
@@ -432,7 +436,7 @@ pub(super) fn prepare_writes(
                             Some("user" | "tool" | "reasoning")
                         ) || value["content"]
                             .as_str()
-                            .is_some_and(|_| false) =>
+                            .is_some_and(history_archive::is_archived_text) =>
                     {
                         if let Some(text) = value["content"].as_str() {
                             value["content"] = json!(payload_store::pack_text(root, text)?);

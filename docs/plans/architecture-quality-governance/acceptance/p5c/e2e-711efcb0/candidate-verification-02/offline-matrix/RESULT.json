@@ -1,0 +1,5 @@
+{
+  "cli_policy": "(version 1)(allow default)(deny network*)",
+  "http_policy": "(version 1)(allow default)(deny network*)(allow network-bind (local ip \"localhost:*\"))(allow network-inbound (local ip \"localhost:*\"))(allow network-outbound (remote ip \"localhost:*\"))",
+  "all_four_modes_passed_for_both_binaries": true
+}

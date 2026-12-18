@@ -29,6 +29,75 @@ pub struct ComposeContract {
     pub workflow_default_deliveries: BTreeMap<Id, Id>,
     #[serde(default)]
     pub default_tool_delivery: Option<Id>,
+    /// Platform semantics (tags, budget, specs) of the selected base workflow, keyed by the
+    /// delivery type its step produces. A planner node producing the same delivery inherits
+    /// them: the planner cannot author tags, budgets or review policies, the compiler does.
+    #[serde(default)]
+    pub step_profiles: BTreeMap<Id, StepProfile>,
+    /// Base step key -> delivery type it produces; used to remap policies onto composed keys.
+    #[serde(default)]
+    pub base_step_deliveries: BTreeMap<String, Id>,
+    #[serde(default)]
+    pub review_policies: BTreeMap<String, ReviewPolicy>,
+    #[serde(default)]
+    pub rework_policies: BTreeMap<String, ReworkPolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StepProfile {
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub budget: Option<ExecutionBudget>,
+    #[serde(default)]
+    pub spec_refs: Vec<Id>,
+    /// Completion guard of the base step. Its step references are remapped to composed keys;
+    /// it is dropped when a referenced step is absent from the composed plan.
+    #[serde(default)]
+    pub completion: Option<CompletionRule>,
+    /// Permissions the base workflow granted this step (for example the engineer step that
+    /// issues a delegation needs write access). Used only for Agent nodes that name none.
+    #[serde(default)]
+    pub harness_permission_ref: Option<Id>,
+    #[serde(default)]
+    pub sandbox_permission_ref: Option<Id>,
+    #[serde(default)]
+    pub required_skill_refs: Vec<Id>,
+}
+
+/// Rewrites base step keys found under the given object keys; `None` if any is unmapped.
+fn remap_step_keys(
+    value: &mut Value,
+    fields: &[&str],
+    map: &BTreeMap<String, String>,
+) -> Option<()> {
+    match value {
+        Value::Object(object) => {
+            for (key, child) in object.iter_mut() {
+                if fields.contains(&key.as_str()) {
+                    let target = map.get(child.as_str()?)?;
+                    *child = json!(target);
+                } else {
+                    remap_step_keys(child, fields, map)?;
+                }
+            }
+            Some(())
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .try_for_each(|item| remap_step_keys(item, fields, map)),
+        _ => Some(()),
+    }
+}
+
+fn remap_policy<T: Serialize + serde::de::DeserializeOwned>(
+    policy: &T,
+    fields: &[&str],
+    map: &BTreeMap<String, String>,
+) -> Option<T> {
+    let mut value = serde_json::to_value(policy).ok()?;
+    remap_step_keys(&mut value, fields, map)?;
+    serde_json::from_value(value).ok()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,120 +172,6 @@ impl AgentPlanProposal {
             }
         }
         Ok(keys)
-    }
-
-    /// An installed Standard is an obligation set. A proposal can add ordering and
-    /// task context but cannot substitute nodes, change guards or remove edges.
-    pub fn refine(&self, mut base: WorkflowDefinition) -> Result<WorkflowDefinition> {
-        if base.has_phases() {
-            return self.refine_phases(base);
-        }
-        let keys = self.checked(base.steps.len())?;
-        require(
-            self.result.is_none() && self.outputs.is_empty() && keys.len() == base.steps.len(),
-            "必须完整覆盖原流程的交付、审核与签署",
-        )?;
-        let mut has_agent = false;
-        let mut elaborated = false;
-        for step in &mut base.steps {
-            has_agent |= matches!(step.executor, StepExecutor::Agent { .. });
-            let node = self
-                .nodes
-                .iter()
-                .find(|n| n.key == step.key)
-                .ok_or_else(|| err("invalid_workflow", format!("遗漏必需步骤 {}", step.key)))?;
-            require(
-                node.role_ref.is_none()
-                    && node.tool_ref.is_none()
-                    && node.workflow_ref.is_none()
-                    && node.workspace_input.is_none()
-                    && step
-                        .dependencies
-                        .iter()
-                        .all(|d| node.dependencies.contains(d)),
-                format!("不可替换执行角色或撤销依赖 {}", step.key),
-            )?;
-            step.dependencies.clone_from(&node.dependencies);
-            if let Some(task) = &node.task {
-                require(
-                    matches!(step.executor, StepExecutor::Agent { .. }),
-                    "只能补充 Agent 执行任务",
-                )?;
-                elaborated = true;
-                let text = step
-                    .task_instructions
-                    .as_mut()
-                    .ok_or_else(|| err("invalid_workflow", "只能补充 Agent 执行任务"))?;
-                text.push_str("\n\n本次目标补充\n");
-                text.push_str(task);
-            }
-        }
-        require(
-            !has_agent || elaborated,
-            "请为本次目标细化至少一个 Agent 任务",
-        )?;
-        base.validate()?;
-        Ok(base)
-    }
-
-    fn refine_phases(&self, mut base: WorkflowDefinition) -> Result<WorkflowDefinition> {
-        base.validate()?;
-        let keys = self.checked(base.stages.len())?;
-        require(
-            self.result.is_none() && self.outputs.is_empty() && keys.len() == base.stages.len(),
-            "必须覆盖所有阶段和验收",
-        )?;
-        let mut elaborated = false;
-        let mut has_agent = false;
-        for stage in &base.stages {
-            let contract = stage
-                .dispatch
-                .as_ref()
-                .ok_or_else(|| err("invalid_workflow", "阶段合同缺失"))?;
-            let item = self
-                .nodes
-                .iter()
-                .find(|n| n.key == stage.key)
-                .ok_or_else(|| err("invalid_workflow", format!("遗漏阶段 {}", stage.key)))?;
-            let required = base.phase_dependencies(&stage.key);
-            require(
-                item.role_ref.is_none()
-                    && item.tool_ref.is_none()
-                    && item.workflow_ref.is_none()
-                    && item.workspace_input.is_none()
-                    && required.iter().all(|k| item.dependencies.contains(k)),
-                "不能替换阶段主责或移除前置条件",
-            )?;
-            // Extra ordering edges bind the entire predecessor phase. Keep
-            // every original operation, provenance link and review untouched.
-            let extra: Vec<_> = base
-                .steps
-                .iter()
-                .filter(|s| !required.contains(&s.stage) && item.dependencies.contains(&s.stage))
-                .map(|s| s.key.clone())
-                .collect();
-            for operation in base.steps.iter_mut().filter(|s| s.stage == stage.key) {
-                operation.dependencies.extend(extra.clone());
-                if operation.key != contract.primary {
-                    continue;
-                }
-                let agent = matches!(operation.executor, StepExecutor::Agent { .. });
-                has_agent |= agent;
-                if let Some(task) = &item.task {
-                    require(agent, "只有主责 Agent 能接受阶段任务补充")?;
-                    let prompt = operation
-                        .task_instructions
-                        .as_mut()
-                        .ok_or_else(|| err("invalid_workflow", "阶段缺少主责任务"))?;
-                    prompt.push_str("\n\n本次阶段任务补充\n");
-                    prompt.push_str(task);
-                    elaborated = true;
-                }
-            }
-        }
-        require(!has_agent || elaborated, "请为本次目标细化至少一个主责阶段")?;
-        base.validate()?;
-        Ok(base)
     }
 
     /// A project without a workflow may request a bounded graph of text deliveries.
@@ -298,7 +253,10 @@ impl AgentPlanProposal {
                 Some(_) => {
                     return Err(err(
                         "invalid_workflow",
-                        format!("节点 {} 的 confirmation 仅支持 automatic 或 human", node.key),
+                        format!(
+                            "节点 {} 的 confirmation 仅支持 automatic 或 human",
+                            node.key
+                        ),
                     ));
                 }
             };
@@ -335,9 +293,9 @@ impl AgentPlanProposal {
             let mut step_inputs: BTreeMap<String, Value> = node.inputs.clone();
             if node.tool_ref.is_none() {
                 for dep in &node.dependencies {
-                    step_inputs.entry(dep.clone()).or_insert_with(|| {
-                        json!({"type": "source", "source": {"step": dep, "port": "result"}})
-                    });
+                    step_inputs.entry(dep.clone()).or_insert_with(
+                        || json!({"type": "source", "source": {"step": dep, "port": "result"}}),
+                    );
                 }
                 if node.dependencies.is_empty() {
                     for input_name in contract.inputs.keys() {
@@ -455,6 +413,83 @@ impl AgentPlanProposal {
             }
         }
 
+        // Compiler-supplied platform semantics, inherited by delivery type.
+        let mut by_delivery: BTreeMap<String, String> = BTreeMap::new();
+        for step in &steps {
+            if let (Some(delivery), Some(key)) = (
+                step["outputs"]["result"]["delivery_ref"].as_str(),
+                step["key"].as_str(),
+            ) {
+                by_delivery
+                    .entry(delivery.to_owned())
+                    .or_insert_with(|| key.to_owned());
+            }
+        }
+        let key_map: BTreeMap<String, String> = contract
+            .base_step_deliveries
+            .iter()
+            .filter_map(|(base, delivery)| Some((base.clone(), by_delivery.get(delivery)?.clone())))
+            .collect();
+        for step in &mut steps {
+            let delivery = step["outputs"]["result"]["delivery_ref"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let Some(profile) = contract.step_profiles.get(&delivery) else {
+                continue;
+            };
+            if !profile.tags.is_empty() {
+                step["tags"] = json!(profile.tags);
+            }
+            if let Some(budget) = &profile.budget {
+                step["budget"] = json!(budget);
+            }
+            if !profile.spec_refs.is_empty() {
+                step["spec_refs"] = json!(profile.spec_refs);
+            }
+            let node = self.nodes.iter().find(|n| step["key"] == n.key.as_str());
+            if let Some(node) = node
+                && step["executor"]["type"] == "agent"
+            {
+                if node.harness_permission_ref.is_none()
+                    && let Some(perm) = &profile.harness_permission_ref
+                {
+                    step["harness_permission_ref"] = json!(perm);
+                }
+                if node.sandbox_permission_ref.is_none()
+                    && let Some(perm) = &profile.sandbox_permission_ref
+                {
+                    step["sandbox_permission_ref"] = json!(perm);
+                }
+                if node.required_skill_refs.is_empty() && !profile.required_skill_refs.is_empty() {
+                    step["required_skill_refs"] = json!(profile.required_skill_refs);
+                }
+            }
+            if let Some(rule) = &profile.completion
+                && let Some(remapped) = remap_policy(rule, &["step"], &key_map)
+            {
+                step["completion"] = json!(remapped);
+            }
+        }
+        let rework_policies: BTreeMap<_, _> = contract
+            .rework_policies
+            .iter()
+            .filter_map(|(name, p)| {
+                Some((name.clone(), remap_policy(p, &["entry_step"], &key_map)?))
+            })
+            .collect();
+        let review_policies: BTreeMap<_, _> = contract
+            .review_policies
+            .iter()
+            .filter(|(_, p)| rework_policies.contains_key(&p.rework_policy))
+            .filter_map(|(name, p)| {
+                Some((
+                    name.clone(),
+                    remap_policy(p, &["review_step", "step"], &key_map)?,
+                ))
+            })
+            .collect();
+
         let workflow_outputs: BTreeMap<String, Value> = output_bindings
             .iter()
             .map(|(port, step)| (port.clone(), json!({"step": step, "port": "result"})))
@@ -466,6 +501,8 @@ impl AgentPlanProposal {
             "stages": [{"key": "delivery", "name": "目标交付"}],
             "steps": steps,
             "outputs": workflow_outputs,
+            "review_policies": review_policies,
+            "rework_policies": rework_policies,
         }))
         .map_err(|e| err("invalid_workflow", e.to_string()))?;
         workflow.validate()?;
@@ -537,6 +574,7 @@ mod tests {
                 "software-development.delivery-task-result:1".into(),
             )]),
             default_tool_delivery: Some("runtime-tool-delivery-test:1".into()),
+            ..Default::default()
         }
     }
 
@@ -796,5 +834,135 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.message.contains("workspace_input"));
+    }
+
+    #[test]
+    fn compose_inherits_base_profile_and_policies_by_delivery() {
+        let mut contract = ComposeContract::default();
+        contract.step_profiles.insert(
+            "d.implement:1".into(),
+            StepProfile {
+                tags: vec!["delegation-grant:x.authorization:1".into()],
+                budget: Some(ExecutionBudget {
+                    time_limits: None,
+                    max_turns: 8,
+                    timeout_seconds: 1800,
+                    retry_limit: 5,
+                }),
+                spec_refs: vec![],
+                completion: None,
+                harness_permission_ref: Some("perm-harness-write:1".into()),
+                sandbox_permission_ref: Some("perm-sandbox-write:1".into()),
+                required_skill_refs: vec!["skill-x:1".into()],
+            },
+        );
+        contract
+            .base_step_deliveries
+            .insert("base_impl".into(), "d.implement:1".into());
+        contract
+            .base_step_deliveries
+            .insert("base_review".into(), "d.review:1".into());
+        contract.step_profiles.insert(
+            "d.review:1".into(),
+            StepProfile {
+                completion: Some(
+                    serde_json::from_value(json!({
+                        "op": "equals",
+                        "source": {"step": "base_review", "port": "result", "pointer": "/missing"},
+                        "value": []
+                    }))
+                    .unwrap(),
+                ),
+                ..StepProfile::default()
+            },
+        );
+        contract.review_policies.insert(
+            "review".into(),
+            serde_json::from_value(json!({
+                "review_step": "base_review",
+                "rejected_when": {"op": "exists", "source": {
+                    "step": "base_review", "port": "result", "pointer": "/missing/0"}},
+                "rework_policy": "rework",
+                "allow_human_approval": false
+            }))
+            .unwrap(),
+        );
+        contract.rework_policies.insert(
+            "rework".into(),
+            serde_json::from_value(json!({
+                "entry_step": "base_impl",
+                "allowed_targets": ["producer_step"],
+                "max_reworks": 3
+            }))
+            .unwrap(),
+        );
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "动态规划",
+            "nodes": [
+                {"key": "build", "dependencies": [], "role_ref": "role-dev:1",
+                 "task": "实现", "delivery_ref": "d.implement:1"},
+                {"key": "check", "dependencies": ["build"], "role_ref": "role-qa:1",
+                 "task": "审核", "delivery_ref": "d.review:1"}
+            ],
+            "result": "check"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap();
+        let build = &workflow.steps[0];
+        assert_eq!(build.tags, vec!["delegation-grant:x.authorization:1"]);
+        assert_eq!(build.budget.timeout_seconds, 1800);
+        assert_eq!(
+            build.harness_permission_ref.as_deref(),
+            Some("perm-harness-write:1")
+        );
+        assert_eq!(build.required_skill_refs, vec!["skill-x:1".to_string()]);
+        assert!(workflow.steps[1].tags.is_empty());
+        let guard = serde_json::to_value(&workflow.steps[1].completion).unwrap();
+        assert_eq!(guard["source"]["step"], "check", "{guard}");
+        let review = &workflow.review_policies["review"];
+        assert_eq!(review.review_step, "check");
+        assert_eq!(workflow.rework_policies["rework"].entry_step, "build");
+    }
+
+    #[test]
+    fn compose_drops_policies_whose_steps_are_absent() {
+        let mut contract = ComposeContract::default();
+        contract
+            .base_step_deliveries
+            .insert("base_review".into(), "d.review:1".into());
+        contract.review_policies.insert(
+            "review".into(),
+            serde_json::from_value(json!({
+                "review_step": "base_review",
+                "rejected_when": {"op": "exists", "source": {
+                    "step": "base_review", "port": "result", "pointer": "/missing/0"}},
+                "rework_policy": "rework",
+                "allow_human_approval": false
+            }))
+            .unwrap(),
+        );
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "动态规划",
+            "nodes": [{"key": "only", "dependencies": [], "role_ref": "role-dev:1", "task": "做"}],
+            "result": "only"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap();
+        assert!(workflow.review_policies.is_empty());
+        assert!(workflow.rework_policies.is_empty());
     }
 }

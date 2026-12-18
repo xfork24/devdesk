@@ -496,10 +496,10 @@ impl Engine {
             &source.id,
             prepared.request.role_runtime_binding.as_ref(),
         )?;
+        self.check_method_imports(&composition.skills)?;
         let instance = catalog.state.configuration(&prepared.agent_instance)?;
         require(
-            true
-                && instance.r#type == "agent_instance"
+            instance.r#type == "agent_instance"
                 && !configuration_retired(&catalog.state, instance)
                 && catalog.is_head(instance)
                 && instance.data["agent_revision_id"] == source.id

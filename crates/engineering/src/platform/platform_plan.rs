@@ -213,6 +213,10 @@ impl Eng<'_> {
         resources: &WorkflowResources,
     ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let grant = &request.arguments["workspace"];
+        let evidence = request.definition.qualified_name == "tests.run";
+        if let Some(witness) = self.skill_trial_witness(resources, evidence)? {
+            return self.trial_grant(request, resources, witness);
+        }
         require(
             grant.get("trial_id").is_none(),
             "对照副本不得作为正式代码授权",
@@ -413,9 +417,13 @@ impl Eng<'_> {
         let handler = request.definition.qualified_name.as_str();
         let action = match handler {
             "github.repository.prepare" => {
+                // A step without its own binding uses the frozen root intake.
                 let selected = RepositoryRequest::from_frozen(
                     p,
-                    resources.execution.inputs.get("repository_request"),
+                    crate::repository::frozen_source(
+                        resources.execution.inputs.get("repository_request"),
+                        resources.instance.inputs.get("request"),
+                    ),
                 )?;
                 EngineeringPlatformAction::Repository {
                     request: selected,

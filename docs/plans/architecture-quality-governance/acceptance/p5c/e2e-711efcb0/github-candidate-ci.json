@@ -1,0 +1,778 @@
+{
+  "pr": {
+    "number": 5,
+    "base_branch": "codex/p5c-e2e-711efcb0",
+    "head": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+    "merged": false
+  },
+  "checks": [
+    {
+      "id": 150481579004,
+      "name": "publish",
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481579004"
+    },
+    {
+      "id": 150481046137,
+      "name": "workbench",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481046137"
+    },
+    {
+      "id": 150480844571,
+      "name": "independent-build (ecommerce-outbound)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480844571"
+    },
+    {
+      "id": 150480844557,
+      "name": "independent-build (software-development)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480844557"
+    },
+    {
+      "id": 150480610696,
+      "name": "domain-sdk",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150480610696"
+    },
+    {
+      "id": 150478643516,
+      "name": "Required Rust matrix",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478643516"
+    },
+    {
+      "id": 150478370263,
+      "name": "release-audit",
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478370263"
+    },
+    {
+      "id": 150478370188,
+      "name": "release-source",
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478370188"
+    },
+    {
+      "id": 150478368957,
+      "name": "Required Web",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559362/job/150478368957"
+    },
+    {
+      "id": 150478368785,
+      "name": "core-host (macos-latest)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478368785"
+    },
+    {
+      "id": 150478368555,
+      "name": "core-host (ubuntu-24.04)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150478368555"
+    },
+    {
+      "id": 150478368522,
+      "name": "Rust (ubuntu-24.04)",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368522"
+    },
+    {
+      "id": 150478368341,
+      "name": "Required dependency audit",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559247/job/150478368341"
+    },
+    {
+      "id": 150478368312,
+      "name": "Rust (macos-latest)",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368312"
+    }
+  ],
+  "failed_jobs": [
+    {
+      "name": "workbench",
+      "run_id": 48926559205,
+      "id": 150481046137,
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-12T03:50:39Z",
+          "completed_at": "2026-12-12T03:50:41Z"
+        },
+        {
+          "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-12T03:50:41Z",
+          "completed_at": "2026-12-12T03:50:43Z"
+        },
+        {
+          "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-12T03:50:43Z",
+          "completed_at": "2026-12-12T03:50:49Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-12T03:50:49Z",
+          "completed_at": "2026-12-12T03:50:51Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-12T03:50:51Z",
+          "completed_at": "2026-12-12T03:50:52Z"
+        },
+        {
+          "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-12T03:50:52Z",
+          "completed_at": "2026-12-12T03:50:59Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-12T03:50:59Z",
+          "completed_at": "2026-12-12T03:51:00Z"
+        },
+        {
+          "name": "Run pip install -r scripts/check/requirements.txt",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-12T03:51:00Z",
+          "completed_at": "2026-12-12T03:51:02Z"
+        },
+        {
+          "name": "Build Web Core twice from the same lock and tools",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-12T03:51:02Z",
+          "completed_at": "2026-12-12T03:51:32Z"
+        },
+        {
+          "name": "Build the software domain archive",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-12T03:51:32Z",
+          "completed_at": "2026-12-12T03:51:37Z"
+        },
+        {
+          "name": "Run ./scripts/release/package.sh ecommerce-outbound",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-12T03:51:37Z",
+          "completed_at": "2026-12-12T03:51:41Z"
+        },
+        {
+          "name": "Compare checkout and SDK-only builds",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-12T03:51:41Z",
+          "completed_at": "2026-12-12T03:51:41Z"
+        },
+        {
+          "name": "Run ./web/node_modules/.bin/playwright install --with-deps chromium",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-12T03:51:41Z",
+          "completed_at": "2026-12-12T03:52:05Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/prepare_domain_worker_runtime.py",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-12T03:52:05Z",
+          "completed_at": "2026-12-12T03:52:15Z"
+        },
+        {
+          "name": "Run node --test tests/entrypoints/domain_delivery_evidence.mjs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-12T03:52:15Z",
+          "completed_at": "2026-12-12T03:52:15Z"
+        },
+        {
+          "name": "Validate the published archives and version rollback",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 16,
+          "started_at": "2026-12-12T03:52:15Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Validate hot loading from empty Core with both clients",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 17,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 18,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 34,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 35,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 36,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 37,
+          "started_at": "2026-12-12T03:52:16Z",
+          "completed_at": "2026-12-12T03:52:16Z"
+        }
+      ],
+      "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559205/job/150481046137"
+    },
+    {
+      "name": "Required Rust matrix",
+      "run_id": 48926559135,
+      "id": 150478643516,
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-12T03:42:48Z",
+          "completed_at": "2026-12-12T03:42:48Z"
+        },
+        {
+          "name": "Require success on all matrix runners",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 2,
+          "started_at": "2026-12-12T03:42:48Z",
+          "completed_at": "2026-12-12T03:42:49Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-12T03:42:49Z",
+          "completed_at": "2026-12-12T03:42:49Z"
+        }
+      ],
+      "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478643516"
+    },
+    {
+      "name": "Rust (ubuntu-24.04)",
+      "run_id": 48926559135,
+      "id": 150478368522,
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-12T03:41:54Z",
+          "completed_at": "2026-12-12T03:41:58Z"
+        },
+        {
+          "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-12T03:41:58Z",
+          "completed_at": "2026-12-12T03:42:04Z"
+        },
+        {
+          "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-12T03:42:04Z",
+          "completed_at": "2026-12-12T03:42:16Z"
+        },
+        {
+          "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-12T03:42:16Z",
+          "completed_at": "2026-12-12T03:42:26Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/rpc_contract_inventory.py",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 5,
+          "started_at": "2026-12-12T03:42:26Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 scripts/check/check-docs.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 -m pip install -r scripts/check/requirements.txt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo fmt --all -- --check",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo clippy --workspace --all-targets --locked -- -D warnings",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo test -p devdesk-host --no-default-features --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo test --workspace --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 14,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run cargo build --bin devdesk-host --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 15,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 16,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-architecture.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 17,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/test_architecture_checker.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 18,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-defaults.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 19,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-permissions.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 20,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/permission_schema.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 21,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 22,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 23,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 44,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 45,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 46,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 47,
+          "started_at": "2026-12-12T03:42:29Z",
+          "completed_at": "2026-12-12T03:42:29Z"
+        }
+      ],
+      "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368522"
+    },
+    {
+      "name": "Rust (macos-latest)",
+      "run_id": 48926559135,
+      "id": 150478368312,
+      "conclusion": "failure",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-12T03:41:53Z",
+          "completed_at": "2026-12-12T03:41:57Z"
+        },
+        {
+          "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-12T03:41:57Z",
+          "completed_at": "2026-12-12T03:42:01Z"
+        },
+        {
+          "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-12T03:42:01Z",
+          "completed_at": "2026-12-12T03:42:08Z"
+        },
+        {
+          "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-12T03:42:08Z",
+          "completed_at": "2026-12-12T03:42:36Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/rpc_contract_inventory.py",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 5,
+          "started_at": "2026-12-12T03:42:36Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 scripts/check/check-docs.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 -m pip install -r scripts/check/requirements.txt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo fmt --all -- --check",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo clippy --workspace --all-targets --locked -- -D warnings",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo test -p devdesk-host --no-default-features --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo test --workspace --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 14,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run cargo build --bin devdesk-host --locked",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 15,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 16,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-architecture.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 17,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/test_architecture_checker.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 18,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-defaults.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 19,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run ./scripts/check/check-permissions.sh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 20,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/permission_schema.py",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 21,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 22,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Run python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 23,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 44,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 45,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 46,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:39Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 47,
+          "started_at": "2026-12-12T03:42:39Z",
+          "completed_at": "2026-12-12T03:42:41Z"
+        }
+      ],
+      "html_url": "https://github.com/xfork24/devdesk/actions/runs/48926559135/job/150478368312"
+    }
+  ]
+}

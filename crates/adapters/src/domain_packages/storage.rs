@@ -394,7 +394,7 @@ pub(super) fn recover_configured_projects(
 
 fn recover_project_roots(
     db: &Connection,
-    _host: &Path,
+    host: &Path,
     package: &str,
     target: &Path,
     global: Option<&crate::GlobalStore>,
@@ -457,6 +457,10 @@ fn recover_project_roots(
         }
         match validate_root(&old, Some(package)) {
             Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {}
+            result => result?,
+        }
+        match crate::project_migration::relocate(host, &id, &old_project, &new) {
+            Err(error) if error.code == "dataset_locked" => continue,
             result => result?,
         }
         db.execute(
@@ -535,6 +539,40 @@ pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<
     }
 }
 
+/// Storage roots that the Host may scan for projects after opening the registry.
+pub(crate) fn migration_project_roots(host: &Path) -> Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    let parent = host.parent().unwrap_or(host);
+    for entry in fs::read_dir(parent).map_err(storage)? {
+        let entry = entry.map_err(storage)?;
+        if entry.file_type().map_err(storage)?.is_dir()
+            && entry.path().join(OWNER).try_exists().map_err(storage)?
+        {
+            validate_root(&entry.path(), entry.file_name().to_str())?;
+            roots.push(entry.path());
+        }
+    }
+    let Some((db, _, _)) = open_project_registry(host)? else {
+        return Ok(roots);
+    };
+    let mut query = db
+        .prepare("SELECT package_id,data_root FROM domain_storage WHERE data_root IS NOT NULL")
+        .map_err(storage)?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(storage)?;
+    for row in rows {
+        let (package, root) = row.map_err(storage)?;
+        let root = PathBuf::from(root);
+        validate_root(&root, Some(&package))?;
+        roots.push(root);
+    }
+    roots.sort();
+    roots.dedup();
+    Ok(roots)
+}
 
 pub(crate) fn externally_stored_projects(host: &Path) -> Result<Vec<Id>> {
     let Some((db, _, _)) = open_project_registry(host)? else {
@@ -703,7 +741,9 @@ mod tests {
         );
         assert!(!global.removed_project_missing(&removed).unwrap());
         let moved = SqliteStore::project_path(&host, &removed).unwrap();
-        assert_eq!(moved, backup.join("projects").join(&removed));
+        let conn = Connection::open(moved.join("project.sqlite3")).unwrap();
+        let project = crate::execution_read::project(&conn, &removed).unwrap();
+        assert_eq!(Path::new(&project.workspace), moved.join("repository"));
     }
 
     #[test]
@@ -755,4 +795,43 @@ mod tests {
         assert!(!external.exists());
     }
 
+    #[test]
+    fn legacy_external_projects_recover_their_domain_after_the_zip_was_removed() {
+        let host_dir = tempfile::tempdir().unwrap();
+        let host = host_dir.path().canonicalize().unwrap();
+        let project_dir = tempfile::tempdir().unwrap();
+        let external = claim_root(project_dir.path(), "software-development").unwrap();
+        let digest = "ab".repeat(32);
+        {
+            let packages = DomainPackages::open(&host, &host).unwrap();
+            let db = packages.db.lock().unwrap();
+            db.execute(
+                "INSERT INTO domain_projects VALUES('old-project',?)",
+                [&digest],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO domain_project_storage VALUES('old-project',?)",
+                [external.to_str().unwrap()],
+            )
+            .unwrap();
+        }
+        let packages = DomainPackages::open(&host, &host).unwrap();
+        assert_eq!(packages.installed().unwrap(), json!([]));
+        assert_eq!(
+            packages.projects("software-development").unwrap(),
+            ["old-project"]
+        );
+        assert!(packages.projects("manuscript").unwrap().is_empty());
+        assert!(
+            !packages
+                .project_visibility(None, None)
+                .unwrap()
+                .includes("old-project")
+        );
+        assert_eq!(
+            project_storage_root(&host, "old-project").unwrap(),
+            Some(external)
+        );
+    }
 }

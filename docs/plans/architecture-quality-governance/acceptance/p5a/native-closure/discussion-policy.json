@@ -1,0 +1,98 @@
+{
+  "policy": {
+    "baseline_ref": "workflow-improvement-54f4c6820128560bdb947f88ee9cb202:1",
+    "editable_fields": {
+      "/steps/2/executor/arguments/expected/source/pointer": [
+        "/authoritative"
+      ]
+    },
+    "enabled": true,
+    "failure_code": "domain_handler_rejected",
+    "failure_step": "compare",
+    "feedback_workflow_ref": "software-development.workflow-improvement-feedback:1",
+    "max_attempts": 2,
+    "proposal_workflow_ref": "software-development.workflow-improvement-proposal:1",
+    "proposer_ref": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:1",
+    "required_skill_refs": [
+      "software-development.skill-workflow-improvement:1"
+    ],
+    "selection_ref": "bc06c397-5c0f-4486-a8c7-8c91f53994c2:2",
+    "verification_cases": [
+      {
+        "checks": [
+          {
+            "equals": "fb319c0397699638c101d8ea335fb349ea2aec65",
+            "pointer": "/candidate",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": "succeeded",
+            "pointer": "/status",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": 2,
+            "pointer": "/counts/passed",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": true,
+            "pointer": "/matches",
+            "port": "result",
+            "step": "compare"
+          }
+        ],
+        "inputs": {
+          "probe": {
+            "authoritative": "fb319c0397699638c101d8ea335fb349ea2aec65",
+            "cached": "b6042d241cb1a6f7e4fcc078f6992129e89bad89",
+            "current": "cached-project-discovery",
+            "mode": "report"
+          }
+        },
+        "key": "original"
+      },
+      {
+        "checks": [
+          {
+            "equals": "fb319c0397699638c101d8ea335fb349ea2aec65",
+            "pointer": "/candidate",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": "succeeded",
+            "pointer": "/status",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": 2,
+            "pointer": "/counts/passed",
+            "port": "result",
+            "step": "regression"
+          },
+          {
+            "equals": true,
+            "pointer": "/matches",
+            "port": "result",
+            "step": "compare"
+          }
+        ],
+        "inputs": {
+          "probe": {
+            "authoritative": "fb319c0397699638c101d8ea335fb349ea2aec65",
+            "cached": "b6042d241cb1a6f7e4fcc078f6992129e89bad89",
+            "current": "different-stale-record",
+            "mode": "report"
+          }
+        },
+        "key": "holdout"
+      }
+    ]
+  },
+  "revision": 3
+}

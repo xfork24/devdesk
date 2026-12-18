@@ -2131,6 +2131,13 @@
         "precondition": "none",
         "scope": "explicit"
       },
+      "query.workflow_improvement": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "explicit"
+      },
       "query.workflow_instance": {
         "access": "read",
         "extension": null,
@@ -2894,6 +2901,41 @@
         "precondition": "resource_read_set",
         "scope": "explicit"
       },
+      "workflow.improvement.configure": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "workflow.improvement.decide": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "workflow.improvement.experience": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "workflow.improvement.release": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "workflow.improvement.rollback": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
       "workflow.inspect": {
         "access": "read",
         "extension": null,
@@ -3458,6 +3500,7 @@
     "query.workflow_driver",
     "query.workflow_driver_summary",
     "query.workflow_executions",
+    "query.workflow_improvement",
     "query.workflow_instance",
     "query.workflow_management_summary",
     "query.workflow_materials",
@@ -3567,6 +3610,11 @@
     "workflow.execution.inspect",
     "workflow.execution.reconcile",
     "workflow.execution.stop",
+    "workflow.improvement.configure",
+    "workflow.improvement.decide",
+    "workflow.improvement.experience",
+    "workflow.improvement.release",
+    "workflow.improvement.rollback",
     "workflow.inspect",
     "workflow.materials.import",
     "workflow.outputs.read",

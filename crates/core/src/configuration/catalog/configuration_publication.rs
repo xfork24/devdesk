@@ -89,7 +89,16 @@ pub fn prepare_configuration_publication(
         .state
         .governance
         .iter()
-        .filter(|r| old.get(&r.id).is_none_or(|v| *v != *r))
+        .filter(|r| {
+            old.get(&r.id).is_none_or(|v| {
+                if r.is_source_definition() {
+                    // Derived fields (history link, row revision) are not source content.
+                    v.source() != r.source()
+                } else {
+                    **v != **r
+                }
+            })
+        })
         .collect::<Vec<_>>();
     require(selected.len() <= 2048, "单次配置发布超过记录预算")?;
     let mut keys = vec![ResourceKey::new("catalog_clock", "configuration")];
@@ -707,7 +716,13 @@ impl Engine {
         let mut candidate = before.state.as_ref().clone();
         for source in sources {
             if let Some(existing) = candidate.governance.iter_mut().find(|r| r.id == source.id) {
-                *existing = source.clone();
+                // The reference is the identity: equal content keeps the stored record
+                // (with its derived history link), different content replaces it.
+                if existing.source() != source.source() {
+                    let mut next = source.clone();
+                    next.supersedes = existing.supersedes.clone();
+                    *existing = next;
+                }
             } else {
                 candidate.governance.push(source.clone());
             }
@@ -763,9 +778,10 @@ pub fn validate_domain_configuration(
     installed_catalog: Option<&ProjectState>,
 ) -> Result<DomainConfiguration> {
     require(
-        bundle.entries.iter().all(|record| {
-            record.scope.is_global() && record.definition_id.starts_with(namespace)
-        }),
+        bundle
+            .entries
+            .iter()
+            .all(|record| record.scope.is_global() && record.definition_id.starts_with(namespace)),
         "领域源定义命名空间不符",
     )?;
     let bindings: BTreeMap<Id, Id> = match bundle.defaults.get("role_agent_bindings") {

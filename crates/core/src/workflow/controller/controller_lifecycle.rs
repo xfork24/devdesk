@@ -660,7 +660,8 @@ impl Engine {
                 controller.reason.clear();
                 controller.wakeup_turns = 0;
                 if let Some(planning) = controller.planning.as_mut() {
-                    planning["expires_at"] = json!(now() + controller.policy.timeout_seconds * 3000);
+                    planning["expires_at"] =
+                        json!(now() + controller.policy.timeout_seconds * 3000);
                 }
             } else if method == "orchestration.takeover" {
                 controller.epoch += 1;

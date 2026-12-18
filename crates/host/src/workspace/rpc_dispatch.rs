@@ -152,6 +152,10 @@ impl Workspace {
         }
         Ok(reply)
     }
+    #[cfg(test)]
+    pub(crate) fn dispatch_public_rpc(&self, method: &str, params: Value) -> Result<RpcOutcome> {
+        self.dispatch_http_rpc(method, params, RequestOrigin::Fixture)
+    }
     pub(crate) fn dispatch_contribution_read(
         &self,
         method: &str,
@@ -161,11 +165,15 @@ impl Workspace {
     }
     #[cfg(test)]
     pub fn dispatch(&self, method: &str, params: Value) -> Result<Value> {
+        #[cfg(test)]
         let epoch = self
             .domains
             .get()
             .and_then(|packages| packages.as_ref().ok())
             .and_then(|packages| packages.active_epoch().ok().flatten());
+        #[cfg(not(test))]
+        let epoch = None;
+        #[cfg(test)]
         let ephemeral = epoch
             .and_then(|ep| {
                 self.domains
@@ -174,10 +182,13 @@ impl Workspace {
                     .and_then(|packages| packages.domain_sources_at(None, ep).ok())
             })
             .unwrap_or_default();
+        #[cfg(not(test))]
+        let ephemeral = Vec::new();
         let mut value = devdesk_core::with_ephemeral_domain_sources(ephemeral, || {
             self.dispatch_with_receipt(method, params, epoch)
         })?
         .value;
+        #[cfg(test)]
         if let Some(epoch) = epoch
             && let Some(Ok(packages)) = self.domains.get()
             && method == "query.configuration_defaults"
@@ -190,6 +201,15 @@ impl Workspace {
             selection.extend(defaults.clone());
         }
         Ok(value)
+    }
+    #[cfg(test)]
+    pub fn dispatch_display_read(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+    ) -> Result<RpcOutcome> {
+        self.dispatch_display_rpc(method, params, domain_epoch, RequestOrigin::Fixture)
     }
     /// HTTP display snapshots may lag by at most this short cache interval.
     /// Native tools, exact bodies, editor baselines and action qualification
@@ -392,6 +412,7 @@ impl Workspace {
             }
             let project = devdesk_core::read_models::identifier(&params, "project_id")?;
             let engine = self.project_engine(Some(&project))?;
+            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             let value = match method {
                 "query.orchestration_summary" => json!(engine.store.orchestration_summary(
                     &devdesk_core::read_models::ControllerQuery::parse(&params)?

@@ -1,0 +1,8 @@
+{
+  "step": "design",
+  "execution_id": "51db2da8-3b71-96e5-99d1-6744ff83eff9",
+  "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+  "control_version": 1,
+  "expected_step_revision": 5,
+  "reason": "原失败是未执行成功的技术导出。已在同数据集换用单独签名恢复 Host，限本试点将源码导出总量从 32 MiB 提升至 48 MiB，继续原冻结 Feature。"
+}

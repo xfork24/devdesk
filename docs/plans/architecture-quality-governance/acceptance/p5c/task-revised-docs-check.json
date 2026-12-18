@@ -1,0 +1,13 @@
+{
+  "commit": "f7d974ada57ac27f6d42e3892ae56c995dfa7a52",
+  "exit_code": 0,
+  "stdout": "docs: OK — 117 current documents, crate inventories and local links\n",
+  "stderr": "",
+  "changes_since_initial_source": [
+    "crates/host/src/main.rs",
+    "crates/spi/src/protocol/domain_protocol.rs",
+    "docs/crates/devdesk-spi/files.md",
+    "docs/sdk/kernel-sdk.md",
+    "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+  ]
+}

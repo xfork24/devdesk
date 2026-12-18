@@ -206,3 +206,27 @@ pub(in crate::domains) fn recheck(workspace: &Workspace, ticket: &Value) -> Resu
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn extension_keeps_old_definitions_and_refuses_drift_and_implicit_removal() {
+        let old = json!({"id":"D08.old","refs":["production.old:1"]});
+        let base = json!({"active":true,"signature":"trusted","id":"production","version":"1.2.3","digest":"abc","businesses":[{"id":"old"}],"source":{"repository":"a/b","engineering":"p","package_path":".","commit":"c","blueprint":{"revision":1,"items":[old]}}});
+        let candidate = json!({"blueprint":{"domain":"production","revision":2,"items":[old,{"id":"D08.more","refs":["production.more:1"]}]},"extension":{"domain":"production","version":"1.2.3","digest":"abc","business":"next","repository":"a/b","engineering":"p","package_path":".","commit":"c","regression":["旧记录"],"sharing":"不共享材料","conflicts":[],"workflows":["production.more:1"],"added":["D08.more"],"changed":[],"retained":["D08.old"]}});
+        check_merge(&base, &candidate).unwrap();
+        for (pointer, bad) in [
+            ("/extension/business", json!("old")),
+            ("/extension/commit", json!("other")),
+            ("/extension/retained", json!([])),
+            ("/extension/conflicts", json!(["change"])),
+            ("/extension/regression", json!([])),
+            ("/blueprint/items/0/refs", json!([])),
+            ("/extension/workflows", json!(["missing:1"])),
+        ] {
+            let mut changed = candidate.clone();
+            *changed.pointer_mut(pointer).unwrap() = bad;
+            assert!(check_merge(&base, &changed).is_err(), "{pointer}");
+        }
+    }
+}

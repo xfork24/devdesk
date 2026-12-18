@@ -1,0 +1,87 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "643391b495068d960d305ceffb2786de23229ab989312200dda34206a470d32e",
+  "created_at": 1797010662201,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "5e0a50d5-321f-9ba3-65be-d42c4810929c",
+      "epoch": 2,
+      "kind": "controller",
+      "session_id": "677faee6-4138-d96d-4bf8-77780281ddfb",
+      "turn_id": "baee6f69-167d-67a6-2b5d-30f63cc8efef"
+    },
+    "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "binding": {
+                "material_ref": "2b0e7370-cf6b-c88c-66fb-0143fb6db22d",
+                "type": "material"
+              },
+              "input": "host_acceptance",
+              "node_id": "node-cc88de82eef75223381e1eccaba0a135",
+              "type": "bind_input"
+            }
+          ],
+          "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+          "reason": "将独立 Host 实测封存材料作为产品验收输入，绑定确切合入候选和原回执。"
+        },
+        "control_version": 1,
+        "expected_revision": 198,
+        "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+        "preview_hash": "02f8bdea7d58d06d0383aade30c4a9f55e2b2c4d0880e91f700fcebdcba3503e"
+      },
+      "control_version": 1,
+      "expected_revision": 198,
+      "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "interaction": {
+        "background": "已完整读取封存材料 2b0e7370-cf6b-c88c-66fb-0143fb6db22d，值摘要 a422b948af09deeca4bcea29aad32c4281fd90ee1a0ce4afc37fa2423517bd4d。材料记录候选 0023ad61b9f272d4887385c7f3ba708db9686e43 的原场景、保留用例、兼容性、性能和源码检查通过，并与合入候选回归回执的提交一致。",
+        "completed_work": "材料已读取，候选提交已核对，绑定预演成功。",
+        "evidence": [
+          {
+            "execution_id": "0004e2c0-a6f3-c4f1-d250-f561a3adb02c",
+            "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+            "label": "产品验收执行",
+            "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+            "purpose": "确认本次输入变更的目标节点以及启动故障",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "issues": "原 Pi 角色启动受系统钥匙串阻塞。Codex 整张映射预演影响全部 20 个节点，超出要求保留上游的范围。",
+        "materials": [
+          {
+            "execution_id": "03820a9e-c32e-8fd1-1778-c9eca76668df",
+            "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+            "label": "现有合入候选回归回执",
+            "output_id": "6d91e048-61ed-fbfe-d745-2b5ecc213eaa",
+            "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+            "purpose": "核对独立 Host 实测对应的确切候选",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "requested_action": "签署本次产品验收输入变更，将该材料绑定到 host_acceptance。",
+        "review_summary": "平台预演只影响 product_acceptance、approval 和 merge，保留此前步骤、候选和两组回归。人工合入确认仍由平台门禁执行。",
+        "title": "确认将独立 Host 实测绑定到产品验收"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+      "reason": "运行中计划新增冻结输入，按平台策略需要人工决定。预演将影响限制在产品验收及其两个尚未执行的后继步骤。"
+    },
+    "status": "pending"
+  },
+  "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "id": "7526bd1b-ec4c-fa53-9a82-45e06cae3ace",
+  "immutable": false,
+  "name": "运行中计划新增冻结输入，按平台策略需要人工决定。预演将影响限制在产品验收及其两个尚未执行的后继步骤。",
+  "revision": 1,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

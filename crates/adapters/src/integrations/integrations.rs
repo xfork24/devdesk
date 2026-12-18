@@ -325,7 +325,7 @@ impl NativeTools {
         tool: Option<&ExternalTool>,
         arguments: Value,
     ) -> Result<Value> {
-        if false {
+        if permissions.enforcement.asset_digests != permissions::asset_digests() {
             return Err(
                 err("permission_asset_mismatch", "冻结工具权限资产已变化").technical_not_applied()
             );
@@ -881,6 +881,14 @@ impl ports::ToolExecutor for NativeTools {
             json!({}),
         )
     }
+}
+/// Import supported OpenAPI 3.1 operations, without loading any external reference.
+pub fn import_openapi(
+    value: &Value,
+    integration: &str,
+    selected: &[String],
+) -> Result<Vec<ExternalTool>> {
+    import_openapi_with_auth(value, integration, selected, None)
 }
 pub fn import_openapi_with_auth(
     value: &Value,

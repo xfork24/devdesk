@@ -73,13 +73,9 @@ export function DelegationAuthorizationPanel({
   const entryName = details.entry_name?.trim() || "sdk.domain-package.v2";
   const locked = details.locked_destination?.trim() || "";
   const defaultDestination =
-    locked ||
-    details.suggested_destination?.trim() ||
-    candidates[0]?.id ||
-    "";
+    locked || details.suggested_destination?.trim() || candidates[0]?.id || "";
 
-  const inSandbox =
-    typeof window !== "undefined" && window.self !== window.top;
+  const inSandbox = typeof window !== "undefined" && window.self !== window.top;
   const [destination, setDestination] = useState(defaultDestination);
   const [environment, setEnvironment] = useState(
     details.environment?.trim() || "managed",
@@ -122,7 +118,8 @@ export function DelegationAuthorizationPanel({
   const bindingSummary = bindings
     .flatMap((spec) =>
       spec.dependencies.map(
-        (dep) => `${spec.service}:v${spec.version} → ${dep.service}:v${dep.version}`,
+        (dep) =>
+          `${spec.service}:v${spec.version} → ${dep.service}:v${dep.version}`,
       ),
     )
     .join("、");

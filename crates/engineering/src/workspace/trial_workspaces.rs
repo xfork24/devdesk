@@ -89,14 +89,80 @@ pub(crate) fn matches_trial_view(
 }
 
 impl Eng<'_> {
+    fn trial_task(
+        &self,
+        project: &str,
+        owner: &str,
+    ) -> Result<(RepositoryWorktree, Workspace, ReadSet)> {
+        let task = read_workspace_owner(self.store.as_ref(), project, owner)?;
+        let source: RepositoryWorktree = decode(
+            task.value
+                .clone()
+                .ok_or_else(|| err("not_found", "岗位对照需要已登记的任务工作副本"))?,
+        )?;
+        let row = one(self.store.as_ref(), "project", project)?;
+        let project: Project = decode(
+            row.value
+                .clone()
+                .ok_or_else(|| err("not_found", "项目缺失"))?,
+        )?;
+        require(
+            source.owner_id == owner
+                && source.project_id == project.id
+                && source.kind == WorkspaceSlotKind::Child,
+            "岗位对照必须使用本项目的任务基线",
+        )?;
+        let workspace = project
+            .workspace_definition
+            .ok_or_else(|| err("configuration_required", "项目未登记实际仓库"))?;
+        Ok((
+            source,
+            workspace,
+            ReadSet::new(vec![version(&task), version(&row)])?,
+        ))
+    }
+
     pub(crate) fn prepare_trial(
         &self,
-        _request: &PlatformToolRequest,
-        _resources: &WorkflowResources,
-        _operation: &str,
-        _plan: &mut PlatformPlan,
+        request: &PlatformToolRequest,
+        resources: &WorkflowResources,
+        operation: &str,
+        plan: &mut PlatformPlan,
     ) -> Result<EngineeringPlatformAction> {
-        Err(err("scope_violation", "需要当前岗位对照授权"))
+        let witness = self
+            .skill_trial_witness(resources, false)?
+            .ok_or_else(|| err("scope_violation", "需要当前岗位对照授权"))?;
+        require(
+            request.definition_ref.as_deref() == Some("engineering-tool-trial-snapshot:1")
+                && request.caller.is_none()
+                && request.owner_id == request.project_id,
+            "仅允许当前项目的对照步骤建立试验副本",
+        )?;
+        let owner = text(&request.arguments, "trial_owner_id")?;
+        let (task, repo, reads) = self.trial_task(&request.project_id, &owner)?;
+        let source = trial_source(&repo, &owner, operation)?;
+        plan.basis = plan
+            .basis
+            .merge(reads.versions().iter().cloned())?
+            .merge([witness])?;
+        Ok(EngineeringPlatformAction::Trial {
+            source: source.clone(),
+            workspace: task.id,
+            operation: RepositoryOperation {
+                id: operation.into(),
+                project_id: task.project_id,
+                action: RepositoryAction::CreateWorktree {
+                    owner: operation.into(),
+                    worktree_kind: WorkspaceSlotKind::Candidate,
+                    base: task.base,
+                    branch: Some(source.branch),
+                },
+                status: RepositoryOperationStatus::Dispatched,
+                receipt: None,
+                reason: String::new(),
+                revision: 1,
+            },
+        })
     }
 
     pub(crate) fn execute_trial(
@@ -137,5 +203,51 @@ impl Eng<'_> {
         Ok(Some(
             json!({"workspace_id":workspace,"owner_id":source.owner,"revision":base,"trial_id":operation.id}),
         ))
+    }
+
+    pub(crate) fn trial_grant(
+        &self,
+        request: &PlatformToolRequest,
+        resources: &WorkflowResources,
+        witness: ResourceVersion,
+    ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
+        let grant = &request.arguments["workspace"];
+        let id = text(grant, "trial_id")?;
+        let owner = text(grant, "owner_id")?;
+        let (task, repo, reads) = self.trial_task(&request.project_id, &owner)?;
+        let checkpoint = match request.definition.qualified_name.as_str() {
+            "workspace.checkpoint" => false,
+            "tests.run" => true,
+            _ => return Err(err("scope_violation", "对照副本仅支持封存和独立核验")),
+        };
+        require(
+            request.caller.is_none()
+                && request.owner_id == request.project_id
+                && grant["workspace_id"] == task.id
+                && (if checkpoint {
+                    &grant["changes"]["base_revision"]
+                } else {
+                    &grant["revision"]
+                }) == &task.base,
+            "对照副本不属于原任务或冻结基线",
+        )?;
+        let proof = self.platform_receipt_proof(
+            &resources.instance.root_instance_id,
+            if checkpoint {
+                "workspace.checkpoint"
+            } else {
+                "workspace.snapshot"
+            },
+            grant,
+        )?;
+        let source = trial_source(&repo, &owner, &id)?;
+        let context = RepositoryContext {
+            project: request.project_id.clone(),
+            workspace: repo,
+            source: source.clone(),
+            target: source,
+            origin: Origin::External,
+        };
+        Ok((context, task, reads.merge([witness, proof])?))
     }
 }

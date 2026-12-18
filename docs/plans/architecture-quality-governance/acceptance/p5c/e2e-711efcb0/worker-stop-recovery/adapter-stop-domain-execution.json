@@ -1,0 +1,10 @@
+{
+  "data_root": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/run/data/software-development",
+  "binary_sha256": "fcdede812b7a4028e31dc61cbcdb3ff0dfce8a686e63895d2bc9d615ead8a395",
+  "worker_id": "fc1c790a-bcfe-273a-a546-e5e74a1e5a17",
+  "operation_id": "43a8596b-0df0-b6a8-2fd7-2abab8af43a6",
+  "container_id": "931a7d9d2809b06817b41d598f7707199aec8de8500607c3bfe8528b803f5a21",
+  "exit_code": 0,
+  "stdout": "{\"mode\":\"recovery_owned_container_stop\",\"operation_id\":\"43a8596b-0df0-b6a8-2fd7-2abab8af43a6\",\"requires_successor\":true,\"writer_revoked\":true}\n",
+  "stderr": ""
+}

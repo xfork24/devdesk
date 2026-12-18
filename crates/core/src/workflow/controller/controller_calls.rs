@@ -921,11 +921,7 @@ impl Engine {
                     .as_ref()
                     .and_then(|p| p["expires_at"].as_u64())
                     .is_some_and(|t| t <= now());
-                let allowed_actions = if expired {
-                    json!([])
-                } else {
-                    json!(["start"])
-                };
+                let allowed_actions = if expired { json!([]) } else { json!(["start"]) };
                 return Ok(
                     json!({"owner_id":controller.owner_id,"owner_revision":owner.owner.revision,"planning":controller.planning,"expired":expired,"configuration":catalog.state.governance.iter().filter(|r|r.r#type=="project_configuration" && r.definition_id==controller.project_id).max_by_key(|r|r.version),"allowed_actions":allowed_actions}),
                 );

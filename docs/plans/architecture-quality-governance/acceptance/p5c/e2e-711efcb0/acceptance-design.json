@@ -1,0 +1,1638 @@
+{
+  "execution_sources": [
+    {
+      "type": "workflow",
+      "identity": "software-development.p5c-trial.release-delivery",
+      "revision": 1,
+      "name": "P5c Feature engineering delivery and Host adoption",
+      "scope": "global",
+      "data": {
+        "schema_version": 6,
+        "orchestrator_role_ref": "software-development.role-team-manager:2",
+        "stages": [
+          {
+            "key": "requirements",
+            "name": "需求",
+            "description": "澄清用户原始诉求，产出清晰可判定的产品需求文档（PRD），并完成独立评审与人工确认以锁定需求基线。"
+          },
+          {
+            "key": "design",
+            "name": "设计",
+            "description": "采集当前代码基线，完成面向落地的系统架构、模块接口与测试环境可行性设计，并经独立评审与人工确认。"
+          },
+          {
+            "key": "planning",
+            "name": "任务规划",
+            "description": "将已批准的需求与设计拆解为无环任务依赖图（DAG），明确各任务范围与验收责任，审批通过后注册正式 Task 实体。"
+          },
+          {
+            "key": "implementation",
+            "name": "实施",
+            "description": "按任务依赖图并行调度并执行各 Task 子工作流，完成独立测试、代码实现、代码评审与逐项合入 Feature 分支。"
+          },
+          {
+            "key": "delivery",
+            "name": "Feature 交付",
+            "description": "汇合全部 Task 变更，完成 Feature 级整体评审、源分支与合入候选回归、产品验收评估、人工审批及主干合入同步。"
+          },
+          {
+            "key": "adoption",
+            "name": "独立候选验证与采用"
+          }
+        ],
+        "inputs": {
+          "feature": {
+            "delivery_ref": "software-development.delivery-feature-request:1",
+            "required": false
+          },
+          "test_configuration": {
+            "delivery_ref": "software-development.delivery-project-test-configuration:2",
+            "provided_by": "engineering.tests/1"
+          }
+        },
+        "steps": [
+          {
+            "key": "requirements",
+            "name": "Draft Product Requirements",
+            "stage": "requirements",
+            "dependencies": [],
+            "inputs": {},
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-prd:7"
+              }
+            },
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-analyst:2"
+            },
+            "task_instructions": "依据 user_request 中用户的原始需求，运用需求分析 Skill 与关联 Spec，澄清本次 Feature 的目标、范围与验收标准（PRD）。\n- 信息是否充分由你对照 Spec 自主判断：仅当缺少会实质影响范围或验收的必要信息时，返回 needs_input 并在 summary 中提出明确问题等待用户回答；信息足够时直接输出完整 PRD，不为提问而提问。\n- 严禁编造用户需求或代替用户拍板；即使独立评审通过，仍须等待人类确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-requirements-analysis:1"
+            ],
+            "spec_refs": [
+              "software-development.spec-stage-prd:6"
+            ],
+            "tags": [
+              "requirements"
+            ],
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+            "access": {
+              "delivery_input_references": true
+            }
+          },
+          {
+            "key": "requirements_review",
+            "name": "Review and Approve PRD",
+            "stage": "requirements",
+            "dependencies": [
+              "requirements"
+            ],
+            "inputs": {
+              "work": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-review:5",
+                "content_checks": true
+              }
+            },
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-reviewer:2"
+            },
+            "task_instructions": "先完整读取冻结 user_request，再独立审阅 PRD 与关联 Spec。\n- 逐项核对用户明确要求的验证范围、对象、组合、测试与证据，尤其需将「各自」「分别」「每个」「全部」展开为具体组合；遗漏或缩水任一必需组合即判 approve=false，并注明对应原要求与 AC。\n- 重点核对三件事：① 核心功能与用户约束是否完整覆盖且无偏离；② 必需章节（问题与目标、范围与非目标、验收条目）及可判定 AC 是否完备；③ 关键业务规则与异常场景是否清晰。\n- 坚持「无阻断即放行」：需求阶段不深究逐行源码或测试脚本细节，仅在存在核心需求遗漏、验证组合缺失或关键口径阻断缺陷时判 approve=false；非阻断建议记入报告但不阻断通过，不代替作者修改产物。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-independent-review:5"
+            ],
+            "spec_refs": [
+              "software-development.spec-stage-prd:6"
+            ],
+            "tags": [
+              "requirements_review"
+            ],
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "requirements_review",
+                    "port": "result",
+                    "pointer": "/approve"
+                  },
+                  "value": true
+                },
+                {
+                  "op": "independent",
+                  "author": "requirements",
+                  "reviewer": "requirements_review"
+                }
+              ]
+            },
+            "confirmation": "human",
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+            "access": {
+              "delivery_input_references": true
+            }
+          },
+          {
+            "key": "source_workspace",
+            "name": "Capture Source Baseline",
+            "stage": "design",
+            "dependencies": [
+              "requirements_review"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "arguments": {}
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-workspace-snapshot:3"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-architect:2"
+          },
+          {
+            "key": "design",
+            "name": "Design Architecture and Interfaces",
+            "stage": "design",
+            "dependencies": [
+              "source_workspace"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-architect:2"
+            },
+            "inputs": {
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "workspace": {
+                "type": "source",
+                "source": {
+                  "step": "source_workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "test_configuration": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "test_configuration",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-design-document:4"
+              }
+            },
+            "task_instructions": "依据冻结的 PRD、代码工作区基线与项目测试配置（test_configuration），运用软件设计 Skill 与关联 Spec 产出架构与接口设计文档。\n- 聚焦模块边界、核心接口与数据契约、状态与故障恢复及验证环境可行性；仅记录有助于下游实现与评审的关键结论，不整段复制源码或日志全文（原始材料由平台存档，按引用定位）。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-engineering-context:4",
+              "software-development.skill-software-design:1"
+            ],
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "spec_refs": [
+              "software-development.spec-design-document:4"
+            ],
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "access": {
+              "workspace_input": "workspace",
+              "delivery_input_references": true,
+              "workspace_input_internal": true
+            },
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+          },
+          {
+            "key": "design_review",
+            "name": "Review and Approve Design",
+            "stage": "design",
+            "dependencies": [
+              "design",
+              "source_workspace"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-reviewer:2"
+            },
+            "inputs": {
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "design": {
+                "type": "source",
+                "source": {
+                  "step": "design",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "test_configuration": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "test_configuration",
+                  "pointer": ""
+                }
+              },
+              "workspace": {
+                "type": "source",
+                "source": {
+                  "step": "source_workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-review:5",
+                "content_checks": true
+              }
+            },
+            "task_instructions": "独立审阅设计文档、冻结 PRD、代码工作区基线与项目测试配置（test_configuration），对照 Design Document Spec 完成评审。\n- 验证环境核查：结合代码基线与冻结测试配置，核对必需回归测试是否依赖额外模块、环境变量、外部路径或宿主缓存，并确认其在目标容器与网络限制下具备可执行的依赖来源或前置方案；缺少可运行路径时判 approve=false。\n- 重点核对三件事：① 核心需求功能是否完整覆盖；② 必需章节（架构边界、接口与数据、验证与演进）是否完备；③ 模块边界、核心接口、关键状态与异常处理是否清晰可行。\n- 坚持「无阻断即放行」：设计阶段无需逐行核对现有源码或既有测试脚本的断言细节（/work 中的只读代码仅用于确认模块与既有接口约定）；仅在存在核心功能遗漏、方案明显不可行或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-code-review:2"
+            ],
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "spec_refs": [
+              "software-development.spec-design-document:4"
+            ],
+            "confirmation": "human",
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "design_review",
+                    "port": "result",
+                    "pointer": "/approve"
+                  },
+                  "value": true
+                },
+                {
+                  "op": "independent",
+                  "author": "design",
+                  "reviewer": "design_review"
+                }
+              ]
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "access": {
+              "workspace_input": "workspace",
+              "delivery_input_references": true
+            },
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+          },
+          {
+            "key": "planning",
+            "name": "Plan Tasks and Dependencies",
+            "stage": "planning",
+            "dependencies": [
+              "design_review"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-architect:2"
+            },
+            "inputs": {
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "design": {
+                "type": "source",
+                "source": {
+                  "step": "design",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "workspace": {
+                "type": "source",
+                "source": {
+                  "step": "source_workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "test_configuration": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "test_configuration",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-task-plan:4"
+              }
+            },
+            "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-task-planning:1"
+            ],
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "spec_refs": [
+              "software-development.spec-task-plan:4"
+            ],
+            "access": {
+              "workspace_input": "workspace",
+              "delivery_input_references": true,
+              "workspace_input_internal": true
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+          },
+          {
+            "key": "plan_review",
+            "name": "Review and Approve Task Plan",
+            "stage": "planning",
+            "dependencies": [
+              "planning"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-reviewer:2"
+            },
+            "inputs": {
+              "plan": {
+                "type": "source",
+                "source": {
+                  "step": "planning",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "design": {
+                "type": "source",
+                "source": {
+                  "step": "design",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "test_configuration": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "test_configuration",
+                  "pointer": ""
+                }
+              },
+              "workspace": {
+                "type": "source",
+                "source": {
+                  "step": "source_workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-review:5",
+                "content_checks": true
+              }
+            },
+            "task_instructions": "独立审阅任务计划、冻结 PRD、设计文档、代码工作区基线与测试配置（test_configuration），对照 Task Plan Spec 完成评审。\n- 验证环境核查：对照代码基线与测试配置，核实必需测试入口所需的依赖模块、环境变量或外部路径在目标容器与网络限制下均已落实可执行准备路径；缺失可运行路径时判 approve=false。\n- 重点核对三件事：① 需求功能与设计范围是否均有任务承接；② 任务字段格式与依赖图（DAG）是否完备无环；③ 任务边界、依赖理由与验收责任是否清晰可行。\n- 坚持「无阻断即放行」：规划阶段无需逐行审查现有代码或测试脚本实现细节；仅在存在核心功能/AC 遗漏、依赖冲突、DAG 无效或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-code-review:2"
+            ],
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "spec_refs": [
+              "software-development.spec-task-plan:4"
+            ],
+            "confirmation": "human",
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "plan_review",
+                    "port": "result",
+                    "pointer": "/approve"
+                  },
+                  "value": true
+                },
+                {
+                  "op": "independent",
+                  "author": "planning",
+                  "reviewer": "plan_review"
+                }
+              ]
+            },
+            "access": {
+              "delivery_input_references": true
+            }
+          },
+          {
+            "key": "tasks",
+            "name": "Register Approved Task Graph",
+            "stage": "planning",
+            "dependencies": [
+              "plan_review"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "builtin-tool-entities-create:1",
+              "arguments": {
+                "type_ref": {
+                  "type": "constant",
+                  "value": "software-development.task:1"
+                },
+                "relations": {
+                  "type": "constant",
+                  "value": {
+                    "feature": [
+                      "$owner"
+                    ]
+                  }
+                },
+                "items": {
+                  "type": "source",
+                  "source": {
+                    "step": "planning",
+                    "port": "result",
+                    "pointer": "/tasks"
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-task-creation-report:3"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-team-manager:2"
+          },
+          {
+            "key": "implementation",
+            "name": "Execute Task Dependency Graph",
+            "stage": "implementation",
+            "dependencies": [
+              "tasks"
+            ],
+            "executor": {
+              "type": "workflow",
+              "workflow_ref": "software-development.workflow-task-development:14",
+              "foreach": {
+                "source": {
+                  "step": "tasks",
+                  "port": "result",
+                  "pointer": "/created"
+                },
+                "item_input": "item",
+                "max_concurrency": 4,
+                "min_items": 1
+              },
+              "work_binding": {
+                "input": "item",
+                "pointer": "/work_ref"
+              }
+            },
+            "inputs": {
+              "design": {
+                "type": "source",
+                "source": {
+                  "step": "design",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "test_configuration": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "test_configuration",
+                  "pointer": ""
+                }
+              },
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-task-merge-receipts:2"
+              }
+            },
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 21600,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-team-manager:2"
+          },
+          {
+            "key": "workspace_current",
+            "name": "Read Integrated Feature Workspace",
+            "stage": "delivery",
+            "dependencies": [
+              "implementation"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "arguments": {}
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-workspace-snapshot:3"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "workspace",
+            "name": "Capture Feature Checkpoint and Diff",
+            "stage": "delivery",
+            "dependencies": [
+              "workspace_current"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-checkpoint:2",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace_current",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "allowed_paths": {
+                  "type": "constant",
+                  "value": [
+                    "."
+                  ]
+                },
+                "include_diff": {
+                  "type": "constant",
+                  "value": true
+                },
+                "diff_base": {
+                  "type": "source",
+                  "source": {
+                    "step": "source_workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              },
+              "output_mapping": {
+                "result": "",
+                "diff": "/changes/diff",
+                "scope_diff": "/scope_changes/diff"
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-code-checkpoint:2"
+              },
+              "diff": {
+                "delivery_ref": "software-development.delivery-git-diff:2"
+              },
+              "scope_diff": {
+                "delivery_ref": "software-development.delivery-git-diff:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "review",
+            "name": "Review Feature Changes",
+            "stage": "delivery",
+            "dependencies": [
+              "workspace"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-reviewer:2"
+            },
+            "inputs": {
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "design": {
+                "type": "source",
+                "source": {
+                  "step": "design",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "plan": {
+                "type": "source",
+                "source": {
+                  "step": "planning",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "tasks": {
+                "type": "source",
+                "source": {
+                  "step": "implementation",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "workspace": {
+                "type": "source",
+                "source": {
+                  "step": "workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "baseline": {
+                "type": "source",
+                "source": {
+                  "step": "source_workspace",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "diff": {
+                "type": "source",
+                "source": {
+                  "step": "workspace",
+                  "port": "scope_diff",
+                  "pointer": ""
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-review:5",
+                "content_checks": true
+              }
+            },
+            "task_instructions": "在全部 Task 完成并汇合至 Feature 分支后，依据冻结 PRD、设计文档、任务计划、Task 合入回执与 Feature 完整范围差异，对照 Feature Code Review Spec 完成独立只读评审。\n- 重点审查跨 Task 接口衔接、完整需求覆盖、关键运行期/安全风险及各 Task 验证闭环；仅记录有助于下游的明确结论与精确定位，不复制源码和日志全文。\n- 坚持「无阻断即放行」原则，明确区分阻断缺陷与非阻断建议；不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。",
+            "required_skill_refs": [
+              "software-development.skill-code-review:2"
+            ],
+            "budget": {
+              "max_turns": 30,
+              "timeout_seconds": 1800,
+              "retry_limit": 5
+            },
+            "spec_refs": [
+              "software-development.spec-feature-code-review:3"
+            ],
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "review",
+                    "port": "result",
+                    "pointer": "/approve"
+                  },
+                  "value": true
+                },
+                {
+                  "op": "independent",
+                  "author": "design",
+                  "reviewer": "review"
+                }
+              ]
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "access": {
+              "workspace_input": "workspace",
+              "delivery_input_references": true
+            },
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+          },
+          {
+            "key": "regression",
+            "name": "Run Feature Source Regression Tests",
+            "stage": "delivery",
+            "dependencies": [
+              "review"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-project-tests:3",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-regression-test-receipt:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7200,
+              "retry_limit": 5
+            },
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "regression",
+                    "port": "result",
+                    "pointer": "/status"
+                  },
+                  "value": "succeeded"
+                },
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "regression",
+                    "port": "result",
+                    "pointer": "/expected_failure"
+                  },
+                  "value": false
+                }
+              ]
+            },
+            "responsible_role_ref": "software-development.role-tester:2"
+          },
+          {
+            "key": "source_publish",
+            "name": "Commit and Push Feature Branch",
+            "stage": "delivery",
+            "dependencies": [
+              "regression"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-source-publish:2",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-source-branch-publication:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "target",
+            "name": "Resolve Main Branch Baseline",
+            "stage": "delivery",
+            "dependencies": [
+              "source_publish"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-target:2",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-target-branch-baseline:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "publication",
+            "name": "Prepare Merge Candidate and Open Pull Request",
+            "stage": "delivery",
+            "dependencies": [
+              "target"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-delivery-open:3",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "target": {
+                  "type": "source",
+                  "source": {
+                    "step": "target",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "validation_paths": {
+                  "type": "constant",
+                  "value": [
+                    "tests/.devdesk",
+                    "evidence/.devdesk"
+                  ]
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-pull-request:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "merge_regression",
+            "name": "Run Merge Candidate Regression Tests",
+            "stage": "delivery",
+            "dependencies": [
+              "publication"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-project-tests:3",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "publication",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-regression-test-receipt:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7200,
+              "retry_limit": 5
+            },
+            "completion": {
+              "op": "all",
+              "rules": [
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "merge_regression",
+                    "port": "result",
+                    "pointer": "/status"
+                  },
+                  "value": "succeeded"
+                },
+                {
+                  "op": "equals",
+                  "source": {
+                    "step": "merge_regression",
+                    "port": "result",
+                    "pointer": "/expected_failure"
+                  },
+                  "value": false
+                }
+              ]
+            },
+            "responsible_role_ref": "software-development.role-tester:2"
+          },
+          {
+            "key": "product_acceptance",
+            "name": "Prepare Product Acceptance and Release Opinion",
+            "stage": "delivery",
+            "dependencies": [
+              "merge_regression",
+              "regression",
+              "review",
+              "requirements"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "software-development.role-product-project-manager:1"
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+            "inputs": {
+              "requirements": {
+                "type": "source",
+                "source": {
+                  "step": "requirements",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "review": {
+                "type": "source",
+                "source": {
+                  "step": "review",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "source_regression": {
+                "type": "source",
+                "source": {
+                  "step": "regression",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "merge_regression": {
+                "type": "source",
+                "source": {
+                  "step": "merge_regression",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。",
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-product-acceptance-opinion:1"
+              }
+            },
+            "access": {
+              "delivery_input_references": true
+            }
+          },
+          {
+            "key": "approval",
+            "name": "Approve Main Branch Merge",
+            "stage": "delivery",
+            "dependencies": [
+              "merge_regression",
+              "product_acceptance"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "builtin-tool-materials-capture:2",
+              "arguments": {
+                "publication": {
+                  "type": "source",
+                  "source": {
+                    "step": "publication",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "review": {
+                  "type": "source",
+                  "source": {
+                    "step": "review",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "source_regression": {
+                  "type": "source",
+                  "source": {
+                    "step": "regression",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "merge_regression": {
+                  "type": "source",
+                  "source": {
+                    "step": "merge_regression",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "product_acceptance": {
+                  "type": "source",
+                  "source": {
+                    "step": "product_acceptance",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-merge-approval-packet:2"
+              }
+            },
+            "confirmation": "human",
+            "inputs": {
+              "publication": {
+                "type": "source",
+                "source": {
+                  "step": "publication",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "review": {
+                "type": "source",
+                "source": {
+                  "step": "review",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "source_regression": {
+                "type": "source",
+                "source": {
+                  "step": "regression",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "merge_regression": {
+                "type": "source",
+                "source": {
+                  "step": "merge_regression",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "product_acceptance": {
+                "type": "source",
+                "source": {
+                  "step": "product_acceptance",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-team-manager:2"
+          },
+          {
+            "key": "merge",
+            "name": "Merge into Main and Sync Workspace",
+            "stage": "delivery",
+            "dependencies": [
+              "approval"
+            ],
+            "executor": {
+              "type": "tool",
+              "tool_ref": "engineering-tool-delivery-merge:2",
+              "arguments": {
+                "workspace": {
+                  "type": "source",
+                  "source": {
+                    "step": "workspace",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                },
+                "publication": {
+                  "type": "source",
+                  "source": {
+                    "step": "publication",
+                    "port": "result",
+                    "pointer": ""
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.delivery-merge-sync:2"
+              }
+            },
+            "budget": {
+              "max_turns": 1,
+              "timeout_seconds": 7500,
+              "retry_limit": 5
+            },
+            "responsible_role_ref": "software-development.role-developer:2"
+          },
+          {
+            "key": "verified_host_adoption",
+            "name": "核对签名 Host 的验证与采用回执",
+            "stage": "adoption",
+            "dependencies": [
+              "merge"
+            ],
+            "executor": {
+              "type": "agent",
+              "role_ref": "builtin-devdesk-role-administrator:1"
+            },
+            "inputs": {
+              "merge": {
+                "type": "source",
+                "source": {
+                  "step": "merge",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "candidate_regression": {
+                "type": "source",
+                "source": {
+                  "step": "merge_regression",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "access": {
+              "delivery_input_references": true
+            },
+            "task_instructions": "你是发起本轮平台改进的 DevDesk Manager。读取正式合入和合并候选回归原件，核对已合入本项目专用分支的提交与 PR。先返回 needs_input，要求试点制品执行器从确切合入提交构建并独立检验签名 Host，再仅在本轮隔离项目采用候选并复跑原缺口。暂停当前步骤等待执行器回执，不能自行声明已经构建、验证或采用。收到真实执行回执后，核对 commit 和 pull_request 与已冻结的工程回执一致，verified 和 adopted 均为 true，检查两份签名制品 SHA、独立兼容与性能原件摘要 verification_sha256，和在同项目复跑通过的 original_probe。全部核对后按正常最终输出信封交付 result，其中字段 commit、pull_request、candidate_sha256、baseline_sha256、verification_sha256、original_probe、verified、adopted 一律逐值照录已提供的回执，不增加或发明字段。任何字段缺失或不一致须返回 needs_input 指明缺口，不能完成。",
+            "outputs": {
+              "result": {
+                "delivery_ref": "software-development.p5c-trial.adopted-release:1"
+              }
+            },
+            "budget": {
+              "max_turns": 8,
+              "timeout_seconds": 300,
+              "retry_limit": 5
+            }
+          }
+        ],
+        "outputs": {
+          "result": {
+            "step": "verified_host_adoption",
+            "port": "result",
+            "pointer": ""
+          }
+        },
+        "completion": {
+          "op": "all",
+          "rules": [
+            {
+              "op": "equals",
+              "source": {
+                "step": "merge",
+                "port": "result",
+                "pointer": "/synchronized"
+              },
+              "value": true
+            },
+            {
+              "op": "equals",
+              "source": {
+                "step": "merge",
+                "port": "result",
+                "pointer": "/pull_request/merged"
+              },
+              "value": true
+            },
+            {
+              "op": "equals",
+              "source": {
+                "step": "verified_host_adoption",
+                "port": "result",
+                "pointer": "/verified"
+              },
+              "value": true
+            },
+            {
+              "op": "equals",
+              "source": {
+                "step": "verified_host_adoption",
+                "port": "result",
+                "pointer": "/adopted"
+              },
+              "value": true
+            }
+          ]
+        },
+        "scheduling": {
+          "max_concurrency": 4,
+          "max_actions_per_tick": 16,
+          "lease_seconds": 60,
+          "max_retries": 0,
+          "retry_error_codes": [],
+          "agent": {
+            "max_turns_per_wakeup": 8,
+            "max_tool_calls_per_turn": 64,
+            "timeout_seconds": 600
+          }
+        },
+        "rework_policies": {
+          "feature_requirements": {
+            "entry_step": "requirements",
+            "allowed_targets": [
+              "producer_step",
+              "after_confirmed_checkpoint"
+            ],
+            "max_reworks": 5
+          },
+          "feature_design": {
+            "entry_step": "design",
+            "allowed_targets": [
+              "producer_step",
+              "after_confirmed_checkpoint"
+            ],
+            "max_reworks": 5
+          },
+          "feature_planning": {
+            "entry_step": "planning",
+            "allowed_targets": [
+              "producer_step",
+              "after_confirmed_checkpoint"
+            ],
+            "max_reworks": 5
+          },
+          "feature_delivery": {
+            "entry_step": "workspace",
+            "allowed_targets": [
+              "producer_step",
+              "after_confirmed_checkpoint",
+              "child_workflow"
+            ],
+            "max_reworks": 5
+          }
+        },
+        "review_policies": {
+          "requirements_review": {
+            "review_step": "requirements_review",
+            "rejected_when": {
+              "op": "equals",
+              "source": {
+                "step": "requirements_review",
+                "port": "result",
+                "pointer": "/approve"
+              },
+              "value": false
+            },
+            "rework_policy": "feature_requirements",
+            "allow_human_approval": true
+          },
+          "design_review": {
+            "review_step": "design_review",
+            "rejected_when": {
+              "op": "equals",
+              "source": {
+                "step": "design_review",
+                "port": "result",
+                "pointer": "/approve"
+              },
+              "value": false
+            },
+            "rework_policy": "feature_design",
+            "allow_human_approval": true
+          },
+          "plan_review": {
+            "review_step": "plan_review",
+            "rejected_when": {
+              "op": "equals",
+              "source": {
+                "step": "plan_review",
+                "port": "result",
+                "pointer": "/approve"
+              },
+              "value": false
+            },
+            "rework_policy": "feature_planning",
+            "allow_human_approval": true
+          },
+          "review": {
+            "review_step": "review",
+            "rejected_when": {
+              "op": "equals",
+              "source": {
+                "step": "review",
+                "port": "result",
+                "pointer": "/approve"
+              },
+              "value": false
+            },
+            "rework_policy": "feature_delivery",
+            "allow_human_approval": true
+          }
+        },
+        "operation_evidence": {
+          "git.delivery": {
+            "verifier": "software-development.delivery.authorize",
+            "context": {
+              "source_revision": {
+                "from": "arguments",
+                "pointer": "/workspace/revision"
+              },
+              "source_branch": {
+                "from": "platform",
+                "pointer": "/source_branch"
+              },
+              "destination": {
+                "from": "platform",
+                "pointer": "/destination"
+              },
+              "candidate_revision": {
+                "from": "arguments",
+                "pointer": "/publication/revision"
+              },
+              "test_configuration": {
+                "from": "input",
+                "port": "test_configuration"
+              }
+            },
+            "sources": {
+              "review": {
+                "source": {
+                  "step": "review",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "source_publication": {
+                "source": {
+                  "step": "source_publish",
+                  "port": "result",
+                  "pointer": ""
+                },
+                "platform_operation": "git.source.publish"
+              },
+              "source_regression": {
+                "source": {
+                  "step": "regression",
+                  "port": "result",
+                  "pointer": ""
+                },
+                "platform_operation": "tests.project"
+              },
+              "candidate_regression": {
+                "source": {
+                  "step": "merge_regression",
+                  "port": "result",
+                  "pointer": ""
+                },
+                "platform_operation": "tests.project"
+              },
+              "delivery_receipt": {
+                "source": {
+                  "step": "merge",
+                  "port": "result",
+                  "pointer": ""
+                },
+                "platform_operation": "git.delivery.merge"
+              },
+              "approval": {
+                "source": {
+                  "step": "approval",
+                  "port": "result",
+                  "pointer": ""
+                },
+                "human_confirmation": true
+              },
+              "children": {
+                "source": {
+                  "step": "implementation",
+                  "port": "result",
+                  "pointer": ""
+                }
+              },
+              "candidate_advisory": {
+                "source": {
+                  "step": "product_acceptance",
+                  "port": "result",
+                  "pointer": ""
+                }
+              }
+            },
+            "checks": {
+              "workspace.target": [
+                "review"
+              ],
+              "git.source.publish": [
+                "review",
+                "source_regression"
+              ],
+              "git.delivery.open": [
+                "review",
+                "source_publication",
+                "source_regression",
+                "children"
+              ],
+              "git.delivery.merge": [
+                "review",
+                "source_publication",
+                "source_regression",
+                "children",
+                "candidate_regression",
+                "approval"
+              ],
+              "$completion": [
+                "delivery_receipt"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "delivery_type",
+      "identity": "software-development.p5c-trial.adopted-release",
+      "revision": 1,
+      "name": "P5c independently verified Host release",
+      "scope": "global",
+      "data": {
+        "format": "json",
+        "content_schema": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "pull_request": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "candidate_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "baseline_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "verification_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "original_probe": {
+              "type": "string",
+              "minLength": 1
+            },
+            "verified": {
+              "const": true
+            },
+            "adopted": {
+              "const": true
+            }
+          },
+          "required": [
+            "commit",
+            "pull_request",
+            "candidate_sha256",
+            "baseline_sha256",
+            "verification_sha256",
+            "original_probe",
+            "verified",
+            "adopted"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "spec_refs": [
+        "software-development.spec-platform-improvement:1"
+      ]
+    }
+  ],
+  "engineering_base": "software-development.workflow-feature-development:17",
+  "role_overrides": {
+    "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1"
+  },
+  "argv": [
+    "--output",
+    "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/run",
+    "--design",
+    "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/acceptance-design.json",
+    "--host",
+    "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/baseline/devdesk-host",
+    "--web-asset",
+    "target/web/software",
+    "--repository",
+    "xfork24/devdesk",
+    "--branch",
+    "codex/p5c-e2e-711efcb0"
+  ]
+}

@@ -205,7 +205,9 @@ impl Eng<'_> {
         plan: &mut PlatformPlan,
     ) -> Result<PlatformAction> {
         let document = &resources.instance.plan.document;
-        let binding = document.operation_evidence.get(REPOSITORY_DELIVERY_EVIDENCE);
+        let binding = document
+            .operation_evidence
+            .get(REPOSITORY_DELIVERY_EVIDENCE);
         let dynamic_auto = resources.instance.plan.document_override
             && resources.instance.workflow_ref.starts_with("runtime-plan-");
         if binding.is_none() && !dynamic_auto {

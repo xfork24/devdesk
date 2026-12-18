@@ -1,0 +1,115 @@
+// Exercise the dependency gate with API responses; never call GitHub from tests.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import test from 'node:test';
+import gate from '../../.github/scripts/e2e-gate.cjs';
+
+const repository = 'fixture/devdesk';
+const run = (workflow, patch = {}) => ({
+  id: workflow, workflow_id: workflow, run_number: 1, run_attempt: 1,
+  head_sha: 'exact-sha', event: 'push', head_repository: { full_name: repository },
+  status: 'completed', conclusion: 'success', ...patch,
+});
+async function ready(trigger, rust, web, release = [run(3)], quality = [run(4)]) {
+  let upstream;
+  const inputs = { "rust.yml": rust, "web.yml": web, "domain-release.yml": release, "quality-pilots.yml": quality };
+  let result;
+  const calls = [];
+  await gate({
+    context: { repo: { owner: 'fixture', repo: 'devdesk' }, payload: {
+      repository: { full_name: repository }, workflow_run: trigger,
+    } },
+    github: { rest: { actions: { listWorkflowRuns: async (params) => {
+      calls.push(params);
+      assert.equal(params.head_sha, trigger.head_sha);
+      assert.equal(params.event, trigger.event);
+      return { data: { workflow_runs: inputs[params.workflow_id] } };
+    } } } },
+    core: { info() {}, setOutput(name, value) {
+      if (name === 'upstream') upstream = JSON.parse(value);
+      else { assert.equal(name, 'ready'); result = value; }
+    } },
+  });
+  return { result, calls, upstream };
+}
+test('both workflows must succeed for the exact commit and event', async () => {
+  assert.equal((await ready(run(1), [run(1)], [run(2)])).result, 'true');
+  for (const patch of [
+    { status: 'in_progress', conclusion: null }, { conclusion: 'failure' },
+    { conclusion: 'cancelled' }, { head_sha: 'other-sha' }, { event: 'pull_request' },
+    { head_repository: { full_name: 'fork/devdesk' } },
+  ]) assert.equal((await ready(run(1), [run(1)], [run(2, patch)])).result, 'false');
+  assert.equal((await ready(run(1), [run(1)], [])).result, 'false');
+});
+test('a failed or fork trigger does not inspect or execute source code', async () => {
+  for (const patch of [{ conclusion: 'failure' }, { head_repository: { full_name: 'fork/devdesk' } }]) {
+    const result = await ready(run(1, patch), [run(1)], [run(2)]);
+    assert.equal(result.result, 'false');
+    assert.deepEqual(result.calls, []);
+  }
+});
+test('a newer failed run supersedes an older green run regardless of API ordering', async () => {
+  assert.equal((await ready(run(1), [run(1)], [run(2), run(2, {
+    id: 3, run_number: 2, conclusion: 'failure',
+  })])).result, 'false');
+  assert.equal((await ready(run(1), [run(1), run(1, {
+    id: 3, run_number: 2,
+  })], [run(2)])).result, 'false');
+});
+test('a stale completion cannot authorize a newer pending rerun', async () => {
+  assert.equal((await ready(run(1), [run(1, {
+    run_attempt: 2, status: 'in_progress', conclusion: null,
+  })], [run(2)])).result, 'false');
+  assert.equal((await ready(run(1, { run_attempt: 2 }), [run(1, {
+    run_attempt: 2,
+  })], [run(2)])).result, 'true');
+});
+
+test('only successful exact release and quality runs complete the merge candidate', async () => {
+  for (const event of ['push', 'merge_group']) {
+    const runs = [1, 2, 3, 4].map(id => [run(id, { event })]);
+    const good = await ready(runs[3][0], ...runs);
+    assert.equal(good.result, 'true');
+    assert.deepEqual(good.upstream.map(row => row.run), [1, 2, 3, 4]);
+    for (const index of [2, 3]) {
+      for (const patch of [{ head_sha: 'different' }, { head_branch: 'other' }, { conclusion: 'failure' },
+        { status: 'in_progress' }, { event: 'workflow_dispatch' }, { head_repository: { full_name: 'fork/x' } }]) {
+        const bad = [...runs];
+        bad[index] = [{ ...bad[index][0], ...patch }];
+        assert.equal((await ready(runs[0][0], ...bad)).result, 'false');
+      }
+      const missing = [...runs];
+      missing[index] = [];
+      assert.equal((await ready(runs[0][0], ...missing)).result, 'false');
+    }
+  }
+});
+test('PR browser checks still run independently from candidate-only requirements', async () => {
+  const pr = (id) => run(id, { event: 'pull_request' });
+  const result = await ready(pr(2), [pr(1)], [pr(2)], [], []);
+  assert.equal(result.result, 'true');
+  assert.equal(result.calls.length, 2);
+});
+
+test('native acceptance reads the exact event commit and the historical export baseline', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
+  const job = workflow.split('\n  e2e:\n')[1];
+  const checkout = job.split('      - uses: actions/checkout@')[1].split('\n      - ')[0];
+  assert.match(checkout, /^          ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}$/m);
+  assert.match(checkout, /^          fetch-depth: 0$/m);
+  assert.match(checkout, /^          persist-credentials: false$/m);
+});
+
+test('release CI and its default domain set require only repository-owned sources', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/domain-release.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /pile-driving-report|external-report|DEVDESK_REPORT_READ_TOKEN|repository:\s*\$\{\{/);
+  const domains = new URL('../../scripts/release/domains.py', import.meta.url);
+  const listed = execFileSync('python3', [domains.pathname, 'list'], {
+    env: { ...process.env, DEVDESK_REPORT_SOURCE: '/missing-external-checkout' }, encoding: 'utf8',
+  }).trim().split('\n');
+  assert.deepEqual(listed.sort(), ['domain-onboarding', 'software-development']);
+  assert.match(execFileSync('python3', [domains.pathname, 'list', '--include-external'], {
+    encoding: 'utf8',
+  }), /^pile-driving-report$/m);
+});

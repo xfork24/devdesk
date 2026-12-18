@@ -1158,6 +1158,14 @@ impl CliGit {
         Ok(())
     }
 
+    pub fn retire_archived_worktrees(&self, project_id: &str) -> Result<usize> {
+        self.retire_worktrees(&self.project(project_id)?, false)
+    }
+
+    pub fn retire_feature_worktrees(&self, project_id: &str) -> Result<usize> {
+        self.retire_feature_worktrees_in(&self.project(project_id)?)
+    }
+
     pub(crate) fn retire_feature_worktrees_in(&self, project_root: &Path) -> Result<usize> {
         self.retire_worktrees(project_root, true)
     }
@@ -1333,6 +1341,14 @@ impl CliGit {
             "冻结仓库路径不符",
         )?;
         Ok(path)
+    }
+    pub fn snapshot_worktree(
+        &self,
+        c: &RepositoryContext,
+        expected: &str,
+        operation: &str,
+    ) -> Result<String> {
+        self.snapshot_worktree_scoped(c, expected, operation, &[".".into()], &[])
     }
     pub fn snapshot_worktree_scoped(
         &self,

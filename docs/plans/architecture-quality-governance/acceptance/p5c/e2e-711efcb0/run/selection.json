@@ -1,0 +1,62 @@
+{
+  "content_hash": "876c6dbf791efc51589e3af586ff1a4b6b0c5435dbec3ab9d2cc11aff0af7959",
+  "created_at": 0,
+  "data": {
+    "base_workflow_ref": null,
+    "extension_configurations": {
+      "test_configuration": {
+        "independent_runner": "node_test",
+        "language": "JavaScript",
+        "regression": {
+          "files": [
+            "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+          ],
+          "runner": "node_test",
+          "timeout_seconds": 60
+        }
+      }
+    },
+    "harness_permission_ref": null,
+    "manager_turn_timeout_minutes": 30,
+    "orchestration": {
+      "mode": "rust"
+    },
+    "orchestrator_role_ref": null,
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+      "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+      "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+      "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+      "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+    },
+    "sandbox_permission_ref": null,
+    "sandbox_ref": "builtin-sandbox-docker:2",
+    "schema_version": 4,
+    "standard_provenance": null,
+    "standard_ref": null,
+    "test_configuration": {
+      "independent_runner": "node_test",
+      "language": "JavaScript",
+      "regression": {
+        "files": [
+          "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+        ],
+        "runner": "node_test",
+        "timeout_seconds": 60
+      }
+    },
+    "workflow_ref": "software-development.p5c-trial.inspect:1"
+  },
+  "definition_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9:1",
+  "immutable": true,
+  "name": "P5c DevDesk platform improvement",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "project_configuration",
+  "version": 1
+}

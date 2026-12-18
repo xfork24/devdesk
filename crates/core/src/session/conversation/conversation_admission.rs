@@ -315,8 +315,8 @@ impl Engine {
         if c.payload.get("experience_refs").is_some() || c.payload.get("materials").is_some() {
             let (files, guards) = self.input_files(&c.payload, Some(&captured_session.id))?;
             require(
-                files.is_empty() || !formal,
-                "正式工作请从原步骤补件",
+                files.is_empty() || (!formal && c.payload["workflow_improvement"] != true),
+                "正式工作请从原步骤补件，改进反馈不能附带业务原件",
             )?;
             prepared.read_set = prepared.read_set.merge(guards)?;
             let mut context = record(
@@ -354,6 +354,15 @@ impl Engine {
             prepared.changes.push(projection);
         }
         let mut result = json!({"id":tid,"operation_id":tid,"accepted":true});
+        if c.payload["workflow_improvement"] == true {
+            require(!formal, "工作流改进反馈需要普通讨论")?;
+            let batch = self.prepare_improvement_feedback(c, session, &prepared.references)?;
+            batch.response.add_to(&mut result);
+            prepared.read_set = prepared
+                .read_set
+                .merge(batch.reads.versions().iter().cloned())?;
+            prepared.changes.extend(batch.changes);
+        }
         if creating {
             result["effective_session_id"] = json!(sid);
             result["predecessor"] = json!(captured_session.id);

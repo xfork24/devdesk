@@ -2,8 +2,25 @@
 use super::*;
 use devdesk_core::ports::AgentContextReader;
 
-fn preferences(_conn: &rusqlite::Connection, _project: &str) -> Result<RsiPreferences> {
-    Ok(RsiPreferences::default())
+fn preferences(conn: &rusqlite::Connection, project: &str) -> Result<RsiPreferences> {
+    let row = load_table_filtered_params::<Value>(
+        conn,
+        "governance_records",
+        "type='rsi_preferences' AND id=?1",
+        &[&format!("rsi_preferences:{project}")],
+    )?
+    .pop()
+    .map(ConfigurationRecord::from_storage)
+    .transpose()?;
+    let Some(row) = row else {
+        return Ok(RsiPreferences::default());
+    };
+    require(
+        row.scope == Scope::project(project)
+            && row.content_hash == content_digest(&row.refs, &row.data),
+        "项目授权无效",
+    )?;
+    row.decode()
 }
 
 fn candidates(root: &Path, pid: &str, subject: &str) -> Result<Vec<ConfigurationRecord>> {
@@ -21,7 +38,8 @@ fn verify(reader: &Reader, pid: &str, row: &ConfigurationRecord) -> Result<Vec<O
     let d = &row.data;
     require(
         row.scope == Scope::project(pid)
-                && d["project_id"] == pid
+            && row.content_hash == content_digest(&row.refs, d)
+            && d["project_id"] == pid
             && row.definition_id == d["snapshot_id"],
         "经验授权无效",
     )?;
@@ -158,7 +176,8 @@ pub(super) fn methods(
         {
             let d = &row.data;
             if row.scope != Scope::project(&p.id)
-                        || d["digest"]
+                || row.content_hash != content_digest(&row.refs, d)
+                || d["digest"]
                     != configuration_hash(&(
                         "rsi-method/v1",
                         &p.id,

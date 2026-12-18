@@ -1,0 +1,91 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "3f840f309ca6ca4dc560a11fe13c0afb96cf7f5eda37a9c359248a8df3aa15a9",
+      "created_at": 1797044701550,
+      "data": {
+        "artifact_id": "22cdcb51-c872-66c6-a980-6fd9b898bc61",
+        "delivery_ref": "software-development.delivery-implementation-report:3",
+        "execution_id": "0059ead0-d5b7-56d7-a117-cecfb2a60dce",
+        "input_digest": "7c5dec7fdb1e8151afcf765a58f1640d67be55b47e53d6b3a6d4eef972fd8c4d",
+        "input_manifest_ref": "workflow-inputs:0059ead0-d5b7-56d7-a117-cecfb2a60dce",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "fc97a175-0619-69f9-abcd-2b8dd3374404",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "efad333c-c95d-a8f0-acba-4a50dcaca877",
+              "protocol_artifact": "c4de5f3e-cfc1-43f4-82a9-7b17bd119004",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "cc2f04c5-6a36-ddd6-8b7d-2a6cfb83c954",
+              "turn_id": "0936d849-9d22-3f31-2537-d0959a13db70",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-implementation-report:3"
+          ],
+          "turn_id": "0936d849-9d22-3f31-2537-d0959a13db70",
+          "value_digest": "3f411353e7ef36c5d5090a4276e9a8689946a10cc4c06085bd06a3fa3ec11b8e"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-scope-and-version",
+              "kind": "semantic",
+              "name": "任务范围与版本",
+              "passed": null,
+              "spec_ref": "software-development.spec-implementation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-content-and-interfaces",
+              "kind": "semantic",
+              "name": "变更说明与 AC 对应",
+              "passed": null,
+              "spec_ref": "software-development.spec-implementation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-evidence-provenance",
+              "kind": "semantic",
+              "name": "测试归属与验证真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-implementation-report:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-implementation-report:3",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-implementation-report:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "3f411353e7ef36c5d5090a4276e9a8689946a10cc4c06085bd06a3fa3ec11b8e"
+        },
+        "value": "# Host 详情目录实现报告\n\nTask `9699a77c-e4c8-5a1a-84a1-2899e27bf899` 已在平台提供的工作区版本 `d4f91d36217b0d86261294bc5b0d1b03cd1a02bc` 上完成实现。候选提交由平台检查点记录。\n\n## 实现与验收对应\n\n- **AC-1**：平台 Red 回执 `1edd4282-a432-8294-39ee-87930e4aab33` 记录实际被测检查点 `d4f91d36217b0d86261294bc5b0d1b03cd1a02bc` 上 1 项业务断言因缺少嵌入 JSON 而预期失败，退出码为 1。任务列出的原始基线 `711efcb0a26fb36c5baab6c0a21945fb66b6a4d9` 上的认证 HTTP 复现仍待 Feature 制品验收。回执来源为 `execution-input:0059ead0-d5b7-56d7-a117-cecfb2a60dce:red`。\n- **AC-2**：SPI 通过 `include_bytes!` 编译嵌入同目录的 `agent_improvement.json`，复用 `ImprovementCapability` 与 `ImprovementAsset`。详情首次使用时校验整数版本 `1`、必需目标和目标唯一性，并缓存只读结果。认证 HTTP 详情与 CLI `--describe` 共用装配函数，在原 `discovery` 旁添加顶层描述符。嵌入数据异常时，HTTP 返回 500，CLI 非零退出。已更新 SDK 契约和 SPI 文件索引，发行 `catalog.json` 继续通过 `--describe` 生成。冻结设计来源为 `execution-input:0059ead0-d5b7-56d7-a117-cecfb2a60dce:design`。\n- **AC-3**：默认 HTTP 和 CLI `--print` 继续使用 `Capabilities::current()`。保留既有认证、生命周期检查、目录封装与 RPC 发现路径。项目回归保留原 schema、handlers、rpc、L0/L1 断言并补充嵌入数据断言。实际双版本保留场景待 Feature 验证。\n- **AC-4、AC-5**：新增详情逻辑只使用编译嵌入数据及进程内缓存，复用既有目录读取，不引入运行时文件、网络或持久化访问。四类入口的配对性能、响应大小和进程网络观测待 Feature 实测。\n- **AC-6**：本次实现关联原 verify 执行 `623e9da4-8a73-e11f-ceec-fab3f506a8fd` 及证据 SHA-256 `0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a`。候选提交、签名制品摘要及交付、发布、采用、回退状态待各自平台回执确认。\n\n## 本地验证\n\n在 `/work` 使用 Node `v24.13.0` 执行以下检查。\n\n- `timeout 60s node --test --test-reporter=./plugins/software-development/runtime/node-reporter.mjs /work/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs` 退出 0，结构化报告 1 项通过（命令观察 `16bb0a`）。独立测试未修改，SHA-256 `3bc4f7d3797c009ae7ee6a37568fe8d0bca48e8b851f83ae39ca2a82940362b9` 与平台 Red 快照一致。\n- `timeout 60s node --test --test-reporter=./plugins/software-development/runtime/node-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 退出 0，结构化报告 2 项通过（`d14252`）。仓库报告器摘要与冻结配置一致。正式隔离 Green 和项目回归等待平台在确切候选上运行。\n- `python3 scripts/check/check-docs.py` 因容器缺少 Git 退出 1（`7553db`）。随后通过 Python 调用同一检查器的源码归档分支，退出 0，117 份当前文档、文件索引和本地链接均通过（`a615d7`）。\n- `cargo check --locked -p devdesk-host` 退出 127（`9b51d`），`bash scripts/check/check-architecture.sh` 在调用 `cargo metadata` 时退出 1（`b1ca03`）。容器缺少 Cargo，工具链下载域名解析也失败。本轮未执行 Rust 编译、Host 运行验证或异常制品验证。`python3 -B tests/live/p5c_verify_candidate.py --help` 退出 0（`4240b0`），确认现有制品验收入口可装载。"
+      },
+      "definition_id": "0059ead0-d5b7-56d7-a117-cecfb2a60dce",
+      "id": "2ee02bf9-9d3f-21b3-b77a-27058f7c771f",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"2ee02bf9-9d3f-21b3-b77a-27058f7c771f\",\"pointer\":\"\",\"value_digest\":\"3f411353e7ef36c5d5090a4276e9a8689946a10cc4c06085bd06a3fa3ec11b8e\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

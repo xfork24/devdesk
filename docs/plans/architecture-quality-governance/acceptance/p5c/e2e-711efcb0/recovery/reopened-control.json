@@ -1,0 +1,2346 @@
+{
+  "allowed_actions": [
+    "inspect",
+    "preview",
+    "apply",
+    "stop",
+    "cancel",
+    "pause"
+  ],
+  "children": [],
+  "children_page": {
+    "more": false,
+    "next_offset": null,
+    "offset": 0
+  },
+  "human_gates": {
+    "items": [],
+    "total": 0
+  },
+  "page": {
+    "document_complete": false,
+    "limit": 64,
+    "next_offset": null,
+    "offset": 0,
+    "summary": true,
+    "total": 21
+  },
+  "record": {
+    "id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "revision": 28
+  },
+  "runtime": {
+    "active_plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "cancel_requested": false,
+    "control_version": 1,
+    "human_governance": true,
+    "inputs": {
+      "feature": {
+        "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+        "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+        "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+      },
+      "test_configuration": {
+        "independent_runner": "node_test",
+        "language": "JavaScript",
+        "regression": {
+          "files": [
+            "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+          ],
+          "runner": "node_test",
+          "timeout_seconds": 60
+        }
+      }
+    },
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "contract_parts": "workflow.execution.inspect: part=contract",
+      "document": {
+        "steps": [
+          {
+            "confirmation": "automatic",
+            "dependencies": [],
+            "executor": {
+              "role_ref": "software-development.role-analyst:2",
+              "type": "agent"
+            },
+            "key": "requirements",
+            "name": "Draft Product Requirements",
+            "node_id": "node-5611ad91f2e0e25addd41f217582ee4c"
+          },
+          {
+            "confirmation": "human",
+            "dependencies": [
+              "requirements"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "type": "agent"
+            },
+            "key": "requirements_review",
+            "name": "Review and Approve PRD",
+            "node_id": "node-ec681d016ee366041c823659a35ffd97"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "requirements_review"
+            ],
+            "executor": {
+              "arguments": {},
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "type": "tool"
+            },
+            "key": "source_workspace",
+            "name": "Capture Source Baseline",
+            "node_id": "node-89fa0af03ac53012d3efe264fa4223a9"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "source_workspace"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-architect:2",
+              "type": "agent"
+            },
+            "key": "design",
+            "name": "Design Architecture and Interfaces",
+            "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e"
+          },
+          {
+            "confirmation": "human",
+            "dependencies": [
+              "design",
+              "source_workspace"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "type": "agent"
+            },
+            "key": "design_review",
+            "name": "Review and Approve Design",
+            "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "design_review"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-architect:2",
+              "type": "agent"
+            },
+            "key": "planning",
+            "name": "Plan Tasks and Dependencies",
+            "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743"
+          },
+          {
+            "confirmation": "human",
+            "dependencies": [
+              "planning"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "type": "agent"
+            },
+            "key": "plan_review",
+            "name": "Review and Approve Task Plan",
+            "node_id": "node-5dea1c597d94167feb3cc40a444537f5"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "plan_review"
+            ],
+            "executor": {
+              "arguments": {
+                "items": {
+                  "source": {
+                    "pointer": "/tasks",
+                    "port": "result",
+                    "step": "planning"
+                  },
+                  "type": "source"
+                },
+                "relations": {
+                  "type": "constant",
+                  "value": {
+                    "feature": [
+                      "$owner"
+                    ]
+                  }
+                },
+                "type_ref": {
+                  "type": "constant",
+                  "value": "software-development.task:1"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "builtin-tool-entities-create:1",
+              "type": "tool"
+            },
+            "key": "tasks",
+            "name": "Register Approved Task Graph",
+            "node_id": "node-59728f68654f9aa68729e3af1cc1d16a"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "tasks"
+            ],
+            "executor": {
+              "foreach": {
+                "item_input": "item",
+                "max_concurrency": 4,
+                "min_items": 1,
+                "source": {
+                  "pointer": "/created",
+                  "port": "result",
+                  "step": "tasks"
+                }
+              },
+              "type": "workflow",
+              "work_binding": {
+                "input": "item",
+                "pointer": "/work_ref"
+              },
+              "workflow_ref": "software-development.workflow-task-development:14"
+            },
+            "key": "implementation",
+            "name": "Execute Task Dependency Graph",
+            "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "implementation"
+            ],
+            "executor": {
+              "arguments": {},
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "type": "tool"
+            },
+            "key": "workspace_current",
+            "name": "Read Integrated Feature Workspace",
+            "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "workspace_current"
+            ],
+            "executor": {
+              "arguments": {
+                "allowed_paths": {
+                  "type": "constant",
+                  "value": [
+                    "."
+                  ]
+                },
+                "diff_base": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  },
+                  "type": "source"
+                },
+                "include_diff": {
+                  "type": "constant",
+                  "value": true
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace_current"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {
+                "diff": "/changes/diff",
+                "result": "",
+                "scope_diff": "/scope_changes/diff"
+              },
+              "tool_ref": "engineering-tool-checkpoint:2",
+              "type": "tool"
+            },
+            "key": "workspace",
+            "name": "Capture Feature Checkpoint and Diff",
+            "node_id": "node-608898a20ff6c2052c731aa6450b23ce"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "workspace"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "type": "agent"
+            },
+            "key": "review",
+            "name": "Review Feature Changes",
+            "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "review"
+            ],
+            "executor": {
+              "arguments": {
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-project-tests:3",
+              "type": "tool"
+            },
+            "key": "regression",
+            "name": "Run Feature Source Regression Tests",
+            "node_id": "node-8835015ccb43d53723ae9af9c81313be"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "regression"
+            ],
+            "executor": {
+              "arguments": {
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-source-publish:2",
+              "type": "tool"
+            },
+            "key": "source_publish",
+            "name": "Commit and Push Feature Branch",
+            "node_id": "node-86f60c0d365c207cd7b1174356ffb590"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "source_publish"
+            ],
+            "executor": {
+              "arguments": {
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-target:2",
+              "type": "tool"
+            },
+            "key": "target",
+            "name": "Resolve Main Branch Baseline",
+            "node_id": "node-f879633d18f9ea8992c1de418390aa64"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "target"
+            ],
+            "executor": {
+              "arguments": {
+                "target": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "target"
+                  },
+                  "type": "source"
+                },
+                "validation_paths": {
+                  "type": "constant",
+                  "value": [
+                    "tests/.devdesk",
+                    "evidence/.devdesk"
+                  ]
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-delivery-open:3",
+              "type": "tool"
+            },
+            "key": "publication",
+            "name": "Prepare Merge Candidate and Open Pull Request",
+            "node_id": "node-61e2cd862e10a71eb55393b87540aa94"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "publication"
+            ],
+            "executor": {
+              "arguments": {
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "publication"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-project-tests:3",
+              "type": "tool"
+            },
+            "key": "merge_regression",
+            "name": "Run Merge Candidate Regression Tests",
+            "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "merge_regression",
+              "regression",
+              "review",
+              "requirements"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-product-project-manager:1",
+              "type": "agent"
+            },
+            "key": "product_acceptance",
+            "name": "Prepare Product Acceptance and Release Opinion",
+            "node_id": "node-5db9cd3c363036e5556432dd7d76eebf"
+          },
+          {
+            "confirmation": "human",
+            "dependencies": [
+              "merge_regression",
+              "product_acceptance"
+            ],
+            "executor": {
+              "arguments": {
+                "merge_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "merge_regression"
+                  },
+                  "type": "source"
+                },
+                "product_acceptance": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "product_acceptance"
+                  },
+                  "type": "source"
+                },
+                "publication": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "publication"
+                  },
+                  "type": "source"
+                },
+                "review": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "review"
+                  },
+                  "type": "source"
+                },
+                "source_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "regression"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "builtin-tool-materials-capture:2",
+              "type": "tool"
+            },
+            "key": "approval",
+            "name": "Approve Main Branch Merge",
+            "node_id": "node-2152fe1c49735c769ef8302da29586a1"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "approval"
+            ],
+            "executor": {
+              "arguments": {
+                "publication": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "publication"
+                  },
+                  "type": "source"
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "engineering-tool-delivery-merge:2",
+              "type": "tool"
+            },
+            "key": "merge",
+            "name": "Merge into Main and Sync Workspace",
+            "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657"
+          },
+          {
+            "confirmation": "automatic",
+            "dependencies": [
+              "merge"
+            ],
+            "executor": {
+              "role_ref": "builtin-devdesk-role-administrator:1",
+              "type": "agent"
+            },
+            "key": "verified_host_adoption",
+            "name": "核对签名 Host 的验证与采用回执",
+            "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b"
+          }
+        ]
+      },
+      "standard_ref": null,
+      "summary": true,
+      "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+    },
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+      "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+      "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+      "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+      "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+    },
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "schema_version": 6,
+    "status": "failed",
+    "steps": [
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-analyst:8",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "b2f1af46cd61f40ca86f6b1a03943ed0efd3bf6533e2d805759b01714ab5dc17",
+        "finished": 1797041640751,
+        "id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+        "outputs": {
+          "result": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+        },
+        "path": "/requirements",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "已形成 PRD，明确详细 HTTP 与 CLI 的描述符契约、基线复现、候选验证、独立兼容性任务、性能对照及回执追溯要求。需求基线待独立评审和人工确认。",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+        "started": 1797041575029,
+        "status": "completed",
+        "step": "requirements",
+        "tool_call_id": null,
+        "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "70a838576193e5f308558e75845e5c5dc9fc423d671e00969a49fce38c15416d",
+        "finished": 1797041737832,
+        "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "node_id": "node-ec681d016ee366041c823659a35ffd97",
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "path": "/requirements_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "冻结 PRD 通过独立评审，五项检查全部通过。",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+        "started": 1797041642094,
+        "status": "completed",
+        "step": "requirements_review",
+        "tool_call_id": null,
+        "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f371b72b055fd4db78513336326223f61f462d931843d11e078c10c7a1137b00",
+        "finished": 1797041756870,
+        "id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+        "outputs": {
+          "result": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf"
+        },
+        "path": "/source_workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": 1797041756723,
+        "status": "completed",
+        "step": "source_workspace",
+        "tool_call_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "3b1b628771363da2463bcaadddaf928ebd53a7545f8547d7f2fcdddb0fcb74d2",
+        "failure": {
+          "code": "blocked",
+          "effect": "not_applied",
+          "kind": "technical",
+          "message": "代码文件或总量超过导出限制",
+          "source_ref": "caf84cc5-d375-41e9-3e00-a63d64b23f7a"
+        },
+        "finished": 1797041882865,
+        "id": "51db2da8-3b71-96e5-99d1-6744ff83eff9",
+        "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+        "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+        "outputs": {},
+        "path": "/design",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "代码文件或总量超过导出限制",
+        "retry_of": "ece808d0-0cb8-37dc-f395-3323d0dccc4a",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "89698a94-a9ad-fddf-0ecb-1b9d487a1a99",
+        "started": 1797041835101,
+        "status": "failed",
+        "step": "design",
+        "tool_call_id": null,
+        "turn_id": "caf84cc5-d375-41e9-3e00-a63d64b23f7a",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "97292024a1d56c05bcf4a59aef031d710904a462de8b9c65a679836ea5fdb662",
+        "finished": null,
+        "id": "2765a3e5-f995-c3ef-09ee-92870582c925",
+        "input_digest": "",
+        "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+        "outputs": {},
+        "path": "/design_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "design_review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f4a26f8eef6179395869be068f921ffc7700703b614c2c2fddaa0b08f8205764",
+        "finished": null,
+        "id": "3a19e680-4f86-c5db-ae2b-6359820ab8a1",
+        "input_digest": "",
+        "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+        "outputs": {},
+        "path": "/planning",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "planning",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "63a3d11063abd42d89402ff208edbf6379bbfba5b6581a6fffb8854ca166f82f",
+        "finished": null,
+        "id": "819c69b5-04f7-d385-eec0-35bb540758d4",
+        "input_digest": "",
+        "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+        "outputs": {},
+        "path": "/plan_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "plan_review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "d07c9df528e0ddbb3d25f34c34e4687a35a62ba3563cdd7dffb31c086d13595b",
+        "finished": null,
+        "id": "8c45852f-163d-e6d1-c145-8a87d0172843",
+        "input_digest": "",
+        "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+        "outputs": {},
+        "path": "/tasks",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "tasks",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f8b01ce3dc79ad79163bd8e2d81d8c3b2d03a68de60ab8985a1f2fbced31f0d6",
+        "finished": null,
+        "id": "0bb197ad-b57f-c8b5-aa04-cd7c272a669f",
+        "input_digest": "",
+        "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+        "outputs": {},
+        "path": "/implementation",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "implementation",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "eab595a4c2bb7c5de9706269f9ddd31428f2f31beb27b63b73ec799bed67f1ea",
+        "finished": null,
+        "id": "d5196bee-5f26-c23b-f428-d4b0e3c380d3",
+        "input_digest": "",
+        "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+        "outputs": {},
+        "path": "/workspace_current",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "workspace_current",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "65229b76cf76307a971179a74edf4a0dcbdbc04aefcc9a6d274f9b62962245d9",
+        "finished": null,
+        "id": "87b54cb5-6c89-ae2e-9639-bfe7d7259b3f",
+        "input_digest": "",
+        "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+        "outputs": {},
+        "path": "/workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "workspace",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "6c774b6a9c32d454ff49fb2fd9a7def9f4026cd3afe63021210d35d76c8ebbf0",
+        "finished": null,
+        "id": "6b6ad489-4fd6-90da-856c-d7c7afc270db",
+        "input_digest": "",
+        "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+        "outputs": {},
+        "path": "/review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "3fc9a41c6313a159cf7ca1d8d013b80e0cf724970ebbf43b988cc208214d0fb2",
+        "finished": null,
+        "id": "454e704f-56a2-84c9-40ef-14d9209fe7af",
+        "input_digest": "",
+        "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+        "outputs": {},
+        "path": "/regression",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "regression",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "9c6ff338502f9eadfdd01d0c7d88c85e36a0e2a6c895bc1a2e83d20cde864bc0",
+        "finished": null,
+        "id": "9503a475-a931-14ae-6c5d-aefbd8ccdd6b",
+        "input_digest": "",
+        "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+        "outputs": {},
+        "path": "/source_publish",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "source_publish",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "b677ab4a126a3d43bf62cafbf694b909197a99fa3d50990137cf1e5e1e3e85cf",
+        "finished": null,
+        "id": "336d56cb-9b1d-c323-c51f-be96b4149296",
+        "input_digest": "",
+        "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+        "outputs": {},
+        "path": "/target",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "target",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "bdabaa5cb7f26c5de9d4e6905be1492efcf6027dfe88dfca8652b1507001d95a",
+        "finished": null,
+        "id": "8dcbadc0-dd3e-4eb2-9404-d2da7b7f53db",
+        "input_digest": "",
+        "node_id": "node-61e2cd862e10a71eb55393b87540aa94",
+        "outputs": {},
+        "path": "/publication",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "publication",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "8ad2a0c1fb26525f124443bde9f43486430b1965410d0a6e36a6313077a201da",
+        "finished": null,
+        "id": "383a63bb-d3c6-e4de-cd7b-5350e5b499f6",
+        "input_digest": "",
+        "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+        "outputs": {},
+        "path": "/merge_regression",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge_regression",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "9a1a7196b2d21224909745906278e6609610ea3325b72fec0c51782cc835bda8",
+        "finished": null,
+        "id": "a2afcc4c-fde8-1e21-e1ec-22971e2f190d",
+        "input_digest": "",
+        "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+        "outputs": {},
+        "path": "/product_acceptance",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "product_acceptance",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "bba3e6d6ee7bff537144bf2eb4934f1efa1f3044d26847ffc538bafc22248ff0",
+        "finished": null,
+        "id": "f5c3dcc4-20a7-23b6-4fa3-e8eb4b862057",
+        "input_digest": "",
+        "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+        "outputs": {},
+        "path": "/approval",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "approval",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "1aef67cc4b78fb50dc4fe0949137f69dce73eeebb63968e99f03925bb7ff5c88",
+        "finished": null,
+        "id": "1bceb12d-ecd2-080e-95d4-f55caadde115",
+        "input_digest": "",
+        "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+        "outputs": {},
+        "path": "/merge",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "35dd7f9cb95dddbfb2d2e16a171663a6496215e610644f85befd670d6df8f357",
+        "finished": null,
+        "id": "10661a32-9943-e8b0-f1bd-2e1caf899887",
+        "input_digest": "",
+        "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+        "outputs": {},
+        "path": "/verified_host_adoption",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "verified_host_adoption",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      }
+    ],
+    "user_request": {
+      "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+      "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+      "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+    },
+    "workflow_ref": "software-development.p5c-trial.release-delivery:1"
+  },
+  "steps": [
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤已派发或结束"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-analyst:8",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "b2f1af46cd61f40ca86f6b1a03943ed0efd3bf6533e2d805759b01714ab5dc17",
+        "finished": 1797041640751,
+        "id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+        "outputs": {
+          "result": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+        },
+        "path": "/requirements",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "已形成 PRD，明确详细 HTTP 与 CLI 的描述符契约、基线复现、候选验证、独立兼容性任务、性能对照及回执追溯要求。需求基线待独立评审和人工确认。",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+        "started": 1797041575029,
+        "status": "completed",
+        "step": "requirements",
+        "tool_call_id": null,
+        "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "requirements",
+      "step_revision": 6
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤已派发或结束"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": "433896ee-57e9-9486-5039-1dab107a6af7",
+      "confirmation_status": "confirmed",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "70a838576193e5f308558e75845e5c5dc9fc423d671e00969a49fce38c15416d",
+        "finished": 1797041737832,
+        "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "node_id": "node-ec681d016ee366041c823659a35ffd97",
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "path": "/requirements_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "冻结 PRD 通过独立评审，五项检查全部通过。",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+        "started": 1797041642094,
+        "status": "completed",
+        "step": "requirements_review",
+        "tool_call_id": null,
+        "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-ec681d016ee366041c823659a35ffd97",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "requirements_review",
+      "step_revision": 6
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤已派发或结束"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f371b72b055fd4db78513336326223f61f462d931843d11e078c10c7a1137b00",
+        "finished": 1797041756870,
+        "id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+        "outputs": {
+          "result": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf"
+        },
+        "path": "/source_workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": 1797041756723,
+        "status": "completed",
+        "step": "source_workspace",
+        "tool_call_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "source_workspace",
+      "step_revision": 5
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤已派发或结束"
+        },
+        "retry": {
+          "allowed": true,
+          "code": "ready",
+          "reason": ""
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "3b1b628771363da2463bcaadddaf928ebd53a7545f8547d7f2fcdddb0fcb74d2",
+        "failure": {
+          "code": "blocked",
+          "effect": "not_applied",
+          "kind": "technical",
+          "message": "代码文件或总量超过导出限制",
+          "source_ref": "caf84cc5-d375-41e9-3e00-a63d64b23f7a"
+        },
+        "finished": 1797041882865,
+        "id": "51db2da8-3b71-96e5-99d1-6744ff83eff9",
+        "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+        "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+        "outputs": {},
+        "path": "/design",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "代码文件或总量超过导出限制",
+        "retry_of": "ece808d0-0cb8-37dc-f395-3323d0dccc4a",
+        "round": 1,
+        "sequence": 1,
+        "session_id": "89698a94-a9ad-fddf-0ecb-1b9d487a1a99",
+        "started": 1797041835101,
+        "status": "failed",
+        "step": "design",
+        "tool_call_id": null,
+        "turn_id": "caf84cc5-d375-41e9-3e00-a63d64b23f7a",
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "manager_assigned": true,
+      "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+      "recovery": {
+        "continue_operation": null,
+        "fixture_repair": null,
+        "history": [
+          {
+            "call_id": null,
+            "id": "workflow-repair:51db2da8-3b71-96e5-99d1-6744ff83eff9:1",
+            "record": {
+              "action": "设计回执确认工作区代码导出超限，effect=not_applied；已核对 source_workspace 的平台快照绑定提交 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9。按原冻结范围重建只读设计执行，优先通过平台挂载的基线工作区分批定位并读取能力目录、CLI 与独立验证入口的必要文件，避免再次整库或整目录导出；若在挂载阶段即再次超限，记录具体阶段与平台诊断。",
+              "action_digest": "0b19450ab53c59d30367634de40b2665226a35b3c9a7156cb2461ed5b7494a66",
+              "charge_turn": false,
+              "client_message_id": "51db2da8-3b71-96e5-99d1-6744ff83eff9:1",
+              "execution_id": "51db2da8-3b71-96e5-99d1-6744ff83eff9",
+              "original_execution_id": "ece808d0-0cb8-37dc-f395-3323d0dccc4a",
+              "phase": "manager",
+              "session_id": null,
+              "source_failure": {
+                "code": "blocked",
+                "message": "代码文件或总量超过导出限制",
+                "source_ref": "7306f50b-5fe8-ca6d-c6a3-e41ac8aa216b"
+              },
+              "source_turn_id": "7306f50b-5fe8-ca6d-c6a3-e41ac8aa216b"
+            },
+            "result": null,
+            "started": 1797041835937,
+            "status": "failed",
+            "turn_id": "caf84cc5-d375-41e9-3e00-a63d64b23f7a"
+          }
+        ],
+        "human_required": false,
+        "kind": "technical_failure",
+        "operation": "workflow.step.retry",
+        "reason": null,
+        "remaining": 4,
+        "status": "needs_manager"
+      },
+      "retry_count": 1,
+      "retry_limit": 5,
+      "step": "design",
+      "step_revision": 5
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": false,
+      "confirmation_ref": null,
+      "confirmation_status": "pending",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "97292024a1d56c05bcf4a59aef031d710904a462de8b9c65a679836ea5fdb662",
+        "finished": null,
+        "id": "2765a3e5-f995-c3ef-09ee-92870582c925",
+        "input_digest": "",
+        "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+        "outputs": {},
+        "path": "/design_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "design_review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": false,
+      "input_gap": null,
+      "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+      "recovery": null,
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "design_review",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f4a26f8eef6179395869be068f921ffc7700703b614c2c2fddaa0b08f8205764",
+        "finished": null,
+        "id": "3a19e680-4f86-c5db-ae2b-6359820ab8a1",
+        "input_digest": "",
+        "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+        "outputs": {},
+        "path": "/planning",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "planning",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "planning",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": false,
+      "confirmation_ref": null,
+      "confirmation_status": "pending",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "63a3d11063abd42d89402ff208edbf6379bbfba5b6581a6fffb8854ca166f82f",
+        "finished": null,
+        "id": "819c69b5-04f7-d385-eec0-35bb540758d4",
+        "input_digest": "",
+        "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+        "outputs": {},
+        "path": "/plan_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "plan_review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": false,
+      "input_gap": null,
+      "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+      "recovery": null,
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "plan_review",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "d07c9df528e0ddbb3d25f34c34e4687a35a62ba3563cdd7dffb31c086d13595b",
+        "finished": null,
+        "id": "8c45852f-163d-e6d1-c145-8a87d0172843",
+        "input_digest": "",
+        "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+        "outputs": {},
+        "path": "/tasks",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "tasks",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "tasks",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "f8b01ce3dc79ad79163bd8e2d81d8c3b2d03a68de60ab8985a1f2fbced31f0d6",
+        "finished": null,
+        "id": "0bb197ad-b57f-c8b5-aa04-cd7c272a669f",
+        "input_digest": "",
+        "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+        "outputs": {},
+        "path": "/implementation",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "implementation",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "implementation",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "eab595a4c2bb7c5de9706269f9ddd31428f2f31beb27b63b73ec799bed67f1ea",
+        "finished": null,
+        "id": "d5196bee-5f26-c23b-f428-d4b0e3c380d3",
+        "input_digest": "",
+        "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+        "outputs": {},
+        "path": "/workspace_current",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "workspace_current",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "workspace_current",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "65229b76cf76307a971179a74edf4a0dcbdbc04aefcc9a6d274f9b62962245d9",
+        "finished": null,
+        "id": "87b54cb5-6c89-ae2e-9639-bfe7d7259b3f",
+        "input_digest": "",
+        "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+        "outputs": {},
+        "path": "/workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "workspace",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "workspace",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": false,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "6c774b6a9c32d454ff49fb2fd9a7def9f4026cd3afe63021210d35d76c8ebbf0",
+        "finished": null,
+        "id": "6b6ad489-4fd6-90da-856c-d7c7afc270db",
+        "input_digest": "",
+        "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+        "outputs": {},
+        "path": "/review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "review",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+      "recovery": null,
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "review",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": false,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "3fc9a41c6313a159cf7ca1d8d013b80e0cf724970ebbf43b988cc208214d0fb2",
+        "finished": null,
+        "id": "454e704f-56a2-84c9-40ef-14d9209fe7af",
+        "input_digest": "",
+        "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+        "outputs": {},
+        "path": "/regression",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "regression",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+      "recovery": null,
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "regression",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "9c6ff338502f9eadfdd01d0c7d88c85e36a0e2a6c895bc1a2e83d20cde864bc0",
+        "finished": null,
+        "id": "9503a475-a931-14ae-6c5d-aefbd8ccdd6b",
+        "input_digest": "",
+        "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+        "outputs": {},
+        "path": "/source_publish",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "source_publish",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "source_publish",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "b677ab4a126a3d43bf62cafbf694b909197a99fa3d50990137cf1e5e1e3e85cf",
+        "finished": null,
+        "id": "336d56cb-9b1d-c323-c51f-be96b4149296",
+        "input_digest": "",
+        "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+        "outputs": {},
+        "path": "/target",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "target",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "target",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "bdabaa5cb7f26c5de9d4e6905be1492efcf6027dfe88dfca8652b1507001d95a",
+        "finished": null,
+        "id": "8dcbadc0-dd3e-4eb2-9404-d2da7b7f53db",
+        "input_digest": "",
+        "node_id": "node-61e2cd862e10a71eb55393b87540aa94",
+        "outputs": {},
+        "path": "/publication",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "publication",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-61e2cd862e10a71eb55393b87540aa94",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "publication",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": false,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "8ad2a0c1fb26525f124443bde9f43486430b1965410d0a6e36a6313077a201da",
+        "finished": null,
+        "id": "383a63bb-d3c6-e4de-cd7b-5350e5b499f6",
+        "input_digest": "",
+        "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+        "outputs": {},
+        "path": "/merge_regression",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge_regression",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+      "recovery": null,
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "merge_regression",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "9a1a7196b2d21224909745906278e6609610ea3325b72fec0c51782cc835bda8",
+        "finished": null,
+        "id": "a2afcc4c-fde8-1e21-e1ec-22971e2f190d",
+        "input_digest": "",
+        "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+        "outputs": {},
+        "path": "/product_acceptance",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "product_acceptance",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "product_acceptance",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "pending",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "bba3e6d6ee7bff537144bf2eb4934f1efa1f3044d26847ffc538bafc22248ff0",
+        "finished": null,
+        "id": "f5c3dcc4-20a7-23b6-4fa3-e8eb4b862057",
+        "input_digest": "",
+        "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+        "outputs": {},
+        "path": "/approval",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "approval",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": false,
+      "input_gap": null,
+      "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "approval",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "1aef67cc4b78fb50dc4fe0949137f69dce73eeebb63968e99f03925bb7ff5c88",
+        "finished": null,
+        "id": "1bceb12d-ecd2-080e-95d4-f55caadde115",
+        "input_digest": "",
+        "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+        "outputs": {},
+        "path": "/merge",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "merge",
+      "step_revision": 1
+    },
+    {
+      "actions": {
+        "accept": {
+          "allowed": false,
+          "code": "blocked",
+          "reason": "步骤没有可接纳的结果"
+        },
+        "dispatch": {
+          "allowed": false,
+          "code": "dependencies",
+          "reason": "步骤依赖尚未接纳"
+        },
+        "retry": {
+          "allowed": false,
+          "code": "execution_state",
+          "reason": "步骤不在技术失败或取消状态"
+        }
+      },
+      "completion_overridden": false,
+      "completion_satisfied": true,
+      "confirmation_ref": null,
+      "confirmation_status": "not_required",
+      "confirmation_waiver_ref": null,
+      "delivery_refresh": null,
+      "dispatchable": false,
+      "execution": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "35dd7f9cb95dddbfb2d2e16a171663a6496215e610644f85befd670d6df8f357",
+        "finished": null,
+        "id": "10661a32-9943-e8b0-f1bd-2e1caf899887",
+        "input_digest": "",
+        "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+        "outputs": {},
+        "path": "/verified_host_adoption",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "verified_host_adoption",
+        "tool_call_id": null,
+        "turn_id": null,
+        "workflow_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "workflow_revision_id": "software-development.p5c-trial.release-delivery:1"
+      },
+      "human_satisfied": true,
+      "input_gap": null,
+      "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+      "retry_count": 0,
+      "retry_limit": 5,
+      "step": "verified_host_adoption",
+      "step_revision": 1
+    }
+  ]
+}

@@ -60,6 +60,7 @@ fn walk(
     let project = text(r, "project_id")?;
     let mut own = Usage::default();
     let mut participants = BTreeMap::new();
+    let mut improvements = BTreeSet::new();
     for root in r["workflows"]
         .as_array()
         .into_iter()
@@ -83,6 +84,14 @@ fn walk(
                     &row["step_execution_id"],
                 ));
                 participants.insert(key,json!({"root":root,"agent":row["agent"],"role":row["role_ref"],"instance":row["agent_instance_id"],"step":row["step_execution_id"],"plan":row["plan_revision_id"],"model":row["model_revision_id"]}));
+                for id in row["improvement_request_ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    improvements.insert(id.to_owned());
+                }
             }
             if data["next_cursor"].is_null() {
                 break data;
@@ -126,7 +135,7 @@ fn walk(
     Ok((
         json!({"request_id":r["id"],"service":r["service"],"version":r["version"],"digest":r["digest"],"organization":r["organization"],
         "project_id":project,"status":r["status"],"ticket":r["ticket"],"workflows":r["workflows"],"target_root":r["target_root"],
-        "decisions":r["decisions"],"participants":participants,"feedback":r["feedback"],"direct":own,"subtree":total,"payer":"unassigned","children":children}),
+        "decisions":r["decisions"],"participants":participants,"improvement_requests":improvements,"feedback":r["feedback"],"direct":own,"subtree":total,"payer":"unassigned","children":children}),
         total,
     ))
 }

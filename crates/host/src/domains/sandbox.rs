@@ -846,6 +846,10 @@ mod tests {
         assert!(method_allowed("domain.entity.put", &declared));
         assert!(!method_allowed("domain.entity.put", &[]));
         for method in [
+            "workflow.improvement.configure",
+            "workflow.improvement.decide",
+            "workflow.improvement.experience",
+            "workflow.improvement.rollback",
         ] {
             assert!(!method_allowed(method, &[]));
             assert!(method_allowed(method, &[method.to_owned()]));

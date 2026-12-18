@@ -1,0 +1,96 @@
+[
+  {
+    "type": "workflow",
+    "identity": "software-development.p5c-trial.feedback-closure",
+    "revision": 1,
+    "name": "Local feedback closure delivery",
+    "scope": "global",
+    "data": {
+      "schema_version": 6,
+      "stages": [
+        {
+          "key": "verify",
+          "name": "Seal local closure receipt"
+        }
+      ],
+      "inputs": {
+        "feature": {
+          "delivery_ref": "software-development.delivery-feature-request:1"
+        }
+      },
+      "steps": [
+        {
+          "key": "seal",
+          "stage": "verify",
+          "name": "Seal a local delivery receipt",
+          "dependencies": [],
+          "executor": {
+            "type": "tool",
+            "tool_ref": "builtin-tool-materials-capture:2",
+            "arguments": {
+              "fixture": {
+                "type": "constant",
+                "value": {
+                  "mode": "local_feedback_fixture",
+                  "published": false
+                }
+              },
+              "feature": {
+                "type": "source",
+                "source": {
+                  "step": "$input",
+                  "port": "feature",
+                  "pointer": ""
+                }
+              }
+            }
+          },
+          "outputs": {
+            "result": {
+              "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1"
+            }
+          }
+        }
+      ],
+      "outputs": {
+        "result": {
+          "step": "seal",
+          "port": "result",
+          "pointer": ""
+        }
+      }
+    }
+  },
+  {
+    "type": "delivery_type",
+    "identity": "software-development.p5c-trial.feedback-closure-result",
+    "revision": 1,
+    "name": "Local closure receipt",
+    "scope": "global",
+    "data": {
+      "format": "json",
+      "content_schema": {
+        "type": "object",
+        "properties": {
+          "fixture": {
+            "const": {
+              "mode": "local_feedback_fixture",
+              "published": false
+            }
+          },
+          "feature": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "fixture",
+          "feature"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "spec_refs": [
+      "software-development.spec-platform-improvement:1"
+    ]
+  }
+]

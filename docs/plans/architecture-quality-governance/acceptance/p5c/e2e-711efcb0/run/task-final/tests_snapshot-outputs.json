@@ -1,0 +1,148 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "fd51a120b64ff8d4e3e22327e0a94b2523b1f4f2520c26ffbd7d9a5721590625",
+      "created_at": 1797044459263,
+      "data": {
+        "artifact_id": "55276f18-70d7-9111-c52e-b6d7d5b6dcfe",
+        "delivery_ref": "software-development.delivery-git-diff:2",
+        "execution_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:a4dfe92f-dfa5-972c-fca4-3da406311f58",
+        "port": "diff",
+        "provenance": {
+          "base_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "call_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+          "comparison": "/changes/diff",
+          "kind": "platform",
+          "pointer": "/changes/diff",
+          "revision": "d4f91d36217b0d86261294bc5b0d1b03cd1a02bc",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "tool": "workspace.checkpoint",
+          "value_digest": "ec24dec70eb04d1a73399cfdfe1c29dd7a158ca30e7bac8bddb58a744fe833e6"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-diff-content-and-scope",
+              "kind": "semantic",
+              "name": "差异内容与修改范围",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-artifact-provenance",
+              "kind": "semantic",
+              "name": "产物来源与可追溯性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-version-consistency",
+              "kind": "semantic",
+              "name": "版本与范围一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-git-diff:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "ec24dec70eb04d1a73399cfdfe1c29dd7a158ca30e7bac8bddb58a744fe833e6"
+        },
+        "value": "diff --git a/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..b925f2dea1929bc13ed6d983e5cf2a371f301674\n--- /dev/null\n+++ b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\n@@ -0,0 +1,26 @@\n+import assert from \"node:assert/strict\";\n+import { existsSync, readFileSync, statSync } from \"node:fs\";\n+import test from \"node:test\";\n+\n+const protocolDirectory = new URL(\"../../../crates/spi/src/protocol/\", import.meta.url);\n+const descriptorFile = new URL(\"agent_improvement.json\", protocolDirectory);\n+const requiredTargets = [\"workflow\", \"skill\", \"platform\"];\n+\n+test(\"The embedded agent improvement descriptor declares version 1 and unique supported targets\", () => {\n+  assert.ok(statSync(protocolDirectory).isDirectory(), \"The SPI source directory must be available\");\n+  assert.ok(existsSync(descriptorFile), \"The embedded agent_improvement.json descriptor must exist\");\n+\n+  const descriptor = JSON.parse(readFileSync(descriptorFile, \"utf8\"));\n+  assert.ok(descriptor && typeof descriptor === \"object\" && !Array.isArray(descriptor),\n+    \"The descriptor must be a JSON object\");\n+  assert.equal(descriptor.schema_version, 1, \"schema_version must be the integer 1\");\n+  assert.ok(Array.isArray(descriptor.targets), \"targets must be an array\");\n+  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"),\n+    \"Each target must be a string\");\n+\n+  const targets = new Set(descriptor.targets);\n+  assert.equal(targets.size, descriptor.targets.length, \"targets must be unique\");\n+  for (const target of requiredTargets) {\n+    assert.ok(targets.has(target), `targets must include ${target}`);\n+  }\n+});"
+      },
+      "definition_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+      "id": "f7bd3b10-f057-81d2-d510-2579460cb80b",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"f7bd3b10-f057-81d2-d510-2579460cb80b\",\"pointer\":\"\",\"value_digest\":\"ec24dec70eb04d1a73399cfdfe1c29dd7a158ca30e7bac8bddb58a744fe833e6\"}",
+      "name": "diff",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    },
+    {
+      "content_hash": "63b2b6627443483e1921a8669c9b8847786cb0ccc23f9e2b833cf7af252c3a68",
+      "created_at": 1797044459263,
+      "data": {
+        "artifact_id": "30a3904b-6a7c-2eee-f625-a3598ca06a47",
+        "delivery_ref": "software-development.delivery-code-checkpoint:2",
+        "execution_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:a4dfe92f-dfa5-972c-fca4-3da406311f58",
+        "port": "result",
+        "provenance": {
+          "call_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "tool": "workspace.checkpoint",
+          "value_digest": "5eabe15d833885887ac6564fe9c704ea912be0fa3af249a10e2ffff17a051c3e"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": true,
+              "key": "check-version-and-operation-provenance",
+              "kind": "semantic",
+              "name": "版本、回执与终态真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-evidence:2",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-code-checkpoint:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "structure_valid": true,
+          "value_digest": "5eabe15d833885887ac6564fe9c704ea912be0fa3af249a10e2ffff17a051c3e"
+        },
+        "value": {
+          "changes": {
+            "base_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+            "diff": "diff --git a/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..b925f2dea1929bc13ed6d983e5cf2a371f301674\n--- /dev/null\n+++ b/tests/.devdesk/9699a77c-e4c8-5a1a-84a1-2899e27bf899/agent-improvement-descriptor.test.mjs\n@@ -0,0 +1,26 @@\n+import assert from \"node:assert/strict\";\n+import { existsSync, readFileSync, statSync } from \"node:fs\";\n+import test from \"node:test\";\n+\n+const protocolDirectory = new URL(\"../../../crates/spi/src/protocol/\", import.meta.url);\n+const descriptorFile = new URL(\"agent_improvement.json\", protocolDirectory);\n+const requiredTargets = [\"workflow\", \"skill\", \"platform\"];\n+\n+test(\"The embedded agent improvement descriptor declares version 1 and unique supported targets\", () => {\n+  assert.ok(statSync(protocolDirectory).isDirectory(), \"The SPI source directory must be available\");\n+  assert.ok(existsSync(descriptorFile), \"The embedded agent_improvement.json descriptor must exist\");\n+\n+  const descriptor = JSON.parse(readFileSync(descriptorFile, \"utf8\"));\n+  assert.ok(descriptor && typeof descriptor === \"object\" && !Array.isArray(descriptor),\n+    \"The descriptor must be a JSON object\");\n+  assert.equal(descriptor.schema_version, 1, \"schema_version must be the integer 1\");\n+  assert.ok(Array.isArray(descriptor.targets), \"targets must be an array\");\n+  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"),\n+    \"Each target must be a string\");\n+\n+  const targets = new Set(descriptor.targets);\n+  assert.equal(targets.size, descriptor.targets.length, \"targets must be unique\");\n+  for (const target of requiredTargets) {\n+    assert.ok(targets.has(target), `targets must include ${target}`);\n+  }\n+});",
+            "revision": "d4f91d36217b0d86261294bc5b0d1b03cd1a02bc"
+          },
+          "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+          "revision": "d4f91d36217b0d86261294bc5b0d1b03cd1a02bc",
+          "workspace_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899"
+        }
+      },
+      "definition_id": "a4dfe92f-dfa5-972c-fca4-3da406311f58",
+      "id": "658e59f2-f5da-6c20-59c8-28b294d47bfc",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"658e59f2-f5da-6c20-59c8-28b294d47bfc\",\"pointer\":\"\",\"value_digest\":\"5eabe15d833885887ac6564fe9c704ea912be0fa3af249a10e2ffff17a051c3e\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

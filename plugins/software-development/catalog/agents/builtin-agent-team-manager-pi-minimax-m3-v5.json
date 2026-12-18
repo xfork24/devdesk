@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-pi-minimax-m3",
+  "revision": 5,
+  "name": "Team Manager · Pi · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-pi-minimax-m3:5",
+  "role_ref": "software-development.role-team-manager:2",
+  "data": {}
+}

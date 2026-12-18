@@ -14,15 +14,21 @@
       "specs/builtin-devdesk-spec-text-v1.json",
       "specs/builtin-devdesk-spec-file-v1.json",
       "specs/builtin-devdesk-spec-archive-v1.json",
-      "specs/builtin-devdesk-spec-source-v1.json"
+      "specs/builtin-devdesk-spec-source-v1.json",
+      "archived/builtin-devdesk-spec-workflow-smoke-v1.json"
     ],
-    "standard": [],
-    "workflow": [],
+    "standard": [
+      "archived/builtin-devdesk-standard-maintenance-v1.json"
+    ],
+    "workflow": [
+      "archived/builtin-devdesk-workflow-smoke-v1.json"
+    ],
     "delivery_type": [
       "deliveries/builtin-devdesk-delivery-text-v1.json",
       "deliveries/builtin-devdesk-delivery-file-v1.json",
       "deliveries/builtin-devdesk-delivery-archive-v1.json",
-      "deliveries/builtin-devdesk-delivery-source-v1.json"
+      "deliveries/builtin-devdesk-delivery-source-v1.json",
+      "archived/builtin-devdesk-delivery-workflow-smoke-v1.json"
     ],
     "capability": [
       "capabilities/builtin-capability-agent-improvement-v1.json",

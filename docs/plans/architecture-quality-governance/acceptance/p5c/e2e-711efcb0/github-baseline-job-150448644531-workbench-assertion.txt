@@ -1,0 +1,40 @@
+2026-12-12T02:13:38.7188064Z     ^
+2026-12-12T02:13:38.7188278Z 
+2026-12-12T02:13:38.7188611Z AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+2026-12-12T02:13:38.7189232Z + actual - expected
+2026-12-12T02:13:38.7189463Z 
+2026-12-12T02:13:38.7189595Z   {
+2026-12-12T02:13:38.7189906Z     core_inputs: [
+2026-12-12T02:13:38.7190268Z       'domain.entities'
+2026-12-12T02:13:38.7192583Z     ],
+2026-12-12T02:13:38.7192923Z +   discovery: {
+2026-12-12T02:13:38.7193261Z +     handlers: {
+2026-12-12T02:13:38.7193686Z +       'configuration.catalog': {
+2026-12-12T02:13:38.7194110Z +         extension: null,
+2026-12-12T02:13:38.7194486Z +         layer: 'L0',
+2026-12-12T02:13:38.7194871Z +         read_only_agent_call: false,
+2026-12-12T02:13:38.7195380Z +         reconciliation: 'none',
+2026-12-12T02:13:38.7195876Z +         requires_network: false,
+2026-12-12T02:13:38.7196580Z +         requires_runtime_lease: false
+2026-12-12T02:13:38.7197091Z +       },
+2026-12-12T02:13:38.7197600Z +       'configuration.change.apply': {
+2026-12-12T02:13:38.7198090Z +         extension: null,
+2026-12-12T02:13:38.7198488Z +         layer: 'L0',
+2026-12-12T02:13:38.7198928Z +         read_only_agent_call: false,
+2026-12-12T02:13:38.7199424Z +         reconciliation: 'none',
+2026-12-12T02:13:38.7199901Z +         requires_network: false,
+2026-12-12T02:13:38.7200389Z +         requires_runtime_lease: false
+2026-12-12T02:13:38.7200966Z +       },
+2026-12-12T02:13:38.7201385Z +       'configuration.change.preview': {
+2026-12-12T02:13:38.7201881Z +         extension: null,
+2026-12-12T02:13:38.7202275Z +         layer: 'L0',
+2026-12-12T02:13:38.7202701Z +         read_only_agent_call: false,
+2026-12-12T02:13:38.7203195Z +         reconciliation: 'none',
+2026-12-12T02:13:38.7203664Z +         requires_network: false,
+2026-12-12T02:13:38.7204685Z +         requires_runtime_lease: false
+2026-12-12T02:13:38.7205108Z +       },
+2026-12-12T02:13:38.7205502Z +       'configuration.read': {
+2026-12-12T02:13:38.7205939Z +         extension: null,
+2026-12-12T02:13:38.7206345Z +         layer: 'L0',
+2026-12-12T02:13:38.7206742Z +         read_only_agent_call: false,
+2026-12-12T02:13:38.7207250Z +         reconciliation: 'none',

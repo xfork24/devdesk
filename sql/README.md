@@ -9,6 +9,8 @@
 
 | 源版本 | 当前写入版本 | 固定源码与恢复路径 |
 |---|---|---|
+| 全局 v24 | v25 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[源基线](global/schema-v24.sql)、[迁移 SQL](global/migrate-24-to-25.sql) |
+| 项目与全局讨论 v64 | v65 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
 | 项目 v62 | 只读导出 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[旧版只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 
 每次修改写入基线须同时提交版本矩阵、迁移或只读导出路径，以及对应制品的数据夹具结果。旧基线 SQL 作为离线校验输入，Host 运行只采用当前写入基线。

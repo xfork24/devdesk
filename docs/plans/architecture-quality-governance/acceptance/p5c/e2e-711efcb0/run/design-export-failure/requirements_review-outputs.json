@@ -1,0 +1,283 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "27d34389d71ef7ea8384938000df63be74d0e10abd7f89255809c2bb29c46601",
+      "created_at": 1797041737872,
+      "data": {
+        "artifact_id": "89c0a429-3920-22ee-ea3d-49561a9376cc",
+        "delivery_ref": "software-development.delivery-review:5",
+        "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "input_manifest_ref": "workflow-inputs:a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "a1e461a5-362c-fca3-290a-20425473fffe",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "25c70167-2c7b-dc59-c24f-37e7b58b3190",
+              "protocol_artifact": "a58cf86e-be77-4e4a-9dd5-8752dd957cc5",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+              "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-delivery-review:4"
+          ],
+          "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d",
+          "value_digest": "0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-review-findings-and-evidence",
+              "kind": "semantic",
+              "name": "评审结论与定位证据",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-review-author-and-provenance",
+              "kind": "semantic",
+              "name": "独立评审与来源归属",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-review-target-consistency",
+              "kind": "semantic",
+              "name": "评审对象与版本一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-review:5",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-review:4"
+          ],
+          "structure_valid": true,
+          "value_digest": "0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59"
+        },
+        "value": {
+          "approve": true,
+          "checks": [
+            {
+              "evidence": "对照冻结原始请求首段，PRD 第 3–15 行承接 SDK 目标、固定仓库和正式工程流程、同一 Host 的经认证详细 HTTP 与详细 CLI 目录、既有发现字段及语义、默认轻量输出、RPC 发现与认证兼容性。AC-5 明确复用既有目录读取路径且单次发现无新增网络调用。原始请求未指定实现任务数、依赖图或文件清单。",
+              "key": "check-scope-and-traceability",
+              "locations": [
+                {
+                  "locator": {
+                    "end": 8,
+                    "start": 3,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 15,
+                    "start": 9,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 56,
+                    "start": 51,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "AC-1 要求成功获取可检查的冻结基线详细 HTTP 目录后确认描述符缺失。AC-2 要求候选在同一 Host 的两端公开描述符，严格断言 schema_version 为整数 1，逐项断言 workflow、skill、platform 并比较完整描述符语义。AC-3 规定兼容性可观察结果，异常章节规定记录故障和恢复后复跑受影响组合。",
+              "key": "check-requirements-completeness",
+              "locations": [
+                {
+                  "locator": {
+                    "end": 29,
+                    "start": 24,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 35,
+                    "start": 30,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 44,
+                    "start": 36,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 66,
+                    "start": 63,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "对照冻结原始请求第二、三段，AC-1 用现有入口在基线独立复现经认证详细 HTTP 缺项至少一次并留回执。AC-2 在候选至少一次复跑原 HTTP 场景、读取详细 CLI 并比较描述符，记录双端输出、类型和三个目标断言。AC-3 另行运行独立保留任务，在同等身份和配置下，基线与候选各至少一轮核验默认 HTTP、默认 CLI、既有字段定位改进 RPC、现有认证入口的每个场景，并保留逐项结果。AC-4 和 AC-5 均覆盖默认 HTTP、详细 HTTP、默认 CLI、详细 CLI 各一组基线与候选对照。前者按相同环境和负载记录双版本延迟、大小、实测差异、采样次数及项目标准判定，后者逐组记录单次发现的网络调用观测和读取路径。AC-6 关联原 verify 执行、原证据 SHA-256、实际受测版本及运行结果，交付、发布、采用、回退各以实际回执为准。",
+              "key": "check-verification-coverage",
+              "locations": [
+                {
+                  "locator": {
+                    "end": 29,
+                    "start": 24,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 35,
+                    "start": 30,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 44,
+                    "start": 36,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 50,
+                    "start": 45,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 56,
+                    "start": 51,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 62,
+                    "start": 57,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "第 7 行将原场景的缺项留给 AC-1 复现。第 60 行的原 verify 执行 ID 和证据 SHA-256 与冻结原始请求一致。第 61、69 行将尚待取得的记录或判定依据标为待核实，验收仍以实际记录为准。",
+              "key": "check-supporting-evidence",
+              "locations": [
+                {
+                  "locator": {
+                    "end": 8,
+                    "start": 3,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 62,
+                    "start": 57,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "end": 69,
+                    "start": 67,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "冻结 PRD 第 3、9、20 行分别包含正文标题「问题与目标」「范围与非目标」「验收条目」。",
+              "key": "check-required-sections",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:a854e5b9-9651-b0df-cd1d-c17d2597c47e:work",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                }
+              ],
+              "passed": true
+            }
+          ],
+          "summary": "冻结 PRD 通过独立评审。描述符契约、兼容性约束、独立验收组合和实际回执追溯均有可判定条目。项目验证入口、受测版本和性能标准由正式工程流程在执行时核实。"
+        }
+      },
+      "definition_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+      "id": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"47d8effc-6dbf-bcbc-93e1-9b617ff6cefd\",\"pointer\":\"\",\"value_digest\":\"0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

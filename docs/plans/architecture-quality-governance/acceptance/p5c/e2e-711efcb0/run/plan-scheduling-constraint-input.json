@@ -1,0 +1,4 @@
+{
+  "epoch": 3,
+  "input": "本次验收的执行边界核对：当前五项任务计划里只有 publish-detail-descriptor 是能走 Task v14 独立 Red/Green、提交、PR 的代码任务。其余四项是实际运行/验收，当前 Task 工作区没有 /artifacts 的签名 macOS Host，且 Task 完成是 Feature 合并的前置，不能在此前交付由合入、采用或回退才能产生的证据。请按正常评审或有依据的返工处理此依赖冲突。保留所有 AC，建议一个独立代码 Task（包含 SPI 新文件时更新 docs/crates/devdesk-spi/files.md、冻结 Node 回归及独立 Red/Green），将基线 HTTP、候选功能、独立保留、四种性能和签名采用作为现有真实制品验收，由同一个改进请求的 verified_host_adoption 环节收执。CLI 适用门槛保持待核实。这里不授权省略验收、修改业务需求、模拟回执或绕门禁。"
+}

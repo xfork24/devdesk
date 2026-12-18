@@ -1,0 +1,69 @@
+{
+  "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+  "revision": 5,
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "approval_source": "workflow_step",
+  "current": true,
+  "data": {
+    "status": "pending",
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "operation": "workflow.step.confirm",
+      "arguments": {
+        "accept_result": true,
+        "control_version": 1,
+        "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "expected_revision": 11,
+        "expected_step_revision": 5,
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "step": "requirements_review"
+      },
+      "interaction": {
+        "background": "Review and Approve PRD正在等待人工决定。",
+        "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+        "evidence": [
+          {
+            "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review and Approve PRD",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对本轮执行与校验结果",
+            "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+            "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review Report",
+            "output_id": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Review and Approve PRD」第 1 轮产出，用作本次审批的待确认产物。",
+            "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+            "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d"
+          },
+          {
+            "execution_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "PRD",
+            "output_id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Draft Product Requirements」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+            "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+          }
+        ],
+        "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+        "review_summary": "步骤完成条件已满足，等待人工确认。",
+        "source_label": "P5c Feature engineering delivery and Host adoption / P5c Feature engineering delivery and Host adoption / Review and Approve PRD",
+        "title": "确认Review and Approve PRD"
+      }
+    }
+  }
+}

@@ -63,6 +63,21 @@ fn global_discussion_compatibility_is_checked_before_global_writes() {
     reject_unchanged(root.path(), "数据集协议不兼容");
 }
 #[test]
+fn v65_rejects_legacy_v64_project_and_discussion_databases_without_mutation() {
+    let root = tempfile::tempdir().unwrap();
+    GlobalStore::open(root.path()).unwrap();
+    let project = id();
+    SqliteStore::open_project(root.path(), &project).unwrap();
+    reserve(root.path(), &project, true);
+    let discussion = SqliteStore::global_discussion_path(root.path()).unwrap();
+    SqliteStore::open(&discussion).unwrap();
+    let conn = rusqlite::Connection::open(discussion.join("project.sqlite3")).unwrap();
+    conn.execute_batch("PRAGMA user_version=64;").unwrap();
+    drop(conn);
+    reject_unchanged(root.path(), "数据集协议不兼容");
+}
+
+#[test]
 fn missing_published_project_is_not_silently_recreated() {
     let root = tempfile::tempdir().unwrap();
     GlobalStore::open(root.path()).unwrap();

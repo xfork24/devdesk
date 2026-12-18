@@ -457,6 +457,7 @@ impl DomainPackages {
     ) -> Result<u64> {
         let archive = registered_archive(&*self.registry_connection()?, &self.root, digest)?;
         let package = Arc::new(Package::read(&archive, Some(&self.root))?);
+        self.release_trust.enforce(&package)?;
         let domain_id = package.manifest.id.clone();
         let slot = self.slot(&domain_id);
         // Fast epoch pre-check before spawning Docker worker or reopening projects.

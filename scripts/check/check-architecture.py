@@ -22,7 +22,13 @@ KERNEL_SOURCE_SUFFIXES = {'.rs', '.toml', '.mjs', '.json'}
 # Kernel code that still names a domain package or a retired factory identity. Each entry
 # is the reason it exists and the rules it is allowed to trip. The list must match exactly:
 # a new reference fails, and so does an entry whose code is gone. It is empty today.
-KNOWN_DOMAIN_REFERENCES = {}
+# Known, reviewed exceptions: path -> (reason, labels). Remove an entry once the reference is gone.
+KNOWN_DOMAIN_REFERENCES = {
+    'crates/host/src/domains/release/lifecycle.rs': (
+        'release pipeline names the built-in software-development entry workflow it delegates to',
+        ('names a domain package namespace',),
+    ),
+}
 # The build scripts embedding core/extension bundles are the only kernel code that name `kernel/`.
 FACTORY_BUNDLE_LOADERS = {'crates/adapters/build.rs', 'crates/engineering/build.rs'}
 # Source types the factory bundle no longer publishes. A literal naming one of their old

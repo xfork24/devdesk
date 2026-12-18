@@ -106,7 +106,7 @@ pub fn validate_managed_adapter(binding: &RuntimeBinding) -> Result<()> {
     }
     let assets_match = binding.permissions.as_ref().map_or_else(
         || binding.adapter_version == managed_adapter_identity(provider),
-        |_| true,
+        |frozen| frozen.enforcement.asset_digests == permissions::asset_digests(),
     );
     if !assets_match {
         return Err(err(

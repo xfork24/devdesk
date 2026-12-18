@@ -1,0 +1,2416 @@
+{
+  "request": {
+    "ancestor_instance_ids": [],
+    "content_hash": "1841dd2fa7ec7fc44807b643368027b83842fe8f7031d9b994a1349e26525965",
+    "created_at": 1797049322422,
+    "current": true,
+    "data": {
+      "actor": {
+        "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+        "epoch": 4,
+        "kind": "controller",
+        "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+        "turn_id": "cca9086f-d9a3-82b3-5b85-40a5df47f1d3"
+      },
+      "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+      "request": {
+        "arguments": {
+          "changeset": {
+            "operations": [
+              {
+                "step": {
+                  "access": {
+                    "delivery_input_references": true,
+                    "read_only_paths": [
+                      "."
+                    ],
+                    "tool_refs": [
+                      "builtin-tool-workflow-outputs-read:3",
+                      "builtin-tool-spec-lint:2"
+                    ],
+                    "working_directory": null,
+                    "workspace_input": "workspace",
+                    "workspace_input_internal": true
+                  },
+                  "allow_completion_override": false,
+                  "budget": {
+                    "max_turns": 30,
+                    "retry_limit": 5,
+                    "timeout_seconds": 1800
+                  },
+                  "completion": {
+                    "op": "always"
+                  },
+                  "condition": {
+                    "op": "always"
+                  },
+                  "confirmation": "automatic",
+                  "dependencies": [
+                    "design_review",
+                    "workspace"
+                  ],
+                  "executor": {
+                    "role_ref": "software-development.role-architect:2",
+                    "type": "agent"
+                  },
+                  "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                  "inputs": {
+                    "candidate_rustfmt": {
+                      "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+                      "type": "material"
+                    },
+                    "ci_comparison": {
+                      "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+                      "type": "material"
+                    },
+                    "design": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "design"
+                      },
+                      "type": "source"
+                    },
+                    "requirements": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "requirements"
+                      },
+                      "type": "source"
+                    },
+                    "test_configuration": {
+                      "source": {
+                        "pointer": "",
+                        "port": "test_configuration",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    },
+                    "workspace": {
+                      "source": {
+                        "pointer": "",
+                        "port": "result",
+                        "step": "workspace"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "key": "p5c_recovery_plan",
+                  "name": "Plan P5c CI recovery",
+                  "outputs": {
+                    "result": {
+                      "content_checks": false,
+                      "delivery_ref": "software-development.delivery-task-plan:4",
+                      "required": true
+                    }
+                  },
+                  "required_skill_refs": [
+                    "software-development.skill-task-planning:1"
+                  ],
+                  "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                  "spec_refs": [
+                    "software-development.spec-task-plan:4"
+                  ],
+                  "stage": "planning",
+                  "tags": [],
+                  "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n仅规划三个可独立评审的增量补丁：Host build_catalog 排版、RPC 静态清单误判、SDK 打包验收。分别声明独立断言和回归，RPC 要拦截真正未分类入口，SDK 要精确核对 --describe 并保留 --print 轻量断言。保持同一 Feature、原 Task 和 PR 历史，仅在已授权 P5c 临时分支范围。不得写代码、执行 Git、修改 main 或降低门禁。修复后新候选必须有绑定确切提交的签名 Host 验收、回归、CI 回执，方可进入审批。"
+                },
+                "type": "upsert_step"
+              }
+            ],
+            "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+            "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+          },
+          "control_version": 5,
+          "expected_revision": 269,
+          "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "preview_hash": "928a35531034f733414b02b748130024c01291d20d87ed0418ad070c4b76854f",
+          "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+        },
+        "control_version": 5,
+        "expected_revision": 269,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "interaction": {
+          "background": "独立复评确认候选闭包排版失败，另有两项已授权的基线检查修复。原生 child_workflow 预演被拒，producer_step 预演会使已合入 Task 的完整执行链失效。",
+          "completed_work": "已预演仅新增一个绑定冻结证据的只读规划节点，既有节点不受影响。",
+          "evidence": [
+            {
+              "execution_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+              "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+              "label": "现有只读复评",
+              "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+              "purpose": "保留正式拒绝历史",
+              "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+              "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+            }
+          ],
+          "issues": "本变更只开放规划，实施和发布须通过后续确切计划、独立评审及签核。",
+          "materials": [
+            {
+              "execution_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+              "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+              "label": "独立复评拒绝报告",
+              "output_id": "ee98d5d0-9958-36b0-25c6-958814ba21de",
+              "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+              "purpose": "返工依据和候选格式问题定位",
+              "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+              "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+            }
+          ],
+          "requested_action": "签署新增只读修复规划节点。",
+          "review_summary": "现有架构角色制定三项可独立验收的修复任务与工程接入方式。只允许 P5c 原授权分支，保持原 Task、PR #5、main 和门禁。",
+          "title": "追加三项 P5c 修复的独立规划"
+        },
+        "operation": "workflow.change.apply",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+      },
+      "status": "pending"
+    },
+    "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "id": "d99b9e7c-1917-b83e-811d-8cc7d8da0df4",
+    "immutable": false,
+    "name": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执",
+    "revision": 1,
+    "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "supersedes": null,
+    "type": "workflow_pending_decision",
+    "version": 1
+  },
+  "new_preview": {
+    "affected": [
+      "p5c_recovery_plan"
+    ],
+    "aggregation_updates": [],
+    "before_standard_ref": null,
+    "budget_updates": [],
+    "bypassed": [],
+    "changeset": {
+      "operations": [
+        {
+          "step": {
+            "access": {
+              "delivery_input_references": true,
+              "read_only_paths": [
+                "."
+              ],
+              "tool_refs": [
+                "builtin-tool-workflow-outputs-read:3",
+                "builtin-tool-spec-lint:2"
+              ],
+              "working_directory": null,
+              "workspace_input": "workspace",
+              "workspace_input_internal": true
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 30,
+              "retry_limit": 5,
+              "timeout_seconds": 1800
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "always"
+            },
+            "confirmation": "automatic",
+            "dependencies": [
+              "design_review",
+              "workspace"
+            ],
+            "executor": {
+              "role_ref": "software-development.role-architect:2",
+              "type": "agent"
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "inputs": {
+              "candidate_rustfmt": {
+                "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+                "type": "material"
+              },
+              "ci_comparison": {
+                "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+                "type": "material"
+              },
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                },
+                "type": "source"
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                },
+                "type": "source"
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                },
+                "type": "source"
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "key": "p5c_recovery_plan",
+            "name": "Plan P5c CI recovery",
+            "node_id": "",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "software-development.delivery-task-plan:4",
+                "required": true
+              }
+            },
+            "required_skill_refs": [
+              "software-development.skill-task-planning:1"
+            ],
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+            "spec_refs": [
+              "software-development.spec-task-plan:4"
+            ],
+            "stage": "planning",
+            "tags": [],
+            "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n仅规划三个可独立评审的增量补丁：Host build_catalog 排版、RPC 静态清单误判、SDK 打包验收。分别声明独立断言和回归，RPC 要拦截真正未分类入口，SDK 要精确核对 --describe 并保留 --print 轻量断言。保持同一 Feature、原 Task 和 PR 历史，仅在已授权 P5c 临时分支范围。不得写代码、执行 Git、修改 main 或降低门禁。修复后新候选必须有绑定确切提交的签名 Host 验收、回归、CI 回执，方可进入审批。"
+          },
+          "type": "upsert_step"
+        }
+      ],
+      "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+      "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+    },
+    "document": {
+      "action_requirements": {},
+      "completion": {
+        "op": "all",
+        "rules": [
+          {
+            "op": "equals",
+            "source": {
+              "pointer": "/synchronized",
+              "port": "result",
+              "step": "merge"
+            },
+            "value": true
+          },
+          {
+            "op": "equals",
+            "source": {
+              "pointer": "/pull_request/merged",
+              "port": "result",
+              "step": "merge"
+            },
+            "value": true
+          },
+          {
+            "op": "equals",
+            "source": {
+              "pointer": "/verified",
+              "port": "result",
+              "step": "verified_host_adoption"
+            },
+            "value": true
+          },
+          {
+            "op": "equals",
+            "source": {
+              "pointer": "/adopted",
+              "port": "result",
+              "step": "verified_host_adoption"
+            },
+            "value": true
+          }
+        ]
+      },
+      "inputs": {
+        "feature": {
+          "content_checks": false,
+          "delivery_ref": "software-development.delivery-feature-request:1",
+          "required": false
+        },
+        "test_configuration": {
+          "content_checks": false,
+          "delivery_ref": "software-development.delivery-project-test-configuration:2",
+          "provided_by": "engineering.tests/1",
+          "required": true
+        }
+      },
+      "operation_evidence": {
+        "git.delivery": {
+          "checks": {
+            "$completion": [
+              "delivery_receipt"
+            ],
+            "git.delivery.merge": [
+              "approval",
+              "candidate_regression",
+              "children",
+              "review",
+              "source_publication",
+              "source_regression"
+            ],
+            "git.delivery.open": [
+              "children",
+              "review",
+              "source_publication",
+              "source_regression"
+            ],
+            "git.source.publish": [
+              "review",
+              "source_regression"
+            ],
+            "workspace.target": [
+              "review"
+            ]
+          },
+          "context": {
+            "candidate_revision": {
+              "from": "arguments",
+              "pointer": "/publication/revision"
+            },
+            "destination": {
+              "from": "platform",
+              "pointer": "/destination"
+            },
+            "source_branch": {
+              "from": "platform",
+              "pointer": "/source_branch"
+            },
+            "source_revision": {
+              "from": "arguments",
+              "pointer": "/workspace/revision"
+            },
+            "test_configuration": {
+              "from": "input",
+              "pointer": "",
+              "port": "test_configuration"
+            }
+          },
+          "sources": {
+            "approval": {
+              "human_confirmation": true,
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "approval"
+              }
+            },
+            "candidate_advisory": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "product_acceptance"
+              }
+            },
+            "candidate_regression": {
+              "platform_operation": "tests.project",
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge_regression"
+              }
+            },
+            "children": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "implementation"
+              }
+            },
+            "delivery_receipt": {
+              "platform_operation": "git.delivery.merge",
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge"
+              }
+            },
+            "review": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "review"
+              }
+            },
+            "source_publication": {
+              "platform_operation": "git.source.publish",
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_publish"
+              }
+            },
+            "source_regression": {
+              "platform_operation": "tests.project",
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "regression"
+              }
+            }
+          },
+          "verifier": "software-development.delivery.authorize"
+        }
+      },
+      "orchestrator_role_ref": "software-development.role-team-manager:2",
+      "outputs": {
+        "result": {
+          "pointer": "",
+          "port": "result",
+          "step": "verified_host_adoption"
+        }
+      },
+      "review_policies": {
+        "design_review": {
+          "allow_human_approval": true,
+          "rejected_when": {
+            "op": "equals",
+            "source": {
+              "pointer": "/approve",
+              "port": "result",
+              "step": "design_review"
+            },
+            "value": false
+          },
+          "review_step": "design_review",
+          "rework_policy": "feature_design"
+        },
+        "plan_review": {
+          "allow_human_approval": true,
+          "rejected_when": {
+            "op": "equals",
+            "source": {
+              "pointer": "/approve",
+              "port": "result",
+              "step": "plan_review"
+            },
+            "value": false
+          },
+          "review_step": "plan_review",
+          "rework_policy": "feature_planning"
+        },
+        "requirements_review": {
+          "allow_human_approval": true,
+          "rejected_when": {
+            "op": "equals",
+            "source": {
+              "pointer": "/approve",
+              "port": "result",
+              "step": "requirements_review"
+            },
+            "value": false
+          },
+          "review_step": "requirements_review",
+          "rework_policy": "feature_requirements"
+        },
+        "review": {
+          "allow_human_approval": true,
+          "rejected_when": {
+            "op": "equals",
+            "source": {
+              "pointer": "/approve",
+              "port": "result",
+              "step": "review"
+            },
+            "value": false
+          },
+          "review_step": "review",
+          "rework_policy": "feature_delivery"
+        }
+      },
+      "rework_policies": {
+        "feature_delivery": {
+          "allowed_targets": [
+            "producer_step",
+            "after_confirmed_checkpoint",
+            "child_workflow"
+          ],
+          "entry_step": "workspace",
+          "max_reworks": 5
+        },
+        "feature_design": {
+          "allowed_targets": [
+            "producer_step",
+            "after_confirmed_checkpoint"
+          ],
+          "entry_step": "design",
+          "max_reworks": 5
+        },
+        "feature_planning": {
+          "allowed_targets": [
+            "producer_step",
+            "after_confirmed_checkpoint"
+          ],
+          "entry_step": "planning",
+          "max_reworks": 5
+        },
+        "feature_requirements": {
+          "allowed_targets": [
+            "producer_step",
+            "after_confirmed_checkpoint"
+          ],
+          "entry_step": "requirements",
+          "max_reworks": 5
+        }
+      },
+      "scheduling": {
+        "agent": {
+          "max_tool_calls_per_turn": 64,
+          "max_turns_per_wakeup": 8,
+          "timeout_seconds": 600
+        },
+        "lease_seconds": 60,
+        "max_actions_per_tick": 16,
+        "max_concurrency": 4,
+        "max_retries": 0,
+        "retry_error_codes": []
+      },
+      "schema_version": 6,
+      "stages": [
+        {
+          "default_role_ref": null,
+          "description": "澄清用户原始诉求，产出清晰可判定的产品需求文档（PRD），并完成独立评审与人工确认以锁定需求基线。",
+          "key": "requirements",
+          "name": "需求",
+          "node_id": "node-15a88b43e14863a02e2d4c69e498b63d"
+        },
+        {
+          "default_role_ref": null,
+          "description": "采集当前代码基线，完成面向落地的系统架构、模块接口与测试环境可行性设计，并经独立评审与人工确认。",
+          "key": "design",
+          "name": "设计",
+          "node_id": "node-c01b0c698af1e5517dc9fd382dd7ab78"
+        },
+        {
+          "default_role_ref": null,
+          "description": "将已批准的需求与设计拆解为无环任务依赖图（DAG），明确各任务范围与验收责任，审批通过后注册正式 Task 实体。",
+          "key": "planning",
+          "name": "任务规划",
+          "node_id": "node-86233ec87ad0842c99eba615aecbe657"
+        },
+        {
+          "default_role_ref": null,
+          "description": "按任务依赖图并行调度并执行各 Task 子工作流，完成独立测试、代码实现、代码评审与逐项合入 Feature 分支。",
+          "key": "implementation",
+          "name": "实施",
+          "node_id": "node-dfc1ded72741613a92a29ba26ed2d08b"
+        },
+        {
+          "default_role_ref": null,
+          "description": "汇合全部 Task 变更，完成 Feature 级整体评审、源分支与合入候选回归、产品验收评估、人工审批及主干合入同步。",
+          "key": "delivery",
+          "name": "Feature 交付",
+          "node_id": "node-80c97de841a1a05b40f1b0fa3b3bb198"
+        },
+        {
+          "default_role_ref": null,
+          "description": "",
+          "key": "adoption",
+          "name": "独立候选验证与采用",
+          "node_id": "node-bea9caf35b23cceb1c2e375594e7d2b0"
+        }
+      ],
+      "steps": [
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [],
+          "executor": {
+            "role_ref": "software-development.role-analyst:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {},
+          "key": "requirements",
+          "name": "Draft Product Requirements",
+          "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-prd:7",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-requirements-analysis:1"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-stage-prd:6"
+          ],
+          "stage": "requirements",
+          "tags": [
+            "requirements"
+          ],
+          "task_instructions": "依据 user_request 中用户的原始需求，运用需求分析 Skill 与关联 Spec，澄清本次 Feature 的目标、范围与验收标准（PRD）。\n- 信息是否充分由你对照 Spec 自主判断：仅当缺少会实质影响范围或验收的必要信息时，返回 needs_input 并在 summary 中提出明确问题等待用户回答；信息足够时直接输出完整 PRD，不为提问而提问。\n- 严禁编造用户需求或代替用户拍板；即使独立评审通过，仍须等待人类确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/approve",
+                  "port": "result",
+                  "step": "requirements_review"
+                },
+                "value": true
+              },
+              {
+                "author": "requirements",
+                "op": "independent",
+                "reviewer": "requirements_review"
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "human",
+          "dependencies": [
+            "requirements"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-reviewer:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "work": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            }
+          },
+          "key": "requirements_review",
+          "name": "Review and Approve PRD",
+          "node_id": "node-ec681d016ee366041c823659a35ffd97",
+          "outputs": {
+            "result": {
+              "content_checks": true,
+              "delivery_ref": "software-development.delivery-review:5",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-independent-review:5"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-stage-prd:6"
+          ],
+          "stage": "requirements",
+          "tags": [
+            "requirements_review"
+          ],
+          "task_instructions": "先完整读取冻结 user_request，再独立审阅 PRD 与关联 Spec。\n- 逐项核对用户明确要求的验证范围、对象、组合、测试与证据，尤其需将「各自」「分别」「每个」「全部」展开为具体组合；遗漏或缩水任一必需组合即判 approve=false，并注明对应原要求与 AC。\n- 重点核对三件事：① 核心功能与用户约束是否完整覆盖且无偏离；② 必需章节（问题与目标、范围与非目标、验收条目）及可判定 AC 是否完备；③ 关键业务规则与异常场景是否清晰。\n- 坚持「无阻断即放行」：需求阶段不深究逐行源码或测试脚本细节，仅在存在核心需求遗漏、验证组合缺失或关键口径阻断缺陷时判 approve=false；非阻断建议记入报告但不阻断通过，不代替作者修改产物。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "requirements_review"
+          ],
+          "executor": {
+            "arguments": {},
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-workspace-current:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "source_workspace",
+          "name": "Capture Source Baseline",
+          "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-workspace-snapshot:3",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-architect:2",
+          "spec_refs": [],
+          "stage": "design",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": "workspace",
+            "workspace_input_internal": true
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "source_workspace"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-architect:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "design",
+          "name": "Design Architecture and Interfaces",
+          "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-design-document:4",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-engineering-context:4",
+            "software-development.skill-software-design:1"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-design-document:4"
+          ],
+          "stage": "design",
+          "tags": [],
+          "task_instructions": "依据冻结的 PRD、代码工作区基线与项目测试配置（test_configuration），运用软件设计 Skill 与关联 Spec 产出架构与接口设计文档。\n- 聚焦模块边界、核心接口与数据契约、状态与故障恢复及验证环境可行性；仅记录有助于下游实现与评审的关键结论，不整段复制源码或日志全文（原始材料由平台存档，按引用定位）。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": "workspace"
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/approve",
+                  "port": "result",
+                  "step": "design_review"
+                },
+                "value": true
+              },
+              {
+                "author": "design",
+                "op": "independent",
+                "reviewer": "design_review"
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "human",
+          "dependencies": [
+            "design",
+            "source_workspace"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-reviewer:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "design_review",
+          "name": "Review and Approve Design",
+          "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+          "outputs": {
+            "result": {
+              "content_checks": true,
+              "delivery_ref": "software-development.delivery-review:5",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-code-review:2"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-design-document:4"
+          ],
+          "stage": "design",
+          "tags": [],
+          "task_instructions": "独立审阅设计文档、冻结 PRD、代码工作区基线与项目测试配置（test_configuration），对照 Design Document Spec 完成评审。\n- 验证环境核查：结合代码基线与冻结测试配置，核对必需回归测试是否依赖额外模块、环境变量、外部路径或宿主缓存，并确认其在目标容器与网络限制下具备可执行的依赖来源或前置方案；缺少可运行路径时判 approve=false。\n- 重点核对三件事：① 核心需求功能是否完整覆盖；② 必需章节（架构边界、接口与数据、验证与演进）是否完备；③ 模块边界、核心接口、关键状态与异常处理是否清晰可行。\n- 坚持「无阻断即放行」：设计阶段无需逐行核对现有源码或既有测试脚本的断言细节（/work 中的只读代码仅用于确认模块与既有接口约定）；仅在存在核心功能遗漏、方案明显不可行或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": "workspace",
+            "workspace_input_internal": true
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "design_review"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-architect:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies",
+          "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-task-plan:4",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-task-planning:1"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "stage": "planning",
+          "tags": [],
+          "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": null,
+            "writable_paths": [
+              "."
+            ]
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/approve",
+                  "port": "result",
+                  "step": "plan_review"
+                },
+                "value": true
+              },
+              {
+                "author": "planning",
+                "op": "independent",
+                "reviewer": "plan_review"
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "human",
+          "dependencies": [
+            "planning"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-reviewer:2",
+            "type": "agent"
+          },
+          "inputs": {
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "plan": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "planning"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan",
+          "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+          "outputs": {
+            "result": {
+              "content_checks": true,
+              "delivery_ref": "software-development.delivery-review:5",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-code-review:2"
+          ],
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "stage": "planning",
+          "tags": [],
+          "task_instructions": "独立审阅任务计划、冻结 PRD、设计文档、代码工作区基线与测试配置（test_configuration），对照 Task Plan Spec 完成评审。\n- 验证环境核查：对照代码基线与测试配置，核实必需测试入口所需的依赖模块、环境变量或外部路径在目标容器与网络限制下均已落实可执行准备路径；缺失可运行路径时判 approve=false。\n- 重点核对三件事：① 需求功能与设计范围是否均有任务承接；② 任务字段格式与依赖图（DAG）是否完备无环；③ 任务边界、依赖理由与验收责任是否清晰可行。\n- 坚持「无阻断即放行」：规划阶段无需逐行审查现有代码或测试脚本实现细节；仅在存在核心功能/AC 遗漏、依赖冲突、DAG 无效或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。"
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "plan_review"
+          ],
+          "executor": {
+            "arguments": {
+              "items": {
+                "source": {
+                  "pointer": "/tasks",
+                  "port": "result",
+                  "step": "planning"
+                },
+                "type": "source"
+              },
+              "relations": {
+                "type": "constant",
+                "value": {
+                  "feature": [
+                    "$owner"
+                  ]
+                }
+              },
+              "type_ref": {
+                "type": "constant",
+                "value": "software-development.task:1"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "builtin-tool-entities-create:1",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "tasks",
+          "name": "Register Approved Task Graph",
+          "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-task-creation-report:3",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-team-manager:2",
+          "spec_refs": [],
+          "stage": "planning",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 21600
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "tasks"
+          ],
+          "executor": {
+            "foreach": {
+              "item_input": "item",
+              "max_concurrency": 4,
+              "min_items": 1,
+              "source": {
+                "pointer": "/created",
+                "port": "result",
+                "step": "tasks"
+              }
+            },
+            "type": "workflow",
+            "work_binding": {
+              "input": "item",
+              "pointer": "/work_ref"
+            },
+            "workflow_ref": "software-development.workflow-task-development:14"
+          },
+          "inputs": {
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            }
+          },
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph",
+          "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-task-merge-receipts:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-team-manager:2",
+          "spec_refs": [],
+          "stage": "implementation",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "implementation"
+          ],
+          "executor": {
+            "arguments": {},
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-workspace-current:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "workspace_current",
+          "name": "Read Integrated Feature Workspace",
+          "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-workspace-snapshot:3",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "workspace_current"
+          ],
+          "executor": {
+            "arguments": {
+              "allowed_paths": {
+                "type": "constant",
+                "value": [
+                  "."
+                ]
+              },
+              "diff_base": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                },
+                "type": "source"
+              },
+              "include_diff": {
+                "type": "constant",
+                "value": true
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace_current"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {
+              "diff": "/changes/diff",
+              "result": "",
+              "scope_diff": "/scope_changes/diff"
+            },
+            "tool_ref": "engineering-tool-checkpoint:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff",
+          "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+          "outputs": {
+            "diff": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-git-diff:2",
+              "required": true
+            },
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-code-checkpoint:2",
+              "required": true
+            },
+            "scope_diff": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-git-diff:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": "workspace"
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/approve",
+                  "port": "result",
+                  "step": "review"
+                },
+                "value": true
+              },
+              {
+                "author": "design",
+                "op": "independent",
+                "reviewer": "review"
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "workspace"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-reviewer:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "baseline": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "source_workspace"
+              },
+              "type": "source"
+            },
+            "candidate_rustfmt": {
+              "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+              "type": "material"
+            },
+            "ci_comparison": {
+              "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+              "type": "material"
+            },
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "diff": {
+              "source": {
+                "pointer": "",
+                "port": "scope_diff",
+                "step": "workspace"
+              },
+              "type": "source"
+            },
+            "plan": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "planning"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "tasks": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "implementation"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "review",
+          "name": "Review Feature Changes",
+          "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+          "outputs": {
+            "result": {
+              "content_checks": true,
+              "delivery_ref": "software-development.delivery-review:5",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-code-review:2"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-feature-code-review:3"
+          ],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": "在全部 Task 完成并汇合至 Feature 分支后，依据冻结 PRD、设计文档、任务计划、Task 合入回执与 Feature 完整范围差异，对照 Feature Code Review Spec 完成独立只读评审。\n- 重点审查跨 Task 接口衔接、完整需求覆盖、关键运行期/安全风险及各 Task 验证闭环；仅记录有助于下游的明确结论与精确定位，不复制源码和日志全文。\n- 坚持「无阻断即放行」原则，明确区分阻断缺陷与非阻断建议；不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n本轮只读核对 PR #5 现有候选的正式 CI 对照与格式原始诊断。区分候选独有的 Host build_catalog 闭包排版、基线与候选共有的 RPC 静态清单和 Workbench 失败。按原规范独立决定是否出现需返工的候选缺陷，精确定位相关证据。禁止写代码、发布、重建 PR 或放宽门禁。"
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7200
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/status",
+                  "port": "result",
+                  "step": "regression"
+                },
+                "value": "succeeded"
+              },
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/expected_failure",
+                  "port": "result",
+                  "step": "regression"
+                },
+                "value": false
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "review"
+          ],
+          "executor": {
+            "arguments": {
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-project-tests:3",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "regression",
+          "name": "Run Feature Source Regression Tests",
+          "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-tester:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "regression"
+          ],
+          "executor": {
+            "arguments": {
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-source-publish:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "source_publish",
+          "name": "Commit and Push Feature Branch",
+          "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-source-branch-publication:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "source_publish"
+          ],
+          "executor": {
+            "arguments": {
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-target:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "target",
+          "name": "Resolve Main Branch Baseline",
+          "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-target-branch-baseline:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "target"
+          ],
+          "executor": {
+            "arguments": {
+              "target": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "target"
+                },
+                "type": "source"
+              },
+              "validation_paths": {
+                "type": "constant",
+                "value": [
+                  "tests/.devdesk",
+                  "evidence/.devdesk"
+                ]
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-delivery-open:3",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "publication",
+          "name": "Prepare Merge Candidate and Open Pull Request",
+          "node_id": "node-61e2cd862e10a71eb55393b87540aa94",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-pull-request:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7200
+          },
+          "completion": {
+            "op": "all",
+            "rules": [
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/status",
+                  "port": "result",
+                  "step": "merge_regression"
+                },
+                "value": "succeeded"
+              },
+              {
+                "op": "equals",
+                "source": {
+                  "pointer": "/expected_failure",
+                  "port": "result",
+                  "step": "merge_regression"
+                },
+                "value": false
+              }
+            ]
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "publication"
+          ],
+          "executor": {
+            "arguments": {
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "publication"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-project-tests:3",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests",
+          "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-tester:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3"
+            ],
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 8,
+            "retry_limit": 5,
+            "timeout_seconds": 300
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "merge_regression",
+            "regression",
+            "review",
+            "requirements"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-product-project-manager:1",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "independent_candidate_host": {
+              "material_ref": "c3253609-2d0a-7588-354b-3010c7d82251",
+              "type": "material"
+            },
+            "merge_regression": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge_regression"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "review": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "review"
+              },
+              "type": "source"
+            },
+            "source_regression": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "regression"
+              },
+              "type": "source"
+            }
+          },
+          "key": "product_acceptance",
+          "name": "Prepare Product Acceptance and Release Opinion",
+          "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。"
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "human",
+          "dependencies": [
+            "merge_regression",
+            "product_acceptance"
+          ],
+          "executor": {
+            "arguments": {
+              "merge_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "merge_regression"
+                },
+                "type": "source"
+              },
+              "product_acceptance": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "product_acceptance"
+                },
+                "type": "source"
+              },
+              "publication": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "publication"
+                },
+                "type": "source"
+              },
+              "review": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "review"
+                },
+                "type": "source"
+              },
+              "source_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "regression"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "builtin-tool-materials-capture:2",
+            "type": "tool"
+          },
+          "inputs": {
+            "merge_regression": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge_regression"
+              },
+              "type": "source"
+            },
+            "product_acceptance": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "product_acceptance"
+              },
+              "type": "source"
+            },
+            "publication": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "publication"
+              },
+              "type": "source"
+            },
+            "review": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "review"
+              },
+              "type": "source"
+            },
+            "source_regression": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "regression"
+              },
+              "type": "source"
+            }
+          },
+          "key": "approval",
+          "name": "Approve Main Branch Merge",
+          "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-merge-approval-packet:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-team-manager:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "working_directory": null,
+            "workspace_input": null
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 1,
+            "retry_limit": 5,
+            "timeout_seconds": 7500
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "approval"
+          ],
+          "executor": {
+            "arguments": {
+              "publication": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "publication"
+                },
+                "type": "source"
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                },
+                "type": "source"
+              }
+            },
+            "output_mapping": {},
+            "tool_ref": "engineering-tool-delivery-merge:2",
+            "type": "tool"
+          },
+          "inputs": {},
+          "key": "merge",
+          "name": "Merge into Main and Sync Workspace",
+          "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-merge-sync:2",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "responsible_role_ref": "software-development.role-developer:2",
+          "spec_refs": [],
+          "stage": "delivery",
+          "tags": [],
+          "task_instructions": null
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "tool_refs": [
+              "builtin-tool-configuration-catalog:2",
+              "builtin-tool-configuration-read:2",
+              "builtin-tool-workflow-inspect:3",
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-project-overview:2",
+              "builtin-tool-project-record-read:2"
+            ],
+            "working_directory": null,
+            "workspace_input": null,
+            "writable_paths": [
+              "."
+            ]
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 8,
+            "retry_limit": 5,
+            "timeout_seconds": 300
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "merge"
+          ],
+          "executor": {
+            "role_ref": "builtin-devdesk-role-administrator:1",
+            "type": "agent"
+          },
+          "inputs": {
+            "candidate_regression": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge_regression"
+              },
+              "type": "source"
+            },
+            "merge": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "merge"
+              },
+              "type": "source"
+            }
+          },
+          "key": "verified_host_adoption",
+          "name": "核对签名 Host 的验证与采用回执",
+          "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.p5c-trial.adopted-release:1",
+              "required": true
+            }
+          },
+          "required_skill_refs": [],
+          "spec_refs": [],
+          "stage": "adoption",
+          "tags": [],
+          "task_instructions": "你是发起本轮平台改进的 DevDesk Manager。读取正式合入和合并候选回归原件，核对已合入本项目专用分支的提交与 PR。先返回 needs_input，要求试点制品执行器从确切合入提交构建并独立检验签名 Host，再仅在本轮隔离项目采用候选并复跑原缺口。暂停当前步骤等待执行器回执，不能自行声明已经构建、验证或采用。收到真实执行回执后，核对 commit 和 pull_request 与已冻结的工程回执一致，verified 和 adopted 均为 true，检查两份签名制品 SHA、独立兼容与性能原件摘要 verification_sha256，和在同项目复跑通过的 original_probe。全部核对后按正常最终输出信封交付 result，其中字段 commit、pull_request、candidate_sha256、baseline_sha256、verification_sha256、original_probe、verified、adopted 一律逐值照录已提供的回执，不增加或发明字段。任何字段缺失或不一致须返回 needs_input 指明缺口，不能完成。"
+        },
+        {
+          "access": {
+            "delivery_input_references": true,
+            "read_only_paths": [
+              "."
+            ],
+            "tool_refs": [
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-spec-lint:2"
+            ],
+            "working_directory": null,
+            "workspace_input": "workspace",
+            "workspace_input_internal": true
+          },
+          "allow_completion_override": false,
+          "budget": {
+            "max_turns": 30,
+            "retry_limit": 5,
+            "timeout_seconds": 1800
+          },
+          "completion": {
+            "op": "always"
+          },
+          "condition": {
+            "op": "always"
+          },
+          "confirmation": "automatic",
+          "dependencies": [
+            "design_review",
+            "workspace"
+          ],
+          "executor": {
+            "role_ref": "software-development.role-architect:2",
+            "type": "agent"
+          },
+          "harness_permission_ref": "builtin-permission-harness-read-only:2",
+          "inputs": {
+            "candidate_rustfmt": {
+              "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+              "type": "material"
+            },
+            "ci_comparison": {
+              "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+              "type": "material"
+            },
+            "design": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "design"
+              },
+              "type": "source"
+            },
+            "requirements": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "requirements"
+              },
+              "type": "source"
+            },
+            "test_configuration": {
+              "source": {
+                "pointer": "",
+                "port": "test_configuration",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "workspace": {
+              "source": {
+                "pointer": "",
+                "port": "result",
+                "step": "workspace"
+              },
+              "type": "source"
+            }
+          },
+          "key": "p5c_recovery_plan",
+          "name": "Plan P5c CI recovery",
+          "node_id": "node-752221e63a5eebe68a288342f2ca7542",
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-task-plan:4",
+              "required": true
+            }
+          },
+          "required_skill_refs": [
+            "software-development.skill-task-planning:1"
+          ],
+          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "stage": "planning",
+          "tags": [],
+          "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n仅规划三个可独立评审的增量补丁：Host build_catalog 排版、RPC 静态清单误判、SDK 打包验收。分别声明独立断言和回归，RPC 要拦截真正未分类入口，SDK 要精确核对 --describe 并保留 --print 轻量断言。保持同一 Feature、原 Task 和 PR 历史，仅在已授权 P5c 临时分支范围。不得写代码、执行 Git、修改 main 或降低门禁。修复后新候选必须有绑定确切提交的签名 Host 验收、回归、CI 回执，方可进入审批。"
+        }
+      ]
+    },
+    "invalidation_causes": {
+      "definitions": [],
+      "integrations": [],
+      "permissions": [],
+      "roles": [],
+      "seeds": [
+        "p5c_recovery_plan"
+      ]
+    },
+    "must_stop": [],
+    "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+    "preview_hash": "928a35531034f733414b02b748130024c01291d20d87ed0418ad070c4b76854f",
+    "restored_execution_ids": [],
+    "reverted_change_id": null,
+    "standard_diff": null,
+    "standard_ref": null,
+    "waivers": []
+  }
+}

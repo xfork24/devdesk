@@ -34,9 +34,11 @@ impl Workspace {
                 | "query.workflow_contexts"
                 | "query.workflow_materials"
                 | "query.workflow_executions"
+                | "query.workflow_improvement"
                 | "query.workflow_record"
         ) {
             let engine = self.project_engine(params["project_id"].as_str())?;
+            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             // Display reads use committed project facts. They never synchronize
             // sources, enter lifecycle gates, or inspect other projects' quota.
             if method == "query.workflow_instance" && params["view"] == "status" {
@@ -137,6 +139,15 @@ impl Workspace {
             }
         }
         Ok(result)
+    }
+    #[cfg(test)]
+    pub(super) fn dispatch_inner(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+    ) -> Result<Value> {
+        self.dispatch_inner_as(method, params, domain_epoch, RequestOrigin::Fixture)
     }
     fn dispatch_inner_as(
         &self,
@@ -459,6 +470,11 @@ impl Workspace {
                 method,
                 "project.configuration.update"
                     | "agent.channel.configure"
+                    | "workflow.improvement.decide"
+                    | "workflow.improvement.experience"
+                    | "workflow.improvement.configure"
+                    | "workflow.improvement.rollback"
+                    | "workflow.improvement.release"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"
@@ -504,6 +520,7 @@ impl Workspace {
             return self.open_conversation(&e, command, origin);
         }
         if ["session.list", "session.read"].contains(&method) {
+            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let mut result = e.query(
                 if method == "session.list" {
                     "query.sessions"
@@ -525,6 +542,7 @@ impl Workspace {
         }
         let global_limit = self.global.concurrency()?;
         if method.starts_with("query.") {
+            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let cursor = (method == "query.workspace" && e.store.project_id().is_some())
                 .then(|| e.store.event_cursor())
                 .transpose()?;

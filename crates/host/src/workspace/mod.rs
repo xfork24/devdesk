@@ -6,6 +6,9 @@ mod background;
 mod configuration_read;
 #[path = "records/governance.rs"]
 mod governance;
+#[cfg(test)]
+#[path = "records/history_tests.rs"]
+mod history_tests;
 #[path = "integrations/integrations.rs"]
 mod integrations;
 #[path = "configuration/model_providers.rs"]
@@ -18,6 +21,9 @@ mod runtime_reads;
 mod runtime_setup;
 #[path = "configuration/templates.rs"]
 mod templates;
+#[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "runtime/workflow_live.rs"]
+mod workflow_live;
 // Project selection pins every request to one Engine and therefore one database.
 use devdesk_adapters::*;
 use devdesk_core::*;
@@ -91,6 +97,8 @@ pub(super) fn engine(
     Arc::new(engine)
 }
 
+#[cfg(test)]
+mod adapter_injection_tests;
 mod global_discussion;
 #[cfg(test)]
 mod global_discussion_tests;
@@ -103,6 +111,23 @@ pub(crate) use rpc_dispatch::RequestOrigin;
 mod scheduler;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, feature = "builtin-engineering"))]
+pub(super) trait FrozenConfiguredPlanForTests {
+    fn frozen_test_plan(&self, feature: &str) -> Option<devdesk_core::ConfiguredWorkflowPlan>;
+}
+#[cfg(all(test, feature = "builtin-engineering"))]
+impl FrozenConfiguredPlanForTests for ProjectState {
+    fn frozen_test_plan(&self, feature: &str) -> Option<devdesk_core::ConfiguredWorkflowPlan> {
+        self.governance
+            .iter()
+            .find(|r| {
+                r.r#type == "workflow_instance"
+                    && r.data["owner_id"] == feature
+                    && r.data["parent_execution_id"].is_null()
+            })
+            .and_then(|r| serde_json::from_value(r.data["plan"].clone()).ok())
+    }
+}
 
 impl Workspace {
     pub(super) fn session_resources(&self) -> session_resources::SessionResourceAdapter<'_> {
@@ -111,6 +136,49 @@ impl Workspace {
             codex_auth: &self.codex_auth,
             preparation: &self.runtime_setup,
         }
+    }
+}
+
+#[cfg(test)]
+impl Workspace {
+    pub(super) fn loading_profile(root: &Path) -> devdesk_domain::Result<Arc<Self>> {
+        let global = Arc::new(GlobalStore::open(root)?);
+        let adapters = crate::test_runtime::adapters();
+        let configuration = engine(global.clone(), &adapters, Path::new(&global.root()));
+        let mut opened = std::collections::BTreeMap::new();
+        let (projects, total) = global.projects(0, 100)?;
+        devdesk_domain::require(total <= 100, "性能入口最多打开 100 个项目")?;
+        for project in projects {
+            let store = Arc::new(SqliteStore::open_project(root, &project.id)?);
+            opened.insert(
+                project.id,
+                engine(store, &adapters, Path::new(&global.root())),
+            );
+        }
+        Ok(Arc::new(Self {
+            this: Default::default(),
+            global,
+            data_parent: root.to_owned(),
+            domains: Default::default(),
+            configuration,
+            reset_publication: Mutex::new(()),
+            domain_project_open: Mutex::new(()),
+            work_experience_publication: Mutex::new(()),
+            codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
+            adapters,
+            opened: Mutex::new(opened),
+            loading: Default::default(),
+            runtime_setup: Default::default(),
+            configuration_views: Default::default(),
+            catalog_instance: id(),
+            configuration_sync_epochs: Default::default(),
+            event_hubs: Default::default(),
+            event_configuration_clocks: Default::default(),
+            scheduler_next: Default::default(),
+            directory_next: Default::default(),
+            runtime_reads: Default::default(),
+            background: Default::default(),
+        }))
     }
 }
 

@@ -1,0 +1,20 @@
+{
+  "targets": [
+    {
+      "repository": "xfork24/devdesk",
+      "branch": "codex/p5c-e2e-711efcb0",
+      "actor_id": 494524,
+      "policy": {
+        "mode": "local_unprotected"
+      }
+    },
+    {
+      "repository": "xfork24/devdesk",
+      "branch": "devdesk/features/db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "actor_id": 494524,
+      "policy": {
+        "mode": "local_unprotected"
+      }
+    }
+  ]
+}

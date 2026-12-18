@@ -8,6 +8,7 @@ use crate::{
 };
 impl WorkflowCommit<'_> {
     pub fn authorize(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
+        crate::workflow_segments::guard_scope_action(self, root)?;
         if !matches!(
             self.method,
             "workflow.pause"
@@ -323,6 +324,7 @@ impl WorkflowCommit<'_> {
                 }
                 let original = restored(self.engine, &row)?;
                 let mut data = original.data.clone();
+                crate::workflow_segments::authorize_scope(self, root, &original, &mut data)?;
                 data["operations"] = json!(operations + 1);
                 self.replace_record(&row, original, data)?;
             }

@@ -572,6 +572,22 @@ impl Workspace {
         Ok(())
     }
 
+    pub(crate) fn prefetch_feature_cache(&self, engine: &Arc<Engine>, feature: &str) {
+        let Some(project) = engine.store.project_id() else {
+            return;
+        };
+        if uuid::Uuid::parse_str(feature).is_err() {
+            return;
+        }
+        let engine = engine.clone();
+        let feature = feature.to_owned();
+        let _ = self.background.spawn(
+            format!("{project}:feature-cache:{feature}"),
+            project,
+            None,
+            move || engine.store.archived_work_cache(&feature, true).map(|_| ()),
+        );
+    }
 
     pub(crate) fn reopen_available_domain_projects(&self, projects: Vec<Id>) -> Result<()> {
         for project in projects {

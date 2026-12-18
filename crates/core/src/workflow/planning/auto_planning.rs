@@ -82,10 +82,7 @@ pub(crate) fn tool_fallback_definition(instance: &str) -> String {
     format!("runtime-tool-delivery-{instance}")
 }
 
-fn platform_tool_deliveries(
-    state: &ProjectState,
-    project: Option<&str>,
-) -> BTreeMap<String, Id> {
+fn platform_tool_deliveries(state: &ProjectState, project: Option<&str>) -> BTreeMap<String, Id> {
     let mut best: BTreeMap<String, (u64, Id)> = BTreeMap::new();
     for record in &state.governance {
         if record.r#type != "delivery_type"
@@ -150,7 +147,10 @@ fn backfill_default_deliveries(
         }
     }
     for workflow_ref in &contract.allowed_workflows {
-        if contract.workflow_default_deliveries.contains_key(workflow_ref) {
+        if contract
+            .workflow_default_deliveries
+            .contains_key(workflow_ref)
+        {
             continue;
         }
         if let Ok(record) = state.configuration(workflow_ref)
@@ -162,6 +162,43 @@ fn backfill_default_deliveries(
                 .insert(workflow_ref.clone(), result_delivery.clone());
         }
     }
+}
+
+/// A dynamic plan cannot author tags, budgets or review policies. The trusted compiler
+/// lends them from the selected base workflow, keyed by the delivery type a step produces.
+/// Delivery types produced by more than one base step are ambiguous and are skipped.
+fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinition) {
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for step in &doc.steps {
+        if let Some(out) = step.outputs.get("result") {
+            *count.entry(out.delivery_ref.as_str()).or_default() += 1;
+        }
+    }
+    for step in &doc.steps {
+        let Some(out) = step.outputs.get("result") else {
+            continue;
+        };
+        if count[out.delivery_ref.as_str()] != 1 {
+            continue;
+        }
+        contract
+            .base_step_deliveries
+            .insert(step.key.clone(), out.delivery_ref.clone());
+        contract.step_profiles.insert(
+            out.delivery_ref.clone(),
+            StepProfile {
+                tags: step.tags.clone(),
+                budget: Some(step.budget.clone()),
+                spec_refs: step.spec_refs.clone(),
+                completion: Some(step.completion.clone()),
+                harness_permission_ref: step.harness_permission_ref.clone(),
+                sandbox_permission_ref: step.sandbox_permission_ref.clone(),
+                required_skill_refs: step.required_skill_refs.clone(),
+            },
+        );
+    }
+    contract.review_policies = doc.review_policies.clone();
+    contract.rework_policies = doc.rework_policies.clone();
 }
 
 fn build_compose_contract(
@@ -177,6 +214,9 @@ fn build_compose_contract(
     let base_doc = base_workflow
         .map(|wf| state.resolve_workflow_source(wf))
         .transpose()?;
+    if let (Some(_), Some(doc)) = (domain, base_doc.as_ref()) {
+        inherit_base_profiles(&mut contract, doc);
+    }
     if let (Some(binding), Some(doc)) = (domain, base_doc.as_ref()) {
         contract.inputs = doc.inputs.clone();
         for (port, source) in &doc.outputs {
@@ -291,6 +331,7 @@ fn build_compose_contract(
     }
 
     let tool_deliveries = platform_tool_deliveries(state, Some(&owner.project));
+    let base_executors = crate::plan_scope::base_executors(base_doc.as_ref());
     let mut tools_meta = Vec::new();
     let mut workflows_meta = Vec::new();
     for record in &state.governance {
@@ -306,7 +347,14 @@ fn build_compose_contract(
             );
             let bound_external = record.data["integration_ref"].is_string()
                 && bound_external_tools.contains(&record.id);
-            if kernel_executed || bound_external {
+            let in_scope = (kernel_executed
+                && crate::plan_scope::plan_tool_allowed(
+                    &record.id,
+                    record.data["qualified_name"].as_str(),
+                    &base_executors,
+                ))
+                || bound_external;
+            if in_scope {
                 contract.allowed_tools.insert(record.id.clone());
                 let input_keys = record.data["input_schema"]["properties"]
                     .as_object()
@@ -334,6 +382,7 @@ fn build_compose_contract(
             }
         } else if record.r#type == "workflow"
             && !record.definition_id.starts_with("runtime-plan-")
+            && crate::plan_scope::plan_workflow_allowed(&record.id, &base_executors)
         {
             contract.allowed_workflows.insert(record.id.clone());
             let mut meta = json!({
@@ -445,88 +494,84 @@ fn build_compose_contract(
 
 impl Proposal {
     pub fn materialize(&self, catalog: &mut ProjectState, scope: &Scope) -> Result<()> {
-        if self.request["required"].is_null() {
-            let bindings = serde_json::from_value(self.request["role_agent_bindings"].clone())
-                .map_err(|e| err("storage", e.to_string()))?;
-            let mut contract: ComposeContract = self
-                .request
-                .get("compose_contract")
-                .filter(|v| !v.is_null())
-                .map(|v| serde_json::from_value(v.clone()))
-                .transpose()
-                .map_err(|e| err("storage", e.to_string()))?
-                .unwrap_or_default();
-            backfill_default_deliveries(catalog, scope.project_id(), &mut contract);
-            let tool_fallback_def = tool_fallback_definition(&self.instance);
-            let tool_fallback_id = format!("{tool_fallback_def}:1");
-            if contract.default_tool_delivery.is_none() {
-                contract.default_tool_delivery = Some(tool_fallback_id.clone());
-            }
-            let has_explicit_permissions = !contract.allowed_harness_permissions.is_empty()
-                || contract.default_harness_permission.is_some();
-            let mut document = self.plan.compose_with_contract(
-                &text(&self.request, "planner_role")?,
-                &bindings,
-                "builtin-devdesk-delivery-text:1",
-                &contract,
-            )?;
-            let uses_tool_fallback = document.steps.iter().any(|step| {
-                step.outputs
-                    .values()
-                    .any(|port| port.delivery_ref == tool_fallback_id)
-            });
-            if uses_tool_fallback && catalog.configuration(&tool_fallback_id).is_err() {
-                let fallback_refs = catalog
-                    .configuration("builtin-devdesk-delivery-text:1")
-                    .ok()
-                    .map(|r| r.refs.clone())
-                    .unwrap_or_else(|| {
-                        References::from([(
-                            "spec_refs".into(),
-                            json!(["builtin-devdesk-spec-text:1"]),
-                        )])
-                    });
-                let fallback = crate::governance::record_with_refs(
-                    "delivery_type",
-                    tool_fallback_def,
-                    scope.clone(),
-                    "工具执行结果".into(),
-                    1,
-                    None,
-                    fallback_refs,
-                    json!({"format": "json"}),
-                    true,
-                );
-                catalog.governance.push(fallback);
-            }
-            if !has_explicit_permissions {
-                for step in &mut document.steps {
-                    if matches!(step.executor, StepExecutor::Agent { .. }) {
-                        step.harness_permission_ref =
-                            Some(crate::discussion_rules::READ_HARNESS.into());
-                        step.sandbox_permission_ref =
-                            Some(crate::discussion_rules::READ_SANDBOX.into());
-                    }
-                }
-            }
-            let definition = generated(&self.instance);
-            document.assign_node_ids(&definition);
-            let workflow = record(
-                "workflow",
-                definition,
+        let bindings = serde_json::from_value(self.request["role_agent_bindings"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        let mut contract: ComposeContract = self
+            .request
+            .get("compose_contract")
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|e| err("storage", e.to_string()))?
+            .unwrap_or_default();
+        backfill_default_deliveries(catalog, scope.project_id(), &mut contract);
+        let tool_fallback_def = tool_fallback_definition(&self.instance);
+        let tool_fallback_id = format!("{tool_fallback_def}:1");
+        if contract.default_tool_delivery.is_none() {
+            contract.default_tool_delivery = Some(tool_fallback_id.clone());
+        }
+        let has_explicit_permissions = !contract.allowed_harness_permissions.is_empty()
+            || contract.default_harness_permission.is_some();
+        let mut document = self.plan.compose_with_contract(
+            &text(&self.request, "planner_role")?,
+            &bindings,
+            "builtin-devdesk-delivery-text:1",
+            &contract,
+        )?;
+        let uses_tool_fallback = document.steps.iter().any(|step| {
+            step.outputs
+                .values()
+                .any(|port| port.delivery_ref == tool_fallback_id)
+        });
+        if uses_tool_fallback && catalog.configuration(&tool_fallback_id).is_err() {
+            let fallback_refs = catalog
+                .configuration("builtin-devdesk-delivery-text:1")
+                .ok()
+                .map(|r| r.refs.clone())
+                .unwrap_or_else(|| {
+                    References::from([("spec_refs".into(), json!(["builtin-devdesk-spec-text:1"]))])
+                });
+            let fallback = crate::governance::record_with_refs(
+                "delivery_type",
+                tool_fallback_def,
                 scope.clone(),
-                "目标交付".into(),
+                "工具执行结果".into(),
                 1,
                 None,
-                json!(document),
+                fallback_refs,
+                json!({"format": "json"}),
                 true,
             );
-            require(
-                catalog.configuration(&workflow.id).is_err(),
-                "运行计划标识已存在",
-            )?;
-            catalog.governance.push(workflow);
+            catalog.governance.push(fallback);
         }
+        if !has_explicit_permissions {
+            for step in &mut document.steps {
+                if matches!(step.executor, StepExecutor::Agent { .. }) {
+                    step.harness_permission_ref =
+                        Some(crate::discussion_rules::READ_HARNESS.into());
+                    step.sandbox_permission_ref =
+                        Some(crate::discussion_rules::READ_SANDBOX.into());
+                }
+            }
+        }
+        let definition = generated(&self.instance);
+        document.assign_node_ids(&definition);
+        let workflow = record(
+            "workflow",
+            definition,
+            scope.clone(),
+            "目标交付".into(),
+            1,
+            None,
+            json!(document),
+            true,
+        );
+        require(
+            catalog.configuration(&workflow.id).is_err(),
+            "运行计划标识已存在",
+        )?;
+        catalog.governance.push(workflow);
+
         Ok(())
     }
     pub fn apply(
@@ -539,13 +584,8 @@ impl Proposal {
                 && self.request["role_agent_bindings"] == configuration.data["role_agent_bindings"],
             "选中工作流或角色绑定已变化",
         )?;
-        let generated = self.request["required"].is_null();
-        let mut document = if !generated {
-            self.plan.refine(workflow.decode()?)?
-        } else {
-            workflow.decode()?
-        };
-        crate::discussion_rules::constrain(&mut document, &self.request["rules"], generated)?;
+        let mut document = workflow.decode()?;
+        crate::discussion_rules::constrain(&mut document, &self.request["rules"], true)?;
         crate::governance::update_record(workflow, json!(document));
         Ok(())
     }
@@ -654,10 +694,8 @@ impl Engine {
             .map_err(|e| err("storage", e.to_string()))?;
         let mut command = c.clone();
         command.payload = stored.data["payload"].clone();
-        if request["required"].is_null() {
-            command.payload["workflow_ref"] = request["workflow_ref"].clone();
-            command.payload["role_agent_bindings"] = request["role_agent_bindings"].clone();
-        }
+        command.payload["workflow_ref"] = request["workflow_ref"].clone();
+        command.payload["role_agent_bindings"] = request["role_agent_bindings"].clone();
         Ok(Some(Proposal {
             command,
             domain,
@@ -831,12 +869,11 @@ impl Engine {
             selection.map(|(_, w, _)| w),
             &rules,
         )?;
-        let required = Value::Null;
         let workflow_ref = format!("{}:1", generated(&instance));
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
             "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,
-            "rules":rules,"required":required,"workflow_ref":workflow_ref,
+            "rules":rules,"workflow_ref":workflow_ref,
             "compose_contract":compose_contract,"compose_catalog":compose_catalog,
             "source_digest":Value::Null,"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
             "role_agent_bindings":bindings,"planner_role":controller.role_ref,"expires_at":now()+controller.policy.timeout_seconds*3000}),

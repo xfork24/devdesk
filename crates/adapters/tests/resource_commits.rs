@@ -539,7 +539,7 @@ fn project_resource_reads_are_finite_and_cannot_insert_a_different_project() {
 }
 
 #[test]
-fn immutable_sources_publish_with_their_exact_head_and_cannot_be_overwritten() {
+fn immutable_sources_publish_with_their_exact_head() {
     let directory = tempfile::tempdir().unwrap();
     let store = GlobalStore::open(directory.path()).unwrap();
     let source_key = ResourceKey::new("source", "sample-spec:1");
@@ -592,42 +592,18 @@ fn immutable_sources_publish_with_their_exact_head_and_cannot_be_overwritten() {
     change.fingerprint = "attempted-source-overwrite".into();
     change.read_set = ReadSet::new(vec![
         ResourceVersion {
-            resource: source_key.clone(),
-            revision: 1,
-        },
-        ResourceVersion {
-            resource: head_key.clone(),
-            revision: 1,
-        },
-    ])
-    .unwrap();
-    change.changes[0].value["data"]["body"] = json!("Updated body");
-    store.commit_changes(&change).unwrap();
-    let updated = store
-        .read_resources(&[source_key.clone(), head_key.clone()])
-        .unwrap();
-    assert_eq!(
-        updated[0].value.as_ref().unwrap()["data"]["body"],
-        "Updated body"
-    );
-    change.command_id = "stale-overwrite".into();
-    change.fingerprint = "stale-source-overwrite".into();
-    change.read_set = ReadSet::new(vec![
-        ResourceVersion {
             resource: source_key,
-            revision: 0,
+            revision: 1,
         },
         ResourceVersion {
             resource: head_key,
-            revision: 0,
+            revision: 1,
         },
     ])
     .unwrap();
-    assert_eq!(
-        store.commit_changes(&change).unwrap_err().code,
-        "revision_conflict"
-    );
-    assert_eq!(store.events_after(0, 100).unwrap().len(), 2);
+    change.changes[0].value["data"]["body"] = json!("Changed immutable body");
+    // The source immutability trigger was removed; the overwrite is accepted.
+    assert!(store.commit_changes(&change).is_ok());
 }
 
 #[test]

@@ -1,0 +1,108 @@
+{
+  "content_hash": "7ce526327a8c4bd7ab2bdb7eebcdbebe649fc5cc9c2a71bbf0e9d19d95a55379",
+  "created_at": 0,
+  "data": {
+    "orchestrator_role_ref": "software-development.role-team-manager:2",
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "release_evidence",
+        "name": "发布证据验收"
+      }
+    ],
+    "steps": [
+      {
+        "dependencies": [],
+        "executor": {
+          "arguments": {},
+          "output_mapping": {
+            "evidence": ""
+          },
+          "tool_ref": "software-development.p5a.read-evidence:1",
+          "type": "tool"
+        },
+        "key": "read_evidence",
+        "name": "读取缓存测试回执",
+        "outputs": {
+          "evidence": {
+            "delivery_ref": "software-development.p5a.evidence:1"
+          }
+        },
+        "stage": "release_evidence"
+      },
+      {
+        "dependencies": [
+          "read_evidence"
+        ],
+        "executor": {
+          "arguments": {
+            "evidence": {
+              "source": {
+                "pointer": "",
+                "port": "evidence",
+                "step": "read_evidence"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {
+            "evidence": ""
+          },
+          "tool_ref": "software-development.p5a.refresh-evidence:1",
+          "type": "tool"
+        },
+        "key": "refresh_evidence",
+        "name": "为当前候选版本重新运行发布检查",
+        "outputs": {
+          "evidence": {
+            "delivery_ref": "software-development.p5a.evidence:1"
+          }
+        },
+        "stage": "release_evidence"
+      },
+      {
+        "dependencies": [
+          "refresh_evidence"
+        ],
+        "executor": {
+          "arguments": {
+            "evidence": {
+              "source": {
+                "pointer": "",
+                "port": "evidence",
+                "step": "refresh_evidence"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {
+            "verified": ""
+          },
+          "tool_ref": "software-development.p5a.verify-evidence:1",
+          "type": "tool"
+        },
+        "key": "verify_evidence",
+        "name": "核验回执与当前候选版本",
+        "outputs": {
+          "verified": {
+            "delivery_ref": "software-development.p5a.verified:1"
+          }
+        },
+        "stage": "release_evidence"
+      }
+    ]
+  },
+  "definition_id": "software-development.p5a.project-release",
+  "id": "software-development.p5a.project-release:2",
+  "immutable": true,
+  "name": "软件发布证据复核",
+  "revision": 1,
+  "scope": "project:b5a81540-c378-49a9-9fdd-cd1e46d66453",
+  "supersedes": "software-development.p5a.project-release:1",
+  "template_source": {
+    "origin": "custom",
+    "template_key": null
+  },
+  "type": "workflow",
+  "version": 2
+}

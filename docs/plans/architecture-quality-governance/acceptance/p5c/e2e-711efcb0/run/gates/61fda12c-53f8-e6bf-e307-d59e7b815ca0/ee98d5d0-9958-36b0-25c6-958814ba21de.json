@@ -1,0 +1,278 @@
+{
+  "content_hash": "113b6dab762c6feac48bc6dc573b55398ebda5eec54e91a10019b10e623c6792",
+  "created_at": 1797049247823,
+  "data": {
+    "artifact_id": "1ae1fa60-fe49-45cc-e0cd-53b87f5ff3f4",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+    "input_digest": "a6e7f22f17f6793cc4c7c4be18984498bf0dd1bea71b651ba3a7b36d2e3308fe",
+    "input_manifest_ref": "workflow-inputs:cc1e6d33-5651-4f11-7043-a7be263e4691",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "21c901dd-2a69-33ee-c6b1-1f513ba85713",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "24ac4d39-774d-811d-5b4c-14b92168234d",
+          "protocol_artifact": "10fc2748-08f3-458c-af1b-ba538ef18848",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+          "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13",
+      "value_digest": "3c246cceffc0fe1b8593349a0d7dbbb7139986c9722407c0e2ef0b56f81d0c90"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "3c246cceffc0fe1b8593349a0d7dbbb7139986c9722407c0e2ef0b56f81d0c90"
+    },
+    "value": {
+      "approve": false,
+      "checks": [
+        {
+          "evidence": "冻结 Feature 差异由基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 到检查点 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6，与唯一 Task 的 PR #4 合入和同步回执一致。差异位于计划声明的 SPI、Host、文档、项目回归及独立测试路径。PR #5 的 CI 和 rustfmt 另绑定候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c，原始诊断中待格式化的闭包与冻结 Feature 补丁新增段逐行一致。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/scope_changes/base_revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:workspace",
+              "value_digest": "a71564fac26a5a83d5fdd6c2c30b9164a7af852e21fde196f7e76a022c993b85"
+            },
+            {
+              "locator": {
+                "pointer": "/scope_changes/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:workspace",
+              "value_digest": "a71564fac26a5a83d5fdd6c2c30b9164a7af852e21fde196f7e76a022c993b85"
+            },
+            {
+              "locator": {
+                "pointer": "/0/sync",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:tasks",
+              "value_digest": "ab01d0afc5793f80820bd856f2f93216a0e228ce47103454c1cbf5ecf9ad6a61"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/scope",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/pr",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/commit",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:candidate_rustfmt",
+              "value_digest": "663b0c536706e41678bbcbd0bc95e558ab5bd5b5fdede289c739f2ea081db3bf"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "冻结差异第 39–41 行新增的闭包在候选 crates/host/src/main.rs:664 起的 rustfmt 诊断中被要求移除块体花括号，退出码为 1。该问题有仓库格式门禁的客观判据。最小返工是按诊断采用表达式闭包，并在新提交确认 cargo fmt --all -- --check 通过。候选双制品记录中，基线认证详情缺少描述符，候选认证 HTTP 与 CLI 详情均报告整数版本 1 和三个目标，保留的 RPC 发现与认证观察一致。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "end": 43,
+                "start": 31,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:diff",
+              "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+            },
+            {
+              "locator": {
+                "pointer": "/rustfmt",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:candidate_rustfmt",
+              "value_digest": "663b0c536706e41678bbcbd0bc95e558ab5bd5b5fdede289c739f2ea081db3bf"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/2/steps/9",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/two_binary_observations",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:candidate_rustfmt",
+              "value_digest": "663b0c536706e41678bbcbd0bc95e558ab5bd5b5fdede289c739f2ea081db3bf"
+            }
+          ],
+          "passed": false
+        },
+        {
+          "evidence": "候选 Ubuntu 和 macOS Rust 作业 150478368522、150478368312 均在第 5 步 rpc_contract_inventory.py 失败，第 10 步 cargo fmt 被跳过。基线对应 Rust 作业 150445400517、150445400633 和 Required Rust matrix 也失败。候选 Workbench 150481046137 在归档与版本回退验证步骤失败，基线 Workbench 150448644531 也失败。冻结基线材料仅列作业结论，无法确认基线失败步骤和底层签名。双制品验证摘要与两份材料中的 RESULT.json 摘要一致，其 passed=true 属于制品验证，正式 CI 仍保留失败和跳过状态。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/baseline_ci/checks/9",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/baseline_ci/checks/15",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/baseline_ci/checks/21",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/baseline_ci/checks/22",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/0/steps/15",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/2/steps/4",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/2/steps/9",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/3/steps/4",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/candidate_ci/failed_jobs/3/steps/9",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/raw_files/RESULT.json",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:ci_comparison",
+              "value_digest": "beef18a10f0b906eec024559bc2b55782f4914d8beb84953f99f7279ec640e81"
+            },
+            {
+              "locator": {
+                "pointer": "/verification_sha256",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:cc1e6d33-5651-4f11-7043-a7be263e4691:candidate_rustfmt",
+              "value_digest": "663b0c536706e41678bbcbd0bc95e558ab5bd5b5fdede289c739f2ea081db3bf"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "PR #5 候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 需返工。候选新增的 Host build_catalog 闭包触发 rustfmt 退出码 1，违反仓库 Rust 矩阵的格式检查要求。候选正式 CI 在 RPC 静态清单步骤失败后跳过了格式检查。基线和候选均记录了 Rust 矩阵及 Workbench 失败，仍须按原门禁处理。返工范围为闭包排版，并在新提交验证格式检查。"
+    }
+  },
+  "definition_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+  "id": "ee98d5d0-9958-36b0-25c6-958814ba21de",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"ee98d5d0-9958-36b0-25c6-958814ba21de\",\"pointer\":\"\",\"value_digest\":\"3c246cceffc0fe1b8593349a0d7dbbb7139986c9722407c0e2ef0b56f81d0c90\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

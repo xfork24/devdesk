@@ -695,6 +695,7 @@ impl Engine {
                     commit.change(change)?;
                 }
                 let mut next = resources.execution.clone();
+                crate::workflow_improvement::receive_answer(&mut commit, root, &mut next, &input)?;
                 next.sequence += 1;
                 next.turn_id = None;
                 next.status = StepExecutionStatus::Running;

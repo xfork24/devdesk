@@ -1,5 +1,5 @@
 //! Bounded connection ownership. Pool mutexes never cover SQL or application work.
-use crate::{performance, storage};
+use crate::{feature_cache::ReaderIdentity, performance, storage};
 use devdesk_domain::{Result, err};
 use rusqlite::{Connection, OpenFlags};
 use std::{
@@ -8,15 +8,18 @@ use std::{
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     sync::{
-        Arc, Condvar, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak,
+        Arc, Condvar, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError,
+        Weak,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 const HOST_CONNECTIONS: usize = 64;
 const DEFAULT_READERS: usize = 4;
 const ENGINEERING_READERS: usize = 6;
+const FEATURE_READERS: usize = 4;
+const FEATURE_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const BUSY_LIMIT: Duration = Duration::from_millis(25);
 static OPEN: AtomicUsize = AtomicUsize::new(0);
 static POOLS: OnceLock<Mutex<Vec<Weak<PoolInner>>>> = OnceLock::new();
@@ -194,6 +197,9 @@ struct PoolInner {
     project_reads: bool,
     archive_publication: RwLock<()>,
     payload_publication: RwLock<()>,
+    archive_cache_build: Mutex<()>,
+    feature_cache_sweep: Mutex<Option<Instant>>,
+    feature_readers: Mutex<Vec<(ReaderIdentity, ManagedConnection)>>,
     readers: Lane,
     submitters: Lane,
 }
@@ -244,6 +250,9 @@ impl ConnectionPool {
             project_reads,
             archive_publication: RwLock::new(()),
             payload_publication: RwLock::new(()),
+            archive_cache_build: Mutex::new(()),
+            feature_cache_sweep: Mutex::new(None),
+            feature_readers: Default::default(),
             readers: Lane::new(readers),
             submitters: Lane::new(if read_only { 0 } else { 2 }),
         });
@@ -322,9 +331,90 @@ impl ConnectionPool {
     pub fn read(&self) -> Result<PooledConnection<'_>> {
         let mut conn = self.checkout(true)?;
         if self.0.project_reads {
-            conn.archive_snapshot = Some(self.0.archive_publication.read().map_err(storage)?);
+            let publication = self.0.archive_publication.read().map_err(storage)?;
+            if let Some(root) = self.0.path.parent()
+                && crate::feature_cache::in_scope(root)
+            {
+                match crate::feature_cache::read(&conn, root, &self.0.archive_cache_build, |key| {
+                    let mut readers = self.0.feature_readers.lock().map_err(storage)?;
+                    readers.retain(|(existing, _)| existing.file != key.file || existing == key);
+                    Ok(readers
+                        .iter()
+                        .position(|(existing, _)| existing == key)
+                        .map(|i| readers.swap_remove(i).1))
+                }) {
+                    Ok(Some((connection, key))) => {
+                        drop(conn);
+                        return Ok(PooledConnection {
+                            pool: self.0.clone(),
+                            read_only: true,
+                            connection: Some(connection),
+                            archive_snapshot: Some(publication),
+                            feature_reader: Some(key),
+                        });
+                    }
+                    Err(_) => performance::record("feature_cache.fallback", 0.0),
+                    Ok(None) => {}
+                }
+            }
+            conn.archive_snapshot = Some(publication);
+            crate::feature_projection::mount(&conn)?;
         }
         Ok(conn)
+    }
+
+    pub fn maintain_feature_cache(&self) -> Result<()> {
+        let Some(root) = self.0.path.parent().filter(|_| self.0.project_reads) else {
+            return Ok(());
+        };
+        let mut last = self.0.feature_cache_sweep.lock().map_err(storage)?;
+        if last.is_some_and(|then| then.elapsed() < FEATURE_CACHE_SWEEP_INTERVAL) {
+            return Ok(());
+        }
+        let Some(_publication) = self.archive_publication()? else {
+            return Ok(());
+        };
+        crate::feature_cache::prune(root, SystemTime::now())?;
+        self.0
+            .feature_readers
+            .lock()
+            .map_err(storage)?
+            .retain(|(cached, _)| cached.still_exists());
+        *last = Some(Instant::now());
+        Ok(())
+    }
+
+    pub fn archived_work_cache(
+        &self,
+        work_id: &str,
+        prepare: bool,
+    ) -> Result<devdesk_core::ports::ArchivedWorkCache> {
+        let Some(root) = self.0.path.parent().filter(|_| self.0.project_reads) else {
+            return Ok(devdesk_core::ports::ArchivedWorkCache::NotRequired);
+        };
+        let state = {
+            let source = self.checkout(true)?;
+            let _publication = self.0.archive_publication.read().map_err(storage)?;
+            crate::feature_cache::archived_work_cache(
+                &source,
+                root,
+                &self.0.archive_cache_build,
+                work_id,
+                prepare,
+            )?
+        };
+        if prepare && self.maintain_feature_cache().is_err() {
+            performance::record("feature_cache.sweep_error", 0.0);
+        }
+        Ok(state)
+    }
+
+    pub fn archive_publication(&self) -> Result<Option<RwLockWriteGuard<'_, ()>>> {
+        match self.0.archive_publication.try_write() {
+            Ok(guard) => Ok(Some(guard)),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(error) => Err(storage(error)),
+        }
     }
 
     pub fn archive_removal(&self) -> Result<RwLockWriteGuard<'_, ()>> {
@@ -339,6 +429,14 @@ impl ConnectionPool {
         self.0.payload_publication.read().map_err(storage)
     }
 
+    pub fn payload_cleanup(&self) -> Result<Option<RwLockWriteGuard<'_, ()>>> {
+        match self.0.payload_publication.try_write() {
+            Ok(guard) => Ok(Some(guard)),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(error) => Err(storage(error)),
+        }
+    }
+
     pub fn project_root(&self) -> Option<&Path> {
         self.0.project_reads.then(|| self.0.path.parent()).flatten()
     }
@@ -346,7 +444,11 @@ impl ConnectionPool {
     // Reset preparation can hold a read snapshot while archiving payloads.
     // Keep that lease outside the short-lived foreground reader lane.
     pub fn maintenance_read(&self) -> Result<ManagedConnection> {
-        ManagedConnection::read_only(&self.0.path)
+        let conn = ManagedConnection::read_only(&self.0.path)?;
+        if self.0.project_reads {
+            crate::feature_projection::mount(&conn)?;
+        }
+        Ok(conn)
     }
 
     fn checkout(&self, read_only: bool) -> Result<PooledConnection<'_>> {
@@ -384,6 +486,7 @@ impl ConnectionPool {
             read_only,
             connection: Some(connection),
             archive_snapshot: None,
+            feature_reader: None,
         })
     }
 }
@@ -397,6 +500,11 @@ fn evict_idle() {
         .filter_map(Weak::upgrade)
         .collect();
     for pool in pools {
+        if let Ok(mut readers) = pool.feature_readers.try_lock()
+            && readers.pop().is_some()
+        {
+            return;
+        }
         for lane in [&pool.readers, &pool.submitters] {
             let evicted = if let Ok(mut available) = lane.available.try_lock()
                 && available.waiters.is_empty()
@@ -422,6 +530,7 @@ pub(crate) struct PooledConnection<'a> {
     read_only: bool,
     connection: Option<ManagedConnection>,
     archive_snapshot: Option<RwLockReadGuard<'a, ()>>,
+    feature_reader: Option<ReaderIdentity>,
 }
 impl Deref for PooledConnection<'_> {
     type Target = Connection;
@@ -449,6 +558,18 @@ impl Drop for PooledConnection<'_> {
         };
         let reusable = connection.connection.is_autocommit()
             || connection.connection.execute_batch("ROLLBACK;").is_ok();
+        if let Some(key) = self.feature_reader.take() {
+            if reusable
+                && key.still_exists()
+                && let Ok(mut available) = self.pool.feature_readers.lock()
+            {
+                if available.len() == FEATURE_READERS {
+                    available.remove(0);
+                }
+                available.push((key, connection));
+            }
+            return;
+        }
         let lane = if self.read_only {
             &self.pool.readers
         } else {

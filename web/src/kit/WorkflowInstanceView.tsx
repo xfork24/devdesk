@@ -1590,7 +1590,8 @@ export function WorkflowInstanceView({
                                   "workflow.step.retry",
                                   {
                                     execution_id: execution.id,
-                                    reason: "已完成研发委托授权，重试并派发步骤",
+                                    reason:
+                                      "已完成研发委托授权，重试并派发步骤",
                                   },
                                   execution,
                                 )

@@ -31,6 +31,7 @@ impl GlobalStore {
     pub fn open(path: &Path) -> Result<Self> {
         factory_bundle::initialize()?;
         let (root, lock) = lock_dataset(path)?;
+        schema_migration::require_no_pending(&root)?;
         require(
             !root.join("project.sqlite3").exists(),
             "旧单库数据集已不再支持，请使用当前分库布局",
@@ -66,6 +67,7 @@ impl GlobalStore {
             .map_err(storage)?;
         extension_state::initialize(&connection)?;
         operational_reads::ensure_history_index(&connection)?;
+        source_store::update_builtin_codex_name(&connection)?;
 
         let store = Self {
             connection: connection_pool::ConnectionPool::new(
@@ -159,6 +161,9 @@ impl GlobalStore {
 
     pub fn projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
         self.project_rows(offset, limit, false, None, true)
+    }
+    pub fn connected_projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
+        self.projects_visible(offset, limit, true, None)
     }
     pub fn projects_visible(
         &self,
@@ -526,6 +531,8 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
         let (id, published) = row.map_err(storage)?;
         let path = match SqliteStore::project_path(root, &id) {
             Ok(path) => {
+                schema_migration::require_no_pending(&path)?;
+                schema_migration::check_old_filename(&path)?;
                 path.join("project.sqlite3")
             }
             Err(error) if error.code == domain_packages::DOMAIN_STORAGE_UNAVAILABLE => continue,
@@ -546,6 +553,8 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
         }
     }
     let discussion = SqliteStore::global_discussion_path(root)?;
+    schema_migration::require_no_pending(&discussion)?;
+    schema_migration::check_old_filename(&discussion)?;
     let path = discussion.join("project.sqlite3");
     if path.exists() {
         reject_symlink(&path)?;
@@ -598,6 +607,9 @@ fn validate_project_copy(project: &Project, path: &Path) -> Result<()> {
 }
 
 pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
+    if let Some(root) = path.parent() {
+        schema_migration::require_no_pending(root)?;
+    }
     let connection = connection_pool::ManagedConnection::read_only(path)?;
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))

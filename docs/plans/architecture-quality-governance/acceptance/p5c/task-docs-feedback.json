@@ -1,0 +1,72 @@
+{
+  "input": "独立制品预检已核对原冻结提交 eb8e068936a8f37753698848efb1ed73a2cf6ee7 与真实 Task 封存源提交 c1b51f7b54397fee11f79744d5d2cd9e036c50da。同机各运行 python3 scripts/check/check-docs.py，基线退出 0，Task 源提交退出 1，原诊断为 docs/crates/devdesk-spi/files.md: file inventory is stale; run with --write。新增 crates/spi/src/protocol/agent_improvement.json 已触发仓库要求的 SPI 文件清单更新。请先复核当前候选和原回执，再把这项验证失败交给原工程评审及有权修改的 Agent 解决，保持冻结独立测试和现有审批边界。如果需要扩大写范围，请照常提出准确的人类决定；不要把此消息当作批准或直接跳过检查。",
+  "receipt": {
+    "approval": null,
+    "controller": {
+      "acknowledged_cursor": 5480,
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "bootstrap_epoch": 1,
+      "checkpoint": {
+        "summary": "实现报告 JSON 闭合括号已由平台修复，实现与快照均完成，正式 Green 正在运行。子流程现有委托继续。",
+        "turn_id": "3017677e-88af-b0a9-4cce-b2a6b604f2d7",
+        "waiting_for": []
+      },
+      "delivery_id": "controller:5e0a50d5-321f-9ba3-65be-d42c4810929c:1:18",
+      "epoch": 1,
+      "event_cursor": 18,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+      "policy": {
+        "allow_task_revision": true,
+        "allowed_operations": [
+          "accept",
+          "apply",
+          "cancel",
+          "complete",
+          "configuration.apply",
+          "configuration.preview",
+          "configuration.read",
+          "dispatch",
+          "import",
+          "input",
+          "inspect",
+          "pause",
+          "preview",
+          "project.read",
+          "reconcile",
+          "request_decision",
+          "resume",
+          "retry",
+          "rework",
+          "segment",
+          "start",
+          "stop"
+        ],
+        "human_operations": [
+          "apply"
+        ],
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 1800,
+        "waivable_requirements": []
+      },
+      "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+      "predecessor_session_id": null,
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "reason": "",
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "run_state": "runnable",
+      "session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "snapshot_id": null,
+      "source_cursor": 5593,
+      "status": "active",
+      "timeout_restarts": 0,
+      "wait_deadline": null,
+      "wait_turn_id": "3017677e-88af-b0a9-4cce-b2a6b604f2d7",
+      "wakeup_turns": 0,
+      "workspace_only": false
+    },
+    "id": "5e0a50d5-321f-9ba3-65be-d42c4810929c"
+  }
+}

@@ -67,7 +67,29 @@ impl FileArtifacts {
         sha256: &str,
     ) -> Result<Option<Vec<u8>>> {
         self.read_body_with(path, sha256, || {
-            payload_store::archived_artifact(&self.root, id, path, sha256)
+            let load = || payload_store::archived_artifact(&self.root, id, path, sha256);
+            if let Some(feature) = feature_cache::requested_artifact_feature(&self.root, id) {
+                return feature_cache::cached_body(
+                    &self.root,
+                    &feature,
+                    sha256,
+                    payload_store::MAX_ARTIFACT_BYTES,
+                    load,
+                );
+            }
+            load()
+        })
+    }
+
+    // The caller already selected this artifact through the same archive
+    // reader that provides the archive's object index.
+    pub(super) fn read_bound(
+        &self,
+        conn: &Connection,
+        artifact: &Artifact,
+    ) -> Result<Option<Vec<u8>>> {
+        self.read_body_with(&artifact.relative_path, &artifact.sha256, || {
+            payload_store::read_artifact_bytes(conn, &self.root, &artifact.sha256)
         })
     }
 

@@ -1,0 +1,68 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.onboarding_input",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Onboarding Application",
+  "spec_refs": [
+    "domain-onboarding.spec.onboarding_input:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "title",
+        "request",
+        "materials"
+      ],
+      "properties": {
+        "materials": {
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "business": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseline": {
+          "type": "object"
+        },
+        "intent": {
+          "type": "string",
+          "enum": [
+            "create",
+            "add",
+            "modify"
+          ]
+        },
+        "frontend": {
+          "type": "string",
+          "enum": [
+            "external",
+            "internal",
+            "workbench",
+            "headless"
+          ]
+        },
+        "delivery_modes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "none",
+              "interactive"
+            ]
+          }
+        }
+      },
+      "x-devdesk-material-list": "materials"
+    }
+  }
+}

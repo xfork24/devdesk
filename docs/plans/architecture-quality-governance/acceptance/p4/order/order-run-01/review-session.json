@@ -1,0 +1,1193 @@
+{
+  "active_turn": null,
+  "agent_instance_id": "agent-instance.workflow:34a61649b3934844fa9bc30d602a6e3c63f28e216573e05f84601a0c3b8d2805:agent-instance:1",
+  "agent_name": "订单审核员",
+  "controller": null,
+  "controller_actions": null,
+  "controller_replies": null,
+  "current_runtime_binding": {
+    "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+    "agent_configuration": {
+      "agent_instance_id": "agent-instance.workflow:34a61649b3934844fa9bc30d602a6e3c63f28e216573e05f84601a0c3b8d2805:agent-instance:1",
+      "agent_revision_id": "p4-order-intake.review-agent:1",
+      "composition_hash": "53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e",
+      "context_protocol": "devdesk-agent-context/v1",
+      "harness_revision_id": "builtin-harness-codex-managed:2",
+      "integration_lock": {
+        "platform_tools": [
+          {
+            "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                "properties": {
+                  "control_version": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decision_ref": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "instance_id": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "plan_revision_id": {
+                    "type": "string"
+                  },
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "workflow.outputs.read"
+            },
+            "definition_id": "builtin-tool-workflow-outputs-read",
+            "id": "builtin-tool-workflow-outputs-read:3",
+            "immutable": true,
+            "name": "Read Workflow Outputs",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 3
+          }
+        ],
+        "skills": {},
+        "tools": []
+      },
+      "model_parameters": {
+        "reasoning_effort": "high"
+      },
+      "model_provider": "openai",
+      "model_revision_id": "builtin-model-gpt-6-2-sol-high:1",
+      "tool_revisions": [
+        "builtin-tool-codex-native:2"
+      ]
+    },
+    "configuration_digest": "c6a86d8f5c570fdee4ecf74f4ac499693f75fe14bedd042fe567133ef52cc091",
+    "credential_ref": "codex:7d58a8b2ced913c0ba6a036e7fc4281f85019ac228872bed032d3e284f0dc3ed",
+    "installation": {
+      "artifact": {
+        "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "kind": "docker_image"
+      },
+      "id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+      "key": {
+        "arch": "aarch64",
+        "os": "linux",
+        "provider": "codex",
+        "version": "0.167.0"
+      },
+      "license": "Apache-2.0",
+      "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+      "source": "local Docker build: devdesk/managed-codex:1ed54a1a75797c030eca0d10"
+    },
+    "model": "gpt-6.2-sol",
+    "permissions": {
+      "approval": "never",
+      "binding_lock": {
+        "harness": {
+          "binding": {
+            "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+            "permission_revision_id": "builtin-permission-harness-full-access:2",
+            "target": {
+              "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+              "kind": "harness",
+              "revision_id": "builtin-harness-codex-managed:2"
+            }
+          },
+          "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+          "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+          "profile": {
+            "data": {
+              "policy": {
+                "approval": "never",
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                },
+                "platform": {
+                  "allow_task_revision": true,
+                  "allowed_operations": [
+                    "accept",
+                    "apply",
+                    "cancel",
+                    "complete",
+                    "configuration.apply",
+                    "configuration.preview",
+                    "configuration.read",
+                    "dispatch",
+                    "import",
+                    "input",
+                    "inspect",
+                    "pause",
+                    "preview",
+                    "project.read",
+                    "reconcile",
+                    "request_decision",
+                    "resume",
+                    "retry",
+                    "rework",
+                    "segment",
+                    "start",
+                    "stop"
+                  ],
+                  "human_operations": [
+                    "apply"
+                  ],
+                  "waivable_requirements": []
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "harness"
+            },
+            "identity": "builtin-permission-harness-full-access",
+            "name": "Harness Full Access",
+            "revision": 2,
+            "scope": "global",
+            "type": "permission_profile"
+          },
+          "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+        },
+        "sandbox": {
+          "binding": {
+            "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+            "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+            "target": {
+              "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+              "kind": "sandbox",
+              "revision_id": "builtin-sandbox-docker:2"
+            }
+          },
+          "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+          "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+          "profile": {
+            "data": {
+              "policy": {
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "sandbox"
+            },
+            "identity": "builtin-permission-sandbox-full-access",
+            "name": "Sandbox Full Access",
+            "revision": 2,
+            "scope": "global",
+            "type": "permission_profile"
+          },
+          "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+        }
+      },
+      "enforcement": {
+        "asset_digests": {
+          "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+          "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+          "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+          "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+          "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+          "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+          "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+          "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+          "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+        },
+        "compiler_version": "permission-compiler/v2",
+        "harness_backend": "codex-native-v1",
+        "native_options": {
+          "approval_policy": "never",
+          "profile": "devdesk",
+          "provider": "codex",
+          "sandbox_mode": "externalSandbox",
+          "version": "0.167.0"
+        },
+        "rules": {
+          "execution_scope": "coordinator-and-docker-mounts",
+          "harness.filesystem": "provider-native",
+          "harness.network": "provider-native-or-confined-runner",
+          "sandbox.filesystem": "docker-mounts-and-user",
+          "sandbox.network": "docker-network"
+        },
+        "sandbox_backend": "docker-default-v1"
+      },
+      "harness": {
+        "policy": {
+          "filesystem": {
+            "mode": "full_access"
+          },
+          "network": {
+            "mode": "enabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "builtin-permission-harness-full-access:2"
+        },
+        "sources": [
+          "binding:permission-binding:builtin-harness-codex-managed:2:1"
+        ]
+      },
+      "isolation": {
+        "backend": "docker-default-v1",
+        "credential_boundary": "container-trust",
+        "executable_tmp": true,
+        "nested_sandbox": false,
+        "protected_metadata": [
+          ".git",
+          ".codex",
+          ".agents"
+        ],
+        "read_only_root": false
+      },
+      "limits": {
+        "cpus": 2,
+        "memory_mb": 1024,
+        "pids": 256,
+        "tmp_mb": 128
+      },
+      "sandbox": {
+        "policy": {
+          "filesystem": {
+            "mode": "full_access"
+          },
+          "network": {
+            "mode": "enabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "builtin-permission-sandbox-full-access:2"
+        },
+        "sources": [
+          "binding:permission-binding:builtin-sandbox-docker:2:1"
+        ]
+      },
+      "scope": {
+        "read_only_paths": [],
+        "work_type": "workflow",
+        "writable_paths": [
+          "."
+        ]
+      }
+    },
+    "read_only_paths": [],
+    "tool_policy": "workspace_write",
+    "work_type": "workflow",
+    "writable_paths": [
+      "."
+    ]
+  },
+  "delivery_receipts": [
+    {
+      "event_id": 127,
+      "execution_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626",
+      "failure_code": null,
+      "failure_effect": null,
+      "instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+      "reason": "原订单与校验结果的编号均为 P4-001。商品、数量和收货地址齐全，与校验通过且无问题记录的结果一致，审核批准。",
+      "status": "waiting_confirmation",
+      "time": 1797040319469,
+      "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3"
+    }
+  ],
+  "events": [
+    {
+      "artifact_id": "2e143780-c760-4957-e357-4572365fb333",
+      "content": "{\"agent\":{\"capability_ref\":\"p4-order-intake.review-capability:1\",\"content_hash\":\"53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e\",\"created_at\":0,\"data\":{},\"definition_id\":\"p4-order-intake.review-agent\",\"id\":\"p4-order-intake.review-agent:1\",\"immutable\":true,\"name\":\"订单审核员\",\"revision\":1,\"role_ref\":\"p4-order-intake.order-reviewer:1\",\"scope\":\"global\",\"supersedes\":null,\"type\":\"agent\",\"version\":1},\"authorization\":{\"read_only_paths\":[],\"tool_refs\":[\"builtin-tool-workflow-outputs-read:3\"],\"working_directory\":null,\"workspace_input\":null,\"writable_paths\":[\".\"]},\"budget\":{\"max_turns\":8,\"retry_limit\":5,\"timeout_seconds\":300},\"completion\":{\"op\":\"always\"},\"document_specifications\":[{\"content_hash\":\"5df2a61da5a9ff476f018b4fc48a494157d4b9f68ff02c5eca25ef7c9139a8d8\",\"created_at\":0,\"data\":{\"body\":\"按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。\",\"checks\":[{\"instructions\":\"按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。\",\"key\":\"acceptance\",\"name\":\"原订单记录\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.original-order\",\"id\":\"p4-order-intake.spec.original-order:1\",\"immutable\":true,\"name\":\"原订单记录\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1},{\"content_hash\":\"0e5f94c46541e81fda9882626f27caea287de157135cc220aefad11e2a8c92e5\",\"created_at\":0,\"data\":{\"body\":\"结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。\",\"checks\":[{\"instructions\":\"结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。\",\"key\":\"acceptance\",\"name\":\"审核结论\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.review-conclusion\",\"id\":\"p4-order-intake.spec.review-conclusion:1\",\"immutable\":true,\"name\":\"审核结论\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1},{\"content_hash\":\"be1f0605af58bf22df5f7c83a138a350ab2203a0be8bb52c314dc767fd9ddb7a\",\"created_at\":0,\"data\":{\"body\":\"记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。\",\"checks\":[{\"instructions\":\"记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。\",\"key\":\"acceptance\",\"name\":\"校验结果\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.validation-result\",\"id\":\"p4-order-intake.spec.validation-result:1\",\"immutable\":true,\"name\":\"校验结果\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1}],\"human_governance\":{\"instructions\":\"Use the user's original request and confirmed upstream documents as the business authority. Decide whether clarification is necessary using the required Specs. If necessary facts are missing, or scope, acceptance criteria or a key design must change, return needs_input with concrete questions and wait for the human's answer. Never invent a human answer, approval or waiver. Keep confirmed business decisions unchanged until the human decides. Spec review and human confirmation are separate requirements.\"},\"input_review_instructions\":\"Before requesting human input, inspect the available evidence and distinguish a missing platform artifact from a fact only a human can supply. Include the exact missing fact and why existing sources cannot provide it. A Team Manager will verify it before asking the human. If you receive technical guidance, follow it within the existing frozen scope.\",\"input_sources\":{\"check\":{\"binding\":{\"source\":{\"pointer\":\"\",\"port\":\"result\",\"step\":\"validate\"},\"type\":\"source\"},\"evidence_source_ref\":\"execution-input:b1b5c4db-3b13-1482-3892-3fe32b88f626:check\",\"source_output_id\":\"d1796407-8d0c-eec8-acd3-fbe625231e94\",\"value_digest\":\"bd00235e4be1d4b24bccce4ff7d618280c288d3340a9911fc89eb0b2b152b66a\"},\"order\":{\"binding\":{\"source\":{\"pointer\":\"\",\"port\":\"order\",\"step\":\"$input\"},\"type\":\"source\"},\"evidence_source_ref\":\"execution-input:b1b5c4db-3b13-1482-3892-3fe32b88f626:order\",\"source_output_id\":null,\"value_digest\":\"ce69a712b4e9909276dd8b74f771e668223e7fbb8097bf75499683cc429c5ad5\"}},\"inputs\":{\"check\":{\"findings\":[],\"order-number\":\"P4-001\",\"passed\":true},\"order\":{\"order-data\":{\"product\":\"DEMO-ITEM\",\"quantity\":1,\"shipping-address\":\"模拟地址 A\"},\"order-number\":\"P4-001\"}},\"output_contract\":{\"additionalProperties\":false,\"allOf\":[{\"if\":{\"properties\":{\"status\":{\"const\":\"completed\"}}},\"then\":{\"properties\":{\"outputs\":{\"required\":[\"result\"]}}}},{\"if\":{\"properties\":{\"status\":{\"const\":\"needs_manager\"}}},\"then\":{\"required\":[\"recovery\"]}},{\"if\":{\"properties\":{\"status\":{\"const\":\"needs_input\"}}},\"then\":{\"required\":[\"input_kind\"]}},{\"if\":{\"properties\":{\"status\":{\"const\":\"self_repair\"}}},\"then\":{\"properties\":{\"recovery\":{\"required\":[\"proposed_action\"]}},\"required\":[\"recovery\"]}}],\"description\":\"When completing, include all required output ports. For needs_input, needs_manager or blocked, outputs may be empty.\",\"instructions\":\"Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts. STRICT OUTPUT FORMAT: Return exactly one valid JSON object with no surrounding prose or Markdown fences. Put each required deliverable directly in `outputs.<port>` using its frozen schema in `output_contract.properties.outputs.properties`. When that schema requires an object or array, submit that JSON value directly without encoding it as a string. When the schema requires a string, put the text in a JSON string with proper escaping. Include the actual deliverables and verify valid JSON syntax before sending.\",\"properties\":{\"input_kind\":{\"enum\":[\"business_decision\",\"human_fact\",\"platform_material\"]},\"outputs\":{\"additionalProperties\":false,\"properties\":{\"result\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"}},\"type\":\"object\"},\"recovery\":{\"additionalProperties\":false,\"properties\":{\"attempted_actions\":{\"items\":{\"maxLength\":512,\"minLength\":1,\"type\":\"string\"},\"maxItems\":8,\"minItems\":1,\"type\":\"array\"},\"diagnosis\":{\"maxLength\":2048,\"minLength\":1,\"type\":\"string\"},\"proposed_action\":{\"maxLength\":2048,\"minLength\":1,\"type\":\"string\"}},\"required\":[\"diagnosis\",\"attempted_actions\"],\"type\":\"object\"},\"status\":{\"enum\":[\"completed\",\"needs_input\",\"needs_manager\",\"blocked\",\"self_repair\"]},\"summary\":{\"type\":\"string\"}},\"required\":[\"status\",\"summary\",\"outputs\"],\"type\":\"object\"},\"outputs\":{\"result\":{\"check_report_contract\":null,\"content_checks\":false,\"definition\":{\"content_hash\":\"5202221de2529d0132e2a411dc3aad6960528656ab9330b5142e205ec1e24fb8\",\"created_at\":0,\"data\":{\"content_schema\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"},\"format\":\"json\"},\"definition_id\":\"p4-order-intake.review-conclusion\",\"id\":\"p4-order-intake.review-conclusion:1\",\"immutable\":true,\"name\":\"审核结论\",\"revision\":1,\"scope\":\"global\",\"spec_refs\":[\"p4-order-intake.spec.review-conclusion:1\"],\"supersedes\":null,\"type\":\"delivery_type\",\"version\":1},\"required\":true,\"required_checks\":null,\"schema\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"}}},\"owner_id\":\"29983211-eb19-48d1-99f6-527758dd5270\",\"renderer_version\":\"agent-task/v7\",\"required_skills\":[],\"role\":{\"name\":\"order-reviewer\",\"role\":{\"content_hash\":\"38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922\",\"created_at\":0,\"data\":{\"instructions\":\"对通过检查的原订单执行审核，提交实际审核结论。\"},\"definition_id\":\"p4-order-intake.order-reviewer\",\"id\":\"p4-order-intake.order-reviewer:1\",\"immutable\":true,\"name\":\"order-reviewer\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"role\",\"version\":1},\"role_id\":\"p4-order-intake.order-reviewer:1\",\"role_ref\":\"p4-order-intake.order-reviewer:1\"},\"runtime_context\":{\"binding\":{\"adapter_version\":\"codex-app-server/v1+build.7e286fe2e381302d\",\"artifact\":{\"image_id\":\"sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b\",\"kind\":\"docker_image\"},\"installation_id\":\"runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16\",\"recipe_digest\":\"1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57\",\"runtime_key\":{\"arch\":\"aarch64\",\"os\":\"linux\",\"provider\":\"codex\",\"version\":\"0.167.0\"},\"session_id\":\"93470581-9536-6d33-22e9-e2fc1e40acd6\"},\"human_exceptions\":[],\"inputs\":{},\"instructions\":\"binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.\",\"repair_history\":[],\"repair_protocol\":1,\"review_human_input\":true,\"technical_recovery\":true,\"test_execution_policy\":{\"instructions\":\"Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review.\"},\"workspace_policy\":{\"cache_scope\":\"dataset-wide dependency downloads and fixed-image tools; active session installations are private\",\"dependency_cache_directory\":\"/tmp/devdesk-runtime/shared\",\"instructions\":\"Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \\\"$DEVDESK_RUNTIME_DIR/node\\\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.\",\"runtime_directory\":\"/tmp/devdesk-runtime\",\"runtime_environment_variable\":\"DEVDESK_RUNTIME_DIR\",\"source_directory\":\"/work\"}},\"source\":{\"contract_digest\":\"c53b2d70ea79285ddf5bf673e523ac9d0ca79421642985a872d13808f05b586a\",\"execution_id\":\"b1b5c4db-3b13-1482-3892-3fe32b88f626\",\"node_id\":\"node-fa07dc2889e990396e0e77b46914f0ec\",\"path\":\"/review\",\"plan_revision_id\":\"c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98\",\"round\":1,\"sequence\":1,\"standard_ref\":null,\"step\":\"review\",\"work_configuration_ref\":\"work-configuration.29983211-eb19-48d1-99f6-527758dd5270:1\",\"workflow_instance_id\":\"64ac2178-69f6-4790-a4b6-746596158dfe\",\"workflow_revision_id\":\"p4-order-intake.accept-order:1\"},\"specifications\":[],\"stage\":{\"default_role_ref\":null,\"description\":\"\",\"key\":\"verify\",\"name\":\"订单处理\",\"node_id\":\"node-cf12eaf900224286d7001b11b1956876\"},\"supplemental_input\":null,\"task_instructions\":\"以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\\\"status\\\":\\\"completed\\\",\\\"summary\\\":\\\"简要事实\\\",\\\"outputs\\\":{\\\"result\\\":{\\\"order-number\\\":\\\"冻结输入里的订单编号\\\",\\\"approved\\\":true,\\\"reviewer-id\\\":\\\"p4-order-intake.review-agent:1\\\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。\",\"user_request\":{\"order-data\":{\"product\":\"DEMO-ITEM\",\"quantity\":1,\"shipping-address\":\"模拟地址 A\"},\"order-number\":\"P4-001\"}}",
+      "deduplication_key": "input:b1b5c4db-3b13-1482-3892-3fe32b88f626:1",
+      "dialogue_sender": {
+        "kind": "host"
+      },
+      "id": "6281be57-bd5b-5ec5-6d5b-614c97de5636",
+      "kind": "user",
+      "mode": "full",
+      "provider_item": null,
+      "sequence": 1,
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "time": 1797040302441,
+      "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3"
+    },
+    {
+      "artifact_id": null,
+      "content": "{\n  \"status\": \"completed\",\n  \"summary\": \"原订单与校验结果的编号均为 P4-001。商品、数量和收货地址齐全，与校验通过且无问题记录的结果一致，审核批准。\",\n  \"outputs\": {\n    \"result\": {\n      \"order-number\": \"P4-001\",\n      \"approved\": true,\n      \"reviewer-id\": \"p4-order-intake.review-agent:1\"\n    }\n  }\n}",
+      "deduplication_key": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3:msg_0a3245d1cc7422c0016b1ca8b79b1487d08fa30a3382e7e4ad:complete",
+      "id": "3d6bfc56-5193-4a72-8097-cae9535d751c",
+      "kind": "assistant",
+      "mode": "full",
+      "provider_item": "msg_0a3245d1cc7422c0016b1ca8b79b1487d08fa30a3382e7e4ad",
+      "sequence": 2,
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "time": 1797040313492,
+      "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3"
+    },
+    {
+      "artifact_id": null,
+      "content": "{\"operation_id\":\"b44258c8-774b-07bb-f171-0cecff96f3c1\",\"writer_revoked\":true,\"mode\":\"codex_terminal_then_container_stop\",\"requires_successor\":false}",
+      "deduplication_key": "526de435-052b-d6fe-ab73-4d506e10deb6:stop-proof",
+      "id": "worker-stop-event:910def4d329aa3dc514ddf67f068591705f4c2f7267256fceedb1da2454f303f",
+      "kind": "status",
+      "mode": "full",
+      "provider_item": null,
+      "sequence": 3,
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "time": 1797040318393,
+      "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3"
+    },
+    {
+      "artifact_id": null,
+      "content": "completed",
+      "deduplication_key": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3:terminal:f723d6d6b30bc02be4829f24edea7959046b925998afa3d4178208b17a455e9b",
+      "id": "conversation-transition-event:f723d6d6b30bc02be4829f24edea7959046b925998afa3d4178208b17a455e9b",
+      "kind": "status",
+      "mode": "full",
+      "provider_item": null,
+      "sequence": 4,
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "time": 1797040319405,
+      "turn_id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3"
+    }
+  ],
+  "executions": [
+    {
+      "container_id": "a72c344dd05a96d0988e721524455e0ff616f47040c4491920ae713e440cd2c2",
+      "finished": 1797040318393,
+      "id": "526de435-052b-d6fe-ab73-4d506e10deb6",
+      "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+      "kind": "harness",
+      "operation_id": "b44258c8-774b-07bb-f171-0cecff96f3c1",
+      "permissions": {
+        "approval": "never",
+        "binding_lock": {
+          "harness": {
+            "binding": {
+              "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-harness-full-access:2",
+              "target": {
+                "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                "kind": "harness",
+                "revision_id": "builtin-harness-codex-managed:2"
+              }
+            },
+            "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+            "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "approval": "never",
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  },
+                  "platform": {
+                    "allow_task_revision": true,
+                    "allowed_operations": [
+                      "accept",
+                      "apply",
+                      "cancel",
+                      "complete",
+                      "configuration.apply",
+                      "configuration.preview",
+                      "configuration.read",
+                      "dispatch",
+                      "import",
+                      "input",
+                      "inspect",
+                      "pause",
+                      "preview",
+                      "project.read",
+                      "reconcile",
+                      "request_decision",
+                      "resume",
+                      "retry",
+                      "rework",
+                      "segment",
+                      "start",
+                      "stop"
+                    ],
+                    "human_operations": [
+                      "apply"
+                    ],
+                    "waivable_requirements": []
+                  },
+                  "tools": {
+                    "mode": "all_available"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "harness"
+              },
+              "identity": "builtin-permission-harness-full-access",
+              "name": "Harness Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+          },
+          "sandbox": {
+            "binding": {
+              "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+              "target": {
+                "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                "kind": "sandbox",
+                "revision_id": "builtin-sandbox-docker:2"
+              }
+            },
+            "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+            "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "sandbox"
+              },
+              "identity": "builtin-permission-sandbox-full-access",
+              "name": "Sandbox Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+          }
+        },
+        "enforcement": {
+          "asset_digests": {
+            "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+            "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+            "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+            "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+            "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+            "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+            "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+            "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+            "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+          },
+          "compiler_version": "permission-compiler/v2",
+          "harness_backend": "codex-native-v1",
+          "native_options": {
+            "approval_policy": "never",
+            "profile": "devdesk",
+            "provider": "codex",
+            "sandbox_mode": "externalSandbox",
+            "version": "0.167.0"
+          },
+          "rules": {
+            "execution_scope": "coordinator-and-docker-mounts",
+            "harness.filesystem": "provider-native",
+            "harness.network": "provider-native-or-confined-runner",
+            "sandbox.filesystem": "docker-mounts-and-user",
+            "sandbox.network": "docker-network"
+          },
+          "sandbox_backend": "docker-default-v1"
+        },
+        "harness": {
+          "policy": {
+            "filesystem": {
+              "mode": "full_access"
+            },
+            "network": {
+              "mode": "enabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "builtin-permission-harness-full-access:2"
+          },
+          "sources": [
+            "binding:permission-binding:builtin-harness-codex-managed:2:1"
+          ]
+        },
+        "isolation": {
+          "backend": "docker-default-v1",
+          "credential_boundary": "container-trust",
+          "executable_tmp": true,
+          "nested_sandbox": false,
+          "protected_metadata": [
+            ".git",
+            ".codex",
+            ".agents"
+          ],
+          "read_only_root": false
+        },
+        "limits": {
+          "cpus": 2,
+          "memory_mb": 1024,
+          "pids": 256,
+          "tmp_mb": 128
+        },
+        "sandbox": {
+          "policy": {
+            "filesystem": {
+              "mode": "full_access"
+            },
+            "network": {
+              "mode": "enabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "builtin-permission-sandbox-full-access:2"
+          },
+          "sources": [
+            "binding:permission-binding:builtin-sandbox-docker:2:1"
+          ]
+        },
+        "scope": {
+          "read_only_paths": [],
+          "work_type": "workflow",
+          "writable_paths": [
+            "."
+          ]
+        }
+      },
+      "protocol_artifact": "705f5851-7188-4680-9b13-ad3e7fcbca99",
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "started": 1797040302626,
+      "status": "released",
+      "writer_revoked": true
+    }
+  ],
+  "experience_reads": [],
+  "formal_execution": true,
+  "interactions": [],
+  "next_cursor": 4,
+  "output_contract": null,
+  "permission_status": {
+    "desired": {
+      "harness": {
+        "binding": {
+          "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+          "permission_revision_id": "builtin-permission-harness-full-access:2",
+          "target": {
+            "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+            "kind": "harness",
+            "revision_id": "builtin-harness-codex-managed:2"
+          }
+        },
+        "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+        "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+        "profile": {
+          "data": {
+            "policy": {
+              "approval": "never",
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              },
+              "platform": {
+                "allow_task_revision": true,
+                "allowed_operations": [
+                  "accept",
+                  "apply",
+                  "cancel",
+                  "complete",
+                  "configuration.apply",
+                  "configuration.preview",
+                  "configuration.read",
+                  "dispatch",
+                  "import",
+                  "input",
+                  "inspect",
+                  "pause",
+                  "preview",
+                  "project.read",
+                  "reconcile",
+                  "request_decision",
+                  "resume",
+                  "retry",
+                  "rework",
+                  "segment",
+                  "start",
+                  "stop"
+                ],
+                "human_operations": [
+                  "apply"
+                ],
+                "waivable_requirements": []
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "harness"
+          },
+          "identity": "builtin-permission-harness-full-access",
+          "name": "Harness Full Access",
+          "revision": 2,
+          "scope": "global",
+          "type": "permission_profile"
+        },
+        "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+      },
+      "sandbox": {
+        "binding": {
+          "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+          "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+          "target": {
+            "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+            "kind": "sandbox",
+            "revision_id": "builtin-sandbox-docker:2"
+          }
+        },
+        "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+        "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+        "profile": {
+          "data": {
+            "policy": {
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "sandbox"
+          },
+          "identity": "builtin-permission-sandbox-full-access",
+          "name": "Sandbox Full Access",
+          "revision": 2,
+          "scope": "global",
+          "type": "permission_profile"
+        },
+        "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+      }
+    },
+    "frozen": {
+      "harness": {
+        "binding": {
+          "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+          "permission_revision_id": "builtin-permission-harness-full-access:2",
+          "target": {
+            "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+            "kind": "harness",
+            "revision_id": "builtin-harness-codex-managed:2"
+          }
+        },
+        "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+        "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+        "profile": {
+          "data": {
+            "policy": {
+              "approval": "never",
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              },
+              "platform": {
+                "allow_task_revision": true,
+                "allowed_operations": [
+                  "accept",
+                  "apply",
+                  "cancel",
+                  "complete",
+                  "configuration.apply",
+                  "configuration.preview",
+                  "configuration.read",
+                  "dispatch",
+                  "import",
+                  "input",
+                  "inspect",
+                  "pause",
+                  "preview",
+                  "project.read",
+                  "reconcile",
+                  "request_decision",
+                  "resume",
+                  "retry",
+                  "rework",
+                  "segment",
+                  "start",
+                  "stop"
+                ],
+                "human_operations": [
+                  "apply"
+                ],
+                "waivable_requirements": []
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "harness"
+          },
+          "identity": "builtin-permission-harness-full-access",
+          "name": "Harness Full Access",
+          "revision": 2,
+          "scope": "global",
+          "type": "permission_profile"
+        },
+        "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+      },
+      "sandbox": {
+        "binding": {
+          "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+          "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+          "target": {
+            "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+            "kind": "sandbox",
+            "revision_id": "builtin-sandbox-docker:2"
+          }
+        },
+        "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+        "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+        "profile": {
+          "data": {
+            "policy": {
+              "filesystem": {
+                "mode": "full_access"
+              },
+              "network": {
+                "mode": "enabled"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "sandbox"
+          },
+          "identity": "builtin-permission-sandbox-full-access",
+          "name": "Sandbox Full Access",
+          "revision": 2,
+          "scope": "global",
+          "type": "permission_profile"
+        },
+        "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+      }
+    },
+    "pending_command": null,
+    "reason": null,
+    "requires_successor": false,
+    "status": "adopted"
+  },
+  "predecessor_available": null,
+  "proposals": [],
+  "session": {
+    "agent": "p4-order-intake.review-agent:1",
+    "external_session": "01a267f2-fb9a-7b21-a650-ce04a0387179",
+    "harness": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+    "id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+    "instance": null,
+    "lifecycle": "idle",
+    "origin": "external",
+    "owner_id": "29983211-eb19-48d1-99f6-527758dd5270",
+    "predecessor": null,
+    "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+    "revision": 5,
+    "runtime_binding": {
+      "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+      "agent_configuration": {
+        "agent_instance_id": "agent-instance.workflow:34a61649b3934844fa9bc30d602a6e3c63f28e216573e05f84601a0c3b8d2805:agent-instance:1",
+        "agent_revision_id": "p4-order-intake.review-agent:1",
+        "composition_hash": "53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e",
+        "context_protocol": "devdesk-agent-context/v1",
+        "harness_revision_id": "builtin-harness-codex-managed:2",
+        "integration_lock": {
+          "platform_tools": [
+            {
+              "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                  "properties": {
+                    "control_version": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "decision_ref": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "instance_id": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "plan_revision_id": {
+                      "type": "string"
+                    },
+                    "pointer": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ids"
+                  ],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "workflow.outputs.read"
+              },
+              "definition_id": "builtin-tool-workflow-outputs-read",
+              "id": "builtin-tool-workflow-outputs-read:3",
+              "immutable": true,
+              "name": "Read Workflow Outputs",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 3
+            }
+          ],
+          "skills": {},
+          "tools": []
+        },
+        "model_parameters": {
+          "reasoning_effort": "high"
+        },
+        "model_provider": "openai",
+        "model_revision_id": "builtin-model-gpt-6-2-sol-high:1",
+        "tool_revisions": [
+          "builtin-tool-codex-native:2"
+        ]
+      },
+      "configuration_digest": "c6a86d8f5c570fdee4ecf74f4ac499693f75fe14bedd042fe567133ef52cc091",
+      "credential_ref": "codex:7d58a8b2ced913c0ba6a036e7fc4281f85019ac228872bed032d3e284f0dc3ed",
+      "installation": {
+        "artifact": {
+          "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "kind": "docker_image"
+        },
+        "id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+        "key": {
+          "arch": "aarch64",
+          "os": "linux",
+          "provider": "codex",
+          "version": "0.167.0"
+        },
+        "license": "Apache-2.0",
+        "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+        "source": "local Docker build: devdesk/managed-codex:1ed54a1a75797c030eca0d10"
+      },
+      "model": "gpt-6.2-sol",
+      "permissions": {
+        "approval": "never",
+        "binding_lock": {
+          "harness": {
+            "binding": {
+              "enforcement_contract": "codex-native-v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-harness-full-access:2",
+              "target": {
+                "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                "kind": "harness",
+                "revision_id": "builtin-harness-codex-managed:2"
+              }
+            },
+            "binding_hash": "cd2f10be7e1146b0df402f3cf70be9f0aff29ab3bcd25146883bef4a2a64180e",
+            "binding_revision_id": "permission-binding:builtin-harness-codex-managed:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "approval": "never",
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  },
+                  "platform": {
+                    "allow_task_revision": true,
+                    "allowed_operations": [
+                      "accept",
+                      "apply",
+                      "cancel",
+                      "complete",
+                      "configuration.apply",
+                      "configuration.preview",
+                      "configuration.read",
+                      "dispatch",
+                      "import",
+                      "input",
+                      "inspect",
+                      "pause",
+                      "preview",
+                      "project.read",
+                      "reconcile",
+                      "request_decision",
+                      "resume",
+                      "retry",
+                      "rework",
+                      "segment",
+                      "start",
+                      "stop"
+                    ],
+                    "human_operations": [
+                      "apply"
+                    ],
+                    "waivable_requirements": []
+                  },
+                  "tools": {
+                    "mode": "all_available"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "harness"
+              },
+              "identity": "builtin-permission-harness-full-access",
+              "name": "Harness Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+          },
+          "sandbox": {
+            "binding": {
+              "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+              "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+              "target": {
+                "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                "kind": "sandbox",
+                "revision_id": "builtin-sandbox-docker:2"
+              }
+            },
+            "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+            "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "filesystem": {
+                    "mode": "full_access"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "sandbox"
+              },
+              "identity": "builtin-permission-sandbox-full-access",
+              "name": "Sandbox Full Access",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+          }
+        },
+        "enforcement": {
+          "asset_digests": {
+            "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+            "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+            "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+            "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+            "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+            "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+            "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+            "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+            "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+          },
+          "compiler_version": "permission-compiler/v2",
+          "harness_backend": "codex-native-v1",
+          "native_options": {
+            "approval_policy": "never",
+            "profile": "devdesk",
+            "provider": "codex",
+            "sandbox_mode": "externalSandbox",
+            "version": "0.167.0"
+          },
+          "rules": {
+            "execution_scope": "coordinator-and-docker-mounts",
+            "harness.filesystem": "provider-native",
+            "harness.network": "provider-native-or-confined-runner",
+            "sandbox.filesystem": "docker-mounts-and-user",
+            "sandbox.network": "docker-network"
+          },
+          "sandbox_backend": "docker-default-v1"
+        },
+        "harness": {
+          "policy": {
+            "filesystem": {
+              "mode": "full_access"
+            },
+            "network": {
+              "mode": "enabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "builtin-permission-harness-full-access:2"
+          },
+          "sources": [
+            "binding:permission-binding:builtin-harness-codex-managed:2:1"
+          ]
+        },
+        "isolation": {
+          "backend": "docker-default-v1",
+          "credential_boundary": "container-trust",
+          "executable_tmp": true,
+          "nested_sandbox": false,
+          "protected_metadata": [
+            ".git",
+            ".codex",
+            ".agents"
+          ],
+          "read_only_root": false
+        },
+        "limits": {
+          "cpus": 2,
+          "memory_mb": 1024,
+          "pids": 256,
+          "tmp_mb": 128
+        },
+        "sandbox": {
+          "policy": {
+            "filesystem": {
+              "mode": "full_access"
+            },
+            "network": {
+              "mode": "enabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "builtin-permission-sandbox-full-access:2"
+          },
+          "sources": [
+            "binding:permission-binding:builtin-sandbox-docker:2:1"
+          ]
+        },
+        "scope": {
+          "read_only_paths": [],
+          "work_type": "workflow",
+          "writable_paths": [
+            "."
+          ]
+        }
+      },
+      "read_only_paths": [],
+      "tool_policy": "workspace_write",
+      "work_type": "workflow",
+      "writable_paths": [
+        "."
+      ]
+    },
+    "sandbox": "docker-image:runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+    "scope": "project",
+    "snapshot_id": null,
+    "work_owner": {
+      "id": "29983211-eb19-48d1-99f6-527758dd5270",
+      "kind": "entity",
+      "project": "ebb27e19-bdc5-4d83-b668-571346e59617"
+    }
+  },
+  "total_turns": 1,
+  "turns": [
+    {
+      "cancel_requested": false,
+      "client_message_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626:1",
+      "code_view": null,
+      "consumed": true,
+      "external_message": null,
+      "external_turn": "01a267f2-fee1-7f31-9f91-cf73ea5e5753",
+      "finished": 1797040319405,
+      "id": "dd7ce7b4-b28e-73f6-1b57-03799b4c9cc3",
+      "input": "{\"agent\":{\"capability_ref\":\"p4-order-intake.review-capability:1\",\"content_hash\":\"53af700fe68bd9938428e852b9a7d9da555471374f22ffe9b966a9e139d39b9e\",\"created_at\":0,\"data\":{},\"definition_id\":\"p4-order-intake.review-agent\",\"id\":\"p4-order-intake.review-agent:1\",\"immutable\":true,\"name\":\"订单审核员\",\"revision\":1,\"role_ref\":\"p4-order-intake.order-reviewer:1\",\"scope\":\"global\",\"supersedes\":null,\"type\":\"agent\",\"version\":1},\"authorization\":{\"read_only_paths\":[],\"tool_refs\":[\"builtin-tool-workflow-outputs-read:3\"],\"working_directory\":null,\"workspace_input\":null,\"writable_paths\":[\".\"]},\"budget\":{\"max_turns\":8,\"retry_limit\":5,\"timeout_seconds\":300},\"completion\":{\"op\":\"always\"},\"document_specifications\":[{\"content_hash\":\"5df2a61da5a9ff476f018b4fc48a494157d4b9f68ff02c5eca25ef7c9139a8d8\",\"created_at\":0,\"data\":{\"body\":\"按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。\",\"checks\":[{\"instructions\":\"按原订单编号可核对录入内容，缺收货地址的原订单也可留存和查询。\",\"key\":\"acceptance\",\"name\":\"原订单记录\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.original-order\",\"id\":\"p4-order-intake.spec.original-order:1\",\"immutable\":true,\"name\":\"原订单记录\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1},{\"content_hash\":\"0e5f94c46541e81fda9882626f27caea287de157135cc220aefad11e2a8c92e5\",\"created_at\":0,\"data\":{\"body\":\"结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。\",\"checks\":[{\"instructions\":\"结论来自实际审核员，与受审原订单对应，并可作为本次人工确认的目标。缺收货地址而直接拒绝的订单以校验结果留证。\",\"key\":\"acceptance\",\"name\":\"审核结论\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.review-conclusion\",\"id\":\"p4-order-intake.spec.review-conclusion:1\",\"immutable\":true,\"name\":\"审核结论\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1},{\"content_hash\":\"be1f0605af58bf22df5f7c83a138a350ab2203a0be8bb52c314dc767fd9ddb7a\",\"created_at\":0,\"data\":{\"body\":\"记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。\",\"checks\":[{\"instructions\":\"记录商品、数量与收货地址的存在性检查。缺收货地址时，记录具体缺项及直接拒绝结果。\",\"key\":\"acceptance\",\"name\":\"校验结果\"}],\"schema_version\":3},\"definition_id\":\"p4-order-intake.spec.validation-result\",\"id\":\"p4-order-intake.spec.validation-result:1\",\"immutable\":true,\"name\":\"校验结果\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"spec\",\"version\":1}],\"human_governance\":{\"instructions\":\"Use the user's original request and confirmed upstream documents as the business authority. Decide whether clarification is necessary using the required Specs. If necessary facts are missing, or scope, acceptance criteria or a key design must change, return needs_input with concrete questions and wait for the human's answer. Never invent a human answer, approval or waiver. Keep confirmed business decisions unchanged until the human decides. Spec review and human confirmation are separate requirements.\"},\"input_review_instructions\":\"Before requesting human input, inspect the available evidence and distinguish a missing platform artifact from a fact only a human can supply. Include the exact missing fact and why existing sources cannot provide it. A Team Manager will verify it before asking the human. If you receive technical guidance, follow it within the existing frozen scope.\",\"input_sources\":{\"check\":{\"binding\":{\"source\":{\"pointer\":\"\",\"port\":\"result\",\"step\":\"validate\"},\"type\":\"source\"},\"evidence_source_ref\":\"execution-input:b1b5c4db-3b13-1482-3892-3fe32b88f626:check\",\"source_output_id\":\"d1796407-8d0c-eec8-acd3-fbe625231e94\",\"value_digest\":\"bd00235e4be1d4b24bccce4ff7d618280c288d3340a9911fc89eb0b2b152b66a\"},\"order\":{\"binding\":{\"source\":{\"pointer\":\"\",\"port\":\"order\",\"step\":\"$input\"},\"type\":\"source\"},\"evidence_source_ref\":\"execution-input:b1b5c4db-3b13-1482-3892-3fe32b88f626:order\",\"source_output_id\":null,\"value_digest\":\"ce69a712b4e9909276dd8b74f771e668223e7fbb8097bf75499683cc429c5ad5\"}},\"inputs\":{\"check\":{\"findings\":[],\"order-number\":\"P4-001\",\"passed\":true},\"order\":{\"order-data\":{\"product\":\"DEMO-ITEM\",\"quantity\":1,\"shipping-address\":\"模拟地址 A\"},\"order-number\":\"P4-001\"}},\"output_contract\":{\"additionalProperties\":false,\"allOf\":[{\"if\":{\"properties\":{\"status\":{\"const\":\"completed\"}}},\"then\":{\"properties\":{\"outputs\":{\"required\":[\"result\"]}}}},{\"if\":{\"properties\":{\"status\":{\"const\":\"needs_manager\"}}},\"then\":{\"required\":[\"recovery\"]}},{\"if\":{\"properties\":{\"status\":{\"const\":\"needs_input\"}}},\"then\":{\"required\":[\"input_kind\"]}},{\"if\":{\"properties\":{\"status\":{\"const\":\"self_repair\"}}},\"then\":{\"properties\":{\"recovery\":{\"required\":[\"proposed_action\"]}},\"required\":[\"recovery\"]}}],\"description\":\"When completing, include all required output ports. For needs_input, needs_manager or blocked, outputs may be empty.\",\"instructions\":\"Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts. STRICT OUTPUT FORMAT: Return exactly one valid JSON object with no surrounding prose or Markdown fences. Put each required deliverable directly in `outputs.<port>` using its frozen schema in `output_contract.properties.outputs.properties`. When that schema requires an object or array, submit that JSON value directly without encoding it as a string. When the schema requires a string, put the text in a JSON string with proper escaping. Include the actual deliverables and verify valid JSON syntax before sending.\",\"properties\":{\"input_kind\":{\"enum\":[\"business_decision\",\"human_fact\",\"platform_material\"]},\"outputs\":{\"additionalProperties\":false,\"properties\":{\"result\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"}},\"type\":\"object\"},\"recovery\":{\"additionalProperties\":false,\"properties\":{\"attempted_actions\":{\"items\":{\"maxLength\":512,\"minLength\":1,\"type\":\"string\"},\"maxItems\":8,\"minItems\":1,\"type\":\"array\"},\"diagnosis\":{\"maxLength\":2048,\"minLength\":1,\"type\":\"string\"},\"proposed_action\":{\"maxLength\":2048,\"minLength\":1,\"type\":\"string\"}},\"required\":[\"diagnosis\",\"attempted_actions\"],\"type\":\"object\"},\"status\":{\"enum\":[\"completed\",\"needs_input\",\"needs_manager\",\"blocked\",\"self_repair\"]},\"summary\":{\"type\":\"string\"}},\"required\":[\"status\",\"summary\",\"outputs\"],\"type\":\"object\"},\"outputs\":{\"result\":{\"check_report_contract\":null,\"content_checks\":false,\"definition\":{\"content_hash\":\"5202221de2529d0132e2a411dc3aad6960528656ab9330b5142e205ec1e24fb8\",\"created_at\":0,\"data\":{\"content_schema\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"},\"format\":\"json\"},\"definition_id\":\"p4-order-intake.review-conclusion\",\"id\":\"p4-order-intake.review-conclusion:1\",\"immutable\":true,\"name\":\"审核结论\",\"revision\":1,\"scope\":\"global\",\"spec_refs\":[\"p4-order-intake.spec.review-conclusion:1\"],\"supersedes\":null,\"type\":\"delivery_type\",\"version\":1},\"required\":true,\"required_checks\":null,\"schema\":{\"properties\":{\"approved\":{\"type\":\"boolean\"},\"order-number\":{\"type\":\"string\"},\"reviewer-id\":{\"type\":\"string\"}},\"required\":[\"approved\",\"order-number\",\"reviewer-id\"],\"type\":\"object\"}}},\"owner_id\":\"29983211-eb19-48d1-99f6-527758dd5270\",\"renderer_version\":\"agent-task/v7\",\"required_skills\":[],\"role\":{\"name\":\"order-reviewer\",\"role\":{\"content_hash\":\"38b3df7056be2528c5ec05e2dfda886459458c57fdbff20e32ddadfce654e922\",\"created_at\":0,\"data\":{\"instructions\":\"对通过检查的原订单执行审核，提交实际审核结论。\"},\"definition_id\":\"p4-order-intake.order-reviewer\",\"id\":\"p4-order-intake.order-reviewer:1\",\"immutable\":true,\"name\":\"order-reviewer\",\"revision\":1,\"scope\":\"global\",\"supersedes\":null,\"type\":\"role\",\"version\":1},\"role_id\":\"p4-order-intake.order-reviewer:1\",\"role_ref\":\"p4-order-intake.order-reviewer:1\"},\"runtime_context\":{\"binding\":{\"adapter_version\":\"codex-app-server/v1+build.7e286fe2e381302d\",\"artifact\":{\"image_id\":\"sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b\",\"kind\":\"docker_image\"},\"installation_id\":\"runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16\",\"recipe_digest\":\"1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57\",\"runtime_key\":{\"arch\":\"aarch64\",\"os\":\"linux\",\"provider\":\"codex\",\"version\":\"0.167.0\"},\"session_id\":\"93470581-9536-6d33-22e9-e2fc1e40acd6\"},\"human_exceptions\":[],\"inputs\":{},\"instructions\":\"binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.\",\"repair_history\":[],\"repair_protocol\":1,\"review_human_input\":true,\"technical_recovery\":true,\"test_execution_policy\":{\"instructions\":\"Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review.\"},\"workspace_policy\":{\"cache_scope\":\"dataset-wide dependency downloads and fixed-image tools; active session installations are private\",\"dependency_cache_directory\":\"/tmp/devdesk-runtime/shared\",\"instructions\":\"Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \\\"$DEVDESK_RUNTIME_DIR/node\\\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.\",\"runtime_directory\":\"/tmp/devdesk-runtime\",\"runtime_environment_variable\":\"DEVDESK_RUNTIME_DIR\",\"source_directory\":\"/work\"}},\"source\":{\"contract_digest\":\"c53b2d70ea79285ddf5bf673e523ac9d0ca79421642985a872d13808f05b586a\",\"execution_id\":\"b1b5c4db-3b13-1482-3892-3fe32b88f626\",\"node_id\":\"node-fa07dc2889e990396e0e77b46914f0ec\",\"path\":\"/review\",\"plan_revision_id\":\"c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98\",\"round\":1,\"sequence\":1,\"standard_ref\":null,\"step\":\"review\",\"work_configuration_ref\":\"work-configuration.29983211-eb19-48d1-99f6-527758dd5270:1\",\"workflow_instance_id\":\"64ac2178-69f6-4790-a4b6-746596158dfe\",\"workflow_revision_id\":\"p4-order-intake.accept-order:1\"},\"specifications\":[],\"stage\":{\"default_role_ref\":null,\"description\":\"\",\"key\":\"verify\",\"name\":\"订单处理\",\"node_id\":\"node-cf12eaf900224286d7001b11b1956876\"},\"supplemental_input\":null,\"task_instructions\":\"以冻结的 order 和 check 为依据，核对订单编号相同及商品、数量、收货地址齐全，与校验结论一致时批准。reviewer-id 填 p4-order-intake.review-agent:1。返回唯一 JSON 对象 {\\\"status\\\":\\\"completed\\\",\\\"summary\\\":\\\"简要事实\\\",\\\"outputs\\\":{\\\"result\\\":{\\\"order-number\\\":\\\"冻结输入里的订单编号\\\",\\\"approved\\\":true,\\\"reviewer-id\\\":\\\"p4-order-intake.review-agent:1\\\"}}}。仅填写真实证据。无需工具，不得代签后续人工确认。\",\"user_request\":{\"order-data\":{\"product\":\"DEMO-ITEM\",\"quantity\":1,\"shipping-address\":\"模拟地址 A\"},\"order-number\":\"P4-001\"}}",
+      "input_digest": "7324fc2684ede1a4b6a27c341fe0a16859a09b8928f14eb966e1c03dbc60043b",
+      "input_snapshot": "c8399334-6e17-3d81-7f0c-ea0195ff645b",
+      "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+      "revision": 6,
+      "session_id": "93470581-9536-6d33-22e9-e2fc1e40acd6",
+      "source_revision": 1,
+      "started": 1797040302626,
+      "status": "completed"
+    }
+  ],
+  "workflow_context": {
+    "instance_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+    "step": "review",
+    "step_instance_id": "b1b5c4db-3b13-1482-3892-3fe32b88f626"
+  }
+}

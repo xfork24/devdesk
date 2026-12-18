@@ -7,6 +7,9 @@ use devdesk_core::id;
 #[allow(clippy::duplicate_mod)]
 mod defaults;
 pub use defaults::fixture_test_configuration;
+#[path = "retired_configuration.rs"]
+#[allow(clippy::duplicate_mod)]
+pub mod retired_configuration;
 use defaults::*;
 use devdesk_core::{Command, Engine, ports};
 use devdesk_domain::*;
@@ -306,13 +309,8 @@ pub fn bind_default_permissions(e: &Engine) {
         .unwrap();
     }
     install_software_domain(e);
-    e.initialize_permission_bindings(|state| {
-        devdesk_core::template_permission_defaults(
-            state,
-            &devdesk_adapters::permission_profiles::permission_contract,
-        )
-    })
-    .unwrap();
+    e.ensure_default_permissions(&devdesk_adapters::permission_profiles::permission_contract)
+        .unwrap();
 }
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.

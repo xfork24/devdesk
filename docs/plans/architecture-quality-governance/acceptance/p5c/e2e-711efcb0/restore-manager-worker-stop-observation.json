@@ -1,0 +1,16 @@
+{
+  "docker_result": "Flag --time has been deprecated, use --timeout instead\n931a7d9d2809b06817b41d598f7707199aec8de8500607c3bfe8528b803f5a21",
+  "state": {
+    "Status": "exited",
+    "Running": false,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "Pid": 0,
+    "ExitCode": 0,
+    "Error": "",
+    "StartedAt": "2026-12-12T05:18:07.854926304Z",
+    "FinishedAt": "2026-12-12T05:22:30.969837551Z"
+  }
+}

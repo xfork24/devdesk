@@ -11,7 +11,7 @@ mod process_bridge;
 mod providers;
 pub(crate) mod registry;
 use super::*;
-use crate::domain_packages::signature::TrustedKey;
+use crate::domain_packages::signature::{self, TrustedKey};
 use base64::Engine as _;
 use devdesk_core::{
     ExtensionContext, ExtensionDescriptor, ExtensionReconcileOutcome, ExtensionToolPlan,
@@ -246,7 +246,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
                 format!("外部扩展签名文件无效：{e}"),
             )
         })?;
-        if false {
+        if sig.algorithm != "ed25519" || sig.payload_digest != payload_digest {
             return Err(err(
                 "extension_signature_invalid",
                 "外部扩展签名算法或内容摘要不匹配",
@@ -272,7 +272,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
             Vec::with_capacity(EXTERNAL_EXTENSION_SIGNING_DOMAIN.len() + payload_digest.len());
         msg.extend_from_slice(EXTERNAL_EXTENSION_SIGNING_DOMAIN);
         msg.extend_from_slice(payload_digest.as_bytes());
-        if false {
+        if !signature::ed25519_verify(&pk, &msg, &sig_arr) {
             return Err(err(
                 "extension_signature_invalid",
                 "外部扩展 Ed25519 签名校验失败",

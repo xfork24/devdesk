@@ -1,0 +1,71 @@
+{
+  "approval": null,
+  "controller": {
+    "acknowledged_cursor": 8880,
+    "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "bootstrap_epoch": 4,
+    "checkpoint": {
+      "summary": "产品意见已按原样接纳，建议 hold。真实 Host 双端功能、独立兼容性、四类性能及网络观测和原 verify 证据链仍待补齐。仅委托冻结审批节点准备材料及等待真实签署，未委托后续合入。",
+      "turn_id": "b710fea2-bec0-b9eb-c948-d45cc53e3c9c",
+      "waiting_for": [
+        "80ebd9fa-57d1-7d3b-02e6-e6f092109aeb"
+      ]
+    },
+    "delivery_id": "controller:7738adbb-a67b-9105-660e-df2c5cf1db90:4:28",
+    "epoch": 4,
+    "event_cursor": 28,
+    "harness_permission_ref": "builtin-permission-harness-full-access:2",
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "policy": {
+      "allow_task_revision": true,
+      "allowed_operations": [
+        "accept",
+        "apply",
+        "cancel",
+        "complete",
+        "configuration.apply",
+        "configuration.preview",
+        "configuration.read",
+        "dispatch",
+        "import",
+        "input",
+        "inspect",
+        "pause",
+        "preview",
+        "project.read",
+        "reconcile",
+        "request_decision",
+        "resume",
+        "retry",
+        "rework",
+        "segment",
+        "start",
+        "stop"
+      ],
+      "human_operations": [
+        "apply"
+      ],
+      "max_tool_calls_per_turn": 64,
+      "max_turns_per_wakeup": 8,
+      "timeout_seconds": 1800,
+      "waivable_requirements": []
+    },
+    "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+    "predecessor_session_id": "9612332c-efe6-b4c6-44c8-ee1cd556b417",
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "reason": "",
+    "role_ref": "software-development.role-team-manager:2",
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "run_state": "runnable",
+    "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+    "snapshot_id": "c571d3ed-eeb0-d9a8-9889-877e63698cd8",
+    "source_cursor": 8947,
+    "status": "active",
+    "timeout_restarts": 0,
+    "wait_deadline": null,
+    "wait_turn_id": "b710fea2-bec0-b9eb-c948-d45cc53e3c9c",
+    "wakeup_turns": 0,
+    "workspace_only": false
+  },
+  "id": "7738adbb-a67b-9105-660e-df2c5cf1db90"
+}

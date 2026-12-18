@@ -506,6 +506,7 @@ impl Engine {
         let agent = source.agent.clone();
         let skills = source.skills.clone();
         let specifications = source.specifications.clone();
+        self.check_method_imports(&skills.iter().map(|s| s.id.clone()).collect::<Vec<_>>())?;
         let fresh_history = session.external_session.is_some()
             && crate::platform_facts::one(
                 self.store.as_ref(),
@@ -729,6 +730,23 @@ impl Engine {
             }
         }
         let mut changes = Vec::new();
+        if let Some((root, request_id)) = &source.improvement {
+            match self.reserve_improvement_turn(request_id, root, turn, &mut guards) {
+                Ok(change) => changes.push(change),
+                Err(error) if error.code == "improvement_budget_exhausted" => {
+                    self.finish_conversation(
+                        session,
+                        &turn.id,
+                        turn.revision,
+                        TurnStatus::Cancelled,
+                        &error.message,
+                        true,
+                    )?;
+                    return Ok(None);
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if fresh_history {
             // Session identity is write-once. Only the provider's open request
             // drops the old thread. Admission pins the replacement to this Turn.
@@ -1104,6 +1122,15 @@ impl Engine {
         input: &mut ConversationInput,
         authority: Vec<ResourceVersion>,
     ) -> Result<()> {
+        let references = if input.allow_experience {
+            self.task_references(&input.request).unwrap_or_default()
+        } else {
+            vec![]
+        };
+        input
+            .request
+            .context_references
+            .extend(references.iter().cloned());
         let mut authority = authority;
         if input.request.configured_task.is_none() {
             let (files, guards) =
@@ -1129,7 +1156,7 @@ impl Engine {
             false,
         );
         intent.id = key.id.clone();
-        intent.data["general_experience"] = json!([]);
+        intent.data["general_experience"] = json!(references);
         let mut guards = authority;
         guards.extend(self.peer_delivery_guard(&(&dispatch.turn).into())?);
         guards.extend([
@@ -1157,11 +1184,37 @@ impl Engine {
         ]);
         intent.data["read_set"] = json!(ReadSet::new(guards.clone())?);
         intent.content_hash = content_digest(&intent.refs, &intent.data);
-        let changes = vec![ResourceChange {
+        let mut changes = vec![ResourceChange {
             resource: key.clone(),
             value: intent.to_storage(),
         }];
-        let admission = guards.clone();
+        let mut admission = guards.clone();
+        if !references.is_empty() {
+            // Persist the fence before dispatch, even if the worker later loses its receipt.
+            let marker = crate::platform_facts::one(
+                self.store.as_ref(),
+                "governance",
+                &format!("rsi-history:{}", dispatch.session.id),
+            )?;
+            if marker.value.is_none() {
+                let mut fence = record(
+                    "rsi_history",
+                    dispatch.session.id.clone(),
+                    scope(&dispatch.session)?,
+                    "通用参考会话".into(),
+                    1,
+                    None,
+                    json!({"first_turn":dispatch.turn.id}),
+                    true,
+                );
+                fence.id = marker.resource.id.clone();
+                admission.push(version(&marker));
+                changes.push(ResourceChange {
+                    resource: marker.resource,
+                    value: fence.to_storage(),
+                });
+            }
+        }
         let granted = self.store.submit_changes(&PreparedChangeSet {
             command_id: format!("conversation-dispatch-prepare:{}", input.fingerprint),
             fingerprint: configuration_hash(&(
@@ -1174,7 +1227,16 @@ impl Engine {
             time: now() as i64,
         })?;
         let observed = if granted.applied {
-            let result = self.harness.dispatch_turn(dispatch);
+            let result = if !references.is_empty()
+                && self.task_references(dispatch).unwrap_or_default() != references
+            {
+                Err(err(
+                    "experience_revoked",
+                    "通用经验在发送前已变更，请使用最新上下文重试",
+                ))
+            } else {
+                self.harness.dispatch_turn(dispatch)
+            };
             let observed = self.journal_conversation_input(input, &json!(result))?;
             result?;
             observed

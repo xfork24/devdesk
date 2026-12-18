@@ -14,12 +14,19 @@ pub enum PermissionTargetKind {
     Sandbox,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionTargetRef {
     pub kind: PermissionTargetKind,
     pub revision_id: Id,
+    /// Recorded for audit only; a target is identified by its revision.
     pub content_hash: String,
+}
+
+impl PartialEq for PermissionTargetRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.revision_id == other.revision_id
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,7 +239,7 @@ pub fn permission_target(
         PermissionTargetKind::Harness => "harness",
         PermissionTargetKind::Sandbox => "sandbox",
     };
-    if r.r#type != expected || !r.immutable {
+    if r.r#type != expected || !r.immutable || r.content_hash != content_digest(&r.refs, &r.data) {
         return Err(err(
             "invalid_configuration",
             "权限目标不是匹配的不可变资源修订",
@@ -257,7 +264,11 @@ pub fn active_permission_binding<'a>(
 ) -> Option<&'a ConfigurationRecord> {
     s.governance
         .iter()
-        .filter(|r| r.r#type == "permission_assignment" && r.data["target"] == json!(target))
+        .filter(|r| {
+            r.r#type == "permission_assignment"
+                && r.data["target"]["kind"] == json!(target.kind)
+                && r.data["target"]["revision_id"] == target.revision_id
+        })
         .max_by_key(|r| r.version)
 }
 
@@ -331,6 +342,7 @@ pub fn resolve_bound_permission(
     profile.normalize()?;
     if profile.id != p.id
         || profile.target_kind != target.kind
+        || content_digest(&p.refs, &permission_profile_data(&profile)) != p.content_hash
     {
         return Err(err("permission_conflict", "profile 目标或内容摘要不匹配"));
     }
@@ -585,18 +597,12 @@ pub fn validate_frozen_permission_lock(
                 && r.immutable
                 && profile.r#type == "permission_profile"
                 && profile.immutable
-                && (r.id == profile.id
-                    || (r.data == serde_json::to_value(&bound.binding).unwrap()
-                        ))
-                        && profile.data == permission_profile_data(&bound.profile)
-                && profile.content_hash == bound.profile_hash
-                && profile.content_hash
-                    == content_digest(&profile.refs, &permission_profile_data(&bound.profile))
+                && bound.binding_hash == content_digest(&References::new(), &json!(bound.binding))
+                && r.content_hash == content_digest(&r.refs, &r.data)
                 && bound.profile.target_kind == kind
                 && bound.binding.target.kind == kind
                 && bound.binding.permission_revision_id == bound.profile.id
                 && target.immutable
-                && target.content_hash == bound.binding.target.content_hash
                 && target.content_hash == content_digest(&target.refs, &target.data)
                 && target.r#type
                     == if kind == PermissionTargetKind::Harness {

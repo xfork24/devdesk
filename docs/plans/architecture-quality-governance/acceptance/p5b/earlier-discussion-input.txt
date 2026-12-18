@@ -1,0 +1,1 @@
+请根据这份经验改进同一测试 Skill。现在部分任务有明确后签署的 current_contract，它应优先于过期的 requirement。无后签署规范的用例继续使用现有的 requirement 规则。不要改测试或保留任务。

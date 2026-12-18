@@ -1,0 +1,49 @@
+{
+  "data": {
+    "attempt": 1,
+    "origin": {
+      "execution_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+      "failure": {
+        "code": "domain_handler_rejected",
+        "effect": "not_applied",
+        "kind": "business",
+        "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+      },
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+      "kind": "workflow_failure",
+      "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+      "step": "verify",
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "policy": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9:1",
+      "verification_cases": []
+    },
+    "policy_revision": 1,
+    "proposal_execution_id": "36a31402-a2e4-2b7b-0d4d-dc3b2d43a038",
+    "rounds": [],
+    "status": "proposing"
+  },
+  "id": "workflow_improvement_request:623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+  "revision": 2
+}
