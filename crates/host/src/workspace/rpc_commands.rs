@@ -38,7 +38,6 @@ impl Workspace {
                 | "query.workflow_record"
         ) {
             let engine = self.project_engine(params["project_id"].as_str())?;
-            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             // Display reads use committed project facts. They never synchronize
             // sources, enter lifecycle gates, or inspect other projects' quota.
             if method == "query.workflow_instance" && params["view"] == "status" {
@@ -520,7 +519,6 @@ impl Workspace {
             return self.open_conversation(&e, command, origin);
         }
         if ["session.list", "session.read"].contains(&method) {
-            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let mut result = e.query(
                 if method == "session.list" {
                     "query.sessions"
@@ -542,7 +540,6 @@ impl Workspace {
         }
         let global_limit = self.global.concurrency()?;
         if method.starts_with("query.") {
-            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let cursor = (method == "query.workspace" && e.store.project_id().is_some())
                 .then(|| e.store.event_cursor())
                 .transpose()?;

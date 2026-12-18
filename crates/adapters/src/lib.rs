@@ -74,15 +74,6 @@ mod conversation_sources;
 #[path = "configuration/factory_bundle.rs"]
 mod factory_bundle;
 pub use factory_bundle::packaged_runtime;
-#[path = "lifecycle/feature_cache.rs"]
-mod feature_cache;
-#[path = "lifecycle/feature_pack/mod.rs"]
-mod feature_pack;
-pub use feature_cache::feature_read_scope;
-#[path = "lifecycle/feature_projection.rs"]
-mod feature_projection;
-#[path = "lifecycle/history_archive.rs"]
-mod history_archive;
 #[path = "storage/payload_store.rs"]
 mod payload_store;
 #[path = "configuration/project_records.rs"]

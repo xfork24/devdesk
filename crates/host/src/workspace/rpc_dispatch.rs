@@ -400,7 +400,6 @@ impl Workspace {
             }
             let project = devdesk_core::read_models::identifier(&params, "project_id")?;
             let engine = self.project_engine(Some(&project))?;
-            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             let value = match method {
                 "query.orchestration_summary" => json!(engine.store.orchestration_summary(
                     &devdesk_core::read_models::ControllerQuery::parse(&params)?

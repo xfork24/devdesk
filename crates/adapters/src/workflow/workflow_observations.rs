@@ -20,7 +20,7 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
     let actual: Value = serde_json::from_str(&raw).map_err(storage)?;
     let source=load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 ORDER BY rowid LIMIT 1)",&[&id])?.into_iter().next();
     let assistant = if actual["status"] == "completed" {
-        history_archive::assistant(
+        payload_store::assistant_text(
             conn,
             id,
             4096,

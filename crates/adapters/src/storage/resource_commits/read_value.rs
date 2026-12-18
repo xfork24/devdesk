@@ -532,7 +532,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let raw=conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'status',status) FROM turns WHERE id=?1",[&tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
             let Some(raw)=raw else{return Ok(None);};let mut value:Value=serde_json::from_str(&raw).map_err(storage)?;
             if extract{
-                value["assistant"]=json!(history_archive::assistant(conn,&tid,1024,2*1024*1024,"提案来源超出提取预算，请明确提供材料内容")?);
+                value["assistant"]=json!(payload_store::assistant_text(conn,&tid,1024,2*1024*1024,"提案来源超出提取预算，请明确提供材料内容")?);
             }Ok(Some(value))
         }
         "configuration_transfers_active" => {

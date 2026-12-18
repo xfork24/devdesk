@@ -59,7 +59,6 @@ impl SqliteStore {
             "此目录是全局配置库；请打开其项目数据库",
         )?;
         let connection = open_engineering_connection(&root.join("project.sqlite3"))?;
-        feature_pack::recover_replacements(&connection, &root)?;
         if !connection
             .query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
                 r.get::<_, String>(0)
@@ -67,7 +66,7 @@ impl SqliteStore {
             .is_ok_and(|layout| {
                 matches!(
                     layout.as_str(),
-                    feature_pack::LAYOUT | feature_projection::LAYOUT
+                    "single-host-resource-v2-feature-packs" | "single-host-resource-v2-feature-projection"
                 )
             })
         {
@@ -126,7 +125,6 @@ impl SqliteStore {
     pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<ProjectState> {
         let root = Self::project_path(data_root, project_id)?;
         let conn = connection_pool::ManagedConnection::read_only(&root.join("project.sqlite3"))?;
-        feature_projection::mount(&conn)?;
         conn.execute_batch("BEGIN;").map_err(storage)?;
         let state = Self::load(&conn)?;
         require(

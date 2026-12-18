@@ -616,7 +616,6 @@ fn interaction_wait(conn: &Connection, turn: &Value) -> Result<Option<u64>> {
 fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     // A history entry can itself contain an external poll value. Resolve both
     // layers, but never fetch the frozen session, turn or authority bodies.
-    let _blocks = history_archive::read_scope();
     let mut polls = conn
         .prepare_cached(
             "SELECT id,created_at,data FROM governance_records
@@ -631,11 +630,6 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
         let at: u64 = row.get(1).map_err(storage)?;
         let mut data: Value =
             serde_json::from_str(&row.get::<_, String>(2).map_err(storage)?).map_err(storage)?;
-        if history_archive::json_body(conn, "governance_records", Some(&id), &mut data).is_err()
-            || data["basis"]["session_id"] != session
-        {
-            return Ok(Value::Null);
-        }
         if payload_store::is_external_reference(&data["value"]) {
             let mut poll = json!({});
             poll["value"] = data["value"].take();

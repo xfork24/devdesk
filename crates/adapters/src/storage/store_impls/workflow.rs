@@ -194,64 +194,27 @@ impl WorkflowReadStore for SqliteStore {
         if self.project_id.is_none() {
             return Ok(());
         }
-        self.connection.maintain_feature_cache()?;
         let mut last = self.history_cursor.lock().map_err(storage)?;
         let cursor = store_changes::cursor(&*self.connection.read()?)?;
         if !last.due(cursor, std::time::Instant::now()) {
             return Ok(());
         }
-        let execution = self.root.join("execution");
-        let project_idle = execution.is_dir() && project_storage_idle(&*self.connection.read()?)?;
-        let runtime_idle = project_idle
-            && docker::DockerSandbox::new(&execution)?
-                .dataset_containers_absent()
-                .unwrap_or(false);
-        let mut conn = self.connection.lock()?;
-        let (features, deferred) = match feature_pack::archive_ready(&mut conn, self, runtime_idle)
-        {
-            Ok(result) => result,
-            Err(error)
-                if error.context.iter().any(|context| {
-                    context.operation == "remove work directory"
-                        && context.details["permission_denied"] == true
-                }) =>
-            {
-                // A protected scratch directory cannot invalidate an already
-                // published archive. Keep the cleanup row, respect the ACL,
-                // and retry on a new cursor, reopen or after the delay.
-                last.retry = Some((
-                    cursor,
-                    std::time::Instant::now() + std::time::Duration::from_secs(300),
-                ));
-                eprintln!(
-                    "DevDesk archive cleanup pending for project {}: {}. Retrying in 5 minutes or on project change.",
-                    self.project_id.as_deref().unwrap_or_default(),
-                    error.message
-                );
-                return Ok(());
-            }
-            Err(error) => return Err(error),
-        };
-        let moved = if deferred {
-            0
-        } else {
-            history_archive::archive(&mut conn)?
-        };
+        let conn = self.connection.lock()?;
         let free_pages: u64 = conn
             .pragma_query_value(None, "freelist_count", |r| r.get(0))
             .map_err(storage)?;
-        if features > 0 || moved > 0 || free_pages >= 64 {
-            history_archive::reclaim_pages(&conn, false)?;
+        if free_pages >= 64 {
+            storage_maintenance::checkpoint(&conn)?;
         }
         last.retry = None;
-        last.completed = (!deferred).then_some(cursor);
+        last.completed = Some(cursor);
         Ok(())
     }
     fn archived_work_cache(
         &self,
-        work_id: &str,
-        prepare: bool,
+        _work_id: &str,
+        _prepare: bool,
     ) -> Result<devdesk_core::ports::ArchivedWorkCache> {
-        self.connection.archived_work_cache(work_id, prepare)
+        Ok(devdesk_core::ports::ArchivedWorkCache::NotRequired)
     }
 }

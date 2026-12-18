@@ -148,7 +148,7 @@ pub(crate) fn replay_on(
         .map_err(sqlite_error)?;
     let previous = match previous {
         Some(receipt) => Some(receipt),
-        None => feature_pack::archived_receipt(conn, command_id)?,
+        None => None,
     };
     previous
         .map(|(fingerprint, result, versions, cursor)| {
@@ -162,13 +162,12 @@ pub(crate) fn replay_on(
                 ).optional().map_err(sqlite_error)?;
                 match event {
                     Some(detail) => detail,
-                    None => feature_pack::archived_event_detail(conn,cursor)?
+                    None => None,
                         .ok_or_else(||err("storage", "命令版本回执缺少原事件"))?,
                 }
             } else {
                 versions
             };
-            let versions = history_archive::text(conn, "events", Some(&cursor.to_string()), versions)?;
             Ok(CommitReceipt {
                 result: payload_store::decode_result(conn, &result)?,
                 versions: store_changes::decode_versions(&versions)?,

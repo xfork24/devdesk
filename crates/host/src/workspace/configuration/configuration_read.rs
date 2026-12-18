@@ -242,13 +242,7 @@ impl Workspace {
         let query = devdesk_core::read_models::ExecutionWorkspaceQuery::parse(params)?;
         let engine = self.project_engine(Some(&project))?;
         if let Some(feature) = &query.feature_id {
-            self.prefetch_feature_cache(&engine, feature);
         }
-        let _cache = feature_read_scope(
-            Path::new(&engine.store.root()),
-            "query.execution_workspace",
-            params,
-        );
         let view = engine.store.execution_workspace(&query)?;
         let cursor = view.cursor;
         let mut result = json!(view);

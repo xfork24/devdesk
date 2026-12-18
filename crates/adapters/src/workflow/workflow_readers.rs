@@ -932,33 +932,18 @@ fn materials(
     );
     // Names are needed before ranking only for search. For ordinary pages,
     // resolve frozen definitions and outcome metadata for the selected rows.
-    let indexed_steps = feature_cache::connection_feature(conn).is_some();
     let material_details = |source| {
-        let (step, stage, position, plan_steps) = if indexed_steps {
-            (
-                "CASE WHEN by_node.position<=by_key.position OR by_key.position IS NULL THEN by_node.step ELSE by_key.step END",
-                "CASE WHEN by_node.position<=by_key.position OR by_key.position IS NULL THEN by_node.stage ELSE by_key.stage END",
-                "1",
-                "LEFT JOIN feature_cache_plan_steps by_node
-                    ON by_node.plan_id=p.id AND by_node.match_kind=1
-                    AND by_node.match_key=json_extract(k.execution,'$.node_id')
-                LEFT JOIN feature_cache_plan_steps by_key
-                    ON by_key.plan_id=p.id AND by_key.match_kind=0
-                    AND by_key.match_key=json_extract(k.execution,'$.step')",
-            )
-        } else {
-            (
-                "s.value",
-                "st.value",
-                "row_number() OVER (PARTITION BY k.id ORDER BY s.key,st.key)",
-                "LEFT JOIN source_definitions w ON w.reference=coalesce(json_extract(p.data,'$.plan.workflow_ref'),json_extract(p.data,'$.plan.workflow_revision_id')) AND w.type='workflow'
-                LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.steps') s
-                    ON json_extract(s.value,'$.node_id')=json_extract(k.execution,'$.node_id')
-                        OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(k.execution,'$.step'))
-                LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.stages') st
-                    ON json_extract(st.value,'$.key')=json_extract(s.value,'$.stage')",
-            )
-        };
+        let (step, stage, position, plan_steps) = (
+            "s.value",
+            "st.value",
+            "row_number() OVER (PARTITION BY k.id ORDER BY s.key,st.key)",
+            "LEFT JOIN source_definitions w ON w.reference=coalesce(json_extract(p.data,'$.plan.workflow_ref'),json_extract(p.data,'$.plan.workflow_revision_id')) AND w.type='workflow'
+            LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.steps') s
+                ON json_extract(s.value,'$.node_id')=json_extract(k.execution,'$.node_id')
+                    OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(k.execution,'$.step'))
+            LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.stages') st
+                ON json_extract(st.value,'$.key')=json_extract(s.value,'$.stage')",
+        );
         format!(
             "SELECT k.*,{step} AS step,{stage} AS stage,
                 d.name AS current_name,json_extract(d.data,'$.format') AS current_format,

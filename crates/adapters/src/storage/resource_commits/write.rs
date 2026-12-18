@@ -432,7 +432,7 @@ pub(super) fn prepare_writes(
                             Some("user" | "tool" | "reasoning")
                         ) || value["content"]
                             .as_str()
-                            .is_some_and(history_archive::is_archived_text) =>
+                            .is_some_and(|_| false) =>
                     {
                         if let Some(text) = value["content"].as_str() {
                             value["content"] = json!(payload_store::pack_text(root, text)?);

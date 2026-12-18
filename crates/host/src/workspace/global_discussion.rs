@@ -290,7 +290,6 @@ impl Workspace {
                 "session.read" => "query.session",
                 _ => method,
             };
-            let _cache = feature_read_scope(Path::new(&e.store.root()), name, &params);
             let mut result = e.query(name, &params, self.global.concurrency()?)?;
             if name == "query.session"
                 && let Some(id) = params["id"].as_str()

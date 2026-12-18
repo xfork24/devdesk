@@ -31,10 +31,7 @@ pub(super) fn fingerprint_matches(stored: &str, expected: &str) -> bool {
 }
 
 pub(super) fn connection_root(conn: &Connection) -> Option<PathBuf> {
-    let path = Path::new(conn.path()?);
-    feature_cache::cache_root(path)
-        .or_else(|| path.parent())
-        .map(Path::to_owned)
+    Path::new(conn.path()?).parent().map(Path::to_owned)
 }
 
 #[derive(Serialize, Deserialize)]

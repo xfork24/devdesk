@@ -795,11 +795,6 @@ async fn artifact(
         workspace.with_public_project(project, epoch, |_| {
             let e = workspace.project_engine(project)?;
             let params = json!({"id":id});
-            let _cache = devdesk_adapters::feature_read_scope(
-                std::path::Path::new(&e.store.root()),
-                "query.artifact",
-                &params,
-            );
             if !lease.principal.operator {
                 e.store
                     .project_records("project.record.read", &json!({"kind":"artifacts","id":id}))?;
