@@ -30,7 +30,7 @@ import { MarkdownField } from "./configuration-ui";
 
 import { AgentMessages } from "./AgentMessages";
 import { RoleExperience } from "./RoleExperience";
-import { ImprovementReceipt } from "./ImprovementReceipt";
+
 import {
   interactionMessages,
   conversationTimeline,
@@ -40,7 +40,6 @@ import {
   experienceKey,
   experienceSelectionKey,
   experienceTitle,
-  rememberedRequest,
 } from "./experience-reference";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
@@ -230,13 +229,6 @@ export function RoleConversation({
   const events = visible?.events;
   const [input, setInput] = useState("");
   const [approvalNotice, setApprovalNotice] = useState("");
-  const [submitted, setSubmitted] = useState<{ session: string; id: string }>();
-  const improvementReceipt =
-    submitted?.session === sessionKey
-      ? submitted.id
-      : sessionId
-        ? rememberedRequest(sessionKey)
-        : "";
   const messageDrafts = useRef(
     new Map<
       string,
@@ -273,7 +265,6 @@ export function RoleConversation({
     setConversation(undefined);
     setInput("");
     setExperienceRefs([]);
-    setSubmitted(undefined);
     cursor.current = 0;
   }
   const generation = useRef(0);
@@ -1003,17 +994,6 @@ export function RoleConversation({
         delete next[messageKey];
         return next;
       });
-      if (result.workflow_improvement_id) {
-        const id = result.workflow_improvement_id;
-        const session = JSON.stringify([
-          project.id,
-          owner,
-          result.effective_session_id || sessionId,
-        ]);
-        rememberedRequest(project.id, id);
-        rememberedRequest(session, id);
-        setSubmitted({ session, id });
-      }
     });
   }
   function removeReference(entry: Row) {
@@ -2127,18 +2107,6 @@ export function RoleConversation({
               </ActionButton>
             )}
           </ActionForm>
-          {canReadImprovement && improvementReceipt && (
-            <details key={improvementReceipt} className="improvement-panel">
-              <summary>已登记改进反馈 · 查看请求详情</summary>
-              <ImprovementReceipt
-                request={request}
-                projectId={project.id}
-                id={improvementReceipt}
-                streamGeneration={streamGeneration}
-                onLocateExperience={onLocateExperience}
-              />
-            </details>
-          )}
           {controller && (
             <p className="muted">
               消息会交给流程经理处理。仅有一个待审批事项时，明确回复“确认”会登记为你对当前版本的批准；多个事项请到对应流程页面分别确认。

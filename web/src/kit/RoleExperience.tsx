@@ -3,7 +3,7 @@ import { ActionButton } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { displayText, shortId } from "../sdk/display-text";
 import type { Request, Row } from "../sdk/rpc-types";
-import { RsiExperience } from "./RsiExperience";
+
 import { ExperienceSnapshot } from "./ExperienceSnapshot";
 import { experienceExcerpt } from "./conversation-events";
 
@@ -399,17 +399,6 @@ export function RoleExperience({
                       ) : (
                         <>
                           <h3>{displayText(title)} · 快照摘要</h3>
-                          {projectId &&
-                            entry.project_id === projectId &&
-                            entry.agent_revision_id &&
-                            entry.work_owner?.kind !== "entity" && (
-                              <RsiExperience
-                                key={entry.snapshot_id}
-                                request={request}
-                                projectId={projectId}
-                                entry={entry}
-                              />
-                            )}
                           {snapshotMetadata && (
                             <p>{displayText(snapshotMetadata)}</p>
                           )}

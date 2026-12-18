@@ -102,10 +102,6 @@ fn decode_rows<T: serde::de::DeserializeOwned>(
         .collect()
 }
 
-pub fn state_heads(state: &ProjectState) -> Result<Vec<GitHead>> {
-    decode_rows(state, "extension_resources", Some("revision"))
-}
-
 pub fn state_worktrees(state: &ProjectState) -> Result<Vec<RepositoryWorktree>> {
     decode_rows(state, "extension_resources", Some("workspace"))
 }
@@ -134,27 +130,6 @@ pub fn push_extension_row<T: Serialize>(
         _ => return Err(err("invalid_params", "未知工程账本事实")),
     };
     state.extension_table_mut(table).push(value);
-    Ok(())
-}
-
-pub fn set_extension_rows<T: Serialize>(
-    state: &mut ProjectState,
-    kind: &str,
-    rows: &[T],
-) -> Result<()> {
-    use crate::repository_ledger::STORAGE_EXTENSION;
-    let table = if kind == "operation" {
-        "extension_operations"
-    } else {
-        "extension_resources"
-    };
-    state.extension_table_mut(table).retain(|row| {
-        row["extension_id"] != STORAGE_EXTENSION
-            || (kind != "operation" && row["resource_type"] != kind)
-    });
-    for row in rows {
-        push_extension_row(state, kind, row)?;
-    }
     Ok(())
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

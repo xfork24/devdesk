@@ -290,18 +290,6 @@ impl CliGit {
         })
     }
 
-    pub fn preflight_export(
-        &self,
-        c: &RepositoryContext,
-        revision: &str,
-        scope: &[String],
-        budget: ExportBudget,
-    ) -> Result<ExportReport> {
-        Ok(self
-            .export_plan(&self.context(c)?, &c.project, revision, scope, budget)?
-            .report)
-    }
-
     // Keep only one bounded batch in memory. An individual large blob occupies its own batch.
     fn write_blobs(&self, repo: &Path, plan: &Plan, stage: &Path) -> Result<usize> {
         let mut remaining = &plan.entries[..];

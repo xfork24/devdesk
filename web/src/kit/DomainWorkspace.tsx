@@ -25,7 +25,7 @@ import { DomainTeamSettings } from "./DomainTeamSettings";
 import { AgentCatalog } from "./AgentCatalog";
 import { ConfigurationScope } from "./configuration-scope";
 import { RoleConversation } from "./RoleConversation";
-import { ProjectImprovement } from "./ProjectImprovement";
+
 import { CallHistory } from "./Integrations";
 import { WorkflowDelegations } from "./WorkflowDelegations";
 import { WorkSummary } from "./WorkSummary";
@@ -489,12 +489,6 @@ function WorkspacePage({
             sealMaterials={options.sealMaterials}
           />
         </div>
-        {!focusedDiscussion &&
-          projectId &&
-          !options.items.some((item) => item.id === "improvement") &&
-          canRequest?.("query.workflow_improvement") && (
-            <ProjectImprovement request={request} projectId={projectId} />
-          )}
       </>
     );
   }
@@ -502,8 +496,6 @@ function WorkspacePage({
     switch (tab) {
       case "discussion":
         return discussion();
-      case "improvement":
-        return <ProjectImprovement request={request} projectId={project.id} />;
       case "history":
         return (
           <HistoryPage

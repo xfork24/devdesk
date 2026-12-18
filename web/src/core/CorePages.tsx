@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
-import { ProjectImprovement } from "../kit/ProjectImprovement";
 import { RawJsonReader } from "../kit/reading";
 import { useReading } from "../kit/reading-state";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
@@ -204,9 +203,6 @@ function CoreConfiguration({
       )}
       {scoped && projectId && !selected && !directory.loading && (
         <p role="alert">已选项目不可用，请重新选择项目。</p>
-      )}
-      {page === "settings" && selected && (
-        <ProjectImprovement request={request} projectId={selected.id} />
       )}
       {page === "discussion" && (
         <CoreDiscussion
