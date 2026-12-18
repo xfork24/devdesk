@@ -306,8 +306,13 @@ pub fn bind_default_permissions(e: &Engine) {
         .unwrap();
     }
     install_software_domain(e);
-    e.ensure_default_permissions(&devdesk_adapters::permission_profiles::permission_contract)
-        .unwrap();
+    e.initialize_permission_bindings(|state| {
+        devdesk_core::template_permission_defaults(
+            state,
+            &devdesk_adapters::permission_profiles::permission_contract,
+        )
+    })
+    .unwrap();
 }
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.
