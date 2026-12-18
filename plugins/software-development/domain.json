@@ -432,24 +432,7 @@
       "version": 1,
       "title": "研发需求与设计交付",
       "handler": "software-development.intake",
-      "dependencies": [
-        {
-          "service": "domain-onboarding.business-clarification",
-          "version": 1,
-          "workflows": [
-            "software-development.workflow-feature-development:22",
-            "software-development.workflow-task-development:18"
-          ]
-        },
-        {
-          "service": "domain-onboarding.model-review",
-          "version": 1,
-          "workflows": [
-            "software-development.workflow-feature-development:22",
-            "software-development.workflow-task-development:18"
-          ]
-        }
-      ],
+      "dependencies": [],
       "modes": [
         "interactive"
       ],
