@@ -114,7 +114,7 @@ impl Engine {
         fields(&command.payload, &["learning"])?;
         let body = &command.payload["learning"];
         let action = text(body, "action")?;
-        let mut guards = self.peer_sources(ch, None)?;
+        let guards = self.peer_sources(ch, None)?;
         let event = if action == "offer" {
             fields(
                 body,

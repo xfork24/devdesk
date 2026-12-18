@@ -496,7 +496,6 @@ impl Engine {
             &source.id,
             prepared.request.role_runtime_binding.as_ref(),
         )?;
-        self.check_method_imports(&composition.skills)?;
         let instance = catalog.state.configuration(&prepared.agent_instance)?;
         require(
             true

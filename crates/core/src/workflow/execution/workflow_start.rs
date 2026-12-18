@@ -326,12 +326,6 @@ impl Engine {
                 catalog.governance.retain(|r| r.id != workflow.id);
             }
         }
-        if let Some(launch) = &improvement {
-            require(
-                workflow.id == launch.workflow_ref,
-                "实际启动版本不符，需重新评价或采用",
-            )?;
-        }
         let bindings = serde_json::from_value(configuration.data["role_agent_bindings"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let mut plan =
@@ -484,15 +478,6 @@ impl Engine {
             false,
         );
         row.id = instance_id;
-        if let Some(launch) = improvement {
-            launch.seal_evaluation(self, &mut commit, &mut row, &instance.plan)?;
-            let resource = launch.selected.resource.clone();
-            let admitted = launch.admitted(&row.id, &c.command_id)?;
-            commit.change(ResourceChange {
-                resource,
-                value: self.store.encode_runtime_record(&admitted)?,
-            })?;
-        }
         for fact in [&frozen, &row] {
             let key = ResourceKey::new("governance", &fact.id);
             commit.witness([ResourceVersion {
