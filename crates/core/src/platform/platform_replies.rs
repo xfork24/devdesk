@@ -101,17 +101,11 @@ impl Engine {
             let mut observations = vec![];
             if previous.value.is_some() {
                 intent = restored(self, &previous)?;
-                let mut legacy_receipt = receipt.clone();
-                if success {
-                    legacy_receipt.content =
-                        vec![json!({"type":"text","text":call.data["receipt"].to_string()})];
-                }
                 require(
                     intent.r#type == "platform_reply_intent"
                         && intent.definition_id == call.id
                         && intent.data["request_id"] == caller.request_id
-                        && (intent.data["receipt"] == json!(receipt)
-                            || intent.data["receipt"] == json!(legacy_receipt)),
+                        && intent.data["receipt"] == json!(receipt),
                     "平台回复不能更换原请求或回执",
                 )?;
                 if let Some((observed, result)) = self.platform_observed(&intent, "reply")? {

@@ -136,45 +136,13 @@ pub(crate) fn page(
             LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
             WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
               AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
-        ), requests AS (
-            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
-        ), rounds AS (
-            SELECT id,data FROM requests UNION ALL
-            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
-        ), request_runs AS MATERIALIZED (
-            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
-                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
-                                    'use_execution_id','feedback_execution_id','review_execution_id')
-            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
-            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
-            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
-            UNION ALL SELECT id,json_extract(data,'$.independent_review.run_id') FROM rounds
-            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
-            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
-                WHERE v.type='object'
-            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
-                WHERE v.type='object'
-        ), attributed AS (
-            SELECT *,(
-                SELECT json_group_array(id ORDER BY id) FROM (
-                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
-                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
-                    UNION
-                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
-                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
-                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
-                          AND feedback.owner_project=?1 AND item.type='text'
-                    UNION
-                    SELECT id FROM request_runs WHERE root=runs.root
-                )
-            ) AS improvements FROM runs
         )
         SELECT json_object('turn_id',id,'session_id',session_id,'owner_id',owner_id,'status',status,'started',started,'finished',finished,
             'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
             'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
-            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
-            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
-        FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
+            'plan_revision_id',plan,'improvement_request_id',?7,
+            'improvement_request_ids',json('[]'),'model_revision_id',model_ref,'model',model,'provider',provider)
+        FROM runs WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
           AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
         ORDER BY session_id,serial,id
     "#).map_err(storage)?;

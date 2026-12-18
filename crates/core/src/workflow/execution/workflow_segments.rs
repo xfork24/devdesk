@@ -485,15 +485,7 @@ impl Engine {
         for selected in self.pending_runtime_records("workflow_segment", "stopped")? {
             let segment = restored(self, &selected)?;
             let restored_authority = segment.data["reason"] == "blocked: 原委托决定者已撤权";
-            // Earlier Hosts stopped before recording the exact failed execution.
-            let legacy_retry = segment.data["reason"].as_str().is_some_and(|reason| {
-                reason == "实际 Agent 轮次失败"
-                    || reason == "步骤完成条件尚未满足"
-                    || reason.starts_with("实际 Agent 输出不是声明的 JSON 封套:")
-            });
-            if !(restored_authority
-                || segment.data["blocked_execution_id"].is_string()
-                || legacy_retry)
+            if !(restored_authority || segment.data["blocked_execution_id"].is_string())
                 || segment.data["actor"]["kind"] != "controller"
                 || segment.data["operations"].as_u64().unwrap_or(u64::MAX)
                     >= segment.data["max_operations"].as_u64().unwrap_or(0)

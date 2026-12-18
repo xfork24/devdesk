@@ -315,21 +315,12 @@ pub(super) fn workflow_observations(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
 ) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
-        OR EXISTS(SELECT 1 FROM governance_records r
-           LEFT JOIN governance_records w ON w.type='workflow_instance'
-                AND w.id=json_extract(r.data,'$.lifecycle.observed_execution_id')
-           LEFT JOIN governance_records p ON p.type='workflow_improvement_policy'
-                AND p.id=json_extract(r.data,'$.policy_ref')
-           LEFT JOIN resource_versions v ON v.kind='governance' AND v.resource_id=p.id
-           WHERE r.type='workflow_improvement_request' AND json_extract(r.data,'$.lifecycle.archivable')=0
-             AND (coalesce(v.revision,p.revision,0) <> json_extract(r.data,'$.policy_revision')
-               OR json_extract(p.data,'$.matching.expires_at') <= ?1
-               OR (w.id IS NULL AND json_extract(r.data,'$.status') NOT IN ('awaiting_release','awaiting_decision'))
-               OR CASE json_extract(r.data,'$.lifecycle.can_advance')
-                  WHEN 1 THEN json_extract(w.data,'$.status') IN ('completed','failed','cancelled')
-                  WHEN 0 THEN json_extract(w.data,'$.status') <> 'failed'
-                  END))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
+    conn.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))"),
+        rusqlite::params![clock.wall_ms, clock.process_epoch, clock.monotonic_ms],
+        |r| r.get(0),
+    )
+    .map_err(storage)
 }
 
 pub(super) fn domain_workflow_running(conn: &Connection, project: &str) -> Result<bool> {

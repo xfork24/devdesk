@@ -7,14 +7,12 @@ use super::*;
 enum ArchiveLocation {
     Registry { delivery: FileDelivery },
     Material { delivery: FileDelivery },
-    LegacyMaterial { source: MaterialRef },
 }
 
 impl ArchiveLocation {
     fn source(&self) -> &MaterialRef {
         match self {
             Self::Material { delivery } | Self::Registry { delivery } => &delivery.source,
-            Self::LegacyMaterial { source } => source,
         }
     }
 
@@ -27,22 +25,18 @@ impl ArchiveLocation {
                 && matches!(pin.purpose.as_str(), "domain-package" | "package"),
             "安装归档与原件不符",
         )?;
-        if let Self::Material { delivery } = self {
-            delivery.validate(pin)?;
-            require(
-                delivery.owner.role == FileCustodian::Builder
-                    && project_domain_id(root, &pin.project_id)?
-                        .as_deref()
-                        .unwrap_or("core")
-                        == delivery.owner.domain_id,
-                "安装归档保管方不符",
-            )?;
-        } else {
-            require(
-                matches!(self, Self::LegacyMaterial { .. }),
-                "安装归档已丢失",
-            )?;
-        }
+        let Self::Material { delivery } = self else {
+            return Err(err("not_found", "安装归档已丢失"));
+        };
+        delivery.validate(pin)?;
+        require(
+            delivery.owner.role == FileCustodian::Builder
+                && project_domain_id(root, &pin.project_id)?
+                    .as_deref()
+                    .unwrap_or("core")
+                    == delivery.owner.domain_id,
+            "安装归档保管方不符",
+        )?;
         let directory = SqliteStore::project_path(root, &pin.project_id)?;
         let mut artifact = ArtifactSeal::binary(
             pin.material_id.clone(),
@@ -483,14 +477,11 @@ impl DomainPackages {
         approved_review_digest: &str,
     ) -> Result<Value> {
         let bytes = engine.read_material(pin)?;
-        let location = if let Some(delivery) = engine.material_delivery(pin)? {
-            delivery.validate(pin)?;
-            ArchiveLocation::Material { delivery }
-        } else {
-            ArchiveLocation::LegacyMaterial {
-                source: pin.clone(),
-            }
-        };
+        let delivery = engine
+            .material_delivery(pin)?
+            .ok_or_else(|| err("not_found", "安装归档缺少交付记录"))?;
+        delivery.validate(pin)?;
+        let location = ArchiveLocation::Material { delivery };
         self.install_archive(&bytes, Some(approved_review_digest), true, Some(location))
     }
 

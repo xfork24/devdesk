@@ -26,41 +26,6 @@ pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
         })
 }
 
-fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
-    if error.code != "blocked" || error.message != "代码视图归属不符" {
-        return false;
-    }
-    let request = &original["request"];
-    let lease = &request["workspace"];
-    let handle = &lease["handle"];
-    let view = &handle["source"]["payload"];
-    let task = &request["configured_task"]["task"];
-    let Some(port) = task["authorization"]["workspace_input"].as_str() else {
-        return false;
-    };
-    let rendered = &task["inputs"][port];
-    let source = &task["input_sources"][port];
-    handle["source"]["kind"] == "extension_workspace"
-        && handle["source"]["workspace_kind"] == "git_worktree"
-        && handle["version"].is_string()
-        && handle["version"] == view["revision"]
-        && handle["project_id"].is_string()
-        && handle["project_id"] == request["session"]["project_id"]
-        && handle["project_id"] == view["context"]["project"]
-        && handle["owner_id"].is_string()
-        && handle["owner_id"] == view["context"]["source"]["owner"]
-        && handle["owner_id"] != request["session"]["owner_id"]
-        && request["session"]["id"] == original["session_id"]
-        && request["execution"]["operation_id"] == original["worker_operation_id"]
-        && lease["session_id"] == original["session_id"]
-        && lease["operation_id"] == original["worker_operation_id"]
-        && rendered["complete"] == false
-        && rendered["source_output_id"].is_string()
-        && rendered["source_output_id"] == source["source_output_id"]
-        && rendered["value_digest"].is_string()
-        && rendered["value_digest"] == source["value_digest"]
-}
-
 impl EngCommit<'_, '_> {
     pub(crate) fn preserve_interrupted_workspace(
         &mut self,
@@ -373,7 +338,7 @@ impl Eng<'_> {
         let failure: Result<devdesk_core::ports::SessionReceipt> =
             serde_json::from_value(observation.data["value"]["result"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
-        let Err(mut error) = failure else {
+        let Err(error) = failure else {
             return Ok(None);
         };
         if observation.r#type != "conversation_start_observation"
@@ -389,91 +354,19 @@ impl Eng<'_> {
                     || t["consumed"] == true
                     || !t["external_turn"].is_null()
             })
+            || error
+                .execution_failure
+                .as_ref()
+                .is_none_or(|f| f.effect != ExecutionFailureEffect::NotApplied)
         {
             return Ok(None);
         }
-        let mut versions = vec![
+        let versions = vec![
             version(&seed),
             version(&observed),
             version(&dispatch),
             version(&turn),
         ];
-        if error
-            .execution_failure
-            .as_ref()
-            .is_none_or(|f| f.effect != ExecutionFailureEffect::NotApplied)
-        {
-            // These older local refusals lacked a typed disposition. Require
-            // the matching open receipt and proof of no worker or issued input.
-            let legacy_cache = error.code == "storage"
-                && error.message == "prefix not found"
-                && error.context.iter().any(|context| {
-                    context.operation == "adapter storage"
-                        && context.details["cause"] == "StripPrefixError(())"
-                });
-            let legacy_workspace = legacy_chunked_workspace_refusal(&original.data, &error);
-            let legacy_handshake = error.code == "needs_reconciliation"
-                && error.message.starts_with("协议调用 ")
-                && error.message.ends_with(" 超时或协议通道关闭；禁止重复派发")
-                && error.location.as_ref().is_some_and(|location| {
-                    matches!(
-                        location.file.as_str(),
-                        "crates/adapters/src/jsonl.rs" | "crates/adapters/src/harness/jsonl.rs"
-                    )
-                });
-            // Older Pi workers discarded the session_start notification.
-            // Recover only a recorded local refusal, never a later tool error.
-            let pi_start_refusal = error.code == "policy_not_enforced"
-                && error.message == "pi 未确认已装载冻结权限"
-                && error
-                    .location
-                    .as_ref()
-                    .is_some_and(|l| l.file == "crates/adapters/src/harness/pi.rs");
-            if error.execution_failure.is_some()
-                || (!legacy_cache && !legacy_workspace && !legacy_handshake && !pi_start_refusal)
-            {
-                return Ok(None);
-            }
-            let session_id = text(&original.data, "session_id")?;
-            let session = one(self.store.as_ref(), "session", &session_id)?;
-            let worker = one(
-                self.store.as_ref(),
-                "execution",
-                &text(&original.data, "execution_id")?,
-            )?;
-            if !session.value.as_ref().is_some_and(|row| {
-                (!legacy_cache
-                    || row["runtime_binding"]["installation"]["key"]["provider"] == "codex")
-                    && (!pi_start_refusal
-                        || row["runtime_binding"]["installation"]["key"]["provider"] == "pi")
-                    && row["external_session"].is_null()
-            }) || !worker.value.as_ref().is_some_and(|row| {
-                row["session_id"] == session_id
-                    && row["operation_id"] == original.data["worker_operation_id"]
-                    && (row["status"] == "released"
-                        || (legacy_handshake && row["status"] == "cleanup_failed"))
-                    && row["writer_revoked"] == true
-                    && row["container_id"].is_null()
-            }) || !turn
-                .value
-                .as_ref()
-                .is_some_and(|row| row["external_message"].is_null())
-            {
-                return Ok(None);
-            }
-            versions.extend([version(&session), version(&worker)]);
-            error.message = if pi_start_refusal {
-                "原 Pi 权限加载未确认，已核对容器停止且未派发输入"
-            } else if legacy_handshake {
-                "原 Harness 握手失败，已撤销原容器写权限，轮次输入未发送"
-            } else if legacy_workspace {
-                "旧版工作区挂载误将产物引用当作授权，原轮次输入未发送"
-            } else {
-                "旧版 Codex 会话缓存准备失败，原轮次输入未发送"
-            }
-            .into();
-            error = error.technical_not_applied();
-        }
         Ok(Some((error, observation.id, ReadSet::new(versions)?)))
     }
 

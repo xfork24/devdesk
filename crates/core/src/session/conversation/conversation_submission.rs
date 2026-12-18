@@ -59,16 +59,6 @@ impl Engine {
             "保留的 Agent 通信标识",
         )?;
         let input = text(&c.payload, "input")?;
-        let improvement = c.payload["workflow_improvement"] == true;
-        require(
-            c.payload.get("improvement_handoff").is_none()
-                || (improvement
-                    && matches!(
-                        c.payload["improvement_handoff"].as_str(),
-                        Some("workflow" | "platform")
-                    )),
-            "转交需要显式选择流程或平台反馈",
-        )?;
         let keys = [
             ResourceKey::new("session", sid),
             ResourceKey::new("session_input_state", sid),
@@ -98,7 +88,6 @@ impl Engine {
                 c.payload.get("materials").is_none(),
                 "正式任务请从等待输入的原步骤补件",
             )?;
-            require(!improvement, "请从 Agent 经验打开改进 Agent 的普通会话")?;
             return self
                 .native_formal_conversation_submission(c, fingerprint, context, session, &rows)
                 .map(Some);
@@ -173,17 +162,7 @@ impl Engine {
                 json!(original_files) == c.payload.get("materials").cloned().unwrap_or(json!([])),
                 "客户端消息 ID 被不同文件复用",
             )?;
-            let receipt = self.feedback_receipt(project, &tid)?;
-            require(
-                receipt.is_some() == improvement
-                    && json!(receipt.as_ref().and_then(|r| r.handoff))
-                        == c.payload["improvement_handoff"],
-                "客户端消息 ID 被不同反馈类型复用",
-            )?;
-            let mut response = json!({"id":tid,"operation_id":tid,"replayed":true});
-            if let Some(fields) = receipt {
-                fields.add_to(&mut response);
-            }
+            let response = json!({"id":tid,"operation_id":tid,"replayed":true});
             return self
                 .store
                 .commit_changes(&PreparedChangeSet {
