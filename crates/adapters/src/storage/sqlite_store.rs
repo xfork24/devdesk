@@ -58,7 +58,7 @@ impl SqliteStore {
             !root.join("global.sqlite3").exists(),
             "此目录是全局配置库；请打开其项目数据库",
         )?;
-        let mut connection = open_engineering_connection(&root.join("project.sqlite3"))?;
+        let connection = open_engineering_connection(&root.join("project.sqlite3"))?;
         feature_pack::migrate_directory(&root)?;
         feature_pack::recover_replacements(&connection, &root)?;
         if !connection
@@ -73,9 +73,6 @@ impl SqliteStore {
             })
         {
             fs::create_dir_all(root.join("artifacts")).map_err(storage)?;
-        }
-        if !payload_store::enabled(&connection)? {
-            project_storage::maintain(&mut connection, &root)?;
         }
         Ok(Self {
             connection: connection_pool::ConnectionPool::new_engineering(

@@ -1,56 +1,21 @@
-//! Operator-provisioned publisher keys for specific domain IDs.
+//! No-op release trust policy: packages are trusted by integer concept version only.
 use super::package::Package;
-use super::signature::{TrustedKey, decode_public_key};
+use super::signature::TrustedKey;
 use super::*;
 
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct ReleaseTrust {
-    domains: BTreeMap<String, Vec<TrustedKey>>,
-}
+#[derive(Default)]
+pub(super) struct ReleaseTrust;
 
 impl ReleaseTrust {
-    pub(super) fn load(root: &Path) -> Result<Self> {
-        let path = root.join("domain-release-trust.json");
-        reject_symlink(&path)?;
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(error) => return Err(storage(error)),
-        };
-        let policy: Self = serde_json::from_slice(&bytes).map_err(|_| {
-            err(
-                "domain_release_policy",
-                "无法读取 domain-release-trust.json；请核对发布信任策略",
-            )
-        })?;
-        for (domain, keys) in &policy.domains {
-            require(is_identifier(domain), "发布信任策略中的领域 ID 无效")?;
-            let mut ids = BTreeSet::new();
-            let mut public_keys = BTreeSet::new();
-            for key in keys {
-                require(
-                    is_identifier(&key.key_id)
-                        && !key.publisher.trim().is_empty()
-                        && ids.insert(&key.key_id)
-                        && public_keys.insert(decode_public_key(&key.public_key)?),
-                    "发布信任策略的发布者无效，或重复登记密钥",
-                )?;
-            }
-        }
-        Ok(policy)
+    pub(super) fn load(_root: &Path) -> Result<Self> {
+        Ok(Self)
     }
 
-    pub(super) fn keys<'a>(&'a self, domain: &str, local: &'a [TrustedKey]) -> &'a [TrustedKey] {
-        self.domains.get(domain).map_or(local, Vec::as_slice)
+    pub(super) fn keys<'a>(&'a self, _domain: &str, local: &'a [TrustedKey]) -> &'a [TrustedKey] {
+        local
     }
 
-    pub(super) fn enforce(&self, package: &Package) -> Result<()> {
-        if let Some(keys) = self.domains.get(&package.manifest.id) {
-            Self::require_trusted(&package.signature_report(keys).status)?;
-        }
+    pub(super) fn enforce(&self, _package: &Package) -> Result<()> {
         Ok(())
     }
 

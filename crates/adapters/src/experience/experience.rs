@@ -556,61 +556,6 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     Ok(result)
 }
 
-#[cfg(test)]
-fn enrich_entry(state: &ProjectState, value: &Value) -> Value {
-    let mut entry = value.clone();
-    entry["availability"] = json!("available");
-    let source = state
-        .governance
-        .iter()
-        .find(|r| r.r#type == "configured_session" && value["session_id"] == r.definition_id);
-    if let Some(source) = source {
-        entry["workflow_instance_id"] = source.data["instance_id"].clone();
-        entry["step_execution_id"] = source.data["execution_id"].clone();
-        entry["plan_revision_id"] = source.data["plan_revision_id"].clone();
-        if entry["plan_revision_id"].is_null() {
-            let mut plans = std::collections::BTreeSet::new();
-            for row in &state.governance {
-                if row.r#type == "workflow_instance" && row.id == source.data["instance_id"] {
-                    if let Some(steps) = row.data["steps"].as_array() {
-                        for step in steps
-                            .iter()
-                            .filter(|step| step["id"] == source.data["execution_id"])
-                        {
-                            if let Some(plan) = step["plan_revision_id"].as_str() {
-                                plans.insert(plan.to_owned());
-                            }
-                        }
-                    }
-                } else if row.r#type == "workflow_execution_history"
-                    && row.data["workflow_instance_id"] == source.data["instance_id"]
-                    && row.data["id"] == source.data["execution_id"]
-                    && let Some(plan) = row.data["plan_revision_id"].as_str()
-                {
-                    plans.insert(plan.to_owned());
-                }
-            }
-            if plans.len() == 1 {
-                entry["plan_revision_id"] = json!(plans.first());
-            }
-        }
-        if let Some(workflow) = source.data["instance_id"]
-            .as_str()
-            .and_then(|id| state.configuration(id).ok())
-        {
-            entry["workflow_name"] = json!(workflow.name);
-        }
-    }
-    if let Some(snapshot) = state
-        .snapshots
-        .iter()
-        .find(|s| value["snapshot_id"] == s.id)
-    {
-        entry["summary"] = json!(snapshot.content.chars().take(320).collect::<String>());
-        entry["content_digest"] = json!(configuration_hash(snapshot));
-    }
-    entry
-}
 
 /// Shared read-only context adapter for UI and Agent calls.
 pub struct Reader {
@@ -995,21 +940,4 @@ impl devdesk_core::ports::AgentContextReader for Reader {
 #[cfg(test)]
 mod provenance_tests {
     use super::*;
-    fn fact(kind: &str, key: &str, definition: &str, data: Value) -> ConfigurationRecord {
-        ConfigurationRecord {
-            id: key.into(),
-            r#type: kind.into(),
-            definition_id: definition.into(),
-            scope: Scope::global(),
-            name: kind.into(),
-            version: 1,
-            supersedes: None,
-            content_hash: configuration_hash(&data),
-            refs: References::new(),
-            data,
-            immutable: true,
-            revision: 1,
-            created_at: 0,
-        }
-    }
 }
