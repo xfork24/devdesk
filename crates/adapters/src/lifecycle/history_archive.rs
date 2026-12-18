@@ -16,15 +16,6 @@ pub(super) fn initialize(_conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn expand_feature_cache(
-    _conn: &Connection,
-    _archive: &Connection,
-    _root: &Path,
-    _feature: &str,
-) -> Result<()> {
-    Ok(())
-}
-
 pub(super) fn block_id(_marker: &str) -> Option<i64> {
     None
 }
