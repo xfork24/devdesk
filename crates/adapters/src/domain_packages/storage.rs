@@ -378,7 +378,7 @@ pub(super) fn project_import_root(
 
 pub(super) fn recover_configured_projects(
     db: &Connection,
-    _host: &Path,
+    host: &Path,
     parent: &Path,
     package: &str,
 ) -> Result<()> {
@@ -394,7 +394,7 @@ pub(super) fn recover_configured_projects(
 
 fn recover_project_roots(
     db: &Connection,
-    host: &Path,
+    _host: &Path,
     package: &str,
     target: &Path,
     global: Option<&crate::GlobalStore>,
