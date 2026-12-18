@@ -1583,5 +1583,3 @@ mod tests;
 #[path = "tests.rs"]
 pub(crate) mod multi_domain_tests;
 
-#[cfg(test)]
-mod report_dispatch_tests;

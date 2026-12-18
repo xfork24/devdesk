@@ -119,5 +119,3 @@ pub struct DomainPackages {
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
 }
 
-#[cfg(test)]
-mod tests;

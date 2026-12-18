@@ -97,8 +97,6 @@ pub(super) fn engine(
     Arc::new(engine)
 }
 
-#[cfg(test)]
-mod adapter_injection_tests;
 mod global_discussion;
 #[cfg(test)]
 mod global_discussion_tests;

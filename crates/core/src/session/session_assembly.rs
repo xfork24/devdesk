@@ -93,8 +93,7 @@ impl Engine {
                     state.governance.push(package.clone());
                 }
             }
-            if let Some(old) = state.governance.iter().find(|r| r.id == source.id) {
-                    } else {
+            if !state.governance.iter().any(|r| r.id == source.id) {
                 state.governance.push(source.clone());
             }
         }
