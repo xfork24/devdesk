@@ -326,17 +326,6 @@ impl Engine {
     ) -> Result<Value> {
         self.create_manual_tool_call(c, invocation, context)
     }
-    pub fn enqueue_configured_tool(
-        &self,
-        command: &Command,
-        invocation: &ToolInvocation,
-    ) -> Result<Value> {
-        if let Some(value) = self.replay_workflow_tool(command)? {
-            return Ok(value);
-        }
-        let prepared = self.prepare_configured_tool(command)?;
-        self.enqueue_prepared_configured_tool(command, invocation, &prepared)
-    }
     pub(crate) fn recover_tool_dispatches(&self) -> Result<()> {
         let mut after = None;
         loop {

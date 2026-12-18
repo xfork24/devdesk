@@ -69,19 +69,6 @@ impl Engine {
         })
     }
 
-    pub fn send_with_permission_binding(
-        &self,
-        c: Command,
-        binding: RuntimeBinding,
-    ) -> Result<Value> {
-        let catalog = self.store.catalog_revision()?;
-        self.send_with_permission_binding_at(
-            c,
-            binding,
-            catalog,
-            &InvocationContext::local_engine(self.store.project_id()),
-        )
-    }
     pub fn send_with_permission_binding_at(
         &self,
         c: Command,

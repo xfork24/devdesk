@@ -435,9 +435,6 @@ export function reportReceipt(plan, proof, result, sdk) {
         "recognize.swift",
         "inputs.py",
         "verify.py",
-        "trial.py",
-        "trial_web.py",
-        "trial-web.mjs",
         "plan.schema.json",
         "requirements.txt",
         ...(plan.version === 2

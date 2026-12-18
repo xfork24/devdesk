@@ -70,13 +70,6 @@ pub fn template_permission_defaults(
 }
 
 impl Engine {
-    pub fn ensure_default_permissions(
-        &self,
-        contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
-    ) -> Result<()> {
-        self.initialize_permission_bindings(|state| template_permission_defaults(state, contract))
-    }
-
     pub fn initialize_permission_bindings(
         &self,
         prepare: impl FnOnce(&mut ProjectState) -> Result<()>,
