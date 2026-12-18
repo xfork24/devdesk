@@ -507,9 +507,6 @@ fn dispatch_inner(
             .ok_or_else(|| err("invalid_params", "留验需要明确接入项目"))?;
         let epoch = params["domain_epoch"].as_u64();
         return workspace.with_public_project(Some(project), epoch, |_| {
-            workspace
-                .domain_packages()?
-                .require_project_admission(project, false)?;
             release::holdout::submit(&workspace, &params, origin)
         });
     }
@@ -525,9 +522,6 @@ fn dispatch_inner(
             Some(project),
             params["domain_epoch"].as_u64(),
             |_| {
-                workspace
-                    .domain_packages()?
-                    .require_project_admission(project, false)?;
                 release::decisions::withdraw(&workspace, &params, origin)
             },
         );
@@ -778,7 +772,6 @@ fn dispatch_inner(
                 expected_epoch,
                 params.get("connection"),
                 |resolved_domain, digest, sources, required_extensions, plan| {
-                    packages.require_admission(resolved_domain, None, release)?;
                     let mut payload = json!({"title":title});
                     if let Some(input) = params.get("rsi") {
                         let prefs: devdesk_domain::RsiPreferences =
@@ -907,7 +900,6 @@ fn dispatch_inner(
             let project = text("project_id")?;
             let command = command_identity(&params)?;
             packages.with_project(project, epoch()?, |digest| {
-                packages.require_project_admission(project, false)?;
                 let _open = workspace
                     .domain_project_open
                     .lock()
@@ -1125,7 +1117,6 @@ fn dispatch_inner(
                 epoch()?,
                 (reference, data),
                 |digest, relations, index, artifact_fields, schema| {
-                    packages.require_project_admission(project, true)?;
                     let mut payload = json!({
                         "type_ref":reference, "data":data,
                         "relations":params.get("relations").cloned().unwrap_or_else(|| json!({})),
@@ -1255,7 +1246,6 @@ fn dispatch_inner(
                     .unwrap_or(Value::Null),
             };
             packages.with_project(project, epoch()?, |digest| {
-                packages.require_project_admission(project, false)?;
                 workspace
                     .project_engine(Some(project))?
                     .delete_domain_entity(digest, &command, &origin.context(Some(project.into()))?)

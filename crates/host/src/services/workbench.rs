@@ -141,7 +141,6 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
         request["digest"] == digest && request["project_id"] == project,
         "接单版本已变化",
     )?;
-    packages.require_project_admission(project, false)?;
     let name = text(effect, "operation")?;
     let op = operation(&catalog, request, name)?;
     let id = text(request, "id")?;

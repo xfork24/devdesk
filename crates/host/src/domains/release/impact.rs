@@ -39,14 +39,8 @@ pub(super) fn fingerprint(workspace: &Workspace, domain: &str, title: &str) -> R
             require(pilot.is_none(), "同名项目不唯一，请指定唯一试点项目名称")?;
             pilot = Some(id);
         }
-        let mut impact = json!({"project":id,"title":project.title,"revision":project.revision,
+        let impact = json!({"project":id,"title":project.title,"revision":project.revision,
             "selection":selected,"in_flight":blocked});
-        if active.is_some() {
-            let services = crate::services::release::snapshot(workspace, id)?;
-            if services.as_array().is_some_and(|s| !s.is_empty()) {
-                impact["services"] = services;
-            }
-        }
         impacts.push(impact);
     }
     Ok(json!({"active":active,"projects":projects,"impacts":impacts,"pilot":pilot}))

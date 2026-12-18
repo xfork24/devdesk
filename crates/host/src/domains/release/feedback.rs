@@ -297,7 +297,6 @@ pub(crate) fn submit(
     ));
     let epoch = p["domain_epoch"].as_u64();
     let action = |_| {
-        packages.require_project_admission(project, false)?;
         let prior = target.store.extension_state_get(NS, &key)?;
         if let Some(row) = &prior {
             require(

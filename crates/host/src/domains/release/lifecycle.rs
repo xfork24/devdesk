@@ -1284,7 +1284,6 @@ pub(super) fn prepare(
     let plan = &definition["verification"];
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
     if plan["kind"] == "service" {
-        crate::services::release::preflight(&baseline, plan)?;
         if restoring_pilot {
             require(
                 impact::restored_pilot(
@@ -1297,7 +1296,6 @@ pub(super) fn prepare(
                 ),
                 "仅能恢复本流程、同一签署与同一制品回退后留存的唯一试点",
             )?;
-            crate::services::release::require_inactive_pilot(workspace, &baseline, plan)?;
         }
         if let Some(change) = definition.get("extension") {
             packages.check_business_successor(change, &bytes)?;

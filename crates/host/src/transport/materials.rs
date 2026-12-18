@@ -472,11 +472,7 @@ pub(super) fn dispatch(
         let reference: MaterialRef =
             serde_json::from_value(p["reference"].clone()).map_err(|_| invalid())?;
         let source = w.with_public_project(Some(project), epoch, |_| engine_for(&w, project))?;
-        return w.with_public_project(Some(target), p["target_domain_epoch"].as_u64(), |bound| {
-            if bound.is_some() && method == "material.grant" {
-                w.domain_packages()?
-                    .require_project_admission(target, true)?;
-            }
+        return w.with_public_project(Some(target), p["target_domain_epoch"].as_u64(), |_| {
             let dest = engine_for(&w, target)?;
             if method == "material.grant" {
                 Ok(json!(
@@ -488,19 +484,7 @@ pub(super) fn dispatch(
             }
         });
     }
-    w.with_public_project(public_scope(project), epoch, |bound| {
-        // These commands bypass the general RPC dispatcher. Check the
-        // release gate under the same domain lease as the actual write.
-        if bound.is_some()
-            && public_scope(project).is_some()
-            && matches!(
-                method,
-                "material.begin" | "material.commit" | "material.process" | "material.received"
-            )
-        {
-            w.domain_packages()?
-                .require_project_admission(project, true)?;
-        }
+    w.with_public_project(public_scope(project), epoch, |_| {
         let e = engine_for(&w, project)?;
         match method {
             "material.begin" => begin(&e, project, owner, p),
@@ -544,12 +528,7 @@ fn authorized<T>(
     }
     let project = text(p, "project_id")?;
     let workspace = app.workspace()?;
-    workspace.with_public_project(public_scope(project), p["domain_epoch"].as_u64(), |bound| {
-        if bound.is_some() && method == "material.begin" && public_scope(project).is_some() {
-            workspace
-                .domain_packages()?
-                .require_project_admission(project, true)?;
-        }
+    workspace.with_public_project(public_scope(project), p["domain_epoch"].as_u64(), |_| {
         let engine = engine_for(&workspace, project)?;
         action(&engine, &lease.principal.subject, project, p)
     })

@@ -97,18 +97,6 @@ impl Workspace {
             self.with_public_project(project.as_deref(), epoch, |epoch| {
                 use devdesk_core::rpc_contracts::{Access, contract};
                 let managed = matches!(origin, RequestOrigin::Operator(user) if user.source == "approved_release");
-                if let Some(id) = project.as_deref()
-                    && epoch.is_some()
-                    && !managed
-                    && contract(method).is_some_and(|entry| {
-                        matches!(entry.access, Access::Mutation | Access::PlatformMutation)
-                    })
-                {
-                    // A trial may submit and collect its orders, but cannot revise
-                    // the configuration that was reviewed for this launch.
-                    let pilot = method.starts_with("material.") || method == "workflow.start";
-                    self.domain_packages()?.require_project_admission(id, pilot)?;
-                }
                 self.dispatch_display_rpc(method, params, epoch, origin)
             })?
         };

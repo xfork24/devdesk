@@ -400,9 +400,7 @@ pub(super) fn preconfirm(
         )?;
     }
     candidates::check_release_summary(engine, project, candidate, decision)?;
-    if candidate["plan"]["kind"] == "service" {
-        crate::services::release::preflight(&candidate["baseline"], &candidate["plan"])?;
-    } else {
+    if candidate["plan"]["kind"] != "service" {
         impact::check_pilot_driver(workspace, &candidate["baseline"])?;
     }
     let (h2, accepted) = approved(engine, root, "required-decision:acceptance")?;
@@ -1595,7 +1593,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
     if matches!(state, "handed_over" | "rolled_back") {
         // Recover a crash after committing a terminal decision but before
         // reopening the slot. A newer release owns a different token.
-        return packages.finish_release(domain, release);
+        return Ok(());
     }
     if state == "blocked" {
         return Ok(());
@@ -1611,16 +1609,11 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     && current["active"]["epoch"] == job["epoch"],
                 "当前活动版本已变化，不能回退",
             )?;
-            packages.release_gate(domain, release, None)?;
             let fenced = fingerprint(&workspace, domain, title)?;
             if current["active"] != fenced["active"] {
-                packages.finish_release(domain, release)?;
                 return Err(err("revision_conflict", "回退锁定时活动版本已变化"));
             }
             let current = fenced;
-            if service {
-                crate::services::release::stop_pilot(&workspace, job)?;
-            }
             if service
                 && current["impacts"]
                     .as_array()
@@ -1716,9 +1709,6 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             };
             publish(app, epoch);
         }
-        if service {
-            crate::services::release::restore(&workspace, job)?;
-        }
         let result = fingerprint(&workspace, domain, title)?;
         require(
             result["active"]["digest"] == *previous,
@@ -1732,7 +1722,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )?;
         }
         save(engine, row, "rolled_back", json!({"restored":result}))?;
-        return packages.finish_release(domain, release);
+        return Ok(());
     }
     let who = workspace::RequestOrigin::DomainFrame(domain);
     if matches!(state, "awaiting_first" | "awaiting_discovery") {
@@ -1762,7 +1752,6 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )
         }
         "installed" => {
-            packages.release_gate(domain, release, None)?;
             require(
                 fingerprint(&workspace, domain, title)? == *baseline,
                 "激活前发现项目或版本漂移",
@@ -1772,7 +1761,6 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
         "activating" => {
             // Only a job with a recorded, exact pre-switch snapshot may
             // recover an already-applied activation after a Host restart.
-            packages.require_admission(domain, None, Some(release))?;
             let current = fingerprint(&workspace, domain, title)?;
             let digest = text(job, "installed_digest")?;
             let epoch = if current["active"]["digest"] == digest {
@@ -1894,7 +1882,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 "awaiting_first",
                 json!({"configuration":config,"adopted":adopted,"configured_revision":configured_revision,"opened_at":now()}),
             )?;
-            packages.release_gate(domain, release, Some(target))
+            Ok(())
         }
         "awaiting_first" | "awaiting_discovery" => {
             let project = text(job, "project")?;
@@ -1912,35 +1900,8 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     "试点包或项目配置已变化",
                 )?;
                 impact::check_scope(&current, baseline, project, &job["adopted"])?;
-                packages.release_gate(domain, release, Some(project))?;
-                if state == "awaiting_discovery" {
-                    if let Some(discovery) = crate::services::release::discovered(&workspace, job)?
-                    {
-                        require(
-                            verified(engine, root, candidate)? == job["approvals"],
-                            "正式交接前上线凭证已变化",
-                        )?;
-                        save(engine, row, "handed_over", json!({"discovery":discovery}))?;
-                        return packages.finish_release(domain, release);
-                    }
-                    return Ok(());
-                }
-                crate::services::release::open(&workspace, job)?;
-                require(
-                    verified(engine, root, candidate)? == job["approvals"],
-                    "首单交接前上线凭证已变化",
-                )?;
-                if let Some(first) = crate::services::release::first(&workspace, job)? {
-                    save(
-                        engine,
-                        row,
-                        "awaiting_discovery",
-                        json!({"first":first,"published_at":now()}),
-                    )?;
-                }
                 return Ok(());
             }
-            packages.release_gate(domain, release, Some(project))?;
             let revision = candidate["manifest"]["domain"]["revision"]
                 .as_u64()
                 .ok_or_else(|| err("storage", "缺少对象版本"))?;
@@ -1981,7 +1942,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                         )?;
                         impact::check_scope(&current, baseline, project, &job["adopted"])?;
                         save(engine, row, "handed_over", json!({"first":first}))?;
-                        return packages.finish_release(domain, release);
+                        return Ok(());
                     }
                     let data = &result["data"];
                     if data["verified"] != true
@@ -2054,7 +2015,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                             "transfer_id":receipt.value["transfer_id"],"recipient_digest":configuration_hash(&receipt.value["subject"]),
                             "received_at":received,"verified_at":now()}}),
                     )?;
-                    return packages.finish_release(domain, release);
+                    return Ok(());
                 }
                 let Some(next) = outputs["next_after"].as_str() else {
                     break;
@@ -2134,7 +2095,7 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
             let workspace = app.workspace()?;
             let packages = workspace.domain_packages()?;
             let domain = text(&row.value["candidate"], "domain")?;
-            let release = text(&row.value, "release_id")?;
+            let _release = text(&row.value, "release_id")?;
             let mut resume_at = row.value["state"].clone();
             let mut epoch = row.value["epoch"].clone();
             // A Host interruption can happen after the package switch but
@@ -2147,20 +2108,16 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
                         .iter()
                         .find(|d| d["id"] == domain && d["digest"] == row.value["installed_digest"])
                 }) {
-                    packages.require_admission(domain, None, Some(release))?;
-                    epoch = active["epoch"].clone();
+                            epoch = active["epoch"].clone();
                 }
             }
-            if epoch.is_u64() {
-                packages.suspend_release(domain, release)?;
-            } else if matches!(
+            if !epoch.is_u64() && matches!(
                 row.value["state"].as_str(),
                 Some("installed" | "activating")
             ) {
                 // No activation happened. A resume must recheck the signed
                 // baseline and acquire a new fence before changing the slot.
                 resume_at = json!("installed");
-                packages.finish_release(domain, release)?;
             }
             save(
                 engine,
@@ -2197,7 +2154,7 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
             continue;
         }
         let domain = text(&job["candidate"], "domain")?;
-        let release = text(job, "release_id")?;
+        let _release = text(job, "release_id")?;
         let actual = fingerprint(&workspace, domain, text(&job["candidate"], "title")?)?;
         if job["state"] == "rolling_back" {
             reconciled = false;
@@ -2210,10 +2167,8 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 return Ok(false);
             }
             if job["epoch"].is_null() {
-                packages.require_admission(domain, None, Some(release))?;
-            }
+                }
             if job["candidate"]["plan"]["rollback_on_failure"] != true {
-                packages.suspend_release(domain, release)?;
                 if job["state"] != "blocked" {
                     save(
                         engine,
@@ -2225,7 +2180,6 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 }
                 return Ok(false);
             }
-            packages.release_gate(domain, release, None)?;
             save(
                 engine,
                 &row,
@@ -2240,7 +2194,6 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 "rolled_back",
                 json!({"cancelled":true,"activated":false}),
             )?;
-            packages.finish_release(domain, release)?;
         } else {
             return Ok(false);
         }

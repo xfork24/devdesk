@@ -119,8 +119,6 @@ pub(super) fn binding(tx: &Tx<'_>, w: &Workspace, r: &Value, e: &Value) -> Resul
         b["digest"] == d && def["internal"] == true && definition(w, r)?.0 == b["consumer"],
         "内部服务已换版，请重新授权",
     )?;
-    w.domain_packages()?
-        .require_project_admission(text(&b["target"], "project_id")?, false)?;
     Ok((b, def))
 }
 pub(super) fn destination(w: &Workspace, r: &Value, service: &str, version: u64) -> Result<String> {

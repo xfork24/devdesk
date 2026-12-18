@@ -6,7 +6,6 @@ pub(crate) mod controller;
 mod http;
 mod offers;
 mod registry;
-pub(crate) mod release;
 mod requests;
 mod routing;
 mod runner;
@@ -239,13 +238,11 @@ fn dispatch(
             if let Ok(access) = Access::authorize(&db.read(), auth, &spec)
                 && (access.local
                     || (s["internal"] != true
-                        && (release::pilot(&db.read(), &w, &access, &spec, &digest)?
-                            || db
-                                .read()
-                                .get("published", &access.scope)?
-                                .is_some_and(|v| v == digest))))
+                        && db
+                            .read()
+                            .get("published", &access.scope)?
+                            .is_some_and(|v| v == digest)))
             {
-                release::discover(&db.read(), &access, &digest)?;
                 items.push(public_contract(s))
             }
         }
@@ -287,8 +284,6 @@ fn dispatch(
             if method == "service.publish" {
                 let enabled = p["enabled"] != false;
                 if enabled {
-                    w.domain_packages()?
-                        .require_project_admission(project, false)?;
                     require(def["handler"].is_string(), "该服务没有外部请求处理器")?;
                 }
                 return db.write(|tx| {
@@ -335,9 +330,7 @@ fn dispatch(
             if def["internal"] == true && (!a.local || method != "service.describe") {
                 return Err(denied());
             }
-            let pilot = !a.local && release::pilot(&db.read(), &w, &a, p, &digest)?;
             if !a.local
-                && !pilot
                 && db
                     .read()
                     .get("published", &a.scope)?
@@ -349,8 +342,6 @@ fn dispatch(
                 return Ok(public_contract(def));
             }
             a.requester()?;
-            w.domain_packages()?
-                .require_project_admission(project, a.local || pilot)?;
             if method == "service.query" && p["operation"] == "targets" && def["catalog"] == true {
                 return registry::targets(&db.read(), &w, &a, p);
             }
@@ -360,11 +351,7 @@ fn dispatch(
             if method == "service.submit" {
                 return db.write(|tx| {
                     let a = Access::authorize(tx, auth, p)?;
-                    let pilot = !a.local && release::pilot(tx, &w, &a, p, &digest)?;
-                    w.domain_packages()?
-                        .require_project_admission(project, a.local || pilot)?;
                     if !a.local
-                        && !pilot
                         && tx.get("published", &a.scope)?.as_ref() != Some(&json!(digest))
                     {
                         return Err(denied());
