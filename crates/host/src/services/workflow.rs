@@ -217,6 +217,13 @@ fn planning_owner_matches_the_original_start() {
 pub(super) fn stop(app: &App, r: &Value) -> Result<bool> {
     let engine = app.workspace()?.project_engine(Some(text(r, "project_id")?))?;
     for id in r["workflows"].as_array().ok_or_else(invalid)? {
+        let engine = app
+            .workspace()?
+            .project_engine(Some(text(r, "project_id")?))?;
+        if !crate::domains::release::cancel_service(app, &engine, id.as_str().ok_or_else(invalid)?)?
+        {
+            return Ok(false);
+        }
         let view = match invoke(
             app,
             r,

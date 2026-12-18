@@ -58,8 +58,8 @@ pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result
     Ok(())
 }
 
-fn ensure_current(_engine: &Engine, _root: &str, _execution: &str, _ticket: &Value) -> Result<()> {
-    Ok(())
+fn ensure_current(engine: &Engine, root: &str, execution: &str, ticket: &Value) -> Result<()> {
+    super::release::validate_ticket_source(engine, root, execution, ticket)
 }
 
 fn provider(name: &Value) -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
@@ -80,7 +80,29 @@ pub(super) fn preflight(entry: &Value, config: &Value) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+pub(super) fn require_new_revision(
+    engine: &Engine,
+    root: &str,
+    request: &Value,
+    basis: &Value,
+) -> Result<()> {
+    let Some(active) = ledger::get(engine, &format!("root:{root}"))? else {
+        return Ok(());
+    };
+    for id in active.value["pending"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let prior = ledger::item(engine, &format!("out:{id}"))?.value;
+        if prior["change_request"].is_object() && managed(&prior["request"]["entry"]) {
+            check_replacement(&prior, request, basis)?;
+        }
+    }
+    Ok(())
+}
+
 fn check_replacement(prior: &Value, request: &Value, basis: &Value) -> Result<()> {
     let old = &prior["source_basis"];
     require(
@@ -104,7 +126,37 @@ fn check_replacement(prior: &Value, request: &Value, basis: &Value) -> Result<()
     )
 }
 
-#[cfg(test)]
+pub(super) fn require_current(engine: &Engine, root: &str, route: &Value) -> Result<()> {
+    let current = ledger::get(engine, &format!("root:{root}"))?;
+    let empty = json!({});
+    let latest = current
+        .as_ref()
+        .map(|r| &r.value["latest_by_key"])
+        .unwrap_or(&empty);
+    validate_current(latest, route)?;
+    if route["route"] == "delegated" {
+        let id = route["delegation_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少制品委托编号"))?;
+        let ticket = ledger::item(engine, &format!("out:{id}"))?.value;
+        let execution = ticket["execution"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "委托缺少原执行"))?;
+        let basis = super::release::signed_requirements_input(engine, root, execution)?;
+        require(
+            ticket["change_request"].is_null()
+                && ticket
+                    .get("source_basis")
+                    .is_none_or(|stored| stored == &basis)
+                && ticket["root"] == root
+                && ticket["report_digest"] == configuration_hash(&ticket["report"])
+                && ticket["request"]["revision"] == ticket["report"]["package"]["request_revision"],
+            "委托原件、回报和制品版本不符",
+        )?;
+    }
+    Ok(())
+}
+
 fn validate_current(latest: &Value, route: &Value) -> Result<()> {
     let mut active = latest
         .as_object()
@@ -208,7 +260,7 @@ fn path(data: &Value) -> Result<&str> {
     Ok(path)
 }
 
-pub(super) use build::{attach, check_candidate};
+pub(super) use build::{archive, attach, check_candidate};
 mod build {
     use super::*;
     use crate::material_processor::{execute, python, sdk_root};
@@ -432,6 +484,7 @@ mod build {
         } else {
             let root = std::path::PathBuf::from(w.global.root());
             let project = value(&ticket["request"], "destination")?;
+            super::super::release::extension::recheck(w, ticket)?;
             let directory = if let Some(change) = ticket["source_basis"].get("extension") {
                 value(change, "package_path")?
             } else {

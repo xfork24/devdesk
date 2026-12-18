@@ -208,7 +208,6 @@ mod tests;
 
 /// Only public identifiers and dependencies belong in a redistributable ZIP.
 /// H1 evidence, input text and acceptance examples stay in the source project.
-#[cfg(test)]
 pub(in crate::domains) fn public_blueprint(plan: &Value) -> Value {
     let items=plan["items"].as_array().into_iter().flatten().map(|item|{
         let safe_refs = |list:&Value| list.as_array().into_iter().flatten().filter_map(Value::as_str)

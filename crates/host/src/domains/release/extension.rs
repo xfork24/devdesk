@@ -1,0 +1,208 @@
+//! Bind an additive package change to the public baseline seen by the
+//! interviewer, architect, independent reviewer, signer and receiving project.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn fields<'a>(value: &'a Value, key: &str) -> Result<BTreeSet<&'a str>> {
+    let values = value[key]
+        .as_array()
+        .ok_or_else(|| err("invalid_params", format!("缺少变更清单 {key}")))?;
+    let names = values
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .collect::<BTreeSet<_>>();
+    require(
+        names.len() == values.len(),
+        format!("变更清单重复或不完整 {key}"),
+    )?;
+    Ok(names)
+}
+
+fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
+    let change = &proposal["extension"];
+    let plan = &proposal["blueprint"];
+    let source = &baseline["source"];
+    let business = text(change, "business")?;
+    require(
+        baseline["active"] == true && baseline["signature"] == "trusted" && source.is_object(),
+        "请原工程负责人补齐可信发布来源，激活基线后重新复核",
+    )?;
+    require(
+        baseline["id"] == change["domain"]
+            && plan["domain"] == change["domain"]
+            && ["engineering", "repository", "commit", "package_path"]
+                .iter()
+                .all(|k| source[k].is_string() && source[k] == change[k]),
+        "目标包、工程项目或源码基线已变化，请重新合并、复核与签署",
+    )?;
+    let modify = change["intent"] == "modify";
+    let service = proposal["verification"]["kind"] == "service";
+    require(
+        (!modify || service)
+            && (!service
+                || (matches!(change["intent"].as_str(), Some("extend" | "modify"))
+                    && proposal["verification"]["business_id"] == business))
+            && business.starts_with(|c: char| c.is_ascii_lowercase())
+            && business
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
+            && modify
+                == baseline["businesses"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|x| x["id"] == business)),
+        "增设业务须使用新标识，修改业务须命中原标识",
+    )?;
+    require(
+        fields(change, "conflicts")?.is_empty()
+            && !fields(change, "regression")?.is_empty()
+            && text(change, "sharing").is_ok(),
+        "请解决共享冲突，列明共享范围和原业务回归条件",
+    )?;
+    let added = fields(change, "added")?;
+    let changed = fields(change, "changed")?;
+    let kept = fields(change, "retained")?;
+    let old = &source["blueprint"];
+    let previous = old["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["id"].as_str()?, r)))
+        .collect::<BTreeMap<_, _>>();
+    let merged = plan["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["id"].as_str()?, r)))
+        .collect::<BTreeMap<_, _>>();
+    require(
+        (if modify {
+            !changed.is_empty()
+        } else {
+            !added.is_empty()
+        }) && added.is_disjoint(&changed)
+            && changed.is_disjoint(&kept)
+            && kept.is_disjoint(&added)
+            && added.len() + changed.len() + kept.len() == merged.len()
+            && merged
+                .keys()
+                .all(|id| added.contains(id) || changed.contains(id) || kept.contains(id)),
+        "新增、修改和沿用清单须完整且互不重复",
+    )?;
+    if !old.is_null() {
+        require(
+            plan["revision"].as_u64() > old["revision"].as_u64()
+                && previous.len() == kept.len() + changed.len(),
+            "定义修订须递增并保留全部既有条目",
+        )?;
+        for (key, row) in previous {
+            let Some(after) = merged.get(key) else {
+                return Err(err("invalid_params", format!("未保留原条目 {key}")));
+            };
+            require(
+                (kept.contains(key) && *after == row)
+                    || (changed.contains(key)
+                        && fields(row, "refs")?.is_subset(&fields(after, "refs")?)),
+                format!("请保留原引用并明确说明修改 {key}"),
+            )?;
+        }
+    }
+    let flows = fields(change, "workflows")?;
+    require(
+        (service || !flows.is_empty())
+            && flows.iter().all(|flow| {
+                devdesk_domain::parse_source_reference(flow).is_ok()
+                    && merged.iter().any(|(id, row)| {
+                        id.starts_with("D08.")
+                            && row["refs"]
+                                .as_array()
+                                .is_some_and(|a| a.iter().any(|r| r == flow))
+                    })
+            }),
+        "新增业务入口必须关联已复核的精确流程修订",
+    )
+}
+
+pub(super) fn preconfirm(
+    workspace: &Workspace,
+    engine: &Engine,
+    step: &devdesk_domain::StepExecution,
+    decision: &Value,
+) -> Result<()> {
+    let brief = step
+        .inputs
+        .get("brief")
+        .ok_or_else(|| err("invalid_params", "找不到原包申请"))?;
+    let baseline = &brief["baseline"];
+    let change = &decision["extension"];
+    require(
+        step.inputs
+            .get("draft")
+            .is_some_and(|d| d["extension"] == *change)
+            && brief["business"] == change["business"],
+        "变更与原申请或独立复核的草案不一致",
+    )?;
+    let current = workspace
+        .domain_packages()?
+        .extension_targets("", Some(text(baseline, "digest")?))?;
+    let original = if let Some(reference) = baseline.get("inventory") {
+        let reference: MaterialRef = serde_json::from_value(reference.clone()).map_err(storage)?;
+        require(
+            reference.purpose == "package-baseline"
+                && engine.store.project_id().as_ref() == Some(&reference.project_id)
+                && reference.size <= 8 * 1024 * 1024,
+            "原包目录材料缺少授权",
+        )?;
+        let bytes = engine.read_material(&reference)?;
+        reference.verify(&bytes)?;
+        let snapshot: Value = serde_json::from_slice(&bytes).map_err(storage)?;
+        require(
+            ["id", "version", "digest", "active", "signature"]
+                .iter()
+                .all(|k| snapshot[k] == baseline[k]),
+            "原包材料与基线不匹配",
+        )?;
+        snapshot
+    } else {
+        baseline.clone()
+    };
+    // A historical interview snapshot predates the optional L2 catalogue.
+    let mut comparable = current.clone();
+    if original.get("services").is_none() && decision["verification"]["kind"] != "service" {
+        comparable.as_object_mut().unwrap().remove("services");
+    }
+    require(
+        original == comparable,
+        "目标包基线已更改，请保留申请，重新核对目录及独立复核",
+    )?;
+    check_merge(&current, decision)
+}
+
+pub(in crate::domains) fn recheck(workspace: &Workspace, ticket: &Value) -> Result<()> {
+    let change = &ticket["source_basis"]["extension"];
+    if change.is_null() {
+        return Ok(());
+    }
+    let current = workspace
+        .domain_packages()?
+        .extension_targets("", Some(text(change, "digest")?))?;
+    let target = text(&ticket["request"], "destination")?;
+    let connection = workspace
+        .project_engine(Some(target))?
+        .store
+        .project_metadata()?
+        .connection
+        .unwrap_or_default();
+    require(
+        current["active"] == true
+            && current["id"] == change["domain"]
+            && current["source"]["engineering"] == target
+            && change["engineering"] == target
+            && current["source"]["repository"] == connection["repository"]
+            && change["repository"] == connection["repository"]
+            && current["source"]["commit"] == change["commit"]
+            && current["source"]["package_path"] == change["package_path"],
+        "原包、源码或接收项目已变更，请返回接入团队重新比对并签署",
+    )
+}
+

@@ -3,6 +3,7 @@ use super::*;
 pub(crate) mod delegation;
 mod handoff;
 mod l1;
+pub(crate) mod release;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DomainPackages, MAX_ARCHIVE, is_digest};
 use devdesk_core::{
@@ -30,6 +31,31 @@ impl DomainReader for ProjectReader {
         handoff::check_candidate(&workspace, engine, owner, revision)
     }
 
+    fn workflow_completion_reads(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+    ) -> devdesk_domain::Result<Vec<ResourceVersion>> {
+        release::lifecycle::completion(engine, root)
+    }
+
+    fn workflow_service_status(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        release::controller_status(engine, root)
+    }
+
+    fn workflow_service_update(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &str,
+        observed: &Value,
+    ) -> devdesk_domain::Result<Option<ResourceVersion>> {
+        release::controller_update(engine, root, observed)
+    }
+
     fn workflow_service_catalog(
         &self,
         root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
@@ -46,7 +72,7 @@ impl DomainReader for ProjectReader {
         &self,
         engine: &devdesk_core::Engine,
         resources: &devdesk_core::extension_runtime::WorkflowResources,
-        _payload: &Value,
+        payload: &Value,
     ) -> devdesk_domain::Result<Vec<ResourceVersion>> {
         if resources.instance.plan.document.steps.iter().any(|s| {
             s.key == resources.execution.step
@@ -58,7 +84,61 @@ impl DomainReader for ProjectReader {
                 .ok_or_else(|| err("storage", "交付上下文已关闭"))?;
             handoff::plan::preconfirm(&workspace, engine, resources)?;
         }
-        Ok(Vec::new())
+        if !resources.instance.plan.document.steps.iter().any(|s| {
+            s.key == resources.execution.step
+                && s.tags.iter().any(|t| t.starts_with("required-decision:"))
+        }) {
+            return Ok(Vec::new());
+        }
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
+        release::preconfirm(&workspace, engine, resources, payload)
+    }
+
+    fn confirmation_block_reason(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        let workspace = self.workspace.upgrade()?;
+        release::confirmation_block_reason(&workspace, engine, resources)
+    }
+
+    fn step_external_block_reason(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        let workspace = self.workspace.upgrade()?;
+        release::step_external_block_reason(&workspace, engine, resources)
+    }
+
+    fn step_external_block_details(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<Value> {
+        let workspace = self.workspace.upgrade()?;
+        release::step_external_block_details(&workspace, engine, resources)
+    }
+
+    fn lint_delivery(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+        delivery_ref: &str,
+        value: &Value,
+    ) -> devdesk_domain::Result<Vec<String>> {
+        release::lifecycle::lint_delivery(engine, resources, delivery_ref, value)
+    }
+
+    fn project_service_receipt_key(
+        &self,
+        request: &devdesk_core::PlatformToolRequest,
+    ) -> Option<ResourceKey> {
+        release::build_receipt_key(request)
     }
 
     fn local_computation_fingerprint(
@@ -74,19 +154,35 @@ impl DomainReader for ProjectReader {
         request: &devdesk_core::PlatformToolRequest,
     ) -> devdesk_domain::Result<Value> {
         match request.definition.qualified_name.as_str() {
+            "package.prepare" | "package.release" => {
+                let workspace = self
+                    .workspace
+                    .upgrade()
+                    .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
+                release::service(&workspace, engine, request)
+            }
             "material.process" => crate::material_processor::workflow_process(engine, request),
             "workflow.delegation.offer" => {
                 let request = &handoff::repair::resolve(engine, request)?;
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
                     if !handoff::managed(&ticket["request"]["entry"]) {
+                        release::check_other_entry(engine, request)?;
                         return Ok(None);
                     }
+                    let approval = release::require_implementation_approval(engine, request)?;
                     let workspace = self
                         .workspace
                         .upgrade()
                         .ok_or_else(|| err("storage", "项目已关闭"))?;
-                    delegation::validate_package_request(&workspace, engine, ticket)?;
-                    Ok(None)
+                    if let Some(proof) = approval.as_ref() {
+                        let mut signed = ticket.clone();
+                        signed["source_basis"] = proof.value.clone();
+                        release::extension::recheck(&workspace, &signed)?;
+                        delegation::validate_package_request(&workspace, engine, &signed)?;
+                    } else {
+                        delegation::validate_package_request(&workspace, engine, ticket)?;
+                    }
+                    Ok(approval)
                 })
             }
             "query.workflow_delegation" => delegation::inspect(engine, request),
@@ -175,6 +271,11 @@ pub(super) fn adopt_extension_tools(
 pub(super) fn method(name: &str) -> bool {
     name.starts_with("domain.")
         || name.starts_with("workflow.delegation.")
+        || name == "query.workflow_release"
+        || name == "workflow.release.feedback"
+        || name == "workflow.release.holdout"
+        || name == "workflow.release.reconcile"
+        || name == "workflow.release.withdraw"
         || name == "query.workflow_delegation"
         || name.starts_with("query.domain.")
         || name.starts_with("extension.external.")
@@ -393,6 +494,40 @@ fn dispatch_inner(
         && let Some(project) = params["project_id"].as_str()
     {
         workspace.require_listed_project(project)?;
+    }
+    if name == "query.workflow_release" {
+        return release::query(&workspace, &params);
+    }
+    if name == "workflow.release.feedback" {
+        return release::feedback::submit(app, &workspace, &params, origin);
+    }
+    if name == "workflow.release.holdout" {
+        let project = params["project_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "留验需要明确接入项目"))?;
+        let epoch = params["domain_epoch"].as_u64();
+        return workspace.with_public_project(Some(project), epoch, |_| {
+            release::holdout::submit(&workspace, &params, origin)
+        });
+    }
+    if name == "workflow.release.withdraw" {
+        let project = params["project_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "撤回签署需要明确项目"))?;
+        let root = params["root"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "撤回需要指定原执行"))?;
+        let _guard = release::decisions::guard(root)?;
+        return workspace.with_public_project(
+            Some(project),
+            params["domain_epoch"].as_u64(),
+            |_| {
+                release::decisions::withdraw(&workspace, &params, origin)
+            },
+        );
+    }
+    if name == "workflow.release.reconcile" {
+        return release::reconcile(&workspace, &params, origin);
     }
     if name.starts_with("workflow.delegation.") || name == "query.workflow_delegation" {
         return delegation::dispatch(&workspace, name, &params, origin);
