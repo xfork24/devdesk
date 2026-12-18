@@ -786,4 +786,9 @@ impl DomainPackages {
         require(package.manifest.id == domain, "历史包身份不符")?;
         Ok(bytes)
     }
+
+    pub fn check_release_successor(&self, domain: &str, _prior: &str, bytes: &[u8]) -> Result<()> {
+        let next = Package::read(bytes, Some(&self.root))?;
+        require(next.manifest.id == domain, "升级目标领域标识不匹配")
+    }
 }

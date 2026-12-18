@@ -2143,7 +2143,6 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
 pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<bool> {
     let _guard = decisions::guard(root)?;
     let workspace = app.workspace()?;
-    let packages = workspace.domain_packages()?;
     let mut reconciled = true;
     for row in decisions::jobs(engine)? {
         let job = &row.value;

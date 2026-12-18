@@ -439,6 +439,16 @@ impl DomainPackages {
         summary["review"] = review;
         Ok(summary)
     }
+
+    pub fn install_material(
+        &self,
+        engine: &devdesk_core::Engine,
+        pin: &MaterialRef,
+        _approved_review_digest: &str,
+    ) -> Result<Value> {
+        let bytes = engine.read_material(pin)?;
+        self.install(&bytes)
+    }
 }
 pub(super) fn insert_package_metadata(db: &Connection, package: &Package) -> Result<()> {
     let required_extensions =

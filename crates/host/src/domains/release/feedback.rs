@@ -284,7 +284,6 @@ pub(crate) fn submit(
             && is_digest(text(p, "sha256")?),
         "反馈说明过长或标识无效",
     )?;
-    let packages = workspace.domain_packages()?;
     let target = workspace.project_engine(Some(project))?;
     let key = format!("feedback:{}", configuration_hash(&command));
     let fingerprint = configuration_hash(&(
