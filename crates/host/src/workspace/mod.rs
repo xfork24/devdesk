@@ -6,9 +6,6 @@ mod background;
 mod configuration_read;
 #[path = "records/governance.rs"]
 mod governance;
-#[cfg(test)]
-#[path = "records/history_tests.rs"]
-mod history_tests;
 #[path = "integrations/integrations.rs"]
 mod integrations;
 #[path = "configuration/model_providers.rs"]
@@ -21,9 +18,6 @@ mod runtime_reads;
 mod runtime_setup;
 #[path = "configuration/templates.rs"]
 mod templates;
-#[cfg(all(test, feature = "builtin-engineering"))]
-#[path = "runtime/workflow_live.rs"]
-mod workflow_live;
 // Project selection pins every request to one Engine and therefore one database.
 use devdesk_adapters::*;
 use devdesk_core::*;

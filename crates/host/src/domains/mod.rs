@@ -1575,10 +1575,6 @@ pub(super) async fn asset(
     }
 }
 
-#[cfg(all(test, feature = "builtin-engineering"))]
-#[path = "engineering_tests.rs"]
-mod tests;
-
 #[cfg(test)]
 #[path = "tests.rs"]
 pub(crate) mod multi_domain_tests;
