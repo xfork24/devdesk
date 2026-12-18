@@ -95,8 +95,6 @@ impl Workspace {
             reply
         } else {
             self.with_public_project(project.as_deref(), epoch, |epoch| {
-                use devdesk_core::rpc_contracts::{Access, contract};
-                let managed = matches!(origin, RequestOrigin::Operator(user) if user.source == "approved_release");
                 self.dispatch_display_rpc(method, params, epoch, origin)
             })?
         };

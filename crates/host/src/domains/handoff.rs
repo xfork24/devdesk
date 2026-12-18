@@ -252,7 +252,7 @@ fn path(data: &Value) -> Result<&str> {
     Ok(path)
 }
 
-pub(super) use build::{archive, attach, check_candidate};
+pub(super) use build::{attach, check_candidate};
 mod build {
     use super::*;
     use crate::material_processor::{execute, python, sdk_root};

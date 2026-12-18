@@ -840,48 +840,6 @@ fn mark(value: &Value, live: &mut BTreeMap<String, Body>) -> Result<()> {
     Ok(())
 }
 
-fn loose_paths(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut paths = Vec::new();
-    let objects = root.join("payloads/objects");
-    reject_symlink(&root.join("payloads"))?;
-    reject_symlink(&objects)?;
-    if !objects.is_dir() {
-        return Ok(paths);
-    }
-    for first in fs::read_dir(objects).map_err(storage)? {
-        let first = first.map_err(storage)?;
-        if !first.file_type().map_err(storage)?.is_dir() {
-            continue;
-        }
-        for second in fs::read_dir(first.path()).map_err(storage)? {
-            let second = second.map_err(storage)?;
-            if !second.file_type().map_err(storage)?.is_dir() {
-                continue;
-            }
-            for object in fs::read_dir(second.path()).map_err(storage)? {
-                let object = object.map_err(storage)?;
-                if !object.file_type().map_err(storage)?.is_file() {
-                    continue;
-                }
-                let path = object.path();
-                let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                if (valid_hash(name) && object_path(root, name, false)? == path)
-                    || name
-                        .strip_prefix('.')
-                        .and_then(|s| s.strip_suffix(".pending"))
-                        .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
-                {
-                    paths.push(path);
-                }
-            }
-        }
-    }
-    Ok(paths)
-}
-
-
 fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
     let mut live = BTreeMap::new();
     for (sql, text) in [
@@ -928,67 +886,6 @@ fn mark_record(
     }
     if let Some(step) = value.get_mut("execution") {
         visit_step(step, |v, _| mark(v, live))?;
-    }
-    Ok(())
-}
-
-// Small project-level replay results can travel with their existing receipt.
-// The caller holds the payload publication fence until their old files are retired.
-pub(super) fn inline_small_receipts(conn: &Connection) -> Result<()> {
-    let mut query = conn
-        .prepare_cached(
-            r#"SELECT id,result FROM operations
-           WHERE json_type(result,'$."$devdesk_project_payload_v1"')='object'
-             AND json_extract(result,'$."$devdesk_project_payload_v1".bytes') <= ?1"#,
-        )
-        .map_err(storage)?;
-    let rows = query
-        .query_map([INLINE_NATIVE_OBSERVATION_BYTES], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(storage)?;
-    for (id, raw) in rows {
-        let value = decode_result(conn, &raw)?;
-        let value = value.to_string();
-        if value.contains(KEY)
-            || value.contains("devdesk-payload/v1:")
-        {
-            continue;
-        }
-        conn.execute(
-            "UPDATE operations SET result=?1 WHERE id=?2 AND result=?3",
-            params![value, id, raw],
-        )
-        .map_err(storage)?;
-    }
-    Ok(())
-}
-
-pub(super) fn retire_orphans(
-    conn: &Connection,
-    root: &Path,
-    mut retained: BTreeSet<String>,
-) -> Result<()> {
-    retained.extend(referenced_bodies(conn)?.into_keys());
-    let mut artifacts = conn
-        .prepare_cached("SELECT DISTINCT sha256 FROM artifacts")
-        .map_err(storage)?;
-    for hash in artifacts
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(storage)?
-    {
-        retained.insert(hash.map_err(storage)?);
-    }
-    for path in loose_paths(root)? {
-        if path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| !retained.contains(name))
-        {
-            fs::remove_file(path).map_err(storage)?;
-        }
     }
     Ok(())
 }
@@ -1117,48 +1014,6 @@ mod tests {
         assert!(files.read_binary(&bad).is_err());
         fs::write(&path, vec![0; bytes.len()]).unwrap();
         assert!(files.read_binary(&artifact).is_err());
-    }
-
-    #[test]
-    fn online_cleanup_keeps_live_payloads_and_inlines_small_receipts() {
-        let directory = tempfile::tempdir().unwrap();
-        let root = directory.path().canonicalize().unwrap();
-        drop(SqliteStore::open(&root).unwrap());
-        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
-        let small = json!({"result": "a".repeat(1024)});
-        let large = json!({"result": "b".repeat(INLINE_NATIVE_OBSERVATION_BYTES)});
-        let mut live_hashes = Vec::new();
-        for (id, value) in [("small", &small), ("large", &large)] {
-            let mut stored = value.clone();
-            result(&root, &mut stored).unwrap();
-            let body: Body = serde_json::from_value(stored[KEY].clone()).unwrap();
-            live_hashes.push(body.sha256);
-            conn.execute(
-                "INSERT INTO operations(id,fingerprint,result) VALUES(?1,'original',?2)",
-                params![id, stored.to_string()],
-            )
-            .unwrap();
-        }
-        let orphan = put(&root, b"abandoned before commit", None).unwrap();
-        let shared = put(&root, b"retained by a legacy Feature", None).unwrap();
-        inline_small_receipts(&conn).unwrap();
-        retire_orphans(&conn, &root, BTreeSet::from([shared.sha256.clone()])).unwrap();
-        for (hash, retained) in [
-            (&live_hashes[0], false),
-            (&live_hashes[1], true),
-            (&orphan.sha256, false),
-            (&shared.sha256, true),
-        ] {
-            assert_eq!(object_path(&root, hash, false).unwrap().exists(), retained);
-        }
-        for (id, expected) in [("small", small), ("large", large)] {
-            let raw: String = conn
-                .query_row("SELECT result FROM operations WHERE id=?1", [id], |row| {
-                    row.get(0)
-                })
-                .unwrap();
-            assert_eq!(decode_result(&conn, &raw).unwrap(), expected);
-        }
     }
 
     #[test]

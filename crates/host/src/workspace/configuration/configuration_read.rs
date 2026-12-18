@@ -241,8 +241,6 @@ impl Workspace {
         let project = devdesk_core::read_models::identifier(params, "project_id")?;
         let query = devdesk_core::read_models::ExecutionWorkspaceQuery::parse(params)?;
         let engine = self.project_engine(Some(&project))?;
-        if let Some(feature) = &query.feature_id {
-        }
         let view = engine.store.execution_workspace(&query)?;
         let cursor = view.cursor;
         let mut result = json!(view);
