@@ -534,10 +534,7 @@ impl Engine {
             require(roots.contains(entry), "默认启动入口必须属于所选根 Workflow")?;
         }
         let definition = ConfiguredStandard { schema_version: 4 };
-        let snapshot = resolve_standard_sources(state, &roots, &scope)?;
-        if let Some(expected) = p["preview_digest"].as_str() {
-            require(expected == snapshot.snapshot_digest, "规范候选已变化")?;
-        }
+        let _snapshot = resolve_standard_sources(state, &roots, &scope)?;
         let name = text(p, "name")?;
         let row = if let Some(base) = c.target.as_deref() {
             let previous = reference(state, base, "standard", &scope)?.clone();

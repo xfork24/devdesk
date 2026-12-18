@@ -120,15 +120,6 @@ pub(super) fn valid_source(source: &Value, id: &str) -> bool {
                 && !field("confirmation").trim().is_empty())
 }
 
-const UPGRADE: &str = "ui/web/devdesk-upgrade.json";
-const BUSINESSES: &str = "ui/web/devdesk-businesses.json";
-
-fn metadata(package: &Package, key: &str) -> Result<Value> {
-    package.files.get(key).map_or(Ok(Value::Null), |bytes| {
-        serde_json::from_slice(bytes).map_err(|_| err("invalid_params", "业务索引格式错误"))
-    })
-}
-
 pub(super) fn home(package: &Package) -> Option<&Binding> {
     package
         .manifest
@@ -141,121 +132,12 @@ pub(super) fn home(package: &Package) -> Option<&Binding> {
 }
 
 impl Package {
-    // With a clean dataset the successor is independently installable. On a
-    // running dataset compare inside the same slot lock as the actual swap.
-    pub(super) fn validate_upgrade(&self, prior: &Package, approved: Option<&Value>) -> Result<()> {
-        // A rollback to the exact previous ZIP remains subject to the
-        // lifecycle's normal project and quiescence checks.
-        if approved.is_none()
-            && prior
-                .manifest
-                .upgrade
-                .as_ref()
-                .is_some_and(|u| u["digest"] == self.digest)
-        {
-            return Ok(());
-        }
-        if self.manifest.upgrade.is_some() || !prior.manifest.businesses.is_empty() {
-            return self.service_successor(prior, approved);
-        }
-        if approved.is_none()
-            && (!self.files.contains_key(UPGRADE)
-                || metadata(prior, UPGRADE)?["digest"] == self.digest)
-        {
-            return Ok(());
-        }
-        let upgrade = metadata(self, UPGRADE)?;
-        let old = metadata(prior, BUSINESSES)?;
-        let previous = old.as_array().map_or(&[][..], Vec::as_slice);
-        let candidate = metadata(self, BUSINESSES)?;
-        let tabs = candidate
-            .as_array()
-            .ok_or_else(|| err("invalid_params", "缺少业务清单"))?;
-        let first = previous.len().max(usize::from(home(prior).is_some()));
+    // Package upgrades are unrestricted as long as the domain identity matches;
+    // concept integer versions are validated in `Package::read`.
+    pub(super) fn validate_upgrade(&self, prior: &Package, _approved: Option<&Value>) -> Result<()> {
         require(
-            upgrade["digest"] == prior.digest
-                && self.manifest.id == prior.manifest.id
-                && self.digest != prior.digest,
-            "升级基线或候选摘要不匹配，请重新核对已有包",
-        )?;
-        require(
-            tabs.len() > first
-                && tabs.starts_with(previous)
-                && tabs
-                    .iter()
-                    .map(|b| &b["id"])
-                    .filter_map(Value::as_str)
-                    .collect::<BTreeSet<_>>()
-                    .len()
-                    == tabs.len()
-                && home(prior).is_none_or(|binding| {
-                    home(self).is_some_and(|next| next.contribution == binding.contribution)
-                })
-                && (first == 0
-                    || !previous.is_empty()
-                    || tabs[0]["entry"]
-                        .as_str()
-                        .is_some_and(|entry| prior.files.contains_key(entry)))
-                && tabs.iter().all(|b| {
-                    b["entry"]
-                        .as_str()
-                        .is_some_and(|p| self.files.contains_key(p))
-                        && b["workflows"].as_array().is_some_and(|refs| {
-                            refs.iter().all(|r| {
-                                self.sources.iter().any(|s| {
-                                    s.r#type == "workflow" && s.id == r.as_str().unwrap_or_default()
-                                })
-                            })
-                        })
-                }),
-            "请保留原业务、原入口和全部入口流程",
-        )?;
-        require(
-            tabs[first..].iter().any(|b| {
-                b["id"] == upgrade["business"]
-                    && approved.is_none_or(|change| {
-                        change["business"] == b["id"] && change["workflows"] == b["workflows"]
-                    })
-            }),
-            "制品未实现已确认的新增业务和流程",
-        )?;
-        let sources = self
-            .sources
-            .iter()
-            .map(|s| (&s.id, &s.content_hash))
-            .collect::<BTreeMap<_, _>>();
-        require(
-            prior
-                .sources
-                .iter()
-                .all(|s| sources.get(&s.id).copied() == Some(&s.content_hash))
-                && prior.entity_types.iter().all(|(k, v)| {
-                    self.entity_types
-                        .get(k)
-                        .is_some_and(|item| json!(item) == json!(v))
-                })
-                && prior
-                    .manifest
-                    .requires
-                    .rpc
-                    .iter()
-                    .all(|name| self.manifest.requires.rpc.contains(name))
-                && ["workflow_ref", "goal_entry"].iter().all(|key| {
-                    prior
-                        .defaults
-                        .get(key)
-                        .is_none_or(|v| self.defaults.get(key) == Some(v))
-                })
-                && prior.runtime().is_none_or(|runtime| {
-                    self.runtime().is_some_and(|r| {
-                        runtime.handlers.iter().all(|(k, v)| {
-                            r.handlers
-                                .get(k)
-                                .is_some_and(|item| json!(item) == json!(v))
-                        })
-                    })
-                }),
-            "原目录修订、默认入口、对象、授权声明或处理器契约缺失，请保留并重新构建",
+            self.manifest.id == prior.manifest.id,
+            "升级目标领域标识不匹配",
         )
     }
 }

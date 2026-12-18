@@ -354,6 +354,14 @@ impl WorkflowCommit<'_> {
             }
             self.witness(dependent.reads.versions().iter().cloned())?;
         }
+        if let Some(reason) = self
+            .engine
+            .domain_reader
+            .as_ref()
+            .and_then(|reader| reader.step_external_block_reason(self.engine, resources))
+        {
+            return Err(err("delegation_authorization_required", reason));
+        }
         if matches!(step.executor, StepExecutor::Agent { .. }) {
             crate::workflow_delegation::service::guard_dispatch(self, resources)?;
         }

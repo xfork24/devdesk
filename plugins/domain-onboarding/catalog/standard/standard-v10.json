@@ -5,11 +5,7 @@
   "scope": "global",
   "name": "Domain Onboarding Standard",
   "root_workflow_refs": [
-    "domain-onboarding.onboarding:4",
-    "domain-onboarding.discovery:2",
-    "domain-onboarding.engineering:3",
-    "domain-onboarding.expansion:1",
-    "domain-onboarding.intake:1"
+    "domain-onboarding.onboarding:4"
   ],
   "default_workflow_ref": "domain-onboarding.onboarding:4",
   "data": {

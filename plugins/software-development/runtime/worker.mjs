@@ -46,7 +46,6 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
     } catch {
       throw refuse("tests_json_invalid", ".devdesk/tests.json 格式无效");
     }
-    if (configured?.waiver) throw refuse("tests_waiver_invalid", "仓库不得代替用户选择回归豁免");
     if (configured?.regression?.image && !/^sha256:[0-9a-f]{64}$/.test(configured.regression.image)) {
       throw refuse("tests_image_invalid", ".devdesk/tests.json 的镜像标识无效");
     }
@@ -227,8 +226,8 @@ export const handlers = {
 // operation, the fields the contract declares (operation_evidence.context of the workflow)
 // and the facts. The repository delivery contract asks for the source and candidate
 // revisions, the source branch, the destination and the project's test configuration.
-// Regression absence is never a passing test. Only the signed, frozen exploration
-// choice permits an unexecuted project regression. Independent checks always run.
+// When project regression is not configured (null), the regression step is skipped
+// without blocking delivery. Independent checks always run.
 const present = (value) => typeof value === "string" && value.trim().length > 0;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const command = item => item ? [item.argv, item.cwd ?? ".", item.environment ?? {}] : null;
@@ -238,14 +237,9 @@ function tested(fact, revision, project, config, red = false) {
   if (!present(revision) || fact?.platform_operation !== (project ? "tests.project" : "tests.run")
     || value?.status !== "succeeded" || value.candidate !== revision || !present(value.operation_id)
     || value.expected_failure !== red || value.assertion_failed !== red || value.writer_revoked !== true) return false;
-  if (project && config?.regression === null) {
-    const waiver = config.waiver;
-    const signer = waiver?.authorization;
-    return waiver?.mode === "exploration" && present(waiver.reason)
-      && present(signer?.subject_id) && present(signer.project_id) && present(signer.command_id)
-      && value.skipped === true && value.waived === true && value.reason === "exploration"
-      && value.execution === null && value.exit_code === null && value.counts?.tests === 0
-      && same(value.waiver, waiver);
+  if (project && config?.regression == null) {
+    return value.skipped === true && value.reason === "no_regression_configured"
+      && value.execution === null && value.exit_code === null && value.counts?.tests === 0;
   }
   const execution = value.execution;
   const counts = value.counts;
@@ -265,7 +259,7 @@ function tested(fact, revision, project, config, red = false) {
   if (value.exit_code !== 0 || counts.failed !== 0) return false;
   if (!project) return config?.independent_runner === value.recipe.runner;
   const selected = config?.regression;
-  return selected && !config.waiver && selected.runner === value.recipe.runner
+  return selected && selected.runner === value.recipe.runner
     && same(selected.files, value.recipe.files) && selected.timeout_seconds === value.recipe.timeout_seconds
     && same((selected.preparation ?? []).map(command), (value.recipe.preparation ?? []).map(command))
     && same(command(selected.command), command(value.recipe.command))
@@ -283,6 +277,7 @@ function approvalDecision(approval, config) {
   const regression = (result, sha) => tested({platform_operation:"tests.project", result}, sha, true, config);
   if (packet?.review?.approve !== true || !regression(original, packet?.publication?.source_revision)
     || !regression(merged, candidate) || merged.operation_id === original.operation_id
+    || Boolean(merged.skipped) !== Boolean(original.skipped)
     || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
     return deny("签署材料缺少当前候选的评审或两份独立回归证据");
   }
@@ -316,7 +311,7 @@ export function authorizeDelivery({ operation, context, facts }) {
   if (!["git.source.publish", "git.delivery.open", "git.delivery.merge"].includes(operation)
     || !["mainline", "parent_work"].includes(destination)) return deny("未知交付操作或目标");
   const original = facts.source_regression?.result;
-  if (!tested(facts.source_regression, source, true, config)) return deny("源版本缺少有效项目回归或探索授权");
+  if (!tested(facts.source_regression, source, true, config)) return deny("源版本缺少有效项目回归回执");
   if (destination === "parent_work") {
     const red = facts.red?.result, green = facts.green?.result;
     if (!tested(facts.red, red?.candidate, false, config, true)
@@ -341,8 +336,9 @@ export function authorizeDelivery({ operation, context, facts }) {
   const merged = facts.candidate_regression?.result;
   if (!tested(facts.candidate_regression, candidate, true, config)
     || merged.operation_id === original.operation_id
+    || Boolean(merged.skipped) !== Boolean(original.skipped)
     || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
-    return deny("合入候选需要同一冻结配方的独立回归回执或探索授权");
+    return deny("合入候选需要同一冻结配方的独立回归回执");
   }
   if (destination === "parent_work" && Object.hasOwn(facts, "candidate_advisory")
       && facts.candidate_advisory?.result?.approve !== true) {

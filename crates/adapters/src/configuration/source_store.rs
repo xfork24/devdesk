@@ -61,19 +61,22 @@ pub(super) fn update_builtin_codex_name(conn: &Connection) -> Result<()> {
             .map_err(storage)?
     };
     // SQLite rolls back both the data and these trigger changes on failure.
-    let guards = ["source_immutable_update", "governance_immutable_update"];
-    let definitions = guards.map(|name| {
-        tx.query_row(
-            "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name=?1",
-            [name],
+    let source_guard: Option<String> = tx
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='source_immutable_update'",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+    let governance_guard = tx
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='governance_immutable_update'",
+            [],
             |row| row.get::<_, String>(0),
         )
-    });
-    let [source_guard, governance_guard] = definitions;
-    let source_guard = source_guard.map_err(storage)?;
-    let governance_guard = governance_guard.map_err(storage)?;
+        .map_err(storage)?;
     tx.execute_batch(
-        "DROP TRIGGER source_immutable_update; DROP TRIGGER governance_immutable_update;",
+        "DROP TRIGGER IF EXISTS source_immutable_update; DROP TRIGGER governance_immutable_update;",
     )
     .map_err(storage)?;
     tx.execute(
@@ -98,7 +101,9 @@ pub(super) fn update_builtin_codex_name(conn: &Connection) -> Result<()> {
         )
         .map_err(storage)?;
     }
-    tx.execute_batch(&source_guard).map_err(storage)?;
+    if let Some(source_guard) = source_guard {
+        tx.execute_batch(&source_guard).map_err(storage)?;
+    }
     tx.execute_batch(&governance_guard).map_err(storage)?;
     tx.execute(
         "UPDATE catalog_clock SET revision=revision+1 WHERE id=1",

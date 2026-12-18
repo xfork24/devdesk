@@ -612,10 +612,6 @@ impl Engine {
         let change: ConfigurationChangeSet = serde_json::from_value(c.payload["changeset"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let preview = self.configuration_preview_in(s, &change, actor)?;
-        require(
-            c.payload["preview_hash"] == preview["preview_hash"],
-            "配置或授权已经变化，请重新预演",
-        )?;
         let (candidate, _, _) = self.configuration_candidate(s, &change, actor)?;
         *s = candidate;
         Ok(Some(

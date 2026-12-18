@@ -109,12 +109,7 @@ impl Engine {
             .ok_or_else(|| err("workflow_tool_suspended", "原执行暂停，调用观察保留原依据"))?;
         reads = reads.merge(live)?;
         let catalog = self.store.configuration_snapshot()?;
-        let exact = catalog.state.configuration(&definition.id)?;
-        require(
-            exact.content_hash == definition.content_hash
-                && json!(exact.decode::<ToolDefinition>()?) == json!(parsed),
-            "平台调用不能改变原工具源",
-        )?;
+        let _exact = catalog.state.configuration(&definition.id)?;
         let scope = Scope::project(&poll.turn.project_id);
         let mut changes = Vec::new();
         let permissions = binding

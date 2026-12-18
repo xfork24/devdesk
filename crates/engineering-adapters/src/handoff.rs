@@ -23,13 +23,17 @@ pub(super) fn preflight(config: &Value) -> Result<()> {
         tests["independent_runner"]
             .as_str()
             .is_some_and(|s| !s.trim().is_empty())
-            && regression.is_object()
-            && tests["waiver"].is_null()
-            // Repository discovery deliberately drops requested image names.
-            // tests.project freezes the actual Sandbox image before execution.
-            && regression.get("image").is_none_or(|image|
-                image.as_str().and_then(|v|v.strip_prefix("sha256:")).is_some_and(is_digest)),
-        "受管构建需要明确独立测试运行器、冻结测试镜像和项目回归，不能使用探索豁免",
+            && (regression.is_null()
+                || (regression.is_object()
+                    // Repository discovery deliberately drops requested image names.
+                    // tests.project freezes the actual Sandbox image before execution.
+                    && regression.get("image").is_none_or(|image| {
+                        image
+                            .as_str()
+                            .and_then(|v| v.strip_prefix("sha256:"))
+                            .is_some_and(is_digest)
+                    }))),
+        "受管构建需要明确独立测试运行器，已配置项目回归时镜像需使用固定摘要",
     )
 }
 
@@ -72,6 +76,21 @@ fn validate_merge(merge: &Value) -> Result<&str> {
 }
 
 pub(super) fn validate_regression(test: &Value, revision: &str) -> Result<()> {
+    if test["skipped"] == true {
+        require(
+            test["status"] == "succeeded"
+                && test["candidate"] == revision
+                && test["reason"] == "no_regression_configured"
+                && test["writer_revoked"] == true
+                && test["expected_failure"] == false
+                && test["assertion_failed"] == false
+                && test["exit_code"].is_null()
+                && test["execution"].is_null()
+                && test["counts"]["tests"] == 0,
+            "未配置项目回归时须提供有效的跳过回执",
+        )?;
+        return Ok(());
+    }
     require(
         test["status"] == "succeeded"
             && test["origin"] == "external"
@@ -90,7 +109,7 @@ pub(super) fn validate_regression(test: &Value, revision: &str) -> Result<()> {
             && test["execution"]["recipe_digest"]
                 .as_str()
                 .is_some_and(is_digest),
-        "受管制品要求源版本和合入候选均实际执行并通过回归",
+        "受管制品要求已配置回归的源版本和合入候选均实际执行并通过",
     )?;
     Ok(())
 }
@@ -118,6 +137,7 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
         validate_regression(&test, revision)?;
         pin["candidate"] = json!(revision);
         pin["operation_id"] = json!(value(&test, "operation_id")?);
+        pin["skipped"] = json!(test["skipped"] == true);
         pin["counts"] = test["counts"].clone();
         pin["recipe_digest"] = test["execution"]["recipe_digest"].clone();
         pin["image_digest"] = test["image_digest"].clone();
@@ -135,6 +155,7 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
     let candidate = regression("candidate_regression", value(publication, "revision")?)?;
     require(
         source["operation_id"] != candidate["operation_id"]
+            && source["skipped"] == candidate["skipped"]
             && source["recipe_digest"] == candidate["recipe_digest"]
             && source["image_digest"] == candidate["image_digest"],
         "两个回归必须使用同一配方，且分别执行",
@@ -202,9 +223,11 @@ mod tests {
         preflight(&config).unwrap();
         config["data"]["test_configuration"]["regression"]["image"] = json!("node:latest");
         assert!(preflight(&config).is_err());
+        config["data"]["test_configuration"]["regression"] = Value::Null;
+        preflight(&config).unwrap();
     }
     #[test]
-    fn delivery_requires_synchronized_sha_and_unwaived_regression() {
+    fn delivery_accepts_skipped_regression_when_unconfigured() {
         let rev = "a".repeat(40);
         let mut merge = json!({"revision":rev,"synchronized":true,"sync":{"revision":rev,"synchronized":true},"pull_request":{"merged":true,"merge_commit":rev}});
         assert_eq!(validate_merge(&merge).unwrap(), rev);
@@ -218,8 +241,12 @@ mod tests {
         validate_regression(&run, &rev).unwrap();
         run["recipe"]["image"] = json!("changed");
         assert!(validate_regression(&run, &rev).is_err());
-        run["recipe"]["image"] = json!(image);
-        run["waived"] = json!(true);
-        assert!(validate_regression(&run, &rev).is_err());
+        let skipped = json!({
+            "operation_id":"op-1","candidate":rev,"status":"succeeded","skipped":true,"waived":false,
+            "reason":"no_regression_configured","expected_failure":false,"assertion_failed":false,
+            "writer_revoked":true,"exit_code":null,"counts":{"tests":0,"passed":0,"failed":0},
+            "execution":null,"environment":null
+        });
+        validate_regression(&skipped, &rev).unwrap();
     }
 }

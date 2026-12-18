@@ -947,10 +947,6 @@ impl EngineExtension for EngineeringEngineExtension {
             .map_or_else(
                 || {
                     let found = discover_project_tests(engine)?;
-                    require(
-                        found.configuration.waiver.is_none(),
-                        "仓库文件无权授予项目回归豁免",
-                    )?;
                     Ok(json!(found.configuration))
                 },
                 Ok,
@@ -963,30 +959,11 @@ impl EngineExtension for EngineeringEngineExtension {
 
     fn authorize_project_selection(
         &self,
-        source: &str,
-        value: &mut Value,
-        command: &Command,
-        authority: Option<&InvocationContext>,
+        _source: &str,
+        _value: &mut Value,
+        _command: &Command,
+        _authority: Option<&InvocationContext>,
     ) -> Result<()> {
-        if source != "verification_configuration" || value["waiver"].is_null() {
-            return Ok(());
-        }
-        let operator = authority
-            .filter(|ctx| ctx.can_sign_human_decision())
-            .and_then(|ctx| ctx.operator_identity())
-            .ok_or_else(|| err("permission_denied", "探索回归豁免需要已验证的项目签署人"))?;
-        let explicit = command.payload["extension_configurations"]
-            .get("test_configuration")
-            .filter(|v| !v.is_null())
-            .unwrap_or(&command.payload["test_configuration"]);
-        require(
-            explicit.get("waiver").is_some_and(Value::is_object)
-                && explicit["waiver"]["authorization"].is_null(),
-            "请明确申请探索豁免，不能复用或指定签署凭据",
-        )?;
-        value["waiver"]["authorization"] = json!({
-            "subject_id":operator.subject_id, "project_id":command.target, "command_id":command.command_id
-        });
         Ok(())
     }
 

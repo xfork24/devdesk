@@ -85,7 +85,6 @@ export function ProjectSettings({
   const orchestrationEdited = useRef(false);
   const orchestrationSource = useRef<string | undefined>(undefined);
   const [preview, setPreview] = useState<Row>();
-  const [waiverConsent, setWaiverConsent] = useState("");
   const [previewError, setPreviewError] = useState("");
   const [selectionReady, setSelectionReady] = useState(false);
   const [baseline, setBaseline] = useState<Row>();
@@ -352,11 +351,6 @@ export function ProjectSettings({
       const tests = draft.test_configuration?.trim()
         ? JSON.parse(draft.test_configuration)
         : null;
-      if (tests?.waiver) {
-        if (!tests.waiver.reason?.trim() || waiverConsent !== waiverKey)
-          throw new Error("请为本项目明确签署探索回归豁免及理由。");
-        delete tests.waiver.authorization;
-      }
       const row = await request("project.configuration.update", {
         project_id: project.id,
         command_id: crypto.randomUUID(),
@@ -411,11 +405,6 @@ export function ProjectSettings({
   } catch {
     // Keep the user's draft available for correction in advanced settings.
   }
-  const waiverKey = JSON.stringify([
-    project?.id,
-    project?.revision,
-    draft.test_configuration,
-  ]);
   const usingDetectedTests =
     JSON.stringify(testSummary) ===
     JSON.stringify(testDiscovery?.configuration);
@@ -811,9 +800,7 @@ export function ProjectSettings({
                 {testCommand ||
                   (testFiles
                     ? `测试文件（${testFiles}）`
-                    : testSummary?.waiver
-                      ? "探索回归豁免，未执行"
-                      : "未配置，正式交付无法启动")}
+                    : "未配置（执行时将自动跳过回归步骤）")}
               </p>
               {testSummary?.regression &&
                 (configuration?.id &&
@@ -838,68 +825,6 @@ export function ProjectSettings({
                 ) : (
                   <p>请连接仓库并保存当前测试配方，再运行项目回归预检。</p>
                 ))}
-              {testSummary && !testSummary.regression && (
-                <fieldset>
-                  <legend>无回归配方的探索项目</legend>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(testSummary.waiver)}
-                      onChange={(event) => {
-                        const next = { ...testSummary };
-                        if (event.target.checked)
-                          next.waiver = { mode: "exploration", reason: "" };
-                        else delete next.waiver;
-                        setWaiverConsent("");
-                        setDraft({
-                          ...draft,
-                          test_configuration: JSON.stringify(next, null, 2),
-                        });
-                      }}
-                    />
-                    仅申请项目回归豁免，保留独立测试、评审与人工审批
-                  </label>
-                  {testSummary.waiver && (
-                    <>
-                      <label>
-                        豁免理由
-                        <textarea
-                          value={testSummary.waiver.reason || ""}
-                          onChange={(event) => {
-                            setWaiverConsent("");
-                            setDraft({
-                              ...draft,
-                              test_configuration: JSON.stringify(
-                                {
-                                  ...testSummary,
-                                  waiver: {
-                                    mode: "exploration",
-                                    reason: event.target.value,
-                                  },
-                                },
-                                null,
-                                2,
-                              ),
-                            });
-                          }}
-                        />
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={waiverConsent === waiverKey}
-                          onChange={(event) =>
-                            setWaiverConsent(
-                              event.target.checked ? waiverKey : "",
-                            )
-                          }
-                        />
-                        我确认签署此探索项目的回归豁免，结果会标明未执行
-                      </label>
-                    </>
-                  )}
-                </fieldset>
-              )}
               <p className="muted">
                 优先读取仓库中的 <code>.devdesk/tests.json</code>{" "}
                 或标准测试入口。 Node.js 项目也可声明 <code>package.json</code>{" "}

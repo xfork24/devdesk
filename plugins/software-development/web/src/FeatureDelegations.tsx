@@ -56,7 +56,12 @@ export function PendingFeature({
         <ArrowDownLeft size={17} aria-hidden="true" />
         <div className="sd-queue-branch-label">
           <strong>
-            {displayText(value.request.data?.title || value.request.entry)}
+            {displayText(
+              String(value.request.data?.title || value.request.entry).replace(
+                /\s*(?:[（(]\s*新建\s*[）)]|[-·/：:\s]+新建|新建)\s*$/,
+                "",
+              ) || value.request.entry,
+            )}
           </strong>
           <span className="sd-queue-branch-ref">跨项目委托</span>
         </div>

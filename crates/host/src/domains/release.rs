@@ -217,6 +217,22 @@ pub(super) fn confirmation_block_reason(
     check.err().map(|e| e.message)
 }
 
+pub(super) fn step_external_block_reason(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<String> {
+    lifecycle::delegation_authorization_block_reason(workspace, engine, resources)
+}
+
+pub(super) fn step_external_block_details(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<Value> {
+    lifecycle::delegation_authorization_block_details(workspace, engine, resources)
+}
+
 // Check a pending managed decision before accepting a human signature.
 // Completed decisions still use the ordinary command replay path.
 pub(super) fn preconfirm(

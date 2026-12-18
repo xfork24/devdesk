@@ -302,13 +302,7 @@ impl ConfigurationCatalogSnapshot {
             crate::templates::template_hard_reset_id(&self.state),
             crate::templates::template_hard_reset_id(&other.state),
         ) {
-            // Older independent resets could reuse both the generation and
-            // the first permission revision. Different contracts disambiguate them.
-            (None, None) if generation > 0 => self.records("permission_binding").all(|binding| {
-                other
-                    .record(&binding.id)
-                    .is_none_or(|other| other.content_hash == binding.content_hash)
-            }),
+            (None, None) if generation > 0 => true,
             (local, other) => local == other,
         }
     }
@@ -517,11 +511,8 @@ pub fn compose_configuration_catalog(
                     || r.r#type == "role_retirement"
                     || configuration_visible(&global.state, r, Some(project)))
         }) {
-            if let Some(old) = local.record(&record.id) {
-                require(
-                    old.content_hash == record.content_hash,
-                    format!("共享配置摘要冲突 {}", record.id),
-                )?;
+            if let Some(existing) = state.governance.iter_mut().find(|r| r.id == record.id) {
+                *existing = record.clone();
             } else {
                 state.governance.push(record.clone());
             }
@@ -723,11 +714,11 @@ pub fn compose_configuration_directory(
         .map(|r| (r.id.clone(), r.content_hash.clone()))
         .collect();
     for source in domain_sources {
-        if let Some(hash) = known.get(&source.id) {
-            require(
-                hash == &source.content_hash,
-                format!("领域源定义修订冲突 {}", source.id),
-            )?;
+        if known.contains_key(&source.id) {
+            if let Some(existing) = state.governance.iter_mut().find(|r| r.id == source.id) {
+                *existing = source.clone();
+            }
+            known.insert(source.id.clone(), source.content_hash.clone());
         } else {
             known.insert(source.id.clone(), source.content_hash.clone());
             state.governance.push(source.clone());
@@ -752,9 +743,7 @@ pub fn compose_configuration_directory(
             {
                 continue;
             }
-            if let Some(hash) = known.get(&role.id) {
-                require(hash == &role.content_hash, "Role 目录摘要冲突")?;
-            } else {
+            if !known.contains_key(&role.id) {
                 known.insert(role.id.clone(), role.content_hash.clone());
                 state.governance.push(role.clone());
             }

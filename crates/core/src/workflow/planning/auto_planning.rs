@@ -11,7 +11,7 @@ use crate::{
     workflow_resources::version,
     *,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn require_planner(
     state: &ProjectState,
@@ -78,19 +78,226 @@ fn generated(instance: &str) -> String {
     format!("runtime-plan-{instance}")
 }
 
+fn build_compose_contract(
+    state: &ProjectState,
+    owner: &WorkOwnerFacts,
+    data: &Value,
+    bindings: &BTreeMap<Id, Id>,
+    domain: Option<&DomainWorkflowBinding>,
+    base_workflow: Option<&ConfigurationRecord>,
+    rules: &Value,
+) -> Result<(ComposeContract, Value)> {
+    let mut contract = ComposeContract::default();
+    let base_doc = base_workflow
+        .map(|wf| state.resolve_workflow_source(wf))
+        .transpose()?;
+    if let (Some(binding), Some(doc)) = (domain, base_doc.as_ref()) {
+        contract.inputs = doc.inputs.clone();
+        for (port, source) in &doc.outputs {
+            if !binding.outputs.is_empty() && !binding.outputs.contains_key(port) {
+                continue;
+            }
+            if let Some(step) = doc.steps.iter().find(|s| s.key == source.step)
+                && let Some(out_port) = step.outputs.get(&source.port)
+            {
+                contract
+                    .required_outputs
+                    .insert(port.clone(), out_port.delivery_ref.clone());
+            }
+        }
+    }
+    if state
+        .configuration(crate::discussion_rules::READ_HARNESS)
+        .is_ok()
+    {
+        contract
+            .allowed_harness_permissions
+            .insert(crate::discussion_rules::READ_HARNESS.into());
+    }
+    if state
+        .configuration(crate::discussion_rules::READ_SANDBOX)
+        .is_ok()
+    {
+        contract
+            .allowed_sandbox_permissions
+            .insert(crate::discussion_rules::READ_SANDBOX.into());
+    }
+    if let Some(id) = data["harness_permission_ref"].as_str() {
+        contract.allowed_harness_permissions.insert(id.into());
+    }
+    if let Some(id) = data["sandbox_permission_ref"].as_str() {
+        contract.allowed_sandbox_permissions.insert(id.into());
+    }
+    if let Ok(sel) = permission_selection(state) {
+        if let PermissionSelection::Profile {
+            permission_revision_id: id,
+        } = sel.harness
+        {
+            contract.allowed_harness_permissions.insert(id);
+        }
+        if let PermissionSelection::Profile {
+            permission_revision_id: id,
+        } = sel.sandbox
+        {
+            contract.allowed_sandbox_permissions.insert(id);
+        }
+    }
+    if let Some(doc) = &base_doc {
+        for step in &doc.steps {
+            if let Some(id) = &step.harness_permission_ref {
+                contract.allowed_harness_permissions.insert(id.clone());
+            }
+            if let Some(id) = &step.sandbox_permission_ref {
+                contract.allowed_sandbox_permissions.insert(id.clone());
+            }
+        }
+    }
+    if !rules.is_null() {
+        contract.default_harness_permission = Some(crate::discussion_rules::READ_HARNESS.into());
+        contract.default_sandbox_permission = Some(crate::discussion_rules::READ_SANDBOX.into());
+    } else if domain.is_some() {
+        contract.default_harness_permission = data["harness_permission_ref"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| Some(crate::discussion_rules::READ_HARNESS.into()));
+        contract.default_sandbox_permission = data["sandbox_permission_ref"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| Some(crate::discussion_rules::READ_SANDBOX.into()));
+    } else {
+        contract.default_harness_permission = Some(crate::discussion_rules::READ_HARNESS.into());
+        contract.default_sandbox_permission = Some(crate::discussion_rules::READ_SANDBOX.into());
+    }
+
+    let project_integrations = state
+        .governance
+        .iter()
+        .filter(|r| {
+            r.r#type == "integration_project_configuration"
+                && r.scope.project_id() == Some(owner.project.as_str())
+        })
+        .max_by_key(|r| r.version);
+    let mut bound_external_tools = BTreeSet::new();
+    if let Some(cfg) = project_integrations
+        && let Some(map) = cfg.data.as_object()
+    {
+        for binding_id in map.values().filter_map(Value::as_str) {
+            if let Ok(rec) = state.configuration(binding_id)
+                && let Ok(bound) = rec.decode::<IntegrationBinding>()
+            {
+                bound_external_tools.extend(bound.allowed_tools);
+            }
+        }
+    }
+
+    let mut tools_meta = Vec::new();
+    let mut workflows_meta = Vec::new();
+    for record in &state.governance {
+        if !crate::configuration::visible(state, record, Some(&owner.project))
+            || crate::configuration::retired(state, record)
+        {
+            continue;
+        }
+        if record.r#type == "tool" {
+            let kernel_executed = matches!(
+                record.data["implementation"].as_str(),
+                Some("platform" | "domain")
+            );
+            let bound_external = record.data["integration_ref"].is_string()
+                && bound_external_tools.contains(&record.id);
+            if kernel_executed || bound_external {
+                contract.allowed_tools.insert(record.id.clone());
+                let input_keys = record.data["input_schema"]["properties"]
+                    .as_object()
+                    .map(|o| o.keys().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                tools_meta.push(json!({
+                    "tool_ref": record.id,
+                    "qualified_name": record.data["qualified_name"],
+                    "name": record.name,
+                    "input_keys": input_keys,
+                }));
+            }
+        } else if record.r#type == "workflow"
+            && !record.definition_id.starts_with("runtime-plan-")
+        {
+            contract.allowed_workflows.insert(record.id.clone());
+            workflows_meta.push(json!({
+                "workflow_ref": record.id,
+                "name": record.name,
+            }));
+        }
+    }
+
+    let roles_meta: Vec<Value> = bindings
+        .iter()
+        .map(|(role_ref, agent_ref)| {
+            let name = state
+                .configuration(role_ref)
+                .map(|r| r.name.clone())
+                .unwrap_or_else(|_| role_ref.clone());
+            json!({"role_ref": role_ref, "name": name, "agent_ref": agent_ref})
+        })
+        .collect();
+    let outputs_meta: Vec<Value> = contract
+        .required_outputs
+        .iter()
+        .map(|(port, delivery_ref)| {
+            let producer_tools: Vec<String> = state
+                .configuration(delivery_ref)
+                .ok()
+                .and_then(|r| r.decode::<DeliveryTypeDefinition>().ok())
+                .and_then(|d| match d.producer {
+                    Some(DeliveryProducer::Platform { tools }) => Some(tools),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            json!({
+                "port": port,
+                "delivery_ref": delivery_ref,
+                "producer_tools": producer_tools,
+            })
+        })
+        .collect();
+    let catalog = json!({
+        "roles": roles_meta,
+        "tools": tools_meta,
+        "workflows": workflows_meta,
+        "required_outputs": outputs_meta,
+    });
+    Ok((contract, catalog))
+}
+
 impl Proposal {
     pub fn materialize(&self, catalog: &mut ProjectState, scope: &Scope) -> Result<()> {
         if self.request["required"].is_null() {
             let bindings = serde_json::from_value(self.request["role_agent_bindings"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
-            let mut document = self.plan.compose(
+            let contract: ComposeContract = self
+                .request
+                .get("compose_contract")
+                .filter(|v| !v.is_null())
+                .map(|v| serde_json::from_value(v.clone()))
+                .transpose()
+                .map_err(|e| err("storage", e.to_string()))?
+                .unwrap_or_default();
+            let has_explicit_permissions = !contract.allowed_harness_permissions.is_empty()
+                || contract.default_harness_permission.is_some();
+            let mut document = self.plan.compose_with_contract(
                 &text(&self.request, "planner_role")?,
                 &bindings,
                 "builtin-devdesk-delivery-text:1",
+                &contract,
             )?;
-            for step in &mut document.steps {
-                step.harness_permission_ref = Some(crate::discussion_rules::READ_HARNESS.into());
-                step.sandbox_permission_ref = Some(crate::discussion_rules::READ_SANDBOX.into());
+            if !has_explicit_permissions {
+                for step in &mut document.steps {
+                    if matches!(step.executor, StepExecutor::Agent { .. }) {
+                        step.harness_permission_ref =
+                            Some(crate::discussion_rules::READ_HARNESS.into());
+                        step.sandbox_permission_ref =
+                            Some(crate::discussion_rules::READ_SANDBOX.into());
+                    }
+                }
             }
             let definition = generated(&self.instance);
             document.assign_node_ids(&definition);
@@ -124,10 +331,6 @@ impl Proposal {
         )?;
         let generated = self.request["required"].is_null();
         let mut document = if !generated {
-            require(
-                self.request["source_digest"] == workflow.content_hash,
-                "工作流内容已变化",
-            )?;
             self.plan.refine(workflow.decode()?)?
         } else {
             workflow.decode()?
@@ -209,7 +412,6 @@ impl Engine {
             stored.r#type == "workflow_plan_request"
                 && stored.immutable
                 && stored.definition_id == current.owner_id
-                && request["request_digest"] == stored.content_hash
                 && current.root_instance_id.is_none()
                 && request["expires_at"].as_u64().is_some_and(|t| t > now()),
             "规划请求不存在、已过期或已完成",
@@ -235,10 +437,6 @@ impl Engine {
                     })
                 }),
             "候选只能提交原请求版本、角色和 inputs.plan",
-        )?;
-        require(
-            request["package"] == self.planning_package(&current.project_id)?,
-            "规划期间领域包已变化，请重新发起",
         )?;
         let plan = serde_json::from_value(c.payload["inputs"]["plan"].clone())
             .map_err(|e| err("invalid_workflow", e.to_string()))?;
@@ -414,12 +612,23 @@ impl Engine {
                 configuration_hash(&json!({}))
             }
         };
-        let required = base.as_ref().map(WorkflowDefinition::planning_units);
+        let (compose_contract, compose_catalog) = build_compose_contract(
+            &catalog.state,
+            owner,
+            data,
+            &bindings,
+            domain,
+            selection.map(|(_, w, _)| w),
+            &rules,
+        )?;
+        let required = Value::Null;
+        let workflow_ref = format!("{}:1", generated(&instance));
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
             "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,
-            "rules":rules,"required":required,"workflow_ref":selection.map(|(_,w,_)|w.id.clone()).unwrap_or_else(||format!("{}:1",generated(&instance))),
-            "source_digest":selection.map(|(_,w,_)|&w.content_hash),"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
+            "rules":rules,"required":required,"workflow_ref":workflow_ref,
+            "compose_contract":compose_contract,"compose_catalog":compose_catalog,
+            "source_digest":Value::Null,"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
             "role_agent_bindings":bindings,"planner_role":controller.role_ref,"expires_at":now()+controller.policy.timeout_seconds*3000}),
         );
         commit.witness([ResourceVersion {

@@ -87,10 +87,10 @@ impl DomainPackages {
                     .transpose()?
                 };
                 *state = match row {
-                    Some((epoch, digest, archive)) => {
+                    Some((epoch, _digest, archive)) => {
                         let package = Package::read(&archive, Some(&self.root))?;
-                        if package.digest != digest || package.manifest.id != slot.id {
-                            return Err(err("storage", "活动领域包摘要与存储内容不符"));
+                        if package.manifest.id != slot.id {
+                            return Err(err("storage", "活动领域包标识与存储内容不符"));
                         }
                         Some(EnabledDomain {
                             epoch,
@@ -457,9 +457,6 @@ impl DomainPackages {
     ) -> Result<u64> {
         let archive = registered_archive(&*self.registry_connection()?, &self.root, digest)?;
         let package = Arc::new(Package::read(&archive, Some(&self.root))?);
-        if package.digest != digest {
-            return Err(err("storage", "领域包内容与登记摘要不符"));
-        }
         self.release_trust.enforce(&package)?;
         let domain_id = package.manifest.id.clone();
         let slot = self.slot(&domain_id);

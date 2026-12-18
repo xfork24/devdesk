@@ -19,6 +19,7 @@ import {
 } from "./workflow-material";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
+import { DelegationAuthorizationPanel } from "./DelegationAuthorizationPanel";
 import { failureCodeLabel } from "./failure-labels";
 import { WorkflowReasonText } from "./WorkflowReasonText";
 import { WorkflowReaderContext } from "./workflow-reader-context";
@@ -77,6 +78,11 @@ const approvalStatuses = ["waiting_confirmation", "awaiting_acceptance"];
 // execution. Only a readiness receipt can tell us the remaining allowance.
 function recoveryLabel(recovery: Row) {
   const { kind, remaining, status } = recovery;
+  if (status === "external_blocked") {
+    return kind === "delegation_authorization"
+      ? "等待研发委托授权"
+      : "等待外部处理";
+  }
   const stopped = status === "exhausted";
   const technical = ["technical_failure", "agent_diagnosis"].includes(kind);
   if (technical && Number.isSafeInteger(remaining)) {
@@ -95,6 +101,7 @@ function recoveryLabel(recovery: Row) {
 const waitingStatuses = ["waiting_input", ...approvalStatuses];
 const qualificationStatuses = [
   ...waitingStatuses,
+  "queued",
   "failed",
   "needs_reconciliation",
 ];
@@ -1099,15 +1106,20 @@ export function WorkflowInstanceView({
                                   ? cancellationRequested
                                     ? "停止未完成"
                                     : "执行中断"
-                                  : showRecoveryDetails
-                                    ? stateLabels[execution.status] ||
-                                      execution.status
-                                    : recovery?.status === "exhausted"
-                                      ? "自动重试额度已用完"
-                                      : recovery?.status === "needs_manager"
-                                        ? "待团队主管恢复"
-                                        : stateLabels[execution.status] ||
-                                          execution.status,
+                                  : recovery?.status === "external_blocked"
+                                    ? recovery?.kind ===
+                                      "delegation_authorization"
+                                      ? "等待研发委托授权"
+                                      : "等待外部处理"
+                                    : showRecoveryDetails
+                                      ? stateLabels[execution.status] ||
+                                        execution.status
+                                      : recovery?.status === "exhausted"
+                                        ? "自动重试额度已用完"
+                                        : recovery?.status === "needs_manager"
+                                          ? "待团队主管恢复"
+                                          : stateLabels[execution.status] ||
+                                            execution.status,
                           )}
                         </span>
                       </ActionButton>
@@ -1400,7 +1412,16 @@ export function WorkflowInstanceView({
                                   busy ||
                                   retryPending ||
                                   runtime.paused ||
-                                  cancellationRequested
+                                  cancellationRequested ||
+                                  recovery?.status === "external_blocked"
+                                }
+                                title={
+                                  recovery?.status === "external_blocked"
+                                    ? displayText(
+                                        recovery.reason ||
+                                          "请先完成下方外部授权",
+                                      )
+                                    : undefined
                                 }
                                 onClick={() =>
                                   void act(
@@ -1426,7 +1447,16 @@ export function WorkflowInstanceView({
                                   busy ||
                                   retryPending ||
                                   sourceRework?.pending ||
-                                  cancellationRequested
+                                  cancellationRequested ||
+                                  recovery?.status === "external_blocked"
+                                }
+                                title={
+                                  recovery?.status === "external_blocked"
+                                    ? displayText(
+                                        recovery.reason ||
+                                          "请先完成下方外部授权",
+                                      )
+                                    : undefined
                                 }
                                 onClick={() => {
                                   void act(
@@ -1538,7 +1568,36 @@ export function WorkflowInstanceView({
                               )}
                             </div>
                           )}
-                          {recovery &&
+                          {recovery?.status === "external_blocked" &&
+                          recovery?.kind === "delegation_authorization" &&
+                          recovery?.delegation &&
+                          !past &&
+                          !cancellationRequested ? (
+                            <DelegationAuthorizationPanel
+                              request={request}
+                              projectId={projectId}
+                              reason={recovery.reason}
+                              details={recovery.delegation}
+                              canRetry={["failed", "cancelled"].includes(
+                                execution.status,
+                              )}
+                              disabled={busy}
+                              onAuthorized={async () => {
+                                await Promise.all([load(true), refresh()]);
+                              }}
+                              onRetry={() =>
+                                act(
+                                  "workflow.step.retry",
+                                  {
+                                    execution_id: execution.id,
+                                    reason: "已完成研发委托授权，重试并派发步骤",
+                                  },
+                                  execution,
+                                )
+                              }
+                            />
+                          ) : (
+                            recovery &&
                             !past &&
                             !platformMaterial &&
                             !reconciling && (
@@ -1552,7 +1611,8 @@ export function WorkflowInstanceView({
                                     ? ""
                                     : "调度 Agent 将安排修复和重试。"}
                               </p>
-                            )}
+                            )
+                          )}
                           {execution.status === "waiting_input" &&
                           !cancellationRequested ? (
                             <WorkflowStepInput

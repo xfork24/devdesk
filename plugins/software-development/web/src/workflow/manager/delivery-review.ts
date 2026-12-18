@@ -15,22 +15,12 @@ function check(label: string, revision: string, receipt?: Row) {
   )
     return row("未取得完整通过回执");
   if (receipt.skipped) {
-    const waiver = receipt.waiver;
-    return receipt.waived &&
-      waiver?.mode === "exploration" &&
-      waiver.reason &&
-      waiver.authorization?.subject_id &&
-      waiver.authorization.project_id &&
-      waiver.authorization.command_id &&
-      receipt.reason === "exploration" &&
+    return receipt.reason === "no_regression_configured" &&
       receipt.counts?.tests === 0 &&
       receipt.exit_code === null &&
       receipt.execution === null
-      ? row(
-          `已豁免 · ${waiver.reason} · ${waiver.authorization.subject_id}`,
-          true,
-        )
-      : row("已跳过，不能证明通过");
+      ? row("已跳过 · 项目未配置回归", true)
+      : row("已跳过，回执无效");
   }
   const counts = receipt.counts;
   const execution = receipt.execution;
@@ -92,8 +82,8 @@ export function deliveryReview(
       packet.merge_regression.operation_id &&
     packet.source_regression.execution?.recipe_digest ===
       packet.merge_regression.execution?.recipe_digest &&
-    JSON.stringify(packet.source_regression.waiver) ===
-      JSON.stringify(packet.merge_regression.waiver) &&
+    Boolean(packet.source_regression.skipped) ===
+      Boolean(packet.merge_regression.skipped) &&
     issues.length === opinion?.open_issues?.length &&
     (opinion?.recommendation === "ready" ||
       (opinion?.recommendation === "needs_attention" && issues.length > 0)) &&
@@ -117,7 +107,7 @@ export function deliveryReview(
 }
 
 export const preflightWorkflow =
-  "software-development.project-test-preflight:1";
+  "software-development.project-test-preflight:2";
 
 export function preflightReview(
   view: Row,

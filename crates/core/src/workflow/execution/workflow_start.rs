@@ -295,18 +295,13 @@ impl Engine {
             automatic || c.payload.get("rule_handoff").is_none(),
             "已确认规则交接仅适用于全自动规划",
         )?;
-        if automatic {
+        if automatic && proposal.is_none() {
             let current =
                 crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project);
-            if current.map(|r| &r.id) != inherited.map(|r| &r.id)
-                || ["workflow_ref", "standard_ref"].iter().any(|key| {
-                    prior[*key].is_string()
-                        && c.payload.get(*key).is_some_and(|v| v != &prior[*key])
-                })
-            {
+            if current.map(|r| &r.id) != inherited.map(|r| &r.id) {
                 return Err(err(
                     "revision_conflict",
-                    "全自动规划必须使用当前生效的执行规范与入口",
+                    "全自动规划必须使用当前生效的项目配置",
                 ));
             }
         }
@@ -323,12 +318,7 @@ impl Engine {
                 !existing && improvement.is_none(),
                 "请先结束现有主管会话再发起全自动规划",
             )?;
-            if domain.is_none()
-                && c.payload["workflow_ref"].is_null()
-                && c.payload["standard_ref"].is_null()
-                && prior["workflow_ref"].is_null()
-                && prior["standard_ref"].is_null()
-            {
+            if domain.is_none() {
                 require(
                     c.payload["work_configuration_ref"].is_null()
                         || inherited.is_some_and(|r| {
@@ -735,8 +725,10 @@ impl Engine {
             let selected = inherited
                 .as_ref()
                 .expect("explicit configuration was resolved");
+            let dynamic_auto =
+                reserved.is_some() || c.payload["orchestration"]["mode"] == "agent_auto";
             if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
-                || c.payload["workflow_ref"] != selected.data["workflow_ref"]
+                || (!dynamic_auto && c.payload["workflow_ref"] != selected.data["workflow_ref"])
             {
                 return Err(err(
                     "revision_conflict",

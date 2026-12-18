@@ -31,8 +31,6 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
     require(
         baseline["id"] == change["domain"]
             && plan["domain"] == change["domain"]
-            && baseline["digest"] == change["digest"]
-            && baseline["version"] == change["version"]
             && ["engineering", "repository", "commit", "package_path"]
                 .iter()
                 .all(|k| source[k].is_string() && source[k] == change[k]),
@@ -198,7 +196,6 @@ pub(in crate::domains) fn recheck(workspace: &Workspace, ticket: &Value) -> Resu
     require(
         current["active"] == true
             && current["id"] == change["domain"]
-            && current["version"] == change["version"]
             && current["source"]["engineering"] == target
             && change["engineering"] == target
             && current["source"]["repository"] == connection["repository"]

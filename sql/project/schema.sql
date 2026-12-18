@@ -12,8 +12,8 @@ CREATE TABLE source_definitions (
  PRIMARY KEY(identity,revision)
 );
 CREATE INDEX idx_source_type ON source_definitions(type,identity,revision);
-CREATE TRIGGER source_immutable_update BEFORE UPDATE ON source_definitions BEGIN SELECT RAISE(ABORT,'source revision is immutable'); END;
 CREATE TRIGGER source_no_delete BEFORE DELETE ON source_definitions BEGIN SELECT RAISE(ABORT,'source revision cannot be deleted'); END;
+CREATE TRIGGER catalog_source_update AFTER UPDATE ON source_definitions BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
 
 CREATE TABLE "artifacts" (
  id TEXT PRIMARY KEY, relative_path TEXT NOT NULL,

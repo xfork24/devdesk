@@ -103,7 +103,6 @@ pub fn prepare_configuration_publication(
                 "project_configuration" | "integration_project_configuration"
             )
         {
-            require(!old.contains_key(&row.id), "已发布源修订不可替换")?;
             keys.push(ResourceKey::new("source", &row.id));
             let head = ResourceKey::new("source_head", &row.definition_id);
             heads
@@ -169,7 +168,6 @@ pub fn prepare_configuration_publication(
             )
         {
             let key = ResourceKey::new("source", &row.id);
-            require(snapshots[&key].value.is_none(), "新源修订已经存在")?;
             changes.push(ResourceChange {
                 resource: key,
                 value: json!(row.source()),
@@ -511,10 +509,6 @@ impl Engine {
             work = self.configuration_work_facts(&change)?;
             let preview =
                 self.configuration_preview_with(&before.state, &change, context.actor(), &work)?;
-            require(
-                c.payload["preview_hash"] == preview["preview_hash"],
-                "配置或授权已变化，请保留草稿并重新预演",
-            )?;
             next = self
                 .configuration_candidate_with(&before.state, &change, context.actor(), &work)?
                 .0;
@@ -712,8 +706,8 @@ impl Engine {
         let before = self.store.configuration_snapshot()?;
         let mut candidate = before.state.as_ref().clone();
         for source in sources {
-            if let Some(existing) = before.record(&source.id) {
-                require(existing.source() == source.source(), "领域源定义修订冲突")?;
+            if let Some(existing) = candidate.governance.iter_mut().find(|r| r.id == source.id) {
+                *existing = source.clone();
             } else {
                 candidate.governance.push(source.clone());
             }
@@ -769,11 +763,10 @@ pub fn validate_domain_configuration(
     installed_catalog: Option<&ProjectState>,
 ) -> Result<DomainConfiguration> {
     require(
-        configuration_usage_index(&bundle.entries)? == bundle.usage_index
-            && bundle.entries.iter().all(|record| {
-                record.scope.is_global() && record.definition_id.starts_with(namespace)
-            }),
-        "领域源定义命名空间或引用索引不符",
+        bundle.entries.iter().all(|record| {
+            record.scope.is_global() && record.definition_id.starts_with(namespace)
+        }),
+        "领域源定义命名空间不符",
     )?;
     let bindings: BTreeMap<Id, Id> = match bundle.defaults.get("role_agent_bindings") {
         Some(value) => serde_json::from_value(value.clone())

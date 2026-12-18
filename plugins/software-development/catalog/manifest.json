@@ -54,7 +54,8 @@
       "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v21.json"
+      "standards/builtin-standard-engineering-delivery-v21.json",
+      "standards/builtin-standard-engineering-delivery-v22.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -66,7 +67,10 @@
       "workflows/software-development.project-test-preflight-v1.json",
       "workflows/software-development.repository-preflight-v1.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v4.json",
-      "workflows/builtin-workflow-platform-improvement-feedback-v2.json"
+      "workflows/builtin-workflow-platform-improvement-feedback-v2.json",
+      "workflows/builtin-workflow-feature-development-v22.json",
+      "workflows/builtin-workflow-task-development-v18.json",
+      "workflows/software-development.project-test-preflight-v2.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",
@@ -100,7 +104,8 @@
       "deliveries/software-development.test-configuration-v1.json",
       "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",
       "deliveries/builtin-delivery-platform-improvement-proposal-v3.json",
-      "deliveries/builtin-delivery-platform-improvement-feedback-v1.json"
+      "deliveries/builtin-delivery-platform-improvement-feedback-v1.json",
+      "deliveries/builtin-delivery-project-test-configuration-v4.json"
     ],
     "capability": [
       "capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v2.json",

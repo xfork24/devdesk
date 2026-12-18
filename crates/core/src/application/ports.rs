@@ -417,6 +417,28 @@ pub trait DomainReader: Send + Sync {
         None
     }
 
+    /// Read-only advisory check for whether a step is blocked on an external
+    /// prerequisite (e.g. project-lead delegation authorization) before it can
+    /// be dispatched or retried.
+    fn step_external_block_reason(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        None
+    }
+
+    /// Optional structured metadata for an externally blocked step so the
+    /// workbench UI can offer one-click remediation (e.g. binding + signing
+    /// a delegation authorization).
+    fn step_external_block_details(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Option<Value> {
+        None
+    }
+
     /// Domain-specific static lint checks invoked during `spec.lint` so
     /// authors catch downstream gate/contract violations before submitting.
     fn lint_delivery(

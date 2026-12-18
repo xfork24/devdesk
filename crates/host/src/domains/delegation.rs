@@ -26,6 +26,117 @@ fn id(input: &Value) -> Result<&str> {
     )?;
     Ok(id)
 }
+pub(super) fn emit_delegation_wakeup_event(
+    engine: &Engine,
+    root: &str,
+    event_key: &str,
+    change: Value,
+) {
+    let event_command = format!("delegation-wakeup:{event_key}");
+    let detail = json!({
+        "root_instance_id": root,
+        "instance_id": root,
+        "change": change,
+    });
+    let fingerprint = configuration_hash(&(&event_command, &detail));
+    match engine.store.replay_commit(&event_command, &fingerprint) {
+        Ok(Some(_)) => return,
+        Ok(None) => {}
+        Err(error) => {
+            eprintln!(
+                "delegation wakeup replay check failed for root {root} ({event_key}): {}",
+                error.message
+            );
+            return;
+        }
+    }
+    let event = ResourceKey::new("event_entry", format!("delegation-wakeup:{event_key}"));
+    let now_ms = now();
+    let Ok(read_set) = ReadSet::new(vec![ResourceVersion {
+        resource: event.clone(),
+        revision: 0,
+    }]) else {
+        return;
+    };
+    let commit = PreparedChangeSet {
+        command_id: event_command,
+        fingerprint,
+        read_set,
+        changes: vec![ResourceChange {
+            resource: event,
+            value: json!({
+                "target": root,
+                "kind": "workflow.runtime",
+                "time": now_ms,
+                "detail": detail.to_string(),
+            }),
+        }],
+        result: json!({
+            "wakeup": true,
+            "root": root,
+            "event_key": event_key,
+        }),
+        time: now_ms as i64,
+    };
+    if let Err(error) = engine.store.commit_changes(&commit) {
+        eprintln!(
+            "delegation wakeup commit failed for root {root} ({event_key}): {}",
+            error.message
+        );
+    }
+}
+
+fn notify_sources_entry_published(
+    workspace: &Workspace,
+    destination: &str,
+    entry_name: &str,
+    sources: &[String],
+    revision: u64,
+) {
+    for source_project in sources {
+        if source_project == destination {
+            continue;
+        }
+        let Ok(source_engine) = workspace.project_engine(Some(source_project)) else {
+            continue;
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for status in ["queued", "running", "failed"] {
+            let Ok(records) = source_engine.pending_runtime_records("workflow_instance", status)
+            else {
+                continue;
+            };
+            for record in records {
+                let root_id = record.resource.id;
+                if !seen.insert(root_id.clone()) {
+                    continue;
+                }
+                let Ok(header) = WorkflowHeaderFacts::read(&source_engine, &root_id) else {
+                    continue;
+                };
+                if header.instance.root_instance_id != header.record.id
+                    || header.instance.cancel_requested
+                {
+                    continue;
+                }
+                let event_key =
+                    format!("entry-published:{destination}:{entry_name}:{revision}:{root_id}");
+                emit_delegation_wakeup_event(
+                    &source_engine,
+                    &root_id,
+                    &event_key,
+                    json!({
+                        "kind": "delegation.entry_published",
+                        "destination": destination,
+                        "entry": entry_name,
+                        "revision": revision,
+                    }),
+                );
+            }
+        }
+    }
+}
+
 /// An Agent sees only the handoffs belonging to its own workflow root.
 pub(super) fn inspect(
     engine: &Engine,
@@ -103,7 +214,12 @@ pub(super) fn dispatch(
                 .is_some(),
             "工作类型与入口没有绑定",
         )?;
-        return ledger::publish(&engine, entry, expected);
+        let entry_name = entry.name.clone();
+        let sources = entry.sources.clone();
+        let published = ledger::publish(&engine, entry, expected)?;
+        let revision = published["revision"].as_u64().unwrap_or(expected + 1);
+        notify_sources_entry_published(workspace, project, &entry_name, &sources, revision);
+        return Ok(published);
     }
     let id = id(p)?;
     if method == "workflow.delegation.review" {
@@ -1084,7 +1200,12 @@ pub(crate) fn deliver_pending(w: &Workspace, source: &Engine) -> Result<()> {
                         | "expired"
                 )
             ) {
-                ledger::update(source, &row, "blocked", json!({"diagnostic":error.code}))?;
+                ledger::update(
+                    source,
+                    &row,
+                    "blocked",
+                    json!({"diagnostic":error.code,"diagnostic_message":error.message}),
+                )?;
             }
         }
     }

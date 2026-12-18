@@ -289,6 +289,11 @@ fn decode_candidate(
             "{error}。在 JSON 封套结束后发现其他内容。只提交一个完整对象，将补充说明写进顶层 summary，末尾不要再追加提交说明或其他结果。"
         )));
     }
+    if error.is_eof() {
+        return Err(invalid(format!(
+            "{error}。JSON 封套在未闭合时提前结束（可能因输出过长被截断或缺少闭合 `}}`）。请精简 summary 与输出中的冗长正文，确保一次性输出完整且括号逐层闭合的 JSON 封套。"
+        )));
+    }
     // serde_json reports a byte column. For a long multilingual review
     // expose the actual punctuation and a character position, never a
     // substring of potentially confidential output. Do not infer a verdict

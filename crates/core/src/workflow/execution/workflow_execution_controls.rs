@@ -531,6 +531,15 @@ impl Engine {
         let (root, resources) = descendant
             .as_ref()
             .map_or((&root, &resources), |(root, resources)| (root, resources));
+        if method == "workflow.step.retry"
+            && !retry_stop
+            && let Some(reason) = self
+                .domain_reader
+                .as_ref()
+                .and_then(|reader| reader.step_external_block_reason(self, resources))
+        {
+            return Err(err("delegation_authorization_required", reason));
+        }
         if human_retry
             && matches!(
                 resources.execution.status,

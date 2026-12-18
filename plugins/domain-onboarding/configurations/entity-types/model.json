@@ -23,12 +23,7 @@
       "x-devdesk-material-list": "materials"
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.discovery:2": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.clarification:1": {
     "name": "业务澄清",
@@ -110,19 +105,7 @@
       "additionalProperties": false
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.intake:1": {
-        "input": "request",
-        "outputs": {
-          "result": "domain-onboarding.release:1"
-        },
-        "owner_relations": {
-          "result": [
-            "matter"
-          ]
-        }
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.model_review:1": {
     "name": "业务模型复核",
@@ -253,12 +236,7 @@
       "additionalProperties": false
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.engineering:3": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.expansion:1": {
     "name": "已有领域包新增业务申请",
@@ -293,12 +271,7 @@
       "x-devdesk-material-list": "materials"
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.expansion:1": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.authorization:1": {
     "name": "独立研发授权",
@@ -406,12 +379,7 @@
       "x-devdesk-material-list": "materials"
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.onboarding:3": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.onboarding:4": {
     "name": "领域接入事项",
@@ -499,10 +467,6 @@
     "relations": {},
     "workflows": {
       "domain-onboarding.onboarding:4": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:3": {
         "input": "request",
         "outputs": {}
       }

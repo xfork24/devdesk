@@ -106,6 +106,24 @@ impl DomainReader for ProjectReader {
         release::confirmation_block_reason(&workspace, engine, resources)
     }
 
+    fn step_external_block_reason(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        let workspace = self.workspace.upgrade()?;
+        release::step_external_block_reason(&workspace, engine, resources)
+    }
+
+    fn step_external_block_details(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<Value> {
+        let workspace = self.workspace.upgrade()?;
+        release::step_external_block_details(&workspace, engine, resources)
+    }
+
     fn lint_delivery(
         &self,
         engine: &devdesk_core::Engine,
@@ -374,14 +392,6 @@ fn start_configured_domain_work(
             "启动配置已变化，请重新读取执行规范",
         ));
     }
-    let reference = configuration["data"]["workflow_ref"]
-        .as_str()
-        .ok_or_else(|| {
-            err(
-                "work_configuration_required",
-                "当前执行配置没有声明入口 Workflow",
-            )
-        })?;
     let mode = mode_override
         .or_else(|| configuration["data"]["orchestration"]["mode"].as_str())
         .filter(|mode| matches!(*mode, "manual" | "rust" | "agent" | "agent_auto"))
@@ -389,6 +399,24 @@ fn start_configured_domain_work(
             err(
                 "work_configuration_required",
                 "当前执行配置没有有效的调度模式",
+            )
+        })?;
+    let fallback_workflow = if configuration["data"]["workflow_ref"].is_null()
+        && mode == "agent_auto"
+    {
+        packages
+            .defaults_at(domain_id, epoch)?
+            .and_then(|d| d["workflow_ref"].as_str().map(str::to_owned))
+    } else {
+        None
+    };
+    let reference = configuration["data"]["workflow_ref"]
+        .as_str()
+        .or(fallback_workflow.as_deref())
+        .ok_or_else(|| {
+            err(
+                "work_configuration_required",
+                "当前执行配置没有声明入口 Workflow",
             )
         })?;
     let entity_record = engine.read_domain_entity(entity)?;
@@ -718,7 +746,19 @@ fn dispatch_inner(
                 let prepare = |projects| workspace.reopen_available_domain_projects(projects);
                 packages.activate(digest()?, epoch()?, prepare, quiescent)?
             } else {
-                packages.deactivate(digest()?, epoch()?, uninstall, quiescent)?
+                let target_digest = digest()?;
+                if uninstall && !force
+                    && let Some(request_id) =
+                        crate::services::digest_in_use(&workspace, target_digest)?
+                {
+                    return Err(err(
+                        "domain_busy",
+                        format!(
+                            "仍有在途领域服务请求（{request_id}）依赖此版本领域包，请先完成或取消该请求后再卸载"
+                        ),
+                    ));
+                }
+                packages.deactivate(target_digest, epoch()?, uninstall, quiescent)?
             };
             let discovered = if name == "domain.activate" {
                 workspace.discover_domain_projects(None, epoch)
@@ -1111,19 +1151,35 @@ fn dispatch_inner(
                             payload[field] = value.clone();
                         }
                     }
-                    workspace
-                        .project_engine(Some(project))?
-                        .write_domain_entity(
-                            digest,
-                            relations,
-                            &Command {
-                                command_id: command_id.into(),
-                                target: Some(id.into()),
-                                expected_revision: Some(expected),
-                                payload,
-                            },
-                            &origin.context(Some(project.into()))?,
-                        )
+                    let engine = workspace.project_engine(Some(project))?;
+                    let written = engine.write_domain_entity(
+                        digest,
+                        relations,
+                        &Command {
+                            command_id: command_id.into(),
+                            target: Some(id.into()),
+                            expected_revision: Some(expected),
+                            payload,
+                        },
+                        &origin.context(Some(project.into()))?,
+                    )?;
+                    if data["kind"] == "workflow.delegation.authorization"
+                        && let Some(root) = data["root"].as_str().filter(|s| !s.trim().is_empty())
+                    {
+                        delegation::emit_delegation_wakeup_event(
+                            &engine,
+                            root,
+                            &format!("authorized:{id}"),
+                            json!({
+                                "kind": "delegation.authorized",
+                                "confirmation": id,
+                                "destination": data["destination"],
+                                "environment": data["environment"],
+                                "scope": data["scope"],
+                            }),
+                        );
+                    }
+                    Ok(written)
                 },
             )
         }

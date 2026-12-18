@@ -12,10 +12,7 @@ fn materialization_receipt(
         .transpose()?
         .map(|row| {
             require(
-                row.id == key
-                    && row.r#type == "harness_materialization"
-                    && row.immutable
-                    && row.content_hash == content_digest(&row.refs, &row.data),
+                row.id == key && row.r#type == "harness_materialization" && row.immutable,
                 "物化回执身份或内容不符",
             )?;
             Ok(row)

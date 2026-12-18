@@ -96,8 +96,8 @@ impl Engine {
                     || !r.scope.is_global()
                     || known.record(&r.id).is_some())
         }) {
-            if let Some(old) = known.record(&role.id) {
-                require(old.content_hash == role.content_hash, "Role 目录摘要冲突")?;
+            if let Some(existing) = directory.governance.iter_mut().find(|r| r.id == role.id) {
+                *existing = role.clone();
             } else {
                 directory.governance.push(role.clone());
             }
@@ -157,11 +157,11 @@ impl Engine {
                 && (matches!(r.r#type.as_str(), "role" | "role_retirement")
                     || configuration_visible(&visible_global, r, project.as_deref()))
         }) {
-            if let Some(hash) = ids.get(&record.id) {
-                require(
-                    hash == &record.content_hash,
-                    format!("共享配置摘要冲突 {}", record.id),
-                )?;
+            if ids.contains_key(&record.id) {
+                if let Some(existing) = next.governance.iter_mut().find(|r| r.id == record.id) {
+                    *existing = record.clone();
+                }
+                ids.insert(record.id.clone(), record.content_hash.clone());
             } else {
                 ids.insert(record.id.clone(), record.content_hash.clone());
                 next.governance.push(record.clone());

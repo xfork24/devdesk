@@ -336,17 +336,53 @@ fn report_dispatch_same_entity() {
             let input = run.actor.active.lock().unwrap().clone().unwrap().2;
             if mode == "agent_auto" {
                 let p = &input["planning"];
-                let args = json!({"expected_revision":p["expected_revision"],"workflow_ref":p["workflow_ref"],"role_agent_bindings":p["role_agent_bindings"],
-                    "inputs":{"plan":{"reason":"按业务日校验两份原件并制表","nodes":[{"key":"render","dependencies":[]}]}}});
+                assert!(p["required"].is_null());
+                assert!(
+                    p["workflow_ref"]
+                        .as_str()
+                        .is_some_and(|w| w.starts_with("runtime-plan-"))
+                );
+                let args = json!({
+                    "expected_revision": p["expected_revision"],
+                    "workflow_ref": p["workflow_ref"],
+                    "role_agent_bindings": p["role_agent_bindings"],
+                    "inputs": {
+                        "plan": {
+                            "reason": "按业务日校验两份原件并动态编排制表",
+                            "nodes": [{
+                                "key": "render",
+                                "dependencies": [],
+                                "tool_ref": "builtin-tool-material-process:4",
+                                "inputs": {
+                                    "operation": {"type": "constant", "value": "render"},
+                                    "plan": {"type": "constant", "value": plan},
+                                    "day": {"type": "source", "source": {"step": "$workflow", "port": "request", "pointer": "/day"}},
+                                    "materials": {"type": "source", "source": {"step": "$workflow", "port": "request", "pointer": "/materials"}}
+                                }
+                            }],
+                            "result": "render"
+                        }
+                    }
+                });
                 let mut omit = args.clone();
-                omit["inputs"]["plan"]["nodes"][0]["key"] = json!("skip");
+                omit["inputs"]["plan"].as_object_mut().unwrap().remove("result");
                 let refused = run.propose("workflow.start", omit);
                 assert!(!refused.success);
                 assert!(
                     refused.error.as_ref().unwrap()["message"]
                         .as_str()
                         .unwrap()
-                        .contains("遗漏必需步骤")
+                        .contains("领域输出端口")
+                );
+                let mut bad_tool = args.clone();
+                bad_tool["inputs"]["plan"]["nodes"][0]["tool_ref"] = json!("unauthorized-tool:1");
+                let refused_tool = run.propose("workflow.start", bad_tool);
+                assert!(!refused_tool.success);
+                assert!(
+                    refused_tool.error.as_ref().unwrap()["message"]
+                        .as_str()
+                        .unwrap()
+                        .contains("白名单")
                 );
                 receipt["omission"] = json!(refused);
                 run.command("workflow.start", args);

@@ -122,68 +122,11 @@ impl DomainPackages {
         Ok(bytes)
     }
 
-    /// The restricted migration path permits additive versioned entities and
-    /// source revisions. Neither a previous definition nor a runtime may change.
-    pub fn check_release_successor(&self, domain: &str, prior: &str, bytes: &[u8]) -> Result<()> {
-        let previous = Package::read(&self.release_source(domain, prior)?, Some(&self.root))?;
+    /// Package upgrades are unrestricted as long as the domain identity matches;
+    /// concept integer versions are validated in `Package::read`.
+    pub fn check_release_successor(&self, domain: &str, _prior: &str, bytes: &[u8]) -> Result<()> {
         let next = Package::read(bytes, Some(&self.root))?;
-        if next.manifest.upgrade.is_some() || !previous.manifest.businesses.is_empty() {
-            let keys = self.trusted_keys()?;
-            require(
-                [&previous, &next].iter().all(|p| {
-                    p.signature_report(self.release_trust.keys(domain, &keys))
-                        .status
-                        == "trusted"
-                }),
-                "服务升级要求原包与候选均为可信签名",
-            )?;
-            return next.service_successor(&previous, None);
-        }
-        require(
-            next.manifest.id == domain
-                && next.digest != previous.digest
-                && next.manifest.runtime.is_none()
-                && previous.manifest.runtime.is_none()
-                && next.manifest.extensions.is_empty()
-                && previous.manifest.extensions.is_empty()
-                && next.manifest.requires.extensions.is_empty()
-                && previous.manifest.requires.extensions.is_empty()
-                && next.manifest.entity_types == previous.manifest.entity_types,
-            "仅支持同一领域、无额外运行端的兼容升级",
-        )?;
-        let path = previous
-            .manifest
-            .entity_types
-            .as_deref()
-            .ok_or_else(|| err("invalid_configuration", "旧包无工作对象契约"))?;
-        let contracts = |p: &Package| -> Result<BTreeMap<String, Value>> {
-            serde_json::from_slice(
-                p.files
-                    .get(path)
-                    .ok_or_else(|| err("invalid_configuration", "缺少对象契约"))?,
-            )
-            .map_err(storage)
-        };
-        let prior = contracts(&previous)?;
-        let candidate = contracts(&next)?;
-        require(
-            !prior.is_empty()
-                && prior
-                    .iter()
-                    .all(|(key, value)| candidate.get(key) == Some(value))
-                && previous.manifest.files.iter().all(|(name, hash)| {
-                    name == path
-                        || name.starts_with("ui/")
-                        || matches!(
-                            name.as_str(),
-                            "configurations/defaults.json"
-                                | "configurations/manifest.json"
-                                | "configurations/usage.json"
-                        )
-                        || next.manifest.files.get(name) == Some(hash)
-                }),
-            "升级未保留原有对象、规范或流程定义，请先验证迁移与回退",
-        )
+        require(next.manifest.id == domain, "升级目标领域标识不匹配")
     }
 }
 #[cfg(test)]

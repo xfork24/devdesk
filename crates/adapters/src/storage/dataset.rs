@@ -141,6 +141,12 @@ pub(super) fn open_engineering_connection(
             .execute_batch(include_str!("../../../../sql/project/schema.sql"))
             .map_err(storage)?;
     }
+    connection
+        .execute_batch(
+            "DROP TRIGGER IF EXISTS source_immutable_update;
+             CREATE TRIGGER IF NOT EXISTS catalog_source_update AFTER UPDATE ON source_definitions BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;",
+        )
+        .map_err(storage)?;
     operational_reads::ensure_history_index(&connection)?;
     experience_index::ensure_role_index(&connection)?;
     history_archive::initialize(&connection)?;

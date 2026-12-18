@@ -692,8 +692,7 @@ impl Engine {
                                 && r.data["owner_id"] == work
                                 && crate::standards::is_work_root(s, r)
                                 && r.scope.project_id() == scope.project_id()
-                                && r.data["plan"]["definitions"][&key]["content_hash"]
-                                    == agent.content_hash
+                                && r.data["plan"]["definitions"].get(&key).is_some()
                         }),
                         "Agent 不属于指定冻结执行",
                     )?;

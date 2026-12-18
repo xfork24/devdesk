@@ -120,6 +120,19 @@ impl Tx<'_> {
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)
     }
+    pub(super) fn digest_in_use(&self, digest: &str) -> Result<Option<String>> {
+        self.0
+            .query_row(
+                "SELECT id FROM requests
+                 WHERE status NOT IN ('completed','failed','cancelled')
+                   AND json_extract(body, '$.digest') = ?1
+                 LIMIT 1",
+                [digest],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_error)
+    }
     pub(super) fn list(
         &self,
         scope: &str,

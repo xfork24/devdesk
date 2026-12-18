@@ -33,13 +33,6 @@ import { TargetPicker, ExpansionReview } from "./target.mjs";
 
 // prettier-ignore
 const selection=/*DEFAULTS*/null;
-const phases = [
-  null,
-  "补充与确认",
-  "业务说明与样例",
-  "开发与验收",
-  "上线与运行",
-];
 const status = {
   approved: "等待安装",
   installed: "已安装",
@@ -224,13 +217,9 @@ function Inspection({ result }) {
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
 const unifiedFlow = "domain-onboarding.onboarding:4";
-const unifiedFlows = [unifiedFlow, "domain-onboarding.onboarding:3"];
+const unifiedFlows = [unifiedFlow];
 const serviceEntries = unifiedFlows;
-const legacyStandard = "domain-onboarding.standard:9";
-const legacyDiscovery = "domain-onboarding.discovery:2";
-const reportFlow = "domain-onboarding.intake:1";
 const handoffType = "domain-onboarding.handoff:1";
-const dispatchFlow = "domain-onboarding.engineering:3";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
 // Only an explicit submission can initialize a new project's selection.
@@ -1703,13 +1692,7 @@ function Case({ request, scope, matter, refreshWork }) {
     useDomain();
   const projectId = scope.project_id;
   const active = matter;
-  const section = Number(route.params.manager_section);
-  const tab = !active
-    ? 0
-    : section >= 1 && section < phases.length
-      ? section
-      : 1;
-  const change = (i) => route.push({ manager_section: String(i) });
+  const tab = active ? 1 : 0;
   const visible =
     !!active || !route.params.tab || route.params.tab === "intake";
   const [choice, setChoice] = useState();
@@ -1879,13 +1862,11 @@ function Case({ request, scope, matter, refreshWork }) {
           ).configuration;
         const entry = unifiedFlows.includes(item.type_ref)
           ? item.type_ref
-          : item.type_ref === handoffType
-            ? dispatchFlow
-            : item.type_ref === expansionType
-              ? expansionType
-              : item.type_ref === generalType
-                ? legacyDiscovery
-                : reportFlow;
+          : null;
+        if (!entry)
+          throw Error(
+            "旧版接入流程已下线，请使用新版统一接入流程（domain-onboarding.onboarding:4）重新发起。",
+          );
         let current = await ensureConfiguration(
           request,
           scope,
@@ -1934,39 +1915,8 @@ function Case({ request, scope, matter, refreshWork }) {
         // selected agents, runtime overrides, or prior executions.
         const base =
           current.data.base_workflow_ref ?? current.data.workflow_ref;
-        if (!execution && unifiedFlows.includes(entry) && base !== entry)
+        if (!execution && base !== entry)
           throw Error("项目的入口已变化，请核对项目设置后再提交。");
-        if (
-          !execution &&
-          [
-            legacyDiscovery,
-            reportFlow,
-            dispatchFlow,
-            expansionType,
-            selection.workflow_ref,
-          ].includes(base) &&
-          base !== entry
-        ) {
-          if (current.type === "work_configuration")
-            throw Error("此事项的执行配置与所选接入目标不符。请核对工作配置。");
-          await request("work.configuration.update", {
-            project_id: projectId,
-            domain_epoch: scope.epoch,
-            target: entity_id,
-            expected_revision: owner.revision,
-            command_id: "entry-" + entity_id,
-            payload: {
-              workflow_ref: entry,
-              standard_ref: legacyStandard,
-            },
-          });
-          current = await config();
-          owner = await request(
-            "query.domain.entity",
-            { ...scope, entity_id },
-            fresh,
-          );
-        }
         const started = execution
           ? { execution_id: execution }
           : await request("domain.workflow.start", {
@@ -2146,30 +2096,6 @@ function Case({ request, scope, matter, refreshWork }) {
     { className: active ? "intake-manager" : "intake-page" },
     !active &&
       h("div", { className: "intake-heading" }, h("h1", null, "领域接入")),
-    active &&
-      h(
-        "nav",
-        { className: "intake-nav" },
-        ...phases.map((name, i) =>
-          !name ||
-          (engineering && [2, 4].includes(i)) ||
-          (((!unified && general) || !active) && [3, 4].includes(i))
-            ? null
-            : h(
-                "button",
-                {
-                  key: name,
-                  disabled: busy || (!active && i > 0),
-                  "aria-pressed": tab === i,
-                  onClick: () => {
-                    change(i);
-                    setError("");
-                  },
-                },
-                i === 2 && (general || !active) ? "领域包定义" : name,
-              ),
-        ),
-      ),
     unified &&
       tab !== 0 &&
       h(
@@ -2204,21 +2130,6 @@ function Case({ request, scope, matter, refreshWork }) {
             );
           }),
         ),
-        progress &&
-          h(
-            "p",
-            null,
-            [
-              progress.standard_ref,
-              progress.workflow_ref,
-              progress.mode ?? "驱动未记录",
-              progress.coordinator,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          ),
-        job?.state === "awaiting_first" &&
-          h("button", { onClick: () => change(4) }, "已上线，待首单核验"),
       ),
     error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&
@@ -2393,7 +2304,7 @@ function Case({ request, scope, matter, refreshWork }) {
         selectedRequest: active.id,
         title: "本次办理进度和待办",
       }),
-    tab === 1 &&
+    tab !== 0 &&
       h(
         "section",
         null,
@@ -2401,18 +2312,11 @@ function Case({ request, scope, matter, refreshWork }) {
           "p",
           null,
           engineering
-            ? "在开发与验收中查看委托、补问与回报。"
+            ? "查看研发委托、补问与试装回报。"
             : general
-              ? "在这里跟进访谈、答复追问或补充材料。业务原文、独立复核结果和签署记录在「领域包定义」中。"
+              ? "在这里跟进访谈、答复追问、补充材料、确认领域包定义以及跟进开发与上线。"
               : "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
         ),
-        (!general || unified) &&
-          h(WorkflowDelegations, {
-            request,
-            projectId,
-            root: active.execution,
-            questionsOnly: true,
-          }),
         ...(serviceItem ? [] : (release.questions ?? [])).map((item) =>
           h(
             "article",
@@ -2434,27 +2338,9 @@ function Case({ request, scope, matter, refreshWork }) {
             }),
           ),
         ),
-        release.decisions?.some((x) => x.status === "waiting_confirmation") &&
-          h(
-            "button",
-            { type: "button", onClick: () => change(2) },
-            "查看待确认的材料",
-          ),
-        general &&
-          release.decisions?.some(
-            (x) =>
-              x.kind === "definition" &&
-              x.signed &&
-              !x.withdrawn &&
-              !x.invalidated,
-          ) &&
-          h(
-            "button",
-            { type: "button", onClick: () => change(2) },
-            "查看已签署的领域包定义",
-          ),
       ),
-    tab === 2 &&
+    tab !== 0 &&
+      !engineering &&
       h(
         "section",
         { style: panel },
@@ -2508,7 +2394,8 @@ function Case({ request, scope, matter, refreshWork }) {
               : "分析师提交业务说明后，可在此核对依据和试算。",
           ),
       ),
-    tab === 3 &&
+    tab !== 0 &&
+      (!general || unified || engineering) &&
       h(
         "section",
         null,
@@ -2527,7 +2414,9 @@ function Case({ request, scope, matter, refreshWork }) {
           ),
         ),
       ),
-    tab === 4 &&
+    tab !== 0 &&
+      !engineering &&
+      (!general || unified) &&
       h(
         "article",
         { style: panel },
@@ -2568,8 +2457,7 @@ function Case({ request, scope, matter, refreshWork }) {
             refresh: poll,
           }),
       ),
-    (tab === 1 || (!general && tab > 1)) &&
-      active &&
+    active &&
       h(
         PlanningProgress,
         {

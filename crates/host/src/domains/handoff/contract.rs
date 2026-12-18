@@ -51,13 +51,19 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
                 .any(|k| data.get(k).is_some()),
         "服务委托须传 data.materials=[]，不得传 origin、repository_ref 或 target_branch",
     )?;
+    let service_id = text(contract, "service")?;
+    require(
+        service_id.starts_with(&format!("{key}.")),
+        format!(
+            "服务契约中的 contract.service（{service_id}）必须以领域标识加点号开头（{key}.<服务名>），否则无法通过委托研发与领域包命名空间校验；请退回定义阶段修正 contract.service 与 verification.service 后重签 H1"
+        ),
+    )?;
     require(
         text(basis, "confirmation_id").is_ok()
             && text(basis, "output_id").is_ok()
             && text(basis, "authorization_digest").is_ok_and(is_digest)
             && text(basis, "digest").is_ok_and(is_digest)
             && text(contract, "business_id").is_ok()
-            && text(contract, "service")?.starts_with(&format!("{key}."))
             && contract["version"].as_u64().is_some_and(|v| v > 0)
             && baseline.is_none_or(|b| b.len() == 40 && b.bytes().all(|c| c.is_ascii_hexdigit()))
             && [

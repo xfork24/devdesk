@@ -35,7 +35,6 @@ import {
   RawJsonReader,
   MaterialPicker,
   WorkflowDelegations,
-  ServiceRequests,
   readingKeys,
   navigateReading,
   TemplateSettings,
@@ -52,8 +51,6 @@ import { useFeatureDelegations } from "./useFeatureDelegations";
 
 import { FeatureRequest } from "./FeatureRequest";
 import { requestFields, updateRequest } from "./featureRequestData";
-import { PlatformIntake } from "./PlatformIntake";
-import { platformFeature } from "./platformFeature";
 import { FeatureStart } from "./FeatureStart";
 import { WorkflowExecutionRecords } from "./workflow/records/WorkflowExecutionRecords";
 import { executionDirectoryParams } from "./workflow/records/workflow-record-data";
@@ -321,11 +318,23 @@ function isUnstartedFeature(feature?: Row): boolean {
   );
 }
 
+function cleanDelegatedTitle(title: string): string {
+  const cleaned = title.replace(
+    /\s*(?:[（(]\s*新建\s*[）)]|[-·/：:\s]+新建|新建)\s*$/,
+    "",
+  );
+  return cleaned || title;
+}
+
 function featureFromEntity(record: Row): Row {
+  const rawTitle = String(record.data?.title || record.id);
   return {
     id: record.id,
     project_id: record.project_id,
-    title: String(record.data?.title || record.id),
+    title:
+      record.data?.origin?.kind === "delegated"
+        ? cleanDelegatedTitle(rawTitle)
+        : rawTitle,
     initial_requirement: String(record.data?.initial_requirement || ""),
     status: entityWorkflowStatus(record),
     revision: record.revision,
@@ -1665,19 +1674,12 @@ function App({
         })),
       ],
     });
-  const openFeatureForm = async (feature?: Row, intake?: string) => {
+  const openFeatureForm = async (feature?: Row) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     const selection = routeVersion.current;
     try {
       if (!project) return;
-      const imported = intake
-        ? await platformFeature(
-            intake,
-            project.id,
-            project.workspace_definition.repository,
-          )
-        : undefined;
       const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
@@ -1722,16 +1724,7 @@ function App({
       if (feature && (!draft || !isUnstartedFeature(draft))) {
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
-      if (imported && records.some((record) => record.id === imported.id))
-        throw new Error("此定义已导入，请在工作队列继续原 Feature。");
-      const { title, initial_requirement, ...featureData } =
-        draft?.data ||
-        (imported
-          ? {
-              title: imported.title,
-              initial_requirement: imported.initial_requirement,
-            }
-          : {});
+      const { title, initial_requirement, ...featureData } = draft?.data || {};
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
         "software-development.delivery-feature-request:2";
@@ -1750,7 +1743,6 @@ function App({
           project_id: project.id,
           featureData,
           selectionCursor: cursor,
-          intakeId: imported?.id,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
             : {}),
@@ -2156,15 +2148,7 @@ function App({
               )}
             </div>
           </div>
-          {tab === "overview" && project && repositoryReady && (
-            <PlatformIntake
-              key={project.id}
-              project={project.id}
-              repository={project.workspace_definition.repository}
-              disabled={!data?.configuration_ready || busy}
-              open={(raw) => void openFeatureForm(undefined, raw)}
-            />
-          )}
+
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
@@ -2230,19 +2214,7 @@ function App({
                     </ActionButton>
                   </div>
                 )}
-                <ServiceRequests
-                  key={overviewProject}
-                  projectId={overviewProject}
-                  service="software-development.intake"
-                  version={1}
-                  request={rpc}
-                  onOpen={(id) => {
-                    setFeatureId(id);
-                    setTaskFilter("");
-                    setDetailPages({});
-                    setTab("execution");
-                  }}
-                />
+
                 {features.length === 0 && pendingDelegations.length === 0 ? (
                   <Empty>创建第一个 Feature，开始规划与交付。</Empty>
                 ) : (

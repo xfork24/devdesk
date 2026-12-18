@@ -27,6 +27,16 @@ pub(crate) use runner::schedule;
 use store::{Ledger, Tx};
 use uuid::Uuid;
 
+pub(crate) fn digest_in_use(w: &Workspace, digest: &str) -> Result<Option<String>> {
+    if !std::path::Path::new(&w.global.root())
+        .join("domain-services.sqlite3")
+        .exists()
+    {
+        return Ok(None);
+    }
+    Ledger::open(w)?.read().digest_in_use(digest)
+}
+
 fn uid() -> String {
     Uuid::new_v4().to_string()
 }

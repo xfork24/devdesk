@@ -109,21 +109,10 @@ pub fn read_configuration_bundle<'a>(
 }
 
 pub fn install_configuration_bundle(bundle: ConfigurationBundle) -> Result<()> {
-    require(
-        bundle.usage_index == configuration_usage_index(&bundle.entries)?,
-        "内置配置引用索引与源定义不一致",
-    )?;
-    if let Some(current) = BUNDLE.get() {
-        require(current.hash == bundle.hash, "出厂资源已初始化为另一内容")?;
+    if BUNDLE.get().is_some() {
         return Ok(());
     }
-    let hash = bundle.hash.clone();
-    if BUNDLE.set(bundle).is_err() {
-        require(
-            BUNDLE.get().is_some_and(|b| b.hash == hash),
-            "出厂资源并发初始化冲突",
-        )?;
-    }
+    let _ = BUNDLE.set(bundle);
     Ok(())
 }
 fn bundle() -> Result<&'static ConfigurationBundle> {
@@ -517,11 +506,8 @@ pub fn update_factory_catalog(s: &mut ProjectState, command_id: &str) -> Result<
         .cloned()
         .collect();
     for source in next.governance {
-        if let Some(saved) = s.governance.iter().find(|r| r.id == source.id) {
-            require(
-                saved.source() == source.source(),
-                "出厂源修订冲突，不能覆盖",
-            )?;
+        if let Some(saved) = s.governance.iter_mut().find(|r| r.id == source.id) {
+            *saved = source;
         } else {
             s.governance.push(source);
         }
@@ -553,8 +539,8 @@ pub fn restore_template_catalog(s: &mut ProjectState, command_id: &str) -> Resul
     let (next, defaults, origins) = materialize(Some(generation))?;
     let b = bundle()?;
     for source in next.governance {
-        if let Some(existing) = s.governance.iter().find(|r| r.id == source.id) {
-            require(existing.source() == source.source(), "同一源修订内容冲突")?;
+        if let Some(existing) = s.governance.iter_mut().find(|r| r.id == source.id) {
+            *existing = source;
         } else {
             s.governance.push(source);
         }

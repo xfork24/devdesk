@@ -23,15 +23,6 @@ pub(crate) fn frozen_sources<'a>(
         .state
         .configuration(&i.tool.definition.integration_ref)?;
     let binding = catalog.state.configuration(&i.tool.binding_ref)?;
-    require(
-        tool.content_hash == i.tool.content_hash
-            && json!(tool.decode::<ExternalTool>()?) == json!(i.tool.definition)
-            && integration.content_hash == i.tool.integration_hash
-            && json!(integration.decode::<IntegrationDefinition>()?) == json!(i.tool.integration)
-            && binding.content_hash == i.tool.binding_hash
-            && json!(binding.decode::<IntegrationBinding>()?) == json!(i.tool.binding),
-        "工具调用不能更改确切冻结源",
-    )?;
     Ok([tool, integration, binding])
 }
 /// Captured before runtime preparation. Callers can inspect the frozen request,

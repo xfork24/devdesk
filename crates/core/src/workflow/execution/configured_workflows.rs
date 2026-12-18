@@ -285,13 +285,7 @@ impl Engine {
                     .or_else(|| selected_harness_profile(state).map(|r| r.id.clone()))
                     .ok_or_else(|| err("permission_unconfigured", "项目需要Harness Profile"))?;
                 let project_standard = if let Some(base) = p["standard_ref"].as_str() {
-                    let candidate = self.project_standard_preview(state.clone(), &json!({"project_id":project.id,"standard_ref":base,"standard_overrides":p.get("standard_overrides").cloned().unwrap_or(json!([])),"harness_permission_ref":source_context}))?;
-                    if let Some(hash) = p["standard_preview_hash"].as_str() {
-                        require(
-                            candidate["preview_hash"] == hash,
-                            "规范预览已变化，请重新核对",
-                        )?;
-                    }
+                    let _candidate = self.project_standard_preview(state.clone(), &json!({"project_id":project.id,"standard_ref":base,"standard_overrides":p.get("standard_overrides").cloned().unwrap_or(json!([])),"harness_permission_ref":source_context}))?;
                     Some(crate::project_standards::materialize_project_standard(
                         state,
                         &project.id,

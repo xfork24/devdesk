@@ -38,6 +38,9 @@ pub(in crate::domains) fn lint_delivery(
     if let Err(error) = check_public_rejection_reasons(value) {
         issues.push(error.message);
     }
+    if let Err(error) = check_service_namespace(value) {
+        issues.push(error.message);
+    }
     let contract = &value["contract"];
     if !["business_id", "service", "version"]
         .iter()
@@ -275,6 +278,18 @@ pub(super) fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn check_service_namespace(definition: &Value) -> Result<()> {
+    let domain = text(&definition["blueprint"], "domain")?;
+    let service = text(&definition["contract"], "service")?;
+    let prefix = format!("{domain}.");
+    require(
+        service.starts_with(&prefix) && service.len() > prefix.len(),
+        format!(
+            "服务标识 contract.service（{service}）必须以领域标识加点号开头（{domain}.<服务名>），并与 verification.service 保持一致"
+        ),
+    )
+}
+
 fn is_cjk_or_fullwidth(ch: char) -> bool {
     matches!(
         ch,
@@ -470,6 +485,7 @@ pub(super) fn validate_definition(
         check_service_draft(&step.inputs["draft"], definition)?;
         check_service_route(definition)?;
         check_public_rejection_reasons(definition)?;
+        check_service_namespace(definition)?;
         require(
             ["business_id", "service", "version"]
                 .iter()
@@ -532,6 +548,349 @@ pub(super) fn authorization(engine: &Engine, root: &str, id: &str) -> Result<Opt
         "研发授权与本次签署不符，请核对授权原件",
     )?;
     Ok(Some(data.clone()))
+}
+
+struct DelegationEntryStatus {
+    ready: bool,
+    expected_revision: u64,
+    existing_sources: Vec<String>,
+    type_ref: String,
+    workflow_ref: String,
+}
+
+fn default_delegation_workflow_ref(
+    packages: &DomainPackages,
+    destination: &str,
+    type_ref: &str,
+) -> String {
+    if let Ok(Some(catalog)) = packages.template_catalog("software-development") {
+        for record in catalog.records.iter() {
+            if record.r#type == "workflow"
+                && record.definition_id == "software-development.workflow-feature-development"
+            {
+                let candidate = format!("{}:{}", record.definition_id, record.version);
+                if packages
+                    .workflow_binding(destination, type_ref, &candidate)
+                    .ok()
+                    .flatten()
+                    .is_some()
+                {
+                    return candidate;
+                }
+            }
+        }
+    }
+    "software-development.workflow-feature-development:21".to_owned()
+}
+
+fn check_delegation_entry_status(
+    workspace: &Workspace,
+    packages: &DomainPackages,
+    source_project_id: &str,
+    destination: &str,
+    entry_name: &str,
+) -> DelegationEntryStatus {
+    let default_type_ref = "software-development.feature:1".to_owned();
+    let default_workflow_ref =
+        default_delegation_workflow_ref(packages, destination, &default_type_ref);
+    let Ok(target) = workspace.project_engine(Some(destination)) else {
+        return DelegationEntryStatus {
+            ready: false,
+            expected_revision: 0,
+            existing_sources: Vec::new(),
+            type_ref: default_type_ref,
+            workflow_ref: default_workflow_ref,
+        };
+    };
+    let key = format!("entry:{entry_name}");
+    let Ok(Some(row)) = devdesk_core::workflow_delegation::get(&target, &key) else {
+        return DelegationEntryStatus {
+            ready: false,
+            expected_revision: 0,
+            existing_sources: Vec::new(),
+            type_ref: default_type_ref,
+            workflow_ref: default_workflow_ref,
+        };
+    };
+    let existing_sources: Vec<String> = row.value["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    let type_ref = row.value["type_ref"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or(default_type_ref);
+    let workflow_ref = row.value["workflow_ref"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or(default_workflow_ref);
+    let ready = row.value["name"] == entry_name
+        && row.value["origin_field"] == "origin"
+        && row.value["result_ports"] == json!(["result"])
+        && existing_sources.iter().any(|s| s == source_project_id);
+    DelegationEntryStatus {
+        ready,
+        expected_revision: row.revision,
+        existing_sources,
+        type_ref,
+        workflow_ref,
+    }
+}
+
+pub(super) fn delegation_authorization_block_reason(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<String> {
+    let h = WorkflowHeaderFacts {
+        record: resources.record.clone(),
+        instance: resources.instance.clone(),
+        header: resources.header.clone(),
+    };
+    if !managed(&h) {
+        return None;
+    }
+    let step_def = h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.key == resources.execution.step)?;
+    let requires_grant = step_def
+        .tags
+        .iter()
+        .any(|t| t == "decision-source:current-definition")
+        && step_def
+            .tags
+            .iter()
+            .any(|t| t.starts_with("delegation-grant:"));
+    if !requires_grant {
+        return None;
+    }
+    let (confirmation_id, definition) = signed_output(engine, &h, decision_tag(true)).ok()?;
+    let needs_delegation = if definition["verification"]["kind"] == "service" {
+        definition["delivery_route"] == "delegated"
+    } else {
+        relevant(&definition, "domain")
+    };
+    if !needs_delegation {
+        return None;
+    }
+    let entry_name = if definition["contract"].is_object() {
+        super::super::handoff::SERVICE_ENTRY
+    } else {
+        super::super::handoff::ENTRY
+    };
+    match authorization(engine, &h.record.id, &confirmation_id) {
+        Ok(None) => Some(
+            "等待项目负责人完成研发委托授权后继续（需先配置目标软件开发服务绑定、发布委托接单入口并签署独立研发授权）"
+                .into(),
+        ),
+        Ok(Some(grant)) => {
+            let destination = grant["destination"].as_str()?;
+            let packages = workspace.domain_packages().ok()?;
+            let entry_status = check_delegation_entry_status(
+                workspace,
+                &packages,
+                &h.instance.project_id,
+                destination,
+                entry_name,
+            );
+            if !entry_status.ready {
+                Some(format!(
+                    "目标研发项目尚未发布委托接单入口（{entry_name}）或未授权当前项目，请先发布接单入口后再继续"
+                ))
+            } else {
+                None
+            }
+        }
+        Err(error) => Some(format!(
+            "研发委托授权记录无效或与当前 H1 不匹配，请核对并重新签署研发委托授权（{}）",
+            error.message
+        )),
+    }
+}
+
+pub(super) fn delegation_authorization_block_details(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<Value> {
+    let h = WorkflowHeaderFacts {
+        record: resources.record.clone(),
+        instance: resources.instance.clone(),
+        header: resources.header.clone(),
+    };
+    if !managed(&h) {
+        return None;
+    }
+    let step_def = h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.key == resources.execution.step)?;
+    if !step_def
+        .tags
+        .iter()
+        .any(|t| t == "decision-source:current-definition")
+    {
+        return None;
+    }
+    let grant_type = step_def
+        .tags
+        .iter()
+        .find_map(|t| t.strip_prefix("delegation-grant:"))?;
+    let (confirmation_id, definition) = signed_output(engine, &h, decision_tag(true)).ok()?;
+    let needs_delegation = if definition["verification"]["kind"] == "service" {
+        definition["delivery_route"] == "delegated"
+    } else {
+        relevant(&definition, "domain")
+    };
+    if !needs_delegation {
+        return None;
+    }
+    let entry_name = if definition["contract"].is_object() {
+        super::super::handoff::SERVICE_ENTRY
+    } else {
+        super::super::handoff::ENTRY
+    };
+    let packages = workspace.domain_packages().ok()?;
+    let (authorization_exists, authorized_destination, authorized_environment, authorization_error) =
+        match authorization(engine, &h.record.id, &confirmation_id) {
+            Ok(None) => (false, None, None, None),
+            Ok(Some(grant)) => {
+                let dest = grant["destination"].as_str()?.to_owned();
+                let env = grant["environment"].as_str().map(str::to_owned);
+                let status = check_delegation_entry_status(
+                    workspace,
+                    &packages,
+                    &h.instance.project_id,
+                    &dest,
+                    entry_name,
+                );
+                if status.ready {
+                    return None;
+                }
+                (true, Some(dest), env, None)
+            }
+            Err(error) => (false, None, None, Some(error.message)),
+        };
+    let (domain_id, domain_epoch) = packages.project_binding(&h.instance.project_id).ok()??;
+    let locked_destination = authorized_destination.clone().or_else(|| {
+        definition
+            .get("extension")
+            .and_then(|ext| ext.get("engineering"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned)
+    });
+    let mut candidate_projects = Vec::new();
+    for pid in packages
+        .projects("software-development")
+        .unwrap_or_default()
+    {
+        if workspace.global.project_removed(&pid).unwrap_or(false) {
+            continue;
+        }
+        let title = workspace
+            .global
+            .project(&pid)
+            .ok()
+            .flatten()
+            .map(|p| p.title)
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| pid.clone());
+        let status = check_delegation_entry_status(
+            workspace,
+            &packages,
+            &h.instance.project_id,
+            &pid,
+            entry_name,
+        );
+        candidate_projects.push(json!({
+            "id": pid,
+            "title": title,
+            "entry_ready": status.ready,
+            "entry_expected_revision": status.expected_revision,
+            "entry_existing_sources": status.existing_sources,
+            "entry_type_ref": status.type_ref,
+            "entry_workflow_ref": status.workflow_ref,
+        }));
+    }
+    let suggested_destination = locked_destination.clone().or_else(|| {
+        candidate_projects
+            .first()
+            .and_then(|p| p["id"].as_str().map(str::to_owned))
+    });
+    let primary_entry = suggested_destination.as_deref().map(|dest| {
+        check_delegation_entry_status(
+            workspace,
+            &packages,
+            &h.instance.project_id,
+            dest,
+            entry_name,
+        )
+    });
+    let mut service_bindings = Vec::new();
+    if let Ok((_, _, services)) = packages.service_catalog(&h.instance.project_id) {
+        for svc in services {
+            let Some(service_id) = svc.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(version) = svc.get("version").and_then(Value::as_u64) else {
+                continue;
+            };
+            let deps: Vec<Value> = svc
+                .get("dependencies")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|dep| {
+                    let target_service = dep.get("service").and_then(Value::as_str)?;
+                    let target_version = dep.get("version").and_then(Value::as_u64)?;
+                    Some(json!({
+                        "service": target_service,
+                        "version": target_version,
+                    }))
+                })
+                .collect();
+            if !deps.is_empty() {
+                service_bindings.push(json!({
+                    "service": service_id,
+                    "version": version,
+                    "dependencies": deps,
+                }));
+            }
+        }
+    }
+    Some(json!({
+        "root": h.record.id,
+        "confirmation_id": confirmation_id,
+        "grant_type": grant_type,
+        "domain_id": domain_id,
+        "domain_epoch": domain_epoch,
+        "scope": "synthetic_only",
+        "environment": authorized_environment.unwrap_or_else(|| "managed".to_owned()),
+        "authorization_exists": authorization_exists,
+        "authorization_error": authorization_error,
+        "entry_name": entry_name,
+        "entry_ready": primary_entry.as_ref().is_some_and(|s| s.ready),
+        "entry_expected_revision": primary_entry.as_ref().map_or(0, |s| s.expected_revision),
+        "entry_existing_sources": primary_entry.as_ref().map(|s| s.existing_sources.clone()).unwrap_or_default(),
+        "entry_type_ref": primary_entry.as_ref().map(|s| s.type_ref.clone()).unwrap_or_else(|| "software-development.feature:1".to_owned()),
+        "entry_workflow_ref": primary_entry.as_ref().map(|s| s.workflow_ref.clone()).unwrap_or_else(|| "software-development.workflow-feature-development:21".to_owned()),
+        "suggested_destination": suggested_destination,
+        "locked_destination": locked_destination,
+        "candidate_projects": candidate_projects,
+        "service_bindings": service_bindings,
+    }))
 }
 
 pub(in crate::domains) fn inspect(
@@ -1211,6 +1570,20 @@ mod tests {
         check_service_route(&definition).unwrap();
         definition["blueprint"]["items"][1]["method"] = json!("platform");
         assert!(check_service_route(&definition).is_err());
+    }
+
+    #[test]
+    fn service_namespace_must_start_with_domain_prefix_before_signature() {
+        let mut definition = json!({
+            "blueprint": {"domain": "pile-driving"},
+            "contract": {"service": "pile-daily-report"}
+        });
+        let error = check_service_namespace(&definition).unwrap_err();
+        assert!(error.message.contains("pile-driving."));
+        definition["contract"]["service"] = json!("pile-driving.");
+        assert!(check_service_namespace(&definition).is_err());
+        definition["contract"]["service"] = json!("pile-driving.pile-daily-report");
+        check_service_namespace(&definition).unwrap();
     }
 
     #[test]

@@ -626,6 +626,23 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         progress?.stages?.filter((x) => x.done).map((x) => x.name) ?? [];
       if (["cancelled", "terminated"].includes(s.status))
         return stop("原工作流已停止");
+      const active = (receipt.decisions ?? []).filter((d) => d.signed);
+      const h1 = active.find((d) => d.kind === "definition");
+      s.bindings = receipt.bindings ?? [];
+      if (h1 && !h1.authorized && h1.mode !== "direct") {
+        s.definition = h1;
+        if (s.declined === h1.proof)
+          return wait("授权已退回，等待负责人核对当前定义", 30);
+        if (!s.bindings.includes(prefix + formalName))
+          return wait("等待运营方配置正式研发授权范围", 15, {
+            waiting_for:
+              "需要由管理员将依赖服务 " +
+              prefix +
+              formalName +
+              " (v1) 绑定到目标软件开发项目",
+          });
+        return gate(h1, true);
+      }
       // The workflow supervisor can reopen a failed agent step under the
       // existing recovery budget. Do not race it, duplicate it or retry a
       // side effect from this service. No resolution is implied by timeout.
@@ -638,9 +655,6 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         });
       }
       s.recoveryChecks = 0;
-      const active = receipt.decisions.filter((d) => d.signed);
-      const h1 = active.find((d) => d.kind === "definition");
-      s.bindings = receipt.bindings ?? [];
       if (s.definition && s.definition.proof !== h1?.proof) {
         s.definition = null;
         s.delivered = null;
@@ -700,13 +714,6 @@ function onboardingService({ request_id, input, files, receipt, state }) {
       }
       if (!h1) return wait(progress ? "需求调研与独立复核" : "主管正在规划", 5);
       s.definition = h1;
-      if (!h1.authorized && h1.mode !== "direct") {
-        if (s.declined === h1.proof)
-          return wait("授权已退回，等待负责人核对当前定义", 30);
-        if (!s.bindings.includes(prefix + formalName))
-          return wait("等待运营方配置正式研发授权范围", 15);
-        return gate(h1, true);
-      }
       const job = receipt.jobs?.find(
         (j) => !["rolled_back", "cancelled"].includes(j.state),
       );

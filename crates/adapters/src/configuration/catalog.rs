@@ -59,6 +59,12 @@ impl GlobalStore {
                 .execute_batch(include_str!("../../../../sql/global/schema.sql"))
                 .map_err(storage)?;
         }
+        connection
+            .execute_batch(
+                "DROP TRIGGER IF EXISTS source_immutable_update;
+                 CREATE TRIGGER IF NOT EXISTS catalog_source_update AFTER UPDATE ON source_definitions BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;",
+            )
+            .map_err(storage)?;
         extension_state::initialize(&connection)?;
         operational_reads::ensure_history_index(&connection)?;
         source_store::update_builtin_codex_name(&connection)?;

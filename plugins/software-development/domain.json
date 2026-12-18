@@ -1,7 +1,7 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.72",
+  "version": "0.6.73",
   "requires": {
     "rpc": [
       "context.update",
@@ -438,16 +438,16 @@
           "service": "domain-onboarding.business-clarification",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:21",
-            "software-development.workflow-task-development:17"
+            "software-development.workflow-feature-development:22",
+            "software-development.workflow-task-development:18"
           ]
         },
         {
           "service": "domain-onboarding.model-review",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:21",
-            "software-development.workflow-task-development:17"
+            "software-development.workflow-feature-development:22",
+            "software-development.workflow-task-development:18"
           ]
         }
       ],
@@ -527,7 +527,7 @@
           "kind": "command",
           "target": "domain.workflow.start",
           "fixed": {
-            "workflow_ref": "software-development.project-test-preflight:1",
+            "workflow_ref": "software-development.project-test-preflight:2",
             "mode": "rust"
           }
         },

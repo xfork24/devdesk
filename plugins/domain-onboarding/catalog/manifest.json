@@ -517,17 +517,11 @@
     ],
     "workflow": [
       "workflow/clarification-v1.json",
-      "workflow/intake-v1.json",
       "workflow/model_review-v1.json",
-      "workflow/discovery-v2.json",
-      "workflow/engineering-v3.json",
-      "workflow/expansion-v1.json",
-      "workflow/onboarding-v3.json",
       "workflow/onboarding-v4.json"
     ],
     "standard": [
       "standard/consultation-v1.json",
-      "standard/standard-v9.json",
       "standard/standard-v10.json"
     ]
   },

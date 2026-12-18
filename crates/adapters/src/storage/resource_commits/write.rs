@@ -118,7 +118,7 @@ pub(super) fn prepare_write(
             "源身份与提交目标不一致",
         )?;
         return Ok(Some(SqlWrite {
-            sql: "INSERT INTO source_definitions(identity,revision,type,name,scope,refs,data) VALUES(?1,?2,?3,?4,?5,?6,?7)".into(),
+            sql: "INSERT INTO source_definitions(identity,revision,type,name,scope,refs,data) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(identity,revision) DO UPDATE SET type=excluded.type,name=excluded.name,scope=excluded.scope,refs=excluded.refs,data=excluded.data".into(),
             values: vec![
                 SqlValue::Text(source.identity), SqlValue::Integer(source.revision as i64),
                 SqlValue::Text(source.r#type), SqlValue::Text(source.name),

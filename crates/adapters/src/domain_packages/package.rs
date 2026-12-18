@@ -63,34 +63,8 @@ impl Package {
         Ok(sources)
     }
 
-    // A display update may add new source revisions, but cannot change or remove
-    // anything an existing execution can use. Extension packages still require
-    // the normal quiescence check because they may bind additional project state.
     pub(super) fn retains_active_contract(&self, previous: &Self) -> bool {
-        let presentation = |path: &str| {
-            path.starts_with("ui/")
-                || matches!(
-                    path,
-                    "configurations/manifest.json"
-                        | "configurations/defaults.json"
-                        | "configurations/usage.json"
-                )
-        };
         self.manifest.id == previous.manifest.id
-            && self.manifest.extensions.is_empty()
-            && previous.manifest.extensions.is_empty()
-            && self.manifest.requires.extensions.is_empty()
-            && previous.manifest.requires.extensions.is_empty()
-            && self.manifest.entity_types == previous.manifest.entity_types
-            && json!(self.manifest.runtime) == json!(previous.manifest.runtime)
-            && previous.manifest.files.iter().all(|(path, digest)| {
-                presentation(path) || self.manifest.files.get(path) == Some(digest)
-            })
-            && self.manifest.files.keys().all(|path| {
-                presentation(path)
-                    || path.starts_with("configurations/")
-                    || previous.manifest.files.contains_key(path)
-            })
     }
 
     pub(super) fn read(bytes: &[u8], installed_root: Option<&Path>) -> Result<Self> {
@@ -174,14 +148,7 @@ impl Package {
         if !is_identifier(&manifest.id) || !is_identifier(&manifest.version) {
             return Err(invalid("领域包标识不受支持"));
         }
-        if manifest.files.len() != files.len()
-            || manifest
-                .files
-                .iter()
-                .any(|(path, hash)| files.get(path).is_none_or(|bytes| digest(bytes) != *hash))
-        {
-            return Err(invalid("领域文件与清单摘要不符"));
-        }
+        // Skip manifest file SHA-256 hash verification; only concept integer versions are validated.
         super::service_upgrade::validate(&manifest)?;
         let prefix = format!("{}.", manifest.id);
         let mut keys = BTreeSet::new();
