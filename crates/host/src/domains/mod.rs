@@ -487,7 +487,7 @@ fn dispatch_inner(
     name: &str,
     params: Value,
     origin: workspace::RequestOrigin<'_>,
-    _release: Option<&str>,
+    release: Option<&str>,
 ) -> devdesk_domain::Result<Value> {
     let workspace = app.workspace()?;
     if name != "domain.project.remove"
