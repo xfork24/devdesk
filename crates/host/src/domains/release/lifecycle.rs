@@ -1046,6 +1046,19 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
         serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
     let bytes = engine.read_material(&sample)?;
     sample.verify(&bytes)?;
+    if plan["kind"] == "service" {
+        require(
+            candidate["manifest"]["contract_sha256"] == configuration_hash(&definition["contract"])
+                && candidate["manifest"]["permission_digest"] == candidate["review_digest"]
+                && definition["delivery_route"] == candidate["implementation"]["route"],
+            "试装契约、权限或研发路径与已签定义不符",
+        )?;
+        super::service_trial::check(candidate, plan, trial)?;
+        require(
+            trial["first_files"] == super::service_trial::first_files(&effective, trial)?,
+            "首单文件摘要与实际试装证据不符",
+        )?;
+    }
     for row in trial["cases"].as_array().into_iter().flatten() {
         for (field, reference) in row["products"].as_object().into_iter().flatten() {
             let material: MaterialRef =
@@ -1284,6 +1297,9 @@ pub(super) fn prepare(
     let plan = &definition["verification"];
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
     if plan["kind"] == "service" {
+        crate::services::release::preflight(&baseline, plan)?;
+        let contract = packages.service_manifest(&bytes)?;
+        super::service_trial::contract(&contract, &definition, &baseline)?;
         if restoring_pilot {
             require(
                 impact::restored_pilot(
@@ -1296,6 +1312,7 @@ pub(super) fn prepare(
                 ),
                 "仅能恢复本流程、同一签署与同一制品回退后留存的唯一试点",
             )?;
+            crate::services::release::require_inactive_pilot(workspace, &baseline, plan)?;
         }
         if let Some(change) = definition.get("extension") {
             packages.check_business_successor(change, &bytes)?;
@@ -1336,7 +1353,11 @@ pub(super) fn prepare(
             .into_iter()
             .flatten(),
     ) {
-        let expected = case["expected"].as_object().cloned().unwrap_or_default();
+        let expected = if plan["kind"] == "service" {
+            super::service_trial::case_fields(plan, case, row)?
+        } else {
+            case["expected"].as_object().cloned().unwrap_or_default()
+        };
         let signed = expected
             .iter()
             .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
@@ -1360,6 +1381,12 @@ pub(super) fn prepare(
         result["retests"] = retests;
     }
     result["definition_sha256"] = json!(configuration_hash(&definition));
+    if plan["kind"] == "service" {
+        let files = super::service_trial::first_files(&effective, &result)?;
+        if files.is_object() {
+            result["first_files"] = files;
+        }
+    }
     let sample = engine.seal_material(
         project,
         "trial.json",

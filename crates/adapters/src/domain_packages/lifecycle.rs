@@ -451,7 +451,7 @@ impl DomainPackages {
         &self,
         digest: &str,
         expected: u64,
-        _release: Option<&str>,
+        release: Option<&str>,
         prepare: impl FnOnce(Vec<String>) -> Result<()>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
@@ -482,6 +482,7 @@ impl DomainPackages {
         prepare(self.projects(&domain_id)?)?;
         // Only lock this domain's slot: other enabled domains keep executing concurrently.
         let mut slot_guard = self.write_slot(&slot)?;
+        self.require_admission(&domain_id, None, release)?;
         let clock_epoch = self.read_clock()?.epoch;
         if let Some(existing) = slot_guard.as_ref() {
             Self::verify_domain_epoch(expected, existing.epoch, clock_epoch)?;
@@ -597,7 +598,7 @@ impl DomainPackages {
         digest: &str,
         expected: u64,
         uninstall: bool,
-        _release: Option<&str>,
+        release: Option<&str>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
         // Identify which domain owns `digest` without taking any other domain's write lock.
@@ -633,6 +634,7 @@ impl DomainPackages {
         };
         let slot = self.slot(&domain_id);
         let mut slot_guard = self.write_slot(&slot)?;
+        self.require_admission(&domain_id, None, release)?;
         let clock_epoch = self.read_clock()?.epoch;
         let stopping = slot_guard
             .as_ref()
@@ -774,21 +776,4 @@ pub(super) fn next_epoch(epoch: u64) -> Result<u64> {
     epoch
         .checked_add(1)
         .ok_or_else(|| err("storage", "领域代次溢出"))
-}
-
-impl DomainPackages {
-    pub fn release_source(&self, domain: &str, digest: &str) -> Result<Vec<u8>> {
-        let bytes = {
-            let db = self.registry_connection()?;
-            registered_archive(&db, &self.root, digest)?
-        };
-        let package = Package::read(&bytes, Some(&self.root))?;
-        require(package.manifest.id == domain, "历史包身份不符")?;
-        Ok(bytes)
-    }
-
-    pub fn check_release_successor(&self, domain: &str, _prior: &str, bytes: &[u8]) -> Result<()> {
-        let next = Package::read(bytes, Some(&self.root))?;
-        require(next.manifest.id == domain, "升级目标领域标识不匹配")
-    }
 }

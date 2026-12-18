@@ -284,6 +284,7 @@ pub(crate) fn submit(
             && is_digest(text(p, "sha256")?),
         "反馈说明过长或标识无效",
     )?;
+    let packages = workspace.domain_packages()?;
     let target = workspace.project_engine(Some(project))?;
     let key = format!("feedback:{}", configuration_hash(&command));
     let fingerprint = configuration_hash(&(
@@ -296,6 +297,7 @@ pub(crate) fn submit(
     ));
     let epoch = p["domain_epoch"].as_u64();
     let action = |_| {
+        packages.require_project_admission(project, false)?;
         let prior = target.store.extension_state_get(NS, &key)?;
         if let Some(row) = &prior {
             require(

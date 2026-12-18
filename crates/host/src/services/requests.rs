@@ -110,6 +110,7 @@ pub(super) fn submit(
         "scope":a.scope,"source":a.source,"owner":a.owner,"subject":a.subject,"status":"queued","created_at":now(),
         "organization":a.organization,"root_request_id":id,"chain":[project],"calls":[],"remaining_budget":64,
         "deadline":now()+7*86400*1000,"revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
+    release::bind_request(tx, a, &mut r)?;
     tx.save(&mut r, "request.accepted", json!({"interaction_mode":mode}))?;
     let receipt = json!({"request_id":id,"status":"queued","interaction_mode":mode,"version":def["version"],"digest":digest,"cursor":1,"revision":1,
         "events":format!("/service/events?project_id={project}&service={}&version={}&request_id={id}",text(def,"id")?,def["version"])});
@@ -165,6 +166,7 @@ pub(super) fn dispatch(
     }
     match method {
         "service.get" => {
+            release::readback(tx, a, &r)?;
             return Ok(snapshot(&r, a));
         }
         "service.files" => {

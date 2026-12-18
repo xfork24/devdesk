@@ -351,6 +351,7 @@ impl DomainPackages {
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = &entry.package;
+        self.require_admission(&bound, Some(project), None)?;
         require(
             package.defaults["goal_entry"] == true,
             "此领域包未声明独立目标入口",
@@ -385,6 +386,7 @@ impl DomainPackages {
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
+        self.require_admission(&package.manifest.id, project, None)?;
         if !package
             .sources
             .iter()

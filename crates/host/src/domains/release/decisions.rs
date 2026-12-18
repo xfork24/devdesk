@@ -172,6 +172,13 @@ pub(crate) fn withdraw(
         // Closing the pilot drains admitted writes before the withdrawal
         // commits. A failed commit can be retried. A fresh tick will reopen
         // an unchanged, still approved pilot.
+        if job["epoch"].is_u64()
+            && !matches!(job["state"].as_str(), Some("rolling_back" | "rolled_back"))
+        {
+            workspace
+                .domain_packages()?
+                .suspend_release(text(&job["candidate"], "domain")?, text(job, "release_id")?)?;
+        }
         reads.push(ResourceVersion {
             resource: ResourceKey::extension_state(NS, &row.key),
             revision: row.revision,

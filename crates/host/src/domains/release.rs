@@ -106,6 +106,7 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
     Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
 }
 
+mod batches;
 mod candidates;
 mod coverage;
 pub(crate) mod decisions;
@@ -115,6 +116,7 @@ pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
 pub(crate) mod retests;
+mod service_trial;
 use impact::{fingerprint, report_config};
 
 fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
@@ -350,6 +352,9 @@ pub(super) fn preconfirm(
         "待签内容与受管候选不符，请重新核对",
     )?;
     let mut reads = if managed {
+        if candidate["plan"]["kind"] == "service" {
+            service_trial::current(workspace, engine, candidate)?;
+        }
         lifecycle::check_trial(engine, candidate, &requirements)?;
         lifecycle::check_decision(tag, decision, candidate)?;
         lifecycle::check_baseline(workspace, &requirements, candidate)?;
@@ -398,7 +403,9 @@ pub(super) fn preconfirm(
         )?;
     }
     candidates::check_release_summary(engine, project, candidate, decision)?;
-    if candidate["plan"]["kind"] != "service" {
+    if candidate["plan"]["kind"] == "service" {
+        crate::services::release::preflight(&candidate["baseline"], &candidate["plan"])?;
+    } else {
         impact::check_pilot_driver(workspace, &candidate["baseline"])?;
     }
     let (h2, accepted) = approved(engine, root, "required-decision:acceptance")?;
@@ -795,12 +802,30 @@ fn isolated_trial(
         )?;
         let data = engine.read_material(expected)?;
         trial_input["expected"] = json!({"name":"expected.xlsx","sha256":expected.sha256,"content_base64":STANDARD.encode(data)});
+    } else if batches::supported(&p["plan"]) {
+        trial_input["batch_evidence"] = json!(true);
+    }
+    // Only the Host operator can opt into a local browser. Never accept
+    // executables, web paths or launch flags from a package or its inputs.
+    let web_trial =
+        trial_input["batch_evidence"] == true && std::env::var_os("DEVDESK_TRIAL_WEB").is_some();
+    if web_trial {
+        for key in [
+            "DEVDESK_TRIAL_WEB",
+            "DEVDESK_TRIAL_PLAYWRIGHT",
+            "DEVDESK_TRIAL_BROWSER_BIN",
+            "DEVDESK_TRIAL_ROWS",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                trial.env(key, value);
+            }
+        }
     }
     let data = crate::material_processor::execute_with_timeout(
         trial,
         serde_json::to_vec(&trial_input).map_err(storage)?,
         96 * 1024 * 1024,
-        std::time::Duration::from_secs(90),
+        std::time::Duration::from_secs(if web_trial { 300 } else { 90 }),
     )?;
     let mut reply: Value = serde_json::from_slice(&data).map_err(storage)?;
     if expected.is_some() && reply["ok"] != true {
@@ -813,6 +838,15 @@ fn isolated_trial(
     require(reply["ok"] == true, "隔离环境试装失败")
         .map_err(|e| e.with_context("trial", reply["error"].clone()))?;
     let mut result = reply["result"].take();
+    require(
+        result.get("batch_evidence").is_some()
+            == (expected.is_none() && batches::supported(&p["plan"])),
+        "试装批次证据与所选验证范围不符",
+    )?;
+    require(
+        web_trial == result["batch_evidence"]["resubmitted"]["web"].is_object(),
+        "网页试装回执与启用范围不符",
+    )?;
     let output = STANDARD
         .decode(text(&result, "output_base64")?)
         .map_err(storage)?;
@@ -1046,7 +1080,10 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     impact::validate_preflight(&selection, &build)?;
     impact::check_pilot_driver(workspace, &selection)?;
     let review = packages.review(&bytes)?;
-    let (result, file) = isolated_trial(engine, project, p, &build, &archive, None)?;
+    let (mut result, file) = isolated_trial(engine, project, p, &build, &archive, None)?;
+    if batches::supported(&p["plan"]) {
+        batches::seal(engine, project, &key, &proof, &mut result)?;
+    }
     let package = candidate_archive(engine, project, artifact.as_ref(), &bytes)?;
 
     require(
@@ -1591,7 +1628,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
     if matches!(state, "handed_over" | "rolled_back") {
         // Recover a crash after committing a terminal decision but before
         // reopening the slot. A newer release owns a different token.
-        return Ok(());
+        return packages.finish_release(domain, release);
     }
     if state == "blocked" {
         return Ok(());
@@ -1607,11 +1644,16 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     && current["active"]["epoch"] == job["epoch"],
                 "当前活动版本已变化，不能回退",
             )?;
+            packages.release_gate(domain, release, None)?;
             let fenced = fingerprint(&workspace, domain, title)?;
             if current["active"] != fenced["active"] {
+                packages.finish_release(domain, release)?;
                 return Err(err("revision_conflict", "回退锁定时活动版本已变化"));
             }
             let current = fenced;
+            if service {
+                crate::services::release::stop_pilot(&workspace, job)?;
+            }
             if service
                 && current["impacts"]
                     .as_array()
@@ -1707,6 +1749,9 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             };
             publish(app, epoch);
         }
+        if service {
+            crate::services::release::restore(&workspace, job)?;
+        }
         let result = fingerprint(&workspace, domain, title)?;
         require(
             result["active"]["digest"] == *previous,
@@ -1720,7 +1765,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )?;
         }
         save(engine, row, "rolled_back", json!({"restored":result}))?;
-        return Ok(());
+        return packages.finish_release(domain, release);
     }
     let who = workspace::RequestOrigin::DomainFrame(domain);
     if matches!(state, "awaiting_first" | "awaiting_discovery") {
@@ -1750,6 +1795,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )
         }
         "installed" => {
+            packages.release_gate(domain, release, None)?;
             require(
                 fingerprint(&workspace, domain, title)? == *baseline,
                 "激活前发现项目或版本漂移",
@@ -1757,8 +1803,12 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             save(engine, row, "activating", json!({"locked_at":now()}))
         }
         "activating" => {
+            if service {
+                service_trial::current(&workspace, engine, candidate)?;
+            }
             // Only a job with a recorded, exact pre-switch snapshot may
             // recover an already-applied activation after a Host restart.
+            packages.require_admission(domain, None, Some(release))?;
             let current = fingerprint(&workspace, domain, title)?;
             let digest = text(job, "installed_digest")?;
             let epoch = if current["active"]["digest"] == digest {
@@ -1880,7 +1930,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 "awaiting_first",
                 json!({"configuration":config,"adopted":adopted,"configured_revision":configured_revision,"opened_at":now()}),
             )?;
-            Ok(())
+            packages.release_gate(domain, release, Some(target))
         }
         "awaiting_first" | "awaiting_discovery" => {
             let project = text(job, "project")?;
@@ -1898,8 +1948,35 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     "试点包或项目配置已变化",
                 )?;
                 impact::check_scope(&current, baseline, project, &job["adopted"])?;
+                packages.release_gate(domain, release, Some(project))?;
+                if state == "awaiting_discovery" {
+                    if let Some(discovery) = crate::services::release::discovered(&workspace, job)?
+                    {
+                        require(
+                            verified(engine, root, candidate)? == job["approvals"],
+                            "正式交接前上线凭证已变化",
+                        )?;
+                        save(engine, row, "handed_over", json!({"discovery":discovery}))?;
+                        return packages.finish_release(domain, release);
+                    }
+                    return Ok(());
+                }
+                crate::services::release::open(&workspace, job)?;
+                require(
+                    verified(engine, root, candidate)? == job["approvals"],
+                    "首单交接前上线凭证已变化",
+                )?;
+                if let Some(first) = crate::services::release::first(&workspace, job)? {
+                    save(
+                        engine,
+                        row,
+                        "awaiting_discovery",
+                        json!({"first":first,"published_at":now()}),
+                    )?;
+                }
                 return Ok(());
             }
+            packages.release_gate(domain, release, Some(project))?;
             let revision = candidate["manifest"]["domain"]["revision"]
                 .as_u64()
                 .ok_or_else(|| err("storage", "缺少对象版本"))?;
@@ -1940,7 +2017,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                         )?;
                         impact::check_scope(&current, baseline, project, &job["adopted"])?;
                         save(engine, row, "handed_over", json!({"first":first}))?;
-                        return Ok(());
+                        return packages.finish_release(domain, release);
                     }
                     let data = &result["data"];
                     if data["verified"] != true
@@ -2013,7 +2090,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                             "transfer_id":receipt.value["transfer_id"],"recipient_digest":configuration_hash(&receipt.value["subject"]),
                             "received_at":received,"verified_at":now()}}),
                     )?;
-                    return Ok(());
+                    return packages.finish_release(domain, release);
                 }
                 let Some(next) = outputs["next_after"].as_str() else {
                     break;
@@ -2093,7 +2170,7 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
             let workspace = app.workspace()?;
             let packages = workspace.domain_packages()?;
             let domain = text(&row.value["candidate"], "domain")?;
-            let _release = text(&row.value, "release_id")?;
+            let release = text(&row.value, "release_id")?;
             let mut resume_at = row.value["state"].clone();
             let mut epoch = row.value["epoch"].clone();
             // A Host interruption can happen after the package switch but
@@ -2106,16 +2183,20 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
                         .iter()
                         .find(|d| d["id"] == domain && d["digest"] == row.value["installed_digest"])
                 }) {
-                            epoch = active["epoch"].clone();
+                    packages.require_admission(domain, None, Some(release))?;
+                    epoch = active["epoch"].clone();
                 }
             }
-            if !epoch.is_u64() && matches!(
+            if epoch.is_u64() {
+                packages.suspend_release(domain, release)?;
+            } else if matches!(
                 row.value["state"].as_str(),
                 Some("installed" | "activating")
             ) {
                 // No activation happened. A resume must recheck the signed
                 // baseline and acquire a new fence before changing the slot.
                 resume_at = json!("installed");
+                packages.finish_release(domain, release)?;
             }
             save(
                 engine,
@@ -2151,7 +2232,7 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
             continue;
         }
         let domain = text(&job["candidate"], "domain")?;
-        let _release = text(job, "release_id")?;
+        let release = text(job, "release_id")?;
         let actual = fingerprint(&workspace, domain, text(&job["candidate"], "title")?)?;
         if job["state"] == "rolling_back" {
             reconciled = false;
@@ -2164,8 +2245,10 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 return Ok(false);
             }
             if job["epoch"].is_null() {
-                }
+                packages.require_admission(domain, None, Some(release))?;
+            }
             if job["candidate"]["plan"]["rollback_on_failure"] != true {
+                packages.suspend_release(domain, release)?;
                 if job["state"] != "blocked" {
                     save(
                         engine,
@@ -2177,6 +2260,7 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 }
                 return Ok(false);
             }
+            packages.release_gate(domain, release, None)?;
             save(
                 engine,
                 &row,
@@ -2191,6 +2275,7 @@ pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<b
                 "rolled_back",
                 json!({"cancelled":true,"activated":false}),
             )?;
+            packages.finish_release(domain, release)?;
         } else {
             return Ok(false);
         }

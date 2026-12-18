@@ -1112,6 +1112,24 @@
       ]
     },
     {
+      "method": "package.prepare",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
+      "method": "package.release",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
       "method": "permission.binding.preflight",
       "access": "read",
       "scope": "explicit",
@@ -2130,6 +2148,15 @@
       ]
     },
     {
+      "method": "query.workflow_release",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
       "method": "query.workflow_requirements",
       "access": "read",
       "scope": "explicit",
@@ -3109,6 +3136,42 @@
         "crates/core/src/command_catalog.rs",
         "crates/core/src/workflow/configured_workflows.rs",
         "crates/host/src/governance.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.feedback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/feedback.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.holdout",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/holdout.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.reconcile",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.withdraw",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/decisions.rs"
       ]
     },
     {

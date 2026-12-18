@@ -31,6 +31,7 @@ mod package;
 mod project_scope;
 mod registry;
 pub(crate) use registry::registered_archive;
+mod release_gate;
 mod service_upgrade;
 
 use lifecycle::next_epoch;

@@ -96,6 +96,8 @@ impl DomainPackages {
              INSERT OR IGNORE INTO domain_package_identities SELECT digest,id FROM domain_packages;
              CREATE TABLE IF NOT EXISTS domain_projects(
                 project TEXT PRIMARY KEY, digest TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS domain_release_gate(
+                domain TEXT PRIMARY KEY, release TEXT NOT NULL, pilot TEXT);
              CREATE INDEX IF NOT EXISTS domain_projects_digest ON domain_projects(digest);
              CREATE TABLE IF NOT EXISTS enabled_domains(
                 domain_id TEXT PRIMARY KEY,

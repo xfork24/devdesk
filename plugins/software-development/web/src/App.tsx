@@ -63,6 +63,7 @@ import {
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useMemo,
@@ -542,15 +543,42 @@ function App({
 }) {
   const route = domain.route.params;
   const routeTab = routeTabValue(route, initialTab);
-  const linkedConfiguration = JSON.stringify([
-    route.config_tab,
-    route.config_object,
-    route.permission_ref,
-    route.tool_ref,
-    route.workflow_id,
-    route.workflow_node,
-    route.workflow_port,
-    route.standard_id,
+  const configurationLinkKeys = [
+    "config_tab",
+    "config_object",
+    "permission_ref",
+    "tool_ref",
+    "workflow_id",
+    "workflow_node",
+    "workflow_port",
+    "standard_id",
+  ] as const;
+  const linkedConfiguration = JSON.stringify(
+    configurationLinkKeys.map((key) => route[key]),
+  );
+  const syncIsolatedConfigurationQuery = () => {
+    if (!domain.isolated) return;
+    const query = new URLSearchParams(location.search);
+    let changed = false;
+    for (const key of configurationLinkKeys) {
+      const value = route[key];
+      if (value) {
+        if (query.get(key) !== value) {
+          query.set(key, value);
+          changed = true;
+        }
+      } else if (query.has(key)) {
+        query.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) history.replaceState(null, "", "?" + query);
+  };
+  // Sync before rendering DomainCatalogPage so initializers reading location.search see deep-link params.
+  syncIsolatedConfigurationQuery();
+  useLayoutEffect(syncIsolatedConfigurationQuery, [
+    domain.isolated,
+    linkedConfiguration,
   ]);
   // A domain page is given the core's request boundary, bound to its epoch.
   const rpc = domain.request;

@@ -506,6 +506,7 @@ impl DomainPackages {
         let clock_epoch = self.read_clock()?.epoch;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
+        self.require_admission(&domain, None, None)?;
         if let Some((parent, child, relation)) = entity_relation {
             require(
                 parent != child
