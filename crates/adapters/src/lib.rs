@@ -182,7 +182,7 @@ mod sqlite_workflow;
 
 use dataset::*;
 pub use dataset::{core_data_root, reject_symlink};
-use file_artifacts::{ARTIFACT_DIRECTORIES, artifact_directory};
+use file_artifacts::artifact_directory;
 pub use file_artifacts::{FileArtifacts, project_storage_idle};
 use sql_rows::*;
 pub use sqlite_store::SqliteStore;

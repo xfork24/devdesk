@@ -594,7 +594,7 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     let mut rows = polls.query(params![turn, session]).map_err(storage)?;
     let mut events = Vec::new();
     while let Some(row) = rows.next().map_err(storage)? {
-        let id: String = row.get(0).map_err(storage)?;
+        let _id: String = row.get(0).map_err(storage)?;
         let at: u64 = row.get(1).map_err(storage)?;
         let mut data: Value =
             serde_json::from_str(&row.get::<_, String>(2).map_err(storage)?).map_err(storage)?;

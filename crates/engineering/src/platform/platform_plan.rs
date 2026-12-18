@@ -213,10 +213,6 @@ impl Eng<'_> {
         resources: &WorkflowResources,
     ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let grant = &request.arguments["workspace"];
-        let evidence = request.definition.qualified_name == "tests.run";
-        if let Some(witness) = self.skill_trial_witness(resources, evidence)? {
-            return self.trial_grant(request, resources, witness);
-        }
         require(
             grant.get("trial_id").is_none(),
             "对照副本不得作为正式代码授权",

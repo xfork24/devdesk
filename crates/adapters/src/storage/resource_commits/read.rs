@@ -162,8 +162,7 @@ pub(crate) fn replay_on(
                 ).optional().map_err(sqlite_error)?;
                 match event {
                     Some(detail) => detail,
-                    None => None,
-                        .ok_or_else(||err("storage", "命令版本回执缺少原事件"))?,
+                    None => return Err(err("storage", "命令版本回执缺少原事件")),
                 }
             } else {
                 versions
