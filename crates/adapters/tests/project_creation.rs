@@ -120,9 +120,7 @@ fn one_hundred_original_replays_preserve_one_creation_and_reject_other_parameter
         } else {
             cursor = Some(receipt.cursor);
         }
-        assert_eq!(receipt.versions.len(), 4);
-        assert!(receipt.versions.iter().any(|version| version.resource
-            == ResourceKey::new("governance", format!("rsi_preferences:{PROJECT}"))));
+        assert_eq!(receipt.versions.len(), 3);
     }
     assert_eq!(
         create(

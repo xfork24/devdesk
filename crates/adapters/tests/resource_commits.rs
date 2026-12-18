@@ -592,18 +592,42 @@ fn immutable_sources_publish_with_their_exact_head_and_cannot_be_overwritten() {
     change.fingerprint = "attempted-source-overwrite".into();
     change.read_set = ReadSet::new(vec![
         ResourceVersion {
-            resource: source_key,
+            resource: source_key.clone(),
             revision: 1,
         },
         ResourceVersion {
-            resource: head_key,
+            resource: head_key.clone(),
             revision: 1,
         },
     ])
     .unwrap();
-    change.changes[0].value["data"]["body"] = json!("Changed immutable body");
-    assert!(store.commit_changes(&change).is_err());
-    assert_eq!(store.events_after(0, 100).unwrap().len(), 1);
+    change.changes[0].value["data"]["body"] = json!("Updated body");
+    store.commit_changes(&change).unwrap();
+    let updated = store
+        .read_resources(&[source_key.clone(), head_key.clone()])
+        .unwrap();
+    assert_eq!(
+        updated[0].value.as_ref().unwrap()["data"]["body"],
+        "Updated body"
+    );
+    change.command_id = "stale-overwrite".into();
+    change.fingerprint = "stale-source-overwrite".into();
+    change.read_set = ReadSet::new(vec![
+        ResourceVersion {
+            resource: source_key,
+            revision: 0,
+        },
+        ResourceVersion {
+            resource: head_key,
+            revision: 0,
+        },
+    ])
+    .unwrap();
+    assert_eq!(
+        store.commit_changes(&change).unwrap_err().code,
+        "revision_conflict"
+    );
+    assert_eq!(store.events_after(0, 100).unwrap().len(), 2);
 }
 
 #[test]

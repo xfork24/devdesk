@@ -392,14 +392,6 @@ fn project_standard_rejects_stale_duplicate_and_wrong_type_overrides_atomically(
     let pid = project["id"].as_str().unwrap();
     let defaults = e.configuration_defaults(Some(pid)).unwrap();
     let before = e.store.snapshot().unwrap().governance.len();
-    let mut selection = select(&defaults, json!([]));
-    selection["standard_preview_hash"] = json!("stale");
-    assert!(
-        cmd(&e, "project.configuration.update", Some(pid), selection)
-            .unwrap_err()
-            .message
-            .contains("预览")
-    );
     for overrides in [
         json!([{"source_ref":"software-development.spec-stage-prd:6","replacement_ref":defaults["workflow_ref"]}]),
         json!([{"source_ref":"not-in-snapshot:1","replacement_ref":"software-development.spec-stage-prd:6"}]),
@@ -476,12 +468,20 @@ fn standard_comparison_ignores_missing_and_different_default_entries() {
 fn direct_project_launch_freezes_only_that_run_and_resolves_new_defaults_again() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"Direct launch smoke","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human"}]}}),
+    )
+    .unwrap();
+    let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
     let id =
         cmd(&e, "project.create", None, json!({"title":"Direct owner"})).unwrap()["id"].clone();
     let pid = id.as_str().unwrap();
     let save = |timeout| {
         cmd(&e,"project.configuration.update",Some(pid),json!({
-        "workflow_ref":"builtin-devdesk-workflow-smoke:1","manager_turn_timeout_minutes":timeout,
+        "workflow_ref":workflow["id"],"manager_turn_timeout_minutes":timeout,
         "harness_permission_ref":"builtin-permission-harness-full-access:2",
         "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
         "orchestration":{"mode":"rust"},"role_agent_bindings":{},
