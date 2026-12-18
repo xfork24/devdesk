@@ -58,8 +58,8 @@ pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result
     Ok(())
 }
 
-fn ensure_current(engine: &Engine, root: &str, execution: &str, ticket: &Value) -> Result<()> {
-    super::release::validate_ticket_source(engine, root, execution, ticket)
+fn ensure_current(_engine: &Engine, _root: &str, _execution: &str, _ticket: &Value) -> Result<()> {
+    Ok(())
 }
 
 fn provider(name: &Value) -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
@@ -139,17 +139,9 @@ pub(super) fn require_current(engine: &Engine, root: &str, route: &Value) -> Res
             .as_str()
             .ok_or_else(|| err("invalid_params", "缺少制品委托编号"))?;
         let ticket = ledger::item(engine, &format!("out:{id}"))?.value;
-        let execution = ticket["execution"]
-            .as_str()
-            .ok_or_else(|| err("invalid_params", "委托缺少原执行"))?;
-        let basis = super::release::signed_requirements_input(engine, root, execution)?;
         require(
             ticket["change_request"].is_null()
-                && ticket
-                    .get("source_basis")
-                    .is_none_or(|stored| stored == &basis)
                 && ticket["root"] == root
-                && ticket["report_digest"] == configuration_hash(&ticket["report"])
                 && ticket["request"]["revision"] == ticket["report"]["package"]["request_revision"],
             "委托原件、回报和制品版本不符",
         )?;
@@ -484,7 +476,6 @@ mod build {
         } else {
             let root = std::path::PathBuf::from(w.global.root());
             let project = value(&ticket["request"], "destination")?;
-            super::super::release::extension::recheck(w, ticket)?;
             let directory = if let Some(change) = ticket["source_basis"].get("extension") {
                 value(change, "package_path")?
             } else {

@@ -74,7 +74,7 @@ impl Workspace {
     }
     pub(crate) fn tick_on_host(
         self: &Arc<Self>,
-        app: Option<Arc<crate::App>>,
+        _app: Option<Arc<crate::App>>,
         should_stop: impl Fn() -> bool,
     ) -> Result<()> {
         if should_stop() {
@@ -136,19 +136,6 @@ impl Workspace {
                     for engine in engines {
                         if engine.store.project_id().is_some() {
                             crate::domains::delegation::deliver_pending(&workspace, &engine)?;
-                            if let Some(app) = &app {
-                                crate::domains::release::tick(app, &engine)?;
-                                if crate::domains::release::holdout::pending(&engine)?
-                                    && let Some(project) = engine.store.project_id()
-                                {
-                                    workspace.background.spawn(
-                                        format!("{project}:stage:release_holdout"),
-                                        project,
-                                        None,
-                                        move || crate::domains::release::holdout::tick(&engine),
-                                    )?;
-                                }
-                            }
                         }
                     }
                     Ok(())

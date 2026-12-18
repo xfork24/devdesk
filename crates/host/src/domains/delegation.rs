@@ -149,9 +149,7 @@ pub(super) fn inspect(
         &request.instance_id,
         &request.arguments,
     )?;
-    if request.arguments.get("delegation_id").is_none() {
-        super::release::lifecycle::inspect(engine, request, &mut result)?;
-    } else {
+    if request.arguments.get("delegation_id").is_some() {
         // Read only the link to a previously signed candidate. Do not grant the
         // recipient's project view or copy the original request into the tool.
         let row = ledger::item(engine, &format!("out:{}", id(&request.arguments)?))?;
@@ -509,7 +507,6 @@ fn begin(
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
     let kind = field(entry, "type_ref")?;
     let workflow = field(entry, "workflow_ref")?;
-    super::release::extension::recheck(workspace, o)?;
     super::handoff::validate(source, o, entry)?;
     let mut data = request_data(o, entry)?;
     if data.get("materials").is_some() {
@@ -1171,10 +1168,7 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
 // Only this specific condition is recoverable. In particular, a generic
 // "blocked" error may indicate an actual withdrawal or cancellation.
 pub(crate) fn when_source_ready<T>(result: Result<T>) -> Result<Option<T>> {
-    match result {
-        Err(e) if e.code == super::release::SOURCE_RECOVERY => Ok(None),
-        other => other.map(Some),
-    }
+    result.map(Some)
 }
 
 pub(crate) fn deliver_pending(w: &Workspace, source: &Engine) -> Result<()> {

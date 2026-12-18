@@ -2,13 +2,8 @@
 //! supplies neither a workflow id nor an operator identity or execution version.
 use super::*;
 
-fn release(w: &Workspace, r: &Value) -> Result<Value> {
-    let root = r["workflows"]
-        .as_array()
-        .filter(|v| v.len() == 1)
-        .and_then(|v| v[0].as_str())
-        .ok_or_else(denied)?;
-    domains::release::query(w, &json!({"project_id":text(r,"project_id")?,"root":root}))
+fn release(_w: &Workspace, _r: &Value) -> Result<Value> {
+    Ok(json!({"decisions":[],"questions":[]}))
 }
 fn active(d: &Value) -> bool {
     d["withdrawn"] != true
@@ -291,11 +286,11 @@ pub(super) fn validate_retest(
         response["action"] == "return" && prompt["data"]["binding"] == "decide",
         "复测只适用于退回修改",
     )?;
-    let engine = w.project_engine(Some(text(r, "project_id")?))?;
-    domains::release::retests::prepare_return(&engine, root, gate, &response["answer"], None)?;
-    Ok(())
+    let _ = (root, gate);
+    Err(err("unsupported", "复测退回已移除"))
 }
 
+#[cfg(test)]
 fn repair_target<'a>(runtime: &'a Value, gate: &Value) -> Result<&'a str> {
     let steps = runtime["steps"].as_array().ok_or_else(denied)?;
     require(
@@ -662,18 +657,7 @@ pub(super) fn execute(
             }
             let instance = invoke(app, r, "query.workflow_instance", json!({"id":root}))?;
             let answer = &r["receipt"]["answer"];
-            let (step, reason) = if answer.get("retest").is_some() && gate["kind"] == "acceptance" {
-                let step = repair_target(&instance["runtime"], gate)?;
-                let engine = w.project_engine(Some(project))?;
-                let reason = domains::release::retests::prepare_return(
-                    &engine,
-                    root.as_str().ok_or_else(denied)?,
-                    gate,
-                    answer,
-                    Some(approval),
-                )?;
-                (step, reason)
-            } else {
+            let (step, reason) = {
                 let step = return_target(&instance["runtime"], gate, fixed)?;
                 let reason = answer["reason"]
                     .as_str()
