@@ -121,7 +121,9 @@ impl Engine {
                     && next.policy_digest == controller.policy_digest,
                 "规划会话不能改派或扩权，请先取消后重新发起",
             )?;
-            next.planning = Some(request.clone());
+            let mut refreshed = request.clone();
+            refreshed["expires_at"] = json!(now() + next.policy.timeout_seconds * 3000);
+            next.planning = Some(refreshed);
         }
         next.epoch = controller.epoch + 1;
         next.checkpoint = controller.checkpoint.clone();
@@ -657,6 +659,9 @@ impl Engine {
                 controller.run_state = "runnable".into();
                 controller.reason.clear();
                 controller.wakeup_turns = 0;
+                if let Some(planning) = controller.planning.as_mut() {
+                    planning["expires_at"] = json!(now() + controller.policy.timeout_seconds * 3000);
+                }
             } else if method == "orchestration.takeover" {
                 controller.epoch += 1;
                 if c.payload["cancel_planning"] == true {

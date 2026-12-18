@@ -23,6 +23,12 @@ pub struct ComposeContract {
     pub default_harness_permission: Option<Id>,
     #[serde(default)]
     pub default_sandbox_permission: Option<Id>,
+    #[serde(default)]
+    pub tool_default_deliveries: BTreeMap<Id, Id>,
+    #[serde(default)]
+    pub workflow_default_deliveries: BTreeMap<Id, Id>,
+    #[serde(default)]
+    pub default_tool_delivery: Option<Id>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +67,8 @@ pub struct ProposedNode {
     pub sandbox_permission_ref: Option<Id>,
     #[serde(default)]
     pub required_skill_refs: Vec<Id>,
+    #[serde(default)]
+    pub workspace_input: Option<String>,
 }
 
 impl AgentPlanProposal {
@@ -121,6 +129,7 @@ impl AgentPlanProposal {
                 node.role_ref.is_none()
                     && node.tool_ref.is_none()
                     && node.workflow_ref.is_none()
+                    && node.workspace_input.is_none()
                     && step
                         .dependencies
                         .iter()
@@ -174,6 +183,7 @@ impl AgentPlanProposal {
                 item.role_ref.is_none()
                     && item.tool_ref.is_none()
                     && item.workflow_ref.is_none()
+                    && item.workspace_input.is_none()
                     && required.iter().all(|k| item.dependencies.contains(k)),
                 "不能替换阶段主责或移除前置条件",
             )?;
@@ -303,10 +313,23 @@ impl AgentPlanProposal {
                     )?;
                 }
                 (*required).to_owned()
-            } else {
-                node.delivery_ref
-                    .clone()
+            } else if let Some(given) = &node.delivery_ref {
+                given.clone()
+            } else if let Some(tool_ref) = &node.tool_ref {
+                contract
+                    .tool_default_deliveries
+                    .get(tool_ref)
+                    .or(contract.default_tool_delivery.as_ref())
+                    .cloned()
                     .unwrap_or_else(|| default_delivery.to_owned())
+            } else if let Some(workflow_ref) = &node.workflow_ref {
+                contract
+                    .workflow_default_deliveries
+                    .get(workflow_ref)
+                    .cloned()
+                    .unwrap_or_else(|| default_delivery.to_owned())
+            } else {
+                default_delivery.to_owned()
             };
 
             let mut step_inputs: BTreeMap<String, Value> = node.inputs.clone();
@@ -326,6 +349,10 @@ impl AgentPlanProposal {
             }
 
             if let Some(tool_ref) = &node.tool_ref {
+                require(
+                    node.workspace_input.is_none(),
+                    format!("工具节点 {} 不支持 workspace_input", node.key),
+                )?;
                 require(
                     contract.allowed_tools.contains(tool_ref),
                     format!("工具 {tool_ref} 不在项目授权白名单中"),
@@ -349,6 +376,10 @@ impl AgentPlanProposal {
                 }
                 steps.push(step);
             } else if let Some(workflow_ref) = &node.workflow_ref {
+                require(
+                    node.workspace_input.is_none(),
+                    format!("子工作流节点 {} 不支持 workspace_input", node.key),
+                )?;
                 require(
                     contract.allowed_workflows.contains(workflow_ref),
                     format!("子工作流 {workflow_ref} 不在项目授权白名单中"),
@@ -409,6 +440,16 @@ impl AgentPlanProposal {
                 }
                 if let Some(perm) = sandbox_perm {
                     step["sandbox_permission_ref"] = json!(perm);
+                }
+                if let Some(workspace_input) = &node.workspace_input {
+                    require(
+                        step_inputs.contains_key(workspace_input),
+                        format!(
+                            "节点 {} 的 workspace_input `{workspace_input}` 必须是已声明的输入端口或依赖节点名",
+                            node.key
+                        ),
+                    )?;
+                    step["access"] = json!({"workspace_input": workspace_input});
                 }
                 steps.push(step);
             }
@@ -472,7 +513,10 @@ mod tests {
                 "result".into(),
                 "software-development.delivery-merge-sync:2".into(),
             )]),
-            allowed_tools: BTreeSet::from(["engineering-tool-delivery-merge:2".into()]),
+            allowed_tools: BTreeSet::from([
+                "engineering-tool-delivery-merge:2".into(),
+                "engineering-tool-repository-prepare:1".into(),
+            ]),
             allowed_workflows: BTreeSet::from(["workflow-task-development:18".into()]),
             allowed_harness_permissions: BTreeSet::from([
                 "perm-harness-read:1".into(),
@@ -484,7 +528,73 @@ mod tests {
             ]),
             default_harness_permission: Some("perm-harness-write:1".into()),
             default_sandbox_permission: Some("perm-sandbox-write:1".into()),
+            tool_default_deliveries: BTreeMap::from([(
+                "engineering-tool-delivery-merge:2".into(),
+                "software-development.delivery-merge-sync:2".into(),
+            )]),
+            workflow_default_deliveries: BTreeMap::from([(
+                "workflow-task-development:18".into(),
+                "software-development.delivery-task-result:1".into(),
+            )]),
+            default_tool_delivery: Some("runtime-tool-delivery-test:1".into()),
         }
+    }
+
+    #[test]
+    fn compose_with_contract_assigns_executor_compatible_default_deliveries() {
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "混合工具、子流程与 Agent 节点",
+            "nodes": [
+                {
+                    "key": "prepare_repo",
+                    "dependencies": [],
+                    "tool_ref": "engineering-tool-repository-prepare:1"
+                },
+                {
+                    "key": "subflow",
+                    "dependencies": ["prepare_repo"],
+                    "workflow_ref": "workflow-task-development:18"
+                },
+                {
+                    "key": "review",
+                    "dependencies": ["subflow"],
+                    "role_ref": "role-dev:1",
+                    "task": "整理交付结果"
+                },
+                {
+                    "key": "merge",
+                    "dependencies": ["review"],
+                    "tool_ref": "engineering-tool-delivery-merge:2",
+                    "role_ref": "role-dev:1"
+                }
+            ],
+            "result": "merge"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &domain_contract(),
+            )
+            .unwrap();
+        assert_eq!(
+            workflow.steps[0].outputs["result"].delivery_ref,
+            "runtime-tool-delivery-test:1"
+        );
+        assert_eq!(
+            workflow.steps[1].outputs["result"].delivery_ref,
+            "software-development.delivery-task-result:1"
+        );
+        assert_eq!(
+            workflow.steps[2].outputs["result"].delivery_ref,
+            "builtin-devdesk-delivery-text:1"
+        );
+        assert_eq!(
+            workflow.steps[3].outputs["result"].delivery_ref,
+            "software-development.delivery-merge-sync:2"
+        );
     }
 
     #[test]
@@ -597,5 +707,94 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.message.contains("领域输出端口"));
+    }
+
+    #[test]
+    fn compose_with_contract_wires_workspace_input_for_agent_steps() {
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "共享仓库工作区并交由下游验证",
+            "nodes": [
+                {
+                    "key": "ws",
+                    "dependencies": [],
+                    "tool_ref": "engineering-tool-repository-prepare:1"
+                },
+                {
+                    "key": "implement",
+                    "dependencies": ["ws"],
+                    "role_ref": "role-dev:1",
+                    "task": "在工作区实现代码",
+                    "workspace_input": "ws",
+                    "harness_permission_ref": "perm-harness-write:1",
+                    "sandbox_permission_ref": "perm-sandbox-write:1"
+                },
+                {
+                    "key": "verify",
+                    "dependencies": ["ws", "implement"],
+                    "role_ref": "role-qa:1",
+                    "task": "只读检查工作区代码",
+                    "inputs": {
+                        "workspace": {"type": "source", "source": {"step": "ws", "port": "result"}}
+                    },
+                    "workspace_input": "workspace",
+                    "harness_permission_ref": "perm-harness-read:1",
+                    "sandbox_permission_ref": "perm-sandbox-read:1"
+                },
+                {
+                    "key": "merge",
+                    "dependencies": ["verify"],
+                    "tool_ref": "engineering-tool-delivery-merge:2",
+                    "role_ref": "role-dev:1"
+                }
+            ],
+            "result": "merge"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &domain_contract(),
+            )
+            .unwrap();
+        assert_eq!(
+            workflow.steps[1].access.workspace_input.as_deref(),
+            Some("ws")
+        );
+        assert_eq!(
+            workflow.steps[2].access.workspace_input.as_deref(),
+            Some("workspace")
+        );
+
+        let bad_ws: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "引用不存在的工作区输入",
+            "nodes": [
+                {
+                    "key": "implement",
+                    "dependencies": [],
+                    "role_ref": "role-dev:1",
+                    "task": "写代码",
+                    "workspace_input": "missing_port"
+                },
+                {
+                    "key": "merge",
+                    "dependencies": ["implement"],
+                    "tool_ref": "engineering-tool-delivery-merge:2",
+                    "role_ref": "role-dev:1"
+                }
+            ],
+            "result": "merge"
+        }))
+        .unwrap();
+        let err = bad_ws
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &domain_contract(),
+            )
+            .unwrap_err();
+        assert!(err.message.contains("workspace_input"));
     }
 }

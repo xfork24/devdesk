@@ -205,10 +205,12 @@ impl Eng<'_> {
         plan: &mut PlatformPlan,
     ) -> Result<PlatformAction> {
         let document = &resources.instance.plan.document;
-        let binding = document
-            .operation_evidence
-            .get(REPOSITORY_DELIVERY_EVIDENCE)
-            .ok_or_else(|| err("blocked", "工具需要冻结的交付证据合同"))?;
+        let binding = document.operation_evidence.get(REPOSITORY_DELIVERY_EVIDENCE);
+        let dynamic_auto = resources.instance.plan.document_override
+            && resources.instance.workflow_ref.starts_with("runtime-plan-");
+        if binding.is_none() && !dynamic_auto {
+            return Err(err("blocked", "工具需要冻结的交付证据合同"));
+        }
         let (context, workspace, reads) = self.platform_native_grant(request, resources)?;
         plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
         require(
@@ -223,7 +225,9 @@ impl Eng<'_> {
         )?;
         plan.basis = plan.basis.merge([version(&state)])?;
         let source = text(&request.arguments["workspace"], "revision")?;
-        self.prepare_delivery_evidence(binding, request, resources, &context, plan)?;
+        if let Some(binding) = binding {
+            self.prepare_delivery_evidence(binding, request, resources, &context, plan)?;
+        }
 
         let op = stable_object_id(
             self.store.as_ref(),

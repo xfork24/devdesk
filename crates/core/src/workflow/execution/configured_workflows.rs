@@ -1224,6 +1224,9 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                     match (&definition.producer, &step.executor) {
                         (Some(DeliveryProducer::Agent), StepExecutor::Agent { .. })
                         | (Some(DeliveryProducer::Workflow), StepExecutor::Workflow { .. })
+                        // A non-foreach child workflow step forwards the child's declared output;
+                        // the child's actual producing step is verified recursively below.
+                        | (_, StepExecutor::Workflow { foreach: None, .. })
                         | (None, _) => {}
                         (
                             Some(DeliveryProducer::Platform { tools }),
@@ -1239,7 +1242,10 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                         _ => {
                             return Err(err(
                                 "invalid_configuration",
-                                "Delivery 生产者与步骤执行方式不匹配",
+                                format!(
+                                    "{location}: Delivery {} 生产者与步骤执行方式不匹配",
+                                    port.delivery_ref
+                                ),
                             ));
                         }
                     }

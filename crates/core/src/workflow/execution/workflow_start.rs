@@ -323,7 +323,13 @@ impl Engine {
             )?;
             submission.apply(&mut workflow, &configuration)?;
             if submission.request["required"].is_null() {
-                catalog.governance.retain(|r| r.id != workflow.id);
+                let tool_fallback_id = format!(
+                    "{}:1",
+                    crate::auto_planning::tool_fallback_definition(&submission.instance)
+                );
+                catalog
+                    .governance
+                    .retain(|r| r.id != workflow.id && r.id != tool_fallback_id);
             }
         }
         let bindings = serde_json::from_value(configuration.data["role_agent_bindings"].clone())

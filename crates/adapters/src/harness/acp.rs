@@ -13,6 +13,7 @@ pub(super) struct Acp {
     pub journal: Option<acp_usage::ZcodeJournal>,
     assistant: String,
     reasoning: String,
+    last_message_id: Option<String>,
     allow_once: HashMap<String, String>,
 }
 
@@ -25,6 +26,7 @@ impl Acp {
             journal: None,
             assistant: String::new(),
             reasoning: String::new(),
+            last_message_id: None,
             allow_once: HashMap::new(),
         }
     }
@@ -179,7 +181,65 @@ fn flush(acp: &mut Acp, activity: &mut Activity, output: &mut Vec<Obs>) {
         ));
     }
     if had_reasoning || had_assistant {
+        acp.last_message_id = None;
         activity.assistant_item += 1;
+    }
+}
+
+/// OpenCode ACP can emit the `end_turn` RPC response without delivering the final
+/// `agent_message_chunk`, even though the complete assistant text is already
+/// committed in `state/opencode-data/opencode/opencode.db`. Reconcile only the
+/// exact missing suffix for the active turn's assistant message.
+fn reconcile_opencode_assistant(
+    state: &Path,
+    session_id: &str,
+    message_id: Option<&str>,
+    current: &str,
+) -> Option<String> {
+    use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+    if message_id.is_none() && current.is_empty() {
+        return None;
+    }
+    let db_path = state.join("opencode-data/opencode/opencode.db");
+    if !db_path.is_file() {
+        return None;
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(&db_path, flags).ok()?;
+    let _ = conn.busy_timeout(Duration::from_millis(200));
+    let target_message_id = match message_id {
+        Some(id) => id.to_owned(),
+        None => conn
+            .query_row(
+                "SELECT id FROM session_message WHERE session_id = ?1 AND type = 'assistant' ORDER BY seq DESC, time_updated DESC LIMIT 1",
+                params![session_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .ok()??,
+    };
+    let mut stmt = conn
+        .prepare(
+            "SELECT data FROM session_part WHERE message_id = ?1 AND session_id = ?2 AND type = 'text' ORDER BY ordinal ASC",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map(params![target_message_id, session_id], |row| {
+            row.get::<_, String>(0)
+        })
+        .ok()?;
+    let mut full = String::new();
+    for row in rows {
+        let raw = row.ok()?;
+        let value: Value = serde_json::from_str(&raw).ok()?;
+        if let Some(text) = value["text"].as_str() {
+            full.push_str(text);
+        }
+    }
+    if full.len() > current.len() && full.len() <= MAX_ASSISTANT && full.starts_with(current) {
+        Some(full[current.len()..].to_owned())
+    } else {
+        None
     }
 }
 
@@ -201,7 +261,7 @@ pub(super) fn project(
             return Err(err("provider_protocol", "ACP 帧缺少 JSON-RPC 版本"));
         }
         if frame.get("method").is_none() {
-            if frame["id"] == activity.request {
+            if terminal.is_none() && frame["id"] == activity.request {
                 let reason = frame["result"]["stopReason"].as_str();
                 if let Some(error) = frame.get("error")
                     && activity.external.is_none()
@@ -229,7 +289,6 @@ pub(super) fn project(
                     _ => vec![],
                 };
                 terminal = Some((outcome, reason));
-                break;
             }
             continue;
         }
@@ -255,6 +314,9 @@ pub(super) fn project(
                         let Some(text) = update["content"]["text"].as_str() else {
                             continue;
                         };
+                        if let Some(id) = update["messageId"].as_str().filter(|s| !s.is_empty()) {
+                            acp.last_message_id = Some(id.to_owned());
+                        }
                         observe_admission(activity, &mut output);
                         require(
                             acp.assistant.len() + text.len() <= MAX_ASSISTANT,
@@ -342,6 +404,20 @@ pub(super) fn project(
     if let Some((outcome, reason)) = terminal {
         acp.bridge.revoke();
         observe_admission(activity, &mut output);
+        if worker.provider == HarnessProvider::Opencode
+            && outcome == ProviderTerminal::Completed
+            && let Some(tail) = reconcile_opencode_assistant(
+                &acp.state,
+                &worker.session,
+                acp.last_message_id.as_deref(),
+                &acp.assistant,
+            )
+            && acp.assistant.len() + tail.len() <= MAX_ASSISTANT
+        {
+            acp.assistant.push_str(&tail);
+            activity.serial += 1;
+            output.push(assistant(activity, MessageMode::Delta, tail));
+        }
         flush(acp, activity, &mut output);
         for (item, sample) in samples {
             output.push(Obs::Message {
@@ -605,6 +681,43 @@ fn prompt_rejection_preserves_the_provider_rate_limit() {
             && from_obs.message.contains("USAGE_LIMIT_EXCEEDED"),
         "{}",
         from_obs.message
+    );
+}
+
+#[test]
+fn reconcile_opencode_assistant_recovers_dropped_tail() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_dir = dir.path().join("opencode-data/opencode");
+    fs::create_dir_all(&db_dir).unwrap();
+    let db_path = db_dir.join("opencode.db");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);
+         CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);",
+    )
+    .unwrap();
+    let full_json = r#"{"status":"completed","summary":"verified","outputs":{"result":"ok"}}"#;
+    let truncated = &full_json[..full_json.len() - 19];
+    conn.execute(
+        "INSERT INTO session_message VALUES ('msg_1', 'ses_1', 'assistant', 2, 100, 200, '{}')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO session_part VALUES ('msg_1', 'ses_1', 0, 'text', NULL, 100, 200, ?1)",
+        rusqlite::params![json!({"type": "text", "text": full_json}).to_string()],
+    )
+    .unwrap();
+
+    let tail = reconcile_opencode_assistant(dir.path(), "ses_1", Some("msg_1"), truncated).unwrap();
+    assert_eq!(format!("{truncated}{tail}"), full_json);
+    assert_eq!(
+        reconcile_opencode_assistant(dir.path(), "ses_1", Some("msg_1"), full_json),
+        None
+    );
+    assert_eq!(
+        reconcile_opencode_assistant(dir.path(), "ses_1", None, ""),
+        None
     );
 }
 
