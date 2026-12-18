@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.pi",
+  "revision": 1,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · Pi · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.pi:1",
+  "data": {}
+}

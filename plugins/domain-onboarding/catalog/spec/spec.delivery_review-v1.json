@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.delivery_review",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Engineering Delivery Review",
+  "data": {
+    "schema_version": 3,
+    "body": "# 独立工程交付复核规范\n\n- **委托路径（`delegated`）**：核对远端合入提交、独立测试与回归报告、以及受管领域包制品来源与摘要。\n- **直装路径（`direct`）**：核对受管构建配方与对外公开接口声明。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Independent Engineering Delivery Review",
+        "instructions": "委托路径核对合入提交、独立测试与制品来源；直装路径核对配方与公开接口。"
+      }
+    ]
+  }
+}

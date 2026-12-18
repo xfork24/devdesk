@@ -1,0 +1,11 @@
+[
+  {
+    "id": "domain-onboarding.home",
+    "title": "领域接入",
+    "context": "project",
+    "kind": "page",
+    "projection": true,
+    "query": "query.workspace",
+    "fields": []
+  }
+]

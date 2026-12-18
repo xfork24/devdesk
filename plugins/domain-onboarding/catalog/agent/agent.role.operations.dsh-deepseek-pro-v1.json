@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.dsh-deepseek-pro",
+  "revision": 1,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · DSH · DeepSeek Pro",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.dsh-deepseek-pro:1",
+  "data": {}
+}

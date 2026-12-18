@@ -1,10 +1,9 @@
 {
-  "software-development": {
-    "builder": "plugins/software-development/build.py"
-  },
+  "software-development": {"builder":"plugins/software-development/build.py"},
+  "domain-onboarding": {"builder":"plugins/domain-onboarding/build.py"},
   "pile-driving-report": {
-    "repository": "xfork24/chec-integration-test",
-    "path": "/Users/hengliu/workspace/chec-integration-test",
-    "builder": "build.sh"
+    "repository":"xfork24/chec-integration-test",
+    "path":"/Users/hengliu/workspace/chec-integration-test",
+    "builder":"build.sh"
   }
 }

@@ -22,6 +22,7 @@ python3 tests/entrypoints/prepare_project_test_runtime.py
 cargo test --workspace --locked
 cargo build --locked -p devdesk-host
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host
+bash scripts/check/check-domain-onboarding.sh
 python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host
 python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host
 python3 tests/entrypoints/http_contract.py target/debug/devdesk-host

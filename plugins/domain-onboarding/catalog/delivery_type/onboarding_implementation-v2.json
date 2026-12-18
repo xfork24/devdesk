@@ -1,0 +1,40 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.onboarding_implementation",
+  "revision": 2,
+  "scope": "global",
+  "name": "Candidate Source & Engineering Receipt",
+  "spec_refs": [
+    "domain-onboarding.spec.onboarding_implementation:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "delegation_id",
+        "evidence",
+        "route"
+      ],
+      "properties": {
+        "delegation_id": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1
+        },
+        "route": {
+          "type": "string",
+          "enum": [
+            "direct",
+            "delegated"
+          ]
+        },
+        "model": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

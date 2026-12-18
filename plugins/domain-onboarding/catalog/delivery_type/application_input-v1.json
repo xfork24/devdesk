@@ -1,0 +1,33 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.application_input",
+  "revision": 1,
+  "scope": "global",
+  "name": "Business Requirements & Source Materials",
+  "spec_refs": [
+    "domain-onboarding.spec.application_input:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "materials",
+        "request",
+        "title"
+      ],
+      "properties": {
+        "materials": {
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "x-devdesk-material-list": "materials"
+    }
+  }
+}

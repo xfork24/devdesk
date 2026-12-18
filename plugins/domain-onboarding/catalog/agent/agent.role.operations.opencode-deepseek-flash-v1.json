@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.opencode-deepseek-flash",
+  "revision": 1,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · OpenCode · DeepSeek Flash",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.opencode-deepseek-flash:1",
+  "data": {}
+}

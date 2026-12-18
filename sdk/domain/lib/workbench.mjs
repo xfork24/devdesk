@@ -200,7 +200,7 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
     ? "home[" + JSON.stringify(layout.export) + "]"
     : "kit.BusinessDirectory";
   const layoutProps = layout
-    ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:${JSON.stringify(layout.receiver ?? "")}, Page:${layoutPage}},`
+    ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:${JSON.stringify(layout.receiver ?? "domain-onboarding")}, Page:${layoutPage}},`
     : "";
   const settingsProps = spec.projectSettings
     ? `projectSettings: home[${JSON.stringify(spec.projectSettings.export)}],`

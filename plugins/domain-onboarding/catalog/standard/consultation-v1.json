@@ -1,0 +1,15 @@
+{
+  "type": "standard",
+  "identity": "domain-onboarding.consultation",
+  "revision": 1,
+  "scope": "global",
+  "name": "Single-Topic Business Consultation Standard",
+  "root_workflow_refs": [
+    "domain-onboarding.clarification:1",
+    "domain-onboarding.model_review:1"
+  ],
+  "default_workflow_ref": "domain-onboarding.clarification:1",
+  "data": {
+    "schema_version": 4
+  }
+}

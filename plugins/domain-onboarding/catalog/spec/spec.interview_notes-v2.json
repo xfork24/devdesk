@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.interview_notes",
+  "revision": 2,
+  "scope": "global",
+  "name": "Interview Notes & Business Boundaries",
+  "data": {
+    "schema_version": 3,
+    "body": "# 访谈记录与业务边界规范\n\n## 1. 访谈边界与记录原则\n\n- 允许输入仅为纯文字、单个文件或多批混合文件；严禁强行索要与业务无关的表格或日期。\n- 严格区分用户原话、材料事实与假设，核实参与人、触发条件、预期结果、例外场景与责任归属。\n- **业务规则与样本真值闭合**：完成 `interview` 前必须向业务方逐项确认并落盘：样本输入对应的逐列预期结果（Ground Truth）、字段裁剪/清洗/归一化规则、异常与低置信度数据的处置策略，以及静默模式（`none`）与交互模式（`interactive`）下的行为差异；**严禁**将未闭合的业务规则、口径取舍或样本预期推迟到 `outline` 设计阶段再决定。\n- 遇到会改变业务结果的歧义时，通过 `needs_input` 展示不同解释并请用户选择。\n\n## 技术探索（`@study`）协议\n\n- **输出封套纪律**：仅返回工作流要求的一份 JSON 封套，严禁在封套外附带问题、说明、Markdown 围栏或其他 JSON。只对未核实的原件读取一次，成功后沿用凭据。\n- **先问业务事实，再做技术验证**：访谈期间先使用普通 `needs_input` 请申请人补足业务事实并等待答复，不在同一轮混入 `@study`；仅对业务歧义使用普通 `needs_input` 确认。\n- **触发 `@study` 的格式**：面对需要平台验证的技术不确定性时，在 `needs_input` 封套的 `summary` 中以 `@study ` 开头紧跟单行转义 JSON 字符串（无解释、无尾注），并等待平台回送凭据：\n\n```json\n{\n  \"question_id\": \"问题标识（必填）\",\n  \"model_revision\": 1,\n  \"clauses\": [\"受影响条款（必填）\"],\n  \"question\": \"待验证技术问题（必填）\",\n  \"constraints\": [\"可行性约束\"],\n  \"capabilities\": [\"能力列表\"],\n  \"alternatives\": [\"可选解释（首轮 2–8 项，只试风险解释）\"],\n  \"examples\": [\"合成标识原文（仅标识原文，不给整行）\"],\n  \"hypothesis\": \"当前假设\",\n  \"cases\": [{ \"input\": {}, \"expected\": {} }],\n  \"transform\": \"identity | trim | sum | group_sum\",\n  \"stop_after\": 1\n}\n```\n\n- **试验与安全边界**：\n  - 仅提交已获准公开的合成小样，严禁提交原件、留验答案、仓库、内部材料编号或密钥。\n  - `constraints` 触发可行性检查，`alternatives` 触发方案比较，`hypothesis` 与 `cases` 触发原型与独立核对。\n  - `transform` 限于 `identity`、`trim`、`sum`、`group_sum`；按键汇总时 `input = { rows: [{ key, value }], key_type: \"text\" | \"number\", source_lost }`，`expected = { groups: { \"<key>\": <value_sum> } }` 或 `{ status: \"needs_input\" }`。同一试验仅用一种 `key_type`，`expected` 为合规业务期望，`groups` 为 `value` 求和结果（非行计数）。\n  - 反例交由业务方确认；来源丢失时须先询问补件处置，复验时加入显式 `source_lost` 独立样例。\n  - 每轮仅提交当前待验假设与案例，且 `stop_after` 不小于本轮案例数；下一轮保持同一 `question_id`、递增 `model_revision` 并更新有影响的依据，不重复同一实验。\n  - 保留已证实的无关条款，不必固定调用全部服务；只有证据充分或已有人工处置后才能提交独立评审。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Interview Notes & Business Boundaries",
+        "instructions": "兼容纯文字或混合文件输入，不索要无关表格或日期；区分原话、材料事实与假设，核实参与人、触发、结果、例外与责任；访谈结束前必须收口样本逐列预期结果、字段清洗规则、异常/低置信处置及静默/交互模式差异，禁止将未决业务规则推迟到 outline；业务歧义用普通 `needs_input` 确认，技术探索严格按 `@study` 单行转义 JSON 协议仅提交公开合成小样并逐轮递增 `model_revision`。"
+      }
+    ]
+  }
+}

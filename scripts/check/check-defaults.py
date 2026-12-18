@@ -101,5 +101,6 @@ if __name__ == "__main__":
         core = check_catalog(ROOT.parent / "kernel/core", set())
         engineering = check_catalog(ROOT.parent / "kernel/engineering", set())
         check_catalog(ROOT / "software-development/catalog", core | engineering, "software-development")
+        check_catalog(ROOT / "domain-onboarding/catalog", core | engineering, "domain-onboarding")
     except (OSError, KeyError, ValueError) as error:
         raise SystemExit(f"check-defaults: {error}") from error

@@ -1,0 +1,30 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+  "role_refs": [
+    "domain-onboarding.role.reviewer:1"
+  ],
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "harness_ref": "builtin-harness-mcode-managed:2",
+  "skills": [
+    "domain-onboarding.skill.reviewer:2"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-workflow-delegation-inspect:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.repository_receipt",
+  "revision": 1,
+  "scope": "global",
+  "name": "Selected Repository Evidence",
+  "data": {
+    "schema_version": 3,
+    "body": "# 仓库准备回执\n\n已有仓库选择时必须调用 github.repository.prepare({})，原样提交该次真实平台回执，仓库身份、可见性、默认分支、提交均不得猜测。没有仓库选择时允许 status=not_requested，禁止建仓。结果不明先核对原操作，不重复创建；技术异常交主管处理。",
+    "checks": [
+      {
+        "key": "receipt",
+        "name": "Actual Repository Receipt",
+        "instructions": "核对输出是否为本步骤真实平台工具回执且对应冻结申请；仅在申请未指定仓库时允许 not_requested。"
+      }
+    ]
+  }
+}

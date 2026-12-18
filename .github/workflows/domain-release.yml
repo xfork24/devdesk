@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        domain: [software-development]
+        domain: [software-development, domain-onboarding]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: domain-sdk
@@ -180,6 +180,7 @@ jobs:
           ./scripts/release/package.sh software-development
           version=$(python3 plugins/software-development/build.py --version)
           printf 'archive=dist/software-development-%s.zip\n' "$version" >> "$GITHUB_OUTPUT"
+      - run: ./scripts/release/package.sh domain-onboarding
       - run: python3 scripts/release/domains.py verify dist
       - run: python3 tests/entrypoints/domain_release_set.py dist
       - name: Compare checkout and SDK-only builds
@@ -187,6 +188,7 @@ jobs:
           SOFTWARE_ARCHIVE: ${{ steps.software.outputs.archive }}
         run: |
           python3 scripts/release/archives.py compare "$SOFTWARE_ARCHIVE" independent/software-development.zip
+          python3 scripts/release/archives.py compare dist/domain-onboarding-*.zip independent/domain-onboarding.zip
       - run: ./web/node_modules/.bin/playwright install --with-deps chromium
       - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
       - run: node --test tests/entrypoints/domain_delivery_evidence.mjs tests/entrypoints/domain_branches.mjs
@@ -206,6 +208,7 @@ jobs:
           path: |
             dist/devdesk-core-web-*.tar.gz*
             ${{ steps.software.outputs.archive }}*
+            dist/domain-onboarding-*.zip*
           if-no-files-found: error
 
   release-source:
@@ -257,7 +260,7 @@ jobs:
           DEVDESK_RELEASE_DOMAIN_KEY: ${{ secrets.DEVDESK_RELEASE_DOMAIN_KEY }}
           DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY: ${{ vars.DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY }}
           DEVDESK_RELEASE_DOMAIN_KEY_ID: ${{ vars.DEVDESK_RELEASE_DOMAIN_KEY_ID }}
-        run: scripts/release/sign-domains.sh release/software-development-*.zip
+        run: scripts/release/sign-domains.sh release/software-development-*.zip release/domain-onboarding-*.zip
       - run: |
           python3 scripts/release/release-record.py release
           # Build receipts are embedded into the attested record.

@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.acceptance",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Acceptance Report",
+  "data": {
+    "schema_version": 3,
+    "body": "# 独立验收报告规范\n\n- **逐项核算并附试装原件**：对照已签需求逐项核算并列出实测结果，附上真实试装原件。\n- **核查批次留证**：对 `candidate.trial.batch_evidence` 中的每份回执，核对原件后在 `checks` 中明确引用 `execution_id` 及观察结果。\n- **原样绑定摘要**：`archive_sha256` 取候选 `archive.sha256`，`sample_sha256` 取 `sample.sha256`。\n- **不通过即退回**：任何核验项未通过必须退回责任岗位修复，严禁送签。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Independent Acceptance Report",
+        "instructions": "逐项核算试装成品并附原件；核对 `candidate.trial.batch_evidence` 并在 `checks` 引用 `execution_id` 与实测结论；原样复制 `archive.sha256` 与 `sample.sha256`；未通过时退回责任岗位，不可送签。"
+      }
+    ]
+  }
+}

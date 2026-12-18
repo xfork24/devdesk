@@ -1,0 +1,49 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.model_review_result",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Model Review Findings",
+  "spec_refs": [
+    "domain-onboarding.spec.model_review_result:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "evidence",
+        "examples",
+        "summary"
+      ],
+      "properties": {
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "summary": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 4096,
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

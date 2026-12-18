@@ -1,0 +1,43 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.model_review_input",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Model Review Brief",
+  "spec_refs": [
+    "domain-onboarding.spec.model_review_input:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "acceptance",
+        "materials",
+        "request",
+        "title"
+      ],
+      "properties": {
+        "acceptance": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 4096
+        },
+        "materials": {
+          "type": "array"
+        },
+        "request": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 16000
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 200
+        }
+      },
+      "x-devdesk-material-list": "materials"
+    }
+  }
+}

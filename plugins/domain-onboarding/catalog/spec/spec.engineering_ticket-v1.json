@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.engineering_ticket",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Package Engineering Delegation Ticket",
+  "data": {
+    "schema_version": 3,
+    "body": "# 领域包工程委托单规范\n\n- **准备可复现需求**：基于已确认定义与目标环境组织清晰的 Feature 研发需求，仅转交允许公开的合成数据。\n- **发起唯一委托**：调用 `workflow.delegation.offer` 向 `destination` 发起唯一请求：\n  - `entry`：`sdk.domain-package.v1`\n  - `request_key`：同一事项内保持稳定\n  - 首次请求 `revision` 与 `data.request_revision` 均为 `1`\n  - `data` 必填：`title`、`initial_requirement`、`objectives`、`scope`、`constraints`、`decisions`、`model_ref`、`acceptance`、`deliverables`、`implementation_context` 与 `materials`\n- **交付与协作边界**：发出委托后只交付真实 `delegation_id` 与摘要，由平台等待工程回报；若涉及业务决策，请分析师澄清。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Domain Package Engineering Delegation Ticket",
+        "instructions": "用 `workflow.delegation.offer`（`entry=sdk.domain-package.v1`，稳定 `request_key`，首次 `revision=1`）提交公开、可复现的 Feature 委托单并配齐 `data` 必填字段；仅交付真实委托编号与摘要，不转交未授权原件。"
+      }
+    ]
+  }
+}

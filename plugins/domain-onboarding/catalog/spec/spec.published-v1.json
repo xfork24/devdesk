@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.published",
+  "revision": 1,
+  "scope": "global",
+  "name": "Release Intent Receipt",
+  "data": {
+    "schema_version": 3,
+    "body": "# 发布意图回执规范\n\n绑定已获批的发布身份与记录；正式完成交接前必须先核对业务方实际首单回执。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Release Intent Receipt",
+        "instructions": "绑定已批准的发布身份，并要求后续核对首单后方可完成交接。"
+      }
+    ]
+  }
+}

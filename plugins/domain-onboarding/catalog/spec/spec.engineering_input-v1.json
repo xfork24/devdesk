@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.engineering_input",
+  "revision": 1,
+  "scope": "global",
+  "name": "Approved Definition & Engineering Environment",
+  "data": {
+    "schema_version": 3,
+    "body": "# 已批准定义与工程环境输入规范\n\n- 提交已人工确认的领域定义原件、正式确认编号、接收研发项目与目标运行环境。\n- 定义必须完整且不存在未决业务问题；仅使用获准公开的数据。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Approved Definition & Engineering Environment",
+        "instructions": "提交已确认的定义原件、确认编号、接收项目与目标环境；定义须完整无未决问题，仅含授权公开数据。"
+      }
+    ]
+  }
+}

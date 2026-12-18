@@ -1,0 +1,48 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.brief",
+  "revision": 1,
+  "scope": "global",
+  "name": "Initial Business Brief",
+  "spec_refs": [
+    "domain-onboarding.spec.brief:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "day",
+        "destination",
+        "materials",
+        "previous",
+        "references",
+        "request",
+        "title"
+      ],
+      "properties": {
+        "day": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "materials": {
+          "type": "array"
+        },
+        "previous": {
+          "type": "string"
+        },
+        "references": {
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.implementation",
+  "revision": 1,
+  "scope": "global",
+  "name": "Implementation Evidence",
+  "spec_refs": [
+    "domain-onboarding.spec.implementation:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "delegation_id",
+        "evidence",
+        "route"
+      ],
+      "properties": {
+        "delegation_id": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1
+        },
+        "route": {
+          "type": "string",
+          "enum": [
+            "direct",
+            "delegated"
+          ]
+        }
+      }
+    }
+  }
+}

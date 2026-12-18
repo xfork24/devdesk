@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.dsh-glm-5-3",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Architect · DSH · GLM 5.3",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.dsh-glm-5-3:1",
+  "data": {}
+}

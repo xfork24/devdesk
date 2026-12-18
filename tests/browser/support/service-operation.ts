@@ -8,6 +8,7 @@ function readPackage(name: string) {
 }
 const services = [
   ...readPackage("software-development/domain.json").services,
+  ...readPackage("domain-onboarding/domain.json").services,
 ];
 
 // Test doubles model the selected resource, not the HTTP envelope. Decode
