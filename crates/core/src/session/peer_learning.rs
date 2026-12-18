@@ -151,36 +151,7 @@ impl Engine {
             };
             let mut event = json!({"action":action,"offer_id":id,"digest":digest});
             if action == "feedback" {
-                fields(body, &["action", "offer_id", "digest", "request_id"])?;
-                let request = text(body, "request_id")?;
-                let project = &ch.peers[0].project_id;
-                let current = one(self.store.as_ref(), "governance", &request)?;
-                let observed =
-                    self.query_workflow_improvement(&json!({"project_id":project,"id":request}))?;
-                let data = &observed["data"];
-                let source = &data["policy"]["delegation"]["peer_suggestion"];
-                require(
-                    current.revision == observed["revision"]
-                        && source["link"]["message_id"] == id
-                        && source["link"]["digest"] == *digest
-                        && source["binding"] == row.data["binding"]
-                        && (data["use_receipt"].is_object()
-                            || observed["rollback"].is_object()
-                            || data["outcome"] == "rejected"),
-                    "反馈需要实际使用、拒绝或回退的本地依据",
-                )?;
-                guards.push(version(&current));
-                event["outcome"] = if observed["rollback"].is_object() {
-                    json!("rolled_back")
-                } else {
-                    data["outcome"].clone()
-                };
-                event["evidence_digest"] = json!(configuration_hash(&(
-                    &data["use_receipt"],
-                    &data["evaluation_report"],
-                    &observed["rollback"]
-                )));
-                require(!prior().any(|v| v == event), "该结果已反馈")?;
+                return Err(err("unsupported", "工作流改进反馈已移除"));
             } else {
                 fields(body, &["action", "offer_id", "digest", "reason"])?;
                 require(

@@ -34,7 +34,6 @@ impl Workspace {
                 | "query.workflow_contexts"
                 | "query.workflow_materials"
                 | "query.workflow_executions"
-                | "query.workflow_improvement"
                 | "query.workflow_record"
         ) {
             let engine = self.project_engine(params["project_id"].as_str())?;
@@ -469,11 +468,6 @@ impl Workspace {
                 method,
                 "project.configuration.update"
                     | "agent.channel.configure"
-                    | "workflow.improvement.decide"
-                    | "workflow.improvement.experience"
-                    | "workflow.improvement.configure"
-                    | "workflow.improvement.rollback"
-                    | "workflow.improvement.release"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"

@@ -8,7 +8,6 @@ use crate::{
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
     workflow_commits::WorkflowCommit,
-    workflow_improvement::ImprovementLaunch,
     workflow_resources::version,
     *,
 };
@@ -63,39 +62,7 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
     ) -> Result<Value> {
-        self.start_workflow(c, fingerprint, context, None, None)
-    }
-
-    pub(crate) fn start_improvement_run(
-        &self,
-        command: &Command,
-        launch: ImprovementLaunch,
-    ) -> Result<Value> {
-        let context = InvocationContext::workflow(
-            WorkflowActor::Coordinator {
-                source_id: launch.request.id.clone(),
-            },
-            self.store.project_id(),
-        );
-        let fingerprint = configuration_hash(&("workflow.improvement.run", command, &context));
-        self.start_workflow(command, &fingerprint, &context, None, Some(launch))
-    }
-
-    pub(crate) fn start_platform_improvement_delivery(
-        &self,
-        command: &Command,
-        launch: ImprovementLaunch,
-        binding: &DomainWorkflowBinding,
-    ) -> Result<Value> {
-        let context = InvocationContext::workflow(
-            WorkflowActor::Coordinator {
-                source_id: launch.request.id.clone(),
-            },
-            self.store.project_id(),
-        );
-        let fingerprint =
-            configuration_hash(&("platform.improvement.delivery", command, binding, &context));
-        self.start_workflow(command, &fingerprint, &context, Some(binding), Some(launch))
+        self.start_workflow(c, fingerprint, context, None)
     }
 
     pub fn start_domain_workflow(
@@ -126,7 +93,7 @@ impl Engine {
         // A neighboring start can publish its plan while this request is compiling.
         // Rebuild from the current catalog, retaining the original owner version and command ID.
         for attempt in 0..3 {
-            match self.start_workflow(c, &fingerprint, context, Some(binding), None) {
+            match self.start_workflow(c, &fingerprint, context, Some(binding)) {
                 Err(error)
                     if attempt < 2
                         && error.code == "revision_conflict"
@@ -216,7 +183,6 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
         domain: Option<&DomainWorkflowBinding>,
-        improvement: Option<ImprovementLaunch>,
     ) -> Result<Value> {
         if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return self.store.restore_runtime_record(&receipt.result);
@@ -283,7 +249,6 @@ impl Engine {
             &mut commit,
             &owner,
             domain,
-            improvement.as_ref(),
             proposal.as_ref(),
         )?;
         let choice = c
@@ -315,7 +280,7 @@ impl Engine {
             submission.materialize(&mut catalog, &owner.scope)?;
         } else if automatic {
             require(
-                !existing && improvement.is_none(),
+                !existing,
                 "请先结束现有主管会话再发起全自动规划",
             )?;
             if domain.is_none() {
@@ -335,7 +300,6 @@ impl Engine {
             &owner,
             &mut catalog,
             domain,
-            improvement.as_ref(),
             proposal.as_ref().map(|v| v.instance.as_str()),
         )?;
         require(
@@ -587,44 +551,19 @@ impl Engine {
         &self,
         commit: &mut WorkflowCommit<'_>,
         owner: &WorkOwnerFacts,
-        domain: Option<&DomainWorkflowBinding>,
-        improvement: Option<&ImprovementLaunch>,
+        _domain: Option<&DomainWorkflowBinding>,
         proposal: Option<&crate::auto_planning::Proposal>,
     ) -> Result<()> {
-        let c = commit.command;
+        let _c = commit.command;
         let context = commit.context;
         commit.witness(owner.read_set.versions().iter().cloned())?;
-        // A trial owns its request, never the business root. Launch and the request's
-        // transition to a single observed execution share the same OCC commit.
-        if improvement.is_none_or(|launch| {
-            matches!(launch.run, ImprovementRun::Use | ImprovementRun::Delivery)
-        }) {
-            let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
-            require(
-                active.value.as_ref().is_some_and(|v| v["active"] == false),
-                "同一工作已有未结束根流程",
-            )?;
-            commit.witness([version(&active)])?;
-        }
-        if let Some(launch) = improvement {
-            require(
-                (if domain.is_some() {
-                    launch.run == ImprovementRun::Delivery
-                        && launch.request.data["delivery_work"]["id"] == owner.id
-                        && launch.request.data["delivery_work"]["project"] == owner.project
-                } else {
-                    owner.id == owner.project
-                }) && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
-                    && launch.request.scope == Scope::project(&owner.project)
-                    && c.payload["workflow_ref"]
-                        .as_str()
-                        .is_none_or(|r| r == launch.workflow_ref),
-                "改进流程启动必须匹配冻结的项目和策略",
-            )?;
-            commit.witness([version(&launch.selected), version(&launch.policy)])?;
-            commit.coordinator_origin =
-                Some(json!({"kind":"workflow_improvement","request_id":launch.request.id}));
-        } else if !matches!(context.actor(), WorkflowActor::Human) {
+        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
+        require(
+            active.value.as_ref().is_some_and(|v| v["active"] == false),
+            "同一工作已有未结束根流程",
+        )?;
+        commit.witness([version(&active)])?;
+        if !matches!(context.actor(), WorkflowActor::Human) {
             let WorkflowActor::Controller {
                 controller_id,
                 session_id,
@@ -700,7 +639,6 @@ impl Engine {
         owner: &WorkOwnerFacts,
         catalog: &mut ProjectState,
         domain: Option<&DomainWorkflowBinding>,
-        improvement: Option<&ImprovementLaunch>,
         reserved: Option<&str>,
     ) -> Result<(Id, ConfigurationRecord)> {
         let c = commit.command;
@@ -770,7 +708,7 @@ impl Engine {
             selection_payload,
             inherited.as_ref(),
             reserved.or_else(|| {
-                (improvement.is_some() || inherited_project).then_some(instance_id.as_str())
+                inherited_project.then_some(instance_id.as_str())
             }),
         )?;
         Ok((instance_id, configuration))
