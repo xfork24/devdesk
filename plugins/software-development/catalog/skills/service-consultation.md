@@ -6,8 +6,7 @@
 
 - **受托研发不反向发起咨询**：若原始需求具有 `delegated` 来源，或 `workflow.service` 返回 `route=parent`，补问必须沿原委托返回——安排原岗位通过 `needs_input` 提问并严守原问题公开范围，严禁反向发起业务咨询或新接入。
 - **独立研发按需调用**：独立 Feature / Task 在流程启动后，可先调用 `workflow.service`（`action=catalog`）查看本项目当前获准的服务列表：
-  - 业务规则存在实质歧义：优先在派发需求分析前调用 `domain-onboarding.business-clarification` 澄清。
-  - 已有领域模型需独立核实：调用 `domain-onboarding.model-review`。
+  - 业务规则存在实质歧义或已有领域模型需独立核实时，按获准目录中对应的外部领域服务发起受控咨询。
   - 若无对应授权绑定，或普通软件开发无需跨领域协作，直接沿用原流程。
 
 ## 2. 发起与跟进流程

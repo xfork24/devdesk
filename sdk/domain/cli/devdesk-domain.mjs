@@ -786,28 +786,7 @@ try {
       );
     const call = url ? rpcCall.bind(null, url, await openHostSession(url)) : null;
     if (root) {
-      const intake = await call("query.domain.active", { domain_id: "domain-onboarding" });
-      const { decisions } = await call("query.workflow_release", {
-        project_id: option("--intake-project"),
-        root,
-        domain_epoch: intake.epoch,
-      });
-      const record = decisions?.find(
-        (x) =>
-          x.kind === "definition" &&
-          x.instance_id === root &&
-          x.signed &&
-          x.status === "completed" &&
-          !x.withdrawn &&
-          !x.invalidated &&
-          x.audit?.ready &&
-          x.confirmation_id &&
-          x.data?.blueprint &&
-          digest(x.data.blueprint) === result.definition_sha256 &&
-          digest(x.data.extension ?? null) === digest(input.extension ?? null),
-      );
-      if (!record) throw new Failure("没有找到与本版定义完全一致的有效签署");
-      result.approval = { root, confirmation: record.confirmation_id, output: record.output };
+      throw new Failure("当前版本不支持 --root 签署核对");
     }
     let installed;
     if (project) {

@@ -2,24 +2,8 @@
 use super::*;
 use devdesk_core::ports::AgentContextReader;
 
-fn preferences(conn: &rusqlite::Connection, project: &str) -> Result<RsiPreferences> {
-    let row = load_table_filtered_params::<Value>(
-        conn,
-        "governance_records",
-        "type='rsi_preferences' AND id=?1",
-        &[&format!("rsi_preferences:{project}")],
-    )?
-    .pop()
-    .map(ConfigurationRecord::from_storage)
-    .transpose()?;
-    let Some(row) = row else {
-        return Ok(RsiPreferences::default());
-    };
-    require(
-        row.scope == Scope::project(project),
-        "项目授权无效",
-    )?;
-    row.decode()
+fn preferences(_conn: &rusqlite::Connection, _project: &str) -> Result<RsiPreferences> {
+    Ok(RsiPreferences::default())
 }
 
 fn candidates(root: &Path, pid: &str, subject: &str) -> Result<Vec<ConfigurationRecord>> {

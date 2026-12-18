@@ -24,7 +24,6 @@ const pages = {
     ["query.project_workflow_summary", "query.workflow_instance"],
   ],
   projects: ["项目管理", "projects", []],
-  improvement: ["团队改进", "actors", ["query.workflow_improvement"]],
   requests: ["需求与改进", "fulfillment", ["query.workflow_delegation"]],
   history: ["历史记录", "history", ["query.history"]],
   settings: ["项目设置", "settings", ["query.project_configuration"]],
@@ -201,7 +200,7 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
     ? "home[" + JSON.stringify(layout.export) + "]"
     : "kit.BusinessDirectory";
   const layoutProps = layout
-    ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:"domain-onboarding", Page:${layoutPage}},`
+    ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:${JSON.stringify(layout.receiver ?? "")}, Page:${layoutPage}},`
     : "";
   const settingsProps = spec.projectSettings
     ? `projectSettings: home[${JSON.stringify(spec.projectSettings.export)}],`
