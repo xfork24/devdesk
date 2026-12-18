@@ -1129,7 +1129,7 @@ impl Engine {
             false,
         );
         intent.id = key.id.clone();
-        intent.data["general_experience"] = json!(references);
+        intent.data["general_experience"] = json!([]);
         let mut guards = authority;
         guards.extend(self.peer_delivery_guard(&(&dispatch.turn).into())?);
         guards.extend([
@@ -1157,37 +1157,11 @@ impl Engine {
         ]);
         intent.data["read_set"] = json!(ReadSet::new(guards.clone())?);
         intent.content_hash = content_digest(&intent.refs, &intent.data);
-        let mut changes = vec![ResourceChange {
+        let changes = vec![ResourceChange {
             resource: key.clone(),
             value: intent.to_storage(),
         }];
-        let mut admission = guards.clone();
-        if !references.is_empty() {
-            // Persist the fence before dispatch, even if the worker later loses its receipt.
-            let marker = crate::platform_facts::one(
-                self.store.as_ref(),
-                "governance",
-                &format!("rsi-history:{}", dispatch.session.id),
-            )?;
-            if marker.value.is_none() {
-                let mut fence = record(
-                    "rsi_history",
-                    dispatch.session.id.clone(),
-                    scope(&dispatch.session)?,
-                    "通用参考会话".into(),
-                    1,
-                    None,
-                    json!({"first_turn":dispatch.turn.id}),
-                    true,
-                );
-                fence.id = marker.resource.id.clone();
-                admission.push(version(&marker));
-                changes.push(ResourceChange {
-                    resource: marker.resource,
-                    value: fence.to_storage(),
-                });
-            }
-        }
+        let admission = guards.clone();
         let granted = self.store.submit_changes(&PreparedChangeSet {
             command_id: format!("conversation-dispatch-prepare:{}", input.fingerprint),
             fingerprint: configuration_hash(&(
