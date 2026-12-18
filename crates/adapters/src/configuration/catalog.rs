@@ -160,9 +160,6 @@ impl GlobalStore {
     pub fn projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
         self.project_rows(offset, limit, false, None, true)
     }
-    pub fn connected_projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
-        self.projects_visible(offset, limit, true, None)
-    }
     pub fn projects_visible(
         &self,
         offset: usize,

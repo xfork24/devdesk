@@ -8,8 +8,7 @@ use std::{
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     sync::{
-        Arc, Condvar, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError,
-        Weak,
+        Arc, Condvar, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak,
         atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
@@ -338,14 +337,6 @@ impl ConnectionPool {
 
     pub fn payload_writer(&self) -> Result<RwLockReadGuard<'_, ()>> {
         self.0.payload_publication.read().map_err(storage)
-    }
-
-    pub fn payload_cleanup(&self) -> Result<Option<RwLockWriteGuard<'_, ()>>> {
-        match self.0.payload_publication.try_write() {
-            Ok(guard) => Ok(Some(guard)),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(error) => Err(storage(error)),
-        }
     }
 
     pub fn project_root(&self) -> Option<&Path> {

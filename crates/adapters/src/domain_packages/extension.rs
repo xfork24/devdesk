@@ -32,8 +32,7 @@ impl DomainPackages {
                     serde_json::from_slice(package.files.get(key)?).ok()
                 };
                 // These two optional SDK files are expressly for public distribution.
-                let signature =
-                    package.signature_report(self.release_trust.keys(id, &self.trusted_keys()?));
+                let signature = package.signature_report(&self.trusted_keys()?);
                 let source = package
                     .manifest
                     .source

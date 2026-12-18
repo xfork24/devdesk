@@ -283,9 +283,6 @@ impl GlobalStore {
     }
 
     /// Program assets are shared by the host user; credentials remain dataset-local.
-    pub fn prepare_codex_auth(&self, progress: impl Fn(&str)) -> Result<RuntimeInstallation> {
-        self.prepare_codex_auth_cancellable(progress, &|| false)
-    }
     pub fn prepare_codex_auth_cancellable(
         &self,
         progress: impl Fn(&str),

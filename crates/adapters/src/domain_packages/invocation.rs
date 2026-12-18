@@ -247,20 +247,6 @@ impl DomainPackages {
         extension_tools(&extensions)
     }
 
-    /// Extension tool definitions required by a specific enabled domain (or primary domain).
-    pub fn extension_sources_for(
-        &self,
-        domain_id: Option<&str>,
-    ) -> Result<Vec<ConfigurationRecord>> {
-        let (_, primary, enabled) = self.enabled_snapshot()?;
-        let target = domain_id.or(primary.as_deref());
-        let required = target
-            .and_then(|id| enabled.iter().find(|(k, _)| k == id))
-            .map(|(_, entry)| entry.package.manifest.requires.extensions.clone())
-            .unwrap_or_default();
-        extension_tools(&required)
-    }
-
     pub fn project_package_revision(&self, project: &str) -> Result<Option<(String, u64)>> {
         Ok(self
             .bound_package(project)?

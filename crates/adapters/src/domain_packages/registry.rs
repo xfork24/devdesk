@@ -6,56 +6,11 @@ use super::*;
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ArchiveLocation {
     Registry { delivery: FileDelivery },
-    Material { delivery: FileDelivery },
-}
-
-impl ArchiveLocation {
-    fn source(&self) -> &MaterialRef {
-        match self {
-            Self::Material { delivery } | Self::Registry { delivery } => &delivery.source,
-        }
-    }
-
-    fn read(&self, root: &Path, expected: &str) -> Result<Vec<u8>> {
-        let pin = self.source();
-        require(
-            pin.sha256 == expected
-                && pin.size <= MAX_ARCHIVE as u64
-                && pin.media_type == "application/zip"
-                && matches!(pin.purpose.as_str(), "domain-package" | "package"),
-            "安装归档与原件不符",
-        )?;
-        let Self::Material { delivery } = self else {
-            return Err(err("not_found", "安装归档已丢失"));
-        };
-        delivery.validate(pin)?;
-        require(
-            delivery.owner.role == FileCustodian::Builder
-                && project_domain_id(root, &pin.project_id)?
-                    .as_deref()
-                    .unwrap_or("core")
-                    == delivery.owner.domain_id,
-            "安装归档保管方不符",
-        )?;
-        let directory = SqliteStore::project_path(root, &pin.project_id)?;
-        let mut artifact = ArtifactSeal::binary(
-            pin.material_id.clone(),
-            &material_owner(Some(&pin.project_id))?,
-            &pin.media_type,
-            &[],
-            Origin::External,
-        )?
-        .artifact;
-        artifact.sha256 = expected.to_owned();
-        let bytes = FileArtifacts::new(directory).read_binary(&artifact)?;
-        pin.verify(&bytes)?;
-        Ok(bytes)
-    }
 }
 
 /// The empty BLOB is an explicit discriminator for a managed release. Older
 /// registry schemas and independently installed packages retain inline ZIPs.
-pub(crate) fn registered_archive(db: &Connection, root: &Path, expected: &str) -> Result<Vec<u8>> {
+pub(crate) fn registered_archive(db: &Connection, _root: &Path, expected: &str) -> Result<Vec<u8>> {
     let (package, bytes): (String, Vec<u8>) = db
         .query_row(
             "SELECT id,zip FROM domain_packages WHERE digest=?",
@@ -104,10 +59,6 @@ pub(crate) fn registered_archive(db: &Connection, root: &Path, expected: &str) -
             )?;
             Ok(bytes)
         }
-        Some(location) => {
-            require(bytes.is_empty(), "已登记原件的安装不能再存档正文")?;
-            location.read(root, expected)
-        }
         None => {
             require(!bytes.is_empty(), "安装归档内容为空")?;
             Ok(bytes)
@@ -121,7 +72,6 @@ impl DomainPackages {
     }
 
     pub fn open(root: &Path, data_parent: &Path) -> Result<Self> {
-        let release_trust = release_trust::ReleaseTrust::load(root)?;
         let path = root.join("domain-packages.sqlite3");
         reject_symlink(&path)?;
         let db = Connection::open(path).map_err(storage)?;
@@ -237,21 +187,6 @@ impl DomainPackages {
                     if package.manifest.id != domain_id {
                         return Err(err("storage", "活动领域包标识与存储内容不符"));
                     }
-                    if let Err(error) = release_trust.enforce(&package) {
-                        fallback_occurred = true;
-                        clock_epoch = next_epoch(clock_epoch)?;
-                        db.execute(
-                            "DELETE FROM enabled_domains WHERE domain_id=?",
-                            [&domain_id],
-                        )
-                        .map_err(storage)?;
-                        eprintln!(
-                            "{}",
-                            json!({"type":"domain_startup_fallback","domain":domain_id,
-                            "epoch":clock_epoch,"reason":error.code})
-                        );
-                        continue;
-                    }
                     if let Err(error) =
                         storage::recover_configured_projects(&db, root, data_parent, &domain_id)
                     {
@@ -306,7 +241,6 @@ impl DomainPackages {
         Ok(Self {
             root: root.into(),
             data_parent: data_parent.into(),
-            release_trust,
             db: Mutex::new(db),
             clock: RwLock::new(ClockState {
                 epoch: clock_epoch,
@@ -444,7 +378,7 @@ impl DomainPackages {
         let package = Package::read(bytes, None)?;
         let db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
-        Ok(package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted)))
+        Ok(package.permission_review(&trusted))
     }
 
     pub fn install(&self, bytes: &[u8]) -> Result<Value> {
@@ -457,73 +391,30 @@ impl DomainPackages {
     pub fn install_with_options(
         &self,
         bytes: &[u8],
-        approved_review_digest: Option<&str>,
-        require_trusted_signature: bool,
-    ) -> Result<Value> {
-        self.install_archive(
-            bytes,
-            approved_review_digest,
-            require_trusted_signature,
-            None,
-        )
-    }
-
-    /// Only a signed candidate on the managed release path may bind a source
-    /// material. Legacy candidates keep their exact historical project pin.
-    pub fn install_material(
-        &self,
-        engine: &Engine,
-        pin: &MaterialRef,
-        approved_review_digest: &str,
-    ) -> Result<Value> {
-        let bytes = engine.read_material(pin)?;
-        let delivery = engine
-            .material_delivery(pin)?
-            .ok_or_else(|| err("not_found", "安装归档缺少交付记录"))?;
-        delivery.validate(pin)?;
-        let location = ArchiveLocation::Material { delivery };
-        self.install_archive(&bytes, Some(approved_review_digest), true, Some(location))
-    }
-
-    fn install_archive(
-        &self,
-        bytes: &[u8],
         _approved_review_digest: Option<&str>,
-        require_trusted_signature: bool,
-        managed: Option<ArchiveLocation>,
+        _require_trusted_signature: bool,
     ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
         let mut db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
-        let review =
-            package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted));
-        self.release_trust.enforce(&package)?;
-        if require_trusted_signature {
-            release_trust::ReleaseTrust::require_trusted(
-                review["signature"]["status"].as_str().unwrap_or("unsigned"),
-            )?;
-        }
-        let (location, inline) = if let Some(location) = managed {
-            (location, &[][..])
-        } else {
-            let pin = MaterialRef {
-                project_id: "installation".into(),
-                material_id: package.digest.clone(),
-                name: format!("{}.zip", package.manifest.id),
-                sha256: package.digest.clone(),
-                revision: 1,
-                size: bytes.len() as u64,
-                media_type: "application/zip".into(),
-                purpose: "installation".into(),
-            };
-            let delivery = FileDelivery::new(
-                &pin,
-                package.manifest.id.clone(),
-                FileCustodian::Installer,
-                false,
-            )?;
-            (ArchiveLocation::Registry { delivery }, bytes)
+        let review = package.permission_review(&trusted);
+        let pin = MaterialRef {
+            project_id: "installation".into(),
+            material_id: package.digest.clone(),
+            name: format!("{}.zip", package.manifest.id),
+            sha256: package.digest.clone(),
+            revision: 1,
+            size: bytes.len() as u64,
+            media_type: "application/zip".into(),
+            purpose: "installation".into(),
         };
+        let delivery = FileDelivery::new(
+            &pin,
+            package.manifest.id.clone(),
+            FileCustodian::Installer,
+            false,
+        )?;
+        let (location, inline) = (ArchiveLocation::Registry { delivery }, bytes);
         let tx = db.transaction().map_err(storage)?;
         let inserted = tx
             .execute(

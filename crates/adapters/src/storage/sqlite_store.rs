@@ -122,17 +122,6 @@ impl SqliteStore {
         )?;
         Ok(store)
     }
-    pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<ProjectState> {
-        let root = Self::project_path(data_root, project_id)?;
-        let conn = connection_pool::ManagedConnection::read_only(&root.join("project.sqlite3"))?;
-        conn.execute_batch("BEGIN;").map_err(storage)?;
-        let state = Self::load(&conn)?;
-        require(
-            state.projects.iter().all(|p| p.id == project_id),
-            "历史项目身份不符",
-        )?;
-        Ok(state)
-    }
     pub fn read_project_catalog(
         data_root: &Path,
         project_id: &str,

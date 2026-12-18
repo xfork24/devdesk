@@ -457,7 +457,6 @@ impl DomainPackages {
     ) -> Result<u64> {
         let archive = registered_archive(&*self.registry_connection()?, &self.root, digest)?;
         let package = Arc::new(Package::read(&archive, Some(&self.root))?);
-        self.release_trust.enforce(&package)?;
         let domain_id = package.manifest.id.clone();
         let slot = self.slot(&domain_id);
         // Fast epoch pre-check before spawning Docker worker or reopening projects.
@@ -786,10 +785,5 @@ impl DomainPackages {
         let package = Package::read(&bytes, Some(&self.root))?;
         require(package.manifest.id == domain, "历史包身份不符")?;
         Ok(bytes)
-    }
-
-    pub fn check_release_successor(&self, domain: &str, _prior: &str, bytes: &[u8]) -> Result<()> {
-        let next = Package::read(bytes, Some(&self.root))?;
-        require(next.manifest.id == domain, "升级目标领域标识不匹配")
     }
 }

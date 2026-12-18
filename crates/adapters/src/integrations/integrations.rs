@@ -882,14 +882,6 @@ impl ports::ToolExecutor for NativeTools {
         )
     }
 }
-/// Import supported OpenAPI 3.1 operations, without loading any external reference.
-pub fn import_openapi(
-    value: &Value,
-    integration: &str,
-    selected: &[String],
-) -> Result<Vec<ExternalTool>> {
-    import_openapi_with_auth(value, integration, selected, None)
-}
 pub fn import_openapi_with_auth(
     value: &Value,
     integration: &str,
