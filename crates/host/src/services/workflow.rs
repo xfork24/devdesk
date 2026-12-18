@@ -215,7 +215,7 @@ fn planning_owner_matches_the_original_start() {
 }
 
 pub(super) fn stop(app: &App, r: &Value) -> Result<bool> {
-    let engine = app.workspace.project_engine(Some(text(r, "project_id")?))?;
+    let engine = app.workspace()?.project_engine(Some(text(r, "project_id")?))?;
     for id in r["workflows"].as_array().ok_or_else(invalid)? {
         let view = match invoke(
             app,
