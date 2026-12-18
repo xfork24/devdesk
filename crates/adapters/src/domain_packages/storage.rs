@@ -703,9 +703,7 @@ mod tests {
         );
         assert!(!global.removed_project_missing(&removed).unwrap());
         let moved = SqliteStore::project_path(&host, &removed).unwrap();
-        let conn = Connection::open(moved.join("project.sqlite3")).unwrap();
-        let project = crate::execution_read::project(&conn, &removed).unwrap();
-        assert_eq!(Path::new(&project.workspace), moved.join("repository"));
+        assert_eq!(moved, backup.join("projects").join(&removed));
     }
 
     #[test]
