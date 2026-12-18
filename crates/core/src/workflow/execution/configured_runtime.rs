@@ -640,13 +640,6 @@ impl Engine {
         )
     }
 
-    pub fn configured_agent_request(
-        &self,
-        command: &Command,
-    ) -> Result<Option<ConfiguredAgentRequest>> {
-        self.prepare_formal_session(command)
-            .map(|prepared| prepared.map(|prepared| prepared.request))
-    }
 
     pub(crate) fn validate_configured_value(
         &self,

@@ -290,10 +290,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             value(conn, key)?.is_some_and(|v| v["active"] == true),
         ));
     }
-    if matches!(
-        key.kind.as_str(),
-        "driver_lease_active" | "segment_lease_active"
-    ) {
+    if key.kind == "driver_lease_active" {
         return Ok(u64::from(
             value(conn, key)?.is_some_and(|v| v["active"] == true),
         ));

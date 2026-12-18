@@ -69,13 +69,7 @@ impl Engine {
             },
         })
     }
-    pub fn prepare_workflow_intent(&self, id: &str) -> Result<PreparedWorkflowIntent> {
-        let facts = self
-            .store
-            .workflow_intent_facts(id, false)?
-            .ok_or_else(|| err("not_found", "工作流意图缺失"))?;
-        self.capture_workflow_intent(facts)
-    }
+
     pub fn workflow_intent_drivable(&self, intent: &PreparedWorkflowIntent) -> Result<bool> {
         if intent.namespace != self.store.namespace() || intent.store_root != self.store.root() {
             return Err(err("invalid_scope", "工作流意图不能跨数据集"));

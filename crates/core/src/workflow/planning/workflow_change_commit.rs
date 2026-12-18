@@ -211,7 +211,6 @@ impl Engine {
         )?;
         let mut commit = WorkflowCommit::new(self, "workflow.change.apply", c, context)?;
         commit.authorize(&root)?;
-        crate::workflow_segments::guard_scope_change(&mut commit, &root, &preview)?;
         for key in root.instance.plan.document.rework_policies.keys() {
             require(
                 preview.plan.document.rework_policies.contains_key(key),

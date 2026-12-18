@@ -220,9 +220,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let mut query = conn.prepare_cached(
                 "SELECT DISTINCT n.value FROM governance_records g, json_each(g.data,'$.node_ids') n
                  WHERE g.type='workflow_segment' AND g.definition_id=?1
-                   AND ((json_type(g.data,'$.scope')='object'
-                         AND json_extract(g.data,'$.status') IN ('active','stopped'))
-                   OR (json_extract(g.data,'$.status')='active'
+                   AND json_extract(g.data,'$.status')='active'
                    AND json_extract(g.data,'$.driver_id')=?2
                    AND json_extract(g.data,'$.plan_revision_id')=?3
                    AND json_extract(g.data,'$.driver_epoch')=?6
@@ -231,7 +229,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                    AND (json_extract(g.data,'$.actor.kind')='human'
                         OR (json_extract(g.data,'$.actor.kind')='controller'
                           AND json_extract(g.data,'$.actor.controller_id')=?4
-                          AND json_extract(g.data,'$.actor.epoch')=?5))))",
+                          AND json_extract(g.data,'$.actor.epoch')=?5))",
             ).map_err(storage)?;
             let nodes = query.query_map(rusqlite::params![instance, driver, plan, controller, epoch, driver_epoch], |r| r.get::<_, String>(0))
                 .map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
@@ -453,7 +451,6 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
         "domain_project_running_workflow"=>runtime_queries::domain_workflow_running(conn,&key.id)
             .map(|active|Some(json!({"active":active}))),
         "workflow_active_pause"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_pause_interval' AND definition_id=?1 AND json_extract(data,'$.finished') IS NULL ORDER BY id LIMIT 1)",&[&key.id])?.into_iter().next()),
-        "segment_lease_active"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_segment' AND id=?1 AND json_extract(data,'$.status')='active' AND json_extract(data,'$.scope.expires_at')>CAST(unixepoch('subsec')*1000 AS INTEGER))",[&key.id],|r|r.get::<_,bool>(0)).map(|active|Some(json!({"active":active}))).map_err(storage),
         "driver_lease_active"=>{
             let (driver,epoch):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
             conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_driver' AND id=?1 AND json_extract(data,'$.mode')='rust' AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.expires_at')>=CAST(unixepoch('subsec')*1000 AS INTEGER))",rusqlite::params![driver,epoch],|r|r.get::<_,bool>(0)).map(|active|Some(json!({"active":active}))).map_err(storage)
