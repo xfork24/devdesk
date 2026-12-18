@@ -10,7 +10,6 @@
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "skills": [
-    "domain-onboarding.skill.engineer:3",
     "domain-onboarding.skill.engineer:3"
   ],
   "tools": [
