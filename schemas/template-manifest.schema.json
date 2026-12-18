@@ -6,8 +6,7 @@
     "schema_version",
     "bundle_version",
     "types",
-    "defaults",
-    "usage_index"
+    "defaults"
   ],
   "additionalProperties": false,
   "properties": {

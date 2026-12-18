@@ -423,7 +423,6 @@
     }
   ],
   "exclude": [
-    "catalog-history",
     "web",
     "build.py"
   ],

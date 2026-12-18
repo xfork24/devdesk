@@ -465,7 +465,6 @@
         "plugins/software-development/catalog",
         "plugins/software-development/entity-types",
         "plugins/software-development/schemas",
-        "plugins/software-development/catalog-history",
         "plugins/software-development/build.py"
       ],
       "entry": [
@@ -714,7 +713,11 @@
     },
     "node-platform-release": {
       "lane": "static",
-      "command": ["node", "--test", "tests/entrypoints/platform_release.test.mjs"],
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/platform_release.test.mjs"
+      ],
       "evidence": "node",
       "minimum": 3
     },
