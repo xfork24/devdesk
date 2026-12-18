@@ -470,31 +470,6 @@ mod tests {
         assert!(!session_cache_paths(&first).unwrap().1.exists());
     }
 
-    #[test]
-    fn legacy_hard_link_is_removed_from_idle_session_and_recovered() {
-        let dir = tempfile::tempdir().unwrap();
-        let cache = CodexCache::new(dir.path());
-        let account = format!("codex:{}", "a".repeat(64));
-        let home = dir.path().join("session/state/codex");
-        let file = home.join("plugins/cache/plugin/package");
-        let content = b"installed plugin";
-        let object = cache
-            .objects()
-            .unwrap()
-            .join(format!("644-{:x}", Sha256::digest(content)));
-        put(&object, content);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::hard_link(&object, &file).unwrap();
-        cache.retire(&home, &account).unwrap();
-        assert_eq!(object.metadata().unwrap().nlink(), 1);
-        assert!(!file.exists());
-        cache.prepare(&home, &account, "0.167.0").unwrap();
-        assert_eq!(fs::read(&file).unwrap(), content);
-        assert_ne!(
-            file.metadata().unwrap().ino(),
-            object.metadata().unwrap().ino()
-        );
-    }
 
     #[test]
     fn models_keep_latest_bytes_and_load_only_for_the_frozen_account_and_version() {

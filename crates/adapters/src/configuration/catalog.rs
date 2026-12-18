@@ -601,8 +601,6 @@ fn validate_project_copy(project: &Project, path: &Path) -> Result<()> {
 }
 
 pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
-    if let Some(root) = path.parent() {
-    }
     let connection = connection_pool::ManagedConnection::read_only(path)?;
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))

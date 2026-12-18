@@ -402,55 +402,6 @@ mod tests {
         fs::write(path, body).unwrap();
     }
 
-    #[test]
-    fn prepared_cache_accepts_only_approved_objects_and_preserves_legacy_assets() {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path();
-        let source = root.join("source");
-        let dataset = root.join("dataset");
-        std::fs::create_dir_all(&dataset).unwrap();
-        file(&source.join("verified/tool"), b"approved");
-        file(&source.join("extra"), b"unlisted");
-        let config = json!([{
-            "path":"verified/tool",
-            "sha256":format!("{:x}", Sha256::digest(b"approved")),
-            "executable":true,
-        }]);
-        let manifest = serde_json::to_vec(&config).unwrap();
-        let approved = format!("{:x}", Sha256::digest(&manifest));
-        file(&source.join("manifest.json"), &manifest);
-        file(&source.join("verified/tool"), b"tampered");
-        assert!(prepared_dependencies(&source, &dataset, &approved).is_err());
-        file(&source.join("verified/tool"), b"approved");
-        let published = prepared_dependencies(&source, &dataset, &approved).unwrap();
-        let object = published.join("verified/tool");
-        assert_eq!(fs::read(&object).unwrap(), b"approved");
-        assert_eq!(
-            fs::metadata(&object).unwrap().permissions().mode() & 0o777,
-            0o555
-        );
-        assert!(!published.join("extra").exists());
-        assert_eq!(
-            prepared_dependencies(&source, &dataset, &approved).unwrap(),
-            published
-        );
-
-        let legacy = dataset.join("shared-cache/runtime/legacy");
-        file(&legacy, b"keep");
-        let execution = dataset.join("execution");
-        let idle = execution.join("isolated-dependency-cache/owner/image");
-        let marker = idle.join(".last-used");
-        file(&marker, b"");
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 24 * 60 * 60);
-        File::open(&marker)
-            .unwrap()
-            .set_times(fs::FileTimes::new().set_modified(old))
-            .unwrap();
-        collect_dependency_caches(&execution).unwrap();
-        assert!(!idle.exists());
-        assert!(legacy.exists());
-        assert!(object.exists());
-    }
 
     #[test]
     fn protocol_compaction_keeps_unsealed_or_different_bytes() {

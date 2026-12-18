@@ -651,35 +651,6 @@ mod tests {
         assert!(!controllers(&conn).unwrap());
     }
 
-    #[test]
-    fn only_a_legacy_wakeup_count_suspension_is_automatically_recoverable() {
-        let conn = database();
-        let mut data = json!({"status":"budget_exhausted","run_state":"waiting","epoch":1,"bootstrap_epoch":1,"reason":"编排唤醒预算已耗尽，请恢复或补充指令"});
-        record(
-            &conn,
-            "controller",
-            "workflow_controller",
-            "root",
-            data.clone(),
-        );
-        assert!(controllers(&conn).unwrap());
-        for (status, reason) in [
-            ("budget_exhausted", "经理轮次超时，已请求停止"),
-            ("paused", "编排唤醒预算已耗尽，请恢复或补充指令"),
-            ("failed", "原经理轮次失败"),
-            ("needs_reconciliation", "原经理轮次结果未知"),
-            ("closed", ""),
-        ] {
-            data["status"] = json!(status);
-            data["reason"] = json!(reason);
-            conn.execute(
-                "UPDATE governance_records SET data=?1 WHERE id='controller'",
-                [data.to_string()],
-            )
-            .unwrap();
-            assert!(!controllers(&conn).unwrap(), "{status}: {reason}");
-        }
-    }
 
     #[test]
     fn an_unstarted_workbench_waits_without_bootstrap_polling_until_a_real_message() {

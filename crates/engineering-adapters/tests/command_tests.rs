@@ -11,8 +11,6 @@ use std::{
     process::Command,
     time::{Duration, Instant},
 };
-#[path = "support/revision_exports.rs"]
-mod revision_exports;
 #[path = "../../adapters/tests/support/mod.rs"]
 mod support;
 fn git(p: &Path, args: &[&str]) -> String {

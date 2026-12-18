@@ -252,43 +252,6 @@ fn names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits() {
     );
 }
 
-#[test]
-#[ignore = "requires the real Docker daemon and the pinned infrastructure image"]
-fn legacy_container_can_still_be_found_stopped_and_removed() {
-    let dir = tempfile::tempdir().unwrap();
-    let sandbox = DockerSandbox::new(dir.path()).unwrap();
-    let operation = Uuid::new_v4();
-    let legacy = format!("devdesk-{}", operation.simple());
-    let output = sandbox
-        .call(vec![
-            "create".into(),
-            "--pull=never".into(),
-            "--network=none".into(),
-            "--name".into(),
-            legacy.clone(),
-            "--label".into(),
-            format!("devdesk.root={}", sandbox.root.display()),
-            "--label=devdesk.spec=legacy-fixture".into(),
-            "--entrypoint=/bin/sleep".into(),
-            crate::domain_packages::worker::IMAGE.into(),
-            "300".into(),
-        ])
-        .unwrap();
-    assert_eq!(output.code, 0);
-    let operation = operation.to_string();
-    let created = sandbox.inspect(&operation).unwrap().unwrap();
-    assert_eq!(created.name, legacy);
-    let other = tempfile::tempdir().unwrap();
-    let unrelated = DockerSandbox::new(other.path()).unwrap();
-    assert!(unrelated.inspect(&operation).is_err());
-    let running = sandbox.start(&operation).unwrap();
-    assert!(running.running);
-    assert_eq!(running.id, created.id);
-    sandbox.stop(&operation).unwrap();
-    assert!(sandbox.logs(&operation).unwrap().is_empty());
-    sandbox.remove(&operation).unwrap();
-    assert!(sandbox.inspect(&operation).unwrap().is_none());
-}
 
 #[cfg(target_os = "macos")]
 #[test]

@@ -15,7 +15,7 @@ mod storage;
 pub mod wasm_worker;
 pub mod worker;
 pub(crate) use storage::{
-    externally_stored_projects, migration_project_roots, project_domain_id, project_storage_root,
+    externally_stored_projects, project_domain_id, project_storage_root,
 };
 pub use worker::limits as worker_limits;
 

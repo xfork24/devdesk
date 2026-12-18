@@ -11,7 +11,7 @@ mod process_bridge;
 mod providers;
 pub(crate) mod registry;
 use super::*;
-use crate::domain_packages::signature::{self, TrustedKey};
+use crate::domain_packages::signature::TrustedKey;
 use base64::Engine as _;
 use devdesk_core::{
     ExtensionContext, ExtensionDescriptor, ExtensionReconcileOutcome, ExtensionToolPlan,

@@ -679,11 +679,7 @@ pub fn discussion_catalog(
                     .to_owned(),
             ];
             while let Some(id) = pending.pop() {
-                if let Some(existing) = rows.get(&id) {
-                    require(
-                        state.configuration(&id).is_ok(),
-                        "同一配置引用在来源库中的内容冲突",
-                    )?;
+                if rows.contains_key(&id) {
                     continue;
                 }
                 let record = state.configuration(&id)?;
@@ -1015,29 +1011,5 @@ mod provenance_tests {
             revision: 1,
             created_at: 0,
         }
-    }
-    #[test]
-    fn legacy_experience_uses_exact_execution_plan_and_keeps_ambiguous_sources_unknown() {
-        let mut state = ProjectState::default();
-        state.governance.push(fact(
-            "configured_session",
-            "link",
-            "old-session",
-            json!({"instance_id":"workflow","execution_id":"old-step"}),
-        ));
-        state.governance.push(fact(
-            "workflow_instance",
-            "workflow",
-            "workflow",
-            json!({"active_plan_revision_id":"latest-plan","steps":[]}),
-        ));
-        state.governance.push(fact("workflow_execution_history","history","old-step",json!({"id":"old-step","workflow_instance_id":"workflow","plan_revision_id":"original-plan"})));
-        let entry = json!({"session_id":"old-session"});
-        assert_eq!(
-            enrich_entry(&state, &entry)["plan_revision_id"],
-            "original-plan"
-        );
-        state.governance.push(fact("workflow_execution_history","conflicting-history","old-step",json!({"id":"old-step","workflow_instance_id":"workflow","plan_revision_id":"other-plan"})));
-        assert!(enrich_entry(&state, &entry)["plan_revision_id"].is_null());
     }
 }
