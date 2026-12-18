@@ -846,48 +846,6 @@ mod tests {
         assert_eq!(restored["bindings"], bindings);
     }
 
-    #[test]
-    fn analyst_send_retains_the_read_only_lock_under_writable_defaults() {
-        let dir = tempfile::tempdir().unwrap();
-        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
-        let project = w
-            .dispatch(
-                "project.create",
-                json!({"command_id":id(),"payload":{"title":"Rule scope"}}),
-            )
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let e = w.project_engine(Some(&project)).unwrap();
-        w.sync_configuration(&e).unwrap();
-        crate::test_runtime::retired_configuration::legacy_analysis(&e);
-        let opened = e
-            .open_prepared_session(
-                &crate::test_runtime::ResourceFixture {
-                    store: e.store.as_ref(),
-                },
-                Command {
-                    command_id: id(),
-                    target: Some(project.clone()),
-                    expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
-                    payload: json!({"agent":"builtin-devdesk-agent-domain-analyst:1"}),
-                },
-            )
-            .unwrap();
-        let sid = opened["id"].as_str().unwrap();
-        let status = w.permission_session_status(&e, sid).unwrap();
-        let sent=w.dispatch("conversation.send",json!({"project_id":project,"command_id":id(),"target":sid,"expected_revision":1,"payload":{"input":"Discuss a draft","client_message_id":id()}})).unwrap();
-        assert_eq!(sent["effective_session_id"].as_str().unwrap_or(sid), sid);
-        assert_eq!(status["status"], "adopted");
-        let detail = w
-            .dispatch("query.session", json!({"project_id":project,"id":sid}))
-            .unwrap();
-        let binding = &detail["session"]["runtime_binding"];
-        assert_eq!(binding["tool_policy"], "read_only");
-        assert_eq!(binding["agent_configuration"]["tool_revisions"], json!([]));
-        assert_eq!(binding["writable_paths"], json!([]));
-    }
 
     #[cfg(feature = "builtin-engineering")]
     #[test]

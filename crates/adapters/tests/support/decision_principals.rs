@@ -1751,7 +1751,6 @@ fn method_cycle(personal: bool) {
             runtime::adapters(),
         );
         e.bootstrap().unwrap();
-        runtime::retired_configuration::install(&e);
         runtime::install_software_domain(&e);
         let cap=cmd(&e,"capability.create",None,json!({"name":"Ordinary","model_ref":"builtin-model-deepseek-flash:1",
         "harness_ref":"builtin-harness-dsh-multi-provider:3","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
@@ -1806,7 +1805,6 @@ fn run_method_cycle(
         dir.to_owned(),
     )));
     e.bootstrap().unwrap();
-    runtime::retired_configuration::install(&e);
     runtime::bind_default_permissions(&e);
     if personal {
         e.sync_shared_configuration(global, Some("software-development."))

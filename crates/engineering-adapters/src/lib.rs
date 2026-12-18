@@ -6,8 +6,6 @@ pub mod github;
 #[path = "github/delivery.rs"]
 pub mod github_delivery;
 mod handoff;
-#[path = "storage/migration.rs"]
-mod storage_migration;
 #[path = "execution/command_tests.rs"]
 pub mod tests;
 
@@ -417,11 +415,6 @@ static REGISTERED: OnceLock<()> = OnceLock::new();
 pub fn register() {
     REGISTERED.get_or_init(|| {
         devdesk_engineering::register();
-        devdesk_adapters::schema_migration::register_project_v64_migration(
-            storage_migration::convert,
-            storage_migration::legacy_archive,
-            &["execution/git-operations"],
-        );
         register_platform_extension(Arc::new(EngineeringPlatformExtension))
             .expect("engineering platform extension must register cleanly");
         register_core_input_provider("engineering.git.head", Arc::new(GitHeadInputProvider));

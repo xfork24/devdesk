@@ -54,8 +54,6 @@ impl SqliteStore {
     pub fn open(path: &Path) -> Result<Self> {
         factory_bundle::initialize()?;
         let (root, lock) = lock_dataset(path)?;
-        schema_migration::require_no_pending(&root)?;
-        schema_migration::check_old_filename(&root)?;
         require(
             !root.join("global.sqlite3").exists(),
             "此目录是全局配置库；请打开其项目数据库",
@@ -79,7 +77,6 @@ impl SqliteStore {
         if !payload_store::enabled(&connection)? {
             project_storage::maintain(&mut connection, &root)?;
         }
-        source_store::update_builtin_codex_name(&connection)?;
         Ok(Self {
             connection: connection_pool::ConnectionPool::new_engineering(
                 &root.join("project.sqlite3"),

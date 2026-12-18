@@ -42,7 +42,6 @@ fn engine(path: &std::path::Path) -> Engine {
     )
     .with_tool_executor(Arc::new(NativeTools::new(path).unwrap()));
     engine.bootstrap().unwrap();
-    runtime::retired_configuration::install(&engine);
     runtime::bind_default_permissions(&engine);
     engine
 }
@@ -1158,7 +1157,6 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
     )
     .with_tool_executor(Arc::new(NativeTools::new(directory.path()).unwrap()));
     e.bootstrap().unwrap();
-    runtime::retired_configuration::install(&e);
     runtime::bind_default_permissions(&e);
     let recorder = Arc::new(RecordingAgent::default());
     e.harness = recorder.clone();

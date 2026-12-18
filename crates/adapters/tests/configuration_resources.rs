@@ -715,7 +715,6 @@ fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
             .unwrap();
         assert_ne!(delivery.name, "结构化材料");
     }
-    runtime::retired_configuration::install(&e);
     runtime::bind_default_permissions(&e);
     let state = e.store.snapshot().unwrap();
     let deliveries: Vec<_> = state

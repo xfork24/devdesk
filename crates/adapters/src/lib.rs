@@ -85,8 +85,6 @@ mod feature_projection;
 mod history_archive;
 #[path = "storage/payload_store.rs"]
 mod payload_store;
-#[path = "lifecycle/project_migration.rs"]
-mod project_migration;
 #[path = "configuration/project_records.rs"]
 mod project_records;
 #[path = "lifecycle/project_storage.rs"]
@@ -176,8 +174,6 @@ fn storage(e: impl std::fmt::Display + std::fmt::Debug) -> Error {
 mod dataset;
 #[path = "storage/file_artifacts.rs"]
 mod file_artifacts;
-#[path = "storage/schema_migration/mod.rs"]
-pub mod schema_migration;
 #[path = "storage/sql_rows.rs"]
 mod sql_rows;
 #[path = "storage/store_impls/catalog.rs"]

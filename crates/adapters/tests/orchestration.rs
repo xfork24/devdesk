@@ -149,7 +149,6 @@ fn engine(path: &std::path::Path) -> Engine {
     )
     .with_tool_executor(Arc::new(NativeTools::new(path).unwrap()));
     e.bootstrap().unwrap();
-    runtime::retired_configuration::install(&e);
     runtime::bind_default_permissions(&e);
     e
 }

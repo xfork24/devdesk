@@ -67,9 +67,6 @@ pub(super) fn clean_archived_project(
             payload_store::retire_archived_objects(conn, root, &pending)?;
         }
     }
-    if idle && root.join("payloads/packs").is_dir() {
-        retire_legacy_payloads(conn, root)?;
-    }
     clean_empty(&root.join("payloads"))?;
     if !pending.is_empty() || idle && root.join("history").is_dir() {
         let tx = conn.transaction().map_err(storage)?;
@@ -95,64 +92,6 @@ pub(super) fn clean_archived_project(
     Ok(true)
 }
 
-pub(super) fn retire_legacy_payloads(conn: &Connection, root: &Path) -> Result<()> {
-    use std::io::{Seek, SeekFrom};
-
-    let dir = root.join("payloads/packs");
-    reject_symlink(&root.join("payloads"))?;
-    reject_symlink(&dir)?;
-    let mut query = conn
-        .prepare_cached(
-            "SELECT m.identity, c.feature_id, c.digest FROM feature_pack_members m
-         JOIN feature_cuts c USING(feature_id) JOIN feature_archives a USING(feature_id)
-         WHERE m.kind='payload' AND c.digest=a.digest ORDER BY c.feature_id,m.identity",
-        )
-        .map_err(storage)?;
-    let mut verified = BTreeSet::new();
-    for row in query
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })
-        .map_err(storage)?
-    {
-        let (name, feature, digest) = row.map_err(storage)?;
-        require(
-            uuid::Uuid::parse_str(name.strip_prefix("gzip-").unwrap_or(&name)).is_ok(),
-            "旧正文包身份无效",
-        )?;
-        let path = dir.join(format!("{name}.pack"));
-        reject_symlink(&path)?;
-        if !path.is_file() {
-            continue;
-        }
-        if verified.insert(feature.clone()) {
-            let mut pack = File::open(pack_path(root, &feature)?).map_err(storage)?;
-            require(
-                digest_reader(&mut pack)? == digest,
-                "工作项包校验失败，无法清理原文件",
-            )?;
-        }
-        let Some((mut packed, start, length)) = payload_location(conn, root, &name)? else {
-            continue;
-        };
-        let mut loose = File::open(&path).map_err(storage)?;
-        require(
-            loose.metadata().map_err(storage)?.len() == length,
-            "旧正文包大小与归档不符",
-        )?;
-        packed.seek(SeekFrom::Start(start)).map_err(storage)?;
-        require(
-            digest_reader(&mut loose)? == digest_reader(&mut packed.take(length))?,
-            "旧正文包与归档内容不符",
-        )?;
-        fs::remove_file(path).map_err(storage)?;
-    }
-    Ok(())
-}
 
 pub(super) fn register_old_owners(conn: &Connection, root: &Path) -> Result<()> {
     for (feature, digest) in archives(conn)? {
@@ -426,7 +365,6 @@ pub(crate) fn with_database<T>(
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .map_err(storage)?;
-        schema_migration::upgrade_archived_view(&read_only, temporary.path())?;
         // The SQLite handle retains the unlinked file for its bounded cache lifetime.
         drop(temporary);
         cache.0.push((key, digest.into(), read_only));

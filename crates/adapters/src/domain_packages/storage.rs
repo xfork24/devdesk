@@ -459,10 +459,6 @@ fn recover_project_roots(
             Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {}
             result => result?,
         }
-        match crate::project_migration::relocate(host, &id, &old_project, &new) {
-            Err(error) if error.code == "dataset_locked" => continue,
-            result => result?,
-        }
         db.execute(
             "INSERT INTO domain_project_storage VALUES(?,?)
              ON CONFLICT(project) DO UPDATE SET data_root=excluded.data_root",
