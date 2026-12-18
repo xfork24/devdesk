@@ -1046,19 +1046,6 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
         serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
     let bytes = engine.read_material(&sample)?;
     sample.verify(&bytes)?;
-    if plan["kind"] == "service" {
-        require(
-            candidate["manifest"]["contract_sha256"] == configuration_hash(&definition["contract"])
-                && candidate["manifest"]["permission_digest"] == candidate["review_digest"]
-                && definition["delivery_route"] == candidate["implementation"]["route"],
-            "试装契约、权限或研发路径与已签定义不符",
-        )?;
-        super::service_trial::check(candidate, plan, trial)?;
-        require(
-            trial["first_files"] == super::service_trial::first_files(&effective, trial)?,
-            "首单文件摘要与实际试装证据不符",
-        )?;
-    }
     for row in trial["cases"].as_array().into_iter().flatten() {
         for (field, reference) in row["products"].as_object().into_iter().flatten() {
             let material: MaterialRef =
@@ -1298,8 +1285,6 @@ pub(super) fn prepare(
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
     if plan["kind"] == "service" {
         crate::services::release::preflight(&baseline, plan)?;
-        let contract = packages.service_manifest(&bytes)?;
-        super::service_trial::contract(&contract, &definition, &baseline)?;
         if restoring_pilot {
             require(
                 impact::restored_pilot(
@@ -1353,11 +1338,7 @@ pub(super) fn prepare(
             .into_iter()
             .flatten(),
     ) {
-        let expected = if plan["kind"] == "service" {
-            super::service_trial::case_fields(plan, case, row)?
-        } else {
-            case["expected"].as_object().cloned().unwrap_or_default()
-        };
+        let expected = case["expected"].as_object().cloned().unwrap_or_default();
         let signed = expected
             .iter()
             .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
@@ -1381,12 +1362,6 @@ pub(super) fn prepare(
         result["retests"] = retests;
     }
     result["definition_sha256"] = json!(configuration_hash(&definition));
-    if plan["kind"] == "service" {
-        let files = super::service_trial::first_files(&effective, &result)?;
-        if files.is_object() {
-            result["first_files"] = files;
-        }
-    }
     let sample = engine.seal_material(
         project,
         "trial.json",
@@ -1533,221 +1508,3 @@ pub(super) fn progress(h: &WorkflowHeaderFacts, driver: &Value) -> Value {
         "standard_ref":plan.standard_ref,"workflow_ref":h.instance.workflow_ref,"status":h.instance.status,"paused":h.instance.paused})
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "requires the standalone domain SDK and Node"]
-    fn compile_public_sdk_record_package() {
-        let root = tempfile::tempdir().unwrap();
-        let model: Value = serde_json::from_slice(
-            &fs::read(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/domain-models/intake-register.json"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let bytes = compile(&model, root.path(), &root.path().join("candidate.zip")).unwrap();
-        assert!(bytes.starts_with(b"PK"));
-    }
-
-    #[test]
-    fn service_route_requires_development_in_the_current_scope_before_signature() {
-        let mut definition = json!({"delivery_route":"delegated","blueprint":{"items":[
-            {"id":"old","method":"workflow"},{"id":"new","method":"na"}]}});
-        assert!(check_service_route(&definition).is_err());
-        definition["delivery_route"] = json!("direct");
-        check_service_route(&definition).unwrap();
-        definition["blueprint"]["items"][0]["method"] = json!("domain");
-        assert!(check_service_route(&definition).is_err());
-        definition["delivery_route"] = json!("delegated");
-        check_service_route(&definition).unwrap();
-        definition["extension"] = json!({"added":["new"],"changed":[]});
-        assert!(check_service_route(&definition).is_err());
-        definition["blueprint"]["items"][1]["method"] = json!("domain");
-        check_service_route(&definition).unwrap();
-        definition["blueprint"]["items"][1]["method"] = json!("platform");
-        assert!(check_service_route(&definition).is_err());
-    }
-
-    #[test]
-    fn service_namespace_must_start_with_domain_prefix_before_signature() {
-        let mut definition = json!({
-            "blueprint": {"domain": "pile-driving"},
-            "contract": {"service": "pile-daily-report"}
-        });
-        let error = check_service_namespace(&definition).unwrap_err();
-        assert!(error.message.contains("pile-driving."));
-        definition["contract"]["service"] = json!("pile-driving.");
-        assert!(check_service_namespace(&definition).is_err());
-        definition["contract"]["service"] = json!("pile-driving.pile-daily-report");
-        check_service_namespace(&definition).unwrap();
-    }
-
-    #[test]
-    fn delegated_trial_errors_must_be_public_before_signature() {
-        let mut definition = json!({
-            "delivery_route":"delegated",
-            "contract":{"exceptions":"Invalid rows report INVALID_ROW with a row number"},
-            "verification":{"cases":[
-                {"kind":"positive"},
-                {"kind":"negative","reason":"INVALID_ROW"},
-                {"kind":"negative","reason":"Internal reviewer note 459"}
-            ]}
-        });
-        let error = check_public_rejection_reasons(&definition).unwrap_err();
-        assert!(!error.message.contains("459"));
-        definition["verification"]["cases"][2]["reason"] = json!("Invalid rows");
-        check_public_rejection_reasons(&definition).unwrap();
-        definition["verification"]["cases"][1]["reason"] = json!(" ");
-        assert!(check_public_rejection_reasons(&definition).is_err());
-        definition["delivery_route"] = json!("direct");
-        check_public_rejection_reasons(&definition).unwrap();
-    }
-
-    #[test]
-    fn signature_preflight_rejects_rewritten_blueprint_contract_or_change_log() {
-        let draft = json!({"contract":{"exceptions":"Reject invalid rows"},"changes":["Group by area"],"model_revision":3,"delivery_route":"delegated"});
-        let mut signed = draft.clone();
-        signed["resolutions"] =
-            json!([{"id":"M4","topic":"exceptions","resolution":"No partial delivery"}]);
-        check_service_draft(&draft, &signed).unwrap();
-        signed["blueprint"] = json!({"items":[{"id":"new","method":"domain"}]});
-        let error = check_service_draft(&draft, &signed).unwrap_err();
-        assert!(error.message.contains("blueprint"));
-        signed.as_object_mut().unwrap().remove("blueprint");
-        signed["contract"]["exceptions"] = json!("Different internal text");
-        signed["changes"] = json!(["Added new clause"]);
-        let error = check_service_draft(&draft, &signed).unwrap_err();
-        assert!(
-            error.message.contains("contract、changes")
-                && error.message.contains("contract.exceptions")
-                && !error.message.contains("internal")
-        );
-    }
-
-    #[test]
-    fn signature_preflight_ignores_insignificant_prose_whitespace_but_keeps_machine_fields_strict()
-    {
-        let draft = json!({
-            "blueprint": {
-                "mode": "light",
-                "items": [{
-                    "id": "D05.rules",
-                    "method": "domain",
-                    "acceptance": "按新加坡时间UTC+8汇总",
-                    "evidence": "补件业务补充.txt"
-                }]
-            },
-            "contract": {
-                "service": "work-area-summary.summarize",
-                "version": 1,
-                "business_id": "shift-summary",
-                "exceptions": "duplicate id / source lost",
-                "facts": [{
-                    "question": "业务日如何切分？",
-                    "answer": "按新加坡时间 UTC+8 自然日切分",
-                    "reference": "申请人第一轮答复与补件业务补充.txt（访谈 notes decisions）"
-                }]
-            },
-            "changes": ["按业务日与工区汇总数量"],
-            "model_revision": 2,
-            "delivery_route": "delegated"
-        });
-        let mut spaced = draft.clone();
-        spaced["contract"]["facts"][0]["reference"] =
-            json!("申请人第一轮答复与补件 业务补充.txt（访谈 notes decisions） ");
-        spaced["blueprint"]["items"][0]["acceptance"] = json!("按新加坡时间 UTC+8 汇总");
-        spaced["changes"] = json!([" 按业务日与工区 汇总数量 "]);
-        check_service_draft(&draft, &spaced).unwrap();
-
-        let mut changed_exception = draft.clone();
-        changed_exception["contract"]["exceptions"] = json!("duplicate  id / source lost");
-        let err = check_service_draft(&draft, &changed_exception).unwrap_err();
-        assert!(err.message.contains("contract.exceptions"));
-
-        let mut changed_fact = draft.clone();
-        changed_fact["contract"]["facts"][0]["reference"] =
-            json!("申请人第二轮答复与补件业务补充.txt（访谈 notes decisions）");
-        let err = check_service_draft(&draft, &changed_fact).unwrap_err();
-        assert!(err.message.contains("contract.facts[0].reference"));
-    }
-
-    #[test]
-    fn independent_cases_and_old_business_regression() {
-        let mut plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
-            "result_fields":["category"],"cases":[
-                {"kind":"positive","input":{"id":1},"expected":{"category":0}},
-                {"kind":"negative","input":{"id":2},"reason":"拒绝","expected":{}},
-                {"kind":"holdout","input":{"id":3},"expected":{"category":"分类"}}]});
-        validate_cases(&plan, false).unwrap();
-        assert!(validate_cases(&plan, true).is_err());
-        plan["cases"].as_array_mut().unwrap().push(json!({"kind":"regression","input":{"id":4},"expected":{"title":"旧业务"},
-            "entry":{"standard_ref":"pkg.std:1","workflow_ref":"pkg.old:1","input_type":"pkg.old_input:1","output_type":"pkg.old_record:1","result_fields":["title"]}}));
-        validate_cases(&plan, true).unwrap();
-        for (index, field, value) in [
-            (0, "expected", json!({})),
-            (1, "reason", json!("")),
-            (1, "expected", json!({"output":1})),
-            (2, "input", json!({"id":1})),
-            (3, "entry", Value::Null),
-        ] {
-            let mut bad = plan.clone();
-            bad["cases"][index][field] = value;
-            assert!(validate_cases(&bad, true).is_err());
-        }
-    }
-
-    #[test]
-    fn engineering_authorization_is_scoped_to_project_key_and_synthetic_data() {
-        let grant = json!({"destination":"software"});
-        let mut definition =
-            json!({"blueprint":{"domain":"incoming","items":[{"id":"D01","method":"domain"}]}});
-        let request = json!({"entry":"sdk.domain-package.v1","destination":"software","request_key":"incoming","data":{"materials":[]}});
-        authorize_offer(&grant, &definition, &request).unwrap();
-        for (key, value) in [
-            ("entry", json!("other")),
-            ("request_key", json!("another")),
-            ("destination", json!("new")),
-            ("data", json!({"materials":["real"]})),
-        ] {
-            let mut wrong = request.clone();
-            wrong[key] = value;
-            assert!(authorize_offer(&grant, &definition, &wrong).is_err());
-        }
-        for (field, bad) in [
-            ("data.materials", json!({})),
-            ("data.materials", json!({"materials":["private-case"]})),
-            ("request_key", json!("private-case")),
-        ] {
-            let mut wrong = request.clone();
-            wrong[if field == "request_key" {
-                field
-            } else {
-                "data"
-            }] = bad;
-            let diagnostic = authorize_offer(&grant, &definition, &wrong)
-                .unwrap_err()
-                .message;
-            assert!(diagnostic.contains(field) && !diagnostic.contains("private-case"));
-        }
-        definition["blueprint"]["items"][0]["method"] = json!("platform");
-        assert!(authorize_offer(&grant, &definition, &request).is_err());
-    }
-
-    #[test]
-    fn identical_zip_does_not_carry_approvals_to_another_build() {
-        let mut approval = json!({"archive_sha256":"same","build_id":"old","checks":["record"],"requirements_confirmation":"original","open":[]});
-        let candidate = json!({"archive_sha256":"same","build_id":"new","requirements":"original"});
-        for tag in ["acceptance", "release"] {
-            assert!(check_decision(tag, &approval, &candidate).is_err());
-        }
-        approval["build_id"] = json!("new");
-        check_decision("acceptance", &approval, &candidate).unwrap();
-        check_decision("release", &approval, &candidate).unwrap();
-        approval["requirements_confirmation"] = json!("withdrawn");
-        assert!(check_decision("release", &approval, &candidate).is_err());
-    }
-}

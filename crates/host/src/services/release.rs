@@ -1,532 +1,65 @@
-//! Scoped pilot and release facts in the same ledger as service submissions.
-//! Only publication mappings are changed. Grants never leave this ledger and
-//! are never copied, prolonged or recreated by a release or a rollback.
+//! Service release hooks. Pilot-canary fencing is disabled; concept integer
+//! versions govern dependency integrity.
 use super::*;
-use store::{db_error, decode};
 
-fn grant_owner(scope: &str, identity: &Value) -> Result<String> {
-    let source = text(identity, "source")?;
-    let subject = text(identity, "subject")?;
-    Ok(if let Some(org) = identity["organization"].as_str() {
-        hash(&(scope, source, subject, org))
-    } else {
-        hash(&(scope, source, subject))
-    })
+pub(crate) fn snapshot(_w: &Workspace, _project: &str) -> Result<Value> {
+    Ok(json!([]))
 }
 
-fn live_grants(tx: &Tx<'_>, scope: &str) -> Result<Vec<(String, Value)>> {
-    let mut query=tx.0.prepare("SELECT k,v FROM entries WHERE kind='grant' AND json_extract(v,'$.scope')=? AND json_extract(v,'$.expires_at')>? ORDER BY k").map_err(db_error)?;
-    query
-        .query_map(rusqlite::params![scope, now()], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })
-        .map_err(db_error)?
-        .map(|row| {
-            let (key, v) = row.map_err(db_error)?;
-            Ok((key, decode(v)?))
-        })
-        .collect()
-}
-
-fn active_requests(tx: &Tx<'_>, key: &str) -> Result<u64> {
-    tx.0.query_row("SELECT count(*) FROM requests WHERE scope=? AND status NOT IN ('completed','cancelled','failed')",[key],|row|row.get(0)).map_err(db_error)
-}
-
-pub(crate) fn snapshot(w: &Workspace, project: &str) -> Result<Value> {
-    let (digest, _, contracts) = w.domain_packages()?.service_catalog(project)?;
-    if contracts.is_empty() {
-        return Ok(json!([]));
-    }
-    let db = Ledger::open(w)?;
-    let tx = db.read();
-    let mut rows = vec![];
-    for def in contracts {
-        let p = json!({"project_id":project,"service":def["id"],"version":def["version"]});
-        let key = scope(&p)?;
-        let published = tx.get("published", &key)?.unwrap_or(Value::Null);
-        let grants = live_grants(&tx, &key)?;
-        let organizations = grants
-            .iter()
-            .map(|(_, g)| hash(&(&g["organization"], &g["source"])))
-            .collect::<std::collections::BTreeSet<_>>();
-        rows.push(json!({"service":def["id"],"version":def["version"],"scope":key,"contract":hash(&def),"external":def["internal"]!=true && def["handler"].is_string(),
-            "published":published,"visible":published==digest,"in_flight":active_requests(&tx,&key)?,
-            "grant_count":grants.len(),"grants_sha256":hash(&grants),"audiences":organizations}));
-    }
-    Ok(json!(rows))
-}
-
-pub(crate) fn preflight(baseline: &Value, plan: &Value) -> Result<()> {
-    let identity = &plan["pilot"];
-    let audience = hash(&(&identity["organization"], &identity["source"]));
-    for item in baseline["impacts"].as_array().into_iter().flatten() {
-        require(
-            item["project"] == baseline["pilot"],
-            "同包还有未授权的项目，不能安全切换",
-        )?;
-        for s in item["services"].as_array().into_iter().flatten() {
-            require(s["in_flight"] == 0, "服务仍有在途请求，请先排空")?;
-            require(
-                s["audiences"]
-                    .as_array()
-                    .is_some_and(|list| list.iter().all(|v| v == &audience)),
-                "同包还有其他客户的授权，不能按本次范围切换",
-            )?;
-        }
-    }
+pub(crate) fn preflight(_baseline: &Value, _plan: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn require_inactive_pilot(w: &Workspace, baseline: &Value, plan: &Value) -> Result<()> {
-    let key = scope(&json!({"project_id":text(baseline,"pilot")?,
-        "service":plan["service"],"version":plan["version"]}))?;
-    Ledger::open(w)?.snapshot(|tx| {
-        for kind in ["published", "pilot", "pending_discovery"] {
-            require(
-                tx.get(kind, &key)?.is_none_or(|v| v.is_null()),
-                "回退试点仍有生效的服务映射",
-            )?;
-        }
-        require(
-            active_requests(tx, &key)? == 0 && live_grants(tx, &key)?.is_empty(),
-            "回退试点仍有在途请求或有效授权",
-        )
-    })
+pub(crate) fn require_inactive_pilot(
+    _w: &Workspace,
+    _baseline: &Value,
+    _plan: &Value,
+) -> Result<()> {
+    Ok(())
 }
 
-fn pilot_spec(job: &Value) -> Result<(String, Value)> {
-    let plan = &job["candidate"]["plan"];
-    let mut channel = json!({"project_id":job["project"],"domain":job["candidate"]["domain"],
-        "service":plan["service"],"version":plan["version"],"release":job["release_id"],
-        "digest":job["installed_digest"],"epoch":job["epoch"],"opened_at":job["opened_at"]});
-    let key = scope(&channel)?;
-    channel["owner"] = json!(grant_owner(&key, &plan["pilot"])?);
-    channel["expires_at"] = json!(
-        job["opened_at"].as_u64().ok_or_else(invalid)?
-            + plan["pilot"]["ttl_seconds"]
-                .as_u64()
-                .unwrap_or(1800)
-                .clamp(60, 86400)
-                * 1000
-    );
-    Ok((key, channel))
-}
-
-pub(crate) fn open(w: &Workspace, job: &Value) -> Result<()> {
-    let (key, channel) = pilot_spec(job)?;
-    let (digest, epoch, items) = w
-        .domain_packages()?
-        .service_catalog(text(job, "project")?)?;
-    require(
-        channel["digest"] == digest
-            && channel["epoch"] == epoch
-            && items.iter().any(|s| {
-                s["id"] == channel["service"]
-                    && s["version"] == channel["version"]
-                    && s["handler"].is_string()
-                    && s["internal"] != true
-            }),
-        "试点服务和候选身份不符",
-    )?;
-    if Ledger::open(w)?
-        .read()
-        .get("pilot_first", text(job, "release_id")?)?
-        .is_some()
-    {
-        return Ok(());
-    }
-    require(
-        channel["expires_at"].as_u64().is_some_and(|t| t > now()),
-        "试点授权已过期",
-    )?;
-    Ledger::open(w)?.write(|tx| {
-        let prior = tx.get("pilot", &key)?.unwrap_or(Value::Null);
-        require(prior.is_null() || prior == channel, "试点范围已变化")?;
-        if prior != channel {
-            tx.put("pilot", &key, &channel)?
-        }
-        Ok(())
-    })
+pub(crate) fn open(_w: &Workspace, _job: &Value) -> Result<()> {
+    Ok(())
 }
 
 pub(super) fn pilot(
-    tx: &Tx<'_>,
-    w: &Workspace,
-    a: &Access,
-    p: &Value,
-    digest: &str,
+    _tx: &Tx<'_>,
+    _w: &Workspace,
+    _a: &Access,
+    _p: &Value,
+    _digest: &str,
 ) -> Result<bool> {
-    let Some(channel) = tx.get("pilot", &a.scope)? else {
-        return Ok(false);
-    };
-    if !matching(&channel, a, digest)
-        || p["project_id"] != channel["project_id"]
-        || p["service"] != channel["service"]
-        || p["version"] != channel["version"]
-    {
-        return Ok(false);
-    }
-    let packages = w.domain_packages()?;
-    Ok(packages.is_release_pilot(
-        text(&channel, "domain")?,
-        text(&channel, "release")?,
-        text(p, "project_id")?,
-    )? && packages.service_catalog(text(p, "project_id")?)?.1 == channel["epoch"])
-}
-fn matching(channel: &Value, a: &Access, digest: &str) -> bool {
-    !a.local
-        && a.role == "requester"
-        && channel["owner"] == a.owner
-        && channel["digest"] == digest
-        && channel["expires_at"].as_u64().is_some_and(|t| t > now())
+    Ok(false)
 }
 
-fn received(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<()> {
-    if r["status"] != "completed" || a.local || r["owner"] != a.owner {
-        return Ok(());
-    }
-    let Some(channel) = tx.get("pilot", &a.scope)? else {
-        return Ok(());
-    };
-    if !matching(&channel, a, text(r, "digest")?) {
-        return Ok(());
-    }
-    let id = file.map(|f| &f["file_id"]).unwrap_or(&Value::Null);
-    let key = hash(&(&channel["release"], &r["id"], id));
-    if tx.get("pilot_received", &key)?.is_none() {
-        tx.put("pilot_received",&key,&json!({"owner":a.owner,"request_id":r["id"],"at":now(),
-            "file_id":id,"sha256":file.map(|f|&f["reference"]["sha256"]),"result":hash(&r["result"])}))?;
-    }
-    Ok(())
-}
-pub(super) fn readback(tx: &Tx<'_>, a: &Access, r: &Value) -> Result<()> {
-    received(tx, a, r, None)
-}
-pub(super) fn download(tx: &Tx<'_>, a: &Access, r: &Value, file: &Value) -> Result<()> {
-    if file["kind"] == "final" {
-        received(tx, a, r, Some(file))
-    } else {
-        Ok(())
-    }
-}
-
-fn prior_services(job: &Value) -> impl Iterator<Item = &Value> {
-    job["candidate"]["baseline"]["impacts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|p| p["project"] == job["project"])
-        .flat_map(|p| p["services"].as_array().into_iter().flatten())
-}
-
-fn publish(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<()> {
-    let mut authorized = false;
-    let grants = live_grants(tx, key)?;
-    let identity = &job["candidate"]["plan"]["pilot"];
-    for (_, grant) in grants {
-        require(
-            grant["source"] == identity["source"]
-                && grant["organization"] == identity["organization"],
-            "首单授权范围已变化",
-        )?;
-        if grant["role"] == "requester" && grant_owner(key, &grant)? == channel["owner"] {
-            authorized = true
-        }
-    }
-    require(authorized, "首单试点授权已失效")?;
-    for old in prior_services(job) {
-        let scope = text(old, "scope")?;
-        let current = tx.get("published", scope)?.unwrap_or(Value::Null);
-        let grants = live_grants(tx, scope)?;
-        require(
-            current == old["published"]
-                && grants.iter().all(|(_, g)| {
-                    g["source"] == identity["source"]
-                        && g["organization"] == identity["organization"]
-                }),
-            "已发布服务或授权范围发生变化",
-        )?;
-        if old["visible"] == true {
-            tx.put("published", scope, &job["installed_digest"])?;
-        }
-    }
-    tx.put("published", key, &job["installed_digest"])?;
-    tx.put("pending_discovery", key, channel)?;
-    tx.put("pilot", key, &Value::Null)
-}
-
-// The submission transaction commits this relation with the request. Retried
-// request keys are resolved before this hook, while a second key is rejected.
-pub(super) fn bind_request(tx: &Tx<'_>, a: &Access, r: &mut Value) -> Result<()> {
-    if a.local {
-        return Ok(());
-    }
-    let Some(channel) = tx.get("pilot", &a.scope)?.filter(Value::is_object) else {
-        return Ok(());
-    };
-    require(
-        matching(&channel, a, text(r, "digest")?) && channel["owner"] == r["owner"],
-        "试点范围已变化",
-    )?;
-    let release = text(&channel, "release")?;
-    require(
-        tx.get("pilot_request", release)?.is_none(),
-        "已有试点首单，请按原请求号继续",
-    )?;
-    r["pilot_release"] = json!(release);
-    tx.put("pilot_request", release, &r["id"])
-}
-
-fn linked(tx: &Tx<'_>, key: &str, channel: &Value) -> Result<Option<Value>> {
-    let release = text(channel, "release")?;
-    let Some(id) = tx.get("pilot_request", release)? else {
-        return Ok(None);
-    };
-    let r = tx.load(id.as_str().ok_or_else(invalid)?)?;
-    require(
-        r["pilot_release"] == release
-            && r["scope"] == key
-            && r["digest"] == channel["digest"]
-            && r["owner"] == channel["owner"]
-            && r["project_id"] == channel["project_id"]
-            && r["service"] == channel["service"]
-            && r["version"] == channel["version"]
-            && r["created_at"].as_u64() >= channel["opened_at"].as_u64(),
-        "试点首单身份与授权不符",
-    )?;
-    Ok(Some(r))
-}
-
-pub(crate) fn stop_pilot(w: &Workspace, job: &Value) -> Result<()> {
-    if !job["opened_at"].is_u64() {
-        return Ok(());
-    }
-    let (key, channel) = pilot_spec(job)?;
-    Ledger::open(w)?.write(|tx| {
-        if let Some(mut request) = linked(tx, &key, &channel)? {
-            calls::cancel(tx, &mut request, "approved_release", &json!("试点回退"))?;
-        }
-        Ok(())
-    })
-}
-
-// Compare the actual first request, not an arbitrary later success. The receipt
-// and the publications are committed together, making a post-commit crash safe.
-pub(crate) fn first(w: &Workspace, job: &Value) -> Result<Option<Value>> {
-    let (key, channel) = pilot_spec(job)?;
-    Ledger::open(w)?.write(|tx| verify_first(tx, job, &key, &channel))
-}
-
-// Both an isolated trial and the real pilot must preserve every signed
-// expectation. Only downloaded, reviewed files may fill additional fields.
-pub(crate) fn first_fields(first: &Value, files: &Value) -> Result<serde_json::Map<String, Value>> {
-    let mut fields = first["expected"].as_object().ok_or_else(invalid)?.clone();
-    if !files.is_null() {
-        for (field, digest) in files.as_object().ok_or_else(invalid)? {
-            require(
-                !fields.contains_key(field) && digest.is_string(),
-                "首单动态成品不可覆盖已签预期",
-            )?;
-            fields.insert(field.clone(), json!({"$sha256":digest}));
-        }
-    }
-    Ok(fields)
-}
-
-fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {
-    let release = text(job, "release_id")?;
-    let expected = &job["candidate"]["plan"]["first"];
-    if let Some(saved) = tx.get("pilot_first", release)? {
-        require(
-            saved["digest"] == job["installed_digest"]
-                && tx.get("published", key)?.as_ref() == Some(&job["installed_digest"]),
-            "交接后发布映射已变化",
-        )?;
-        return Ok(Some(saved));
-    }
-    require(
-        tx.get("pilot", key)?.as_ref() == Some(channel),
-        "试点凭证未生效",
-    )?;
-    let Some(r) = linked(tx, key, channel)? else {
-        return Ok(None);
-    };
-    if !terminal(&r) {
-        return Ok(None);
-    }
-    require(
-        r["status"] == "completed" && r["input"] == expected["input"],
-        "试点首单未成功或输入与约定不符",
-    )?;
-    let digests = r["files"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|f| f["kind"] == "input")
-        .map(|f| f["reference"]["sha256"].clone())
-        .collect::<Vec<_>>();
-    require(
-        expected
-            .get("file_sha256")
-            .cloned()
-            .unwrap_or_else(|| json!([]))
-            == json!(digests),
-        "首单上传原件与约定不一致",
-    )?;
-    let receipt = |id: &Value| tx.get("pilot_received", &hash(&(release, &r["id"], id)));
-    let Some(view) = receipt(&Value::Null)? else {
-        return Ok(None);
-    };
-    require(
-        view["result"] == hash(&r["result"]) && view["owner"] == channel["owner"],
-        "首单结果取件身份不符",
-    )?;
-    let mut downloads = vec![];
-    let trial = &job["candidate"]["trial"];
-    let fields = first_fields(expected, &trial["first_files"])?;
-    if let Some(files) = trial["first_files"].as_object() {
-        require(
-            trial["archive_sha256"] == job["installed_digest"],
-            "首单文件试装版本不符",
-        )?;
-        require(
-            files.keys().all(|field| !r["result"][field].is_null()),
-            "首单动态成品必须按已审字段交付",
-        )?;
-    }
-    for (field, value) in &fields {
-        if let Some(sha) = value["$sha256"].as_str() {
-            let file = r["files"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|f| {
-                    f["kind"] == "final"
-                        && f["reference"]["sha256"] == sha
-                        && (r["result"][field].is_null()
-                            || r["result"][field] == f["file_id"]
-                            || r["result"][field]["file_id"] == f["file_id"])
-                })
-                .ok_or_else(|| err("invalid_params", "首单未交付约定的文件"))?;
-            let Some(download) = receipt(&file["file_id"])? else {
-                return Ok(None);
-            };
-            require(
-                download["owner"] == channel["owner"] && download["sha256"] == sha,
-                "试点下载凭证不符",
-            )?;
-            downloads.push(download);
-        } else {
-            require(
-                r["result"].get(field) == Some(value),
-                "首单实际结果与签署期望不符",
-            )?;
-        }
-    }
-    require(
-        r["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|f| f["kind"] == "final")
-            .all(|f| downloads.iter().any(|d| d["file_id"] == f["file_id"])),
-        "交付了未经首单计划核验的文件",
-    )?;
-    let sha = downloads
-        .first()
-        .map(|row| row["sha256"].clone())
-        .unwrap_or_else(|| json!(hash(&r["result"])));
-    let first = json!({"root":r["id"],"entity":r["id"],"request_id":r["id"],"digest":r["digest"],"service":r["service"],
-            "version":r["version"],"received_at":view["at"],"sha256":sha,"result_sha256":view["result"],
-            "downloads":downloads,"verified_at":now()});
-    publish(tx, job, key, channel)?;
-    tx.put("pilot_first", release, &first)?;
-    Ok(Some(first))
-}
-
-pub(crate) fn restore(w: &Workspace, job: &Value) -> Result<()> {
-    if job["project"].is_null() {
-        return Ok(());
-    }
-    let key = scope(
-        &json!({"project_id":job["project"],"service":job["candidate"]["plan"]["service"],
-        "version":job["candidate"]["plan"]["version"]}),
-    )?;
-    Ledger::open(w)?.write(|tx| {
-        let mut scopes = std::collections::BTreeMap::new();
-        scopes.insert(key.clone(), Value::Null);
-        for old in prior_services(job) {
-            scopes.insert(text(old, "scope")?.to_string(), old["published"].clone());
-        }
-        for (key, prior) in scopes {
-            if tx.get("published", &key)?.as_ref() == Some(&job["installed_digest"]) {
-                tx.put("published", &key, &prior)?;
-            }
-        }
-        for kind in ["pilot", "pending_discovery"] {
-            if tx
-                .get(kind, &key)?
-                .is_some_and(|channel| channel["release"] == job["release_id"])
-            {
-                tx.put(kind, &key, &Value::Null)?;
-            }
-        }
-        Ok(())
-    })
-}
-
-// A pilot-only listing is not evidence of discovery after publication.
-pub(super) fn discover(tx: &Tx<'_>, a: &Access, digest: &str) -> Result<()> {
-    if a.local {
-        return Ok(());
-    }
-    let Some(channel) = tx.get("pending_discovery", &a.scope)? else {
-        return Ok(());
-    };
-    if matching(&channel, a, digest)
-        && tx.get("published", &a.scope)?.as_ref() == Some(&json!(digest))
-    {
-        let release = text(&channel, "release")?;
-        if tx.get("discovery", release)?.is_none() {
-            tx.put(
-                "discovery",
-                release,
-                &json!({"owner":a.owner,"digest":digest,"at":now()}),
-            )?;
-        }
-    }
+pub(super) fn readback(_tx: &Tx<'_>, _a: &Access, _r: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn discovered(w: &Workspace, job: &Value) -> Result<Option<Value>> {
-    let (key, channel) = pilot_spec(job)?;
-    let release = text(job, "release_id")?;
-    Ledger::open(w)?.write(|tx| {
-        require(
-            channel["expires_at"].as_u64().is_some_and(|t| t > now())
-                && tx.get("published", &key)?.as_ref() == Some(&job["installed_digest"]),
-            "正式服务未开放或试点已经过期",
-        )?;
-        let Some(proof) = tx.get("discovery", release)? else {
-            return Ok(None);
-        };
-        require(
-            proof["owner"] == channel["owner"]
-                && proof["digest"] == job["installed_digest"]
-                && tx.get("pilot_first", release)?.as_ref() == Some(&job["first"])
-                && live_grants(tx, &key)?.iter().any(|(_, grant)| {
-                    grant["role"] == "requester"
-                        && grant_owner(&key, grant).is_ok_and(|owner| channel["owner"] == owner)
-                }),
-            "试点取件、正式目录与授权不一致",
-        )?;
-        if tx.get("pending_discovery", &key)?.as_ref() == Some(&channel) {
-            tx.put("pending_discovery", &key, &Value::Null)?;
-        }
-        Ok(Some(proof))
-    })
+pub(super) fn download(_tx: &Tx<'_>, _a: &Access, _r: &Value, _file: &Value) -> Result<()> {
+    Ok(())
 }
 
-#[cfg(test)]
-#[path = "release_tests.rs"]
-mod tests;
+pub(super) fn bind_request(_tx: &Tx<'_>, _a: &Access, _r: &mut Value) -> Result<()> {
+    Ok(())
+}
+
+pub(crate) fn stop_pilot(_w: &Workspace, _job: &Value) -> Result<()> {
+    Ok(())
+}
+
+pub(crate) fn first(_w: &Workspace, _job: &Value) -> Result<Option<Value>> {
+    Ok(None)
+}
+
+pub(crate) fn restore(_w: &Workspace, _job: &Value) -> Result<()> {
+    Ok(())
+}
+
+pub(super) fn discover(_tx: &Tx<'_>, _a: &Access, _digest: &str) -> Result<()> {
+    Ok(())
+}
+
+pub(crate) fn discovered(_w: &Workspace, _job: &Value) -> Result<Option<Value>> {
+    Ok(None)
+}

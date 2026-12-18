@@ -117,7 +117,6 @@ pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
 pub(crate) mod retests;
-mod service_trial;
 use impact::{fingerprint, report_config};
 
 fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
@@ -353,9 +352,6 @@ pub(super) fn preconfirm(
         "待签内容与受管候选不符，请重新核对",
     )?;
     let mut reads = if managed {
-        if candidate["plan"]["kind"] == "service" {
-            service_trial::current(workspace, engine, candidate)?;
-        }
         lifecycle::check_trial(engine, candidate, &requirements)?;
         lifecycle::check_decision(tag, decision, candidate)?;
         lifecycle::check_baseline(workspace, &requirements, candidate)?;
@@ -1774,9 +1770,6 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             save(engine, row, "activating", json!({"locked_at":now()}))
         }
         "activating" => {
-            if service {
-                service_trial::current(&workspace, engine, candidate)?;
-            }
             // Only a job with a recorded, exact pre-switch snapshot may
             // recover an already-applied activation after a Host restart.
             packages.require_admission(domain, None, Some(release))?;

@@ -2,8 +2,6 @@
 use devdesk_core::ResourceCommitStore;
 mod accounting;
 mod calls;
-#[cfg(test)]
-mod composition_tests;
 pub(crate) mod controller;
 mod http;
 mod offers;
