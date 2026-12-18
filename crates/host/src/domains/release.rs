@@ -7,8 +7,6 @@ use devdesk_core::{
     extension_runtime::{WorkflowHeaderFacts, now, one, restored},
 };
 use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
-#[cfg(test)]
-use std::path::PathBuf;
 use std::{fs, process::Command as Process};
 
 const NS: &str = "devdesk.release.v1";
