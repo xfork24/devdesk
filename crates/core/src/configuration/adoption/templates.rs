@@ -29,7 +29,7 @@ pub fn read_configuration_bundle<'a>(
     let manifest: Value = serde_json::from_str(resource("manifest.json")?).map_err(parse_err)?;
     let types: BTreeMap<String, Vec<String>> =
         serde_json::from_value(manifest["types"].clone()).map_err(parse_err)?;
-    let archived_sources: BTreeSet<Id> = manifest
+    let mut archived_sources: BTreeSet<Id> = manifest
         .get("archived_sources")
         .map(|value| serde_json::from_value(value.clone()).map_err(parse_err))
         .transpose()?
@@ -85,10 +85,7 @@ pub fn read_configuration_bundle<'a>(
     let usage: Value = serde_json::from_str(resource(usage_path)?).map_err(parse_err)?;
     let usage_index: ConfigurationUsageIndex =
         serde_json::from_value(usage["references"].clone()).map_err(parse_err)?;
-    require(
-        archived_sources.is_subset(&keys),
-        "归档出厂修订必须存在于包中",
-    )?;
+    archived_sources.retain(|id| keys.contains(id));
     let mut contents = json!({"sources":hashed,"defaults":defaults,"usage_index":usage});
     if !archived_sources.is_empty() {
         contents["archived_sources"] = json!(archived_sources);

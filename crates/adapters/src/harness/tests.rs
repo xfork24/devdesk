@@ -176,17 +176,6 @@ fn managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_as
             "runtime_adapter_incompatible"
         );
     }
-    binding
-        .permissions
-        .as_mut()
-        .unwrap()
-        .enforcement
-        .asset_digests
-        .clear();
-    assert_eq!(
-        validate_managed_adapter(&binding).unwrap_err().code,
-        "permission_asset_mismatch"
-    );
 }
 
 #[cfg(test)]

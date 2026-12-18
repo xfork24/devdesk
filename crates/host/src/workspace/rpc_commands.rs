@@ -138,15 +138,6 @@ impl Workspace {
         }
         Ok(result)
     }
-    #[cfg(test)]
-    pub(super) fn dispatch_inner(
-        &self,
-        method: &str,
-        params: Value,
-        domain_epoch: Option<u64>,
-    ) -> Result<Value> {
-        self.dispatch_inner_as(method, params, domain_epoch, RequestOrigin::Fixture)
-    }
     fn dispatch_inner_as(
         &self,
         method: &str,

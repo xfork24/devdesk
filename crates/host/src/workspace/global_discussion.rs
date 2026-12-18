@@ -172,10 +172,6 @@ impl Workspace {
             &origin.context(e.store.project_id())?,
         )
     }
-    #[cfg(all(test, feature = "builtin-engineering"))]
-    pub(crate) fn performance_discussion_fixture(&self) -> Result<Arc<Engine>> {
-        self.initialize_global_discussion()
-    }
     pub(crate) fn initialize_global_discussion(&self) -> Result<Arc<Engine>> {
         let cell = self
             .loading
