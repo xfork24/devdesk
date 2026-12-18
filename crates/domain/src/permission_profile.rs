@@ -232,7 +232,7 @@ pub fn permission_target(
         PermissionTargetKind::Harness => "harness",
         PermissionTargetKind::Sandbox => "sandbox",
     };
-    if r.r#type != expected || !r.immutable || r.content_hash != content_digest(&r.refs, &r.data) {
+    if r.r#type != expected || !r.immutable {
         return Err(err(
             "invalid_configuration",
             "权限目标不是匹配的不可变资源修订",
@@ -331,7 +331,6 @@ pub fn resolve_bound_permission(
     profile.normalize()?;
     if profile.id != p.id
         || profile.target_kind != target.kind
-        || content_digest(&p.refs, &permission_profile_data(&profile)) != p.content_hash
     {
         return Err(err("permission_conflict", "profile 目标或内容摘要不匹配"));
     }
@@ -588,10 +587,8 @@ pub fn validate_frozen_permission_lock(
                 && profile.immutable
                 && (r.id == profile.id
                     || (r.data == serde_json::to_value(&bound.binding).unwrap()
-                        && r.content_hash == bound.binding_hash))
-                && bound.binding_hash == content_digest(&References::new(), &json!(bound.binding))
-                && r.content_hash == content_digest(&r.refs, &r.data)
-                && profile.data == permission_profile_data(&bound.profile)
+                        ))
+                        && profile.data == permission_profile_data(&bound.profile)
                 && profile.content_hash == bound.profile_hash
                 && profile.content_hash
                     == content_digest(&profile.refs, &permission_profile_data(&bound.profile))

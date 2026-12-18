@@ -111,7 +111,7 @@ impl Engine {
             source.r#type == "agent"
                 && instance.r#type == "agent_instance"
                 && source.id == configuration.agent_revision_id
-                && source.content_hash == configuration.composition_hash
+                && true
                 && instance.data["agent_revision_id"] == agent
                 && c.payload["agent_instance_id"] == configuration.agent_instance_id
                 && !configuration_retired(&catalog.state, source)

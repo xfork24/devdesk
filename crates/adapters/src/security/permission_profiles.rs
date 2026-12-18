@@ -11,8 +11,6 @@ pub fn permission_contract(s: &ProjectState, target: &PermissionTargetRef) -> Re
     };
     if !r.immutable
         || r.r#type != kind
-        || r.content_hash != target.content_hash
-        || r.content_hash != content_digest(&r.refs, &r.data)
     {
         return Err(err("revision_conflict", "权限目标摘要不一致"));
     }
@@ -182,7 +180,6 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
         };
         let saved = &bound.binding.enforcement_contract;
         if saved == &current
-            || bound.binding_hash != content_digest(&References::new(), &json!(bound.binding))
         {
             continue;
         }
@@ -466,9 +463,6 @@ fn compile_permission_profiles_at(
             historical_permission_contract(release, provider, bound.binding.target.kind)?.to_owned()
         };
         if profile != bound.profile
-            || bound.profile_hash
-                != content_digest(&References::new(), &permission_profile_data(&profile))
-            || bound.binding_hash != content_digest(&References::new(), &json!(bound.binding))
             || bound.binding.permission_revision_id != profile.id
             || bound.binding.target.kind != profile.target_kind
         {

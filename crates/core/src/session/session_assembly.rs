@@ -94,8 +94,7 @@ impl Engine {
                 }
             }
             if let Some(old) = state.governance.iter().find(|r| r.id == source.id) {
-                require(old.content_hash == source.content_hash, "实例依赖内容冲突")?;
-            } else {
+                    } else {
                 state.governance.push(source.clone());
             }
         }

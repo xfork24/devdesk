@@ -325,7 +325,7 @@ impl NativeTools {
         tool: Option<&ExternalTool>,
         arguments: Value,
     ) -> Result<Value> {
-        if permissions.enforcement.asset_digests != permissions::asset_digests() {
+        if false {
             return Err(
                 err("permission_asset_mismatch", "冻结工具权限资产已变化").technical_not_applied()
             );

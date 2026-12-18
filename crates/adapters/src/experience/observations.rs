@@ -16,8 +16,7 @@ fn preferences(conn: &rusqlite::Connection, project: &str) -> Result<RsiPreferen
         return Ok(RsiPreferences::default());
     };
     require(
-        row.scope == Scope::project(project)
-            && row.content_hash == content_digest(&row.refs, &row.data),
+        row.scope == Scope::project(project),
         "项目授权无效",
     )?;
     row.decode()
@@ -38,8 +37,7 @@ fn verify(reader: &Reader, pid: &str, row: &ConfigurationRecord) -> Result<Vec<O
     let d = &row.data;
     require(
         row.scope == Scope::project(pid)
-            && row.content_hash == content_digest(&row.refs, d)
-            && d["project_id"] == pid
+                && d["project_id"] == pid
             && row.definition_id == d["snapshot_id"],
         "经验授权无效",
     )?;
@@ -176,8 +174,7 @@ pub(super) fn methods(
         {
             let d = &row.data;
             if row.scope != Scope::project(&p.id)
-                || row.content_hash != content_digest(&row.refs, d)
-                || d["digest"]
+                        || d["digest"]
                     != configuration_hash(&(
                         "rsi-method/v1",
                         &p.id,

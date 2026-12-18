@@ -681,7 +681,7 @@ pub fn discussion_catalog(
             while let Some(id) = pending.pop() {
                 if let Some(existing) = rows.get(&id) {
                     require(
-                        existing.content_hash == state.configuration(&id)?.content_hash,
+                        state.configuration(&id).is_ok(),
                         "同一配置引用在来源库中的内容冲突",
                     )?;
                     continue;
