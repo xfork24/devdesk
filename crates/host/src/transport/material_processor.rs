@@ -229,6 +229,61 @@ pub(crate) fn execute_with_timeout(
     Ok(bytes)
 }
 
+/// One operation ready to run. The Host has already decided who may run it, on which
+/// materials and under which policy; an executor only computes the result.
+pub(crate) struct Operation<'a> {
+    pub name: &'a str,
+    /// The processor input: `operation`, the materials (name, digest, base64 content) and
+    /// the whitelisted parameters.
+    pub input: Value,
+    /// The resolved OCR policy, for the operations that use one.
+    pub context: Option<&'a Value>,
+}
+
+/// Computes a material operation. The managed SDK is the only implementation today.
+pub(crate) trait OperationExecutor: Send + Sync {
+    fn run(&self, operation: &Operation<'_>) -> Result<Value>;
+}
+
+struct SdkProcessor;
+impl OperationExecutor for SdkProcessor {
+    fn run(&self, operation: &Operation<'_>) -> Result<Value> {
+        debug_assert_eq!(operation.input["operation"], operation.name);
+        run_with_context(&operation.input, operation.context)
+    }
+}
+
+#[cfg(test)]
+type SharedExecutor = std::sync::Arc<dyn OperationExecutor>;
+
+#[cfg(test)]
+thread_local! {
+    static TEST_EXECUTOR: std::cell::RefCell<Option<SharedExecutor>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `body` with `executor` in place of the SDK on this thread, so the Host's policy
+/// (validation, replay, receipts, sealing) can be tested without a Python installation.
+#[cfg(test)]
+pub(crate) fn with_executor<R>(executor: SharedExecutor, body: impl FnOnce() -> R) -> R {
+    struct Restore(Option<SharedExecutor>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_EXECUTOR.replace(self.0.take());
+        }
+    }
+    let _restore = Restore(TEST_EXECUTOR.replace(Some(executor)));
+    body()
+}
+
+fn run_operation(operation: &Operation<'_>) -> Result<Value> {
+    #[cfg(test)]
+    if let Some(executor) = TEST_EXECUTOR.with_borrow(Clone::clone) {
+        return executor.run(operation);
+    }
+    SdkProcessor.run(operation)
+}
+
 fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
     let root = sdk_root()?;
     let script = root.join(if material_v4::needed(input) {
@@ -300,10 +355,11 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
     // The static inventory is usable before the local Python probe finishes.
     // Distinguish an omitted probe from an attempted but unavailable runtime.
     let runtime = include_runtime.then(|| {
-        run_with_context(
-            &json!({"operation":"document_capabilities","materials":[]}),
-            None,
-        )
+        run_operation(&Operation {
+            name: "document_capabilities",
+            input: json!({"operation":"document_capabilities","materials":[]}),
+            context: None,
+        })
         .ok()
     });
     let services = [
@@ -512,10 +568,11 @@ fn process_scoped(
     };
     // Discovery must reflect the current installation and current grants.
     if matches!(operation, "ocr_options" | "document_capabilities") {
-        return run_with_context(
-            &json!({"operation":operation,"materials":[]}),
-            context.as_ref(),
-        );
+        return run_operation(&Operation {
+            name: operation,
+            input: json!({"operation":operation,"materials":[]}),
+            context: context.as_ref(),
+        });
     }
     let evidence = if matches!(operation, "layout" | "extract") {
         Some(material_v4::evidence(
@@ -672,7 +729,12 @@ fn process_scoped(
     // The isolated processor has no access to project storage. A rejected
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
-    let mut result = run_with_context(&input, context.as_ref()).map_err(|mut error| {
+    let result = run_operation(&Operation {
+        name: operation,
+        input,
+        context: context.as_ref(),
+    })
+    .map_err(|mut error| {
         if !metered && error.code == "invalid_params" && error.execution_failure.is_none() {
             error.execution_failure = Some(ExecutionFailureDisposition {
                 kind: ExecutionFailureKind::Business,
@@ -681,67 +743,15 @@ fn process_scoped(
         }
         error
     })?;
-    if operation == "render" {
-        let bytes = STANDARD
-            .decode(
-                result["output_base64"]
-                    .as_str()
-                    .ok_or_else(|| err("invalid_response", "处理器未返回成品"))?,
-            )
-            .map_err(|_| err("invalid_response", "成品编码无效"))?;
-        require(
-            result["sha256"] == MaterialRef::digest(&bytes) && bytes.starts_with(b"PK"),
-            "成品校验失败",
-        )?;
-        result.as_object_mut().unwrap().remove("output_base64");
-        for file in &refs {
-            engine.validate_material(file)?;
-        }
-        let name = format!("report-{}.xlsx", params["day"].as_str().unwrap_or("output"));
-        result["output"] =
-            json!(engine.seal_scoped_material(project, &name, "result", isolation, &bytes)?);
-        render_pin(project, params, &result)?;
-    }
-    if operation == "recognize" {
-        let outputs = result["materials"]
-            .as_array_mut()
-            .ok_or_else(|| err("invalid_response", "缺少 OCR 材料回执"))?;
-        require(outputs.len() == refs.len(), "OCR 材料回执数量不一致")?;
-        for (out, source) in outputs.iter_mut().zip(&refs) {
-            require(out["sha256"] == source.sha256, "OCR 材料摘要不一致")?;
-            out["material_id"] = json!(source.material_id);
-            out["revision"] = json!(source.revision);
-        }
-    }
-    if let Some(name) = output_name {
-        let encoded = result["output_base64"]
-            .as_str()
-            .ok_or_else(|| err("invalid_response", "处理器未返回文档"))?;
-        let bytes = STANDARD
-            .decode(encoded)
-            .map_err(|_| err("invalid_response", "文档编码无效"))?;
-        require(
-            result["sha256"] == MaterialRef::digest(&bytes)
-                && result["verified"] == true
-                && match extension {
-                    Some(".xlsx" | ".docx") => bytes.starts_with(b"PK\x03\x04"),
-                    Some(".pdf") => bytes.starts_with(b"%PDF-"),
-                    Some(".png") => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-                    _ => false,
-                },
-            "文档格式、回读或摘要校验失败",
-        )?;
-        result.as_object_mut().unwrap().remove("output_base64");
-        for file in &refs {
-            engine.validate_material(file)?;
-        }
-        result["output"] =
-            json!(engine.seal_scoped_material(project, name, "result", isolation, &bytes)?);
-    }
-    require(result.get("output_base64").is_none(), "意外的二进制输出")?;
-    require(
-        serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
-        "分析结果超过限额，请拆分材料",
+    let result = seal_result(
+        engine,
+        project,
+        isolation,
+        params,
+        operation,
+        &refs,
+        (output_name, extension),
+        result,
     )?;
     let mut record = json!({"digest":digest,"result":result});
     if matches!(operation, "recognize" | "layout" | "extract" | "pdf_render") {
@@ -779,6 +789,88 @@ fn process_scoped(
     }
 }
 
+/// What the Host requires of an executor's result before it becomes a receipt: the report
+/// product is read back and sealed, OCR receipts must cover exactly the inputs, and a produced
+/// document must have the container its name promises. Only then is it bounded and returned.
+#[allow(clippy::too_many_arguments)]
+fn seal_result(
+    engine: &Engine,
+    project: &str,
+    isolation: &str,
+    params: &Value,
+    operation: &str,
+    refs: &[MaterialRef],
+    (output_name, extension): (Option<&str>, Option<&str>),
+    mut result: Value,
+) -> Result<Value> {
+    if operation == "render" {
+        let bytes = STANDARD
+            .decode(
+                result["output_base64"]
+                    .as_str()
+                    .ok_or_else(|| err("invalid_response", "处理器未返回成品"))?,
+            )
+            .map_err(|_| err("invalid_response", "成品编码无效"))?;
+        require(
+            result["sha256"] == MaterialRef::digest(&bytes) && bytes.starts_with(b"PK"),
+            "成品校验失败",
+        )?;
+        result.as_object_mut().unwrap().remove("output_base64");
+        for file in refs {
+            engine.validate_material(file)?;
+        }
+        let name = format!("report-{}.xlsx", params["day"].as_str().unwrap_or("output"));
+        result["output"] =
+            json!(engine.seal_scoped_material(project, &name, "result", isolation, &bytes)?);
+        render_pin(project, params, &result)?;
+    }
+    if operation == "recognize" {
+        let outputs = result["materials"]
+            .as_array_mut()
+            .ok_or_else(|| err("invalid_response", "缺少 OCR 材料回执"))?;
+        require(outputs.len() == refs.len(), "OCR 材料回执数量不一致")?;
+        for (out, source) in outputs.iter_mut().zip(refs) {
+            require(out["sha256"] == source.sha256, "OCR 材料摘要不一致")?;
+            out["material_id"] = json!(source.material_id);
+            out["revision"] = json!(source.revision);
+        }
+    }
+    if let Some(name) = output_name {
+        let encoded = result["output_base64"]
+            .as_str()
+            .ok_or_else(|| err("invalid_response", "处理器未返回文档"))?;
+        let bytes = STANDARD
+            .decode(encoded)
+            .map_err(|_| err("invalid_response", "文档编码无效"))?;
+        require(
+            result["sha256"] == MaterialRef::digest(&bytes)
+                && result["verified"] == true
+                && match extension {
+                    Some(".xlsx" | ".docx") => bytes.starts_with(b"PK\x03\x04"),
+                    Some(".pdf") => bytes.starts_with(b"%PDF-"),
+                    Some(".png") => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    _ => false,
+                },
+            "文档格式、回读或摘要校验失败",
+        )?;
+        result.as_object_mut().unwrap().remove("output_base64");
+        for file in refs {
+            engine.validate_material(file)?;
+        }
+        result["output"] =
+            json!(engine.seal_scoped_material(project, name, "result", isolation, &bytes)?);
+    }
+    require(result.get("output_base64").is_none(), "意外的二进制输出")?;
+    require(
+        serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
+        "分析结果超过限额，请拆分材料",
+    )?;
+    Ok(result)
+}
+
 #[cfg(test)]
 #[path = "material_recovery_tests.rs"]
 mod material_recovery;
+#[cfg(test)]
+#[path = "material_seam_tests.rs"]
+mod material_seam;
