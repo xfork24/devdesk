@@ -110,3 +110,9 @@ pub(super) fn with_resolver<R>(resolver: Resolver, body: impl FnOnce() -> R) -> 
     let _restore = Restore(TEST_RESOLVER.replace(Some(resolver)));
     body()
 }
+
+/// The extension registry is process-wide. A test that registers a real extension takes the
+/// write side; every test that substitutes the SDK takes the read side, so it never meets an
+/// extension that a concurrent test has registered.
+#[cfg(test)]
+pub(super) static REGISTRY: std::sync::RwLock<()> = std::sync::RwLock::new(());

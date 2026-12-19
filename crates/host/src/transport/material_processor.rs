@@ -274,6 +274,9 @@ pub(crate) fn with_executor<R>(executor: SharedExecutor, body: impl FnOnce() -> 
             TEST_EXECUTOR.replace(self.0.take());
         }
     }
+    let _registry = material_delegate::REGISTRY
+        .read()
+        .unwrap_or_else(|error| error.into_inner());
     let _restore = Restore(TEST_EXECUTOR.replace(Some(executor)));
     body()
 }
@@ -974,6 +977,9 @@ fn delegated_product(
     Ok(output)
 }
 
+#[cfg(test)]
+#[path = "material_chain_tests.rs"]
+mod material_chain;
 #[cfg(test)]
 #[path = "material_recovery_tests.rs"]
 mod material_recovery;
