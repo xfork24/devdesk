@@ -1487,6 +1487,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/service/chunk", post(services::chunk))
         .route("/service/file", get(services::file))
         .route("/service/events", get(services::events))
+        .route("/service/feed", get(services::feed))
         .route("/materials/chunk", post(materials::chunk))
         .route("/materials/content", post(materials::content))
         .route("/artifacts/{id}", get(artifact))

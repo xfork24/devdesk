@@ -187,6 +187,42 @@ impl Tx<'_> {
             .map(|r| decode(r.map_err(db_error)?))
             .collect()
     }
+    /// Events of every request in one scope after a global cursor (the events table's rowid),
+    /// each with its request body so the caller can apply per-request visibility.
+    pub(super) fn feed(
+        &self,
+        scope: &str,
+        cursor: u64,
+        limit: i64,
+    ) -> Result<Vec<(u64, Value, Value)>> {
+        let mut q = self
+            .0
+            .prepare(
+                "SELECT e.rowid, e.body, r.body FROM events e JOIN requests r ON r.id = e.request
+                 WHERE r.scope = ?1 AND e.rowid > ?2 ORDER BY e.rowid LIMIT ?3",
+            )
+            .map_err(db_error)?;
+        q.query_map(params![scope, cursor, limit], |r| {
+            Ok((
+                r.get::<_, u64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(db_error)?
+        .map(|row| {
+            let (id, event, request) = row.map_err(db_error)?;
+            Ok((id, decode(event)?, decode(request)?))
+        })
+        .collect()
+    }
+    pub(super) fn feed_head(&self) -> Result<u64> {
+        self.0
+            .query_row("SELECT COALESCE(MAX(rowid), 0) FROM events", [], |r| {
+                r.get(0)
+            })
+            .map_err(db_error)
+    }
     pub(super) fn save(&self, r: &mut Value, kind: &str, detail: Value) -> Result<()> {
         debug_assert!(
             EVENT_TYPES.contains(&kind),

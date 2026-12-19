@@ -5,6 +5,7 @@ mod calls;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
+mod feed;
 mod http;
 mod offers;
 mod registry;
@@ -22,7 +23,7 @@ pub(crate) use calls::ticket_inputs;
 use devdesk_adapters::domain_packages::DomainPackages;
 use devdesk_core::extension_runtime::now;
 use devdesk_domain::{MaterialRef, Result, configuration_hash as hash, require};
-pub(crate) use http::{chunk, credential, events, external_rpc, file};
+pub(crate) use http::{chunk, credential, events, external_rpc, feed, file};
 pub(crate) use runner::schedule;
 use store::{Ledger, Tx};
 use uuid::Uuid;

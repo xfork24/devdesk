@@ -3687,6 +3687,12 @@
       "path": "/service/events",
       "access": "read",
       "precondition": "service_grant_or_session"
+    },
+    {
+      "method": "GET",
+      "path": "/service/feed",
+      "access": "read",
+      "precondition": "service_grant_or_session"
     }
   ]
 }

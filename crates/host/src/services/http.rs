@@ -195,6 +195,62 @@ fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Re
     )?;
     tx.events(id, cursor)
 }
+/// `GET /service/feed?project_id&service&version&cursor=N&wait=S`: every visible event of the
+/// scope after one global cursor. With `wait`, the call holds until there is news or the wait
+/// (at most 30 s) ends, and then answers with an empty page and the same cursor.
+pub(crate) async fn feed(
+    State(app): State<Arc<App>>,
+    h: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
+    let v2 = error_version_two(&h);
+    let wait = match super::feed::wait_seconds(&q) {
+        Ok(w) => w,
+        Err(e) => return failure_response(e, v2),
+    };
+    let cursor = q.get("cursor").map_or(Ok(0), |c| c.parse::<u64>());
+    let Ok(mut cursor) = cursor else {
+        return failure_response(invalid(), v2);
+    };
+    let _permit = match wait {
+        0 => None,
+        _ => match LIMIT.try_acquire() {
+            Ok(p) => Some(p),
+            Err(_) => return failure_response(err("rate_limited", "等待中的订阅过多"), v2),
+        },
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(wait);
+    loop {
+        let (app, h, q) = (app.clone(), h.clone(), q.clone());
+        let out = tokio::task::spawn_blocking(move || -> Result<(Vec<Value>, u64)> {
+            if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(denied());
+            }
+            let (auth, p) = args(&app, &h, q, "service.get")?;
+            let w = app.workspace()?;
+            let db = Ledger::open(&w)?;
+            let tx = db.read();
+            let a = Access::authorize(&tx, &auth, &p)?;
+            let page = super::feed::page(&tx, &a, cursor)?;
+            Ok((page.items, page.next_cursor))
+        })
+        .await;
+        let (items, next) = match out {
+            Ok(Ok(page)) => page,
+            Ok(Err(e)) => return failure_response(e, v2),
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+        let more = next > cursor;
+        cursor = next;
+        if !items.is_empty() || tokio::time::Instant::now() >= deadline {
+            return Json(json!({"items":items,"next_cursor":cursor})).into_response();
+        }
+        if !more {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+}
 pub(crate) async fn events(
     State(app): State<Arc<App>>,
     h: HeaderMap,

@@ -17,6 +17,7 @@
 | `POST /service/chunk` | 服务文件 | 按项目、服务、版本、上传主体、偏移与分块摘要续传 |
 | `GET /service/file` | 服务文件 | 校验请求权限、文件 ID 和修订，按封存字节取件 |
 | `GET /service/events` | 读取（SSE） | 校验单请求权限，按请求事件序号恢复 |
+| `GET /service/feed` | 读取（长轮询） | 校验范围权限，按全局游标返回可见请求的事件 |
 | `GET /oauth/integrations/callback` | 回调 | 外部接入 OAuth 2.0（Auth Code + PKCE S256）授权回调，校验 `intent_revision` |
 | `POST /setup` | 生命周期 | 首次或 `--setup` 模式下打开数据集，须校验 `instance_id` 与生命周期版本 |
 | `POST /shutdown` | 生命周期 | 请求 Host 优雅停机，须来自可信用户会话并核对 `instance_id` 与生命周期修订 |
