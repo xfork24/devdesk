@@ -317,3 +317,74 @@ fn the_signing_link_names_the_request_and_nothing_secret() {
         );
     }
 }
+
+fn quorum_request(quorum: u64) -> Value {
+    let mut r = signing_request();
+    r["interaction"]["quorum"] = json!(quorum);
+    r
+}
+
+fn signer_named(subject: &str) -> Access {
+    Access {
+        subject: subject.into(),
+        ..access("approver", true)
+    }
+}
+
+fn approval() -> Value {
+    json!({"interaction_id":"q","revision":1,"action":"approve","sha256":"s","answer":{}})
+}
+
+#[test]
+fn a_countersigned_request_completes_only_when_distinct_subjects_have_signed() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        let mut r = quorum_request(2);
+        routing::respond(tx, &w, &mut r, &signer_named("alice"), &approval())?;
+        assert_eq!(r["status"], "waiting_interaction", "one of two is not enough");
+        assert_eq!(r["interaction"]["remaining"], 1);
+        assert_eq!(r["decisions"].as_array().unwrap().len(), 1);
+        assert_eq!(r["decisions"][0]["assurance"], "host_session");
+
+        // The same subject cannot make up the second signature.
+        let again =
+            routing::respond(tx, &w, &mut r, &signer_named("alice"), &approval()).unwrap_err();
+        assert_eq!(again.code, "interaction_closed");
+        assert_eq!(r["decisions"].as_array().unwrap().len(), 1);
+
+        routing::respond(tx, &w, &mut r, &signer_named("bob"), &approval())?;
+        assert_eq!(r["status"], "running");
+        assert!(r["interaction"].is_null());
+        assert_eq!(r["decisions"].as_array().unwrap().len(), 2);
+        assert_eq!(r["receipt"]["action"], "approve");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_late_answer_to_a_superseded_ticket_is_refused() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        let mut r = quorum_request(2);
+        routing::respond(tx, &w, &mut r, &signer_named("alice"), &approval())?;
+        // The question is re-issued (new id, next revision); the old ticket is stale.
+        r["interaction"]["interaction_id"] = json!("q2");
+        r["interaction"]["revision"] = json!(2);
+        let late = routing::respond(tx, &w, &mut r, &signer_named("bob"), &approval()).unwrap_err();
+        assert_eq!(late.code, "interaction_closed");
+        assert_eq!(r["decisions"].as_array().unwrap().len(), 1, "no decision was added");
+        assert_eq!(r["status"], "waiting_interaction");
+
+        // An expired question cannot be signed either.
+        let mut expired = quorum_request(1);
+        expired["interaction"]["expires_at"] = json!(1);
+        let refused =
+            routing::respond(tx, &w, &mut expired, &signer_named("carol"), &approval()).unwrap_err();
+        assert_eq!(refused.code, "interaction_expired");
+        Ok(())
+    })
+}
