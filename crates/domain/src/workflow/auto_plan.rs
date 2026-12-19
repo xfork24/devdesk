@@ -1065,13 +1065,15 @@ mod tests {
 
     #[test]
     fn compose_gives_unprofiled_agent_nodes_the_base_agent_budget() {
-        let mut contract = ComposeContract::default();
-        contract.default_agent_budget = Some(ExecutionBudget {
-            time_limits: None,
-            max_turns: 30,
-            timeout_seconds: 1800,
-            retry_limit: 5,
-        });
+        let contract = ComposeContract {
+            default_agent_budget: Some(ExecutionBudget {
+                time_limits: None,
+                max_turns: 30,
+                timeout_seconds: 1800,
+                retry_limit: 5,
+            }),
+            ..ComposeContract::default()
+        };
         let proposal: AgentPlanProposal = serde_json::from_value(json!({
             "reason": "动态规划",
             "nodes": [{"key": "only", "dependencies": [], "role_ref": "role-dev:1", "task": "做"}],

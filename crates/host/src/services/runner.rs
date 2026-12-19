@@ -73,22 +73,6 @@ fn retry_later(app: &App, id: &str, code: &str) {
     }
 }
 
-#[cfg(test)]
-mod backoff_tests {
-    use super::retry_delay_ms;
-
-    #[test]
-    fn a_refused_request_waits_longer_than_a_contended_one() {
-        assert_eq!(retry_delay_ms("storage_busy"), 1_000);
-        assert_eq!(retry_delay_ms("revision_conflict"), 1_000);
-        assert_eq!(retry_delay_ms("blocked"), 15_000);
-        assert!(
-            retry_delay_ms("blocked") > 300,
-            "must outlast the 100 ms scheduler tick"
-        );
-    }
-}
-
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     let w = app.workspace()?;
     let mut db = Ledger::open(&w)?;
@@ -574,4 +558,20 @@ fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
         r["result"]["publication_revision"] = r["publication_revision"].clone()
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::retry_delay_ms;
+
+    #[test]
+    fn a_refused_request_waits_longer_than_a_contended_one() {
+        assert_eq!(retry_delay_ms("storage_busy"), 1_000);
+        assert_eq!(retry_delay_ms("revision_conflict"), 1_000);
+        assert_eq!(retry_delay_ms("blocked"), 15_000);
+        assert!(
+            retry_delay_ms("blocked") > 300,
+            "must outlast the 100 ms scheduler tick"
+        );
+    }
 }
