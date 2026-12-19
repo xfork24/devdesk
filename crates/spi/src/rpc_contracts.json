@@ -2493,6 +2493,24 @@
       ]
     },
     {
+      "method": "service.rotate",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.grants",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.submit",
       "access": "mutation",
       "scope": "explicit",

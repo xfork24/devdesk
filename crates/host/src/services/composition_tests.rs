@@ -395,3 +395,29 @@ fn a_late_answer_to_a_superseded_ticket_is_refused() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn repeated_failures_with_one_bearer_token_end_in_rate_limited_but_valid_tokens_are_unaffected()
+-> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let spec = json!({"project_id":"p","service":"svc","version":1});
+    let live = format!("live-{}", uid());
+    let grant = json!({"scope":scope(&spec)?,"subject":"site","source":"web","role":"requester",
+        "expires_at":now()+60_000,"organization":null});
+    db.write(|tx| tx.put("grant", &live, &grant))?;
+    let guess = Credential::Bearer(format!("guess-{}", uid()));
+    for _ in 0..throttle::PER_TOKEN {
+        let e = Access::authorize(&db.read(), &guess, &spec).err().unwrap();
+        assert_eq!(e.code, "permission_denied");
+    }
+    let limited = Access::authorize(&db.read(), &guess, &spec).err().unwrap();
+    assert_eq!(limited.code, "rate_limited");
+    assert_eq!(
+        http::error_status("rate_limited"),
+        crate::StatusCode::TOO_MANY_REQUESTS
+    );
+    assert!(Access::authorize(&db.read(), &Credential::Bearer(live), &spec).is_ok());
+    Ok(())
+}

@@ -146,6 +146,27 @@ impl Tx<'_> {
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)
     }
+    /// Live (unexpired, unrevoked) grants of one scope, without secrets: the key is the hash.
+    pub(super) fn live_grants(&self, scope: &str) -> Result<Vec<Value>> {
+        let mut q = self
+            .0
+            .prepare(
+                "SELECT k, v FROM entries WHERE kind='grant' AND json_extract(v,'$.scope')=?1
+                 AND json_extract(v,'$.expires_at')>?2 ORDER BY k",
+            )
+            .map_err(db_error)?;
+        q.query_map(params![scope, now()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(db_error)?
+        .map(|row| {
+            let (id, body) = row.map_err(db_error)?;
+            let mut g = decode(body)?;
+            g["grant_id"] = json!(id);
+            Ok(g)
+        })
+        .collect()
+    }
     pub(super) fn digest_in_use(&self, digest: &str) -> Result<Option<String>> {
         self.0
             .query_row(

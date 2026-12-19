@@ -5,6 +5,7 @@ mod calls;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
+mod credentials;
 mod feed;
 mod http;
 mod offers;
@@ -14,6 +15,7 @@ mod requests;
 mod routing;
 mod runner;
 mod store;
+mod throttle;
 pub(crate) mod workbench;
 mod workflow;
 use super::{
@@ -91,10 +93,23 @@ impl Access {
                 true,
             ),
             Credential::Bearer(secret) => {
-                let v = tx.get("grant", secret)?.ok_or_else(denied)?;
-                if v["scope"] != key || v["expires_at"].as_u64().unwrap_or(0) <= now() {
-                    return Err(denied());
+                let throttle = throttle::global();
+                if throttle.blocked(secret, now()) {
+                    return Err(err("rate_limited", "令牌认证失败次数过多，请稍后重试"));
                 }
+                let found = match tx.get("grant", secret)? {
+                    Some(v) if !v.is_null() => Some(v),
+                    _ if throttle.saturated(now()) => {
+                        return Err(err("rate_limited", "认证失败次数过多，请稍后重试"));
+                    }
+                    _ => None,
+                };
+                let Some(v) = found
+                    .filter(|v| v["scope"] == key && v["expires_at"].as_u64().unwrap_or(0) > now())
+                else {
+                    throttle.fail(secret, now());
+                    return Err(denied());
+                };
                 organization = v["organization"].as_str().map(str::to_owned);
                 (
                     text(&v, "subject")?.to_owned(),
@@ -264,6 +279,9 @@ fn dispatch(
         return Ok(json!({"items":items}));
     }
     let a = Access::authorize(&db.read(), auth, p)?;
+    if let Credential::Bearer(secret) = auth {
+        credentials::touch(&mut db, secret)?;
+    }
     match method {
         "service.bind" | "service.target" | "service.trace" => {
             if !matches!(auth, Credential::Local(_, true)) {
@@ -278,7 +296,14 @@ fn dispatch(
             }
             db.write(|tx| registry::admin(tx, &w, &a, method, p))
         }
-        "service.publish" | "service.grant" | "service.revoke" => {
+        "service.grants" => {
+            if !matches!(auth, Credential::Local(_, true)) {
+                return Err(denied());
+            }
+            let items = db.read().live_grants(&a.scope)?;
+            Ok(json!({"items":items}))
+        }
+        "service.publish" | "service.grant" | "service.revoke" | "service.rotate" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
             }
@@ -291,6 +316,9 @@ fn dispatch(
                     tx.put("grant", key, &Value::Null)?;
                     Ok(json!({"revoked":true}))
                 });
+            }
+            if method == "service.rotate" {
+                return db.write(|tx| credentials::rotate(tx, &a.scope, p));
             }
             let (digest, def) = definition(&w, p)?;
             if def["internal"] == true && !(method == "service.publish" && p["enabled"] == false) {
@@ -322,7 +350,7 @@ fn dispatch(
                 .get("organization")
                 .map(|_| text(p, "organization"))
                 .transpose()?;
-            let grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires,"organization":organization});
+            let grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires,"organization":organization,"created_at":now()});
             db.write(|tx| tx.put("grant", &key, &grant))?;
             Ok(json!({"grant_id":key,"token":token,"expires_at":expires}))
         }

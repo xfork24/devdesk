@@ -6,7 +6,7 @@
 
 1. 管理员安装并激活经过审查的领域 ZIP，创建或选择属于该领域的项目。核对受管 SDK、项目的 L1 配置与授权。正式 Host 需要将 `DEVDESK_SDK` 指到解压的 SDK 根目录，并用 `DEVDESK_PYTHON` 指定装好材料依赖的 Python。
 2. 可信操作员使用 Host 会话调用 `service.publish`。参数为 `project_id`、`service`、整数 `version` 和布尔 `enabled`。发布绑定包摘要。激活新包后显式发布新摘要。停止受理时设为 `false`，保留既有请求的查看、答复、取消和下载。
-3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。撤销用 `service.revoke` 和相同范围、`grant_id`。
+3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。撤销用 `service.revoke` 和相同范围、`grant_id`。轮换用 `service.rotate`（相同范围、`grant_id`，可选 `overlap_seconds`，默认 3600、上限 86400，和 `ttl_seconds`）：签发同主体、来源、角色、组织的新令牌，旧令牌缩短到重叠期结束，两者在重叠期内都有效，一个令牌只能轮换一次。`service.grants` 列出范围内有效凭据（不含明文），含 `created_at`、`last_used_at`（最多滞后 60 秒）、`rotated_to`、`rotated_from`，用来确认旧令牌已无人使用。同一令牌认证失败 10 次、或所有令牌合计 200 次（每 60 秒窗口）后，对失败令牌返回 `rate_limited`（带 `X-DevDesk-Error-Version: 2` 时为 429 并附 `Retry-After: 60`）；有效令牌不受影响。
 4. 网站后端为每个用户选择与已认证身份匹配的凭据，设置 HTTP 头 `Authorization: Bearer <token>`。凭据不得转交浏览器或放入 URL。服务凭据不能用于管理操作或通用 Host RPC。浏览器只连接自己的同源网站后端。跨网络部署需为后端与 Host 配置受保护的传输和可信反向代理。
 
 同一项目下，带 `organization` 的授权将用户、幂等键、文件、待办和业务发布序列限定到该组织。例如两家公司对同一日报日期分别完成首次发布，各得到修订 1。省略组织沿用原作用域及历史版本。账号不应自行指定组织。这里的记录访问控制不覆盖共享数据库、Agent 上下文及备份，客户环境的使用边界见[组织与存储](../organization-boundaries.md)。

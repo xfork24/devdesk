@@ -95,6 +95,11 @@ fn failure_response(e: Error, v2: bool) -> Response {
             .headers_mut()
             .insert(header::RETRY_AFTER, "1".parse().expect("static header"));
     }
+    if v2 && status == StatusCode::TOO_MANY_REQUESTS {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, "60".parse().expect("static header"));
+    }
     response
 }
 fn response(

@@ -2404,6 +2404,13 @@
         "precondition": "resource_read_set",
         "scope": "explicit"
       },
+      "service.grants": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "explicit"
+      },
       "service.interaction_link": {
         "access": "read",
         "extension": null,
@@ -2447,6 +2454,13 @@
         "scope": "explicit"
       },
       "service.revoke": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "service.rotate": {
         "access": "mutation",
         "extension": null,
         "layer": "L0",
@@ -3546,6 +3560,7 @@
     "service.files",
     "service.get",
     "service.grant",
+    "service.grants",
     "service.interaction_link",
     "service.list",
     "service.list_requests",
@@ -3553,6 +3568,7 @@
     "service.query",
     "service.respond",
     "service.revoke",
+    "service.rotate",
     "service.submit",
     "service.target",
     "service.trace",
