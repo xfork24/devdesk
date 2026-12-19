@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 mod observed;
+mod thread;
+pub use thread::{MAX_THREAD_ROUNDS, QUESTION_KINDS, REFERENCE_TYPES};
 pub(crate) mod service;
 pub(crate) use service::attach_service_results;
 pub use service::finish_service_stop;
@@ -178,7 +180,8 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
         "delivery":row.value["delivery"].as_str(),
         "change_request":answer("change_request"), "last_answer":answer("last_answer"),
         "request_key":row.value["request"]["request_key"],
-        "request_revision":row.value["request"]["revision"]
+        "request_revision":row.value["request"]["revision"],
+        "thread":thread::view(row)
     }))
 }
 fn order_id(source: &str, root: &str, spec: &Offer) -> String {
@@ -415,12 +418,11 @@ fn prepare_intent(
     let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
     let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
     let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":member.record.id,
-        "execution":step.id,"plan_revision":member.instance.active_plan_revision_id,"owner":member.instance.owner_id,
+        "execution":step.id,"node":step.node_id,"plan_revision":member.instance.active_plan_revision_id,"owner":member.instance.owner_id,
         "parent":ancestor["id"],"chain":chain,"remaining":cost-1,"deadline":deadline,"digest":digest,"request":spec,
         "status":"offered","created_at":at,"events":[{"status":"offered","at":at}]});
     if let Some(binding) = service {
         ticket["service_origin"] = binding.clone();
-        ticket["node"] = json!(step.node_id);
     }
     // Check only a new offer. Replaying an admitted request must not require
     // the receiver to be online or its package to remain at the same version.
@@ -672,6 +674,7 @@ pub fn update(
     if next == record.value && next["status"] == status {
         return Ok(record.clone());
     }
+    thread::record(&mut next);
     next["status"] = json!(status);
     let events = next["events"]
         .as_array_mut()
@@ -792,6 +795,33 @@ pub fn receive(
     item(engine, &local)
 }
 
+/// Whether the step that issued `ticket` is still part of the active plan. A plan
+/// revision that keeps the issuing node leaves its tickets alone; only removing or
+/// replacing that step (a new execution under the same node counts as replaced) stops
+/// them. A plan change carries an unchanged execution forward under its own id (its
+/// `plan_revision_id` stays the older one), so the id is what identifies it. Tickets
+/// without a recorded node (issued before tickets carried one) keep the strict rule:
+/// the plan revision must be the same.
+pub fn issuer_alive(instance: &crate::ConfiguredWorkflowInstance, ticket: &Value) -> bool {
+    issuer_in_plan(&instance.active_plan_revision_id, &instance.steps, ticket)
+}
+
+fn issuer_in_plan(current: &str, steps: &[StepExecution], ticket: &Value) -> bool {
+    if ticket["plan_revision"] == current {
+        return true;
+    }
+    let Some(node) = ticket["node"].as_str().filter(|node| !node.is_empty()) else {
+        return false;
+    };
+    let member = ticket["member"].as_str();
+    let execution = ticket["execution"].as_str();
+    steps.iter().any(|step| {
+        step.node_id == node
+            && execution == Some(step.id.as_str())
+            && member.is_none_or(|member| step.workflow_instance_id == member)
+    })
+}
+
 fn active_execution_matches(
     engine: &Engine,
     active: &WorkflowHeaderFacts,
@@ -888,7 +918,7 @@ pub fn resume_observation(
                 .as_array()
                 .is_some_and(|items| items.contains(&original["id"]))
             && active.instance.root_instance_id == root
-            && active.instance.active_plan_revision_id == original["plan_revision"]
+            && issuer_alive(&active.instance, original)
             && !active.instance.paused
             && !active.instance.cancel_requested
             && execution_active,
@@ -1014,7 +1044,7 @@ pub(crate) fn review_report(
         original["execution"].as_str().unwrap_or(""),
     )?;
     require(
-        active.instance.active_plan_revision_id == original["plan_revision"]
+        issuer_alive(&active.instance, original)
             && !active.instance.cancel_requested
             && !active.instance.paused
             && execution_active,
@@ -1081,6 +1111,46 @@ pub(crate) fn review_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_ticket_outlives_a_plan_change_that_keeps_the_step_that_issued_it() {
+        let definition: devdesk_domain::StepDefinition = serde_json::from_value(json!({
+            "key":"call","name":"Call","node_id":"node-1","stage":"do","executor":{"type":"agent"}}))
+        .unwrap();
+        let kept = crate::workflow_start::queued_execution(
+            "member",
+            "workflow:1",
+            &definition,
+            "exec-1".into(),
+            "/work".into(),
+        );
+        let mut replaced = kept.clone();
+        replaced.id = "exec-2".into();
+        let ticket = json!({"plan_revision":"plan-1","member":"member","node":"node-1","execution":"exec-1"});
+
+        // Same plan: alive, whatever the steps are.
+        assert!(issuer_in_plan("plan-1", &[], &ticket));
+        // A later plan that carries the same execution forward under its own id.
+        assert!(issuer_in_plan(
+            "plan-2",
+            std::slice::from_ref(&kept),
+            &ticket
+        ));
+        // The issuing step was replaced by a new execution of the same node, or removed.
+        assert!(!issuer_in_plan(
+            "plan-2",
+            std::slice::from_ref(&replaced),
+            &ticket
+        ));
+        assert!(!issuer_in_plan("plan-2", &[], &ticket));
+        // A step of another instance with the same node and id is not the issuer.
+        let mut foreign = kept.clone();
+        foreign.workflow_instance_id = "other".into();
+        assert!(!issuer_in_plan("plan-2", &[foreign], &ticket));
+        // A ticket from before tickets recorded their node keeps the strict rule.
+        let old = json!({"plan_revision":"plan-1","member":"member","execution":"exec-1"});
+        assert!(issuer_in_plan("plan-1", &[], &old));
+        assert!(!issuer_in_plan("plan-2", std::slice::from_ref(&kept), &old));
+    }
     #[test]
     fn offer_rechecks_conflicts_without_reissuing_ambiguous_effects() {
         let mut reads = 0;

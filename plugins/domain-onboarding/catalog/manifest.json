@@ -538,11 +538,11 @@
     "workflow": [
       "workflow/clarification-v1.json",
       "workflow/model_review-v1.json",
-      "workflow/onboarding-v4.json"
+      "workflow/onboarding-v5.json"
     ],
     "standard": [
       "standard/consultation-v1.json",
-      "standard/standard-v10.json"
+      "standard/standard-v11.json"
     ]
   },
   "defaults": "defaults.json",

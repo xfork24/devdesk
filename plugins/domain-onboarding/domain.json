@@ -246,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:4"
+            "type_ref": "domain-onboarding.onboarding:5"
           }
         },
         "matter.authorize": {
@@ -546,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:4"
+            "type_ref": "domain-onboarding.onboarding:5"
           }
         },
         "launch": {
@@ -883,7 +883,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:4"
+            "type_ref": "domain-onboarding.onboarding:5"
           }
         },
         "launch": {
@@ -891,8 +891,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:4",
-            "standard_ref": "domain-onboarding.standard:10"
+            "workflow_ref": "domain-onboarding.onboarding:5",
+            "standard_ref": "domain-onboarding.standard:11"
           }
         },
         "link": {
@@ -940,7 +940,8 @@
           "fixed": {
             "binding": "rework",
             "return_inputs": {
-              "definition": "draft"
+              "definition": "draft",
+              "acceptance:model": "draft"
             }
           }
         },

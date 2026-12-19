@@ -161,8 +161,25 @@ fn matches_review(r: &Value, view: &Value, d: &Value, role: &str, digest: &Value
 }
 // Only the immutable package may choose a return port. Resolve it against
 // the frozen workflow, never against a step name from a handler or browser.
-fn return_target<'a>(runtime: &'a Value, gate: &'a Value, fixed: &Value) -> Result<&'a str> {
-    let Some(port) = fixed["return_inputs"].get(text(gate, "kind")?) else {
+// A return may name where it goes (`answer.target`); the package then declares that
+// route under `kind:target`. Without a target, or one the package does not route, the
+// return stays at the gate's own step.
+fn return_target<'a>(
+    runtime: &'a Value,
+    gate: &'a Value,
+    fixed: &Value,
+    answer: &Value,
+) -> Result<&'a str> {
+    let kind = text(gate, "kind")?;
+    let route = match answer["target"].as_str() {
+        None | Some("implementation") => kind.to_owned(),
+        Some(target) => format!("{kind}:{target}"),
+    };
+    let Some(port) = fixed["return_inputs"].get(&route) else {
+        require(
+            answer["target"].is_null() || answer["target"] == "implementation",
+            "本审批不支持退回到该目标",
+        )?;
         return text(gate, "execution_id");
     };
     let steps = runtime["steps"].as_array().ok_or_else(denied)?;
@@ -290,6 +307,10 @@ pub(super) fn validate_retest(
     require(
         response["action"] == "return" && prompt["data"]["binding"] == "decide",
         "复测只适用于退回修改",
+    )?;
+    require(
+        response["answer"]["target"] != "model",
+        "退回到业务建模时不带复测用例，请在意见里写明模型哪里不对",
     )?;
     let engine = w.project_engine(Some(text(r, "project_id")?))?;
     domains::release::retests::prepare_return(&engine, root, gate, &response["answer"], None)?;
@@ -662,7 +683,10 @@ pub(super) fn execute(
             }
             let instance = invoke(app, r, "query.workflow_instance", json!({"id":root}))?;
             let answer = &r["receipt"]["answer"];
-            let (step, reason) = if answer.get("retest").is_some() && gate["kind"] == "acceptance" {
+            let (step, reason) = if answer.get("retest").is_some()
+                && gate["kind"] == "acceptance"
+                && answer["target"] != "model"
+            {
                 let step = repair_target(&instance["runtime"], gate)?;
                 let engine = w.project_engine(Some(project))?;
                 let reason = domains::release::retests::prepare_return(
@@ -674,7 +698,7 @@ pub(super) fn execute(
                 )?;
                 (step, reason)
             } else {
-                let step = return_target(&instance["runtime"], gate, fixed)?;
+                let step = return_target(&instance["runtime"], gate, fixed, answer)?;
                 let reason = answer["reason"]
                     .as_str()
                     .filter(|str| !str.trim().is_empty())
@@ -730,27 +754,48 @@ mod tests {
         assert!(repair_target(&runtime, &gate).is_err());
     }
     #[test]
+    fn a_return_may_go_to_the_model_only_where_the_package_routes_it() -> Result<()> {
+        let gate = json!({"kind":"acceptance","execution_id":"acc2","step":"acceptance"});
+        let fixed = json!({"return_inputs":{"acceptance:model":"draft"}});
+        let rt = json!({"steps":[{"id":"outline2","step":"outline","outputs":{"result":"sealed"},"status":"completed"},
+            {"id":"acc2","step":"acceptance","status":"waiting_confirmation"}],
+            "plan":{"document":{"steps":[{"key":"acceptance","inputs":{"draft":{"type":"source","source":{"step":"outline","port":"result"}}}}]}}});
+        let model = json!({"target":"model"});
+        assert_eq!(return_target(&rt, &gate, &fixed, &model)?, "outline2");
+        // No target, or the implementation, stays at the gate's own step.
+        assert_eq!(return_target(&rt, &gate, &fixed, &json!({}))?, "acc2");
+        assert_eq!(
+            return_target(&rt, &gate, &fixed, &json!({"target":"implementation"}))?,
+            "acc2"
+        );
+        // A package that does not route the model refuses rather than guessing.
+        assert!(return_target(&rt, &gate, &json!({}), &model).is_err());
+        assert!(return_target(&rt, &gate, &fixed, &json!({"target":"elsewhere"})).is_err());
+        Ok(())
+    }
+    #[test]
     fn return_resolves_only_the_declared_upstream_output() -> Result<()> {
         let gate = json!({"kind":"definition","execution_id":"check2","step":"check"});
         let fixed = json!({"return_inputs":{"definition":"draft"}});
         let mut rt = json!({"steps":[{"id":"author2","step":"author","outputs":{"result":"sealed"},"status":"completed"},
             {"id":"check2","step":"check","status":"waiting_confirmation"}],
             "plan":{"document":{"steps":[{"key":"check","inputs":{"draft":{"type":"source","source":{"step":"author","port":"result"}}}}]}}});
-        assert_eq!(return_target(&rt, &gate, &fixed)?, "author2");
-        assert_eq!(return_target(&rt, &gate, &json!({}))?, "check2");
+        assert_eq!(return_target(&rt, &gate, &fixed, &json!({}))?, "author2");
+        assert_eq!(return_target(&rt, &gate, &json!({}), &json!({}))?, "check2");
         assert!(
             return_target(
                 &rt,
                 &gate,
-                &json!({"return_inputs":{"definition":"author"}})
+                &json!({"return_inputs":{"definition":"author"}}),
+                &json!({})
             )
             .is_err()
         );
         rt["steps"][0]["status"] = json!("running");
-        assert!(return_target(&rt, &gate, &fixed).is_err());
+        assert!(return_target(&rt, &gate, &fixed, &json!({})).is_err());
         rt["steps"][0]["status"] = json!("completed");
         rt["steps"][1]["id"] = json!("check3");
-        assert!(return_target(&rt, &gate, &fixed).is_err());
+        assert!(return_target(&rt, &gate, &fixed, &json!({})).is_err());
         Ok(())
     }
     #[test]

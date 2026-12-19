@@ -346,8 +346,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:4"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:10"
+    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:5"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:11"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -377,7 +377,7 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.onboarding:4",
+        type_ref="domain-onboarding.onboarding:5",
         data={
             "title": "现场记录",
             "request": "手写记录转成文本交付。需要的材料请先问我。",
@@ -557,7 +557,7 @@ def upgrade(client, previous, archive):
     )
     active = activate(archive)
     assert selection(active["epoch"]) == initial
-    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:4"
+    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:5"
     before = client.call("query.domain.entity", **item, epoch=active["epoch"])
     assert before["data"] == data
     adopted = apply(active, initial)
