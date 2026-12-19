@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [三计划联合执行清单](joint-execution/PLAN.md) | 记录写回各计划目录 | 2026-12-19 待执行。遗留工作全部条目、架构缺口验收、领域接入剩余代码与打桩日报端到端验收，按阶段逐项执行 |
 | [项目默认配置与版本依赖整改](project-configuration-defaults/PLAN.md) | [版本检查审查](project-configuration-defaults/VERSION_AUDIT.md) | 实施与验证中；配置独立并发校验、最新默认值、委托初始化与能力协商 |
 | [领域接入与软件开发全流程改进](onboarding-engineering-workflow/PLAN.md) | [故障与代码现状](onboarding-engineering-workflow/FINDINGS.md) · [逐步分工](onboarding-engineering-workflow/WORKFLOW.md) · [缺陷与复验条件](onboarding-engineering-workflow/VERIFICATION.md) | [实施与验证记录](onboarding-engineering-workflow/EXECUTION.md)。每个文件有唯一归属和交付版本，两位主管按任务调度，同一步骤在一个会话内多轮执行 |
 | [领域服务嵌套调用与外部接入全流程](domain-onboarding-service/PLAN.md) | [通用契约](domain-onboarding-service/COMPOSITION.md) · [多轮协作](domain-onboarding-service/COLLABORATION.md) · [组织边界](../design/organization-boundaries.md) · [实施步骤](domain-onboarding-service/IMPLEMENTATION.md) · [本轮验收](domain-onboarding-service/ACCEPTANCE.md) · [执行与验收记录](domain-onboarding-service/EXECUTION.md) | 2026-12-16 统一验收暂停，尚未放行。单 Host 内统一注册、嵌套调用、建模与研发往返、验收及热上线。明确客户数据、个人经验、RSI 和成本归属约束 |

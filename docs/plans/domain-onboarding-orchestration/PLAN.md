@@ -1,5 +1,7 @@
 # 领域接入统一主流程改造计划
 
+> 2026-12-19 起按 [三计划联合执行清单](../joint-execution/PLAN.md) 逐项执行，记录写回本目录。
+
 **2026-12-15 · 实施中，分项初验已执行，尚未联合放行。** 见[执行记录](EXECUTION.md)。范围包括两个随平台发布的内置包、必要的通用平台能力及旧项目兼容。当前部署边界为同一 Host。
 
 [验收与放行条件](ACCEPTANCE.md) · [原接入契约](../domain-onboarding/CONTRACTS.md) · [团队型领域包](../domain-team-packages/PLAN.md) · [领域定义 D01–D12](../domain-team-packages/DEFINITION.md)

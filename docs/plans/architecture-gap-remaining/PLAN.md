@@ -1,5 +1,7 @@
 # W1–W4 遗留工作执行计划
 
+> 2026-12-19 起按 [三计划联合执行清单](../joint-execution/PLAN.md) 逐项执行，记录写回本目录。
+
 基线：已合入 `restore/cleanup-regressions`（原开发分支 `feat/arch-l0-l1-collab`，worktree `devdesk-arch` 已不再使用）。已完成的部分见 [architecture-gap-progress.md](../../architecture-gap-progress.md)，原始设计见 [architecture-gap-plan.md](../../architecture-gap-plan.md)。验收方式见 [architecture-gap-acceptance-plan.md](../architecture-gap-acceptance/PLAN.md)。
 
 范围不变：组织隔离和多进程不做；`docs/plans/` 不动；签名和摘要类守卫不恢复。

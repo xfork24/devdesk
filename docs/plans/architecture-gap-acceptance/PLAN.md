@@ -1,5 +1,7 @@
 # W1–W4 验收计划
 
+> 2026-12-19 起按 [三计划联合执行清单](../joint-execution/PLAN.md) 逐项执行，记录写回本目录。
+
 配套文档：[遗留工作执行计划](../architecture-gap-remaining/PLAN.md)、[进度](../../architecture-gap-progress.md)、[设计](../../architecture-gap-plan.md)。
 
 ## 0. 原则：慢的不挡路
