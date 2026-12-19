@@ -234,6 +234,21 @@ pub trait PlatformExtension: Send + Sync {
         Err(err_code(ErrorCode::ExtensionUnavailable, "未配置制品来源"))
     }
 
+    /// Read-only: whether `revision` is still part of the published head of `target_ref` for
+    /// `project`. Evidence only; it never changes the remote or the local copy.
+    fn verify_published_revision(
+        &self,
+        _root: &Path,
+        _project: &str,
+        _target_ref: &str,
+        _revision: &str,
+    ) -> Result<Value> {
+        Err(err_code(
+            ErrorCode::ExtensionUnavailable,
+            "未配置发布头核验",
+        ))
+    }
+
     /// RPC names advertised by a dynamically installed extension.
     fn declared_rpc_methods(&self) -> &[String] {
         &[]

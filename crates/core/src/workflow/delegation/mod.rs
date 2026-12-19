@@ -23,9 +23,11 @@ pub(crate) use service::attach_service_results;
 pub use service::finish_service_stop;
 mod prior_basis;
 mod retry;
+pub(crate) mod reuse;
 pub(crate) use observed::observed_watches;
 pub(crate) use prior_basis::previous_basis;
 pub(crate) use retry::{attach_receipts, record_latest};
+pub use reuse::reuse_offer;
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -336,6 +338,11 @@ fn prepare_offer(
     let source = project(engine)?;
     let spec: Offer = serde_json::from_value(request.arguments.clone())
         .map_err(|e| err("invalid_params", e.to_string()))?;
+    // 复用请求走 `reuse_offer`，普通发件不得夹带。
+    require(
+        reuse::asked(&spec)?.is_none(),
+        "复用须经平台复用路径核验，不能作为普通委托发出",
+    )?;
     let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
 
     let step = member

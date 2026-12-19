@@ -1614,6 +1614,47 @@ impl CliGit {
         require(valid_oid(oid) && name == reference, "远端 ref 身份不符")?;
         Ok(Some(oid.into()))
     }
+    /// Read-only: the remote head of `branch` and how `revision` relates to it. A head the
+    /// local copy has not fetched is reported as `unknown_head` instead of being fetched here.
+    pub fn published_head_contains(
+        &self,
+        project: &str,
+        branch: &str,
+        revision: &str,
+    ) -> Result<(String, &'static str)> {
+        let repo = self.repository(project)?;
+        let head = self
+            .remote_head_with_timeout(&repo, branch, Duration::from_secs(15))?
+            .ok_or_else(|| err("blocked", format!("远端没有分支 {branch}")))?;
+        if head == revision {
+            return Ok((head, "identical"));
+        }
+        let known = self.git(
+            &repo,
+            &["cat-file", "-e", &format!("{head}^{{commit}}")],
+            None,
+        )?;
+        if known.code != 0 {
+            return Ok((head, "unknown_head"));
+        }
+        let ancestor = self.git(
+            &repo,
+            &["merge-base", "--is-ancestor", revision, &head],
+            None,
+        )?;
+        require(
+            matches!(ancestor.code, 0 | 1),
+            "无法核对提交与远端主干头的祖先关系",
+        )?;
+        Ok((
+            head,
+            if ancestor.code == 0 {
+                "ancestor"
+            } else {
+                "diverged"
+            },
+        ))
+    }
     fn remote_head(
         &self,
         repo: &Path,

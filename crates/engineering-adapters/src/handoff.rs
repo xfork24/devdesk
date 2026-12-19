@@ -220,6 +220,28 @@ pub(super) fn export(
     Ok(proof)
 }
 
+/// Read-only evidence that `revision` is still on the remote mainline of `project`: the
+/// remote head is that revision, or the local copy holds the head and `revision` is its ancestor.
+pub(super) fn verify_published(
+    root: &Path,
+    project: &str,
+    branch: &str,
+    revision: &str,
+) -> Result<Value> {
+    require(
+        matches!(revision.len(), 40 | 64) && revision.bytes().all(|b| b.is_ascii_hexdigit()),
+        "必须使用完整提交核对远端主干",
+    )?;
+    let observed = CliGit::new(root)?.published_head_contains(project, branch, revision)?;
+    Ok(published_evidence(branch, revision, observed))
+}
+
+fn published_evidence(branch: &str, revision: &str, observed: (String, &'static str)) -> Value {
+    let (head, relation) = observed;
+    json!({"contains":matches!(relation,"identical"|"ancestor"),"relation":relation,
+        "ref":branch,"head":head,"revision":revision})
+}
+
 pub(super) fn export_tree(
     root: &Path,
     project: &str,
