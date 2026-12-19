@@ -280,6 +280,21 @@ class ExtensionCoupling(unittest.TestCase):
         self.assertEqual(self.errors(), [f'known extension coupling is stale: {path}'])
 
 
+class CompositionRoot(unittest.TestCase):
+    def test_only_the_composition_root_may_name_an_l1_crate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            host = root / 'crates/host/src'
+            host.mkdir(parents=True)
+            (host / 'composition.rs').write_text('fn a() { devdesk_engineering_adapters::register(); }\n')
+            (host / 'projects.rs').write_text(
+                'fn b() { devdesk_engineering::x(); }\n#[cfg(test)]\nmod t { fn c() { devdesk_engineering::y(); } }\n')
+            sources = sorted(host.rglob('*.rs'))
+            self.assertEqual(
+                architecture.composition_root_errors(root, ProductionSources(sources)),
+                ['crates/host/src/projects.rs:1 names an L1 crate outside crates/host/src/composition.rs'])
+
+
 class WideVocabulary(unittest.TestCase):
     def test_benign_lines_are_excused_and_the_rest_still_counts(self):
         benign = architecture.re.compile('cargo-git')

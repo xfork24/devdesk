@@ -156,10 +156,7 @@ impl Workspace {
     }
     pub fn open(base: &Path) -> Result<Arc<Self>> {
         let core = core_data_root(base)?;
-        #[cfg(feature = "builtin-engineering")]
-        let adapters = devdesk_engineering_adapters::execution_adapters(&core)?;
-        #[cfg(not(feature = "builtin-engineering"))]
-        let adapters = devdesk_adapters::noop_execution_adapters(&core)?;
+        let adapters = crate::composition::execution_adapters(&core)?;
         Self::open_core(
             &core,
             core.parent().expect("Core has a data parent"),
@@ -246,9 +243,7 @@ impl Workspace {
             template_permission_defaults(state, &permission_profiles::permission_contract)?;
             permission_profiles::refresh_active_bindings(state, &Scope::global())
         })?;
-        devdesk_adapters::register_core_extensions();
-        #[cfg(feature = "builtin-engineering")]
-        devdesk_engineering_adapters::register();
+        crate::composition::register_builtin_extensions();
         let codex_auth = codex_auth::CodexAuthentication::new(root)?;
         let workspace = Arc::new_cyclic(|this| Self {
             this: this.clone(),

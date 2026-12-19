@@ -413,6 +413,25 @@ def extension_coupling_errors(root: Path, production) -> list[str]:
     return errors
 
 
+# The Host binary links built-in L1 crates in one place. Anywhere else, naming one would make a
+# new L1 a change to unrelated Host modules.
+COMPOSITION_ROOT = 'crates/host/src/composition.rs'
+L1_CRATE_REFERENCE = re.compile(r'\bdevdesk_engineering\w*')
+
+
+def composition_root_errors(root: Path, production) -> list[str]:
+    errors = []
+    for path in sorted((root / 'crates/host/src').rglob('*.rs')):
+        location = path.relative_to(root).as_posix()
+        if location == COMPOSITION_ROOT:
+            continue
+        source = production.text(path)
+        errors.extend(
+            f'{location}:{source.count(chr(10), 0, hit.start()) + 1} names an L1 crate outside {COMPOSITION_ROOT}'
+            for hit in L1_CRATE_REFERENCE.finditer(source))
+    return errors
+
+
 def extension_storage_errors(root: Path, production) -> list[str]:
     forbidden = re.compile(r"\brepository_operations\b|\brepository_worktrees\b|CREATE TABLE heads\b|SchedulingStage::Repositories|one\(self\.store\.as_ref\(\), \"head\"")
     paths = [root / 'sql/project/schema.sql']
@@ -508,6 +527,7 @@ def main() -> None:
         + kernel_domain_errors(ROOT, sources, production)
         + engineering_vocabulary_errors(ROOT, production)
         + extension_coupling_errors(ROOT, production)
+        + composition_root_errors(ROOT, production)
         + wide_benign_errors(ROOT, production)
         + extension_storage_errors(ROOT, production)
         + lock_unpack_errors(ROOT, production)
@@ -527,7 +547,7 @@ def main() -> None:
                 'and commit the baseline files')
         raise SystemExit('\n'.join(message))
     print(f'architecture: OK — layer dependencies, pure domain, resource boundary, '
-          f'application authority, kernel/domain boundary, engineering vocabulary (0 hits), no coupling to optional extensions, '
+          f'application authority, kernel/domain boundary, engineering vocabulary (0 hits), no coupling to optional extensions, L1 crates linked only by the composition root, '
           f'lock recovery guard, deep engineering debt ratchet ({debt_files} files / {debt_hits} hits), '
           f'wide engineering vocabulary ratchet ({wide_files} files / {wide_hits} hits)')
 

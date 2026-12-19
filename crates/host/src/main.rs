@@ -1,5 +1,6 @@
 //! HTTP assembly root: routing, auth and port wiring. No unsafe.
 #![forbid(unsafe_code)]
+mod composition;
 #[cfg(test)]
 #[path = "../../../tests/support/defaults.rs"]
 mod default_fixture;
@@ -1028,8 +1029,7 @@ fn scheduler_error_event(error: &Error) -> Option<Value> {
 
 #[tokio::main]
 async fn main() {
-    #[cfg(feature = "builtin-engineering")]
-    devdesk_engineering_adapters::register();
+    composition::register_builtin_extensions();
     if let Err(e) = run().await {
         eprintln!("DevDesk: {e}");
         std::process::exit(1);

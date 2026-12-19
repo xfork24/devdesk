@@ -7,6 +7,7 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/host/Cargo.toml) | Crate 清单（唯一二进制入口，装配全部 5 个库 Crate 与 Axum/Tokio） |
+| [src/composition.rs](../../../crates/host/src/composition.rs) | Composition root for built-in L1 extensions. |
 | [src/diagnostics/active_frontend_performance.rs](../../../crates/host/src/diagnostics/active_frontend_performance.rs) | Opt-in local HTTP regression fixture, with real resource commits and scheduler. Control steps have no provider I/O. This is not the full browser/W2/P6 workload. |
 | [src/diagnostics/loading_performance.rs](../../../crates/host/src/diagnostics/loading_performance.rs) | Explicit, offline performance entrypoints. Only a copied, compatible dataset is accepted. |
 | [src/diagnostics/performance_history.rs](../../../crates/host/src/diagnostics/performance_history.rs) | Explicit, typed history for opt-in performance fixtures. No external effects or model completions are fabricated: discussion Turns were cancelled before dispatch, and their messages are labelled fixture inputs. |
