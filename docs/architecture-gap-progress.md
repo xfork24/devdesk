@@ -1,5 +1,7 @@
 # 架构改进进度（worktree `devdesk-arch`，分支 `feat/arch-l0-l1-collab`）
 
+> 2026-12-19 起，逐项执行记录见 [遗留工作执行记录](plans/architecture-gap-remaining/EXECUTION.md) 和 [联合执行清单](plans/joint-execution/PLAN.md)；本文件保留为历史进度。
+
 计划见 [architecture-gap-plan.md](architecture-gap-plan.md)。遗留工作见 [architecture-gap-remaining-plan.md](plans/architecture-gap-remaining/PLAN.md)，验收方式见 [architecture-gap-acceptance-plan.md](plans/architecture-gap-acceptance/PLAN.md)。基于 `restore/cleanup-regressions` 的 `445dd51c`。第一批已提交为 `0efe44e8`。主工作区未改动。
 
 ## 已完成

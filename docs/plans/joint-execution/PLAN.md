@@ -52,11 +52,11 @@
 
 | # | 内容 | 验收 | 并行组 | 状态 |
 |---|---|---|---|---|
-| P0-1 | 固化 `scripts/check/check-gap.sh --fast/--mid/--full`，命令按验收计划第 1–3 节；实测并回填快速门、中门的耗时 | 三个参数都能跑；耗时写进验收计划 | — | 待做 |
-| P0-2 | A1：判断 `service_lifecycle_reducer.mjs` 里起点就失败的那条用例（期望 `cancel_call`，实际 `file`）是测试过期还是产品回归，按结论修 | `node --test tests/entrypoints/service_lifecycle_reducer.mjs` 全绿 | a | 待做 |
-| P0-3 | A2：把 W1-10 余项的结论写进文档（`repository_effect_` 前缀、`git-operations` 目录、`project_migration` 的 `repository` 目录：不改，因为要做数据迁移） | 文档 | a | 待做 |
-| P0-4 | 把 `domain-onboarding-orchestration/e2e-run/` 里的脚本、JSON、日志挪到 `tests/e2e/pile_driving/`（脚本、输入图）和 `target/e2e/`（日志）；计划目录只留 `README.md` 和 `state-snapshot.md` 的 Markdown 内容；修正报告里的链接 | `check-docs.py` 不新增失效链接 | a | 待做 |
-| P0-5 | 新建三个执行记录文件（见 1.4），`architecture-gap-progress.md` 改成指针 | — | a | 待做 |
+| P0-1 | 固化 `scripts/check/check-gap.sh --fast/--mid/--full`，命令按验收计划第 1–3 节；实测并回填快速门、中门的耗时 | 三个参数都能跑；耗时写进验收计划 | — | 完成 |
+| P0-2 | A1：判断 `service_lifecycle_reducer.mjs` 里起点就失败的那条用例（期望 `cancel_call`，实际 `file`）是测试过期还是产品回归，按结论修 | `node --test tests/entrypoints/service_lifecycle_reducer.mjs` 全绿 | a | 完成 |
+| P0-3 | A2：把 W1-10 余项的结论写进文档（`repository_effect_` 前缀、`git-operations` 目录、`project_migration` 的 `repository` 目录：不改，因为要做数据迁移） | 文档 | a | 完成 |
+| P0-4 | 把 `domain-onboarding-orchestration/e2e-run/` 里的脚本、JSON、日志挪到 `tests/e2e/pile_driving/`（脚本、输入图）和 `target/e2e/`（日志）；计划目录只留 `README.md` 和 `state-snapshot.md` 的 Markdown 内容；修正报告里的链接 | `check-docs.py` 不新增失效链接 | a | 完成 |
+| P0-5 | 新建三个执行记录文件（见 1.4），`architecture-gap-progress.md` 改成指针 | — | a | 完成 |
 
 检查点 0：快速门全绿，提交，汇报。
 
