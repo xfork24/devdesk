@@ -1,5 +1,7 @@
 //! Local classification and revocation. Only an observation code has a portable rendering.
 use super::*;
+use crate::lesson_records;
+use devdesk_domain::{LessonQuery, LessonUse};
 
 const PREFERENCES: &str = "rsi_preferences";
 const OBSERVATIONS: &str = "rsi_observations";
@@ -383,29 +385,34 @@ impl Engine {
             .result)
     }
 
-    pub(crate) fn task_references(&self, dispatch: &ports::TurnDispatch) -> Result<Vec<Value>> {
+    /// The Agent identity and task a dispatch is for, when the Agent keeps a personal subject.
+    /// `strict` adds the gates general (cross-project) experience needs on top of the ones a
+    /// project-local lesson needs: a context protocol and a work owner equal to the session's.
+    fn experience_basis(
+        &self,
+        dispatch: &ports::TurnDispatch,
+        strict: bool,
+    ) -> Result<Option<ExperienceBasis>> {
         let session = &dispatch.session;
-        let Some(reader) = &self.context_reader else {
-            return Ok(vec![]);
-        };
         let Some(project) = session
             .project_id
             .as_deref()
             .filter(|_| session.scope != Some(SessionScope::Global))
         else {
-            return Ok(vec![]);
+            return Ok(None);
         };
         let Some(binding) = session
             .runtime_binding
             .as_ref()
             .and_then(|b| b.agent_configuration.as_ref())
         else {
-            return Ok(vec![]);
+            return Ok(None);
         };
-        if binding.context_protocol.is_none()
-            || self.session_work_owner(session)?.0 != session.owner_id
+        if strict
+            && (binding.context_protocol.is_none()
+                || self.session_work_owner(session)?.0 != session.owner_id)
         {
-            return Ok(vec![]);
+            return Ok(None);
         }
         let snapshot = self.store.configuration_snapshot()?;
         let catalog = &snapshot.state;
@@ -418,20 +425,210 @@ impl Engine {
             || (!instance.scope.is_global() && !instance.managed_execution)
             || instance.agent_revision_id != binding.agent_revision_id
         {
-            return Ok(vec![]);
+            return Ok(None);
         }
         let Some(subject) = subject(self, catalog, project, &binding.agent_revision_id)? else {
-            return Ok(vec![]);
+            return Ok(None);
         };
+        let role = catalog
+            .resolve_agent(&binding.agent_revision_id)
+            .ok()
+            .and_then(|agent| agent.role_ref);
         let task = dispatch
             .configured_task
             .as_ref()
-            .map_or(dispatch.turn.input.as_str(), |t| t.rendered_input.as_str());
-        let references = reader.general_experience(project, &subject, task)?;
+            .map_or(dispatch.turn.input.as_str(), |t| t.rendered_input.as_str())
+            .to_owned();
+        let source = dispatch.configured_task.as_ref().map(|t| &t.task["source"]);
+        Ok(Some(ExperienceBasis {
+            project: project.to_owned(),
+            subject,
+            task,
+            role,
+            step_key: source.and_then(|s| s["step"].as_str()).map(str::to_owned),
+            step_execution_id: source
+                .and_then(|s| s["execution_id"].as_str())
+                .map(str::to_owned),
+        }))
+    }
+
+    pub(crate) fn task_references(&self, dispatch: &ports::TurnDispatch) -> Result<Vec<Value>> {
+        let Some(reader) = &self.context_reader else {
+            return Ok(vec![]);
+        };
+        let Some(basis) = self.experience_basis(dispatch, true)? else {
+            return Ok(vec![]);
+        };
+        let references = reader.general_experience(&basis.project, &basis.subject, &basis.task)?;
         Ok(references
             .iter()
             .take(3)
             .map(ExperienceReference::as_context)
             .collect())
     }
+
+    /// Project-local lessons for this dispatch plus the immutable use facts to write with the
+    /// dispatch's prepare commit. Lessons are suggestions: the block never grants anything.
+    pub(crate) fn task_lessons(&self, dispatch: &ports::TurnDispatch) -> Result<OfferedLessons> {
+        let Some(reader) = &self.context_reader else {
+            return Ok(OfferedLessons::default());
+        };
+        let Some(basis) = self.experience_basis(dispatch, false)? else {
+            return Ok(OfferedLessons::default());
+        };
+        let query = LessonQuery {
+            task: basis.task.clone(),
+            step_key: basis.step_key.clone(),
+            failure_code: None,
+            role_ref: basis.role.clone(),
+            workflow_def: None,
+            k: LESSONS_PER_DISPATCH,
+            token_budget: LESSON_TOKEN_BUDGET,
+            now: now(),
+        };
+        let found = reader.lessons(&basis.project, &basis.subject, &query)?;
+        let mut offered = OfferedLessons::default();
+        for lesson in found {
+            let use_id = configuration_hash(&(
+                "lesson-use/v1",
+                &dispatch.session.id,
+                &dispatch.turn.id,
+                &lesson.lesson_id,
+            ));
+            offered
+                .context
+                .push(json!({"lesson_reference":lesson,"read_only":true}));
+            offered.changes.push(lesson_records::use_change(
+                &basis.project,
+                &LessonUse {
+                    use_id,
+                    lesson_id: lesson.lesson_id,
+                    session_id: dispatch.session.id.clone(),
+                    turn_id: dispatch.turn.id.clone(),
+                    step_execution_id: basis.step_execution_id.clone(),
+                },
+            ));
+        }
+        offered.project = Some(basis.project);
+        Ok(offered)
+    }
+
+    /// Every lesson offered to a dispatch must still be active when it is sent. Ranking and
+    /// counters drift on every use, so only the lesson's own status can revoke it.
+    pub(crate) fn lessons_still_active(&self, offered: &[Value], project: &str) -> Result<bool> {
+        match &self.context_reader {
+            Some(reader) => all_lessons_active(reader.as_ref(), offered, project),
+            None => Ok(offered.is_empty()),
+        }
+    }
+}
+
+fn all_lessons_active(
+    reader: &dyn ports::AgentContextReader,
+    offered: &[Value],
+    project: &str,
+) -> Result<bool> {
+    for item in offered {
+        let id = item["lesson_reference"]["lesson_id"]
+            .as_str()
+            .ok_or_else(|| err("storage", "冻结的 lesson 缺少标识"))?;
+        if !reader.lesson_is_active(project, id)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod lesson_revocation_tests {
+    use super::*;
+    use ports::AgentContextReader;
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+
+    /// A reader whose ranking changes on every call, as live counters do.
+    struct Drifting {
+        active: Mutex<BTreeSet<String>>,
+        calls: Mutex<u64>,
+    }
+    impl ports::AgentContextReader for Drifting {
+        fn experience(&self, _: &str, _: Option<&str>, _: &Value) -> Result<Value> {
+            unreachable!()
+        }
+        fn workflow_outputs(&self, _: &str, _: Option<&str>, _: &Value) -> Result<Value> {
+            unreachable!()
+        }
+        fn lessons(
+            &self,
+            _: &str,
+            _: &str,
+            _: &LessonQuery,
+        ) -> Result<Vec<devdesk_domain::LessonRef>> {
+            let mut calls = self.calls.lock().unwrap();
+            *calls += 1;
+            let mut ids: Vec<_> = self.active.lock().unwrap().iter().cloned().collect();
+            if *calls % 2 == 0 {
+                ids.reverse();
+            }
+            Ok(ids
+                .into_iter()
+                .map(|id| devdesk_domain::LessonRef {
+                    title: id.clone(),
+                    lesson: id.clone(),
+                    lesson_id: id,
+                })
+                .collect())
+        }
+        fn lesson_is_active(&self, _: &str, id: &str) -> Result<bool> {
+            Ok(self.active.lock().unwrap().contains(id))
+        }
+    }
+
+    fn frozen(reader: &Drifting) -> Vec<Value> {
+        reader
+            .lessons("p", "s", &LessonQuery::default())
+            .unwrap()
+            .into_iter()
+            .map(|l| json!({"lesson_reference":l,"read_only":true}))
+            .collect()
+    }
+
+    #[test]
+    fn ranking_drift_never_revokes_but_losing_active_status_does() {
+        let reader = Drifting {
+            active: Mutex::new(["a", "b", "c"].map(String::from).into()),
+            calls: Mutex::new(0),
+        };
+        let offered = frozen(&reader);
+        // The order a later query would produce differs from what was frozen...
+        let again = frozen(&reader);
+        assert_ne!(offered, again);
+        // ...and that is not a reason to refuse the send.
+        assert!(all_lessons_active(&reader, &offered, "p").unwrap());
+        reader.active.lock().unwrap().remove("b");
+        assert!(!all_lessons_active(&reader, &offered, "p").unwrap());
+        assert!(all_lessons_active(&reader, &[], "p").unwrap());
+        assert!(all_lessons_active(&reader, &[json!({})], "p").is_err());
+    }
+}
+
+const LESSONS_PER_DISPATCH: usize = 5;
+const LESSON_TOKEN_BUDGET: usize = 800;
+
+struct ExperienceBasis {
+    project: String,
+    subject: String,
+    task: String,
+    role: Option<Id>,
+    step_key: Option<String>,
+    step_execution_id: Option<Id>,
+}
+
+/// What a dispatch offers as lessons: the context entries it carries and the use facts that
+/// must commit with its prepare record.
+#[derive(Default)]
+pub(crate) struct OfferedLessons {
+    pub project: Option<String>,
+    pub context: Vec<Value>,
+    pub changes: Vec<ResourceChange>,
 }

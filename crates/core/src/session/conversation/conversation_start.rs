@@ -1127,10 +1127,19 @@ impl Engine {
         } else {
             vec![]
         };
+        let offered = if input.allow_experience {
+            self.task_lessons(&input.request).unwrap_or_default()
+        } else {
+            Default::default()
+        };
         input
             .request
             .context_references
             .extend(references.iter().cloned());
+        input
+            .request
+            .context_references
+            .extend(offered.context.iter().cloned());
         let mut authority = authority;
         if input.request.configured_task.is_none() {
             let (files, guards) =
@@ -1157,6 +1166,7 @@ impl Engine {
         );
         intent.id = key.id.clone();
         intent.data["general_experience"] = json!(references);
+        intent.data["lessons"] = json!(offered.context);
         let mut guards = authority;
         guards.extend(self.peer_delivery_guard(&(&dispatch.turn).into())?);
         guards.extend([
@@ -1189,6 +1199,14 @@ impl Engine {
             value: intent.to_storage(),
         }];
         let mut admission = guards.clone();
+        // Each offered lesson is an immutable use fact written with the prepare record.
+        for fact in &offered.changes {
+            admission.push(ResourceVersion {
+                resource: fact.resource.clone(),
+                revision: 0,
+            });
+        }
+        changes.extend(offered.changes.iter().cloned());
         if !references.is_empty() {
             // Persist the fence before dispatch, even if the worker later loses its receipt.
             let marker = crate::platform_facts::one(
@@ -1234,6 +1252,16 @@ impl Engine {
                     "experience_revoked",
                     "通用经验在发送前已变更，请使用最新上下文重试",
                 ))
+            } else if let Some(project) = offered
+                .project
+                .as_deref()
+                .filter(|_| !offered.context.is_empty())
+                && !self.lessons_still_active(&offered.context, project)?
+            {
+                Err(err(
+                    "experience_revoked",
+                    "所引用的 lesson 在发送前已停用，请使用最新上下文重试",
+                ))
             } else {
                 self.harness.dispatch_turn(dispatch)
             };
@@ -1260,12 +1288,14 @@ impl Engine {
             // A resumed observation must prove the exact original payload without
             // redistributing any historical suggestions to the provider.
             let mut original_dispatch = dispatch.clone();
-            if !input.allow_experience
-                && let Some(frozen) = intent.data["general_experience"].as_array()
-            {
-                original_dispatch
-                    .context_references
-                    .extend(frozen.iter().cloned());
+            if !input.allow_experience {
+                for field in ["general_experience", "lessons"] {
+                    if let Some(frozen) = intent.data[field].as_array() {
+                        original_dispatch
+                            .context_references
+                            .extend(frozen.iter().cloned());
+                    }
+                }
             }
             require(
                 intent.data["request_digest"] == configuration_hash(&original_dispatch),
