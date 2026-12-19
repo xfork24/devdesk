@@ -50,6 +50,10 @@ fn product(bytes: &[u8]) -> Value {
 }
 
 fn project(workspace: &Workspace) -> (String, Arc<Engine>) {
+    project_named(workspace, "seam")
+}
+
+fn project_named(workspace: &Workspace, title: &str) -> (String, Arc<Engine>) {
     let value = workspace
         .create_project(
             RequestOrigin::Fixture,
@@ -57,7 +61,7 @@ fn project(workspace: &Workspace) -> (String, Arc<Engine>) {
                 command_id: id(),
                 target: None,
                 expected_revision: None,
-                payload: json!({"title":"seam","repository":"seam","mainline":"main"}),
+                payload: json!({"title":title,"repository":title,"mainline":"main"}),
             },
             |_| Ok(()),
         )
@@ -327,21 +331,170 @@ fn a_registered_extension_serves_read_only_operations_with_references_not_bytes(
 }
 
 #[test]
-fn operations_that_produce_files_or_cost_money_never_go_to_the_extension() {
+fn operations_outside_the_document_groups_never_go_to_the_extension() {
     let tmp = tempfile::tempdir().unwrap();
     let workspace =
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
     let (project, engine) = project(&workspace);
-    let extension = served(|_| unreachable!("not delegable"));
-    let sdk = Fake::new(|_| Ok(product(&workbook())));
-    let params = json!({"command_id": id(), "operation": "workbook", "materials": [],
-        "filename": "out.xlsx"});
+    let source = engine
+        .seal_material(&project, "a.xlsx", "input", &workbook())
+        .unwrap();
+    let extension = served(|_| unreachable!("the report group is not delegable"));
+    let sdk = Fake::new(|_| Ok(json!({"rows": 1})));
+    let params = json!({"command_id": id(), "operation": "preview", "materials": [source],
+        "plan": {"purpose": "seam"}, "day": "2026-12-19"});
     material_delegate::with_resolver(only(&extension), || {
         with_executor(sdk.clone(), || process(&engine, &project, &params))
     })
     .unwrap();
     assert_eq!(sdk.calls().len(), 1);
     assert!(extension.seen.lock().unwrap().is_empty());
+}
+
+/// What `host.material.put` does for an extension: seal under the extension's isolation key.
+fn put(
+    ctx: &devdesk_core::ExtensionContext<'_>,
+    name: &str,
+    purpose: &str,
+    bytes: &[u8],
+) -> Result<MaterialRef> {
+    ctx.materials.unwrap().seal_material(
+        ctx.project_id.unwrap(),
+        name,
+        purpose,
+        "extension:test.documents",
+        bytes,
+    )
+}
+
+/// An extension that writes `bytes` as `name` and reports it, however `report` bends the claim.
+struct Writer {
+    name: String,
+    purpose: String,
+    bytes: Vec<u8>,
+    report: Box<dyn Fn(&MaterialRef) -> Value + Send + Sync>,
+}
+
+impl PlatformExtension for Writer {
+    fn id(&self) -> &str {
+        "test.documents"
+    }
+    fn descriptors(&self) -> Vec<devdesk_core::ExtensionDescriptor> {
+        Vec::new()
+    }
+    fn execute_tool(
+        &self,
+        ctx: &devdesk_core::ExtensionContext<'_>,
+        _request: &PlatformToolRequest,
+        _plan: &Value,
+    ) -> Result<ExtensionToolResult> {
+        let sealed = put(ctx, &self.name, &self.purpose, &self.bytes)?;
+        Ok(ExtensionToolResult::Completed((self.report)(&sealed)))
+    }
+}
+
+fn honest(reference: &MaterialRef) -> Value {
+    json!({"verified": true, "sha256": reference.sha256, "output": reference})
+}
+
+fn writer(
+    name: &str,
+    purpose: &str,
+    bytes: Vec<u8>,
+    report: impl Fn(&MaterialRef) -> Value + Send + Sync + 'static,
+) -> super::material_delegate::Resolver {
+    let extension: Arc<dyn PlatformExtension> = Arc::new(Writer {
+        name: name.into(),
+        purpose: purpose.into(),
+        bytes,
+        report: Box::new(report),
+    });
+    Arc::new(move |_| Some(extension.clone()))
+}
+
+#[test]
+fn a_file_an_extension_wrote_is_read_back_and_checked_before_it_is_a_result() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let (_other_project, other) = project_named(&workspace, "other");
+    let request = |name: &str| json!({"command_id": id(), "operation": "workbook", "materials": [], "filename": name});
+    let sdk = Fake::new(|_| unreachable!("the extension serves this operation"));
+    let run = |resolver, params: &Value| {
+        material_delegate::with_resolver(resolver, || {
+            with_executor(sdk.clone(), || process(&engine, &project, params))
+        })
+    };
+
+    let params = request("out.xlsx");
+    let result = run(writer("out.xlsx", "result", workbook(), honest), &params).unwrap();
+    let output: MaterialRef = serde_json::from_value(result["output"].clone()).unwrap();
+    assert_eq!(engine.read_material(&output).unwrap(), workbook());
+    assert!(result.get("output_base64").is_none());
+
+    // The same command replays the receipt; the extension is not asked again.
+    let unused = writer("x.xlsx", "result", vec![], |_| unreachable!());
+    assert_eq!(run(unused, &params).unwrap(), result);
+
+    let foreign = {
+        let reference = other
+            .seal_material(&_other_project, "out.xlsx", "result", &workbook())
+            .unwrap();
+        move |_: &MaterialRef| honest(&reference)
+    };
+    let cases: Vec<(&str, super::material_delegate::Resolver)> = vec![
+        (
+            "a different file name",
+            writer("other.xlsx", "result", workbook(), honest),
+        ),
+        (
+            "not a result",
+            writer("c.xlsx", "input", workbook(), honest),
+        ),
+        (
+            "another project's file",
+            writer("c.xlsx", "result", workbook(), foreign),
+        ),
+        (
+            "a digest that differs",
+            writer(
+                "c.xlsx",
+                "result",
+                workbook(),
+                |r| json!({"verified": true, "sha256": "0".repeat(64), "output": r}),
+            ),
+        ),
+        (
+            "not read back",
+            writer(
+                "c.xlsx",
+                "result",
+                workbook(),
+                |r| json!({"verified": false, "sha256": r.sha256, "output": r}),
+            ),
+        ),
+        (
+            "no reference",
+            writer(
+                "c.xlsx",
+                "result",
+                workbook(),
+                |r| json!({"verified": true, "sha256": r.sha256}),
+            ),
+        ),
+        (
+            "the bytes inline",
+            writer("c.xlsx", "result", workbook(), |r| {
+                json!({"verified": true, "sha256": r.sha256, "output": r,
+                "output_base64": STANDARD.encode(workbook())})
+            }),
+        ),
+    ];
+    for (label, resolver) in cases {
+        let params = request("c.xlsx");
+        assert!(run(resolver, &params).is_err(), "{label}");
+    }
 }
 
 #[test]

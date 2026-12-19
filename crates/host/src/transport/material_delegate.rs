@@ -1,4 +1,4 @@
-//! Read-only document operations may be served by an extension instead of the managed SDK.
+//! Document operations may be served by an extension instead of the managed SDK.
 //!
 //! The Host still decides everything that is policy: who may ask, which pinned materials, the
 //! replay and receipt, and the bounds on what comes back. An extension that registers the handler
@@ -6,6 +6,8 @@
 //! the files it needs through `host.material.read`, which is limited to the references named in
 //! the call. Without such an extension the SDK runs as before. A failing extension is an error,
 //! never a silent fallback to the SDK, so one command cannot yield results from two engines.
+//! A producing operation has the extension write its file with `host.material.put`; the Host
+//! then reads it back and applies the checks it applies to the SDK's bytes.
 use super::Operation;
 use devdesk_core::{
     Engine, ExtensionToolResult, PlatformExtension, PlatformToolRequest, extension_for_handler,
@@ -14,9 +16,8 @@ use devdesk_domain::{Result, err};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// Operations that read materials and return a JSON result without producing a file.
-/// Producing operations also need their output read back and sealed, which comes later.
-const DELEGABLE: &[&str] = &[
+/// Operations that read materials and return a JSON result.
+const READERS: &[&str] = &[
     "inspect",
     "image_info",
     "pdf_read",
@@ -28,6 +29,17 @@ const DELEGABLE: &[&str] = &[
     "extract",
 ];
 
+/// Operations that produce one file. The extension writes it with `host.material.put` and
+/// must declare `writes_materials`; the Host reads it back and checks it before it is a result.
+const PRODUCERS: &[&str] = &[
+    "workbook",
+    "pdf_merge",
+    "pdf_render",
+    "image_transform",
+    "word_write",
+    "sheet_write",
+];
+
 pub(super) type Delegate = Arc<dyn PlatformExtension>;
 
 pub(super) fn handler(operation: &str) -> String {
@@ -36,7 +48,7 @@ pub(super) fn handler(operation: &str) -> String {
 
 /// The extension serving `operation`, if one is registered.
 pub(super) fn delegate_for(operation: &str) -> Option<Delegate> {
-    if !DELEGABLE.contains(&operation) {
+    if !READERS.contains(&operation) && !PRODUCERS.contains(&operation) {
         return None;
     }
     #[cfg(test)]
