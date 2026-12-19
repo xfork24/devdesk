@@ -1,6 +1,6 @@
 # 架构改进进度（worktree `devdesk-arch`，分支 `feat/arch-l0-l1-collab`）
 
-计划见 [architecture-gap-plan.md](architecture-gap-plan.md)。遗留工作见 [architecture-gap-remaining-plan.md](plans/architecture-gap-remaining-plan.md)，验收方式见 [architecture-gap-acceptance-plan.md](plans/architecture-gap-acceptance-plan.md)。基于 `restore/cleanup-regressions` 的 `445dd51c`。第一批已提交为 `0efe44e8`。主工作区未改动。
+计划见 [architecture-gap-plan.md](architecture-gap-plan.md)。遗留工作见 [architecture-gap-remaining-plan.md](plans/architecture-gap-remaining/PLAN.md)，验收方式见 [architecture-gap-acceptance-plan.md](plans/architecture-gap-acceptance/PLAN.md)。基于 `restore/cleanup-regressions` 的 `445dd51c`。第一批已提交为 `0efe44e8`。主工作区未改动。
 
 ## 已完成
 
@@ -46,4 +46,4 @@
 
 ## 待做
 
-完整、带排序和验收方式的清单见 [遗留计划](plans/architecture-gap-remaining-plan.md) 和 [验收计划](plans/architecture-gap-acceptance-plan.md)，这里只列大类：B1/B6 的脚本补验与会签 Rust 测试（A4、A5）、W3 的 feed、令牌轮换、客户端 SDK、webhook、IdP 断言（B2–B5、B7）、W4 的 C1–C13（含 lesson 与 SQLite v66）、W2(d)(b) 及其前置夹具（D6–D8）、W2(e) 额度余项（D9）、W1 的 D1–D5、D10–D12，以及整链脚本化回归。起点就失败的 Node 用例（`service_lifecycle_reducer.mjs` 的 “only an authorized current H1 may bind a ticket…”，期望 `cancel_call` 得到 `file`）见 A1。
+完整、带排序和验收方式的清单见 [遗留计划](plans/architecture-gap-remaining/PLAN.md) 和 [验收计划](plans/architecture-gap-acceptance/PLAN.md)，这里只列大类：B1/B6 的脚本补验与会签 Rust 测试（A4、A5）、W3 的 feed、令牌轮换、客户端 SDK、webhook、IdP 断言（B2–B5、B7）、W4 的 C1–C13（含 lesson 与 SQLite v66）、W2(d)(b) 及其前置夹具（D6–D8）、W2(e) 额度余项（D9）、W1 的 D1–D5、D10–D12，以及整链脚本化回归。起点就失败的 Node 用例（`service_lifecycle_reducer.mjs` 的 “only an authorized current H1 may bind a ticket…”，期望 `cancel_call` 得到 `file`）见 A1。

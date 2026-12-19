@@ -1,6 +1,6 @@
 # W1–W4 验收计划
 
-配套文档：[遗留工作执行计划](architecture-gap-remaining-plan.md)、[进度](../architecture-gap-progress.md)、[设计](../architecture-gap-plan.md)。
+配套文档：[遗留工作执行计划](../architecture-gap-remaining/PLAN.md)、[进度](../../architecture-gap-progress.md)、[设计](../../architecture-gap-plan.md)。
 
 ## 0. 原则：慢的不挡路
 

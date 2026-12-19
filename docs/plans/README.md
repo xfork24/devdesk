@@ -81,6 +81,7 @@
 | [Ubuntu Web 验收](ubuntu-web-acceptance/PLAN.md) | [Ubuntu 本轮报告](ubuntu-web-acceptance/ubuntu-20261108T095147Z/resume-20261108T102305Z/acceptance.md)及独立运行证据 | U0–U6 通过；真实 PR、恢复、发布包与批准的命名策略均有实机证据 |
 | [Permission 领域模型与权限标准化](permission-standardization/PLAN.md) | [首轮执行报告](permission-standardization/EXECUTION.md)、[Ubuntu 补验](permission-standardization/UBUNTU.md) | macOS 及 Ubuntu x86_64 验收通过；Ubuntu 含固定 AppArmor、debug/release 双供应商真实权限与独立发布包 |
 | [Workflow 领域与工程工作台调整](workflow-and-workbench/PLAN.md) | [首轮执行记录](workflow-and-workbench/EXECUTION.md)、[原生记录](workflow-and-workbench/NATIVE.md)、[Ubuntu 补验](workflow-and-workbench/UBUNTU.md) | macOS 首轮与 Ubuntu Codex 验收通过；修复评审失败状态投影，Ubuntu DSH 按用户后续要求暂停 |
+| [架构差距：遗留工作执行计划](architecture-gap-remaining/PLAN.md) | [验收计划](architecture-gap-acceptance/PLAN.md) · [进度](../architecture-gap-progress.md) · [原始设计](../architecture-gap-plan.md) | L0/L1 中立、团队协作对话化、L3 契约、个人经验与 RSI 的剩余工作和分级验收（快速门、中门、全量门、实机门）。已完成部分见进度文档；签署角色仅限 Host 的端到端脚本尚未实机验证。 |
 
 ## 历史证据的路径
 

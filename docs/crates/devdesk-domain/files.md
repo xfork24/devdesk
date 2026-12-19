@@ -40,6 +40,7 @@
 | [src/workflow/auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs) | A planner proposes a graph. Only the trusted compiler supplies executors and authority. |
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
+| [src/workflow/obligations.rs](../../../crates/domain/src/workflow/obligations.rs) | Obligations a base workflow places on a free-form agent_auto plan, judged by outcome. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | Admission is a decision about one sealed suite, never a claim about future work. |
 | [src/workflow/phases.rs](../../../crates/domain/src/workflow/phases.rs) | Planning units are separate from evidence-bearing operations. An authored phase permits one dispatch but never grants a new executor or bypasses a vote. |
