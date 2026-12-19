@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "material_delegate.rs"]
+mod material_delegate;
 #[path = "material_v4.rs"]
 mod material_v4;
 #[path = "ocr_policy.rs"]
@@ -274,6 +276,14 @@ pub(crate) fn with_executor<R>(executor: SharedExecutor, body: impl FnOnce() -> 
     }
     let _restore = Restore(TEST_EXECUTOR.replace(Some(executor)));
     body()
+}
+
+/// Serves the operation from an extension when one is registered for it, else from the SDK.
+fn serve(engine: &Engine, project: &str, key: &str, operation: &Operation<'_>) -> Result<Value> {
+    match material_delegate::delegate_for(operation.name) {
+        Some(delegate) => material_delegate::run(engine, project, key, &delegate, operation),
+        None => run_operation(operation),
+    }
 }
 
 fn run_operation(operation: &Operation<'_>) -> Result<Value> {
@@ -568,11 +578,16 @@ fn process_scoped(
     };
     // Discovery must reflect the current installation and current grants.
     if matches!(operation, "ocr_options" | "document_capabilities") {
-        return run_operation(&Operation {
-            name: operation,
-            input: json!({"operation":operation,"materials":[]}),
-            context: context.as_ref(),
-        });
+        return serve(
+            engine,
+            project,
+            &key,
+            &Operation {
+                name: operation,
+                input: json!({"operation":operation,"materials":[]}),
+                context: context.as_ref(),
+            },
+        );
     }
     let evidence = if matches!(operation, "layout" | "extract") {
         Some(material_v4::evidence(
@@ -678,11 +693,20 @@ fn process_scoped(
     if let Some(prior) = engine.store.extension_state_get(namespace, &key)? {
         return replay(prior.value);
     }
-    let materials=refs.iter().map(|item| {
-        let bytes=engine.read_material(item)?;
-        item.verify(&bytes)?;
-        Ok(json!({"name":item.name,"sha256":item.sha256,"content_base64":STANDARD.encode(bytes)}))
-    }).collect::<Result<Vec<_>>>()?;
+    // An extension is handed the pinned references and reads what it needs through the Host;
+    // the SDK is handed the bytes. Reading before any billable intent is persisted keeps a
+    // damaged original from blocking a retry.
+    let materials = if material_delegate::delegate_for(operation).is_some() {
+        refs.iter()
+            .map(|item| Ok(json!(item)))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        refs.iter().map(|item| {
+            let bytes=engine.read_material(item)?;
+            item.verify(&bytes)?;
+            Ok(json!({"name":item.name,"sha256":item.sha256,"content_base64":STANDARD.encode(bytes)}))
+        }).collect::<Result<Vec<_>>>()?
+    };
     let mut input = json!({"operation":operation,"materials":materials});
     if let Some(value) = evidence {
         input["_evidence"] = value;
@@ -729,11 +753,16 @@ fn process_scoped(
     // The isolated processor has no access to project storage. A rejected
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
-    let result = run_operation(&Operation {
-        name: operation,
-        input,
-        context: context.as_ref(),
-    })
+    let result = serve(
+        engine,
+        project,
+        &key,
+        &Operation {
+            name: operation,
+            input,
+            context: context.as_ref(),
+        },
+    )
     .map_err(|mut error| {
         if !metered && error.code == "invalid_params" && error.execution_failure.is_none() {
             error.execution_failure = Some(ExecutionFailureDisposition {

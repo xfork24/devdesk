@@ -63,6 +63,7 @@
 | [src/services/workflow.rs](../../../crates/host/src/services/workflow.rs) | Narrow bindings from a package reducer to its own workflow tree. |
 | [src/transport/event_admission.rs](../../../crates/host/src/transport/event_admission.rs) | Authenticated event admission and the independent HTTP/1 browser safeguard. |
 | [src/transport/event_hub.rs](../../../crates/host/src/transport/event_hub.rs) | Shared, bounded invalidation tails and exact historical replay. |
+| [src/transport/material_delegate.rs](../../../crates/host/src/transport/material_delegate.rs) | Read-only document operations may be served by an extension instead of the managed SDK. |
 | [src/transport/material_processor.rs](../../../crates/host/src/transport/material_processor.rs) | Project-local material processing. No user-controlled executable, path or credentials. |
 | [src/transport/material_recovery_tests.rs](../../../crates/host/src/transport/material_recovery_tests.rs) | A process crash can occur after the service records the product but before the workflow persists its observation. These tests construct that precise service boundary; no executable should be invoked to satisfy a stored result. |
 | [src/transport/material_seam_tests.rs](../../../crates/host/src/transport/material_seam_tests.rs) | The Host owns the policy around a material operation: who may run it, on which pinned inputs, what a result must prove before it is sealed, and how a repeated command replays. These tests replace the executor, so they hold for any implementation of it. |

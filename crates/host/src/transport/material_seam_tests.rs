@@ -3,7 +3,7 @@
 //! These tests replace the executor, so they hold for any implementation of it.
 use super::*;
 use crate::{Workspace, workspace::RequestOrigin};
-use devdesk_core::Command;
+use devdesk_core::{Command, ExtensionToolResult, PlatformExtension, PlatformToolRequest};
 use std::sync::{Arc, Mutex};
 
 fn id() -> String {
@@ -228,4 +228,168 @@ fn discovery_runs_without_materials_and_is_never_recorded() {
     // Current installation and grants decide the answer each time.
     assert_eq!(fake.calls().len(), 2);
     assert_eq!(fake.calls()[0]["input"]["materials"], json!([]));
+}
+
+/// An in-process extension that serves `material.document.*`, reading the files through the Host.
+type Answer = Box<dyn Fn(&[Vec<u8>]) -> Result<ExtensionToolResult> + Send + Sync>;
+
+struct Served {
+    seen: Mutex<Vec<(String, Value)>>,
+    answer: Answer,
+}
+
+impl PlatformExtension for Served {
+    fn id(&self) -> &str {
+        "test.documents"
+    }
+    fn descriptors(&self) -> Vec<devdesk_core::ExtensionDescriptor> {
+        Vec::new()
+    }
+    fn execute_tool(
+        &self,
+        ctx: &devdesk_core::ExtensionContext<'_>,
+        request: &PlatformToolRequest,
+        _plan: &Value,
+    ) -> Result<ExtensionToolResult> {
+        self.seen.lock().unwrap().push((
+            request.definition.qualified_name.clone(),
+            request.arguments.clone(),
+        ));
+        let files = request.arguments["materials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| {
+                let reference: MaterialRef = serde_json::from_value(item.clone())
+                    .map_err(|_| err("invalid_params", "材料引用无效"))?;
+                ctx.materials.unwrap().read_material(&reference)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        (self.answer)(&files)
+    }
+}
+
+fn served(
+    answer: impl Fn(&[Vec<u8>]) -> Result<ExtensionToolResult> + Send + Sync + 'static,
+) -> Arc<Served> {
+    Arc::new(Served {
+        seen: Mutex::new(Vec::new()),
+        answer: Box::new(answer),
+    })
+}
+
+fn only(extension: &Arc<Served>) -> super::material_delegate::Resolver {
+    let extension: Arc<dyn PlatformExtension> = extension.clone();
+    Arc::new(move |handler| {
+        handler
+            .starts_with("material.document.")
+            .then(|| extension.clone())
+    })
+}
+
+#[test]
+fn a_registered_extension_serves_read_only_operations_with_references_not_bytes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let source = engine
+        .seal_material(&project, "a.pdf", "input", PDF)
+        .unwrap();
+    let extension = served(|files| {
+        Ok(ExtensionToolResult::Completed(
+            json!({"pages": 1, "bytes": files[0].len()}),
+        ))
+    });
+    // If the SDK were used the test would need Python; the fake executor must stay unused.
+    let sdk = Fake::new(|_| unreachable!("the extension serves this operation"));
+    let params = json!({"command_id": id(), "operation": "pdf_read", "materials": [source],
+        "document": {"page": 1}});
+    let result = material_delegate::with_resolver(only(&extension), || {
+        with_executor(sdk.clone(), || process(&engine, &project, &params))
+    })
+    .unwrap();
+    assert_eq!(result, json!({"pages": 1, "bytes": PDF.len()}));
+    let [(handler, arguments)] = extension.seen.lock().unwrap().clone().try_into().unwrap();
+    assert_eq!(handler, "material.document.pdf_read");
+    assert_eq!(arguments["document"], json!({"page": 1}));
+    // The extension was given the pinned reference; the bytes never travel in the call.
+    assert_eq!(arguments["materials"][0]["sha256"], source.sha256);
+    assert!(arguments["materials"][0].get("content_base64").is_none());
+    assert!(sdk.calls().is_empty());
+
+    // The receipt belongs to the Host: a repeat replays without calling the extension again.
+    let again =
+        material_delegate::with_resolver(only(&extension), || process(&engine, &project, &params))
+            .unwrap();
+    assert_eq!(again, result);
+    assert_eq!(extension.seen.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn operations_that_produce_files_or_cost_money_never_go_to_the_extension() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let extension = served(|_| unreachable!("not delegable"));
+    let sdk = Fake::new(|_| Ok(product(&workbook())));
+    let params = json!({"command_id": id(), "operation": "workbook", "materials": [],
+        "filename": "out.xlsx"});
+    material_delegate::with_resolver(only(&extension), || {
+        with_executor(sdk.clone(), || process(&engine, &project, &params))
+    })
+    .unwrap();
+    assert_eq!(sdk.calls().len(), 1);
+    assert!(extension.seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_failing_extension_is_an_error_and_never_falls_back_to_the_sdk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let source = engine
+        .seal_material(&project, "a.pdf", "input", PDF)
+        .unwrap();
+    let params = json!({"command_id": id(), "operation": "pdf_read", "materials": [source]});
+    let sdk = Fake::new(|_| unreachable!("no silent fallback"));
+    for answer in [
+        Err(err("extension_failed", "boom")),
+        Ok(ExtensionToolResult::Pending),
+    ] {
+        let extension = served(move |_| answer.clone());
+        let outcome = material_delegate::with_resolver(only(&extension), || {
+            with_executor(sdk.clone(), || process(&engine, &project, &params))
+        });
+        assert!(outcome.is_err());
+    }
+    // Nothing was recorded, so an extension that works answers the same command.
+    let healthy = served(|_| Ok(ExtensionToolResult::Completed(json!({"pages": 2}))));
+    let result =
+        material_delegate::with_resolver(only(&healthy), || process(&engine, &project, &params))
+            .unwrap();
+    assert_eq!(result["pages"], 2);
+}
+
+#[test]
+fn a_binary_product_from_a_read_only_extension_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let source = engine
+        .seal_material(&project, "a.pdf", "input", PDF)
+        .unwrap();
+    let params = json!({"command_id": id(), "operation": "pdf_read", "materials": [source]});
+    let extension = served(|_| {
+        Ok(ExtensionToolResult::Completed(
+            json!({"output_base64": STANDARD.encode(PDF)}),
+        ))
+    });
+    let error =
+        material_delegate::with_resolver(only(&extension), || process(&engine, &project, &params))
+            .unwrap_err();
+    assert!(error.message.contains("二进制"), "{}", error.message);
 }
