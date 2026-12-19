@@ -30,6 +30,28 @@ fn independent(a: &Value, b: &Value) -> bool {
         && first != second
 }
 
+/// The reviewer workflow contract: a `feedback` input, one to four steps, all run by the
+/// reviewing agent and read only, the last being `review` with a `receipt` output (the one
+/// the driver reads). A single `review` step is the simplest case.
+pub(super) fn review_workflow_contract(
+    document: &WorkflowDefinition,
+    reviewer_role: Option<&str>,
+) -> bool {
+    const MAX_STEPS: usize = 4;
+    let by_reviewer = |step: &StepDefinition| matches!(&step.executor, StepExecutor::Agent { role_ref } if role_ref.as_deref() == reviewer_role);
+    document.inputs.contains_key("feedback")
+        && (1..=MAX_STEPS).contains(&document.steps.len())
+        && document
+            .steps
+            .last()
+            .is_some_and(|last| last.key == "review" && last.outputs.contains_key("receipt"))
+        && document.steps.iter().all(|step| {
+            by_reviewer(step)
+                && step.access.writable_paths.is_empty()
+                && step.access.tool_refs.is_empty()
+        })
+}
+
 impl ImprovementPolicy {
     pub(in super::super) fn validate_reviewer(
         &self,
@@ -58,20 +80,17 @@ impl ImprovementPolicy {
             plan.reviewer_ref != self.proposer_ref
                 && role(&reviewer)? != role(&proposer)?
                 && independent(&proposal_model, &review_model)
-                && document.inputs.contains_key("feedback")
-                && document.steps.len() == 1
-                && document.steps.first().is_some_and(|step| {
-                    step.key == "review"
-                        && step.outputs.contains_key("receipt")
-                        && matches!(&step.executor, StepExecutor::Agent { role_ref } if role_ref == &reviewer.role_ref)
-                        && step.access.writable_paths.is_empty()
-                        && step.access.tool_refs.is_empty()
-                }),
-            "评审必须使用不同角色和模型族的独立只读 Agent，流程仅允许 review 步骤",
+                && review_workflow_contract(&document, reviewer.role_ref.as_deref()),
+            "评审必须使用不同角色和模型族的独立只读 Agent；流程要有 feedback 输入，1 至 4 个只读 Agent 步骤，最后一步是 review 并输出 receipt",
         )?;
-        let selection = step_permission_selection(state, &document.steps[0])?;
-        let lock = resolve_scoped_permission_lock(state, &reviewer.harness_ref, &selection)?;
-        require_read_only_review(&lock)
+        // Every step must be read only, not just the last: an earlier step could otherwise
+        // write what the reviewing step then trusts.
+        for step in &document.steps {
+            let selection = step_permission_selection(state, step)?;
+            let lock = resolve_scoped_permission_lock(state, &reviewer.harness_ref, &selection)?;
+            require_read_only_review(&lock)?;
+        }
+        Ok(())
     }
 }
 
@@ -507,5 +526,145 @@ mod tests {
         assert!(!independent(&first, &json!({"family":"A","model":"other"})));
         assert!(!independent(&first, &json!({"family":"","model":"other"})));
         assert!(independent(&first, &json!({"family":"b","model":"Y"})));
+    }
+}
+
+#[cfg(test)]
+mod reviewer_contract_tests {
+    use super::*;
+
+    fn step(key: &str, role: &str, extra: Value) -> Value {
+        let mut s = json!({"key":key,"name":key,"stage":"improvement","executor":{"type":"agent","role_ref":role},
+            "inputs":{},"outputs":{"receipt":{"delivery_ref":"approval"}},
+            "budget":{"max_turns":6,"timeout_seconds":600,"retry_limit":1}});
+        s.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        s
+    }
+    fn workflow(feedback: bool, steps: Vec<Value>) -> WorkflowDefinition {
+        let inputs = if feedback {
+            json!({"feedback":{"delivery_ref":"x"}})
+        } else {
+            json!({})
+        };
+        serde_json::from_value(json!({"schema_version":6,
+            "stages":[{"key":"improvement","name":"i","description":"d"}],"inputs":inputs,"steps":steps}))
+        .unwrap()
+    }
+    fn reviewer() -> Option<&'static str> {
+        Some("reviewer:1")
+    }
+
+    #[test]
+    fn one_review_step_still_satisfies_the_contract() {
+        assert!(review_workflow_contract(
+            &workflow(true, vec![step("review", "reviewer:1", json!({}))]),
+            reviewer()
+        ));
+    }
+
+    #[test]
+    fn a_reviewer_may_take_up_to_four_read_only_steps_ending_in_review() {
+        let gather = |n: usize| {
+            step(
+                &format!("gather{n}"),
+                "reviewer:1",
+                json!({"outputs":{"notes":{"delivery_ref":"n"}}}),
+            )
+        };
+        let ok = workflow(
+            true,
+            vec![
+                gather(1),
+                gather(2),
+                step("review", "reviewer:1", json!({})),
+            ],
+        );
+        assert!(review_workflow_contract(&ok, reviewer()));
+        let four = workflow(
+            true,
+            vec![
+                gather(1),
+                gather(2),
+                gather(3),
+                step("review", "reviewer:1", json!({})),
+            ],
+        );
+        assert!(review_workflow_contract(&four, reviewer()));
+        let five = workflow(
+            true,
+            vec![
+                gather(1),
+                gather(2),
+                gather(3),
+                gather(4),
+                step("review", "reviewer:1", json!({})),
+            ],
+        );
+        assert!(
+            !review_workflow_contract(&five, reviewer()),
+            "at most four steps"
+        );
+    }
+
+    #[test]
+    fn everything_else_is_still_refused() {
+        let r = reviewer();
+        let review = || step("review", "reviewer:1", json!({}));
+        assert!(
+            !review_workflow_contract(&workflow(false, vec![review()]), r),
+            "no feedback input"
+        );
+        assert!(
+            !review_workflow_contract(&workflow(true, vec![]), r),
+            "no steps"
+        );
+        assert!(
+            !review_workflow_contract(
+                &workflow(
+                    true,
+                    vec![
+                        step("review", "reviewer:1", json!({})),
+                        step("after", "reviewer:1", json!({}))
+                    ]
+                ),
+                r
+            ),
+            "review must be last"
+        );
+        assert!(
+            !review_workflow_contract(
+                &workflow(
+                    true,
+                    vec![step("review", "reviewer:1", json!({"outputs":{}}))]
+                ),
+                r
+            ),
+            "review must output a receipt"
+        );
+        assert!(
+            !review_workflow_contract(
+                &workflow(
+                    true,
+                    vec![step("gather", "someone-else:1", json!({})), review()]
+                ),
+                r
+            ),
+            "every step is run by the reviewing agent"
+        );
+        let writes = json!({"access":{"writable_paths":["/work"],"tool_refs":[]}});
+        assert!(
+            !review_workflow_contract(
+                &workflow(true, vec![step("gather", "reviewer:1", writes), review()]),
+                r
+            ),
+            "an earlier step may not write"
+        );
+        let tools = json!({"access":{"writable_paths":[],"tool_refs":["tool:1"]}});
+        assert!(!review_workflow_contract(
+            &workflow(true, vec![review(), step("review", "reviewer:1", tools)]),
+            r
+        ));
     }
 }

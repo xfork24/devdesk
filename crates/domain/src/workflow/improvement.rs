@@ -14,13 +14,74 @@ pub struct ImprovementVerificationCase {
     pub baseline_passes: Option<bool>,
 }
 
+/// How a verification check judges the output it points at. `equals` is the original and
+/// the default, so existing policies keep their exact meaning and serialized form.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckOp {
+    /// The value at `pointer` equals `equals`.
+    #[default]
+    Equals,
+    /// A value exists at `pointer`: not null, and not an empty string, array or object.
+    Present,
+    /// The value at `pointer` validates against the JSON Schema held in `equals`.
+    SchemaValid,
+    /// `step` completed and did not fail with the code in `equals`. `port` and `pointer` are
+    /// not read: this judges the step, not an output.
+    StepCompletesWithout,
+}
+
+impl CheckOp {
+    fn is_equals(&self) -> bool {
+        *self == CheckOp::Equals
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImprovementOutputCheck {
     pub step: String,
     pub port: String,
     pub pointer: String,
+    #[serde(default, skip_serializing_if = "CheckOp::is_equals")]
+    pub op: CheckOp,
+    #[serde(default)]
     pub equals: Value,
+}
+
+impl ImprovementOutputCheck {
+    /// The comparisons that need nothing but the value. `SchemaValid` needs a validator and
+    /// `StepCompletesWithout` needs the step, so they return `None` here.
+    pub fn judge_value(&self, value: &Value) -> Option<bool> {
+        match self.op {
+            CheckOp::Equals => Some(value == &self.equals),
+            CheckOp::Present => Some(match value {
+                Value::Null => false,
+                Value::String(s) => !s.trim().is_empty(),
+                Value::Array(a) => !a.is_empty(),
+                Value::Object(o) => !o.is_empty(),
+                _ => true,
+            }),
+            CheckOp::SchemaValid | CheckOp::StepCompletesWithout => None,
+        }
+    }
+
+    /// What the check needs from its own fields to be meaningful.
+    pub fn validate(&self) -> Result<()> {
+        match self.op {
+            CheckOp::Equals | CheckOp::Present => Ok(()),
+            CheckOp::SchemaValid => require(
+                self.equals.is_object(),
+                "schema_valid 检查需要在 equals 中给出 JSON Schema 对象",
+            ),
+            CheckOp::StepCompletesWithout => require(
+                self.equals
+                    .as_str()
+                    .is_some_and(|code| !code.trim().is_empty()),
+                "step_completes_without 检查需要在 equals 中给出错误码",
+            ),
+        }
+    }
 }
 
 /// A stable project-local name, independent of both project and policy revisions.
@@ -426,5 +487,89 @@ mod tests {
             assert!(lifecycle.archivable);
             assert!(!lifecycle.can_advance && !lifecycle.can_cancel && !lifecycle.can_write);
         }
+    }
+}
+
+#[cfg(test)]
+mod check_op_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn check(op: &str, equals: Value) -> ImprovementOutputCheck {
+        serde_json::from_value(
+            json!({"step":"s","port":"p","pointer":"/x","op":op,"equals":equals}),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_check_without_op_is_the_original_equals_and_serializes_unchanged() {
+        let original = json!({"step":"s","port":"p","pointer":"/x","equals":{"ok":true}});
+        let parsed: ImprovementOutputCheck = serde_json::from_value(original.clone()).unwrap();
+        assert_eq!(parsed.op, CheckOp::Equals);
+        assert_eq!(
+            serde_json::to_value(&parsed).unwrap(),
+            original,
+            "no op is written for equals"
+        );
+        assert_eq!(parsed.judge_value(&json!({"ok":true})), Some(true));
+        assert_eq!(parsed.judge_value(&json!({"ok":false})), Some(false));
+        // equals null is still an equals check, not a missing field.
+        let null_check: ImprovementOutputCheck =
+            serde_json::from_value(json!({"step":"s","port":"p","pointer":"","equals":null}))
+                .unwrap();
+        assert_eq!(null_check.judge_value(&Value::Null), Some(true));
+        assert_eq!(null_check.judge_value(&json!(0)), Some(false));
+    }
+
+    #[test]
+    fn present_means_a_real_value_not_just_a_key() {
+        let present = check("present", Value::Null);
+        for (value, expected) in [
+            (json!(null), false),
+            (json!(""), false),
+            (json!("  "), false),
+            (json!([]), false),
+            (json!({}), false),
+            (json!("x"), true),
+            (json!(0), true),
+            (json!(false), true),
+            (json!([1]), true),
+            (json!({"a":1}), true),
+        ] {
+            assert_eq!(present.judge_value(&value), Some(expected), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_other_ops_need_more_than_the_value_and_validate_their_own_fields() {
+        let schema = check("schema_valid", json!({"type":"object"}));
+        assert_eq!(
+            schema.judge_value(&json!({})),
+            None,
+            "needs a schema validator"
+        );
+        assert!(schema.validate().is_ok());
+        assert!(
+            check("schema_valid", json!("not a schema"))
+                .validate()
+                .is_err()
+        );
+        let step = check("step_completes_without", json!("domain_handler_rejected"));
+        assert_eq!(
+            step.judge_value(&json!(1)),
+            None,
+            "judges the step, not a value"
+        );
+        assert!(step.validate().is_ok());
+        for bad in [json!(null), json!(""), json!(3)] {
+            assert!(check("step_completes_without", bad).validate().is_err());
+        }
+        assert!(
+            serde_json::from_value::<ImprovementOutputCheck>(
+                json!({"step":"s","port":"p","pointer":"","op":"nope","equals":1})
+            )
+            .is_err()
+        );
     }
 }

@@ -881,9 +881,37 @@ impl Iteration<'_> {
         let mut invalid_source = None;
         let mut observations = Vec::new();
         for check in &case.checks {
+            check.validate()?;
+            if check.op == CheckOp::StepCompletesWithout {
+                // Judges the step itself: it must have completed, without the named failure.
+                let code = check.equals.as_str().unwrap_or_default();
+                let matched = run
+                    .instance
+                    .steps
+                    .iter()
+                    .filter(|s| s.step == check.step)
+                    .all(|s| {
+                        s.status == StepExecutionStatus::Completed
+                            && s.failure.as_ref().is_none_or(|f| f.code != code)
+                    })
+                    && run.instance.steps.iter().any(|s| s.step == check.step);
+                passed &= matched;
+                observations.push(json!({"step":check.step,"op":"step_completes_without",
+                    "matched":matched}));
+                continue;
+            }
             match self.source_output(&run, &check.step, &check.port, &check.pointer) {
                 Ok((value, guards, output)) => {
-                    let matched = value == check.equals;
+                    let matched = match check.judge_value(&value) {
+                        Some(matched) => matched,
+                        None => self
+                            .engine
+                            .tool_executor
+                            .as_ref()
+                            .ok_or_else(|| err("configuration_required", "缺少 Schema 校验器"))?
+                            .validate_arguments(&check.equals, &value)
+                            .is_ok(),
+                    };
                     if !matched
                         && let Some(sources) = &sources
                         && let Some((name, _)) = sources.iter().find(|(_, source)| {
