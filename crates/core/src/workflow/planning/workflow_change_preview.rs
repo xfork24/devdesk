@@ -661,8 +661,14 @@ impl Engine {
                 stop.push(e.id.clone());
             }
         }
+        let affected_tickets = crate::workflow_delegation::affected_by_plan_change(
+            self,
+            &root.instance.root_instance_id,
+            &root.instance.steps,
+            &preview.affected,
+        )?;
         Ok(
-            json!({"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
+            json!({"affected_tickets":affected_tickets,"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
         )
     }
     fn revert_native_preview(

@@ -553,6 +553,39 @@ fn pending_tickets(engine: &Engine, root: &str) -> Result<(Vec<ResourceVersion>,
     Ok((reads, tickets))
 }
 
+/// The in-flight delegations a plan change would cut off: pending tickets issued by a step
+/// the change affects. Read-only, for the preview; the change itself is decided elsewhere.
+pub(crate) fn affected_by_plan_change(
+    engine: &Engine,
+    root: &str,
+    steps: &[StepExecution],
+    affected: &BTreeSet<String>,
+) -> Result<Vec<Value>> {
+    let (_, tickets) = pending_tickets(engine, root)?;
+    Ok(tickets_cut_off(steps, affected, &tickets))
+}
+
+fn tickets_cut_off(
+    steps: &[StepExecution],
+    affected: &BTreeSet<String>,
+    tickets: &[Value],
+) -> Vec<Value> {
+    let issuers: BTreeSet<&str> = steps
+        .iter()
+        .filter(|step| affected.contains(&step.step))
+        .map(|step| step.id.as_str())
+        .collect();
+    tickets
+        .iter()
+        .filter(|t| t["execution"].as_str().is_some_and(|e| issuers.contains(e)))
+        .map(|t| {
+            json!({"id":t["id"],"request_key":t["request"]["request_key"],"entry":t["request"]["entry"],
+                "destination":t["request"]["destination"],"revision":t["request"]["revision"],
+                "status":t["status"],"execution":t["execution"]})
+        })
+        .collect()
+}
+
 /// An opted-in join and its dispatch commit must agree on every report.
 pub(crate) fn report_guard(engine: &Engine, root: &str) -> Result<Vec<ResourceVersion>> {
     let (reads, tickets) = pending_tickets(engine, root)?;
@@ -1224,6 +1257,47 @@ mod tests {
         let old = json!({"plan_revision":"plan-1","member":"member","execution":"exec-1"});
         assert!(issuer_in_plan("plan-1", &[], &old));
         assert!(!issuer_in_plan("plan-2", std::slice::from_ref(&kept), &old));
+    }
+    #[test]
+    fn a_plan_preview_names_only_the_pending_tickets_of_affected_steps() {
+        let definition = |key: &str| -> devdesk_domain::StepDefinition {
+            serde_json::from_value(json!({"key":key,"name":key,"node_id":format!("n-{key}"),
+                "stage":"do","executor":{"type":"agent"}}))
+            .unwrap()
+        };
+        let step = |key: &str, id: &str| {
+            crate::workflow_start::queued_execution(
+                "member",
+                "workflow:1",
+                &definition(key),
+                id.into(),
+                "/work".into(),
+            )
+        };
+        let steps = [step("implement", "exec-1"), step("review", "exec-2")];
+        let ticket = |id: &str, execution: &str, key: &str| {
+            json!({"id":id,"execution":execution,"status":"accepted",
+                "request":{"request_key":key,"entry":"sdk.domain-package.v2","destination":"p","revision":2}})
+        };
+        let tickets = [
+            ticket("t1", "exec-1", "daily"),
+            ticket("t2", "exec-2", "other"),
+        ];
+        let hit = |keys: &[&str]| {
+            let affected = keys.iter().map(|k| k.to_string()).collect();
+            tickets_cut_off(&steps, &affected, &tickets)
+        };
+        assert!(
+            hit(&[]).is_empty(),
+            "a change that touches neither step cuts nothing"
+        );
+        let cut = hit(&["implement"]);
+        assert_eq!(cut.len(), 1);
+        assert_eq!(cut[0]["id"], "t1");
+        assert_eq!(cut[0]["request_key"], "daily");
+        assert_eq!(cut[0]["revision"], 2);
+        assert_eq!(hit(&["implement", "review"]).len(), 2);
+        assert!(hit(&["unrelated"]).is_empty());
     }
     #[test]
     fn offer_rechecks_conflicts_without_reissuing_ambiguous_effects() {
