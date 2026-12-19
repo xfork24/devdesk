@@ -108,6 +108,7 @@
             "properties":{"kind":{"const":"hard_cost"},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}}
         ]},
         "enabled": {"type": "boolean"},
+        "adoption_mode": {"enum": ["auto", "human", "canary"], "description": "auto publishes an eligible candidate; human waits for an accept decision (same as require_human_decision); canary publishes, then watches the adopted use and rolls back on regression."},
         "require_human_decision": {"type": "boolean", "description": "A person must accept the prepared adoption before any asset is published. Personal methods without auto_adopt always need one."},
         "baseline_ref": {"type": "string"},
         "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},

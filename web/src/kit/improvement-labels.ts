@@ -21,3 +21,14 @@ export const reason: Record<string, string> = {
   cancelled: "本次请求已取消。",
   evaluation_stopped: "请核对配对结果、预算和独立评审意见。",
 };
+
+/** The adoption gate a policy asks for; `require_human_decision` is the older spelling of "human". */
+export function adoptionMode(policy?: {
+  adoption_mode?: string;
+  require_human_decision?: boolean;
+}): string {
+  if (policy?.adoption_mode === "canary") return "灰度采用，退化自动回退";
+  if (policy?.adoption_mode === "human" || policy?.require_human_decision)
+    return "人工确认";
+  return "自动采用";
+}

@@ -6,7 +6,7 @@ import { subscribeRuntime } from "../sdk/runtime-state";
 import { useReading } from "./reading-state";
 import { rememberedRequest } from "./experience-reference";
 import { ReadableValue } from "./reading";
-import { progress, reason } from "./improvement-labels";
+import { adoptionMode, progress, reason } from "./improvement-labels";
 
 type Props = {
   request: Request;
@@ -459,7 +459,7 @@ export function ImprovementReceipt({
                   : "等待下一项工作使用已采用的流程"
                 : progress[data.status] || data.status}{" "}
             · 策略版本 {data.granted_policy_revision} · 提案人{" "}
-            {data.policy?.proposer_ref}
+            {data.policy?.proposer_ref} · 采用方式 {adoptionMode(data.policy)}
           </p>
           {dailyAgent && (
             <p>

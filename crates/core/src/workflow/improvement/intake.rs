@@ -86,6 +86,29 @@ pub(crate) struct ImprovementPolicy {
     /// without `auto_adopt` always need one; this extends the same gate to every asset.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     require_human_decision: bool,
+    /// How an eligible, verified candidate reaches the project (see [`AdoptionMode`]).
+    #[serde(default, skip_serializing_if = "AdoptionMode::is_auto")]
+    adoption_mode: AdoptionMode,
+}
+
+/// The adoption gate of one improvement policy. `Human` generalizes the older
+/// `require_human_decision` flag (both stay valid; either one asks for a decision).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AdoptionMode {
+    /// Publish as soon as the evaluation is eligible.
+    #[default]
+    Auto,
+    /// Wait for an explicit accept/reject decision on the prepared adoption.
+    Human,
+    /// Publish automatically, then watch the adopted use and roll back on regression.
+    Canary,
+}
+
+impl AdoptionMode {
+    fn is_auto(&self) -> bool {
+        *self == Self::Auto
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -130,7 +153,9 @@ impl ImprovementPolicy {
     /// operator decision state, so the flag never applies to it.
     fn requires_human_decision(&self) -> bool {
         self.platform.is_none()
-            && (self.require_human_decision || self.personal().is_some_and(|v| !v.auto_adopt))
+            && (self.require_human_decision
+                || self.adoption_mode == AdoptionMode::Human
+                || self.personal().is_some_and(|v| !v.auto_adopt))
     }
 
     fn verification_digest(&self) -> String {

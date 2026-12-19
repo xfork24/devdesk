@@ -34,6 +34,7 @@ fn fixture() -> (ConfigurationRecord, ImprovementPolicy, &'static str) {
         budget: None,
         diagnosis: None,
         require_human_decision: false,
+        adoption_mode: AdoptionMode::Auto,
     };
     (base, policy, path)
 }
@@ -407,5 +408,30 @@ fn human_decision_is_required_for_any_asset_only_when_asked() {
         }))
         .unwrap()
         .requires_human_decision()
+    );
+}
+
+#[test]
+fn adoption_mode_gates_publication_and_keeps_old_policies_byte_stable() {
+    let (_, mut policy, _) = fixture();
+    let plain = serde_json::to_value(&policy).unwrap();
+    assert!(!plain.as_object().unwrap().contains_key("adoption_mode"));
+    for (mode, human) in [
+        (AdoptionMode::Auto, false),
+        (AdoptionMode::Human, true),
+        (AdoptionMode::Canary, false),
+    ] {
+        policy.adoption_mode = mode;
+        assert_eq!(policy.requires_human_decision(), human, "{mode:?}");
+        let again: ImprovementPolicy =
+            serde_json::from_value(serde_json::to_value(&policy).unwrap()).unwrap();
+        assert_eq!(again.adoption_mode, mode);
+    }
+    assert!(
+        serde_json::from_value::<ImprovementPolicy>(json!({
+            "enabled": true, "baseline_ref": "base:1", "proposer_ref": "agent:1",
+            "max_attempts": 2, "adoption_mode": "bogus"
+        }))
+        .is_err()
     );
 }
