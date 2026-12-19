@@ -36,10 +36,12 @@ fn states(db: &Ledger) -> Vec<(String, u32)> {
         .collect()
 }
 
+type Sent = (String, Vec<(String, String)>, Vec<u8>);
+
 #[derive(Default)]
 struct Fake {
     answers: RefCell<Vec<std::result::Result<u16, SendError>>>,
-    seen: RefCell<Vec<(String, Vec<(String, String)>, Vec<u8>)>>,
+    seen: RefCell<Vec<Sent>>,
 }
 impl Sender for Fake {
     fn send(

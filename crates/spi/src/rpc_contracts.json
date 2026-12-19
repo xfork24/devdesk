@@ -2529,6 +2529,15 @@
       ]
     },
     {
+      "method": "service.idp_register",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.grants",
       "access": "read",
       "scope": "explicit",

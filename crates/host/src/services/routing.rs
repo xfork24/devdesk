@@ -108,6 +108,31 @@ pub(super) fn respond(
     p: &Value,
 ) -> Result<()> {
     live(r, p)?;
+    // `_verified` is written only here, after the signature check. Anything a caller sends
+    // under that name is dropped first.
+    let mut p = p.clone();
+    p.as_object_mut().map(|o| o.remove("_verified"));
+    let p = &mut p;
+    if p["assertion"].is_object() {
+        require(
+            !a.local && a.role == "requester" && a.owner == r["owner"],
+            "身份断言只能由请求所属的网站提交",
+        )?;
+        let role = text(&r["interaction"], "role")?.to_owned();
+        require(signer(&role), "只有签署待办接受身份断言")?;
+        let verified = idp::verify(tx, &a.scope, r, p)?;
+        p["_verified"] = json!({"issuer":verified.issuer,"subject":verified.subject});
+        let asserted = Access {
+            subject: format!("idp:{}:{}", verified.issuer, verified.subject),
+            role,
+            owner: a.owner.clone(),
+            scope: a.scope.clone(),
+            source: a.source.clone(),
+            organization: a.organization.clone(),
+            local: false,
+        };
+        return apply(tx, w, r, &asserted, p, false);
+    }
     if !a.local
         && ((a.role == "requester" && a.owner != r["owner"])
             || (a.role != "requester" && a.subject == r["subject"]))
@@ -130,7 +155,8 @@ fn apply(
     let role = text(i, "role")?;
     let decisions = r["decisions"].as_array().ok_or_else(invalid)?;
     // Grants issued before signer roles were withdrawn may still exist; they cannot sign.
-    if !a.local && signer(role) {
+    let asserted = p["_verified"].is_object();
+    if !a.local && !asserted && signer(role) {
         return Err(err(
             "permission_denied",
             "签署须由人在 Host 中完成，服务令牌不能代签",
@@ -179,7 +205,10 @@ fn apply(
         "sha256":i["data"]["sha256"],"file_id":i["data"]["file_id"],"at":now(),"prompt_digest":hash(i),"answer_digest":hash(&p["answer"]),
         // How the signer was identified: a Host session proves a person, a bearer grant
         // only proves who the operator minted the token for.
-        "assurance":if a.local { "host_session" } else { "bearer_grant" }});
+        "assurance":if a.local { "host_session" } else if asserted { "idp_assertion" } else { "bearer_grant" }});
+    if asserted {
+        decision["issuer"] = p["_verified"]["issuer"].clone();
+    }
     if let Some(text) = p["answer"]["suggestion"]
         .as_str()
         .filter(|t| !t.trim().is_empty())

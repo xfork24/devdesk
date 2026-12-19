@@ -108,11 +108,9 @@ mod tests {
         for field in ["subject", "source", "role", "scope"] {
             assert_eq!(o[field], n[field], "{field} carries over");
         }
-        drop(tx);
         let again = db
             .write(|tx| rotate(tx, "s", &json!({"grant_id":old})))
-            .err()
-            .expect("a grant rotates once");
+            .expect_err("a grant rotates once");
         assert!(again.message.contains("轮换"));
         Ok(())
     }
@@ -125,7 +123,7 @@ mod tests {
         let (g, _) = issue(&mut db, "s", "requester", 3_600_000);
         let elsewhere = db.write(|tx| rotate(tx, "other-scope", &json!({"grant_id":g})));
         assert_eq!(
-            elsewhere.err().expect("other scope").code,
+            elsewhere.expect_err("other scope").code,
             "permission_denied"
         );
         db.write(|tx| tx.put("grant", &g, &Value::Null))?;

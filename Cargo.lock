@@ -396,6 +396,7 @@ dependencies = [
  "devdesk-domain",
  "devdesk-engineering",
  "devdesk-engineering-adapters",
+ "ed25519-dalek",
  "futures-util",
  "mime_guess",
  "rusqlite",

@@ -2411,6 +2411,13 @@
         "precondition": "none",
         "scope": "explicit"
       },
+      "service.idp_register": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
       "service.interaction_link": {
         "access": "read",
         "extension": null,
@@ -3582,6 +3589,7 @@
     "service.get",
     "service.grant",
     "service.grants",
+    "service.idp_register",
     "service.interaction_link",
     "service.list",
     "service.list_requests",

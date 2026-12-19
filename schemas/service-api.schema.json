@@ -63,9 +63,10 @@
         "at": { "type": "integer" },
         "prompt_digest": { "type": "string" },
         "answer_digest": { "type": "string" },
+        "issuer": { "type": "string", "description": "The identity provider that vouched for the signer. Present when assurance is idp_assertion." },
         "assurance": {
           "description": "How the signer was identified. A Host session proves a person; a bearer grant only proves whom the operator minted the token for. Absent on decisions recorded before this field existed.",
-          "enum": ["host_session", "bearer_grant"]
+          "enum": ["host_session", "bearer_grant", "idp_assertion"]
         }
       }
     },

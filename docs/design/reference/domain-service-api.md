@@ -39,6 +39,15 @@
 
 在项目、服务版本、组织、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。
 
+## 身份提供方断言（人签署的第二条通道）
+
+H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`）。网站也可以让自己的身份提供方（IdP）担保签署人，不必跳转：
+
+1. 操作员用 `service.idp_register` 登记 `issuer`、Ed25519 公钥 `public_key`（32 字节的 base64）和允许签署的 `roles`（只能是签署角色）。`enabled:false` 停用。
+2. 签署时，请求所属的网站（`requester` 令牌）调用 `service.respond`，除常规参数外带 `assertion` 和 `signature`。`assertion` 含 `issuer`、`subject`、`request_id`、`interaction_id`、`revision`、`sha256`、`action`、`iat`、`exp`、`nonce`，毫秒时间戳。`signature` 是 IdP 对下列文本的 Ed25519 签名（base64）：`devdesk-assertion-v1`，之后依上面顺序每个字段各占一行（`\n` 连接），字段不得含控制字符。
+3. Host 核对：签名、`request_id`/`interaction_id`/`revision`/`sha256`/`action` 与待签内容完全一致、`exp` 未过期且 `exp - iat` 不超过 5 分钟、`iat` 不晚于现在 30 秒、该 IdP 获准签此角色、`nonce` 未用过（一次性）。通过后以 `idp:<issuer>:<subject>` 记入决定，`assurance` 为 `idp_assertion`，并带 `issuer`。
+4. 只有请求所属的网站可以转交断言。只带令牌、没有断言的签署仍然被拒；调用方自带的内部标记会被丢弃。
+
 ## Webhook
 
 不想轮询 `/service/feed` 的平台可以注册 webhook，由 Host 主动推送事件。

@@ -8,6 +8,9 @@ pub(crate) mod controller;
 mod credentials;
 mod feed;
 mod http;
+mod idp;
+#[cfg(test)]
+mod idp_tests;
 mod offers;
 mod registry;
 pub(crate) mod release;
@@ -314,7 +317,8 @@ fn dispatch(
         | "service.revoke"
         | "service.rotate"
         | "service.webhook_create"
-        | "service.webhook_revoke" => {
+        | "service.webhook_revoke"
+        | "service.idp_register" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
             }
@@ -324,6 +328,9 @@ fn dispatch(
                 }
                 "service.webhook_revoke" => {
                     return db.write(|tx| webhooks::revoke(tx, &a.scope, p));
+                }
+                "service.idp_register" => {
+                    return db.write(|tx| idp::register(tx, &a.scope, p));
                 }
                 _ => {}
             }
