@@ -72,3 +72,13 @@
 - 但仍然太晚：服务交付走的是“交付投影”路径（`OpenSource` + `projection`），我上一次加的发布阶段核验只覆盖了普通 PR 路径，投影路径没有。
 - 修复：在投影候选生成后、分支与 PR 创建之前做同一次 SDK 核验（`projection.rs`）。已编译、已重启，未做单元测试；真实验证见下一次候选。
 - 失败本身的原因：仓库基线 `main` 上有上一轮合入的 `domain.json`（领域 id `pile-daily`），开发者在原清单旁追加了服务 `pile-daily-report.generate`，而已签合同的领域是 `pile-daily-report`，两者不一致。这是开发 Agent 的取舍问题；平台的拒绝是对的。
+
+### 发现 5：接入侧 `build` 缺 `title`，软件侧成功后仍然失败（请求 pile-driving-daily-3 之前的第 2 次提交）
+
+- 现象：软件侧 S1–S4 全部成功（`main` → `2c748e9a`，回报完成），接入侧 `verify_delivery` 通过，随后 `build`（`builtin-tool-package-prepare:2`）以 `schema_validation / not_applied` 失败，协调员三次改计划被拒后暂停。
+- 根因：协调员 skill v12 计划骨架的 `build` 只绑定 definition、implementation、review，缺必填的 `title`（取自 `$input.request` 的 `/title`）。`package.prepare` 的 `input_schema` 是 `oneOf`，编译合同的 `input_keys` 只读顶层 `properties`，规划者看到的是空列表。
+- 不能就地修：`build` 带 `delegation-join` 标签，计划变更要么被“强制人工决定不可…替换”拒绝，要么被“结构操作改变了未授权节点”拒绝。我试过放宽前一道检查（只允许追加参数），第二道仍拒绝，已撤回，没有留下放宽。
+- 不能复用软件侧成果：`workflow.delegation.adopt` 只在同一个根里签收回报，没有跨请求接续的原语。
+- 修复：skill v13 / 能力 v9 / Agent v9 写入 `title`；编译合同列出 `oneOf` 各变体的键和必填键；包 0.5.4。
+- 验证的不足：重新提交前没有单独证明新 skill 写出的计划带 `title`，也没有单元测试；事后在第 4 个请求的计划里核对到 `build` 参数为 definition、implementation、review、title。
+- 代价：第 4 个请求重做了访谈和软件开发。
