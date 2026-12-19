@@ -32,10 +32,15 @@ impl ConfiguredWorkflowPlan {
     pub fn can_refresh_delivery_step(&self, step: &StepDefinition) -> bool {
         match &step.executor {
             StepExecutor::Agent { .. } => {
-                let candidate = self.document.delivery_evidence_step("candidate_regression");
+                let candidate = crate::delivery_evidence_step(
+                    &self.document,
+                    crate::EvidencePurpose::CandidateCheck,
+                );
                 let key = format!("{}:{}", self.workflow_revision_id, step.key);
-                self.document.delivery_evidence_step("candidate_advisory")
-                    == Some(step.key.as_str())
+                crate::delivery_evidence_step(
+                    &self.document,
+                    crate::EvidencePurpose::CandidateAdvisory,
+                ) == Some(step.key.as_str())
                     && step.confirmation == ConfirmationPolicy::Automatic
                     && step.access.workspace_input.is_none()
                     && step.access.writable_paths.is_empty()

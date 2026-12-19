@@ -863,15 +863,15 @@ impl Engine {
                 }
             }
             "workflow.step.rework"
-                if let Some(recovery) = self.test_recovery(&mut commit, resources)? =>
+                if let Some(recovery) = self.check_recovery(&mut commit, resources)? =>
             {
-                self.prepare_test_recovery(&mut commit, root, resources, &recovery)?
+                self.prepare_check_recovery(&mut commit, root, resources, &recovery)?
             }
             "workflow.step.rework"
                 if let Some(recovery) =
                     self.test_fixture_recovery(&mut commit, root, resources)? =>
             {
-                self.prepare_test_recovery(&mut commit, root, resources, &recovery)?
+                self.prepare_check_recovery(&mut commit, root, resources, &recovery)?
             }
             // Control and workflow nodes do not issue provider calls.
             // Recheck child activity and preserve every original decision

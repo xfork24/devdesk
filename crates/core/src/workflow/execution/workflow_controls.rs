@@ -549,7 +549,7 @@ impl Engine {
                 "决定必须绑定当前可接纳的原产物",
             )?;
             if matches!(context.actor(), WorkflowActor::Controller { .. })
-                && (self.test_recovery(commit, &resources)?.is_some()
+                && (self.check_recovery(commit, &resources)?.is_some()
                     || self.review_recovery(commit, root, &resources)?["status"] == "needs_manager")
             {
                 return Err(err(
@@ -579,7 +579,7 @@ impl Engine {
         if operation == "workflow.step.approve" {
             let resources = root.step(self, &text(arguments, "execution_id")?)?;
             require(
-                self.test_recovery(commit, &resources)?.is_none(),
+                self.check_recovery(commit, &resources)?.is_none(),
                 "此独立测试失败应由团队主管恢复",
             )?;
             request["approval_basis"] = self.native_approval_basis(commit, &resources)?;
@@ -991,7 +991,7 @@ impl Engine {
         require_explicit_decision(commit.method, &step.tags)?;
         let valid = step.completion.evaluate(facts);
         require(
-            valid || self.test_recovery(commit, resources)?.is_none(),
+            valid || self.check_recovery(commit, resources)?.is_none(),
             "此独立测试失败需要团队主管恢复，不能作为审批通过",
         )?;
         if manual || !valid {

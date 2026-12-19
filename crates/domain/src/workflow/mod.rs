@@ -749,12 +749,6 @@ impl WorkflowDefinition {
         })
     }
 
-    pub fn uses_repository_delivery(&self) -> bool {
-        self.operation_evidence
-            .values()
-            .any(|binding| binding.sources.contains_key("source_publication"))
-    }
-
     pub fn validate(&self) -> Result<Vec<String>> {
         require(
             self.schema_version > 0,

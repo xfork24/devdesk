@@ -152,12 +152,10 @@ impl Engine {
             }
         }
         let mut context = json!({"human_exceptions":exceptions});
-        if resources
-            .instance
-            .plan
-            .document
-            .delivery_evidence_step("candidate_advisory")
-            == Some(resources.execution.step.as_str())
+        if crate::delivery_evidence_step(
+            &resources.instance.plan.document,
+            crate::EvidencePurpose::CandidateAdvisory,
+        ) == Some(resources.execution.step.as_str())
             && step.access.delivery_input_references
         {
             let root = WorkflowHeaderFacts {
@@ -202,7 +200,7 @@ impl Engine {
                 .take(16)
                 .collect::<Vec<_>>()
         );
-        let recovery = self.native_test_recovery_evidence(commit, &resources.execution)?;
+        let recovery = self.native_check_recovery_evidence(commit, &resources.execution)?;
         if !recovery.is_null() {
             context["independent_test_failure"] = recovery;
         }

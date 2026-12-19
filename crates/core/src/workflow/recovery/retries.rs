@@ -132,11 +132,18 @@ impl Engine {
         failed: &WorkflowResources,
     ) -> Result<StepExecution> {
         let document = &root.instance.plan.document;
-        let candidate_regression =
-            document.require_delivery_evidence_step("candidate_regression")?;
-        let source_publication = document.require_delivery_evidence_step("source_publication")?;
-        let source_regression = document.require_delivery_evidence_step("source_regression")?;
-        let review = document.require_delivery_evidence_step("review")?;
+        let candidate_check = crate::require_delivery_evidence_step(
+            document,
+            crate::EvidencePurpose::CandidateCheck,
+        )?;
+        let publication_key =
+            crate::require_delivery_evidence_step(document, crate::EvidencePurpose::Publication)?;
+        let source_regression = crate::require_delivery_evidence_step(
+            document,
+            crate::EvidencePurpose::PostPublicationCheck,
+        )?;
+        let review =
+            crate::require_delivery_evidence_step(document, crate::EvidencePurpose::Review)?;
         require(
             matches!(
                 failed.execution.status,
@@ -150,7 +157,7 @@ impl Engine {
         let regression = document
             .steps
             .iter()
-            .find(|s| s.key == candidate_regression)
+            .find(|s| s.key == candidate_check)
             .ok_or_else(|| err("storage", "合并回归步骤缺失"))?;
         let StepExecutor::Tool { arguments, .. } = &regression.executor else {
             return Err(err("configuration_required", "合并回归必须为平台工具"));
@@ -203,7 +210,7 @@ impl Engine {
             "governance",
             &format!("workflow-delivery:{}", root.record.id),
         )?;
-        let published = root.step(self, source_publication)?;
+        let published = root.step(self, publication_key)?;
         require(
             published.execution.status == StepExecutionStatus::Completed,
             "目标刷新必须保留已接纳的源发布",

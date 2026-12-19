@@ -419,6 +419,18 @@ impl EngineExtension for EngineeringEngineExtension {
         Ok(())
     }
 
+    fn evidence_role(&self, purpose: devdesk_core::EvidencePurpose) -> Option<&'static str> {
+        use devdesk_core::EvidencePurpose::*;
+        Some(match purpose {
+            CandidateCheck => "candidate_regression",
+            CandidateAdvisory => "candidate_advisory",
+            Publication => "source_publication",
+            PostPublicationCheck => "source_regression",
+            Review => "review",
+            IndependentPass => "green",
+        })
+    }
+
     fn contribute_prompt(
         &self,
         slot: devdesk_core::PromptSlot,
@@ -1333,6 +1345,34 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_declared_evidence_roles_resolve_in_the_shipped_delivery_workflow() {
+        use devdesk_core::EvidencePurpose::*;
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v22.json"
+        ))
+        .unwrap();
+        let evidence = catalog["data"]["operation_evidence"].as_object().unwrap();
+        let extension = EngineeringEngineExtension;
+        for purpose in [
+            CandidateCheck,
+            CandidateAdvisory,
+            Publication,
+            PostPublicationCheck,
+            Review,
+        ] {
+            let role = extension
+                .evidence_role(purpose)
+                .expect("the extension names a role for every purpose the kernel asks about");
+            assert!(
+                evidence
+                    .values()
+                    .any(|binding| binding["sources"].get(role).is_some()),
+                "{purpose:?} is played by `{role}`, which the workflow must declare"
+            );
+        }
+    }
 
     #[test]
     fn engineering_descriptors_register_and_protect_git_only_when_enabled() {

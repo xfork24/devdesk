@@ -30,6 +30,54 @@ pub enum PromptSlot {
     StepInput,
 }
 
+/// What a step of a delivery workflow's evidence contract is for, in terms the kernel
+/// understands. The workflow names its evidence sources freely; the extension that
+/// owns the verifier says which name plays which purpose (`EngineExtension::evidence_role`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EvidencePurpose {
+    /// The check of the candidate before it is offered for publication.
+    CandidateCheck,
+    /// The candidate's advisory run, whose result informs but does not gate.
+    CandidateAdvisory,
+    /// The step that publishes the reviewed candidate to its target.
+    Publication,
+    /// The check that runs on the target after publication.
+    PostPublicationCheck,
+    /// The review that approves what gets published.
+    Review,
+    /// The independent pass that confirms the check authored for the candidate holds.
+    IndependentPass,
+}
+
+/// The workflow step that plays `purpose`, as declared by the registered extensions.
+pub fn delivery_evidence_step(
+    document: &devdesk_domain::WorkflowDefinition,
+    purpose: EvidencePurpose,
+) -> Option<&str> {
+    registered_engine_extensions()
+        .iter()
+        .filter_map(|extension| extension.evidence_role(purpose))
+        .find_map(|role| document.delivery_evidence_step(role))
+}
+
+/// Like [`delivery_evidence_step`], failing with `configuration_required` when absent.
+pub fn require_delivery_evidence_step(
+    document: &devdesk_domain::WorkflowDefinition,
+    purpose: EvidencePurpose,
+) -> Result<&str> {
+    delivery_evidence_step(document, purpose).ok_or_else(|| {
+        devdesk_domain::err(
+            "configuration_required",
+            format!("缺少冻结的交付证据 {purpose:?}"),
+        )
+    })
+}
+
+/// Whether the workflow publishes a candidate to a target (so a stale target can be refreshed).
+pub fn publishes_candidate(document: &devdesk_domain::WorkflowDefinition) -> bool {
+    delivery_evidence_step(document, EvidencePurpose::Publication).is_some()
+}
+
 /// Neutral facts the kernel offers to `EngineExtension::contribute_prompt`.
 pub struct PromptFacts<'a> {
     pub execution: &'a StepExecution,
@@ -916,6 +964,11 @@ pub trait EngineExtension: Send + Sync {
     /// names the slot and supplies neutral facts; the text itself belongs to
     /// the extension, so kernel code never carries domain wording.
     fn contribute_prompt(&self, _slot: PromptSlot, _facts: &PromptFacts<'_>, _target: &mut Value) {}
+
+    /// The name this extension's workflows give the evidence source that plays `purpose`.
+    fn evidence_role(&self, _purpose: EvidencePurpose) -> Option<&'static str> {
+        None
+    }
 
     fn read_execution_evidence(
         &self,

@@ -202,7 +202,8 @@ impl Engine {
                 }
             }
             if execution["status"] == "needs_reconciliation"
-                && plan.delivery_evidence_step("source_publication") == Some(step.key.as_str())
+                && crate::delivery_evidence_step(&plan, crate::EvidencePurpose::Publication)
+                    == Some(step.key.as_str())
             {
                 let root = crate::workflow_commits::WorkflowHeaderFacts::read(self, &row.id)?;
                 let resources = root.step(self, &id)?;

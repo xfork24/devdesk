@@ -1,10 +1,10 @@
 //! Workflow retry, repair attempts, retained drafts, and effect reconciliation.
 
+mod check_recovery;
 mod reconciliation;
 mod repair_attempts;
 mod retries;
 mod retry_drafts;
-mod test_recovery;
 
 pub use reconciliation::interrupted_agent_retry_safe;
 pub(crate) use repair_attempts::{
