@@ -226,8 +226,7 @@ def engineering_ratchet_errors(root: Path, production) -> tuple[list[str], int, 
         count = actual.get(location, 0)
         if count < allowed:
             errors.append(
-                f'{location}: deep engineering debt decreased ({allowed} -> {count}); '
-                f'run `python3 scripts/check/check-architecture.py --tighten-ratchet`'
+                f'{location}: deep engineering debt decreased ({allowed} -> {count})'
             )
     return errors, len(actual), sum(actual.values())
 
@@ -257,6 +256,35 @@ WIDE_ENGINEERING_VOCABULARY = re.compile(
     r'|仓库|分支|变基|合并回归',
     re.IGNORECASE,
 )
+# Neutral uses of a word the wide rule watches. Each entry is `path -> (reason, line regex)`;
+# only hits on a matching line are ignored, so the rest of the file stays counted. An entry
+# that matches nothing is stale and fails, so the list cannot rot.
+WIDE_BENIGN_USES: dict = {
+    'crates/adapters/src/integrations/integrations.rs': (
+        'importing a skill from a public Git URL is a neutral source importer',
+        re.compile(r'(?i)\bgit\b|repository code|Git '),
+    ),
+    'crates/adapters/src/harness/docker.rs': (
+        'the shared cargo-git download cache is a build-tool mount, not a delivery concept',
+        re.compile(r'cargo_git|cargo-git|cargo/git|cargo\.join\("git"\)'),
+    ),
+    'crates/adapters/src/domain_packages/worker.rs': (
+        'a container registry repository name',
+        re.compile(r'repository name'),
+    ),
+    'crates/domain/src/workflow/paired_evaluation.rs': (
+        'generic baseline-versus-candidate rejection reason of paired evaluation',
+        re.compile(r'candidate_regression'),
+    ),
+    'crates/core/src/integration/integrations.rs': (
+        '"rebase" as an ordinary verb about callback receipts',
+        re.compile(r'rebase the callback'),
+    ),
+    'crates/core/src/integration/integration_operations.rs': (
+        '"rebasing" as an ordinary verb about callback receipts',
+        re.compile(r'rebasing the callback'),
+    ),
+}
 WIDE_RATCHET_PATH = Path(__file__).resolve().with_name('engineering-wide-ratchet.json')
 WIDE_JSON_ASSETS = (
     'kernel/core',
@@ -265,13 +293,37 @@ WIDE_JSON_ASSETS = (
 )
 
 
+def wide_hits(source: str, benign=None) -> tuple[int, int]:
+    """Count wide-vocabulary hits outside benign lines; also return how many were excused."""
+    lines = source.splitlines()
+    counted = excused = 0
+    for match in WIDE_ENGINEERING_VOCABULARY.finditer(source):
+        line = lines[source.count('\n', 0, match.start())] if lines else ''
+        if benign is not None and benign.search(line):
+            excused += 1
+        else:
+            counted += 1
+    return counted, excused
+
+
+def wide_benign_errors(root: Path, production) -> list[str]:
+    """Every benign-use entry must still excuse something, or it is stale."""
+    errors = []
+    for location, (_, benign) in sorted(WIDE_BENIGN_USES.items()):
+        path = root / location
+        if not path.is_file() or wide_hits(production.text(path), benign)[1] == 0:
+            errors.append(f'benign wide-vocabulary entry is stale: {location}')
+    return errors
+
+
 def wide_engineering_counts(root: Path, production) -> dict[str, int]:
     """Count wide engineering vocabulary in kernel production sources and neutral JSON assets."""
     counts: dict[str, int] = {}
     for rel_dir in RATCHET_CRATES:
         for path in sorted((root / rel_dir).rglob('*.rs')):
             location = path.relative_to(root).as_posix()
-            hits = len(WIDE_ENGINEERING_VOCABULARY.findall(production.text(path)))
+            benign = WIDE_BENIGN_USES.get(location, (None, None))[1]
+            hits = wide_hits(production.text(path), benign)[0]
             if hits:
                 counts[location] = hits
     for rel in WIDE_JSON_ASSETS:
@@ -302,10 +354,63 @@ def wide_ratchet_errors(root: Path, production) -> tuple[list[str], int, int]:
         count = actual.get(location, 0)
         if count < allowed:
             errors.append(
-                f'{location}: wide engineering vocabulary decreased ({allowed} -> {count}); '
-                f'run `python3 scripts/check/check-architecture.py --tighten-ratchet`'
+                f'{location}: wide engineering vocabulary decreased ({allowed} -> {count})'
             )
     return errors, len(actual), sum(actual.values())
+
+
+# Production code of the neutral layers must not depend on an optional extension being present.
+# The names that identify the engineering extension are read from its own tool records, so the
+# list cannot drift from what it registers. A known entry is a reviewed exception that names the
+# change that removes it; the list must match exactly, like KNOWN_DOMAIN_REFERENCES.
+COUPLING_CRATES = ('crates/domain/src', 'crates/spi/src', 'crates/core/src', 'crates/adapters/src')
+KNOWN_EXTENSION_COUPLING: dict = {
+    'crates/domain/src/workflow/mod.rs': (
+        'provenance check names the engineering snapshot tool; moves to a descriptor-declared role', 1),
+    'crates/core/src/workflow/planning/auto_planning.rs': (
+        'auto planning special-cases the merge tool; becomes descriptor field required_delivery_tools', 1),
+}
+EXTENSION_LOOKUP_ASSUMPTION = re.compile(
+    r'registered_engine_extensions\(\)\s*(?:\.\s*(?:first|next|get|last)\b|\[\s*\d)'
+    r'|\b(?:engine_extension_by_id|extension_for_group|extension_for_handler)\(\s*"'
+)
+
+
+def optional_extension_tool_names(root: Path) -> list[str]:
+    names = set()
+    for path in sorted((root / 'kernel/engineering/tools').glob('*.json')):
+        record = json.loads(path.read_text())
+        name = record.get('data', record).get('qualified_name')
+        if name:
+            names.add(name)
+    return sorted(names)
+
+
+def extension_coupling_errors(root: Path, production) -> list[str]:
+    names = optional_extension_tool_names(root)
+    named = re.compile('"(?:' + '|'.join(map(re.escape, names)) + ')"') if names else None
+    errors, seen = [], {}
+    for directory in COUPLING_CRATES:
+        for path in sorted((root / directory).rglob('*.rs')):
+            location = path.relative_to(root).as_posix()
+            source = production.text(path)
+            for match in EXTENSION_LOOKUP_ASSUMPTION.finditer(source):
+                errors.append(f'{location}:{source.count(chr(10), 0, match.start()) + 1} '
+                              f'assumes a particular extension is registered')
+            hits = list(named.finditer(source)) if named else []
+            if not hits:
+                continue
+            allowed = KNOWN_EXTENSION_COUPLING.get(location, (None, 0))[1]
+            seen[location] = len(hits)
+            if len(hits) != allowed:
+                errors.extend(
+                    f'{location}:{source.count(chr(10), 0, hit.start()) + 1} '
+                    f'names a tool owned by an optional extension ({hit.group()})'
+                    for hit in hits)
+    errors.extend(f'known extension coupling is stale: {location}'
+                  for location, (_, count) in sorted(KNOWN_EXTENSION_COUPLING.items())
+                  if seen.get(location, 0) != count and location not in {e.split(':')[0] for e in errors})
+    return errors
 
 
 def extension_storage_errors(root: Path, production) -> list[str]:
@@ -402,15 +507,27 @@ def main() -> None:
         layer_errors(ROOT, production)
         + kernel_domain_errors(ROOT, sources, production)
         + engineering_vocabulary_errors(ROOT, production)
+        + extension_coupling_errors(ROOT, production)
+        + wide_benign_errors(ROOT, production)
         + extension_storage_errors(ROOT, production)
         + lock_unpack_errors(ROOT, production)
         + ratchet_errs
         + wide_errs
     )
     if errors:
-        raise SystemExit('\n'.join(errors))
+        # A lower count is progress, not a defect: report it once, apart from the real failures.
+        improvements = [e for e in errors if ' decreased (' in e]
+        failures = [e for e in errors if ' decreased (' not in e]
+        message = list(failures)
+        if improvements:
+            message.append(
+                f'{len(improvements)} baseline(s) can be tightened, which keeps the gain from '
+                f'being lost again:\n  ' + '\n  '.join(improvements) +
+                '\nrun once: ./scripts/check/check-architecture.sh --tighten-ratchet '
+                'and commit the baseline files')
+        raise SystemExit('\n'.join(message))
     print(f'architecture: OK — layer dependencies, pure domain, resource boundary, '
-          f'application authority, kernel/domain boundary, engineering vocabulary (0 hits), '
+          f'application authority, kernel/domain boundary, engineering vocabulary (0 hits), no coupling to optional extensions, '
           f'lock recovery guard, deep engineering debt ratchet ({debt_files} files / {debt_hits} hits), '
           f'wide engineering vocabulary ratchet ({wide_files} files / {wide_hits} hits)')
 

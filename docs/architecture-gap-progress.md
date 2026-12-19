@@ -1,6 +1,6 @@
 # 架构改进进度（worktree `devdesk-arch`，分支 `feat/arch-l0-l1-collab`）
 
-计划见 [architecture-gap-plan.md](architecture-gap-plan.md)。基于 `restore/cleanup-regressions` 的 `445dd51c`，没有提交。主工作区未改动。
+计划见 [architecture-gap-plan.md](architecture-gap-plan.md)。基于 `restore/cleanup-regressions` 的 `445dd51c`。第一批已提交为 `0efe44e8`。主工作区未改动。
 
 ## 已完成
 
@@ -14,6 +14,8 @@
 | W3-3 | 新增 `schemas/service-api.schema.json`（回执、快照、事件、错误、HTTP 状态表）；打进 SDK 包的拷贝清单；Host 单测核对事件类型清单与错误状态表和 schema 一致 | `services::` 31 个测试通过 |
 | W3-4 | `/service/chunk`、`/service/file`、`/service/events` 在请求头 `X-DevDesk-Error-Version: 2` 时按错误码返回 400/401/404/409/410/429/503（503 带 `Retry-After`），不带头保持 403 | `http.rs` 3 个新单测；`rpc_contract_inventory.py` 通过（登记 `request.progress`） |
 | W4-3 | `ImprovementPolicy.require_human_decision`（默认 false，false 时不出现在冻结的策略 JSON 里，旧策略字节不变）。`requires_human_decision()` 统一了 `driving.rs`（2 处）和 `adoption.rs` 的采用闸门：个人方法未开 `auto_adopt` 或策略要求人工决定时，采用都等待 `workflow.improvement.decide`。平台发布不适用（它没有操作员决定状态）。`rpc.schema.json` 加了同名可选字段 | `improvement/tests.rs` 新增 1 个单测；全量测试见下 |
+| W1-2 | `EngineExtension::contribute_prompt(slot, facts, target)` 新钩子（`PromptSlot::{StepObservation, StepInput}`，`PromptFacts`）。`workspace_policy`、`test_execution_policy`、`independent_test_self_check`、`private_rebase_instructions` 的文字移入 `crates/engineering/src/prompt_contribution.rs`，core 只命名插槽和给出中立事实；`has_independent_red_consumer` 改名 `has_independent_check_consumer`。文本逐字不变。宽 ratchet 232 → 217 | engineering 新增 3 个单测；全量见提交说明 |
+| W1-0b | 架构检查改进：① 宽口径加 `WIDE_BENIGN_USES` 良性白名单（Git-URL 技能导入、cargo-git 缓存、容器仓库名、`candidate_regression` 判定、"rebase the callback" 动词），按行匹配，条目不再命中即报 stale，基线 217 → 196；② 新增 `extension_coupling_errors`：domain/spi/core/adapters 生产代码不得点名可选扩展的工具（名单从 `kernel/engineering/tools` 读出）、不得假设某个扩展一定已注册（`registered_engine_extensions().first()`、字面量 `engine_extension_by_id("…")`），现存 2 处登记在 `KNOWN_EXTENSION_COUPLING` 并写明移除方式；③ ratchet "可收紧"不再逐行报错，合并成一条提示，`check-architecture.sh` 透传参数，可直接 `--tighten-ratchet` | `test_architecture_checker.py` 19 个通过（新增 5 个） |
 | 文档 | `docs/design/reference/domain-service-api.md` 增加结果、事件、错误契约和 `assurance` 说明；`docs/crates/*/files.md` 用 `check-docs.py --write` 重新生成 | `check-docs.py` 只剩 3 条既有的失效链接 |
 
 ## 决定与偏差
