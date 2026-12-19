@@ -221,7 +221,7 @@ fn v65_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
         let version: u64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 65);
+        assert_eq!(version, 66);
         let legacy: i64 = conn
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name IN ('features','tasks')",
