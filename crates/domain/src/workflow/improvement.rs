@@ -161,6 +161,8 @@ pub enum ImprovementEvent {
     Registered,
     Transferred,
     DiagnosisRecorded,
+    /// An extractor's gated lesson operations were applied (or found nothing to record).
+    LessonsRecorded,
     Interrupted,
     Recovered,
     Delivered,
@@ -259,7 +261,8 @@ impl ImprovementStatus {
             // Feedback and observation may append evidence, but cannot publish an asset.
             can_write: can_advance
                 && self != Self::Notifying
-                && facts["policy"]["diagnosis"].is_null(),
+                && facts["policy"]["diagnosis"].is_null()
+                && facts["policy"]["lesson"].is_null(),
             archivable,
             observed_execution_id: run.and_then(|r| facts[r.field()].as_str()),
         }
@@ -316,6 +319,7 @@ impl ImprovementRequest {
             {
                 Finished
             }
+            (Proposing, LessonsRecorded) if self.asset == ImprovementAsset::Workflow => Finished,
             (Proposing, Registered) if platform => Delivering,
             (Delivering, Launch(Run::Delivery)) if platform => Delivering,
             (Delivering, Interrupted) if platform => {
@@ -399,6 +403,28 @@ mod tests {
             status: Pending,
             reason_code: None,
         }
+    }
+
+    #[test]
+    fn lessons_are_recorded_only_after_a_proposal_and_never_publish_an_asset() {
+        use ImprovementAsset::*;
+        let proposing = request(Workflow)
+            .transition(Launch(Run::Proposal), 1, 2)
+            .unwrap();
+        assert_eq!(proposing.status, Proposing);
+        let done = proposing.clone().transition(LessonsRecorded, 1, 2).unwrap();
+        assert_eq!(done.status, Finished);
+        assert!(request(Workflow).transition(LessonsRecorded, 1, 2).is_err());
+        assert!(
+            request(Skill)
+                .transition(Launch(Run::Proposal), 1, 2)
+                .unwrap()
+                .transition(LessonsRecorded, 1, 2)
+                .is_err()
+        );
+        let with_grant = json!({"policy":{"lesson":{"max_per_run":3}}});
+        assert!(!Verifying.lifecycle(&with_grant).can_write);
+        assert!(Verifying.lifecycle(&json!({"policy":{}})).can_write);
     }
 
     #[test]

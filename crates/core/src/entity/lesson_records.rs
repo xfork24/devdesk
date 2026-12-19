@@ -9,7 +9,11 @@ use crate::{
     workflow_resources::version,
     *,
 };
-use devdesk_domain::{AgentLesson, LessonOutcome, LessonStatus, LessonUse};
+use devdesk_domain::{
+    AgentLesson, LessonOperation, LessonOutcome, LessonProposal, LessonStatus, LessonUse,
+    LessonVerdict,
+};
+use std::collections::BTreeSet;
 
 pub const LESSON: &str = "agent_lesson";
 pub const LESSON_USE: &str = "lesson_use";
@@ -211,4 +215,195 @@ impl Engine {
         })?;
         Ok(true)
     }
+}
+
+/// Who an extraction run speaks for. All of it is chosen by the Host, never by the extractor.
+pub struct LessonContext {
+    pub project: String,
+    pub subject: Id,
+    pub origin_agent_instance_id: Id,
+    pub role_ref: Id,
+    pub request_id: Id,
+    /// Evidence snapshots the Host verified belong to this subject and project.
+    pub known_snapshots: BTreeSet<Id>,
+    /// A person approved the proposal, so new lessons start active.
+    pub human_approved: bool,
+}
+
+pub struct LessonPlan {
+    pub changes: Vec<ResourceChange>,
+    pub versions: Vec<ResourceVersion>,
+    pub summary: Value,
+}
+
+impl Engine {
+    /// Gate an extractor's proposal and turn it into record changes plus the versions they were
+    /// read at. Nothing is written here, so a request can commit these changes together with its
+    /// own `LessonsRecorded` transition.
+    pub fn plan_lesson_operations(
+        &self,
+        context: &LessonContext,
+        proposal: &LessonProposal,
+    ) -> Result<LessonPlan> {
+        proposal.validate()?;
+        let now = now();
+        let mut plan = LessonPlan {
+            changes: vec![],
+            versions: vec![],
+            summary: json!({"added":[], "superseded":[], "retired":[]}),
+        };
+        let push = |kind: &str, id: &str, plan: &mut LessonPlan| {
+            plan.summary[kind]
+                .as_array_mut()
+                .expect("array")
+                .push(json!(id));
+        };
+        for (index, operation) in proposal.operations.iter().enumerate() {
+            let identity = |suffix: &str| devdesk_domain::LessonIdentity {
+                lesson_id: stable_id(&context.request_id, index, suffix),
+                subject: context.subject.clone(),
+                origin_agent_instance_id: context.origin_agent_instance_id.clone(),
+                role_ref: context.role_ref.clone(),
+                project_id: context.project.clone(),
+                origin_request_id: Some(context.request_id.clone()),
+                now,
+            };
+            let fresh = |proposed: &devdesk_domain::ProposedLesson,
+                             replaces: &[Id],
+                             plan: &mut LessonPlan|
+             -> Result<AgentLesson> {
+                let mut lesson = proposed.clone().into_lesson(&identity("new"))?;
+                require(
+                    lesson.evidence_belongs_to(&context.known_snapshots),
+                    "lesson 的证据快照不属于该 Agent 在本项目的经验",
+                )?;
+                lesson.status = lesson.initial_status(context.human_approved);
+                lesson.supersedes = replaces.first().cloned();
+                plan.versions.push(ResourceVersion {
+                    resource: ResourceKey::new("governance", lesson_key(&lesson.lesson_id)),
+                    revision: 0,
+                });
+                plan.changes
+                    .push(new_lesson_change(&context.project, &lesson)?);
+                Ok(lesson)
+            };
+            match operation {
+                LessonOperation::Add { lesson } => {
+                    let added = fresh(lesson, &[], &mut plan)?;
+                    push("added", &added.lesson_id, &mut plan);
+                }
+                LessonOperation::Update { lesson_id, lesson } => {
+                    self.retire_existing(context, lesson_id, LessonStatus::Superseded, &mut plan)?;
+                    let added = fresh(lesson, std::slice::from_ref(lesson_id), &mut plan)?;
+                    push("added", &added.lesson_id, &mut plan);
+                    push("superseded", lesson_id, &mut plan);
+                }
+                LessonOperation::Merge { lesson_ids, lesson } => {
+                    for id in lesson_ids {
+                        self.retire_existing(context, id, LessonStatus::Superseded, &mut plan)?;
+                        push("superseded", id, &mut plan);
+                    }
+                    let added = fresh(lesson, lesson_ids, &mut plan)?;
+                    push("added", &added.lesson_id, &mut plan);
+                }
+                LessonOperation::Retire { lesson_id, .. } => {
+                    self.retire_existing(context, lesson_id, LessonStatus::Retired, &mut plan)?;
+                    push("retired", lesson_id, &mut plan);
+                }
+            }
+        }
+        Ok(plan)
+    }
+
+    fn retire_existing(
+        &self,
+        context: &LessonContext,
+        lesson_id: &str,
+        status: LessonStatus,
+        plan: &mut LessonPlan,
+    ) -> Result<()> {
+        let snapshot = one(self.store.as_ref(), "governance", &lesson_key(lesson_id))?;
+        require(snapshot.value.is_some(), "要操作的 lesson 不存在")?;
+        let mut stored = restored(self, &snapshot)?;
+        let mut lesson = decode_lesson(&context.project, &stored)?;
+        require(
+            lesson.subject == context.subject
+                && matches!(
+                    lesson.status,
+                    LessonStatus::Candidate | LessonStatus::Active | LessonStatus::Suspended
+                ),
+            "只能操作本 Agent 仍在使用中的 lesson",
+        )?;
+        lesson.status = status;
+        lesson.updated_at = now();
+        plan.versions.push(version(&snapshot));
+        update_record(&mut stored, json!(lesson));
+        plan.changes.push(change(stored));
+        Ok(())
+    }
+
+    /// Plan and commit in one step, for runs that need no other record in the same commit.
+    pub fn apply_lesson_proposal(
+        &self,
+        context: &LessonContext,
+        proposal: &LessonProposal,
+    ) -> Result<Value> {
+        let plan = self.plan_lesson_operations(context, proposal)?;
+        let fingerprint =
+            configuration_hash(&("lesson-proposal/v1", &context.request_id, proposal));
+        let command_id = format!("lesson-proposal:{}", context.request_id);
+        if let Some(replayed) = self.store.replay_commit(&command_id, &fingerprint)? {
+            return Ok(replayed.result);
+        }
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id,
+                fingerprint,
+                read_set: ReadSet::new(plan.versions)?,
+                changes: plan.changes,
+                result: plan.summary,
+                time: now() as i64,
+            })?
+            .result)
+    }
+
+    /// Record the outcome of a use, then suspend the lesson when its record says it hurts.
+    /// Returns whether the lesson was suspended by this call.
+    pub fn judge_lesson_outcome(&self, project: &str, outcome: &LessonOutcome) -> Result<bool> {
+        let recorded = self.record_lesson_outcome(project, outcome)?;
+        if !recorded || outcome.verdict != LessonVerdict::Harmful {
+            return Ok(false);
+        }
+        let Some(reader) = &self.context_reader else {
+            return Ok(false);
+        };
+        if !reader
+            .lesson_stats(project, &outcome.lesson_id)?
+            .should_suspend()
+        {
+            return Ok(false);
+        }
+        let Some((mut lesson, _)) = self.read_lesson(project, &outcome.lesson_id)? else {
+            return Ok(false);
+        };
+        if lesson.status != LessonStatus::Active {
+            return Ok(false);
+        }
+        lesson.status = LessonStatus::Suspended;
+        lesson.updated_at = now();
+        self.write_lesson(
+            project,
+            &format!("lesson-suspend:{}:{}", lesson.lesson_id, outcome.use_id),
+            &lesson,
+        )?;
+        Ok(true)
+    }
+}
+
+fn stable_id(request: &str, index: usize, suffix: &str) -> Id {
+    format!(
+        "lesson-{}",
+        &configuration_hash(&("lesson-id/v1", request, index, suffix))[..24]
+    )
 }

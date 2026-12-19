@@ -11,6 +11,9 @@ use devdesk_domain::*;
 use serde_json::json;
 use std::path::Path;
 
+#[path = "../../../tests/support/runtime.rs"]
+mod runtime;
+
 fn project(root: &Path) -> (SqliteStore, String) {
     let global = GlobalStore::open(root).unwrap();
     let command = Command {
@@ -197,4 +200,290 @@ fn lesson_validation_rejects_bad_records_before_any_write() {
     bad.lesson = "ok".into();
     bad.evidence.clear();
     assert!(new_lesson_change("p", &bad).is_err());
+}
+
+mod engine_flow {
+    use super::runtime;
+    use super::*;
+    use devdesk_adapters::FileArtifacts;
+    use devdesk_core::{Engine, lesson_records::LessonContext};
+    use std::sync::Arc;
+
+    fn engine(root: &Path) -> (Engine, String) {
+        let (store, pid) = project(root);
+        let engine = Engine::new(
+            Arc::new(store),
+            Arc::new(FileArtifacts::new(
+                SqliteStore::project_path(root, &pid).unwrap(),
+            )),
+            runtime::adapters(),
+        )
+        .with_context_reader(Arc::new(Reader::new(root.into())));
+        engine.bootstrap().unwrap();
+        (engine, pid)
+    }
+
+    fn context(pid: &str, request: &str) -> LessonContext {
+        LessonContext {
+            project: pid.into(),
+            subject: "subject".into(),
+            origin_agent_instance_id: "instance".into(),
+            role_ref: "role".into(),
+            request_id: request.into(),
+            known_snapshots: ["snapshot".to_owned()].into(),
+            human_approved: false,
+        }
+    }
+
+    fn proposed(text: &str, confidence: f64, evidence: usize) -> ProposedLesson {
+        ProposedLesson {
+            title: "T".into(),
+            lesson: text.into(),
+            applicability: Applicability::default(),
+            evidence: (0..evidence)
+                .map(|_| LessonEvidence {
+                    snapshot_id: "snapshot".into(),
+                    session_id: None,
+                    turn_id: None,
+                    step_execution_id: None,
+                })
+                .collect(),
+            confidence,
+            portable: false,
+        }
+    }
+
+    fn ids(summary: &serde_json::Value, key: &str) -> Vec<String> {
+        summary[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn extraction_adds_updates_merges_and_retires_under_the_host_gate() {
+        let root = tempfile::tempdir().unwrap();
+        let (engine, pid) = engine(root.path());
+        // A weak single-evidence lesson starts as a candidate; a strong one is active at once.
+        let first = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r1"),
+                &LessonProposal {
+                    operations: vec![
+                        LessonOperation::Add {
+                            lesson: proposed("weak lesson text", 0.2, 1),
+                        },
+                        LessonOperation::Add {
+                            lesson: proposed("strong lesson text", 0.9, 1),
+                        },
+                    ],
+                },
+            )
+            .unwrap();
+        let added = ids(&first, "added");
+        assert_eq!(added.len(), 2);
+        let status = |id: &str| engine.read_lesson(&pid, id).unwrap().unwrap().0.status;
+        assert_eq!(status(&added[0]), LessonStatus::Candidate);
+        assert_eq!(status(&added[1]), LessonStatus::Active);
+        // Replaying the same run is idempotent.
+        let again = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r1"),
+                &LessonProposal {
+                    operations: vec![
+                        LessonOperation::Add {
+                            lesson: proposed("weak lesson text", 0.2, 1),
+                        },
+                        LessonOperation::Add {
+                            lesson: proposed("strong lesson text", 0.9, 1),
+                        },
+                    ],
+                },
+            )
+            .unwrap();
+        assert_eq!(again, first);
+        // Update supersedes; merge folds two into one; retire ends one.
+        let second = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r2"),
+                &LessonProposal {
+                    operations: vec![LessonOperation::Update {
+                        lesson_id: added[1].clone(),
+                        lesson: proposed("better strong lesson", 0.9, 2),
+                    }],
+                },
+            )
+            .unwrap();
+        assert_eq!(status(&added[1]), LessonStatus::Superseded);
+        let replacement = ids(&second, "added").remove(0);
+        let replacement_lesson = engine.read_lesson(&pid, &replacement).unwrap().unwrap().0;
+        assert_eq!(
+            replacement_lesson.supersedes.as_deref(),
+            Some(added[1].as_str())
+        );
+        assert_eq!(replacement_lesson.status, LessonStatus::Active);
+        let third = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r3"),
+                &LessonProposal {
+                    operations: vec![LessonOperation::Merge {
+                        lesson_ids: vec![added[0].clone(), replacement.clone()],
+                        lesson: proposed("merged lesson text", 0.9, 1),
+                    }],
+                },
+            )
+            .unwrap();
+        assert_eq!(status(&added[0]), LessonStatus::Superseded);
+        assert_eq!(status(&replacement), LessonStatus::Superseded);
+        let merged = ids(&third, "added").remove(0);
+        engine
+            .apply_lesson_proposal(
+                &context(&pid, "r4"),
+                &LessonProposal {
+                    operations: vec![LessonOperation::Retire {
+                        lesson_id: merged.clone(),
+                        reason: "no longer applies".into(),
+                    }],
+                },
+            )
+            .unwrap();
+        assert_eq!(status(&merged), LessonStatus::Retired);
+        // A retired lesson cannot be operated on again.
+        assert!(
+            engine
+                .apply_lesson_proposal(
+                    &context(&pid, "r5"),
+                    &LessonProposal {
+                        operations: vec![LessonOperation::Retire {
+                            lesson_id: merged,
+                            reason: "again".into(),
+                        }],
+                    },
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_host_rejects_foreign_evidence_other_subjects_and_unknown_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let (engine, pid) = engine(root.path());
+        let mut foreign = context(&pid, "r1");
+        foreign.known_snapshots = ["another".to_owned()].into();
+        let add = LessonProposal {
+            operations: vec![LessonOperation::Add {
+                lesson: proposed("some lesson", 0.9, 1),
+            }],
+        };
+        assert!(engine.apply_lesson_proposal(&foreign, &add).is_err());
+        let created = engine
+            .apply_lesson_proposal(&context(&pid, "r2"), &add)
+            .unwrap();
+        let id = ids(&created, "added").remove(0);
+        let mut other = context(&pid, "r3");
+        other.subject = "someone-else".into();
+        let retire = LessonProposal {
+            operations: vec![LessonOperation::Retire {
+                lesson_id: id,
+                reason: "x".into(),
+            }],
+        };
+        assert!(engine.apply_lesson_proposal(&other, &retire).is_err());
+        let missing = LessonProposal {
+            operations: vec![LessonOperation::Retire {
+                lesson_id: "nope".into(),
+                reason: "x".into(),
+            }],
+        };
+        assert!(
+            engine
+                .apply_lesson_proposal(&context(&pid, "r4"), &missing)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn repeated_harmful_outcomes_suspend_a_lesson_and_stop_it_being_offered() {
+        let root = tempfile::tempdir().unwrap();
+        let (engine, pid) = engine(root.path());
+        let created = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r1"),
+                &LessonProposal {
+                    operations: vec![LessonOperation::Add {
+                        lesson: proposed("check totals before sending", 0.9, 1),
+                    }],
+                },
+            )
+            .unwrap();
+        let id = ids(&created, "added").remove(0);
+        let mut suspended = false;
+        for n in 0..6 {
+            let fact = LessonUse {
+                use_id: format!("u{n}"),
+                lesson_id: id.clone(),
+                session_id: "s".into(),
+                turn_id: format!("t{n}"),
+                step_execution_id: None,
+            };
+            // The use fact commits with the dispatch; here we write it directly.
+            let (revision, changes) = (0, vec![use_change(&pid, &fact)]);
+            let versions = changes
+                .iter()
+                .map(|c| ResourceVersion {
+                    resource: c.resource.clone(),
+                    revision,
+                })
+                .collect();
+            engine
+                .store
+                .commit_changes(&PreparedChangeSet {
+                    command_id: format!("use-{n}"),
+                    fingerprint: format!("use-{n}"),
+                    read_set: ReadSet::new(versions).unwrap(),
+                    changes,
+                    result: json!({}),
+                    time: 1,
+                })
+                .unwrap();
+            suspended = engine
+                .judge_lesson_outcome(
+                    &pid,
+                    &LessonOutcome {
+                        use_id: fact.use_id,
+                        lesson_id: id.clone(),
+                        verdict: LessonVerdict::Harmful,
+                        source: OutcomeSource::Review,
+                    },
+                )
+                .unwrap();
+            if suspended {
+                assert!(n >= 4, "needs enough uses before judging");
+                break;
+            }
+        }
+        assert!(suspended);
+        assert_eq!(
+            engine.read_lesson(&pid, &id).unwrap().unwrap().0.status,
+            LessonStatus::Suspended
+        );
+        let query = LessonQuery {
+            task: "check totals before sending".into(),
+            k: 3,
+            token_budget: 800,
+            now: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+            ..LessonQuery::default()
+        };
+        assert!(
+            Reader::new(root.path().into())
+                .lessons(&pid, "subject", &query)
+                .unwrap()
+                .is_empty()
+        );
+    }
 }

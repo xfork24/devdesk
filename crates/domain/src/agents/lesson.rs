@@ -638,3 +638,253 @@ mod tests {
         assert!(serde_json::from_value::<AgentLesson>(bad).is_err());
     }
 }
+
+/// What an extractor may ask for. The extractor only proposes; the Host applies the gated
+/// result, so a lesson never appears without a checked evidence reference.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LessonOperation {
+    Add {
+        lesson: ProposedLesson,
+    },
+    /// Replace a lesson by a revised one; the old one becomes `superseded`.
+    Update {
+        lesson_id: Id,
+        lesson: ProposedLesson,
+    },
+    Retire {
+        lesson_id: Id,
+        reason: String,
+    },
+    /// Fold several lessons into one new lesson; the originals become `superseded`.
+    Merge {
+        lesson_ids: Vec<Id>,
+        lesson: ProposedLesson,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ProposedLesson {
+    pub title: String,
+    pub lesson: String,
+    #[serde(default)]
+    pub applicability: Applicability,
+    pub evidence: Vec<LessonEvidence>,
+    pub confidence: f64,
+    #[serde(default)]
+    pub portable: bool,
+}
+
+/// The extractor's whole output for one run.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LessonProposal {
+    pub operations: Vec<LessonOperation>,
+}
+
+pub const MAX_OPERATIONS: usize = 8;
+
+impl LessonProposal {
+    /// Shape checks that need no stored state: bounded size, unique targets, and each proposed
+    /// lesson valid once it is given an identity (see [`ProposedLesson::into_lesson`]).
+    pub fn validate(&self) -> Result<()> {
+        require(
+            (1..=MAX_OPERATIONS).contains(&self.operations.len()),
+            "lesson 提议需要 1 到 8 项操作",
+        )?;
+        let mut targets = BTreeSet::new();
+        for operation in &self.operations {
+            let ids: Vec<&Id> = match operation {
+                LessonOperation::Add { .. } => vec![],
+                LessonOperation::Update { lesson_id, .. }
+                | LessonOperation::Retire { lesson_id, .. } => vec![lesson_id],
+                LessonOperation::Merge { lesson_ids, .. } => {
+                    require(
+                        (2..=4).contains(&lesson_ids.len()),
+                        "合并需要 2 到 4 条 lesson",
+                    )?;
+                    lesson_ids.iter().collect()
+                }
+            };
+            for id in ids {
+                require(
+                    targets.insert(id.clone()),
+                    "同一条 lesson 在一次提议中只能被操作一次",
+                )?;
+            }
+            match operation {
+                LessonOperation::Retire { reason, .. } => require(
+                    !reason.trim().is_empty() && reason.chars().count() <= 300,
+                    "退役需要说明原因",
+                )?,
+                LessonOperation::Add { lesson }
+                | LessonOperation::Update { lesson, .. }
+                | LessonOperation::Merge { lesson, .. } => lesson
+                    .clone()
+                    .into_lesson(&LessonIdentity::probe())?
+                    .validate()?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Identity the Host gives a proposed lesson. The extractor never chooses ids, subject, project or
+/// the origin instance.
+#[derive(Debug, Clone)]
+pub struct LessonIdentity {
+    pub lesson_id: Id,
+    pub subject: Id,
+    pub origin_agent_instance_id: Id,
+    pub role_ref: Id,
+    pub project_id: Id,
+    pub origin_request_id: Option<Id>,
+    pub now: u64,
+}
+
+impl LessonIdentity {
+    fn probe() -> Self {
+        Self {
+            lesson_id: "probe".into(),
+            subject: "probe".into(),
+            origin_agent_instance_id: "probe".into(),
+            role_ref: "probe".into(),
+            project_id: "probe".into(),
+            origin_request_id: None,
+            now: 0,
+        }
+    }
+}
+
+impl ProposedLesson {
+    pub fn into_lesson(self, identity: &LessonIdentity) -> Result<AgentLesson> {
+        let lesson = AgentLesson {
+            lesson_id: identity.lesson_id.clone(),
+            subject: identity.subject.clone(),
+            origin_agent_instance_id: identity.origin_agent_instance_id.clone(),
+            role_ref: identity.role_ref.clone(),
+            project_id: identity.project_id.clone(),
+            title: self.title.trim().to_owned(),
+            lesson: self.lesson.trim().to_owned(),
+            applicability: self.applicability,
+            evidence: self.evidence,
+            confidence: self.confidence,
+            status: LessonStatus::Candidate,
+            supersedes: None,
+            portable: self.portable,
+            promoted_to: None,
+            origin_request_id: identity.origin_request_id.clone(),
+            created_at: identity.now,
+            updated_at: identity.now,
+        };
+        Ok(lesson)
+    }
+}
+
+impl AgentLesson {
+    /// A lesson is only as good as its sources: every evidence snapshot must be one the Host
+    /// knows belongs to this subject and project.
+    pub fn evidence_belongs_to(&self, known: &BTreeSet<Id>) -> bool {
+        !self.evidence.is_empty() && self.evidence.iter().all(|e| known.contains(&e.snapshot_id))
+    }
+
+    /// Evidence that no longer exists suspends the lesson; there is nothing left to check it
+    /// against.
+    pub fn without_live_evidence(&self, live: &BTreeSet<Id>) -> bool {
+        !self.evidence.iter().any(|e| live.contains(&e.snapshot_id))
+    }
+}
+
+#[cfg(test)]
+mod operation_tests {
+    use super::*;
+
+    fn proposed(text: &str) -> ProposedLesson {
+        ProposedLesson {
+            title: "T".into(),
+            lesson: text.into(),
+            applicability: Applicability::default(),
+            evidence: vec![LessonEvidence {
+                snapshot_id: "snap".into(),
+                session_id: None,
+                turn_id: None,
+                step_execution_id: None,
+            }],
+            confidence: 0.6,
+            portable: false,
+        }
+    }
+
+    #[test]
+    fn a_proposal_is_bounded_unambiguous_and_each_lesson_valid() {
+        let ok = LessonProposal {
+            operations: vec![
+                LessonOperation::Add {
+                    lesson: proposed("核对列名"),
+                },
+                LessonOperation::Retire {
+                    lesson_id: "old".into(),
+                    reason: "过时".into(),
+                },
+            ],
+        };
+        assert!(ok.validate().is_ok());
+        assert!(LessonProposal { operations: vec![] }.validate().is_err());
+        let twice = LessonProposal {
+            operations: vec![
+                LessonOperation::Retire {
+                    lesson_id: "x".into(),
+                    reason: "a".into(),
+                },
+                LessonOperation::Update {
+                    lesson_id: "x".into(),
+                    lesson: proposed("b"),
+                },
+            ],
+        };
+        assert!(twice.validate().is_err());
+        let bad = LessonProposal {
+            operations: vec![LessonOperation::Add {
+                lesson: proposed("见 /home/a/b/c"),
+            }],
+        };
+        assert!(bad.validate().is_err());
+        let merge = LessonProposal {
+            operations: vec![LessonOperation::Merge {
+                lesson_ids: vec!["only-one".into()],
+                lesson: proposed("x"),
+            }],
+        };
+        assert!(merge.validate().is_err());
+        let blank = LessonProposal {
+            operations: vec![LessonOperation::Retire {
+                lesson_id: "x".into(),
+                reason: " ".into(),
+            }],
+        };
+        assert!(blank.validate().is_err());
+    }
+
+    #[test]
+    fn the_extractor_cannot_smuggle_identity_or_status() {
+        let value = serde_json::json!({"operations":[{"op":"add","lesson":{
+            "title":"t","lesson":"x","evidence":[{"snapshot_id":"s"}],"confidence":0.5,
+            "status":"active"}}]});
+        assert!(serde_json::from_value::<LessonProposal>(value).is_err());
+        let value = serde_json::json!({"operations":[{"op":"add","lesson":{
+            "title":"t","lesson":"x","evidence":[{"snapshot_id":"s"}],"confidence":0.5,
+            "subject":"someone-else"}}]});
+        assert!(serde_json::from_value::<LessonProposal>(value).is_err());
+    }
+
+    #[test]
+    fn evidence_must_be_known_and_losing_all_of_it_suspends() {
+        let l = proposed("x").into_lesson(&LessonIdentity::probe()).unwrap();
+        let known: BTreeSet<Id> = ["snap".to_owned()].into();
+        assert!(l.evidence_belongs_to(&known));
+        assert!(!l.evidence_belongs_to(&BTreeSet::new()));
+        assert!(!l.without_live_evidence(&known));
+        assert!(l.without_live_evidence(&BTreeSet::new()));
+    }
+}
