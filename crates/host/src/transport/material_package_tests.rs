@@ -1,0 +1,192 @@
+//! The packaged `material.document` extension, built and signed by the release scripts, serving
+//! real document operations through `material.process`: the bundled interpreter, the
+//! hash-locked packages, the SDK runner and the Host's read-back checks, with nothing replaced.
+//!
+//! It needs a relocatable CPython tree (for example a python-build-standalone `install_only`
+//! directory), `python3` with network access to fetch the locked wheels, and `node`. Without
+//! `DEVDESK_TEST_PYTHON_RUNTIME` it reports that it was skipped, so a machine without those still
+//! passes; the release pipeline sets it.
+use super::*;
+use crate::{Workspace, workspace::RequestOrigin};
+use devdesk_adapters::external_extensions::{
+    register_external_extension, review_external_extension, shutdown_external_extensions,
+};
+use devdesk_core::Command;
+use std::{path::Path, process::Command as Process};
+
+fn id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+fn run(program: &str, args: &[&std::ffi::OsStr]) -> String {
+    let done = Process::new(program).args(args).output().unwrap();
+    assert!(
+        done.status.success(),
+        "{program} failed: {}{}",
+        String::from_utf8_lossy(&done.stdout),
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8(done.stdout).unwrap()
+}
+
+/// Builds, signs and registers the extension the way an operator would.
+fn install(runtime: &Path, root: &Path) {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let package = repo.join("extensions/material-document");
+    let bundle = root.join("bundle");
+    run(
+        "python3",
+        &[
+            package.join("build.py").as_os_str(),
+            "--runtime".as_ref(),
+            runtime.as_os_str(),
+            "--output".as_ref(),
+            bundle.as_os_str(),
+        ],
+    );
+    let key = root.join("release.pem");
+    run(
+        "node",
+        &[
+            "-e".as_ref(),
+            "const c=require('node:crypto');require('node:fs').writeFileSync(process.argv[1],c.generateKeyPairSync('ed25519').privateKey.export({type:'pkcs8',format:'pem'}))".as_ref(),
+            key.as_os_str(),
+        ],
+    );
+    run(
+        "node",
+        &[
+            package.join("sign.mjs").as_os_str(),
+            bundle.as_os_str(),
+            "--key".as_ref(),
+            key.as_os_str(),
+            "--key-id".as_ref(),
+            "material.document".as_ref(),
+            "--publisher".as_ref(),
+            "DevDesk".as_ref(),
+        ],
+    );
+    let signature: Value =
+        serde_json::from_slice(&std::fs::read(bundle.join("extension.sig.json")).unwrap()).unwrap();
+    let trusted = devdesk_adapters::domain_packages::signature::TrustedKey {
+        key_id: "material.document".into(),
+        publisher: "DevDesk".into(),
+        public_key: signature["public_key"].as_str().unwrap().to_owned(),
+        added_at: 1,
+    };
+    let review = review_external_extension(&bundle, std::slice::from_ref(&trusted)).unwrap();
+    assert_eq!(review["signature"]["status"], "trusted");
+    let approved = review["review_digest"].as_str().unwrap().to_owned();
+    register_external_extension(
+        &bundle,
+        std::slice::from_ref(&trusted),
+        Some(&approved),
+        true,
+    )
+    .unwrap();
+}
+
+/// A 1x1 PNG.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+    0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+    0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[test]
+fn the_packaged_extension_reads_and_writes_real_documents_through_material_process() {
+    let Some(runtime) = std::env::var_os("DEVDESK_TEST_PYTHON_RUNTIME") else {
+        eprintln!("skipped: set DEVDESK_TEST_PYTHON_RUNTIME to a relocatable CPython tree");
+        return;
+    };
+    let _registry = material_delegate::REGISTRY
+        .write()
+        .unwrap_or_else(|error| error.into_inner());
+    struct Withdraw;
+    impl Drop for Withdraw {
+        fn drop(&mut self) {
+            shutdown_external_extensions();
+        }
+    }
+    let _withdraw = Withdraw;
+    let tmp = tempfile::tempdir().unwrap();
+    install(Path::new(&runtime), tmp.path());
+
+    let workspace =
+        Workspace::open_with_adapters(&tmp.path().join("host"), crate::test_runtime::adapters())
+            .unwrap();
+    let value = workspace
+        .create_project(
+            RequestOrigin::Fixture,
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"package","repository":"package","mainline":"main"}),
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+    let project = value["id"].as_str().unwrap().to_owned();
+    let engine = workspace.project_engine(Some(&project)).unwrap();
+
+    // The bundle is what serves these calls; the SDK on this machine has no such packages.
+    assert!(devdesk_core::extension_for_handler("material.document.workbook").is_some());
+
+    // The runner reports what the bundle can do, with nothing installed on this machine.
+    let capabilities = process(
+        &engine,
+        &project,
+        &json!({"command_id": id(), "operation": "document_capabilities", "materials": []}),
+    )
+    .unwrap();
+    assert_eq!(capabilities["material_version"], 4, "{capabilities}");
+
+    // A read of a real image: the bundled Pillow decodes it.
+    let image = engine
+        .seal_material(&project, "dot.png", "input", PNG)
+        .unwrap();
+    let info = process(
+        &engine,
+        &project,
+        &json!({"command_id": id(), "operation": "image_info", "materials": [image]}),
+    )
+    .unwrap();
+    assert_eq!(
+        (info["format"].as_str(), &info["size"]),
+        (Some("png"), &json!([1, 1])),
+        "{info}"
+    );
+
+    // A write: the bundled openpyxl builds a workbook, the extension seals it, and the Host
+    // reads it back and accepts it. Then the same bundle reads that file again.
+    let made = process(
+        &engine,
+        &project,
+        &json!({"command_id": id(), "operation": "workbook", "materials": [],
+            "filename": "table.xlsx",
+            "workbook": {"sheets": [{"name": "Rows", "columns": ["item", "count"],
+                "rows": [["bolt", 3], ["nut", 5]]}]}}),
+    )
+    .unwrap();
+    let output: MaterialRef = serde_json::from_value(made["output"].clone()).unwrap();
+    assert_eq!(
+        (output.name.as_str(), output.purpose.as_str()),
+        ("table.xlsx", "result")
+    );
+    assert!(
+        engine
+            .read_material(&output)
+            .unwrap()
+            .starts_with(b"PK\x03\x04")
+    );
+    let read = process(
+        &engine,
+        &project,
+        &json!({"command_id": id(), "operation": "inspect", "materials": [output]}),
+    )
+    .unwrap();
+    assert!(read.to_string().contains("bolt"), "{read}");
+}

@@ -981,6 +981,9 @@ fn delegated_product(
 #[path = "material_chain_tests.rs"]
 mod material_chain;
 #[cfg(test)]
+#[path = "material_package_tests.rs"]
+mod material_package;
+#[cfg(test)]
 #[path = "material_recovery_tests.rs"]
 mod material_recovery;
 #[cfg(test)]
