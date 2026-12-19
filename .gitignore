@@ -27,3 +27,4 @@ __pycache__/
 .env.*
 !.env.example
 !.env.*.example
+tests/e2e/pile_driving/pkg/

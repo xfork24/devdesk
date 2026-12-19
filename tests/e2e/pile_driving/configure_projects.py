@@ -2,7 +2,7 @@
 import json, uuid, copy
 from rpc import Client
 
-ROOT = "../../plugins"
+ROOT = "../../../plugins"
 c = Client()
 p = json.load(open("projects.json"))
 

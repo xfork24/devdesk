@@ -8,12 +8,12 @@ REQUEST = """每天会生成很多打桩记录（png图片格式），里面有�
 
 1. 对于这张图，location of work 值为N3D2, pilecap reference值为 SB07-19 这两个值在图片顶部。三个pile ID在图片右侧，值分别为 TTF3-21940, TTF3-21937, TTF3-23316。剩下四个字段installation load, final penetration, temp comp/blow, set/last 10 blows在图片中下位置，值分别为2300kn， 33.5m，21mm，66mm。你应该忽略每个值中的空格
 2. 按提交批次合并为一份日报即可
-（验收轮次 18）"""
+（验收轮次 19，新数据目录）"""
 
 c = Client()
 project = json.load(open("projects.json"))["onboarding"]
 epoch = c.epoch()
-path = "inputs/pile-record-SB07-19.run18.png"
+path = "inputs/pile-record-SB07-19.png"
 data = open(path, "rb").read()
 sha = hashlib.sha256(data).hexdigest()
 begin = c.call("material.begin", {

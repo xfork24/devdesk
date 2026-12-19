@@ -465,12 +465,7 @@
       "x-devdesk-material-list": "materials"
     },
     "relations": {},
-    "workflows": {
-      "domain-onboarding.onboarding:4": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+    "workflows": {}
   },
   "domain-onboarding.onboarding:5": {
     "name": "领域接入事项",
