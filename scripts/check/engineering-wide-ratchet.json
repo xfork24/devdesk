@@ -23,8 +23,6 @@
   "crates/core/src/session/conversation/conversation_observations.rs": 1,
   "crates/core/src/workflow/controller/controller_calls.rs": 1,
   "crates/core/src/workflow/controller/controller_runtime.rs": 15,
-  "crates/core/src/workflow/evidence/workflow_observation_facts.rs": 3,
-  "crates/core/src/workflow/execution/configured_runtime.rs": 12,
   "crates/core/src/workflow/execution/configured_workflows.rs": 1,
   "crates/core/src/workflow/execution/workflow_controls.rs": 5,
   "crates/core/src/workflow/execution/workflow_dispatch.rs": 1,

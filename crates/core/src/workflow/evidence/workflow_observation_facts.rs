@@ -247,24 +247,21 @@ impl Engine {
             crate::workflow_delegation::record_latest(commit, resources, step, instruction)?;
         }
         crate::step_sessions::refresh(commit, resources, step, &mut context)?;
-        context["workspace_policy"] = json!({
-            "source_directory":"/work",
-            "runtime_directory":WORKSPACE_RUNTIME_DIRECTORY,
-            "dependency_cache_directory":format!("{WORKSPACE_RUNTIME_DIRECTORY}/shared"),
-            "cache_scope":"dataset-wide dependency downloads and fixed-image tools; active session installations are private",
-            "runtime_environment_variable":"DEVDESK_RUNTIME_DIR",
-            "instructions":"Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths."
-        });
-        context["test_execution_policy"] = json!({
-            "instructions":"Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
-        });
-        if has_independent_red_consumer(&resources.instance.plan, step)
-            && let Some(domain) = &self.domain_reader
-            && let Some((digest, instructions)) =
+        let authors_independent_check =
+            has_independent_check_consumer(&resources.instance.plan, step);
+        let check_authoring_guidance =
+            if authors_independent_check && let Some(domain) = &self.domain_reader {
                 crate::extensions::test_authoring_guidance(domain, &resources.instance.project_id)?
-        {
-            context["test_execution_policy"]["independent_test_self_check"] =
-                json!({"sha256":digest,"instructions":instructions});
+            } else {
+                None
+            };
+        let facts = crate::PromptFacts {
+            execution: &resources.execution,
+            authors_independent_check,
+            check_authoring_guidance,
+        };
+        for ext in crate::registered_engine_extensions() {
+            ext.contribute_prompt(crate::PromptSlot::StepObservation, &facts, &mut context);
         }
         let runtime = json!({"binding":binding,"inputs":inputs,"instructions":"binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts."});
         context
@@ -521,7 +518,10 @@ impl Engine {
 
 // Use the actual frozen recipe binding so this also covers renamed steps and
 // applies only to the agent authoring tests for a Red run.
-fn has_independent_red_consumer(plan: &ConfiguredWorkflowPlan, producer: &StepDefinition) -> bool {
+fn has_independent_check_consumer(
+    plan: &ConfiguredWorkflowPlan,
+    producer: &StepDefinition,
+) -> bool {
     matches!(producer.executor, StepExecutor::Agent { .. })
         && plan.document.steps.iter().any(|step| {
             let StepExecutor::Tool { tool_ref, arguments, .. } = &step.executor else {
@@ -589,8 +589,11 @@ mod tests {
             true,
         );
         plan.definitions.insert("test-tool:1".into(), tool);
-        assert!(has_independent_red_consumer(&plan, &plan.document.steps[0]));
-        assert!(!has_independent_red_consumer(
+        assert!(has_independent_check_consumer(
+            &plan,
+            &plan.document.steps[0]
+        ));
+        assert!(!has_independent_check_consumer(
             &plan,
             &plan.document.steps[1]
         ));
@@ -603,7 +606,7 @@ mod tests {
                 value: json!(false),
             },
         );
-        assert!(!has_independent_red_consumer(
+        assert!(!has_independent_check_consumer(
             &plan,
             &plan.document.steps[0]
         ));

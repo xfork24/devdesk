@@ -21,6 +21,24 @@ use std::{
     sync::{Arc, OnceLock, RwLock},
 };
 
+/// A place in an Agent prompt that registered extensions may contribute to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptSlot {
+    /// Platform observation context rendered into the step's runtime context.
+    StepObservation,
+    /// The step's rendered input document.
+    StepInput,
+}
+
+/// Neutral facts the kernel offers to `EngineExtension::contribute_prompt`.
+pub struct PromptFacts<'a> {
+    pub execution: &'a StepExecution,
+    /// The step authors a recipe that a later tool step runs as an independent check.
+    pub authors_independent_check: bool,
+    /// Operator-supplied guidance for that authoring, as `(sha256, text)`.
+    pub check_authoring_guidance: Option<(String, String)>,
+}
+
 /// Bounded, domain-neutral kernel context passed into L1 extension callbacks.
 pub struct ExtensionContext<'a> {
     pub store: &'a dyn ProjectStore,
@@ -860,6 +878,11 @@ pub trait EngineExtension: Send + Sync {
     }
 
     fn compact_runtime_context_for_prompt(&self, _execution: &StepExecution, _input: &mut Value) {}
+
+    /// Add extension-owned instructions or facts to a prompt slot. The kernel
+    /// names the slot and supplies neutral facts; the text itself belongs to
+    /// the extension, so kernel code never carries domain wording.
+    fn contribute_prompt(&self, _slot: PromptSlot, _facts: &PromptFacts<'_>, _target: &mut Value) {}
 
     fn read_execution_evidence(
         &self,

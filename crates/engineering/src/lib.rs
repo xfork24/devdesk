@@ -16,6 +16,7 @@ mod platform_plan;
 mod platform_publish;
 #[path = "extension/ports.rs"]
 pub mod ports;
+mod prompt_contribution;
 pub mod repository;
 #[path = "repository/repository_ledger.rs"]
 mod repository_ledger;
@@ -414,6 +415,15 @@ impl EngineExtension for EngineeringEngineExtension {
             context["candidate_test_evidence"] = evidence;
         }
         Ok(())
+    }
+
+    fn contribute_prompt(
+        &self,
+        slot: devdesk_core::PromptSlot,
+        facts: &devdesk_core::PromptFacts<'_>,
+        target: &mut Value,
+    ) {
+        prompt_contribution::contribute(slot, facts, target);
     }
 
     fn compact_runtime_context_for_prompt(&self, execution: &StepExecution, input: &mut Value) {

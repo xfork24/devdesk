@@ -480,16 +480,15 @@ pub(crate) fn task_input_with_renderer(
     if instance.user_request.is_null() {
         input.as_object_mut().unwrap().remove("user_request");
     }
-    if execution
-        .rework
-        .as_ref()
-        .is_some_and(|rework| rework.assessment["private_rebase"].is_object())
     {
-        input["private_rebase_instructions"] = json!({
-            "bundle":format!("{WORKSPACE_RUNTIME_DIRECTORY}/delivery-rebase/frozen.bundle"),
-            "git":format!("{WORKSPACE_RUNTIME_DIRECTORY}/delivery-rebase/git"),
-            "instructions":"The approved recovery plan authorizes Git rebase in a private scratch repository only. Use the supplied git executable via its absolute path, or prepend its directory to PATH for this command group. Clone the local bundle into a fresh directory outside /work. The bundle contains refs/heads/source and refs/heads/target; verify both SHAs and the common ancestor from rework.assessment.private_rebase. Rebase source onto the exact target, resolving any conflicts according to the architect's instructions. Verify the scratch HEAD descends from the frozen target. Transfer the resolved files within the approved conflict scope back into /work. Preserve frozen tests and other files. Record the actual rebase and resulting Git identities in the implementation report. The Host verifies, snapshots, tests and publishes. Never run Git ref changes or push from /work."
-        });
+        let facts = crate::PromptFacts {
+            execution,
+            authors_independent_check: false,
+            check_authoring_guidance: None,
+        };
+        for ext in crate::registered_engine_extensions() {
+            ext.contribute_prompt(crate::PromptSlot::StepInput, &facts, &mut input);
+        }
     }
     if instance.human_governance {
         input["human_governance"] = json!({

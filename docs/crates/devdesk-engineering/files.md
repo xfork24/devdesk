@@ -20,6 +20,7 @@
 | [src/platform/platform_cleanup.rs](../../../crates/engineering/src/platform/platform_cleanup.rs) | Test disposal has its own once-only grant. Missing acknowledgements use read-only inspection and never trigger another cleanup operation. |
 | [src/platform/platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) | Engineering platform tool planning, execution, reconciliation, validation, admission, unapplied-error verification, and controller recovery guidance. |
 | [src/platform/platform_publish.rs](../../../crates/engineering/src/platform/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
+| [src/prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) | Engineering-owned prompt text: workspace hygiene, test execution and private-rebase recovery instructions. The kernel only names the prompt slot. |
 | [src/repository/mod.rs](../../../crates/engineering/src/repository/mod.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
 | [src/repository/provisioning.rs](../../../crates/engineering/src/repository/provisioning.rs) | User-selected repository preparation; independent of any registered workspace. |
 | [src/repository/repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |

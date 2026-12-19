@@ -204,8 +204,8 @@ pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources}
 pub mod extension_spi;
 pub use extension_spi::{
     EngineExtension, EnginePlatformOutcome, ExtensionContext, ExtensionReconcileOutcome,
-    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension,
-    WorkspaceLeaseProvider, WorkspaceRecoveryAuthority, authorize_extension_credential,
+    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension, PromptFacts,
+    PromptSlot, WorkspaceLeaseProvider, WorkspaceRecoveryAuthority, authorize_extension_credential,
     dispatch_engine_extension_command, dispatch_extension_rpc, drive_engine_platform_cleanup,
     engine_extension_by_id, extension_for_group, extension_for_handler,
     extension_matches_owned_journal, extension_owns_rpc, normalize_extension_connection,
