@@ -286,7 +286,7 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
             SqliteStore::project_path(dir.path(), &project)
                 .unwrap()
                 .join("project.sqlite3"),
-            65,
+            66,
         ),
     ] {
         let db = rusqlite::Connection::open(path).unwrap();
@@ -333,6 +333,13 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
 
 #[test]
 fn the_previous_project_database_is_rejected_without_conversion() {
+    // v65 is the immediately previous baseline; v55 stands for anything older.
+    for old in [55u32, 65] {
+        rejected_without_conversion(old);
+    }
+}
+
+fn rejected_without_conversion(old: u32) {
     let directory = tempfile::tempdir().unwrap();
     let project = id();
     let root = SqliteStore::project_path(directory.path(), &project).unwrap();
@@ -344,7 +351,7 @@ fn the_previous_project_database_is_rejected_without_conversion() {
     .unwrap();
     let path = root.join("project.sqlite3");
     let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch("CREATE TABLE sentinel(value TEXT); INSERT INTO sentinel VALUES ('retained'); PRAGMA user_version=55;").unwrap();
+    conn.execute_batch(&format!("CREATE TABLE sentinel(value TEXT); INSERT INTO sentinel VALUES ('retained'); PRAGMA user_version={old};")).unwrap();
     drop(conn);
     let before = std::fs::read(&path).unwrap();
     let error = SqliteStore::open_project(directory.path(), &project)

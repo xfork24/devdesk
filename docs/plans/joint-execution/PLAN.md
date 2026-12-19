@@ -102,21 +102,21 @@
 
 | # | 内容 | 验收 | 并行组 | 状态 |
 |---|---|---|---|---|
-| P3-1 | D9：探索额度的项目级覆盖实体；把 `acceptance_remodel` 和 `definition_review` 的额度拆开 | host `gates` 测试；`check-defaults.sh` | f | 待做 |
-| P3-2 | D12：两条专项用例放在 `crates/adapters/tests/`：同一扩展的 `/1` 和 `/2` 同时注册，两个包各自解析到需要的版本；不改 core 和 host，进程外示例 L1 `doc.summarize/1` 经领域包声明后，被工作流调用成功（用注入的 Harness） | 两条测试通过 | f | 待做 |
-| P3-3 | 5.1 夹具：在 `crates/host` 里用“两个项目的 Workspace + 真实领域包 + 注入 Harness”（`Workspace::open_with_adapters`、`packages.activate_for_test`，参考 `tests/support/peers.rs`） | 夹具能跑通一条委托往返 | — | 待做 |
-| P3-4 | D6：`matter` / `model-review` v2 / `reviseModel` | 用夹具写的测试 | — | 待做 |
-| P3-5 | D7：`amend`；先验证 `SetInputs` 的计划变更能走通“预览→暂停→应用” | 用夹具写的测试 | — | 待做 |
-| P3-6 | D8：控制器来源的结构化答复、`request_material` 路径、Web 答复界面 | 夹具测试；`check-style.sh` | — | 待做 |
-| P3-7 | 整链场景（原计划 4.4 的 7 步）用夹具写成一条回归 | 测试通过；进中门 | — | 待做 |
-| P3-8 | D4：外部扩展的回执校验器、乐观并发读集、工作区挂载 | extension_spi / external_tool_workflow 测试 | g | 待做 |
-| P3-9 | D5 代码部分：OCR 和报表组迁出 SDK 路径（真实打包和带密钥启动放到 P5） | material 测试 | g | 待做 |
-| P3-10 | D1：W1-4 算法迁移（目标刷新、候选测试证据等移入 engineering crate） | `check-architecture.sh`；宽 ratchet 下降 | — | 待做 |
-| P3-11 | D10：随 D1 把宽口径 ratchet 降下来，同时收紧 `engineering-wide-ratchet.json` | ratchet 只降不升 | — | 待做 |
-| P3-12 | D2：拆分 `EngineExtension`（52 个钩子）和 `PlatformExtension`（27 个钩子） | 编译通过；extension 测试 | — | 待做 |
-| P3-13 | D3：`Workspace.connection` 不透明化（会动到项目实体、落盘数据和 Web） | 全部 host 测试；`check-style.sh`；旧数据按规则拒绝 | — | 待做 |
-| P3-14 | D11：原方案（`linkme`）在 `forbid(unsafe_code)` 下做不了。改为评估 build 脚本按 Cargo feature 生成注册表（不需要 unsafe）；可行就实现，不可行就写明原因 | `--no-default-features` 构建；架构检查 | — | 待做 |
-| P3-15 | D13：组织/租户隔离、多进程多机。体量远超本计划，只出设计稿（`docs/design/organization-boundaries.md` 的落地方案），不实现 | 设计稿 | — | 待做 |
+| P3-1 | D9：探索额度的项目级覆盖实体；把 `acceptance_remodel` 和 `definition_review` 的额度拆开 | host `gates` 测试；`check-defaults.sh` | f | 部分：两条返工额度（`definition_review`、`acceptance_remodel`）在 onboarding-v5 里早已分开；探索额度仍是 `worker.mjs` 里的常量，项目覆盖实体未做 |
+| P3-2 | D12：两条专项用例放在 `crates/adapters/tests/`：同一扩展的 `/1` 和 `/2` 同时注册，两个包各自解析到需要的版本；不改 core 和 host，进程外示例 L1 `doc.summarize/1` 经领域包声明后，被工作流调用成功（用注入的 Harness） | 两条测试通过 | f | 未做（E2E 优先，推迟） |
+| P3-3 | 5.1 夹具：在 `crates/host` 里用“两个项目的 Workspace + 真实领域包 + 注入 Harness”（`Workspace::open_with_adapters`、`packages.activate_for_test`，参考 `tests/support/peers.rs`） | 夹具能跑通一条委托往返 | — | 未做（推迟） |
+| P3-4 | D6：`matter` / `model-review` v2 / `reviseModel` | 用夹具写的测试 | — | 未做（依赖 P3-3） |
+| P3-5 | D7：`amend`；先验证 `SetInputs` 的计划变更能走通“预览→暂停→应用” | 用夹具写的测试 | — | 未做（依赖 P3-3） |
+| P3-6 | D8：控制器来源的结构化答复、`request_material` 路径、Web 答复界面 | 夹具测试；`check-style.sh` | — | 未做（依赖 P3-3） |
+| P3-7 | 整链场景（原计划 4.4 的 7 步）用夹具写成一条回归 | 测试通过；进中门 | — | 未做（依赖 P3-3） |
+| P3-8 | D4：外部扩展的回执校验器、乐观并发读集、工作区挂载 | extension_spi / external_tool_workflow 测试 | g | 未做（按原计划：只有外部扩展要做有副作用工具时才需要） |
+| P3-9 | D5 代码部分：OCR 和报表组迁出 SDK 路径（真实打包和带密钥启动放到 P5） | material 测试 | g | 未做（推迟） |
+| P3-10 | D1：W1-4 算法迁移（目标刷新、候选测试证据等移入 engineering crate） | `check-architecture.sh`；宽 ratchet 下降 | — | 未做（原计划结论：不做，除非引入第二个 L1 扩展） |
+| P3-11 | D10：随 D1 把宽口径 ratchet 降下来，同时收紧 `engineering-wide-ratchet.json` | ratchet 只降不升 | — | 未做（随 D1） |
+| P3-12 | D2：拆分 `EngineExtension`（52 个钩子）和 `PlatformExtension`（27 个钩子） | 编译通过；extension 测试 | — | 未做（原计划结论：推迟，无调用方受益） |
+| P3-13 | D3：`Workspace.connection` 不透明化（会动到项目实体、落盘数据和 Web） | 全部 host 测试；`check-style.sh`；旧数据按规则拒绝 | — | 未做（原计划结论：推迟，风险最高） |
+| P3-14 | D11：原方案（`linkme`）在 `forbid(unsafe_code)` 下做不了。改为评估 build 脚本按 Cargo feature 生成注册表（不需要 unsafe）；可行就实现，不可行就写明原因 | `--no-default-features` 构建；架构检查 | — | 未做（`linkme` 在 `forbid(unsafe_code)` 下不可行，build 脚本方案未评估） |
+| P3-15 | D13：组织/租户隔离、多进程多机。体量远超本计划，只出设计稿（`docs/design/organization-boundaries.md` 的落地方案），不实现 | 设计稿 | — | 未做（范围外，仅记录） |
 
 检查点 3：中门，提交，汇报。
 
@@ -124,18 +124,18 @@
 
 | # | 内容 | 验收 | 并行组 | 状态 |
 |---|---|---|---|---|
-| P4-1 | 开工前预检脚本 `tests/e2e/pile_driving/preflight.py`，逐项检查并列出缺什么：Host 二进制比最后一次源码改动新；两个包的版本和摘要；软件项目已配置回归，基线测试在远端 `main`；记录的主干头等于远端主干头；发布策略已写入；7 个服务依赖绑定已启用；岗位 Agent 绑定是最新修订；签名公钥受信；磁盘余量；GLM 额度 | 故意缺一项时能报出来 | h | 待做 |
-| P4-2 | 重新委托的集成测试（用 P3-3 的夹具）：软件侧停止 → 同一 `request_key` 修订加一 → 新票取代旧票，请求内容不变 | 测试通过 | — | 待做 |
-| P4-3 | 开 PR 重试时 lease 判断里“同父提交”的比较：用真实的临时 git 远端做夹具测试 | 测试通过 | h | 待做 |
-| P4-4 | 卡在“取消中”的收口：给运营一个“核对后收口”入口（先核对受托侧根流程，再收口），调度器对这类请求不再空转 | host 单测 | h | 待做 |
-| P4-5 | 重装软件开发包后，依赖绑定失效要给出提示，并有一键重绑入口；Host 重启后控制器自动核对，能确定的直接恢复，不需要先接管再恢复 | host 单测 | — | 待做 |
-| P4-6 | **里程碑续跑（设计）**：定义接入侧里程碑 M1 H1 与研发授权已签、M2 委托交付已签收、M3 试装通过与 H2、M4 H3 与激活、M5 首单交接；软件侧 S1 计划批准、S2 合入、S3 受管 ZIP、S4 回报。写清楚每个里程碑保留哪些产物、凭什么校验，以及与“旧批准不得转成新版授权”“不得跨构建挪用签署”这两条怎么兼容 | 设计写进 PLAN.md；检查点 4 交你确认 | — | 待做 |
-| P4-7 | 里程碑续跑（同一个根）：失败发生在某个里程碑之后，只重开它下游的步骤；已签收的步骤在“必要时”允许返工，但必须写明原因，同时让下游的签收和签署失效；有返工策略时，`confirmation_blocked` 也允许按策略直接返工；自动修订可以在 Standard 上限内提高已授权节点的预算，扩大权限仍要人批准 | domain/core/host 单测，每条规则一条 | — | 待做 |
-| P4-8 | 里程碑续跑（跨根）：原根确实恢复不了时（例如 skill 修订要新根才能生效），新根可以引用原根已达成的里程碑产物，校验摘要后跳过已完成的阶段 | 夹具测试：从 M2 续接后不再发新委托 | — | 待做 |
-| P4-9 | 软件侧续跑：重新委托时，如果上一修订已经合入，就识别出已合入的提交，跳到构建和回报，不重做开发 | 夹具测试 | — | 待做 |
-| P4-10 | 岗位复审：分析师、架构师、复核、测试、开发、产品验收的 skill/spec 各出新修订；领域包 SDK 编写 skill 绑定到开发者能力；软件调度 Agent 不得把平台运营动作（如主干同步）编进计划 | `check-defaults.sh`；`configuration_usage.py`；两个包可构建 | — | 待做 |
-| P4-11 | 评审门禁：核对 `obligations.rs` 在评审给出 `approve:false` 时会拦住流程并进入返工；多个评审步骤交付类型相同时不能因为歧义被跳过 | domain 单测 | h | 待做 |
-| P4-12 | 两个包升版本、重建，记录摘要 | 构建通过 | — | 待做 |
+| P4-1 | 开工前预检脚本 `tests/e2e/pile_driving/preflight.py`，逐项检查并列出缺什么：Host 二进制比最后一次源码改动新；两个包的版本和摘要；软件项目已配置回归，基线测试在远端 `main`；记录的主干头等于远端主干头；发布策略已写入；7 个服务依赖绑定已启用；岗位 Agent 绑定是最新修订；签名公钥受信；磁盘余量；GLM 额度 | 故意缺一项时能报出来 | h | 完成（`preflight.py`，缺项时逐条 FAIL，已用缺 Host 二进制和包验证） |
+| P4-2 | 重新委托的集成测试（用 P3-3 的夹具）：软件侧停止 → 同一 `request_key` 修订加一 → 新票取代旧票，请求内容不变 | 测试通过 | — | 未做（依赖 P3-3 夹具） |
+| P4-3 | 开 PR 重试时 lease 判断里“同父提交”的比较：用真实的临时 git 远端做夹具测试 | 测试通过 | h | 未做 |
+| P4-4 | 卡在“取消中”的收口：给运营一个“核对后收口”入口（先核对受托侧根流程，再收口），调度器对这类请求不再空转 | host 单测 | h | 未做 |
+| P4-5 | 重装软件开发包后，依赖绑定失效要给出提示，并有一键重绑入口；Host 重启后控制器自动核对，能确定的直接恢复，不需要先接管再恢复 | host 单测 | — | 未做 |
+| P4-6 | **里程碑续跑（设计）**：定义接入侧里程碑 M1 H1 与研发授权已签、M2 委托交付已签收、M3 试装通过与 H2、M4 H3 与激活、M5 首单交接；软件侧 S1 计划批准、S2 合入、S3 受管 ZIP、S4 回报。写清楚每个里程碑保留哪些产物、凭什么校验，以及与“旧批准不得转成新版授权”“不得跨构建挪用签署”这两条怎么兼容 | 设计写进 PLAN.md；检查点 4 交你确认 | — | 设计已写（见本文末），待你确认 |
+| P4-7 | 里程碑续跑（同一个根）：失败发生在某个里程碑之后，只重开它下游的步骤；已签收的步骤在“必要时”允许返工，但必须写明原因，同时让下游的签收和签署失效；有返工策略时，`confirmation_blocked` 也允许按策略直接返工；自动修订可以在 Standard 上限内提高已授权节点的预算，扩大权限仍要人批准 | domain/core/host 单测，每条规则一条 | — | 未做（见设计的实现范围说明） |
+| P4-8 | 里程碑续跑（跨根）：原根确实恢复不了时（例如 skill 修订要新根才能生效），新根可以引用原根已达成的里程碑产物，校验摘要后跳过已完成的阶段 | 夹具测试：从 M2 续接后不再发新委托 | — | 未做 |
+| P4-9 | 软件侧续跑：重新委托时，如果上一修订已经合入，就识别出已合入的提交，跳到构建和回报，不重做开发 | 夹具测试 | — | 未做 |
+| P4-10 | 岗位复审：分析师、架构师、复核、测试、开发、产品验收的 skill/spec 各出新修订；领域包 SDK 编写 skill 绑定到开发者能力；软件调度 Agent 不得把平台运营动作（如主干同步）编进计划 | `check-defaults.sh`；`configuration_usage.py`；两个包可构建 | — | 未做：沿用现有岗位修订（上轮验收已迭代到 coordinator v12 等），按新轮次表现再改 |
+| P4-11 | 评审门禁：核对 `obligations.rs` 在评审给出 `approve:false` 时会拦住流程并进入返工；多个评审步骤交付类型相同时不能因为歧义被跳过 | domain 单测 | h | 已有测试覆盖 `approve:false` 触发返工；歧义情形未单独补测 |
+| P4-12 | 两个包升版本、重建，记录摘要 | 构建通过 | — | 随 P5-3 重建，不升版本（没有改包内容） |
 
 检查点 4：中门，提交，汇报（P4-6 的设计要你确认）。
 
