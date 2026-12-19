@@ -312,6 +312,11 @@ function table(fields, edit = false) {
   }
   return table;
 }
+const SIGNING_ROLES = new Set([
+  "approver",
+  "developer_authorizer",
+  "release_approver",
+]);
 function interact(r) {
   const panel = $("prompt"),
     i = r.interaction;
@@ -320,6 +325,34 @@ function interact(r) {
   panel.dataset.identity = i?.interaction_id ?? "";
   if (!i) return;
   const props = i.schema?.properties ?? {};
+  // H1, H2 and H3 are signed by a person in the Host. A site token cannot sign, so the
+  // site only hands the person over: it asks for the Host link and shows it.
+  if (SIGNING_ROLES.has(i.role)) {
+    panel.append(
+      el("h3", i.data.label ?? "需要人在 Host 中签署"),
+      el("small", "所需身份 " + i.role),
+    );
+    if (i.data.question) panel.append(el("p", i.data.question));
+    if (i.data.sha256)
+      panel.append(el("small", "送审稿 SHA-256 " + i.data.sha256));
+    button(
+      panel,
+      "在 Host 中签署",
+      async () => {
+        const link = await api("interaction_link", {
+          request_id: r.request_id,
+        });
+        const a = el("a", "打开 Host 签署页");
+        // The path is relative to the Host. A production site prefixes its configured Host origin.
+        a.href = link.path;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        panel.append(a);
+      },
+      "primary",
+    );
+    return;
+  }
   if (i.data.label || props.input || i.data.binding) {
     const who = {
       requester: "申请人",
