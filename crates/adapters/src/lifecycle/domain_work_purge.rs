@@ -1318,7 +1318,7 @@ impl SqliteStore {
     pub(super) fn purge_work(
         &self,
         request: &Value,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<Value> {
         let project = self
             .project_id
@@ -1357,7 +1357,7 @@ impl SqliteStore {
             drop(conn);
             drop(publication);
             if plan != "true" {
-                self.finish_purge(&key, repository_cleanup)?;
+                self.finish_purge(&key, external_cleanup)?;
             }
             return Ok(json!({"id":id,"deleted":true}));
         }
@@ -1401,14 +1401,14 @@ impl SqliteStore {
         drop(conn);
         drop(publication);
         self.changes.notify();
-        self.finish_purge(&key, repository_cleanup)?;
+        self.finish_purge(&key, external_cleanup)?;
         Ok(json!({"id":id,"deleted":true}))
     }
 
     fn finish_purge(
         &self,
         key: &str,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<()> {
         let _cleanup = self
             .work_purge_cleanup
@@ -1425,7 +1425,7 @@ impl SqliteStore {
         if plan == true {
             return Ok(());
         }
-        repository_cleanup(&plan)?;
+        external_cleanup(&plan)?;
         if let Some(feature) = plan["feature_pack"].as_str() {
             feature_pack::remove_pack(&self.root, feature)?;
         }
@@ -1470,7 +1470,7 @@ impl SqliteStore {
 
     pub(super) fn finish_work_purges(
         &self,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<()> {
         let pending = rows(
             &*self.connection.read()?,
@@ -1478,7 +1478,7 @@ impl SqliteStore {
             [],
         )?;
         for key in pending {
-            self.finish_purge(&key, repository_cleanup)?;
+            self.finish_purge(&key, external_cleanup)?;
         }
         Ok(())
     }

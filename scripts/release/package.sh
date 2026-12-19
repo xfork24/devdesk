@@ -106,6 +106,16 @@ package_target() {
   case "$target" in
     host)
       if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
+      # Extensions that ship with the Host are enabled at start by a release key compiled into
+      # the binary, so the key must be known before the build. Unset, the Host has none.
+      bundled_extensions=false
+      if [[ -n "${DEVDESK_BUILTIN_EXTENSION_KEY_FILE:-}" ]]; then
+        : "${DEVDESK_BUILTIN_EXTENSION_KEY_ID:?release environment must name the extension signing key}"
+        : "${DEVDESK_PYTHON_RUNTIME:?release environment must supply a relocatable CPython tree}"
+        extension_public_key="$(node --input-type=module -e 'import { publicKeyBase64FromPrivateKey } from "./sdk/domain/lib/sign.mjs"; import fs from "node:fs"; process.stdout.write(publicKeyBase64FromPrivateKey(fs.readFileSync(process.argv[1], "utf8")))' "$DEVDESK_BUILTIN_EXTENSION_KEY_FILE")"
+        export DEVDESK_BUILTIN_EXTENSION_KEYS="[{\"key_id\":\"$DEVDESK_BUILTIN_EXTENSION_KEY_ID\",\"publisher\":\"DevDesk\",\"public_key\":\"$extension_public_key\"}]"
+        bundled_extensions=true
+      fi
       cargo build --profile "$profile" --locked -p devdesk-host
       binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
       ./scripts/platform/macos/sign-macos.sh "$binary"
@@ -115,6 +125,13 @@ package_target() {
       mkdir "$stage/$name"
       cp "$binary" "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
+      if [[ "$bundled_extensions" == true ]]; then
+        python3 extensions/material-document/build.py --runtime "$DEVDESK_PYTHON_RUNTIME" \
+          --output "$stage/$name/extensions/material-document"
+        node extensions/material-document/sign.mjs "$stage/$name/extensions/material-document" \
+          --key "$DEVDESK_BUILTIN_EXTENSION_KEY_FILE" --key-id "$DEVDESK_BUILTIN_EXTENSION_KEY_ID" \
+          --publisher DevDesk
+      fi
       artifact="$name.tar.gz"
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;

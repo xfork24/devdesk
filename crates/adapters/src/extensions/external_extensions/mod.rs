@@ -7,6 +7,7 @@
 //! 3. Pre-registration permission review with TOCTOU `review_digest` guard.
 //! 4. `extension.describe` JSON-RPC 2.0 handshake over bounded NDJSON stdin/stdout.
 //! 5. Dynamic registration into `devdesk_core::register_platform_extension(...)`.
+pub(crate) mod builtin;
 mod process_bridge;
 mod providers;
 pub(crate) mod registry;
@@ -112,6 +113,10 @@ pub struct ExternalExtensionManifest {
     /// so the signed manifest asks for them and the review shows it.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub concurrency: u32,
+    /// Earlier versions this one can stand in for, so packages that require them keep working
+    /// after an upgrade. Each must be lower than `version`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub satisfies: Vec<u32>,
 }
 
 fn one() -> u32 {
@@ -292,6 +297,15 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         (1..=MAX_CONCURRENCY).contains(&manifest.concurrency),
         "外部扩展的并发数须在 1 到 8 之间",
     )?;
+    require(
+        manifest.satisfies.len() <= 8
+            && manifest
+                .satisfies
+                .iter()
+                .all(|older| (1..manifest.version).contains(older))
+            && manifest.satisfies.iter().collect::<BTreeSet<_>>().len() == manifest.satisfies.len(),
+        "外部扩展声明的兼容版本须互不相同，且低于本版本",
+    )?;
     // Ticks, workspace leases and entity purges address one running instance.
     require(
         manifest.concurrency == 1
@@ -465,6 +479,9 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     }
     if manifest.concurrency > 1 {
         body["concurrency"] = json!(manifest.concurrency);
+    }
+    if !manifest.satisfies.is_empty() {
+        body["satisfies"] = json!(manifest.satisfies);
     }
     let review_digest = sha256_hex(body.to_string().as_bytes());
     let mut review = body;
@@ -900,7 +917,13 @@ impl ExternalProcessExtension {
     fn enabled_for_project(&self, context: &ExtensionContext<'_>) -> Result<bool> {
         match (context.project_id, context.domain_reader) {
             (Some(project), Some(reader)) => {
-                reader.extension_enabled(project, &self.descriptor.reference())
+                // The package may name this version or an earlier one it satisfies.
+                for reference in self.descriptor.references() {
+                    if reader.extension_enabled(project, &reference)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
             }
             _ => Ok(true),
         }
@@ -1268,6 +1291,7 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
         provided_inputs: Vec::new(),
         protected_workspace_paths: Vec::new(),
         privileged: verified.manifest.privileged,
+        satisfies: verified.manifest.satisfies.clone(),
     };
 
     let bridge = ProcessBridge::spawn(

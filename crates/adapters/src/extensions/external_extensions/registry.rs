@@ -22,7 +22,7 @@ struct Registration {
 static REGISTRY: LazyLock<Mutex<BTreeMap<String, Registration>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
-fn activate(
+pub(super) fn activate(
     owner: Option<&Path>,
     verified: VerifiedBundle,
     instance: Arc<ExternalProcessExtension>,
@@ -73,7 +73,11 @@ fn activate(
     Ok(verified.review)
 }
 
-fn deactivate(owner: &Path, id: &str, persist: impl FnOnce() -> Result<()>) -> Result<()> {
+pub(super) fn deactivate(
+    owner: &Path,
+    id: &str,
+    persist: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     let owner = owner.canonicalize().map_err(storage)?;
     let mut registry = REGISTRY.lock().unwrap_or_else(|error| error.into_inner());
     if let Some(registration) = registry.get(id)
@@ -180,7 +184,10 @@ pub(crate) fn package_dependency_unavailable(db: &Connection, digest: &str) -> R
             SELECT 1 FROM domain_package_metadata m, json_each(m.required_extensions) requirement
             JOIN external_extensions e ON substr(requirement.value, 1, instr(requirement.value, '/') - 1)=e.id
             WHERE m.digest=?1 AND (e.enabled=0 OR e.degraded_reason IS NOT NULL
-                OR requirement.value != (e.id || '/' || e.version))
+                OR (requirement.value != (e.id || '/' || e.version)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM json_each(COALESCE(json_extract(e.manifest_json,'$.satisfies'),'[]')) s
+                        WHERE requirement.value = (e.id || '/' || s.value))))
         )",
         [digest],
         |row| row.get(0),
@@ -294,7 +301,7 @@ impl DomainPackages {
         let dir = dir
             .to_str()
             .ok_or_else(|| err("invalid_params", "外部扩展目录需要 UTF-8 路径"))?;
-        activate(Some(&self.root), verified, instance, |bundle| {
+        let review = activate(Some(&self.root), verified, instance, |bundle| {
             let manifest = &bundle.manifest;
             let profile = if manifest.sandbox_profile == SandboxProfile::Restricted {
                 "restricted"
@@ -317,11 +324,17 @@ impl DomainPackages {
                     bundle.review.to_string(),require_trusted,profile],
             ).map_err(storage)?;
             tx.commit().map_err(storage)
-        })
+        })?;
+        // An operator who registers a bundled extension by hand has chosen to run it.
+        builtin::clear_disabled(&db, review["extension"]["id"].as_str().unwrap_or_default())?;
+        Ok(review)
     }
 
     pub fn disable_external_extension(&self, id: &str) -> Result<Value> {
         let db = self.db.lock().unwrap();
+        if builtin::disable(&db, &self.root, id)? {
+            return Ok(json!({"id":id,"unregistered":true,"builtin":true}));
+        }
         let mut changed = 0;
         deactivate(&self.root, id, || {
             changed = db.execute(
@@ -361,6 +374,7 @@ impl DomainPackages {
             extensions.push(json!({"id":id,"version":version,"status":status,
                 "degraded_reason":degraded_reason,"review":serde_json::from_str::<Value>(&review).map_err(storage)?}));
         }
+        extensions.extend(builtin::list(&db)?);
         Ok(json!({"extensions":extensions}))
     }
 }

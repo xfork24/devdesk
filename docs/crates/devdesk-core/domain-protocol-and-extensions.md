@@ -59,6 +59,12 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 `concurrency`（1–8，默认 1）声明同时可运行的调用数，每个调用独占一个进程，进程按需启动并在空闲时复用，超时或失败的进程不再复用。默认 1 时扩展只有一个进程，所有调用依次执行，适合在内存里保存状态的扩展；大于 1 时每个进程各有各的内存，因此不能同时声明 `tick_stage`、`workspace_leases` 或 `on_entity_purge`。排队等待空闲进程不占用调用自己的执行时间：等待上限和执行上限各是该处理器的超时。声明并发会出现在审阅的 `concurrency` 里。
 
+扩展描述符的 `satisfies`（外部清单同名字段）声明新主版本兼容的旧主版本：精确版本不存在时，请求旧版本的调用方由满足它的最高版本回答；包的 `requires.extensions`、协议协商、项目启用事实都按“自身版本加兼容版本”判断。不兼容的主版本仍以各自的处理器名并存。限制：外部扩展登记表按 id 为键，同一 id 的两个外部主版本不能同时登记。
+
+交付物格式除平台内置格式外，新增 `file`（材料引用列表）和扩展格式 `x.<扩展>/<名字>`。
+
+随 Host 发布的扩展（`extensions/` 目录，与 Host 可执行文件同级，或由 `DEVDESK_BUILTIN_EXTENSIONS` 指定）在 Host 启动时自动启用，不需要运营者审阅：发布密钥在编译时通过 `DEVDESK_BUILTIN_EXTENSION_KEYS` 写进 Host，只有该密钥签名且通过校验的扩展会启用，审阅摘要由 Host 自己按该包计算并视为已批准。缺失、被改动、签名不符或握手失败的包被跳过并在 `extension.external.list` 中以 `builtin: true`、`degraded` 列出，Host 照常启动。`extension.external.unregister` 关闭内置扩展且重启后仍然关闭；运营者手动登记同 id 的扩展始终优先，手动登记也会解除关闭。[内置扩展](../../../crates/adapters/src/extensions/external_extensions/builtin.rs) · [测试](../../../crates/adapters/tests/builtin_extensions.rs)
+
 清单的 `files` 把进程运行所需的附加文件（库、模型、脚本）按相对路径固定到 SHA-256，随可执行文件一起落入私有目录，并在每次启动进程前重新核对，文件在磁盘上被改动就拒绝运行。数量上限 256，单个 64 MiB，合计 128 MiB。处理器的 `timeout_secs`（1 到 600，默认 30）限定单次调用的时长，超时的进程会被终止，下一次调用重新启动。调用的参数里点名的材料（`MaterialRef`）可由扩展通过宿主回调 `host.material.read` 分块读取，参数为 `material_id`、`sha256`、`offset` 和可选的 `max_bytes`（单块最多 1 MiB），返回 `content_base64`、`size` 和 `eof`。参数里没有点名的材料即使在同一项目内也会被拒绝（`permission_denied`），读取经过内核的授权和摘要核对。
 
 处理器声明 `writes_materials: true`（不能同时是 `read_only`）后，扩展可以用 `host.material.put` 分块写出自己生成的文件：参数为 `upload_id`、`name`、`purpose`、`offset`（必须等于已收到的字节数，按顺序）、`content_base64`（每块最多 1 MiB）和 `last`。最后一块到达时，宿主在 `extension:<扩展 id>` 隔离键下封存为项目材料并返回引用，相同字节重试得到同一个材料。一次调用最多同时写 8 个文件、合计 64 MiB，调用结束时未封存的内容丢弃。审阅摘要会标出 `writes_project_materials` 风险标记。文件内容是否合法由扩展负责，宿主只核对封存时的容器类型和摘要。

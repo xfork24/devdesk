@@ -4178,12 +4178,21 @@
           "minLength": 1
         },
         "format": {
-          "enum": [
-            "markdown",
-            "diff",
-            "test_report",
-            "json",
-            "text"
+          "anyOf": [
+            {
+              "enum": [
+                "markdown",
+                "diff",
+                "test_report",
+                "json",
+                "text",
+                "file"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^x\\.[a-z0-9._-]{1,64}/[a-z0-9._-]{1,64}$"
+            }
           ]
         },
         "content_schema": {

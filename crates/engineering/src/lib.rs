@@ -180,6 +180,7 @@ pub fn git_extension() -> ExtensionDescriptor {
         provided_inputs: vec![],
         protected_workspace_paths: vec![".git".into()],
         privileged: true,
+        satisfies: Vec::new(),
     }
 }
 
@@ -223,6 +224,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
         }],
         protected_workspace_paths: vec![],
         privileged: true,
+        satisfies: Vec::new(),
     }
 }
 

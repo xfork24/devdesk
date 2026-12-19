@@ -659,6 +659,9 @@ impl Engine {
         if delivery_requires_text(definition) {
             require(value.is_string(), "文本交付物需要字符串内容")?;
         }
+        if definition.format == devdesk_domain::FILE_FORMAT {
+            devdesk_domain::validate_file_content(value)?;
+        }
         if let Some(schema) = &definition.content_schema {
             self.tool_executor
                 .as_ref()

@@ -1529,6 +1529,7 @@ export function ResourceEditor({
                     <option value="test_report">Test Report</option>
                     <option value="json">JSON</option>
                     <option value="text">文本</option>
+                    <option value="file">文件</option>
                   </ActionSelect>
                 </label>
                 <fieldset className="full-width delivery-requirements">

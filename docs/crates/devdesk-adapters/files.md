@@ -59,6 +59,7 @@
 | [src/extensions/core_workspace.rs](../../../crates/adapters/src/extensions/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
 | [src/extensions/extension_ledger.rs](../../../crates/adapters/src/extensions/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
 | [src/extensions/extension_state.rs](../../../crates/adapters/src/extensions/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
+| [src/extensions/external_extensions/builtin.rs](../../../crates/adapters/src/extensions/external_extensions/builtin.rs) | Extensions that ship with the Host. |
 | [src/extensions/external_extensions/mod.rs](../../../crates/adapters/src/extensions/external_extensions/mod.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
 | [src/extensions/external_extensions/process_bridge.rs](../../../crates/adapters/src/extensions/external_extensions/process_bridge.rs) | A bounded request channel to a sandboxed native extension process. |
 | [src/extensions/external_extensions/providers.rs](../../../crates/adapters/src/extensions/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
@@ -162,6 +163,7 @@
 | [src/workflow/workflow_stop_events.rs](../../../crates/adapters/src/workflow/workflow_stop_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（正常终态与停止证明事件识别） |
 | [tests/advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界只读查询边界测试） |
 | [tests/agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Agent 工具调用与权限能力测试） |
+| [tests/builtin_extensions.rs](../../../crates/adapters/tests/builtin_extensions.rs) | Extensions that ship with the Host are enabled at start by the release key compiled into it, without an operator's review, and an operator can still switch one off. |
 | [tests/catalog_commit_cache.rs](../../../crates/adapters/tests/catalog_commit_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [tests/collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQLite 集合版本令牌并发测试） |
 | [tests/configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |

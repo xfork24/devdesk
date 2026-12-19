@@ -35,8 +35,23 @@ extension's private scratch directory and starts the adapter. The bundle runs un
 
 ## Install
 
-Review and register it like any external extension (`extension.external.review`, then
-`extension.external.register` with the approved review digest). It is not enabled automatically.
+**Shipped with the Host (the normal case).** `scripts/release/package.sh host` bundles it into
+`extensions/material-document/` next to the Host binary when the release environment sets
+`DEVDESK_BUILTIN_EXTENSION_KEY_FILE` (an Ed25519 private key), `DEVDESK_BUILTIN_EXTENSION_KEY_ID`
+and `DEVDESK_PYTHON_RUNTIME`. The matching public key is compiled into the Host
+(`DEVDESK_BUILTIN_EXTENSION_KEYS`), and the Host enables every bundle that key signed when it
+starts, with no review step. A bundle that is missing, changed or signed by another key is skipped
+and listed as `degraded` in `extension.external.list`; the Host still starts and the SDK path
+serves the work. `DEVDESK_BUILTIN_EXTENSIONS` points the Host at another directory (the keys
+cannot be moved).
+
+`extension.external.unregister` switches it off, and the choice survives restarts. To switch it
+back on, register the directory by hand (`extension.external.register` with the review digest,
+which needs the release key in `domain.trust.*`). An extension an operator registered under the
+same id is never replaced by the bundled one.
+
+**By hand.** Review and register a built bundle like any external extension
+(`extension.external.review`, then `extension.external.register` with the approved digest).
 
 ## Test
 

@@ -163,6 +163,23 @@ impl DomainPackages {
     }
 
     pub fn open(root: &Path, data_parent: &Path) -> Result<Self> {
+        let bundled = crate::external_extensions::builtin::default_source();
+        Self::open_with_bundled(
+            root,
+            data_parent,
+            bundled
+                .as_ref()
+                .map(|(dir, keys)| (dir.as_path(), keys.as_slice())),
+        )
+    }
+
+    /// Opens the registry and enables the extensions bundled with the Host: `bundled` is their
+    /// directory and the release keys that may vouch for them.
+    pub fn open_with_bundled(
+        root: &Path,
+        data_parent: &Path,
+        bundled: Option<(&Path, &[signature::TrustedKey])>,
+    ) -> Result<Self> {
         let release_trust = release_trust::ReleaseTrust::load(root)?;
         let path = root.join("domain-packages.sqlite3");
         reject_symlink(&path)?;
@@ -212,7 +229,12 @@ impl DomainPackages {
         storage::restore_package_identities(&db)?;
         db.execute_batch(crate::external_extensions::EXTERNAL_EXTENSION_SCHEMA)
             .map_err(storage)?;
+        db.execute_batch(crate::external_extensions::builtin::SCHEMA)
+            .map_err(storage)?;
         crate::external_extensions::registry::restore(&db, root, &Self::trusted_keys_locked(&db)?)?;
+        if let Some((dir, keys)) = bundled {
+            crate::external_extensions::builtin::enable_bundled(&db, root, dir, keys);
+        }
         // Backfill old metadata rows once so the package list reads only the index.
         let unindexed: Vec<String> = {
             let mut query = db
