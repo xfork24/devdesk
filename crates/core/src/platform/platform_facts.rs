@@ -232,6 +232,7 @@ impl Engine {
                         action
                     } else if let Some(ext) = crate::extension_for_handler(handler) {
                         let ctx = crate::ExtensionContext {
+                            materials: Some(self),
                             store: self.store.as_ref(),
                             artifacts: self.artifacts.as_ref(),
                             domain_reader: self.domain_reader.as_deref(),

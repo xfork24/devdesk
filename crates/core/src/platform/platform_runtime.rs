@@ -842,6 +842,7 @@ impl Engine {
                     return Err(unavailable());
                 }
                 let ctx = crate::ExtensionContext {
+                    materials: Some(self),
                     store: self.store.as_ref(),
                     artifacts: self.artifacts.as_ref(),
                     domain_reader: self.domain_reader.as_deref(),

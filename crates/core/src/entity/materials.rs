@@ -782,3 +782,11 @@ impl Engine {
         decode(result.result)
     }
 }
+
+impl crate::MaterialReader for Engine {
+    fn read_material(&self, reference: &MaterialRef) -> Result<Vec<u8>> {
+        let bytes = Engine::read_material(self, reference)?;
+        reference.verify(&bytes)?;
+        Ok(bytes)
+    }
+}

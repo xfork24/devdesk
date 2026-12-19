@@ -17,6 +17,12 @@ pub enum ExternalReconciliation {
     RemotePublish,
 }
 
+impl ExternalReconciliation {
+    pub(super) fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+}
+
 impl From<ExternalReconciliation> for ReconciliationKind {
     fn from(value: ExternalReconciliation) -> Self {
         match value {
@@ -106,6 +112,12 @@ pub(super) fn validate(manifest: &ExternalExtensionManifest) -> Result<()> {
         )?;
     }
     for handler in &manifest.handlers {
+        require(
+            handler
+                .timeout_secs
+                .is_none_or(|secs| (1..=600).contains(&secs)),
+            "外部扩展处理器超时须在 1 到 600 秒之间",
+        )?;
         if let Some([port, field]) = &handler.optional_when_input_field_null {
             require(
                 is_ext_ident(port) && is_ext_ident(field),
@@ -227,5 +239,23 @@ mod tests {
         );
         let plain = super::semantics(&manifest(json!({})).handlers[0], true);
         assert!(plain.requires_network && plain.reconciliation == ReconciliationKind::None);
+    }
+
+    #[test]
+    fn a_manifest_written_before_these_fields_keeps_its_review_digest() {
+        let old = json!({"name":"acme.notes.summarize","read_only":false,"requires_network":false});
+        let spec: ExternalHandlerSpec = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&spec).unwrap(), old);
+    }
+
+    #[test]
+    fn handler_timeouts_stay_within_bounds() {
+        for secs in [0, 601] {
+            let m =
+                manifest(json!({"handlers":[{"name":"acme.notes.summarize","timeout_secs":secs}]}));
+            assert!(validate(&m).is_err(), "{secs}");
+        }
+        let m = manifest(json!({"handlers":[{"name":"acme.notes.summarize","timeout_secs":600}]}));
+        validate(&m).unwrap();
     }
 }

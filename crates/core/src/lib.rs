@@ -204,17 +204,18 @@ pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources}
 pub mod extension_spi;
 pub use extension_spi::{
     EngineExtension, EnginePlatformOutcome, ExtensionContext, ExtensionReconcileOutcome,
-    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension, PromptFacts,
-    PromptSlot, WorkspaceLeaseProvider, WorkspaceRecoveryAuthority, authorize_extension_credential,
-    dispatch_engine_extension_command, dispatch_extension_rpc, drive_engine_platform_cleanup,
-    engine_extension_by_id, extension_for_group, extension_for_handler,
-    extension_matches_owned_journal, extension_owns_rpc, normalize_extension_connection,
-    on_extension_entity_purge, on_extension_project_connected, prepare_engine_extensions,
-    prepare_extension_authentication, register_engine_extension, register_extension_bundle,
-    register_platform_extension, register_workspace_lease_provider, registered_engine_extensions,
-    registered_extension_bundles, registered_platform_extensions, registered_scrubbed_env_vars,
-    stop_engine_extensions, tick_engine_extensions, tick_registered_extensions,
-    validate_extension_project_state, workspace_lease_provider, workspace_lease_providers,
+    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, MaterialReader, PlatformExtension,
+    PromptFacts, PromptSlot, WorkspaceLeaseProvider, WorkspaceRecoveryAuthority,
+    authorize_extension_credential, dispatch_engine_extension_command, dispatch_extension_rpc,
+    drive_engine_platform_cleanup, engine_extension_by_id, extension_for_group,
+    extension_for_handler, extension_matches_owned_journal, extension_owns_rpc,
+    normalize_extension_connection, on_extension_entity_purge, on_extension_project_connected,
+    prepare_engine_extensions, prepare_extension_authentication, register_engine_extension,
+    register_extension_bundle, register_platform_extension, register_workspace_lease_provider,
+    registered_engine_extensions, registered_extension_bundles, registered_platform_extensions,
+    registered_scrubbed_env_vars, stop_engine_extensions, tick_engine_extensions,
+    tick_registered_extensions, validate_extension_project_state, workspace_lease_provider,
+    workspace_lease_providers,
 };
 /// Domain-neutral OCC and record primitives exposed for L1 `EngineExtension` crates.
 pub mod extension_runtime {
@@ -312,8 +313,6 @@ mod permission_switch;
 pub use permission_switch::permission_switch_id;
 #[path = "workflow/planning/auto_planning.rs"]
 mod auto_planning;
-#[path = "workflow/planning/plan_scope.rs"]
-mod plan_scope;
 #[path = "runtime/bootstrap_recovery.rs"]
 mod bootstrap_recovery;
 #[path = "workflow/controller/controller_definitions.rs"]
@@ -326,6 +325,8 @@ mod formal_inputs;
 mod formal_sessions;
 #[path = "workflow/evidence/operation_evidence.rs"]
 mod operation_evidence;
+#[path = "workflow/planning/plan_scope.rs"]
+mod plan_scope;
 #[path = "application/ports.rs"]
 pub mod ports;
 #[path = "workflow/evidence/step_sessions.rs"]
@@ -765,6 +766,7 @@ impl Engine {
     }
     pub fn extension_context<'a>(&'a self, project_id: Option<&'a str>) -> ExtensionContext<'a> {
         ExtensionContext {
+            materials: Some(self),
             store: self.store.as_ref(),
             artifacts: self.artifacts.as_ref(),
             domain_reader: self.domain_reader.as_deref(),
@@ -779,6 +781,7 @@ impl Engine {
         host_root: &'a std::path::Path,
     ) -> ExtensionContext<'a> {
         ExtensionContext {
+            materials: Some(self),
             store: self.store.as_ref(),
             artifacts: self.artifacts.as_ref(),
             domain_reader: self.domain_reader.as_deref(),

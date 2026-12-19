@@ -41,15 +41,23 @@ pub struct ExternalHandlerSpec {
     pub read_only: bool,
     #[serde(default)]
     pub requires_network: bool,
+    // The fields below are skipped while default, so the review digest of a manifest written
+    // before they existed does not change.
     /// The step needs a frozen execution runtime (harness and sandbox) in the workflow plan.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_runtime_lease: bool,
     /// How the engine recovers a call whose outcome is unknown.
-    #[serde(default)]
+    #[serde(
+        default,
+        skip_serializing_if = "tool_records::ExternalReconciliation::is_none"
+    )]
     pub reconciliation: tool_records::ExternalReconciliation,
     /// `[input port, field]`: the step is skipped when that workflow input field is `null`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optional_when_input_field_null: Option<[String; 2]>,
+    /// Seconds one call of this handler may take, 1 to 600. The default is 30.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -89,8 +97,12 @@ pub struct ExternalExtensionManifest {
     #[serde(default)]
     pub on_entity_purge: bool,
     /// Tool records published for the handlers, so packages and Agents can call them.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<tool_records::ExternalToolSpec>,
+    /// Further files the executable needs next to it (libraries, models, scripts), as
+    /// bundle-relative path to SHA-256. The signed manifest pins every one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
 }
 
 impl ExternalExtensionManifest {
@@ -181,11 +193,66 @@ pub fn canonical_extension_digest(manifest_bytes: &[u8], executable_sha256: &str
 
 struct VerifiedBundle {
     manifest: ExternalExtensionManifest,
+    root: PathBuf,
     exec_path: PathBuf,
     exec_bytes: Vec<u8>,
+    files: Vec<BundleFile>,
     review: Value,
     review_digest: String,
     sig_status: String,
+}
+
+/// One extra file of a bundle, as found on disk when it was verified.
+struct BundleFile {
+    relative: String,
+    bytes: Vec<u8>,
+}
+
+const MAX_BUNDLE_FILES: usize = 256;
+const MAX_BUNDLE_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_BUNDLE_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Reads and checks every extra file the manifest pins. Called at registration and again at
+/// each process launch, so a file changed on disk in between is never executed.
+fn verify_files(
+    root: &Path,
+    executable: &str,
+    declared: &BTreeMap<String, String>,
+) -> Result<Vec<BundleFile>> {
+    require(
+        declared.len() <= MAX_BUNDLE_FILES,
+        "外部扩展声明的附加文件数量超出上限",
+    )?;
+    let mut total = 0u64;
+    let mut files = Vec::with_capacity(declared.len());
+    for (relative, expected) in declared {
+        require(
+            relative != executable
+                && relative != "extension.json"
+                && relative != "extension.sig.json"
+                && expected.len() == 64
+                && expected.bytes().all(|b| b.is_ascii_hexdigit()),
+            format!("外部扩展附加文件 {relative} 声明无效"),
+        )?;
+        let path = safe_relative_exec_path(root, relative)?;
+        let bytes = read_bundle_file(&path, MAX_BUNDLE_FILE_BYTES)?;
+        total += bytes.len() as u64;
+        require(
+            total <= MAX_BUNDLE_TOTAL_BYTES,
+            "外部扩展附加文件总量超出上限",
+        )?;
+        if sha256_hex(&bytes) != expected.to_ascii_lowercase() {
+            return Err(err(
+                "extension_executable_tampered",
+                format!("外部扩展附加文件 {relative} 的 SHA-256 与清单声明不符"),
+            ));
+        }
+        files.push(BundleFile {
+            relative: relative.clone(),
+            bytes,
+        });
+    }
+    Ok(files)
 }
 
 fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBundle> {
@@ -250,6 +317,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         ));
     }
 
+    let files = verify_files(&dir, &manifest.executable, &manifest.files)?;
     let payload_digest = canonical_extension_digest(&manifest_bytes, &actual_exec_sha);
     let sig_path = dir.join("extension.sig.json");
     let sig_report = if sig_path.exists() {
@@ -357,6 +425,14 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         "on_entity_purge": manifest.on_entity_purge,
         "risk_flags": risk_flags.into_iter().collect::<Vec<_>>(),
     });
+    let mut body = body;
+    // Only present when declared, so the review digest of an older manifest is unchanged.
+    if !manifest.files.is_empty() {
+        body["files"] = json!(manifest.files);
+    }
+    if !manifest.tools.is_empty() {
+        body["tools"] = json!(manifest.tools);
+    }
     let review_digest = sha256_hex(body.to_string().as_bytes());
     let mut review = body;
     review["review_digest"] = json!(review_digest);
@@ -366,8 +442,10 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         .to_owned();
     Ok(VerifiedBundle {
         manifest,
+        root: dir,
         exec_path,
         exec_bytes,
+        files,
         review,
         review_digest,
         sig_status,
@@ -380,6 +458,10 @@ pub struct ExternalProcessExtension {
     descriptor: ExtensionDescriptor,
     rpc_methods: Vec<String>,
     exec_path: PathBuf,
+    bundle_root: PathBuf,
+    executable: String,
+    declared_files: BTreeMap<String, String>,
+    timeouts: BTreeMap<String, Duration>,
     sandbox_profile: SandboxProfile,
     requires_network: bool,
     expected_sha256: String,
@@ -412,7 +494,42 @@ fn remaining(deadline: Instant) -> Result<Duration> {
         .ok_or_else(|| err("extension_timeout", "外部扩展调用超时"))
 }
 
+/// The materials a tool call names in its arguments, which is all the call may read.
+fn material_grants(arguments: &Value) -> Vec<MaterialRef> {
+    fn collect(value: &Value, depth: usize, found: &mut Vec<MaterialRef>) {
+        if depth > 8 || found.len() >= 64 {
+            return;
+        }
+        match value {
+            Value::Object(map) => {
+                if let Ok(reference) = serde_json::from_value::<MaterialRef>(value.clone()) {
+                    found.push(reference);
+                } else {
+                    map.values()
+                        .for_each(|item| collect(item, depth + 1, found));
+                }
+            }
+            Value::Array(items) => items
+                .iter()
+                .for_each(|item| collect(item, depth + 1, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    collect(arguments, 0, &mut found);
+    found
+}
+
+const MATERIAL_CHUNK_BYTES: usize = 1024 * 1024;
+
+/// The sealed bytes most recently read for one call, so chunked reads do not re-open the file.
+type MaterialCache = Mutex<Option<(String, Arc<Vec<u8>>)>>;
+
 impl ExternalProcessExtension {
+    fn timeout_for(&self, handler: &str) -> Duration {
+        self.timeouts.get(handler).copied().unwrap_or(CALL_TIMEOUT)
+    }
+
     fn call(
         &self,
         method: &str,
@@ -420,6 +537,18 @@ impl ExternalProcessExtension {
         timeout: Duration,
         state: StateContext<'_>,
     ) -> Result<Value> {
+        self.call_with_grants(method, params, timeout, state, &[])
+    }
+
+    fn call_with_grants(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        state: StateContext<'_>,
+        grants: &[MaterialRef],
+    ) -> Result<Value> {
+        let cache = MaterialCache::default();
         let deadline = Instant::now() + timeout;
         let slot = self
             .bridge
@@ -448,7 +577,7 @@ impl ExternalProcessExtension {
                 method,
                 params,
                 remaining(deadline)?,
-                |method, params| self.host_callback(state, method, params),
+                |method, params| self.host_callback(state, grants, &cache, method, params),
             )
         })();
         let mut slot = self
@@ -487,10 +616,12 @@ impl ExternalProcessExtension {
                 "外部扩展可执行文件在运行期间被修改",
             ));
         }
+        let files = verify_files(&self.bundle_root, &self.executable, &self.declared_files)?;
         remaining(deadline)?;
         let bridge = ProcessBridge::spawn(
             executable_name(&self.exec_path)?,
             &exec_bytes,
+            &files,
             self.sandbox_profile,
             self.requires_network,
             workspace,
@@ -504,14 +635,66 @@ impl ExternalProcessExtension {
         Ok(bridge)
     }
 
+    /// One bounded chunk of a sealed material the current call names in its arguments.
+    fn read_material_chunk(
+        &self,
+        context: &ExtensionContext<'_>,
+        grants: &[MaterialRef],
+        cache: &MaterialCache,
+        params: &Value,
+    ) -> Result<Value> {
+        let (Some(id), Some(sha)) = (params["material_id"].as_str(), params["sha256"].as_str())
+        else {
+            return Err(err("invalid_params", "读取材料需要 material_id 与 sha256"));
+        };
+        let reference = grants
+            .iter()
+            .find(|item| item.material_id == id && item.sha256 == sha)
+            .filter(|item| Some(item.project_id.as_str()) == context.project_id)
+            .ok_or_else(|| err("permission_denied", "本次调用的参数没有授权该材料"))?;
+        let reader = context
+            .materials
+            .ok_or_else(|| err("permission_denied", "宿主没有提供材料读取"))?;
+        let bytes = {
+            let mut cached = cache.lock().unwrap_or_else(|error| error.into_inner());
+            match cached.as_ref().filter(|(key, _)| key == sha) {
+                Some((_, bytes)) => bytes.clone(),
+                None => {
+                    let bytes = Arc::new(reader.read_material(reference)?);
+                    *cached = Some((sha.to_owned(), bytes.clone()));
+                    bytes
+                }
+            }
+        };
+        let offset = params["offset"].as_u64().unwrap_or(0) as usize;
+        let wanted = params["max_bytes"]
+            .as_u64()
+            .map_or(MATERIAL_CHUNK_BYTES, |n| {
+                (n as usize).min(MATERIAL_CHUNK_BYTES)
+            });
+        require(wanted > 0 && offset <= bytes.len(), "材料读取范围无效")?;
+        let end = (offset + wanted).min(bytes.len());
+        Ok(json!({
+            "name":reference.name,"media_type":reference.media_type,
+            "size":bytes.len(),"sha256":reference.sha256,"offset":offset,
+            "content_base64":base64::engine::general_purpose::STANDARD.encode(&bytes[offset..end]),
+            "eof":end == bytes.len()
+        }))
+    }
+
     fn host_callback(
         &self,
         state: StateContext<'_>,
+        grants: &[MaterialRef],
+        cache: &MaterialCache,
         method: &str,
         params: &Value,
     ) -> Result<Value> {
         let (context, access) =
             state.ok_or_else(|| err("permission_denied", "该扩展调用没有状态权限"))?;
+        if method == "host.material.read" {
+            return self.read_material_chunk(context, grants, cache, params);
+        }
         let store = context.state();
         let key = || {
             params["key"]
@@ -633,7 +816,7 @@ impl PlatformExtension for ExternalProcessExtension {
         ctx: &ExtensionContext<'_>,
         request: &PlatformToolRequest,
     ) -> Result<ExtensionToolPlan> {
-        let out = self.call(
+        let out = self.call_with_grants(
             "extension.prepare_tool",
             json!({
                 "project_id": ctx.project_id,
@@ -642,8 +825,9 @@ impl PlatformExtension for ExternalProcessExtension {
                 "owner_id": request.owner_id,
                 "arguments": request.arguments,
             }),
-            CALL_TIMEOUT,
+            self.timeout_for(&request.definition.qualified_name),
             Some((ctx, StateAccess::ReadOnly)),
+            &material_grants(&request.arguments),
         )?;
         Ok(ExtensionToolPlan {
             plan: out.get("plan").cloned().unwrap_or(out),
@@ -666,7 +850,7 @@ impl PlatformExtension for ExternalProcessExtension {
         } else {
             StateAccess::ReadWrite
         };
-        let out = self.call(
+        let out = self.call_with_grants(
             "extension.execute_tool",
             json!({
                 "project_id": ctx.project_id,
@@ -676,8 +860,9 @@ impl PlatformExtension for ExternalProcessExtension {
                 "arguments": request.arguments,
                 "plan": plan,
             }),
-            CALL_TIMEOUT,
+            self.timeout_for(&request.definition.qualified_name),
             Some((ctx, access)),
+            &material_grants(&request.arguments),
         )?;
         match out["status"].as_str().unwrap_or("completed") {
             "completed" => Ok(ExtensionToolResult::Completed(
@@ -709,7 +894,7 @@ impl PlatformExtension for ExternalProcessExtension {
                 "execution_id": request.execution_id,
                 "plan": plan,
             }),
-            CALL_TIMEOUT,
+            self.timeout_for(&request.definition.qualified_name),
             Some((ctx, StateAccess::ReadOnly)),
         )?;
         match out["verdict"].as_str().unwrap_or("unknown") {
@@ -927,6 +1112,7 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
     let bridge = ProcessBridge::spawn(
         executable_name(&verified.exec_path)?,
         &verified.exec_bytes,
+        &verified.files,
         verified.manifest.sandbox_profile,
         verified.manifest.network_enabled(),
         None,
@@ -937,6 +1123,15 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
         descriptor,
         rpc_methods,
         exec_path: verified.exec_path.clone(),
+        bundle_root: verified.root.clone(),
+        executable: verified.manifest.executable.clone(),
+        declared_files: verified.manifest.files.clone(),
+        timeouts: verified
+            .manifest
+            .handlers
+            .iter()
+            .filter_map(|h| Some((h.name.clone(), Duration::from_secs(h.timeout_secs?))))
+            .collect(),
         sandbox_profile: verified.manifest.sandbox_profile,
         requires_network: verified.manifest.network_enabled(),
         expected_sha256: verified.manifest.executable_sha256.clone(),

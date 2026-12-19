@@ -39,8 +39,15 @@ pub struct PromptFacts<'a> {
     pub check_authoring_guidance: Option<(String, String)>,
 }
 
+/// Authorized, verified read access to sealed materials. The kernel checks the current grant
+/// and the pinned digest; an extension still decides which materials one call may name.
+pub trait MaterialReader: Send + Sync {
+    fn read_material(&self, reference: &devdesk_domain::MaterialRef) -> Result<Vec<u8>>;
+}
+
 /// Bounded, domain-neutral kernel context passed into L1 extension callbacks.
 pub struct ExtensionContext<'a> {
+    pub materials: Option<&'a dyn MaterialReader>,
     pub store: &'a dyn ProjectStore,
     pub artifacts: &'a dyn ArtifactStore,
     pub domain_reader: Option<&'a dyn DomainReader>,

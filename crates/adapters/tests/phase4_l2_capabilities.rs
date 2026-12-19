@@ -943,6 +943,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let ws_ext = devdesk_core::extension_for_handler("core.workspace.prepare")
         .expect("core.workspace/1 must be registered");
     let ctx = ExtensionContext {
+        materials: None,
         store: store.as_ref(),
         artifacts: artifacts.as_ref(),
         domain_reader: engine.domain_reader.as_deref(),
