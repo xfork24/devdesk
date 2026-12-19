@@ -32,6 +32,7 @@ pub const EXTERNAL_EXTENSION_SIGNING_DOMAIN: &[u8] = b"devdesk-external-extensio
 pub const MAX_EXTERNAL_EXTENSIONS: usize = 32;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_CONCURRENCY: u32 = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +107,19 @@ pub struct ExternalExtensionManifest {
     /// bundle-relative path to SHA-256. The signed manifest pins every one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
+    /// How many calls may run at once, each in its own process. One by default: an extension
+    /// that keeps state in memory sees every call. More processes cost memory and start-up time,
+    /// so the signed manifest asks for them and the review shows it.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub concurrency: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(value: &u32) -> bool {
+    *value == 1
 }
 
 impl ExternalExtensionManifest {
@@ -275,6 +289,16 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         "外部扩展 id 或 version 无效",
     )?;
     require(
+        (1..=MAX_CONCURRENCY).contains(&manifest.concurrency),
+        "外部扩展的并发数须在 1 到 8 之间",
+    )?;
+    // Ticks, workspace leases and entity purges address one running instance.
+    require(
+        manifest.concurrency == 1
+            || !(manifest.tick_stage || manifest.workspace_leases || manifest.on_entity_purge),
+        "声明并发的扩展不能同时使用周期任务、工作区租约或实体清理",
+    )?;
+    require(
         manifest.handlers.len() <= 32
             && manifest.rpc_methods.len() <= 32
             && manifest.core_inputs.len() <= 16,
@@ -439,6 +463,9 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     if !manifest.tools.is_empty() {
         body["tools"] = json!(manifest.tools);
     }
+    if manifest.concurrency > 1 {
+        body["concurrency"] = json!(manifest.concurrency);
+    }
     let review_digest = sha256_hex(body.to_string().as_bytes());
     let mut review = body;
     review["review_digest"] = json!(review_digest);
@@ -477,14 +504,17 @@ pub struct ExternalProcessExtension {
     tick_stage: bool,
     on_entity_purge: bool,
     bundle: Option<devdesk_core::ConfigurationBundle>,
+    concurrency: usize,
     bridge: Mutex<BridgeSlot>,
     available: Condvar,
 }
 
+/// The processes of one extension. Up to `concurrency` calls run at once, each owning a process
+/// while it runs; a finished call returns its process to `idle` unless it failed or timed out.
 struct BridgeSlot {
-    active: bool,
+    running: usize,
     stopping: bool,
-    process: Option<ProcessBridge>,
+    idle: Vec<ProcessBridge>,
 }
 
 #[derive(Clone, Copy)]
@@ -582,26 +612,30 @@ impl ExternalProcessExtension {
         scope: &MaterialScope,
     ) -> Result<Value> {
         let materials = MaterialState::default();
+        // Waiting for a free process does not use the call's own time: a call that queued behind
+        // others would otherwise time out before it ran. The wait is bounded by the same budget.
+        let queued_until = Instant::now() + timeout;
+        let mut process = {
+            let slot = self
+                .bridge
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let (mut slot, _) = self
+                .available
+                .wait_timeout_while(slot, remaining(queued_until)?, |slot| {
+                    slot.running >= self.concurrency && !slot.stopping
+                })
+                .unwrap_or_else(|error| error.into_inner());
+            if slot.stopping {
+                return Err(err("extension_unavailable", "外部扩展正在退出"));
+            }
+            if slot.running >= self.concurrency {
+                return Err(err("extension_timeout", "等待外部扩展执行槽超时"));
+            }
+            slot.running += 1;
+            slot.idle.pop()
+        };
         let deadline = Instant::now() + timeout;
-        let slot = self
-            .bridge
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let (mut slot, _) = self
-            .available
-            .wait_timeout_while(slot, remaining(deadline)?, |slot| {
-                slot.active && !slot.stopping
-            })
-            .unwrap_or_else(|error| error.into_inner());
-        if slot.stopping {
-            return Err(err("extension_unavailable", "外部扩展正在退出"));
-        }
-        if slot.active {
-            return Err(err("extension_timeout", "等待外部扩展执行槽超时"));
-        }
-        slot.active = true;
-        let mut process = slot.process.take();
-        drop(slot);
         let result = (|| {
             if process.is_none() {
                 process = Some(self.launch_with_deadline(None, deadline)?);
@@ -624,11 +658,12 @@ impl ExternalProcessExtension {
                     "extension_timeout" | "extension_failed"
                 )
             })
+            && let Some(process) = process.take()
         {
-            slot.process = process.take();
+            slot.idle.push(process);
         }
         drop(process);
-        slot.active = false;
+        slot.running -= 1;
         self.available.notify_all();
         result
     }
@@ -880,9 +915,9 @@ impl ExternalProcessExtension {
         self.available.notify_all();
         let mut slot = self
             .available
-            .wait_while(slot, |slot| slot.active)
+            .wait_while(slot, |slot| slot.running > 0)
             .unwrap_or_else(|error| error.into_inner());
-        slot.process = None;
+        slot.idle.clear();
     }
 }
 
@@ -1276,10 +1311,11 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
         tick_stage: verified.manifest.tick_stage,
         on_entity_purge: verified.manifest.on_entity_purge,
         bundle: tool_records::bundle(&verified.manifest)?,
+        concurrency: verified.manifest.concurrency as usize,
         bridge: Mutex::new(BridgeSlot {
-            active: false,
+            running: 0,
             stopping: false,
-            process: Some(bridge),
+            idle: vec![bridge],
         }),
         available: Condvar::new(),
     });

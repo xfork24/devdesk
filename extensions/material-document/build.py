@@ -36,6 +36,8 @@ PRUNE = [
 ]
 PRUNE_PACKAGES = ["pip", "setuptools", "pkg_resources", "_distutils_hack", "wheel"]
 HANDLER_TIMEOUT = 120
+# Each process unpacks its own copy of the runtime (about 90 MiB) and runs one document at a time.
+CONCURRENCY = 4
 
 
 def sha256(data: bytes) -> str:
@@ -118,7 +120,7 @@ def manifest(executable_sha: str, payload_sha: str) -> dict:
     return {
         "format": 1, "id": "material.document", "version": 1, "privileged": False,
         "executable": "bin/main.sh", "executable_sha256": executable_sha,
-        "sandbox_profile": "restricted", "handlers": handlers,
+        "sandbox_profile": "restricted", "handlers": handlers, "concurrency": CONCURRENCY,
         "files": {"payload.tar.gz": payload_sha},
     }
 

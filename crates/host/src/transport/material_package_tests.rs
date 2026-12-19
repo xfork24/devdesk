@@ -160,6 +160,30 @@ fn the_packaged_extension_reads_and_writes_real_documents_through_material_proce
         "{info}"
     );
 
+    // Several requests at once are served by separate processes, not queued behind one.
+    let reads: Vec<_> = std::thread::scope(|scope| {
+        (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    process(
+                        &engine,
+                        &project,
+                        &json!({"command_id": id(), "operation": "image_info", "materials": [image]}),
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|thread| thread.join().unwrap())
+            .collect()
+    });
+    assert!(
+        reads
+            .iter()
+            .all(|read| read.as_ref().is_ok_and(|v| v["size"] == json!([1, 1]))),
+        "{reads:?}"
+    );
+
     // A write: the bundled openpyxl builds a workbook, the extension seals it, and the Host
     // reads it back and accepts it. Then the same bundle reads that file again.
     let made = process(

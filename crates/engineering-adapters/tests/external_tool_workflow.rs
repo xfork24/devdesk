@@ -505,3 +505,130 @@ fn a_bundle_of_many_files_reads_materials_in_chunks_and_honours_handler_timeouts
     assert_eq!(error.code, "extension_executable_tampered");
     shutdown_external_extensions();
 }
+
+/// Sleeps in the handler and reports when it ran and in which process, so the test can see
+/// how many calls overlapped without relying on wall-clock bounds.
+const NAP: &str = r#"#!NODE
+import readline from "node:readline";
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+rl.on("line", async (line) => {
+  if (!line.trim()) return;
+  const { id, method, params } = JSON.parse(line);
+  if (method === "extension.describe") {
+    send({ id, result: { id: "acme.ID", version: 1, handlers: ["acme.ID.nap"], rpc_methods: [] } });
+  } else if (method === "extension.prepare_tool") {
+    send({ id, result: { plan: {} } });
+  } else if (method === "extension.execute_tool") {
+    const start = Date.now();
+    await new Promise((resolve) => setTimeout(resolve, params.arguments.ms ?? 600));
+    send({ id, result: { status: "completed", output: { pid: process.pid, start, end: Date.now() } } });
+  } else {
+    send({ id, error: { code: -32601, message: "unknown", data: { code: "method_not_found" } } });
+  }
+});
+"#;
+
+/// The most calls that were running at the same moment.
+fn peak_overlap(outputs: &[Value]) -> usize {
+    let mut edges: Vec<(i64, i32)> = outputs
+        .iter()
+        .flat_map(|o| {
+            [
+                (o["start"].as_i64().unwrap(), 1),
+                (o["end"].as_i64().unwrap(), -1),
+            ]
+        })
+        .collect();
+    // An end at the same instant as a start is not an overlap.
+    edges.sort();
+    let (mut now, mut peak) = (0, 0);
+    for (_, change) in edges {
+        now += change;
+        peak = peak.max(now);
+    }
+    peak as usize
+}
+
+fn call_in_parallel(
+    extension: &str,
+    project: &str,
+    engine: &Engine,
+    calls: usize,
+    ms: u64,
+) -> Vec<Value> {
+    let ext = extension_for_handler(&format!("acme.{extension}.nap")).unwrap();
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..calls)
+            .map(|_| {
+                scope.spawn(|| {
+                    let ctx = engine.extension_context(Some(project));
+                    let request =
+                        tool_request(project, &format!("acme.{extension}.nap"), json!({"ms": ms}));
+                    match ext.execute_tool(&ctx, &request, &json!({})).unwrap() {
+                        ExtensionToolResult::Completed(output) => output,
+                        ExtensionToolResult::Pending => panic!("the nap completes in one call"),
+                    }
+                })
+            })
+            .collect();
+        threads.into_iter().map(|t| t.join().unwrap()).collect()
+    })
+}
+
+#[test]
+fn an_extension_serves_one_call_at_a_time_unless_its_manifest_declares_more() {
+    let _serial = EXTERNAL.lock().unwrap_or_else(|e| e.into_inner());
+    let temp = tempfile::tempdir().unwrap();
+    for (name, manifest) in [
+        ("serial", json!({"handlers":[{"name":"acme.serial.nap"}]})),
+        (
+            "pool",
+            json!({"handlers":[{"name":"acme.pool.nap"}],"concurrency":3}),
+        ),
+        (
+            "tight",
+            json!({"handlers":[{"name":"acme.tight.nap","timeout_secs":1}]}),
+        ),
+    ] {
+        let (bundle, key) = signed_bundle(
+            temp.path(),
+            name,
+            &format!("acme.{name}"),
+            &NAP.replace("ID", name),
+            manifest,
+            &[],
+        );
+        install(&bundle, &key);
+    }
+    let engine = engine(&temp.path().join("host"));
+    let project = command(&engine, "project.create", None, json!({"title":"Pool"})).unwrap();
+    let project = project["id"].as_str().unwrap().to_owned();
+
+    let serial = call_in_parallel("serial", &project, &engine, 3, 600);
+    assert_eq!(peak_overlap(&serial), 1, "{serial:?}");
+    assert_eq!(
+        serial
+            .iter()
+            .map(|o| o["pid"].as_i64())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        1
+    );
+
+    let pool = call_in_parallel("pool", &project, &engine, 6, 2500);
+    assert_eq!(peak_overlap(&pool), 3, "{pool:?}");
+    assert_eq!(
+        pool.iter()
+            .map(|o| o["pid"].as_i64())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        3,
+        "calls run in at most the declared number of processes"
+    );
+    // A call that waited for the one process still has its whole time to run: each nap takes
+    // 0.6 s of a 1 s limit, and the second call waits 0.6 s before it starts.
+    let tight = call_in_parallel("tight", &project, &engine, 2, 600);
+    assert_eq!(peak_overlap(&tight), 1, "{tight:?}");
+    shutdown_external_extensions();
+}

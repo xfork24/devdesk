@@ -57,6 +57,8 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 清单还可以声明处理器语义和工具记录。`handlers[]` 的每项除 `name`、`read_only`、`requires_network` 外，可写 `requires_runtime_lease`（步骤需要冻结的执行运行时）、`reconciliation`（`none`、`state_publication`、`open_delivery`、`finalize_delivery`、`remote_publish`，决定结果未知时引擎如何恢复）和 `optional_when_input_field_null`（`[输入端口, 字段]`，字段为 `null` 时跳过该步骤）。`tools[]` 为处理器发布工具记录：`identity` 必须以扩展 id（点换成连字符）加连字符开头，`handler` 必须是已声明的处理器，`input_schema` 与 `output_schema` 为对象模式。这些记录随扩展注册为配置包，领域包经 `requires.extensions` 依赖该扩展即可引用，扩展被替换或卸载时一并撤回。这两部分都在签名覆盖的清单里。[清单语义与工具记录](../../../crates/adapters/src/extensions/external_extensions/tool_records.rs) · [工作流端到端用例](../../../crates/engineering-adapters/tests/external_tool_workflow.rs)
 
+`concurrency`（1–8，默认 1）声明同时可运行的调用数，每个调用独占一个进程，进程按需启动并在空闲时复用，超时或失败的进程不再复用。默认 1 时扩展只有一个进程，所有调用依次执行，适合在内存里保存状态的扩展；大于 1 时每个进程各有各的内存，因此不能同时声明 `tick_stage`、`workspace_leases` 或 `on_entity_purge`。排队等待空闲进程不占用调用自己的执行时间：等待上限和执行上限各是该处理器的超时。声明并发会出现在审阅的 `concurrency` 里。
+
 清单的 `files` 把进程运行所需的附加文件（库、模型、脚本）按相对路径固定到 SHA-256，随可执行文件一起落入私有目录，并在每次启动进程前重新核对，文件在磁盘上被改动就拒绝运行。数量上限 256，单个 64 MiB，合计 128 MiB。处理器的 `timeout_secs`（1 到 600，默认 30）限定单次调用的时长，超时的进程会被终止，下一次调用重新启动。调用的参数里点名的材料（`MaterialRef`）可由扩展通过宿主回调 `host.material.read` 分块读取，参数为 `material_id`、`sha256`、`offset` 和可选的 `max_bytes`（单块最多 1 MiB），返回 `content_base64`、`size` 和 `eof`。参数里没有点名的材料即使在同一项目内也会被拒绝（`permission_denied`），读取经过内核的授权和摘要核对。
 
 处理器声明 `writes_materials: true`（不能同时是 `read_only`）后，扩展可以用 `host.material.put` 分块写出自己生成的文件：参数为 `upload_id`、`name`、`purpose`、`offset`（必须等于已收到的字节数，按顺序）、`content_base64`（每块最多 1 MiB）和 `last`。最后一块到达时，宿主在 `extension:<扩展 id>` 隔离键下封存为项目材料并返回引用，相同字节重试得到同一个材料。一次调用最多同时写 8 个文件、合计 64 MiB，调用结束时未封存的内容丢弃。审阅摘要会标出 `writes_project_materials` 风险标记。文件内容是否合法由扩展负责，宿主只核对封存时的容器类型和摘要。
