@@ -1,0 +1,372 @@
+diff --git a/plugins/domain-onboarding/catalog/usage-index.json b/plugins/domain-onboarding/catalog/usage-index.json
+index 9b185cd5..ca3e51ae 100644
+--- a/plugins/domain-onboarding/catalog/usage-index.json
++++ b/plugins/domain-onboarding/catalog/usage-index.json
+@@ -308,6 +308,15 @@
+         "path": "/tools/13",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/13",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -2033,6 +2042,15 @@
+         "path": "/tools/14",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/14",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -3925,6 +3943,15 @@
+         "path": "/tools/11",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/11",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -4341,6 +4368,15 @@
+         "path": "/tools/10",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/10",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -4757,6 +4793,15 @@
+         "path": "/tools/12",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/12",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -5173,6 +5218,15 @@
+         "path": "/tools/17",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/17",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -5589,6 +5643,15 @@
+         "path": "/tools/7",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/7",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -6005,6 +6068,15 @@
+         "path": "/tools/16",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/16",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -6421,6 +6493,15 @@
+         "path": "/tools/15",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/15",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -8117,6 +8198,15 @@
+         "path": "/tools/18",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/18",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -8533,6 +8623,15 @@
+         "path": "/tools/1",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/1",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -8949,6 +9048,15 @@
+         "path": "/tools/2",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/2",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -9365,6 +9473,15 @@
+         "path": "/tools/21",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/21",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -9781,6 +9898,15 @@
+         "path": "/tools/0",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/0",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -10197,6 +10323,15 @@
+         "path": "/tools/6",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/6",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -12089,6 +12224,15 @@
+         "path": "/tools/20",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/20",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -12505,6 +12649,15 @@
+         "path": "/tools/3",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/3",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -12921,6 +13074,15 @@
+         "path": "/tools/5",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/5",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -13337,6 +13499,15 @@
+         "path": "/tools/4",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/4",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -13753,6 +13924,15 @@
+         "path": "/tools/8",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/8",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -14169,6 +14349,15 @@
+         "path": "/tools/9",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/9",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -14585,6 +14774,15 @@
+         "path": "/tools/19",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/tools/19",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:1",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",
+@@ -16367,6 +16565,15 @@
+         "path": "/skills/0",
+         "kind": "reference"
+       },
++      {
++        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:1",
++        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
++        "type": "capability",
++        "version": 1,
++        "scope": "global",
++        "path": "/skills/0",
++        "kind": "reference"
++      },
+       {
+         "reference": "domain-onboarding.cap.plan.coordinator.pi-minimax-m3-1-flash:2",
+         "name": "Onboarding Coordination Capability · Pi · MiniMax M3.1 Flash",

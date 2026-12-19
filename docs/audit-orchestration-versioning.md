@@ -304,3 +304,35 @@ CLAUDE.md 称 `...workflow-feature-development:21` / `standard-engineering-deliv
 **测试**：新增 `crates/adapters/tests/source_revision_identity.rs`（3 个），先失败后通过；其中第 3 次采纳（内容完全相同、该 identity 已有两个 revision）失败，证实了 P1-1 的推断。`cargo test --workspace --locked --no-fail-fast`：1336 通过 / 0 失败；`cargo check --workspace --all-targets` 与 `cargo clippy --workspace --all-targets -- -D warnings` 均无警告。没有回放修复前的全量基线，所以 CLAUDE.md 旧文所称的 23 个失败测试，是否由本次改动修复，无法归因。
 
 **未处理（需要决定方向）**：agent_auto 的 Standard 义务集（`auto_planning.rs:833`）与工具/子 workflow 白名单。`690b8ceb` 的改动并不只是置空 `required`，而是把"按 Standard 展开计划单元再 refine"整体替换成"自由编排 + `build_compose_contract` 契约"，同时去掉了 `source_digest`、`request_digest`、"规划期间领域包已变化"等校验。所以 `refine` 路径是被替换后遗留的死代码。
+
+### 10.1 agent_auto：清理死代码并收窄白名单（2026-12-19）
+
+方向（用户确认）：保留自由编排，清理死代码，收窄白名单。
+
+| 项 | 处理 |
+|---|---|
+| Standard 义务集死代码 | 删除 `AgentPlanProposal::refine` / `refine_phases`（`domain/workflow/auto_plan.rs`）；规划请求里恒为 `null` 的 `required` 键及其 `is_null()` 分支一并去掉（`auto_planning.rs` 的 `materialize` / `apply` / `planning_submission`、`workflow_start.rs`）。`apply` 里 `constrain(..., true)` 恒按生成计划处理。对应的两个只测 `refine` 的断言删除，`planning_units` 的断言保留 |
+| 工具白名单 | 新增 `core/workflow/planning/plan_scope.rs`。计划节点可引用：① 基础 workflow 的 Tool 步骤已使用的工具；② 数据面工具（`workspace.*`、`git.*`、`tests.*`、`material.*`、`entities.*`、`project.*`、`spec.*`、领域工具）；③ 项目已绑定的外部工具。管理面命名空间 `workflow.` / `configuration.` / `package.` / `query.` / `agent.` / `harness.` 默认排除，基础 workflow 自己用到的除外（例如 domain-onboarding 的 `package.prepare` / `package.release`） |
+| 子 workflow 白名单 | 只允许基础 workflow 已有的子 workflow 步骤所指向的 workflow；不再是"项目内所有可见 workflow"，也就不能把基础 workflow 自己再嵌进计划 |
+
+**未处理**：没有恢复 Standard 义务强制。独立评审、测试、覆盖等要求目前只能靠规划 prompt 与 `discussion_rules` 约束，没有契约层校验。
+
+**验证**：`plan_scope` 5 个单元测试通过；`cargo test --workspace --locked --no-fail-fast` 1343 通过 / 0 失败，doctest 重跑通过（第一次出现 `can't find crate devdesk_core` 是工作区被另一个会话并行构建所致）。`clippy -D warnings` 当前被另一个会话尚未提交的测试（`auto_plan.rs` 中 `compose_gives_unprofiled_agent_nodes_the_base_agent_budget`，`field_reassign_with_default`）拦下，不属于本次改动。`plan_scope` 是纯函数测试，`build_compose_contract` 的接线靠既有 agent_auto 集成测试覆盖，没有新增接线级测试。
+
+### 10.2 内核工具归类测试与 Standard 义务的结果级校验（2026-12-19）
+
+**取代 10.1 中的“未处理”一条**：义务不再只靠 prompt，契约层按结果校验，且允许豁免。
+
+| 项 | 处理 |
+|---|---|
+| 工具归类测试 | `plan_scope.rs` 新增 `every_kernel_platform_tool_is_classified_as_data_or_management`：遍历 `kernel/*/tools/*.json`，每个 `platform` 工具必须带管理面前缀，或列入 `DATA_PLANE_TOOLS`；列表里有内核已不存在的工具也会失败。新增工具未归类时 CI 失败，不会被默认放行。已用改名一个条目的方式验证该测试会失败 |
+| 义务的定义 | 不新增“评审/测试”概念。义务就是基础 workflow 已有的守卫：每个步骤 `completion` 规则的每个并列条件，加上每条 `review_policy`（连同其 `rework_policy`）。新文件 `domain/workflow/obligations.rs` |
+| 判定方式 | 只看结果：计划产出了被守卫的步骤（对应交付类型），就必须同时有守卫点名的另一半，否则视为未满足。完全不涉及的守卫仍静默忽略。基础 workflow 中与别的步骤共用交付类型的步骤无法按结果匹配，不强制 |
+| 独立性 | `Independent{author, reviewer}` 重映射后，两个节点由同一 `role_ref` 担任也判为未满足（同一角色绑定同一 Agent，运行时无法满足独立性） |
+| 豁免与留痕 | 计划可带 `waivers:[{obligation, reason}]`。豁免必须有 1–1024 字节理由、对应真实的未满足义务、不得重复。被豁免义务所涉及的步骤强制 `confirmation: human`，Agent 步骤的任务说明追加“已豁免基础流程义务 …：理由”。未豁免的未满足义务会让规划被拒绝，错误信息列出义务 id 和缺少的交付 |
+| 让规划者事先知道 | `compose_catalog.obligations`：`[{id, summary, steps:{基础步骤: 需要产出的交付类型}}]`；规划 prompt 增加了说明 |
+| 顺带修复 | 守卫重映射此前只改写 `step` 字段，`Before{first,second}`、`Independent{author,reviewer}` 引用的步骤名不会随计划节点改名，计划节点与基础步骤同名以外的情况要么被拒要么失效。现在这四个字段也一并重映射（`composed_plan_carries_the_independence_guard_under_its_own_step_keys` 覆盖） |
+
+**验证**：`cargo test --workspace --locked --no-fail-fast` 1355 通过 / 0 失败；`obligations` 10 个单元测试（含两个经 `compose_with_contract` 的端到端用例）；`cargo clippy` 对 lib/bin 目标无警告，`core`、`adapters`、`engineering-adapters`、`host` 的全部目标无警告。`devdesk-domain` 的测试目标仍被另一个会话尚未提交的测试拦下（`auto_plan.rs` 的 `compose_gives_unprofiled_agent_nodes_the_base_agent_budget`，`field_reassign_with_default`），不属于本次改动。
+
+**限制**：① 义务只在基础 workflow 能提供 `step_profiles` 时存在（目前 `build_compose_contract` 仅对领域绑定的工作调用 `inherit_base_profiles`）；② 没有用真实的 software-development 基础 workflow 跑过完整 agent_auto 规划，只有单元与端到端的合成夹具，真实流程里可能出现需要豁免的义务比预期多的情况，需要观察第一批实际运行；③ 基础 workflow 的守卫挂在末端步骤上（只能引用先于它的步骤），义务 id 里的序号是该守卫在 `All` 里的下标，基础 workflow 换 revision 后可能变化，豁免只对当次计划有效，不跨 revision 沿用。

@@ -1,0 +1,2 @@
+material {'material_id': '1c7b8d86-789b-7b1f-be9f-8e114c602c9a', 'revision': 1, 'size': 1249413, 'purpose': 'reference'}
+submitted {"cursor": 1, "digest": "58467454ee45deaacab2770fddb048b60ae7d772edbdf875f19afb4b26f39fd8", "events": "/service/events?project_id=bc4938cd-0fe5-42fe-ac08-7190c8ce06bc&service=domain-onboarding.lifecycle&version=1&request_id=2f1f798b-e176-4142-8d95-fca1376e4af1", "interaction_mode": "interactive", "request_id": "2f1f798b-e176-4142-8d95-fca1376e4af1", "revision": 1, "status": "queued", "version": 1}
