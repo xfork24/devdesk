@@ -405,6 +405,130 @@ mod tests {
         }
     }
 
+    /// Every `(asset, status, event)` either moves to a state the table names or is rejected;
+    /// stopping with the right witness is always legal while active; a terminal request accepts
+    /// nothing; and no transition ever changes the asset or the policy it runs under.
+    #[test]
+    fn state_table_is_total_deterministic_and_never_changes_authority() {
+        use ImprovementAsset::*;
+        let runs = [
+            Run::Proposal,
+            Run::Delivery,
+            Run::Baseline,
+            Run::Verification,
+            Run::Use,
+            Run::Feedback,
+        ];
+        let reasons = [
+            Reason::DeliveryInterrupted,
+            Reason::ExistingCapability,
+            Reason::PolicyChanged,
+            Reason::PolicyExpired,
+            Reason::SelectionChanged,
+            Reason::ExecutionFailed,
+            Reason::Cancelled,
+            Reason::InvalidEvidence,
+            Reason::AttemptsExhausted,
+            Reason::BudgetExhausted,
+            Reason::BaselineMismatch,
+            Reason::EvaluationStopped,
+        ];
+        let mut events: Vec<ImprovementEvent> = runs.iter().map(|r| Launch(*r)).collect();
+        events.extend([
+            Registered,
+            Transferred,
+            DiagnosisRecorded,
+            LessonsRecorded,
+            Interrupted,
+            Recovered,
+            Delivered,
+            ReleaseProgress,
+            ReleaseRequired,
+            GapConfirmed,
+            EvidenceReady,
+            ReleaseApproved,
+            RerunConfirmed,
+            Published,
+            CaseChecked,
+            EvaluationClosed,
+            BaselineMismatch,
+            Rejected,
+            AdoptionPrepared,
+            DecisionRequested,
+            DecisionAccepted,
+            DecisionRejected,
+            Adopted,
+            Used,
+            Acknowledged,
+        ]);
+        let mut accepted = 0;
+        for asset in [Workflow, Skill, Platform] {
+            for status in ImprovementStatus::ACTIVE
+                .into_iter()
+                .chain([Finished, Blocked])
+            {
+                let mut base = request(asset);
+                base.status = status;
+                for event in events
+                    .iter()
+                    .copied()
+                    .chain(reasons.iter().map(|r| Stop(*r)))
+                {
+                    let witness =
+                        base.policy_revision + u64::from(event == Stop(Reason::PolicyChanged));
+                    let first = base.clone().transition(event, witness, 2);
+                    let second = base.clone().transition(event, witness, 2);
+                    assert_eq!(
+                        first.is_ok(),
+                        second.is_ok(),
+                        "{asset:?} {status:?} {event:?}"
+                    );
+                    match first {
+                        Ok(next) => {
+                            accepted += 1;
+                            assert!(ImprovementStatus::ACTIVE.contains(&status));
+                            assert_eq!(next.asset, asset);
+                            assert_eq!(next.policy_id, base.policy_id);
+                            // Only adoption (which consumes the grant) and loss of the policy
+                            // may change the revision a request runs under.
+                            match event {
+                                Adopted => {
+                                    assert_eq!(next.policy_revision, base.policy_revision + 1)
+                                }
+                                Stop(Reason::PolicyChanged) => {}
+                                _ => assert_eq!(
+                                    next.policy_revision, base.policy_revision,
+                                    "{asset:?} {status:?} {event:?}"
+                                ),
+                            }
+                            assert_eq!(next, second.unwrap());
+                        }
+                        Err(_) => {
+                            // Stop is legal for every active status and only for the reasons that
+                            // can end a request from outside.
+                            if let Stop(reason) = event
+                                && ImprovementStatus::ACTIVE.contains(&status)
+                            {
+                                let stoppable = matches!(
+                                    reason,
+                                    Reason::PolicyChanged
+                                        | Reason::PolicyExpired
+                                        | Reason::SelectionChanged
+                                        | Reason::ExecutionFailed
+                                        | Reason::Cancelled
+                                        | Reason::BudgetExhausted
+                                        | Reason::InvalidEvidence
+                                );
+                                assert!(!stoppable, "{status:?} must accept Stop({reason:?})");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(accepted > 30, "the table must admit real transitions");
+    }
+
     #[test]
     fn lessons_are_recorded_only_after_a_proposal_and_never_publish_an_asset() {
         use ImprovementAsset::*;

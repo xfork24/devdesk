@@ -195,10 +195,26 @@ impl ImprovementPolicy {
         )
     }
 
+    /// The assets this policy needs to run an improvement (recursion rule 2).
+    fn closure(&self) -> PolicyClosure {
+        let evaluation = self.evaluation.as_ref();
+        PolicyClosure::of(
+            [
+                self.proposal_workflow_ref.as_str(),
+                self.feedback_workflow_ref.as_str(),
+                self.proposer_ref.as_str(),
+            ]
+            .into_iter()
+            .chain(evaluation.map(|e| e.reviewer_ref.as_str()))
+            .chain(evaluation.map(|e| e.review_workflow_ref.as_str())),
+        )
+    }
+
     fn validate(&self, engine: &Engine, catalog: &ProjectState, scope: &Scope) -> Result<()> {
         if let Some(budget) = &self.budget {
             budget.validate()?;
         }
+        check_not_self_referential(&self.baseline_ref, &self.closure())?;
         let base = reference(catalog, &self.baseline_ref, "workflow", scope)?;
         if let Some(grant) = &self.diagnosis {
             return grant.validate(self, catalog, scope);

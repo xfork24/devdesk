@@ -26,6 +26,9 @@ mod improvement;
 #[path = "workflow/improvement_data.rs"]
 mod improvement_data;
 pub use improvement_data::ImprovementRequestData;
+#[path = "workflow/improvement_meta.rs"]
+mod improvement_meta;
+pub use improvement_meta::*;
 #[path = "workflow/paired_evaluation.rs"]
 mod paired_evaluation;
 pub use paired_evaluation::*;
