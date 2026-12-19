@@ -783,10 +783,26 @@ impl Engine {
     }
 }
 
-impl crate::MaterialReader for Engine {
+impl crate::MaterialAccess for Engine {
     fn read_material(&self, reference: &MaterialRef) -> Result<Vec<u8>> {
         let bytes = Engine::read_material(self, reference)?;
         reference.verify(&bytes)?;
         Ok(bytes)
+    }
+
+    fn seal_material(
+        &self,
+        project: &str,
+        name: &str,
+        purpose: &str,
+        isolation: &str,
+        bytes: &[u8],
+    ) -> Result<MaterialRef> {
+        MaterialRef::validate_name(name, purpose)?;
+        require(
+            !bytes.is_empty() && bytes.len() <= MaterialRef::MAX_BYTES,
+            "封存材料不能为空且不超过 64 MiB",
+        )?;
+        self.seal_scoped_material(project, name, purpose, isolation, bytes)
     }
 }

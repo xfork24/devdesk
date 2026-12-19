@@ -118,6 +118,10 @@ pub(super) fn validate(manifest: &ExternalExtensionManifest) -> Result<()> {
                 .is_none_or(|secs| (1..=600).contains(&secs)),
             "外部扩展处理器超时须在 1 到 600 秒之间",
         )?;
+        require(
+            !(handler.writes_materials && handler.read_only),
+            "只读处理器不能写出材料",
+        )?;
         if let Some([port, field]) = &handler.optional_when_input_field_null {
             require(
                 is_ext_ident(port) && is_ext_ident(field),
@@ -257,5 +261,16 @@ mod tests {
         }
         let m = manifest(json!({"handlers":[{"name":"acme.notes.summarize","timeout_secs":600}]}));
         validate(&m).unwrap();
+    }
+
+    #[test]
+    fn a_read_only_handler_cannot_write_materials() {
+        let bad = manifest(
+            json!({"handlers":[{"name":"acme.notes.summarize","read_only":true,"writes_materials":true}]}),
+        );
+        assert!(validate(&bad).is_err());
+        let ok =
+            manifest(json!({"handlers":[{"name":"acme.notes.summarize","writes_materials":true}]}));
+        validate(&ok).unwrap();
     }
 }

@@ -59,6 +59,8 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 清单的 `files` 把进程运行所需的附加文件（库、模型、脚本）按相对路径固定到 SHA-256，随可执行文件一起落入私有目录，并在每次启动进程前重新核对，文件在磁盘上被改动就拒绝运行。数量上限 256，单个 64 MiB，合计 128 MiB。处理器的 `timeout_secs`（1 到 600，默认 30）限定单次调用的时长，超时的进程会被终止，下一次调用重新启动。调用的参数里点名的材料（`MaterialRef`）可由扩展通过宿主回调 `host.material.read` 分块读取，参数为 `material_id`、`sha256`、`offset` 和可选的 `max_bytes`（单块最多 1 MiB），返回 `content_base64`、`size` 和 `eof`。参数里没有点名的材料即使在同一项目内也会被拒绝（`permission_denied`），读取经过内核的授权和摘要核对。
 
+处理器声明 `writes_materials: true`（不能同时是 `read_only`）后，扩展可以用 `host.material.put` 分块写出自己生成的文件：参数为 `upload_id`、`name`、`purpose`、`offset`（必须等于已收到的字节数，按顺序）、`content_base64`（每块最多 1 MiB）和 `last`。最后一块到达时，宿主在 `extension:<扩展 id>` 隔离键下封存为项目材料并返回引用，相同字节重试得到同一个材料。一次调用最多同时写 8 个文件、合计 64 MiB，调用结束时未封存的内容丢弃。审阅摘要会标出 `writes_project_materials` 风险标记。文件内容是否合法由扩展负责，宿主只核对封存时的容器类型和摘要。
+
 默认的 `sandbox_profile: "restricted"` 在 macOS 使用 Seatbelt，在 Linux 使用 Bubblewrap。Host 从私有目录运行经摘要验证的可执行文件，清理子进程环境，提供单独的临时目录，并默认隔离网络。扩展需要将私有运行资源打包进可执行文件。清单或处理器的 `requires_network` 会进入审阅摘要并开启进程级网络权限。沙箱启动失败会拒绝加载。选择 `"unsandboxed"` 会在审阅中标为高风险，须显式审批对应摘要。[进程隔离](../../../crates/adapters/src/extensions/external_extensions/process_bridge.rs)
 
 `host.state.get`、`put`、`delete` 和 `list` 回调使用当前调用的作用域与扩展命名空间。写入和删除核对 OCC 版本，单个状态值最多 256 KiB。`list` 支持 `prefix`，单次最多返回 7 条。每个扩展请求最多处理 64 次回调。在清单中声明 `core_inputs`、`workspace_leases`、`tick_stage` 或 `on_entity_purge` 可接入相应的宿主入口。工作区挂载须返回授权目录内的路径，可写挂载要求独占租约。项目作用域的处理器、动态 RPC 和生命周期钩子按项目绑定的领域包及其扩展依赖授权。[提供者桥接](../../../crates/adapters/src/extensions/external_extensions/providers.rs) · [外部 L1 验收用例](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs)

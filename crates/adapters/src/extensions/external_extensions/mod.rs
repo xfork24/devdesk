@@ -55,6 +55,9 @@ pub struct ExternalHandlerSpec {
     /// `[input port, field]`: the step is skipped when that workflow input field is `null`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optional_when_input_field_null: Option<[String; 2]>,
+    /// The handler may seal files it produces as project materials (`host.material.put`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub writes_materials: bool,
     /// Seconds one call of this handler may take, 1 to 600. The default is 30.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_secs: Option<u64>,
@@ -392,6 +395,9 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     if manifest.network_enabled() {
         risk_flags.insert("network_handler");
     }
+    if manifest.handlers.iter().any(|h| h.writes_materials) {
+        risk_flags.insert("writes_project_materials");
+    }
     if manifest.sandbox_profile == SandboxProfile::Unsandboxed {
         risk_flags.insert("sandbox_disabled");
     }
@@ -462,6 +468,7 @@ pub struct ExternalProcessExtension {
     executable: String,
     declared_files: BTreeMap<String, String>,
     timeouts: BTreeMap<String, Duration>,
+    writers: BTreeSet<String>,
     sandbox_profile: SandboxProfile,
     requires_network: bool,
     expected_sha256: String,
@@ -494,6 +501,12 @@ fn remaining(deadline: Instant) -> Result<Duration> {
         .ok_or_else(|| err("extension_timeout", "外部扩展调用超时"))
 }
 
+fn field_base64(params: &Value) -> Result<&str> {
+    params["content_base64"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "写出材料需要 content_base64"))
+}
+
 /// The materials a tool call names in its arguments, which is all the call may read.
 fn material_grants(arguments: &Value) -> Vec<MaterialRef> {
     fn collect(value: &Value, depth: usize, found: &mut Vec<MaterialRef>) {
@@ -521,9 +534,29 @@ fn material_grants(arguments: &Value) -> Vec<MaterialRef> {
 }
 
 const MATERIAL_CHUNK_BYTES: usize = 1024 * 1024;
+const MAX_UPLOADS: usize = 8;
 
-/// The sealed bytes most recently read for one call, so chunked reads do not re-open the file.
-type MaterialCache = Mutex<Option<(String, Arc<Vec<u8>>)>>;
+/// What one call may do with materials: read those its arguments name, and write only when its
+/// handler is declared a writer and runs with write access.
+#[derive(Default)]
+struct MaterialScope {
+    grants: Vec<MaterialRef>,
+    may_write: bool,
+}
+
+struct Upload {
+    name: String,
+    purpose: String,
+    bytes: Vec<u8>,
+}
+
+/// Per-call material state: the bytes most recently read, so chunked reads do not re-open the
+/// file, and the files being written. Dropped with the call, so nothing half-written is sealed.
+#[derive(Default)]
+struct MaterialState {
+    cache: Mutex<Option<(String, Arc<Vec<u8>>)>>,
+    uploads: Mutex<BTreeMap<String, Upload>>,
+}
 
 impl ExternalProcessExtension {
     fn timeout_for(&self, handler: &str) -> Duration {
@@ -537,18 +570,18 @@ impl ExternalProcessExtension {
         timeout: Duration,
         state: StateContext<'_>,
     ) -> Result<Value> {
-        self.call_with_grants(method, params, timeout, state, &[])
+        self.call_with_scope(method, params, timeout, state, &MaterialScope::default())
     }
 
-    fn call_with_grants(
+    fn call_with_scope(
         &self,
         method: &str,
         params: Value,
         timeout: Duration,
         state: StateContext<'_>,
-        grants: &[MaterialRef],
+        scope: &MaterialScope,
     ) -> Result<Value> {
-        let cache = MaterialCache::default();
+        let materials = MaterialState::default();
         let deadline = Instant::now() + timeout;
         let slot = self
             .bridge
@@ -577,7 +610,7 @@ impl ExternalProcessExtension {
                 method,
                 params,
                 remaining(deadline)?,
-                |method, params| self.host_callback(state, grants, &cache, method, params),
+                |method, params| self.host_callback(state, scope, &materials, method, params),
             )
         })();
         let mut slot = self
@@ -639,15 +672,16 @@ impl ExternalProcessExtension {
     fn read_material_chunk(
         &self,
         context: &ExtensionContext<'_>,
-        grants: &[MaterialRef],
-        cache: &MaterialCache,
+        scope: &MaterialScope,
+        state: &MaterialState,
         params: &Value,
     ) -> Result<Value> {
         let (Some(id), Some(sha)) = (params["material_id"].as_str(), params["sha256"].as_str())
         else {
             return Err(err("invalid_params", "读取材料需要 material_id 与 sha256"));
         };
-        let reference = grants
+        let reference = scope
+            .grants
             .iter()
             .find(|item| item.material_id == id && item.sha256 == sha)
             .filter(|item| Some(item.project_id.as_str()) == context.project_id)
@@ -656,7 +690,10 @@ impl ExternalProcessExtension {
             .materials
             .ok_or_else(|| err("permission_denied", "宿主没有提供材料读取"))?;
         let bytes = {
-            let mut cached = cache.lock().unwrap_or_else(|error| error.into_inner());
+            let mut cached = state
+                .cache
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             match cached.as_ref().filter(|(key, _)| key == sha) {
                 Some((_, bytes)) => bytes.clone(),
                 None => {
@@ -682,18 +719,100 @@ impl ExternalProcessExtension {
         }))
     }
 
+    /// One sequential chunk of a file the extension produced. The last chunk seals it as a
+    /// project material under this extension's isolation key and returns the reference.
+    fn put_material_chunk(
+        &self,
+        context: &ExtensionContext<'_>,
+        scope: &MaterialScope,
+        state: &MaterialState,
+        params: &Value,
+    ) -> Result<Value> {
+        if !scope.may_write {
+            return Err(err(
+                "permission_denied",
+                "该处理器没有声明或没有获得写出材料的权限",
+            ));
+        }
+        let project = context
+            .project_id
+            .ok_or_else(|| err("permission_denied", "写出材料需要项目作用域"))?;
+        let access = context
+            .materials
+            .ok_or_else(|| err("permission_denied", "宿主没有提供材料封存"))?;
+        let invalid = |message: &str| err("invalid_params", message.to_owned());
+        let field = |name: &str| {
+            params[name]
+                .as_str()
+                .filter(|value| !value.is_empty() && value.len() <= 255)
+                .ok_or_else(|| invalid(&format!("写出材料需要 {name}")))
+        };
+        let (upload_id, name, purpose) = (field("upload_id")?, field("name")?, field("purpose")?);
+        let chunk = base64::engine::general_purpose::STANDARD
+            .decode(field_base64(params)?)
+            .map_err(|_| invalid("材料分块不是有效的 Base64"))?;
+        if chunk.len() > MATERIAL_CHUNK_BYTES {
+            return Err(invalid("材料分块超过 1 MiB"));
+        }
+        let offset = params["offset"]
+            .as_u64()
+            .ok_or_else(|| invalid("写出材料需要 offset"))? as usize;
+        let mut uploads = state
+            .uploads
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let held: usize = uploads.values().map(|upload| upload.bytes.len()).sum();
+        if !uploads.contains_key(upload_id) && uploads.len() >= MAX_UPLOADS {
+            return Err(invalid("一次调用最多同时写出 8 个材料"));
+        }
+        let upload = uploads
+            .entry(upload_id.to_owned())
+            .or_insert_with(|| Upload {
+                name: name.to_owned(),
+                purpose: purpose.to_owned(),
+                bytes: Vec::new(),
+            });
+        if upload.name != name || upload.purpose != purpose || upload.bytes.len() != offset {
+            return Err(invalid("材料分块必须按顺序写入同一个文件"));
+        }
+        if held + chunk.len() > MaterialRef::MAX_BYTES {
+            return Err(invalid("一次调用写出的材料合计不超过 64 MiB"));
+        }
+        upload.bytes.extend_from_slice(&chunk);
+        if params["last"] != true {
+            return Ok(json!({"received":upload.bytes.len()}));
+        }
+        let upload = uploads.remove(upload_id).expect("upload in progress");
+        drop(uploads);
+        let isolation = format!("extension:{}", self.id);
+        let sealed = access.seal_material(
+            project,
+            &upload.name,
+            &upload.purpose,
+            &isolation,
+            &upload.bytes,
+        )?;
+        Ok(json!({"material":sealed}))
+    }
+
     fn host_callback(
         &self,
         state: StateContext<'_>,
-        grants: &[MaterialRef],
-        cache: &MaterialCache,
+        scope: &MaterialScope,
+        materials: &MaterialState,
         method: &str,
         params: &Value,
     ) -> Result<Value> {
         let (context, access) =
             state.ok_or_else(|| err("permission_denied", "该扩展调用没有状态权限"))?;
-        if method == "host.material.read" {
-            return self.read_material_chunk(context, grants, cache, params);
+        match method {
+            "host.material.read" => {
+                return self.read_material_chunk(context, scope, materials, params);
+            }
+            "host.material.put" => {
+                return self.put_material_chunk(context, scope, materials, params);
+            }
+            _ => {}
         }
         let store = context.state();
         let key = || {
@@ -816,7 +935,7 @@ impl PlatformExtension for ExternalProcessExtension {
         ctx: &ExtensionContext<'_>,
         request: &PlatformToolRequest,
     ) -> Result<ExtensionToolPlan> {
-        let out = self.call_with_grants(
+        let out = self.call_with_scope(
             "extension.prepare_tool",
             json!({
                 "project_id": ctx.project_id,
@@ -827,7 +946,10 @@ impl PlatformExtension for ExternalProcessExtension {
             }),
             self.timeout_for(&request.definition.qualified_name),
             Some((ctx, StateAccess::ReadOnly)),
-            &material_grants(&request.arguments),
+            &MaterialScope {
+                grants: material_grants(&request.arguments),
+                may_write: false,
+            },
         )?;
         Ok(ExtensionToolPlan {
             plan: out.get("plan").cloned().unwrap_or(out),
@@ -850,7 +972,7 @@ impl PlatformExtension for ExternalProcessExtension {
         } else {
             StateAccess::ReadWrite
         };
-        let out = self.call_with_grants(
+        let out = self.call_with_scope(
             "extension.execute_tool",
             json!({
                 "project_id": ctx.project_id,
@@ -862,7 +984,11 @@ impl PlatformExtension for ExternalProcessExtension {
             }),
             self.timeout_for(&request.definition.qualified_name),
             Some((ctx, access)),
-            &material_grants(&request.arguments),
+            &MaterialScope {
+                grants: material_grants(&request.arguments),
+                may_write: matches!(access, StateAccess::ReadWrite)
+                    && self.writers.contains(&request.definition.qualified_name),
+            },
         )?;
         match out["status"].as_str().unwrap_or("completed") {
             "completed" => Ok(ExtensionToolResult::Completed(
@@ -1131,6 +1257,13 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
             .handlers
             .iter()
             .filter_map(|h| Some((h.name.clone(), Duration::from_secs(h.timeout_secs?))))
+            .collect(),
+        writers: verified
+            .manifest
+            .handlers
+            .iter()
+            .filter(|h| h.writes_materials)
+            .map(|h| h.name.clone())
             .collect(),
         sandbox_profile: verified.manifest.sandbox_profile,
         requires_network: verified.manifest.network_enabled(),

@@ -352,14 +352,38 @@ rl.on("line", async (line) => {
   }
   const { id, method, params } = message;
   if (method === "extension.describe") {
-    send({ id, result: { id: "acme.docs", version: 1, handlers: ["acme.docs.digest", "acme.docs.slow"], rpc_methods: [] } });
+    send({ id, result: { id: "acme.docs", version: 1, handlers: ["acme.docs.digest", "acme.docs.slow", "acme.docs.copy"], rpc_methods: [] } });
   } else if (method === "extension.prepare_tool") {
     send({ id, result: { plan: {} } });
   } else if (method === "extension.execute_tool" && params.handler === "acme.docs.slow") {
     await new Promise((resolve) => setTimeout(resolve, 5000));
     send({ id, result: { status: "completed", output: {} } });
+  } else if (method === "extension.execute_tool" && params.handler === "acme.docs.copy") {
+    const ref = params.arguments.material;
+    const source = [];
+    for (let offset = 0;;) {
+      const reply = await host("host.material.read", { material_id: ref.material_id, sha256: ref.sha256, offset });
+      const bytes = Buffer.from(reply.result.content_base64, "base64");
+      source.push(bytes);
+      offset += bytes.length;
+      if (reply.result.eof) break;
+    }
+    const inverted = Buffer.from(Buffer.concat(source).map((b) => 255 - b));
+    const step = 1024 * 1024;
+    let sealed;
+    for (let offset = 0; offset < inverted.length; offset += step) {
+      const chunk = inverted.subarray(offset, offset + step);
+      const reply = await host("host.material.put", {
+        upload_id: "copy", name: "inverted.bin", purpose: "result", offset,
+        content_base64: chunk.toString("base64"), last: offset + step >= inverted.length,
+      });
+      if (reply.error) { send({ id, result: { status: "failed", code: reply.error.data.code, message: reply.error.message } }); return; }
+      sealed = reply.result.material ?? sealed;
+    }
+    send({ id, result: { status: "completed", output: { material: sealed } } });
   } else if (method === "extension.execute_tool") {
     const ref = params.arguments.material;
+    const attempt = await host("host.material.put", { upload_id: "x", name: "x.bin", purpose: "result", offset: 0, content_base64: "AA==", last: true });
     const hash = crypto.createHash("sha256");
     let offset = 0, chunks = 0, size = 0;
     for (;;) {
@@ -373,7 +397,7 @@ rl.on("line", async (line) => {
       if (reply.result.eof) break;
     }
     const other = await host("host.material.read", { material_id: "00000000-0000-4000-8000-000000000000", sha256: ref.sha256, offset: 0 });
-    send({ id, result: { status: "completed", output: { sha256: hash.digest("hex"), size, chunks, label: label(), other: other.error?.data?.code } } });
+    send({ id, result: { status: "completed", output: { sha256: hash.digest("hex"), size, chunks, label: label(), other: other.error?.data?.code, put: attempt.error?.data?.code } } });
   } else {
     send({ id, error: { code: -32601, message: `unknown method ${method}`, data: { code: "method_not_found" } } });
   }
@@ -401,6 +425,7 @@ fn a_bundle_of_many_files_reads_materials_in_chunks_and_honours_handler_timeouts
         DOCS,
         json!({"handlers":[
             {"name":"acme.docs.digest"},
+            {"name":"acme.docs.copy","writes_materials":true},
             {"name":"acme.docs.slow","timeout_secs":1}
         ]}),
         &[(
@@ -436,6 +461,34 @@ fn a_bundle_of_many_files_reads_materials_in_chunks_and_honours_handler_timeouts
     );
     // A material the call's arguments do not name is refused, even in the same project.
     assert_eq!(output["other"], "permission_denied");
+
+    // Writing is a separate, declared permission: the digest handler did not get it.
+    assert_eq!(output["put"], "permission_denied");
+
+    // A handler declared as a writer seals what it produced, in chunks, as a project material.
+    let copy = tool_request(&project, "acme.docs.copy", json!({"material":material}));
+    let copy_plan = ext.prepare_tool(&ctx, &copy).unwrap().plan;
+    let ExtensionToolResult::Completed(done) = ext.execute_tool(&ctx, &copy, &copy_plan).unwrap()
+    else {
+        panic!("the copy completes in one call")
+    };
+    let produced: devdesk_domain::MaterialRef =
+        serde_json::from_value(done["material"].clone()).unwrap();
+    let expected: Vec<u8> = content.iter().map(|b| 255 - b).collect();
+    assert_eq!(engine.read_material(&produced).unwrap(), expected);
+    assert_eq!(
+        (produced.name.as_str(), produced.purpose.as_str()),
+        ("inverted.bin", "result")
+    );
+    // Retrying the same call seals the same bytes into the same material.
+    let ExtensionToolResult::Completed(again) = ext.execute_tool(&ctx, &copy, &copy_plan).unwrap()
+    else {
+        panic!("the retry completes")
+    };
+    assert_eq!(
+        again["material"]["material_id"],
+        done["material"]["material_id"]
+    );
 
     // A handler's own timeout applies, and the timed-out process is not reused.
     let slow = tool_request(&project, "acme.docs.slow", json!({}));
