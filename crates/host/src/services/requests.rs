@@ -122,6 +122,58 @@ pub(super) fn submit(
     Ok(receipt)
 }
 
+/// Where a person signs. The link carries no authority: opening it needs a Host session,
+/// and the decision is recorded under that session's subject with `assurance: host_session`.
+/// It names the request so the domain's own page can open it (`service_id`, `service_request`
+/// are the route parameters its pages read).
+fn interaction_link(w: &Workspace, a: &Access, r: &Value) -> Result<Value> {
+    a.requester()?;
+    let interaction = &r["interaction"];
+    let role = interaction["role"].as_str().unwrap_or_default();
+    require(
+        r["status"] == "waiting_interaction" && signer(role),
+        "当前没有待人签署的交互",
+    )?;
+    let project = text(r, "project_id")?;
+    let (domain, _) = w
+        .domain_packages()?
+        .project_binding(project)?
+        .ok_or_else(|| err("domain_inactive", "项目没有启用领域"))?;
+    let service = text(r, "service")?;
+    let version = r["version"].as_u64().ok_or_else(invalid)?;
+    let id = text(r, "id")?;
+    Ok(json!({
+        "request_id":id,"interaction_id":interaction["interaction_id"],
+        "revision":interaction["revision"],"role":role,
+        "path":link_path(project, &domain, service, version, id)?,
+        "needs":"host_session"
+    }))
+}
+
+/// The Host route that opens one request. Every part is a plain identifier, so nothing
+/// needs escaping, and anything else is refused rather than quoted.
+pub(super) fn link_path(
+    project: &str,
+    domain: &str,
+    service: &str,
+    version: u64,
+    id: &str,
+) -> Result<String> {
+    let safe = |value: &str| {
+        !value.is_empty()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':'))
+    };
+    require(
+        [project, domain, service, id].into_iter().all(safe),
+        "链接参数包含不安全字符",
+    )?;
+    Ok(format!(
+        "/?project_id={project}&domain={domain}&service_id={service}&service_version={version}&service_request={id}"
+    ))
+}
+
 pub(super) fn dispatch(
     tx: &Tx<'_>,
     w: &Workspace,
@@ -183,6 +235,7 @@ pub(super) fn dispatch(
                 json!({"items":files.iter().skip(start).take(limit).map(metadata).collect::<Vec<_>>(),"next_cursor":(end<files.len()).then_some(end)}),
             );
         }
+        "service.interaction_link" => return interaction_link(w, a, &r),
         "service.cancel" | "service.respond" | "service.acknowledge" => (),
         _ => return Err(err("method_not_found", "未知服务操作")),
     }

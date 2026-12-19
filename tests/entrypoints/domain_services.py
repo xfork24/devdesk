@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from urllib import request
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "tests/fixtures/domain-services/site"
@@ -77,16 +78,55 @@ def activate(admin, path, service):
     return target
 
 
+# The subject the Host records for its own operator session (the bootstrap identity).
+SIGNER_SUBJECT = "local-owner"
+SIGNER_ROLES = ("approver", "developer_authorizer", "release_approver")
+
+
+class HostSigner(External):
+    """The human who signs, acting through the Host's own session.
+
+    Signing roles can no longer be minted as bearer tokens (`service.grant` refuses them), so a
+    script that needs a signature goes through the operator session of the Host, exactly as a
+    person opening the link from `service.interaction_link` would. There is one operator, so
+    scripts that need several distinct signers cannot be expressed this way.
+    """
+
+    def __init__(self, admin, context):
+        super().__init__(admin.origin, context, "host-session")
+        self.admin = admin
+
+    def fetch(self, path, data=None, headers=None):
+        return self.admin.http.open(
+            request.Request(self.origin + path, data=data, headers=headers or {}),
+            timeout=90,
+        )
+
+
+def refuses_signer_tokens(admin, ctx):
+    """A bearer token must never carry a signing role, whoever asks for it."""
+    for role in SIGNER_ROLES:
+        try:
+            admin.call("service.grant", **ctx, source="site", subject="anyone", role=role)
+        except RuntimeError as exc:
+            assert "Host" in str(exc), exc
+        else:
+            raise AssertionError(f"a {role} bearer token was issued")
+
+
 def grants(admin, projects, *, organization=None):
     users = {}
     for subject, role in [
         ("alice", "requester"),
         ("bob", "requester"),
         ("editor", "reviewer"),
-        ("manager", "approver"),
+        ("manager", None),
     ]:
         users[subject] = {}
         for service, ctx in projects.items():
+            if role is None:
+                users[subject][service] = HostSigner(admin, ctx)
+                continue
             grant = admin.call(
                 "service.grant",
                 **ctx,
@@ -188,7 +228,7 @@ def verified(out, name, snapshot, expected, reviewed):
         gold[1][4], gold[2][0] = 35.5, None
         assert data["certificate"]["digest"] == data["workbook_sha256"]
         assert (
-            data["certificate"]["subject"] == "manager"
+            data["certificate"]["subject"] == SIGNER_SUBJECT
             and data["certificate"]["signature"]
         )
         assert data["reviewer"]["subject"] == "editor"

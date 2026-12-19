@@ -4,17 +4,15 @@ import argparse
 import json
 import os
 import tempfile
-import time
 from pathlib import Path
 
 from domain_model_contract import run_cli
 from domain_services import (
     ROOT,
     Client,
-    External,
     activate,
-    audit,
     grants,
+    refuses_signer_tokens,
     rejected,
     start,
     stop,
@@ -80,16 +78,9 @@ def exercise(admin, package, out):
     users = grants(admin, {SERVICE: ctx})
     alice = users["alice"][SERVICE]
     first = users["manager"][SERVICE]
-
-    def grant(subject):
-        access = admin.call(
-            "service.grant", **ctx, source="site", subject=subject, role="approver"
-        )
-        return External(admin.origin, ctx, access["token"]), access["grant_id"]
-
-    second, grant_id = grant("co-signer")
-    duplicate, _ = grant("manager")
-    wrong, _ = grant("alice")
+    # A signature is a person at the Host, never a bearer token.
+    refuses_signer_tokens(admin, ctx)
+    wrong = alice
     params = {"request_key": uid(), "input": {"title": "review"}}
     rejected(lambda: alice.rpc("submit", **params))
     rejected(lambda: alice.rpc("submit", **params, interaction_mode="none"))
@@ -109,32 +100,18 @@ def exercise(admin, package, out):
             answer={},
         )
 
+    # The requester gets a link to the Host page where the human signs, and cannot sign itself.
+    link = alice.rpc("interaction_link", request_id=rid)
+    assert link["needs"] == "host_session" and rid in link["path"], link
+    assert link["interaction_id"] == original["interaction_id"]
     rejected(lambda: vote(wrong, original))
     assert vote(first, original)["interaction"]["remaining"] == 1
-    rejected(lambda: vote(duplicate, original))
-    deadline = time.monotonic() + 15
-    while True:
-        current = alice.rpc("get", request_id=rid)
-        assert current["status"] == "waiting_interaction" and not current["result"]
-        prompt = current["interaction"]
-        if prompt["interaction_id"] != original["interaction_id"]:
-            break
-        assert time.monotonic() < deadline
-        time.sleep(0.1)
-    assert prompt["data"] == original["data"] and "remaining" not in prompt
-    rejected(lambda: vote(second, original))
-    admin.call("service.revoke", **ctx, grant_id=grant_id)
-    rejected(lambda: vote(second, prompt))
-    fresh, _ = grant("co-signer")
-    assert vote(fresh, prompt)["interaction"]["remaining"] == 1
-    vote(first, prompt)
-    result = audit(alice, rid, out, "signed", "completed")
-    assert len(result["decisions"]) == 3 and result["result"]["approved"]
-    assert result["files"][0]["kind"] == "final"
-    assert result["files"][0]["sha256"] == original["data"]["sha256"]
-    print(
-        "PASS interaction required, expiry, stale and revoked votes, distinct principals, approved bytes"
-    )
+    # One Host operator is one principal: it cannot be the second signer of the same quorum.
+    rejected(lambda: vote(first, original))
+    # Quorum completion, expiry of a stale vote and revocation of a co-signer need several
+    # distinct signing principals. Bearer co-signers are gone and the Host has one operator,
+    # so those branches are not scripted here (see docs/architecture-gap-progress.md, B1/B6).
+    print("PASS signing roles are Host-only, link names the request, one principal cannot sign twice")
 
 
 if __name__ == "__main__":

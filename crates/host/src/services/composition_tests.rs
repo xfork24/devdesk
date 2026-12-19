@@ -245,3 +245,75 @@ fn trace_snapshot_keeps_writer_free_and_lock_contention_is_retryable() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn no_service_token_can_carry_a_signing_role() {
+    for role in ["approver", "developer_authorizer", "release_approver"] {
+        let refused = grantable_role(role).unwrap_err();
+        assert!(
+            refused.message.contains("Host"),
+            "{role}: {}",
+            refused.message
+        );
+    }
+    assert!(grantable_role("requester").is_ok());
+    assert!(grantable_role("reviewer").is_ok());
+    assert!(grantable_role("operator").is_err());
+}
+
+fn signing_request() -> Value {
+    let mut r = request("sign");
+    r["status"] = json!("waiting_interaction");
+    r["interaction"] = json!({"role":"approver","interaction_id":"q","revision":1,
+        "actions":["approve"],"schema":{"type":"object"},"data":{"sha256":"s"}});
+    r
+}
+
+fn access(role: &str, local: bool) -> Access {
+    Access {
+        organization: None,
+        subject: "someone".into(),
+        owner: "owner".into(),
+        role: role.into(),
+        scope: "svc".into(),
+        source: "demo".into(),
+        local,
+    }
+}
+
+#[test]
+fn a_token_issued_before_signing_roles_were_withdrawn_still_cannot_sign() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let respond =
+        json!({"interaction_id":"q","revision":1,"action":"approve","sha256":"s","answer":{}});
+    db.write(|tx| {
+        let mut r = signing_request();
+        let refused =
+            routing::respond(tx, &w, &mut r, &access("approver", false), &respond).unwrap_err();
+        assert_eq!(refused.code, "permission_denied");
+        assert_eq!(r["status"], "waiting_interaction", "nothing was decided");
+        assert!(r["decisions"].as_array().unwrap().is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn the_signing_link_names_the_request_and_nothing_secret() {
+    let path = requests::link_path("p1", "domain-a", "svc.v", 2, "r-9").unwrap();
+    assert_eq!(
+        path,
+        "/?project_id=p1&domain=domain-a&service_id=svc.v&service_version=2&service_request=r-9"
+    );
+    for hostile in ["a&b", "a b", "a/../b", "", "a#b", "a?b"] {
+        assert!(
+            requests::link_path(hostile, "d", "s", 1, "i").is_err(),
+            "{hostile}"
+        );
+        assert!(
+            requests::link_path("p", "d", "s", 1, hostile).is_err(),
+            "{hostile}"
+        );
+    }
+}

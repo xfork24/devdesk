@@ -113,6 +113,7 @@
 | [src/workflow/delegation/prior_basis.rs](../../../crates/core/src/workflow/delegation/prior_basis.rs) | A returning analyst can inspect the specific approved basis they helped prepare, only while its change request is still pending. This never grants access to a target workflow, a signed decision itself or hidden materials. |
 | [src/workflow/delegation/retry.rs](../../../crates/core/src/workflow/delegation/retry.rs) | Bind retries to the last actual outbox revision, including a stopped delivery that no longer appears in the pending set. |
 | [src/workflow/delegation/service.rs](../../../crates/core/src/workflow/delegation/service.rs) | A controller commits the very same durable outbox and completion barrier as a step. Only the host can resolve a logical service to a destination. |
+| [src/workflow/delegation/thread.rs](../../../crates/core/src/workflow/delegation/thread.rs) | The message thread of a delegation: every question the recipient asked and every answer the requester gave, in order, derived from the ticket's own fields. |
 | [src/workflow/evidence/operation_evidence.rs](../../../crates/core/src/workflow/evidence/operation_evidence.rs) | Domain-agnostic operation evidence collection, witnessing, and verification. |
 | [src/workflow/evidence/step_sessions.rs](../../../crates/core/src/workflow/evidence/step_sessions.rs) | Logical step sessions span separately authorized executions. The current StepExecution and immutable history rows form the ledger. No mutable pointer can redirect an old Harness turn or transfer its grant to a new execution. |
 | [src/workflow/evidence/workflow_commits.rs](../../../crates/core/src/workflow/evidence/workflow_commits.rs) | Explicit workflow resources and mutations. A step update never replaces a sibling, and a header update never writes the steps array. |
@@ -161,6 +162,7 @@
 | [src/workflow/planning/workflow_rules.rs](../../../crates/core/src/workflow/planning/workflow_rules.rs) | Business rules consume explicit facts. Activity and waivers contribute their actual resource witnesses to the same optimistic commit. |
 | [src/workflow/reads/workflow_control_reads.rs](../../../crates/core/src/workflow/reads/workflow_control_reads.rs) | Exact read-only control facts do not reconstruct an unrelated frozen plan. |
 | [src/workflow/reads/workflow_detail.rs](../../../crates/core/src/workflow/reads/workflow_detail.rs) | Explicit display facts for one instance. No aggregate runtime restoration. |
+| [src/workflow/recovery/check_recovery.rs](../../../crates/core/src/workflow/recovery/check_recovery.rs) | A manager can reopen the producer of an independently observed test failure inside its original frozen plan. Model prose is never a test receipt. |
 | [src/workflow/recovery/mod.rs](../../../crates/core/src/workflow/recovery/mod.rs) | Workflow retry, repair attempts, retained drafts, and effect reconciliation. |
 | [src/workflow/recovery/reconciliation/admission.rs](../../../crates/core/src/workflow/recovery/reconciliation/admission.rs) | `admit_workflow_reconciliation`、`finish_unresolved_reconciliation` |
 | [src/workflow/recovery/reconciliation/driver.rs](../../../crates/core/src/workflow/recovery/reconciliation/driver.rs) | `drive_native_workflow_reconciliations`、`resume_reconciled_workflow_step`、`observe_native_workflow_reconciliation` |
@@ -174,7 +176,6 @@
 | [src/workflow/recovery/repair_attempts.rs](../../../crates/core/src/workflow/recovery/repair_attempts.rs) | `repair_attempt_id`、`REPAIR_INPUT_PREFIX`、`RecoveryAttention` |
 | [src/workflow/recovery/retries.rs](../../../crates/core/src/workflow/recovery/retries.rs) | A retry/rework creates new execution identities and archives each original attempt. Unknown effects remain behind an explicit reconciliation request. |
 | [src/workflow/recovery/retry_drafts.rs](../../../crates/core/src/workflow/recovery/retry_drafts.rs) | A retry can read the exact draft left by its predecessor. Drafts carry neither workflow output provenance nor authority to satisfy a check. |
-| [src/workflow/recovery/test_recovery.rs](../../../crates/core/src/workflow/recovery/test_recovery.rs) | A manager can reopen the producer of an independently observed test failure inside its original frozen plan. Model prose is never a test receipt. |
 | [src/workflow/workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs) | Invocation authority is checked from real driver/controller leases and exact human decisions, independently of the workflow's business rules. |
 
 <!-- crate-files:end -->

@@ -129,6 +129,13 @@ fn apply(
     let i = &r["interaction"].clone();
     let role = text(i, "role")?;
     let decisions = r["decisions"].as_array().ok_or_else(invalid)?;
+    // Grants issued before signer roles were withdrawn may still exist; they cannot sign.
+    if !a.local && signer(role) {
+        return Err(err(
+            "permission_denied",
+            "签署须由人在 Host 中完成，服务令牌不能代签",
+        ));
+    }
     if !a.local
         && (role != a.role
             || (signer(role)

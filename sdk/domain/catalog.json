@@ -2404,6 +2404,13 @@
         "precondition": "resource_read_set",
         "scope": "explicit"
       },
+      "service.interaction_link": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "explicit"
+      },
       "service.list": {
         "access": "read",
         "extension": null,
@@ -3539,6 +3546,7 @@
     "service.files",
     "service.get",
     "service.grant",
+    "service.interaction_link",
     "service.list",
     "service.list_requests",
     "service.publish",

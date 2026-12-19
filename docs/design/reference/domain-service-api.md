@@ -15,12 +15,14 @@
 |---|---|
 | `requester` | 自己的上传、草稿、受理、状态、事件、补件、答复、取件、签收和取消 |
 | `reviewer` | 同来源中指派给复核角色的待办与已参与的请求，按待办合同提交补充或修改 |
-| `approver` | 同来源中的送审稿与审批，不能下载原件。不能以发起人或本单复核人的身份代签 |
-| `developer_authorizer` | 对已确认的接入依据单独授权正式研发 |
-| `release_approver` | 审阅上线范围、版本和回退依据并作出发布决定 |
+| `approver` | 仅 Host 会话。同来源中的送审稿与审批，不能下载原件。不能以发起人或本单复核人的身份代签 |
+| `developer_authorizer` | 仅 Host 会话。对已确认的接入依据单独授权正式研发 |
+| `release_approver` | 仅 Host 会话。审阅上线范围、版本和回退依据并作出发布决定 |
 | 自带工作台 | 通过现有 Host 会话、项目、包和页面租约校验。业务操作再核对声明的目标、版本、读写类别、受限字段和已有权限 |
 
-这是网站后端代表已认证人员调用的模式。测试站点的具名账号和自动点击是模拟人员决定。部署方负责核实网站登录身份及角色归属。配置专用项目签署策略时，服务签署路径拒绝使用普通网站授权代替更严格的人员策略。
+**签署角色不能作为服务令牌签发。** `service.grant` 只接受 `requester` 与 `reviewer`，其余角色被拒绝并提示改走 Host 会话；`respond` 路径对非本地会话的签署角色同样拒绝，因此此前签发的同类令牌也不能签署。签署人在 Host 页面完成，决定的 `assurance` 为 `host_session`。网站后端用 `service.interaction_link`（请求方角色，读）取得待签请求的 Host 路径，字段 `request_id`、`interaction_id`、`revision`、`role`、`path`、`needs`（固定 `host_session`），再把用户带到该页面；请求不在 `waiting_interaction` 或当前待办不是签署角色时报错，路径只含标识符且不含令牌。
+
+以下是网站后端代表已认证人员调用的模式，适用于 `requester` 与 `reviewer`。测试站点的具名账号和自动点击是模拟人员决定。部署方负责核实网站登录身份及角色归属。配置专用项目签署策略时，服务签署路径拒绝使用普通网站授权代替更严格的人员策略。
 
 ## 发现、短操作与提交
 
@@ -33,6 +35,7 @@
 | 自带工作台的 `service.query/command` | 携带清单中声明的 `operation` 和 `input`。由 Web SDK 映射，Host 重新解析并执行原有会话和沙箱检查。外部凭据不能自由选择工作台底层 RPC |
 | `service.submit` | 传 `request_key`、`input`、有序 `files`，可选 `interaction_mode`。省略模式为 `none`，仅支持交互的服务须显式传 `interactive`。返回编号、冻结摘要、有效模式、游标及事件路径 |
 | `service.get`、`service.list_requests` | 单笔用 `request_id`。列表接受 `limit` 及返回的 `next_cursor` 作为 `cursor`。每笔包含 `status`、`revision`、`progress`、`interaction`、`files`、`result` 和 `error` |
+| `service.interaction_link` | 传 `request_id`。返回待签请求在 Host 中的路径，见上文角色说明。只给请求方，不执行签署 |
 
 在项目、服务版本、组织、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。
 
@@ -183,4 +186,4 @@ node --test tests/entrypoints/controller_services.mjs
 | `rate_limited` | 429 | 达到并发流上限 |
 | `storage_busy` | 503 | 带 `Retry-After`，可重试 |
 
-**决定的 `assurance`。** 每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。接入方应按需要决定是否接受 `bearer_grant` 的签署。旧决定没有该字段。
+**决定的 `assurance`。** 每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。签署角色已不再允许使用令牌，新决定的签署均为 `host_session`；`bearer_grant` 只会出现在此前留下的旧决定中。旧决定可能没有该字段。

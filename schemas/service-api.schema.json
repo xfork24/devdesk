@@ -195,6 +195,20 @@
         "items": { "type": "array", "items": { "$ref": "#/$defs/ServiceSnapshot" } },
         "next_cursor": { "type": ["integer", "null"] }
       }
+    },
+    "ServiceInteractionLinkResult": {
+      "description": "Result of service.interaction_link. The path carries no authority: a person opens it on a Host session and signs there, and the decision is recorded under that session's subject with assurance host_session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id", "interaction_id", "revision", "role", "path", "needs"],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/Identifier" },
+        "interaction_id": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "role": { "enum": ["approver", "developer_authorizer", "release_approver"] },
+        "path": { "type": "string", "pattern": "^/\\?project_id=" },
+        "needs": { "const": "host_session" }
+      }
     }
   }
 }

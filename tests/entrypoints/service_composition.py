@@ -13,6 +13,9 @@ from domain_services import (
     ROOT,
     Client,
     External,
+    HostSigner,
+    SIGNER_SUBJECT,
+    refuses_signer_tokens,
     rejected,
     start,
     stop,
@@ -311,18 +314,19 @@ def check(host, out, folder, decisions=False, silent=False):
             prompt = wait(alice, rid, ["waiting_interaction"])["interaction"]
             assert prompt["role"] == "approver" and prompt["data"]["line"] == 2
 
-            def manager():
-                grant = admin.call(
-                    "service.grant",
-                    **scope,
-                    subject="manager",
-                    role="approver",
-                    source="site",
-                    organization="company-one",
-                )
-                return grant["grant_id"], External(url, scope, grant["token"])
-
-            key, old = manager()
+            # A signing role cannot be a bearer token; the signer is the Host's own session.
+            refuses_signer_tokens(admin, scope)
+            requester = admin.call(
+                "service.grant",
+                **scope,
+                subject="manager",
+                role="requester",
+                source="site",
+                organization="company-one",
+            )
+            old = External(url, scope, requester["token"])
+            key = requester["grant_id"]
+            signer = HostSigner(admin, scope)
             decision = {
                 "command_id": uid(),
                 "request_id": rid,
@@ -335,7 +339,6 @@ def check(host, out, folder, decisions=False, silent=False):
             admin.call("service.revoke", **scope, grant_id=key)
             rejected(lambda: old.rpc("respond", **decision))
             rejected(lambda: alice.rpc("respond", **decision))
-            _, signer = manager()
             rejected(lambda: signer.rpc("respond", **{**decision, "sha256": "0" * 64}))
             safe = signer.rpc("get", request_id=rid)
             assert safe["input"] is None and not any(
@@ -357,7 +360,7 @@ def check(host, out, folder, decisions=False, silent=False):
             tree = trace(rid)
             b = next(x["request"] for x in tree["children"] if x["key"] == "rows")
             leaf = b["children"][0]["request"]
-            assert leaf["decisions"][-1]["subject"] == "manager"
+            assert leaf["decisions"][-1]["subject"] == SIGNER_SUBJECT
             assert leaf["decisions"][-1]["sha256"] == decision["sha256"]
             assert (
                 len({n["decisions"][-1]["interaction_id"] for n in (tree, b, leaf)})
