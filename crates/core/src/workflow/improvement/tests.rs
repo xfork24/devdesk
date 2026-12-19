@@ -423,6 +423,7 @@ fn adoption_mode_gates_publication_and_keeps_old_policies_byte_stable() {
     ] {
         policy.adoption_mode = mode;
         assert_eq!(policy.requires_human_decision(), human, "{mode:?}");
+        assert_eq!(policy.adoption_mode_is_canary(), mode == AdoptionMode::Canary);
         let again: ImprovementPolicy =
             serde_json::from_value(serde_json::to_value(&policy).unwrap()).unwrap();
         assert_eq!(again.adoption_mode, mode);

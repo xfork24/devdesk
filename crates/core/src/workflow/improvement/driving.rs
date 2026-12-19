@@ -869,6 +869,12 @@ impl Iteration<'_> {
             }
         }
         if adopted_use {
+            if !passed && self.policy.adoption_mode_is_canary() {
+                // The canary regressed in real use: return to the previous selection before
+                // recording the failure, so a retry after a crash never leaves it adopted.
+                self.engine
+                    .canary_rollback(self.project()?, &self.request.id)?;
+            }
             let mut next = self.request.data.clone();
             next["outcome"] = json!(if passed {
                 "accepted"

@@ -567,7 +567,7 @@ mod lesson_revocation_tests {
             let mut calls = self.calls.lock().unwrap();
             *calls += 1;
             let mut ids: Vec<_> = self.active.lock().unwrap().iter().cloned().collect();
-            if *calls % 2 == 0 {
+            if (*calls).is_multiple_of(2) {
                 ids.reverse();
             }
             Ok(ids

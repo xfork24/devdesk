@@ -269,8 +269,8 @@ impl Engine {
                 now,
             };
             let fresh = |proposed: &devdesk_domain::ProposedLesson,
-                             replaces: &[Id],
-                             plan: &mut LessonPlan|
+                         replaces: &[Id],
+                         plan: &mut LessonPlan|
              -> Result<AgentLesson> {
                 let mut lesson = proposed.clone().into_lesson(&identity("new"))?;
                 require(

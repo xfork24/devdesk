@@ -148,6 +148,10 @@ fn handoff_sources(step: &StepDefinition) -> BTreeMap<&str, &PortSource> {
 }
 
 impl ImprovementPolicy {
+    pub(super) fn adoption_mode_is_canary(&self) -> bool {
+        self.adoption_mode == AdoptionMode::Canary
+    }
+
     /// Whether adoption waits for an explicit decision instead of publishing as soon as
     /// the evaluation is eligible. A platform release has its own signed executor and no
     /// operator decision state, so the flag never applies to it.

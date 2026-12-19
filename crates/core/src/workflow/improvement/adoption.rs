@@ -428,6 +428,36 @@ impl Engine {
         })
     }
 
+    /// A canary adoption that regresses in real use is rolled back by the coordinator itself, not
+    /// by a person. It runs the ordinary rollback with the preview it just recomputed, so every
+    /// precondition (same policy revision, same adopted selection, no earlier rollback) still
+    /// holds. Idempotent: an already rolled back adoption is left as it is.
+    pub(super) fn canary_rollback(&self, project: &str, id: &str) -> Result<bool> {
+        let done = one(self.store.as_ref(), "governance", &fact_id("rollback", id))?;
+        if done.value.is_some() {
+            return Ok(false);
+        }
+        let basis = self.rollback_basis(project, id)?;
+        require(
+            basis.grant.adoption_mode_is_canary(),
+            "只有灰度采用的改进才能自动回退",
+        )?;
+        let command = Command {
+            command_id: format!("canary-rollback:{id}"),
+            target: Some(id.to_owned()),
+            expected_revision: Some(basis.policy_row.revision),
+            payload: json!({"preview_digest":basis.plan.preview["preview_digest"]}),
+        };
+        let fingerprint = command_fingerprint("workflow.improvement.rollback", &command);
+        let context = InvocationContext::operator(
+            Some(project.to_owned()),
+            "improvement-coordinator".into(),
+            "canary_coordinator",
+        );
+        self.rollback_improvement(&command, &fingerprint, &context)?;
+        Ok(true)
+    }
+
     pub(super) fn rollback_preview(&self, project: &str, id: &str) -> Result<Value> {
         Ok(self.rollback_basis(project, id)?.plan.preview)
     }
