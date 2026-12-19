@@ -203,13 +203,17 @@ def acceptance(args, admin, target):
                         == draft["interaction"]["data"]["sha256"]
                     )
                 else:
-                    website(
+                    # The approver signs in the Host; a site token cannot.
+                    pending = draft["interaction"]
+                    users["host_manager" if reverse else "manager"][REPORT].rpc(
                         "respond",
-                        id=rid,
-                        user="host_manager" if reverse else "manager",
-                        action="批准发布",
-                        reason="Verified handoff",
-                        close=True,
+                        request_id=rid,
+                        command_id=uid(),
+                        interaction_id=pending["interaction_id"],
+                        revision=pending["revision"],
+                        action="approve",
+                        answer={"reason": "Verified handoff"},
+                        sha256=pending["data"]["sha256"],
                     )
                 final = audit(caller, rid, out, label, "completed")
                 if label == "internal-review":

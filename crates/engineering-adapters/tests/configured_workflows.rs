@@ -11601,13 +11601,23 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
         }
 
         fn fetch_delivery_target(&self, _: &RepositoryContext, expected: &str) -> Result<()> {
-            assert_eq!(expected, "a".repeat(40));
+            // The frozen parent, or the head an earlier attempt of this delivery left on the
+            // candidate branch (fetched so its parent can be compared with the new push).
+            assert!(
+                [&"a".repeat(40), &"c".repeat(40)].contains(&&expected.to_owned()),
+                "unexpected fetch of {expected}"
+            );
             Ok(())
         }
 
         fn commit_parents(&self, _: &RepositoryContext, candidate: &str) -> Result<Vec<String>> {
-            assert_eq!(candidate, "d".repeat(40));
-            Ok(vec!["a".repeat(40)])
+            // The new candidate sits on the frozen parent. A branch head already on the remote
+            // sits on another commit, so it was not produced by this delivery's frozen target.
+            match candidate {
+                c if c == "d".repeat(40) => Ok(vec!["a".repeat(40)]),
+                c if c == "c".repeat(40) => Ok(vec!["b".repeat(40)]),
+                other => panic!("unexpected parents query for {other}"),
+            }
         }
 
         fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {

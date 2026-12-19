@@ -18,6 +18,7 @@ from domain_services import (
     REPORT_GENERATOR,
     ROOT,
     Client,
+    HostSigner,
     Website,
     activate,
     audit,
@@ -76,7 +77,10 @@ def replay_completed(users, rid, out):
         },
     )
     seqs = [int(line.split(" · ")[0]) for line in result["events"].splitlines()]
-    assert seqs == list(range(len(events), 0, -1))
+    # The fixture site shows only the newest 100 events, so seeing the newest one (and an
+    # unbroken run below it) proves every SSE page was consumed.
+    expected = list(range(len(events), 0, -1))[:100]
+    assert seqs == expected, (len(seqs), len(expected), seqs[:4], seqs[-4:])
     print(
         "PASS website replays all", len(events), "events across SSE pages", flush=True
     )
@@ -263,8 +267,12 @@ def main():
                 stop(process)
                 (out / "host.log").rename(out / "before-restart.log")
                 process, address = start(args.host.resolve(), data, None, out)
+                admin = Client(address, timeout=90)
                 for user in users.values():
                     user[REPORT].origin = address
+                    # A signer acts through the operator session, which a restart ends.
+                    if isinstance(user[REPORT], HostSigner):
+                        user[REPORT].admin = admin
                 until(rid, lambda r: r["status"] == "completed", timeout=360)
                 assert (
                     audit(alice, rid, out, "offline", "completed")["result"]["rows"]

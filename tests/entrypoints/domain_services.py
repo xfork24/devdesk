@@ -387,13 +387,16 @@ def acceptance(users, samples, out, restart, admin):
         browser("close", user="manager")
         admin = restart()
         assert manager.rpc("get", request_id=b)["interaction"] == i1
-        browser(
+        # The approver signs in the Host, not through the site: act as that person.
+        manager.rpc(
             "respond",
-            id=b,
-            user="manager",
-            action="退回重审",
-            reason="请按原件更正 E2 并将 A3 留空",
-            close=True,
+            request_id=b,
+            command_id=uid(),
+            interaction_id=i1["interaction_id"],
+            revision=i1["revision"],
+            action="return",
+            answer={"reason": "请按原件更正 E2 并将 A3 留空"},
+            sha256=i1["data"]["sha256"],
         )
         review = wait(client, b, ["waiting_interaction"])["interaction"]
         assert review["role"] == "reviewer"
@@ -429,7 +432,7 @@ def acceptance(users, samples, out, restart, admin):
             files=[[i2["data"]["file_id"], "draft-2.xlsx"]],
             shot="revised",
         )
-        browser("respond", user="manager", action="批准发布", close=True)
+        manager.rpc("respond", **decision(i2, i2["data"]["sha256"]))
         result = audit(client, b, out, "approved", "completed")
         download(b, result, "approved")
         second = verified(out, "approved", result, expected, True)
@@ -459,14 +462,30 @@ def acceptance(users, samples, out, restart, admin):
             browser(id=c, user=user, reopen=True, state="waiting_interaction")
             browser("cancel", id=c, reopen=True)
             audit(client, c, out, "cancel-" + gate, "cancelled")
-            browser(
-                "respond",
-                user=user,
-                stale=True,
-                action="确认复核" if gate == "reviewer" else "批准发布",
-                reject=True,
-                close=True,
-            )
+            if gate == "approver":
+                # A signer acts in the Host, so the stale decision is sent as that person.
+                pending = snap["interaction"]
+                rejected(
+                    lambda: users["manager"][REPORT].rpc(
+                        "respond",
+                        request_id=c,
+                        command_id=uid(),
+                        interaction_id=pending["interaction_id"],
+                        revision=pending["revision"],
+                        action="approve",
+                        answer={},
+                        sha256=pending["data"]["sha256"],
+                    )
+                )
+            else:
+                browser(
+                    "respond",
+                    user=user,
+                    stale=True,
+                    action="确认复核",
+                    reject=True,
+                    close=True,
+                )
             browser(id=c, reopen=True, state="cancelled", shot="cancel-" + gate)
             assert (
                 client.rpc("cancel", request_id=c, command_id=uid())["status"]
@@ -485,7 +504,8 @@ def acceptance(users, samples, out, restart, admin):
         rejected(lambda: other.rpc("cancel", request_id=a, command_id=uid()))
         rejected(lambda: other.stream("events", request_id=a))
         original_file = direct["files"][0]
-        for principal in [other, manager]:
+        # `manager` is the Host operator, who may read every request; only a site user is isolated.
+        for principal in [other]:
             rejected(
                 lambda principal=principal: principal.stream(
                     "file", request_id=a, file_id=original_file["file_id"], revision=1
@@ -625,10 +645,15 @@ def main():
                     process, address = start(
                         args.host.resolve(), Path(data) / "data", None, out
                     )
+                    fresh = Client(address, timeout=90)
                     for clients in users.values():
                         for client in clients.values():
                             client.origin = address
-                    return Client(address, timeout=90)
+                            # A signer acts through the operator session, which does not
+                            # survive the restart: give it the new one.
+                            if isinstance(client, HostSigner):
+                                client.admin = fresh
+                    return fresh
 
                 acceptance(users, samples, out, restart, admin)
         finally:
