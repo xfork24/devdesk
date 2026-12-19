@@ -42,8 +42,10 @@ export type ServiceDecision = {
   at: number;
   prompt_digest?: string;
   answer_digest?: string;
+  /** The identity provider that vouched for the signer. Present when assurance is idp_assertion. */
+  issuer?: string;
   /** How the signer was identified. A Host session proves a person; a bearer grant only proves whom the operator minted the token for. Absent on decisions recorded before this field existed. */
-  assurance?: "host_session" | "bearer_grant";
+  assurance?: "host_session" | "bearer_grant" | "idp_assertion";
 };
 
 /** Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files. */
