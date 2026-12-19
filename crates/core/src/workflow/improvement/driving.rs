@@ -26,6 +26,40 @@ struct Replacement {
     value: Value,
 }
 
+/// Inputs of `Iteration::verify_skill_runtime`.
+struct SkillRun<'a> {
+    skill: &'a SkillTarget,
+    agent: &'a str,
+    run: &'a WorkflowHeaderFacts,
+    workflow: &'a str,
+    candidate: &'a str,
+    baseline: bool,
+    ordinary_use: bool,
+    reads: ReadSet,
+    passed: bool,
+}
+
+struct SkillChecked {
+    runtime: Value,
+    test_evidence: Value,
+    passed: bool,
+    reads: ReadSet,
+}
+
+enum SkillVerdict {
+    /// The request already advanced (ordinary use accepted).
+    Settled,
+    Checked(SkillChecked),
+}
+
+/// Result of judging a verification case's checks (see `Iteration::check_outputs`).
+struct CheckedOutputs<'a> {
+    passed: bool,
+    reads: ReadSet,
+    observations: Vec<Value>,
+    invalid_source: Option<&'a str>,
+}
+
 impl Candidate {
     fn apply(&self, policy: &ImprovementPolicy, base: &ConfigurationRecord) -> Result<Value> {
         require(
@@ -765,8 +799,6 @@ impl Iteration<'_> {
             "验收并未实际执行确切候选",
         )?;
         let mut reads = ReadSet::new(run_guards(&run).to_vec())?;
-        let mut runtime = Value::Null;
-        let mut test_evidence = Value::Null;
         let mut passed = true;
         if ordinary_use && skill.is_none() {
             let mut next = self.request.data.clone();
@@ -778,100 +810,26 @@ impl Iteration<'_> {
                 "decision_id":decision});
             return self.save(Event::Used, next, reads);
         }
+        let (mut runtime, mut test_evidence) = (Value::Null, Value::Null);
         if let (Some(skill), Some(agent)) = (skill, &agent) {
-            let (_, guards, output) =
-                self.source_output(&run, &skill.evaluation_step, &skill.evaluation_port, "")?;
-            require(
-                output["agent_revision_id"] == *agent,
-                "岗位验收使用了错误的 Agent 修订",
-            )?;
-            let catalog = self.engine.store.configuration_snapshot()?;
-            let selected = catalog
-                .state
-                .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
-            let role = catalog
-                .state
-                .resolve_agent(self.policy.skill_agent())?
-                .role_ref
-                .ok_or_else(|| err("configuration_required", "缺少改进角色"))?;
-            let binding: Option<AgentRuntimeBinding> =
-                serde_json::from_value(selected.data["role_runtime_bindings"][&role].clone())
-                    .map_err(|e| err("invalid_configuration", e.to_string()))?;
-            let baseline_agent = catalog
-                .state
-                .resolve_agent_with_runtime(self.policy.skill_agent(), binding.as_ref())?;
-            require(
-                output["model_ref"] == baseline_agent.model_ref
-                    && output["harness_ref"] == baseline_agent.harness_ref,
-                "新旧岗位方法须使用相同的 Model 和 Harness",
-            )?;
-            runtime = output;
-            reads = reads.merge(guards.versions().iter().cloned())?;
-            let skill_ref = if baseline {
-                &skill.skill_ref
-            } else {
-                &candidate
-            };
-            let definitions = &run.instance.plan.definitions;
-            let frozen_capability = definitions
-                .get(agent)
-                .and_then(|row| row.refs.get("capability_ref"))
-                .and_then(Value::as_str)
-                .and_then(|reference| definitions.get(reference));
-            require(
-                frozen_capability
-                    .and_then(|row| row.refs.get("skills"))
-                    .and_then(Value::as_array)
-                    .is_some_and(|skills| {
-                        if baseline && skill_ref == personal::EMPTY {
-                            json!(skills) == json!(baseline_agent.skills)
-                        } else {
-                            skills.iter().any(|value| value == skill_ref)
-                                && definitions.contains_key(skill_ref)
-                        }
-                    }),
-                "验收冻结的 Agent 未装载确切 Skill 修订",
-            )?;
-            if ordinary_use {
-                require(
-                    self.request.data["use_decision_id"].is_string(),
-                    "实际岗位使用缺少接纳决定",
-                )?;
-                let tested = &self.request.data["verification"][0]["agent_output"];
-                require(
-                    [
-                        "model_ref",
-                        "harness_ref",
-                        "tool_refs",
-                        "environment_digest",
-                    ]
-                    .iter()
-                    .all(|key| !tested[*key].is_null() && tested[*key] == runtime[*key]),
-                    "实际工作采用的运行环境与岗位验收不一致",
-                )?;
-                let mut next = self.request.data.clone();
-                next["outcome"] = json!("accepted");
-                next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
-                    "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
-                    "work_configuration_ref":run.instance.plan.work_configuration_ref,"skill_ref":skill_ref,
-                    "decision_id":next["use_decision_id"], "agent_output":runtime});
-                return self.save(Event::Used, next, reads);
-            }
-            if !skill.failure_evidence_step.is_empty() {
-                let (output, guards, decision) = skill
-                    .observation(self.engine, &run)?
-                    .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
-                require(
-                    matches!(
-                        decision.outcome,
-                        EvaluationOutcome::Passed | EvaluationOutcome::Failed
-                    ),
-                    "方法验收环境异常或缺少可归因证据",
-                )?;
-                passed &= decision.outcome == EvaluationOutcome::Passed;
-                reads = reads.merge(guards.versions().iter().cloned())?;
-                test_evidence = json!(decision);
-                test_evidence["output"] = output;
+            match self.verify_skill_runtime(SkillRun {
+                skill,
+                agent,
+                run: &run,
+                workflow,
+                candidate: &candidate,
+                baseline,
+                ordinary_use,
+                reads,
+                passed,
+            })? {
+                SkillVerdict::Settled => return Ok(()),
+                SkillVerdict::Checked(checked) => {
+                    reads = checked.reads;
+                    passed = checked.passed;
+                    runtime = checked.runtime;
+                    test_evidence = checked.test_evidence;
+                }
             }
         }
         let sources = rejection
@@ -884,67 +842,12 @@ impl Iteration<'_> {
                     .find(|s| s.key == step.step)
             })
             .map(handoff_sources);
-        let mut invalid_source = None;
-        let mut observations = Vec::new();
-        for check in &case.checks {
-            check.validate()?;
-            if check.op == CheckOp::StepCompletesWithout {
-                // Judges the step itself: it must have completed, without the named failure.
-                let code = check.equals.as_str().unwrap_or_default();
-                let matched = run
-                    .instance
-                    .steps
-                    .iter()
-                    .filter(|s| s.step == check.step)
-                    .all(|s| {
-                        s.status == StepExecutionStatus::Completed
-                            && s.failure.as_ref().is_none_or(|f| f.code != code)
-                    })
-                    && run.instance.steps.iter().any(|s| s.step == check.step);
-                passed &= matched;
-                observations.push(json!({"step":check.step,"op":"step_completes_without",
-                    "matched":matched}));
-                continue;
-            }
-            match self.source_output(&run, &check.step, &check.port, &check.pointer) {
-                Ok((value, guards, output)) => {
-                    let matched = match check.judge_value(&value) {
-                        Some(matched) => matched,
-                        None => self
-                            .engine
-                            .tool_executor
-                            .as_ref()
-                            .ok_or_else(|| err("configuration_required", "缺少 Schema 校验器"))?
-                            .validate_arguments(&check.equals, &value)
-                            .is_ok(),
-                    };
-                    if !matched
-                        && let Some(sources) = &sources
-                        && let Some((name, _)) = sources.iter().find(|(_, source)| {
-                            source.step == check.step
-                                && source.port == check.port
-                                && source.pointer == check.pointer
-                        })
-                    {
-                        invalid_source = Some(*name);
-                    }
-                    reads = reads.merge(guards.versions().iter().cloned())?;
-                    passed &= matched;
-                    // Independent review needs the tested field, not only a port-level
-                    // pass flag. Keep the case inputs and expected values sealed.
-                    observations.push(json!({"output":output,"step":check.step,"port":check.port,
-                        "pointer":check.pointer,"matched":matched}));
-                }
-                Err(error)
-                    if error.code == "output_missing" && self.policy.evaluation.is_none() =>
-                {
-                    passed = false;
-                    observations.push(json!({"step":check.step,"port":check.port,
-                        "pointer":check.pointer,"matched":false,"reason":error.message}));
-                }
-                Err(error) => return Err(error),
-            }
-        }
+        let CheckedOutputs {
+            passed,
+            reads,
+            observations,
+            invalid_source,
+        } = self.check_outputs(&run, case, sources.as_ref(), reads, passed)?;
         let mut receipt = json!({"case":case.key,"passed":passed,"workflow_ref":workflow,
             "run_id":run.record.id,"plan_revision_id":run.instance.active_plan_revision_id,
             "evaluator":"devdesk.workflow_outputs/v1","observations":observations});
@@ -1020,6 +923,205 @@ impl Iteration<'_> {
         self.save(Event::CaseChecked, next, reads)
     }
 
+    /// Skill-asset verification: the frozen agent, model/harness parity, exact skill
+    /// pinning, ordinary-use acceptance and the formal failure-evidence receipt.
+    fn verify_skill_runtime(&self, input: SkillRun<'_>) -> Result<SkillVerdict> {
+        let SkillRun {
+            skill,
+            agent,
+            run,
+            workflow,
+            candidate,
+            baseline,
+            ordinary_use,
+            mut reads,
+            mut passed,
+        } = input;
+        let mut test_evidence = Value::Null;
+        let (_, guards, output) =
+            self.source_output(run, &skill.evaluation_step, &skill.evaluation_port, "")?;
+        require(
+            output["agent_revision_id"] == *agent,
+            "岗位验收使用了错误的 Agent 修订",
+        )?;
+        let catalog = self.engine.store.configuration_snapshot()?;
+        let selected = catalog
+            .state
+            .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
+        let role = catalog
+            .state
+            .resolve_agent(self.policy.skill_agent())?
+            .role_ref
+            .ok_or_else(|| err("configuration_required", "缺少改进角色"))?;
+        let binding: Option<AgentRuntimeBinding> =
+            serde_json::from_value(selected.data["role_runtime_bindings"][&role].clone())
+                .map_err(|e| err("invalid_configuration", e.to_string()))?;
+        let baseline_agent = catalog
+            .state
+            .resolve_agent_with_runtime(self.policy.skill_agent(), binding.as_ref())?;
+        require(
+            output["model_ref"] == baseline_agent.model_ref
+                && output["harness_ref"] == baseline_agent.harness_ref,
+            "新旧岗位方法须使用相同的 Model 和 Harness",
+        )?;
+        let runtime = output;
+        reads = reads.merge(guards.versions().iter().cloned())?;
+        let skill_ref: &str = if baseline {
+            &skill.skill_ref
+        } else {
+            candidate
+        };
+        let definitions = &run.instance.plan.definitions;
+        let frozen_capability = definitions
+            .get(agent)
+            .and_then(|row| row.refs.get("capability_ref"))
+            .and_then(Value::as_str)
+            .and_then(|reference| definitions.get(reference));
+        require(
+            frozen_capability
+                .and_then(|row| row.refs.get("skills"))
+                .and_then(Value::as_array)
+                .is_some_and(|skills| {
+                    if baseline && skill_ref == personal::EMPTY {
+                        json!(skills) == json!(baseline_agent.skills)
+                    } else {
+                        skills.iter().any(|value| value == skill_ref)
+                            && definitions.contains_key(skill_ref)
+                    }
+                }),
+            "验收冻结的 Agent 未装载确切 Skill 修订",
+        )?;
+        if ordinary_use {
+            require(
+                self.request.data["use_decision_id"].is_string(),
+                "实际岗位使用缺少接纳决定",
+            )?;
+            let tested = &self.request.data["verification"][0]["agent_output"];
+            require(
+                [
+                    "model_ref",
+                    "harness_ref",
+                    "tool_refs",
+                    "environment_digest",
+                ]
+                .iter()
+                .all(|key| !tested[*key].is_null() && tested[*key] == runtime[*key]),
+                "实际工作采用的运行环境与岗位验收不一致",
+            )?;
+            let mut next = self.request.data.clone();
+            next["outcome"] = json!("accepted");
+            next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
+                "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
+                "work_configuration_ref":run.instance.plan.work_configuration_ref,"skill_ref":skill_ref,
+                "decision_id":next["use_decision_id"], "agent_output":runtime});
+            return self
+                .save(Event::Used, next, reads)
+                .map(|()| SkillVerdict::Settled);
+        }
+        if !skill.failure_evidence_step.is_empty() {
+            let (output, guards, decision) = skill
+                .observation(self.engine, run)?
+                .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
+            require(
+                matches!(
+                    decision.outcome,
+                    EvaluationOutcome::Passed | EvaluationOutcome::Failed
+                ),
+                "方法验收环境异常或缺少可归因证据",
+            )?;
+            passed &= decision.outcome == EvaluationOutcome::Passed;
+            reads = reads.merge(guards.versions().iter().cloned())?;
+            test_evidence = json!(decision);
+            test_evidence["output"] = output;
+        }
+        Ok(SkillVerdict::Checked(SkillChecked {
+            runtime,
+            test_evidence,
+            passed,
+            reads,
+        }))
+    }
+
+    /// Judge every check of one verification case against the run's outputs. Returns the
+    /// sealed observations and, for a rejection comparison, the handoff argument whose
+    /// source check failed (so the failure can be attributed upstream).
+    fn check_outputs<'a>(
+        &self,
+        run: &WorkflowHeaderFacts,
+        case: &ImprovementVerificationCase,
+        sources: Option<&BTreeMap<&'a str, &'a PortSource>>,
+        mut reads: ReadSet,
+        mut passed: bool,
+    ) -> Result<CheckedOutputs<'a>> {
+        let mut invalid_source = None;
+        let mut observations = Vec::new();
+        for check in &case.checks {
+            check.validate()?;
+            if check.op == CheckOp::StepCompletesWithout {
+                // Judges the step itself: it must have completed, without the named failure.
+                let code = check.equals.as_str().unwrap_or_default();
+                let matched = run
+                    .instance
+                    .steps
+                    .iter()
+                    .filter(|s| s.step == check.step)
+                    .all(|s| {
+                        s.status == StepExecutionStatus::Completed
+                            && s.failure.as_ref().is_none_or(|f| f.code != code)
+                    })
+                    && run.instance.steps.iter().any(|s| s.step == check.step);
+                passed &= matched;
+                observations.push(json!({"step":check.step,"op":"step_completes_without",
+                    "matched":matched}));
+                continue;
+            }
+            match self.source_output(run, &check.step, &check.port, &check.pointer) {
+                Ok((value, guards, output)) => {
+                    let matched = match check.judge_value(&value) {
+                        Some(matched) => matched,
+                        None => self
+                            .engine
+                            .tool_executor
+                            .as_ref()
+                            .ok_or_else(|| err("configuration_required", "缺少 Schema 校验器"))?
+                            .validate_arguments(&check.equals, &value)
+                            .is_ok(),
+                    };
+                    if !matched
+                        && let Some(sources) = &sources
+                        && let Some((name, _)) = sources.iter().find(|(_, source)| {
+                            source.step == check.step
+                                && source.port == check.port
+                                && source.pointer == check.pointer
+                        })
+                    {
+                        invalid_source = Some(*name);
+                    }
+                    reads = reads.merge(guards.versions().iter().cloned())?;
+                    passed &= matched;
+                    // Independent review needs the tested field, not only a port-level
+                    // pass flag. Keep the case inputs and expected values sealed.
+                    observations.push(json!({"output":output,"step":check.step,"port":check.port,
+                        "pointer":check.pointer,"matched":matched}));
+                }
+                Err(error)
+                    if error.code == "output_missing" && self.policy.evaluation.is_none() =>
+                {
+                    passed = false;
+                    observations.push(json!({"step":check.step,"port":check.port,
+                        "pointer":check.pointer,"matched":false,"reason":error.message}));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(CheckedOutputs {
+            passed,
+            reads,
+            observations,
+            invalid_source,
+        })
+    }
+
     fn adopt(&self) -> Result<()> {
         let project = self.project()?;
         let before = self.engine.store.configuration_snapshot()?;
@@ -1059,77 +1161,17 @@ impl Iteration<'_> {
         let mut next = self.request.data.clone();
         let mut policy = self.policy.clone();
 
-        if let Some(target) = policy.skill.as_mut() {
-            self.policy
-                .require_skill_binding(&before.state, current, self.policy.skill_agent())?;
-            let agent = text(&self.request.data, "candidate_agent_ref")?;
-            let composition = before.state.resolve_agent(&agent)?;
-            let role = composition
-                .role_ref
-                .ok_or_else(|| err("configuration_required", "Skill 候选未绑定 Role"))?;
-            require(
-                composition.skills.contains(&candidate),
-                "采用的 Agent 未固定候选 Skill",
-            )?;
-            next["adoption"] = json!({"previous_skill_ref":target.skill_ref,"skill_ref":candidate,
-                "previous_agent_ref":self.policy.skill_agent(),"proposer_ref":self.policy.proposer_ref,"agent_ref":agent,"role_ref":role,
-                "workflow_ref":self.policy.baseline_ref,"policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
-
-            if let Some(workflow) = self.skill_workflow(&before.state, &candidate)? {
-                let revised = text(&self.request.data, "candidate_workflow_ref")?;
-                let frozen = reference(&before.state, &revised, "workflow", &self.request.scope)?;
-                require(
-                    frozen.id == source_reference(&workflow.identity, workflow.revision)?
-                        && frozen.data == workflow.data
-                        && frozen.refs == workflow.refs,
-                    "岗位流程只允许更新目标角色的必需 Skill 引用",
-                )?;
-                next["adoption"]["previous_workflow_ref"] = json!(policy.baseline_ref);
-                next["adoption"]["workflow_ref"] = json!(revised);
-                policy.baseline_ref = revised;
-            }
-            policy.switch_skill(agent, candidate);
+        if self.policy.skill.is_some() {
+            self.plan_skill_adoption(&before.state, current, candidate, &mut next, &mut policy)?;
         } else {
-            let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
-            let baseline = effective.configuration(&self.policy.baseline_ref)?;
-            let mut original: WorkflowDefinition = baseline.decode()?;
-            original.assign_node_ids(&baseline.id);
-            let mut revised: WorkflowDefinition = source.decode()?;
-            revised.assign_node_ids(&source.id);
-            let mut allowed = json!(original);
-            let revised = json!(revised);
-            require(
-                allowed != revised && baseline.refs == source.refs,
-                "候选未变更或改变了授权范围外的引用",
+            self.plan_workflow_adoption(
+                &before.state,
+                current,
+                source,
+                candidate,
+                &mut next,
+                &mut policy,
             )?;
-            if let Some(grant) = &self.policy.structure {
-                let (expected, summary) =
-                    self.structural_preview(grant, baseline, &next["candidate"])?;
-                require(
-                    summary == next["structural_impact"]
-                        && self.policy.evaluation.is_some()
-                        && next["independent_review"]["receipt"]["approve"] == true,
-                    "结构预演已变化或未获得独立批准",
-                )?;
-                allowed = json!(expected);
-            } else {
-                for (path, choices) in &self.policy.editable_fields {
-                    if let Some(value) = revised.pointer(path)
-                        && choices.contains(value)
-                        && let Some(node) = allowed.pointer_mut(path)
-                    {
-                        *node = value.clone();
-                    }
-                }
-            }
-            require(
-                allowed == revised,
-                "候选包含授权范围外的步骤、引用或审核变更",
-            )?;
-            next["adoption"] = json!({"previous_workflow_ref":self.policy.baseline_ref,"workflow_ref":candidate,
-                "policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
-
-            policy.baseline_ref = candidate;
         }
         if self.policy.structure.is_some() {
             next["adoption"]["impact_digest"] =
@@ -1191,6 +1233,102 @@ impl Iteration<'_> {
             owner.read_set,
             Some(policy),
         )
+    }
+
+    /// Asset-specific adoption planning: a Skill swap on one role's agent (and, when the
+    /// role workflow pins the Skill, the revised workflow). Fills `next["adoption"]`.
+    fn plan_skill_adoption(
+        &self,
+        state: &ProjectState,
+        current: &ConfigurationRecord,
+        candidate: Id,
+        next: &mut Value,
+        policy: &mut ImprovementPolicy,
+    ) -> Result<()> {
+        self.policy
+            .require_skill_binding(state, current, self.policy.skill_agent())?;
+        let agent = text(&self.request.data, "candidate_agent_ref")?;
+        let composition = state.resolve_agent(&agent)?;
+        let role = composition
+            .role_ref
+            .ok_or_else(|| err("configuration_required", "Skill 候选未绑定 Role"))?;
+        require(
+            composition.skills.contains(&candidate),
+            "采用的 Agent 未固定候选 Skill",
+        )?;
+        next["adoption"] = json!({"previous_skill_ref":self.policy.skill.as_ref().expect("Skill candidate").skill_ref,"skill_ref":candidate,
+            "previous_agent_ref":self.policy.skill_agent(),"proposer_ref":self.policy.proposer_ref,"agent_ref":agent,"role_ref":role,
+            "workflow_ref":self.policy.baseline_ref,"policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
+
+        if let Some(workflow) = self.skill_workflow(state, &candidate)? {
+            let revised = text(&self.request.data, "candidate_workflow_ref")?;
+            let frozen = reference(state, &revised, "workflow", &self.request.scope)?;
+            require(
+                frozen.id == source_reference(&workflow.identity, workflow.revision)?
+                    && frozen.data == workflow.data
+                    && frozen.refs == workflow.refs,
+                "岗位流程只允许更新目标角色的必需 Skill 引用",
+            )?;
+            next["adoption"]["previous_workflow_ref"] = json!(policy.baseline_ref);
+            next["adoption"]["workflow_ref"] = json!(revised);
+            policy.baseline_ref = revised;
+        }
+        policy.switch_skill(agent, candidate);
+        Ok(())
+    }
+
+    /// Asset-specific adoption planning: a workflow definition replacement bounded by the
+    /// policy's editable fields or its reviewed structural grant.
+    fn plan_workflow_adoption(
+        &self,
+        state: &ProjectState,
+        current: &ConfigurationRecord,
+        source: &ConfigurationRecord,
+        candidate: Id,
+        next: &mut Value,
+        policy: &mut ImprovementPolicy,
+    ) -> Result<()> {
+        let effective = adoption::effective(state, current, &self.policy.baseline_ref)?;
+        let baseline = effective.configuration(&self.policy.baseline_ref)?;
+        let mut original: WorkflowDefinition = baseline.decode()?;
+        original.assign_node_ids(&baseline.id);
+        let mut revised: WorkflowDefinition = source.decode()?;
+        revised.assign_node_ids(&source.id);
+        let mut allowed = json!(original);
+        let revised = json!(revised);
+        require(
+            allowed != revised && baseline.refs == source.refs,
+            "候选未变更或改变了授权范围外的引用",
+        )?;
+        if let Some(grant) = &self.policy.structure {
+            let (expected, summary) =
+                self.structural_preview(grant, baseline, &next["candidate"])?;
+            require(
+                summary == next["structural_impact"]
+                    && self.policy.evaluation.is_some()
+                    && next["independent_review"]["receipt"]["approve"] == true,
+                "结构预演已变化或未获得独立批准",
+            )?;
+            allowed = json!(expected);
+        } else {
+            for (path, choices) in &self.policy.editable_fields {
+                if let Some(value) = revised.pointer(path)
+                    && choices.contains(value)
+                    && let Some(node) = allowed.pointer_mut(path)
+                {
+                    *node = value.clone();
+                }
+            }
+        }
+        require(
+            allowed == revised,
+            "候选包含授权范围外的步骤、引用或审核变更",
+        )?;
+        next["adoption"] = json!({"previous_workflow_ref":self.policy.baseline_ref,"workflow_ref":candidate,
+            "policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
+
+        policy.baseline_ref = candidate;
+        Ok(())
     }
 
     fn receive_feedback(&self) -> Result<()> {
