@@ -641,7 +641,20 @@ function onboardingService({ request_id, input, files, receipt, state }) {
       const h1 = active.find((d) => d.kind === "definition");
       s.bindings = receipt.bindings ?? [];
       if (h1 && !h1.authorized && h1.mode !== "direct") {
+        // A newly signed definition replaces the one a live delegation was
+        // issued for: stop that delegation first, so the old authority
+        // cannot outlive the rework while the new one is being requested.
+        const superseded = s.definition && s.definition.proof !== h1.proof;
         s.definition = h1;
+        if (superseded && s.ticket) {
+          s.delivered = null;
+          s.adopted = null;
+          return produce(
+            "stopping",
+            transition(s.ticket, "cancel_call", { reason: "原业务定义已变化" }),
+            "核对原委托停止状态",
+          );
+        }
         if (s.declined === h1.proof)
           return wait("授权已退回，等待负责人核对当前定义", 30);
         if (!s.bindings.includes(prefix + formalName))

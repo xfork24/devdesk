@@ -124,7 +124,7 @@
 - 两个包的工作流都是 `agent_auto`：调度 Agent 自己动态创建流程，包内 workflow 只作参考。
 - 无人值守：我代替用户做人工批准和业务答复。模型自动审批不是问题；缺交付证据由自动交付复核兜住，人工确认补不了证据。
 - 代答口径以报告第 4 节为准，与第 5 节的差异：三个桩号拆成 `Pile ID 1/2/3` 三列；四个测量值按带单位的原样文本写入，去掉内部空格，`kn` 统一写成 `kN`，不拆数值列；置信度 ≤ 90% 由提交人在网页逐字段确认，静默模式带「待人工复核」标记写入；归属日取提交日，一次提交一个批次一份 Excel，文件名 `pile-daily-<归属日期>-<批次序号>.xlsx`；批次撤销仅提交人本人、转正式前可撤销。
-- 当前绑定（`e2e-run/configure_projects.py`）：接入协调员 `agent.plan.coordinator.pi-glm-5-3-flash:8`（skill `coordinator:12`）、工程岗 `agent.role.engineer.pi-glm-5-3-flash:4`（skill `engineer:5`）；软件侧团队主管 `agent-team-manager-pi-glm-5-3-flash:10`、开发 `agent-developer-pi-glm-5-3-flash:4`、产品验收 `agent-product-project-manager-pi-glm-5-3-flash:1`。软件项目回归配置：`node_test`，文件 `tests/service.test.mjs`，超时 120 秒。
+- 当前绑定（`tests/e2e/pile_driving/configure_projects.py`）：接入协调员 `agent.plan.coordinator.pi-glm-5-3-flash:8`（skill `coordinator:12`）、工程岗 `agent.role.engineer.pi-glm-5-3-flash:4`（skill `engineer:5`）；软件侧团队主管 `agent-team-manager-pi-glm-5-3-flash:10`、开发 `agent-developer-pi-glm-5-3-flash:4`、产品验收 `agent-product-project-manager-pi-glm-5-3-flash:1`。软件项目回归配置：`node_test`，文件 `tests/service.test.mjs`，超时 120 秒。
 - 失败后必须从中断点恢复，不重走前置流程：软件侧失败用“重新委托”（同一 `request_key`，修订号加一，请求内容原样沿用）。
 - 只做针对性的基本测试，不跑全量和系统测试（太慢）。每个修复先复现、再修、再证明，之后才允许重跑。
 
@@ -132,15 +132,15 @@
 
 | 内容 | 位置 | 用途 |
 |---|---|---|
-| 业务原文 | `e2e-run/submit.py` 的 `REQUEST` | 提交申请的正文，第 1 点按图片取 final penetration 33.5m；末尾的“验收轮次 N”每轮递增，用来避免命中重复 |
-| 业务输入图 | `e2e-run/inputs/pile-record-SB07-19.png` | 手写 RC 打桩记录，预期行见第 4 节 |
+| 业务原文 | `tests/e2e/pile_driving/submit.py` 的 `REQUEST` | 提交申请的正文，第 1 点按图片取 final penetration 33.5m；末尾的“验收轮次 N”每轮递增，用来避免命中重复 |
+| 业务输入图 | `tests/e2e/pile_driving/inputs/pile-record-SB07-19.png` | 手写 RC 打桩记录，预期行见第 4 节 |
 | 预期 Excel 行 | 本文第 4 节 | N3D2 / SB07-19 / TTF3-21940 / TTF3-21937 / TTF3-23316 / 2300kN / 33.5m / 21mm / 66mm |
 | 代答口径 | 本文第 5 节和报告第 4 节 | 回答访谈追问、签 H1 / H2 / H3 的依据 |
-| 各轮申请 | `e2e-run/logs/request-run*.json` | 第 1–17 轮的请求号和根编号，`e2e-run/request.json` 是第 18 轮 |
-| 项目标识 | `e2e-run/projects.json` | 接入项目与软件项目的编号 |
-| 状态时间线 | `e2e-run/logs/watch.log`、`swwatch.log`、`watch2.log` | 逐轮看卡在哪一步 |
-| 发现记录 | `e2e-run/findings.md`、`logs/findings-snapshot.md` | 早期的逐条发现，完整版在报告里 |
-| 脚本 | `e2e-run/*.py`、`restart_host.sh`、`wait.sh` | 见 `e2e-run/README.md`；使用前复制回 `target/e2e/` |
+| 各轮申请 | `tests/e2e/pile_driving/logs/request-run*.json` | 第 1–17 轮的请求号和根编号，`tests/e2e/pile_driving/request.json` 是第 18 轮 |
+| 项目标识 | `tests/e2e/pile_driving/projects.json` | 接入项目与软件项目的编号 |
+| 状态时间线 | 本机 `target/e2e-archive/`（未入库）的 `watch.log`、`swwatch.log`、`watch2.log` | 逐轮看卡在哪一步 |
+| 发现记录 | `e2e-run/findings.md`、`e2e-run/findings-snapshot.md` | 早期的逐条发现，完整版在报告里 |
+| 脚本 | `tests/e2e/pile_driving/*.py`、`restart_host.sh`、`wait.sh` | 见 `e2e-run/README.md`；使用前整目录复制到 `target/e2e/` |
 | 报告 | [E2E-PILE-DRIVING-REPORT.md](E2E-PILE-DRIVING-REPORT.md) | 已修问题、复盘、未覆盖项 |
 
 ## 10. 待做工作（按顺序）
