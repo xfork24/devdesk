@@ -26,6 +26,8 @@ pub mod experience_directory;
 pub mod extensions;
 #[path = "integration/integration_operations.rs"]
 pub mod integration_operations;
+#[path = "entity/lesson_records.rs"]
+pub mod lesson_records;
 #[path = "entity/project_creation.rs"]
 pub mod project_creation;
 #[path = "entity/project_reservation.rs"]

@@ -850,5 +850,16 @@ CREATE INDEX idx_domain_entity_index_text
 CREATE INDEX idx_domain_entity_index_num
  ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
  WHERE num_value IS NOT NULL;
-PRAGMA user_version=65;
+-- Personal lessons (agent_lesson, lesson_use, lesson_outcome) are governance records; these
+-- indexes serve their subject/status retrieval and per-lesson aggregation.
+CREATE INDEX idx_governance_lesson_subject
+ ON governance_records(json_extract(data,'$.subject'),json_extract(data,'$.status'))
+ WHERE type='agent_lesson';
+CREATE INDEX idx_governance_lesson_use
+ ON governance_records(json_extract(data,'$.lesson_id'))
+ WHERE type='lesson_use';
+CREATE INDEX idx_governance_lesson_outcome
+ ON governance_records(json_extract(data,'$.lesson_id'))
+ WHERE type='lesson_outcome';
+PRAGMA user_version=66;
 COMMIT;

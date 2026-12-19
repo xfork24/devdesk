@@ -168,6 +168,28 @@ pub trait AgentContextReader: Send + Sync {
     ) -> Result<Vec<devdesk_domain::ExperienceReference>> {
         Ok(vec![])
     }
+    /// Active personal lessons for one dispatch, ranked and budgeted. Local to the project;
+    /// unlike observations they never cross project boundaries.
+    fn lessons(
+        &self,
+        _project: &str,
+        _subject: &str,
+        _query: &devdesk_domain::LessonQuery,
+    ) -> Result<Vec<devdesk_domain::LessonRef>> {
+        Ok(vec![])
+    }
+    /// Uses and outcomes of one lesson, from the immutable use and outcome facts.
+    fn lesson_stats(
+        &self,
+        _project: &str,
+        _lesson_id: &str,
+    ) -> Result<devdesk_domain::LessonStats> {
+        Ok(devdesk_domain::LessonStats::default())
+    }
+    /// Whether the lesson exists in this project and is still `active`.
+    fn lesson_is_active(&self, _project: &str, _lesson_id: &str) -> Result<bool> {
+        Ok(false)
+    }
     fn project_knowledge(
         &self,
         _instance: &str,

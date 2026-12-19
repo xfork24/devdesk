@@ -104,7 +104,7 @@ pub(super) fn check(db: &Connection, kind: Kind, source: u32) -> Result<()> {
             check_dataset_layout(db)?;
             check_source(db, &baseline(PROJECT_V64)?)
         }
-        (_, 65) => check_dataset_layout(db),
+        (_, 66) => check_dataset_layout(db),
         _ => Err(err(
             "incompatible_dataset",
             format!(

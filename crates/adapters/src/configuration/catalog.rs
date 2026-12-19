@@ -616,7 +616,7 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
         .map_err(storage)?;
     require(
         version == PROJECT_SCHEMA_VERSION,
-        "数据集协议不兼容（当前需要 v65 项目库。v64 请停机运行 storage migrate，更早版本请只读导出）",
+        "数据集协议不兼容（当前需要 v66 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
     )?;
     check_dataset_layout(&connection)
 }

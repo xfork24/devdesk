@@ -157,7 +157,7 @@ use devdesk_core::*;
 use devdesk_domain::*;
 pub use runtime_recipe::{compose_execution_recipe, harness_execution_recipe};
 pub use runtime_registry::configuration_digest;
-const PROJECT_SCHEMA_VERSION: u32 = 65;
+const PROJECT_SCHEMA_VERSION: u32 = 66;
 use rusqlite::{
     Connection,
     types::{Value as SqlValue, ValueRef},

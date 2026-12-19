@@ -11,6 +11,9 @@ pub use agent_rsi::*;
 #[path = "agents/experience.rs"]
 mod agent_experience;
 pub use agent_experience::*;
+#[path = "agents/lesson.rs"]
+mod agent_lesson;
+pub use agent_lesson::*;
 pub use source::*;
 #[path = "execution/integrations.rs"]
 mod integrations;

@@ -70,7 +70,7 @@ fn disk_full_before_commit_leaves_old_databases_and_retry_works() {
         assert!(GlobalStore::open(&data.join("core")).is_err());
         let result = run(&data, Action::Upgrade).unwrap();
         assert_eq!(result["state"], "upgraded");
-        assert_eq!(versions(&global, &discussion), (25, 65));
+        assert_eq!(versions(&global, &discussion), (25, 66));
         assert_eq!(run(&data, Action::Upgrade).unwrap()["state"], "unchanged");
     }
 }
@@ -116,7 +116,7 @@ fn interrupted_switch_blocks_host_and_can_complete_or_roll_back() {
             assert_eq!(assets::hash(&global).unwrap(), old_hash);
         } else {
             assert_eq!(result["state"], "upgraded");
-            assert_eq!(versions(&global, &discussion), (25, 65));
+            assert_eq!(versions(&global, &discussion), (25, 66));
         }
         assert_eq!(
             result,
@@ -149,7 +149,7 @@ fn checkpoint_keeps_committed_wal_and_old_backups_readable() {
     let receipt = run(&data, Action::Upgrade).unwrap();
     let item = &receipt["journal"]["items"][1];
     assert!(item["wal_sha256"].is_string());
-    assert_eq!(versions(&global, &discussion), (25, 65));
+    assert_eq!(versions(&global, &discussion), (25, 66));
     let value: String = read_only(&discussion)
         .unwrap()
         .query_row("SELECT detail FROM events WHERE target='old'", [], |r| {

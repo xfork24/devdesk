@@ -4,7 +4,7 @@
 
 ## 1. 分库布局与 Schema 版本
 
-- **项目与讨论库（`SqliteStore`，[sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs)）** 使用 Schema v65。每个项目拥有独立的 SQLite 数据库与文件目录，全局讨论使用独立命名空间。开库时校验数据集锁、布局标记与 `user_version`。
+- **项目与讨论库（`SqliteStore`，[sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs)）** 使用 Schema v66。每个项目拥有独立的 SQLite 数据库与文件目录，全局讨论使用独立命名空间。开库时校验数据集锁、布局标记与 `user_version`。
 - **全局配置库（`GlobalStore`，[catalog.rs](../../../crates/adapters/src/configuration/catalog.rs)）**：当前 Schema 版本 **`GLOBAL_SCHEMA_VERSION = 25`**。
 - **连接池与读取作用域**：[connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) 管理并发读连接池，[resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) 维护单次读事务快照范围，避免大事务阻塞写入。
 - **开库裁剪与紧凑存储（[project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs)）**：打开项目库时检查已提交旧记录，仅在核对回执与终态 Turn 匹配后在同一事务内裁剪已完成交接的运行载荷。

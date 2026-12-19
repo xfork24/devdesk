@@ -1,5 +1,6 @@
 //! Read-only experience projection over authoritative project stores.
 use super::*;
+mod lessons;
 mod observations;
 
 fn projects(root: &Path) -> Result<Vec<Project>> {
@@ -712,6 +713,20 @@ impl devdesk_core::ports::AgentContextReader for Reader {
         task: &str,
     ) -> Result<Vec<ExperienceReference>> {
         observations::references(self, project, subject, task)
+    }
+    fn lessons(
+        &self,
+        project: &str,
+        subject: &str,
+        query: &devdesk_domain::LessonQuery,
+    ) -> Result<Vec<devdesk_domain::LessonRef>> {
+        lessons::rank(self, project, subject, query)
+    }
+    fn lesson_stats(&self, project: &str, lesson_id: &str) -> Result<devdesk_domain::LessonStats> {
+        lessons::stats_for(self, project, lesson_id)
+    }
+    fn lesson_is_active(&self, project: &str, lesson_id: &str) -> Result<bool> {
+        lessons::is_active(self, project, lesson_id)
     }
     fn role_experience_reference(
         &self,

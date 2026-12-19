@@ -2,7 +2,7 @@
 use super::*;
 use devdesk_core::ports::AgentContextReader;
 
-fn preferences(conn: &rusqlite::Connection, project: &str) -> Result<RsiPreferences> {
+pub(super) fn preferences(conn: &rusqlite::Connection, project: &str) -> Result<RsiPreferences> {
     let row = load_table_filtered_params::<Value>(
         conn,
         "governance_records",

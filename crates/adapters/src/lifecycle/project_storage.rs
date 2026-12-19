@@ -561,18 +561,21 @@ mod tests {
         drop(internal);
         drop(store);
 
-        // Verify v64 project DB is cleanly rejected by v65 Host.
-        let v64_dir = tempfile::tempdir().unwrap();
-        let v64_store = SqliteStore::open(v64_dir.path()).unwrap();
-        drop(v64_store);
-        {
-            let v64_conn = Connection::open(v64_dir.path().join("project.sqlite3")).unwrap();
-            v64_conn.pragma_update(None, "user_version", 64u32).unwrap();
+        // Verify older project DBs are cleanly rejected by the v66 Host (v64 has a
+        // migration path through `storage migrate`; v65 was never migrated).
+        for old in [64u32, 65] {
+            let old_dir = tempfile::tempdir().unwrap();
+            let old_store = SqliteStore::open(old_dir.path()).unwrap();
+            drop(old_store);
+            {
+                let conn = Connection::open(old_dir.path().join("project.sqlite3")).unwrap();
+                conn.pragma_update(None, "user_version", old).unwrap();
+            }
+            assert!(
+                SqliteStore::open(old_dir.path()).is_err(),
+                "v66 store must reject v{old} project databases"
+            );
         }
-        assert!(
-            SqliteStore::open(v64_dir.path()).is_err(),
-            "v65 store must reject v64 project databases"
-        );
 
         let store = SqliteStore::open(root).unwrap();
         let conn = store.connection.read().unwrap();

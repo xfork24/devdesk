@@ -158,7 +158,7 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
 - **Local data.** Core databases and the package registry live in `data/core/`. Project data
   defaults to `data/<domain-id>/projects/<project-id>/`. A Host holds an exclusive dataset
   lock, and each project database has its own lock.
-- **Compatibility.** Global SQLite uses v25. Project and global discussion databases use v65.
+- **Compatibility.** Global SQLite uses v25. Project and global discussion databases use v66.
   The Host rejects v64 and older project and discussion databases before writing. Archive
   the original dataset and initialize a new one in an empty directory.
   [Storage and recovery](docs/design/data-and-recovery.md)

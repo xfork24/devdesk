@@ -35,7 +35,7 @@
 | `plugins/domain-onboarding` | 领域接入包（`0.5.3`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `scripts/release/domains.json` | 领域发行清单，默认构建本仓两包。显式构建独立日报时，其仓库根目录配置在 `path` 字段（可用 `DEVDESK_REPORT_SOURCE` 覆盖），构建时从仓库 HEAD 读取版本与提交并记录内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
-| `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
+| `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v66）结构及全局库 v24→v25 迁移脚本 |
 
 内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
 
