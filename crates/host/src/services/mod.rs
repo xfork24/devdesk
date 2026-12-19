@@ -16,6 +16,9 @@ mod routing;
 mod runner;
 mod store;
 mod throttle;
+#[cfg(test)]
+mod webhook_tests;
+mod webhooks;
 pub(crate) mod workbench;
 mod workflow;
 use super::{
@@ -296,16 +299,33 @@ fn dispatch(
             }
             db.write(|tx| registry::admin(tx, &w, &a, method, p))
         }
-        "service.grants" => {
+        "service.grants" | "service.webhooks" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
+            }
+            if method == "service.webhooks" {
+                return webhooks::list(&db.read(), &a.scope);
             }
             let items = db.read().live_grants(&a.scope)?;
             Ok(json!({"items":items}))
         }
-        "service.publish" | "service.grant" | "service.revoke" | "service.rotate" => {
+        "service.publish"
+        | "service.grant"
+        | "service.revoke"
+        | "service.rotate"
+        | "service.webhook_create"
+        | "service.webhook_revoke" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
+            }
+            match method {
+                "service.webhook_create" => {
+                    return db.write(|tx| webhooks::create(tx, &a.scope, p));
+                }
+                "service.webhook_revoke" => {
+                    return db.write(|tx| webhooks::revoke(tx, &a.scope, p));
+                }
+                _ => {}
             }
             if method == "service.revoke" {
                 let key = text(p, "grant_id")?;

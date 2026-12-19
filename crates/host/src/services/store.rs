@@ -59,10 +59,8 @@ impl Ledger {
             // once. Changing journal mode requires an exclusive lock.
             static INITIALIZE: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let _initializing = INITIALIZE.lock().unwrap_or_else(|e| e.into_inner());
-            if schema_version()? != 0 {
-                return Ok(Self(db));
-            }
-            db.execute_batch("PRAGMA journal_mode=WAL;
+            if schema_version()? == 0 {
+                db.execute_batch("PRAGMA journal_mode=WAL;
             BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS entries(kind TEXT NOT NULL,k TEXT NOT NULL,v TEXT NOT NULL,PRIMARY KEY(kind,k));
             CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY,scope TEXT NOT NULL,owner TEXT NOT NULL,status TEXT NOT NULL,updated INTEGER NOT NULL,body TEXT NOT NULL);
@@ -71,6 +69,21 @@ impl Ledger {
             CREATE TABLE IF NOT EXISTS events(request TEXT NOT NULL,seq INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(request,seq));
             PRAGMA user_version=1;
             COMMIT;").map_err(db_error)?;
+            }
+        }
+        if schema_version()? < 2 {
+            static MIGRATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _migrating = MIGRATE.lock().unwrap_or_else(|e| e.into_inner());
+            if schema_version()? < 2 {
+                // Webhook outbox: one row per (webhook, event), written with the event.
+                db.execute_batch("BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,webhook TEXT NOT NULL,event INTEGER NOT NULL,
+                  state TEXT NOT NULL,attempts INTEGER NOT NULL,next_at INTEGER NOT NULL,body TEXT NOT NULL,created_at INTEGER NOT NULL,
+                  delivered_at INTEGER,last_error TEXT,UNIQUE(webhook,event));
+                CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state,next_at);
+                PRAGMA user_version=2;
+                COMMIT;").map_err(db_error)?;
+            }
         }
         Ok(Self(db))
     }
@@ -281,6 +294,7 @@ impl Tx<'_> {
                 params![id, n, ev.to_string()],
             )
             .map_err(db_error)?;
+        webhooks::enqueue(self, r, &ev, self.0.last_insert_rowid())?;
         self.0.execute("INSERT INTO requests VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated=excluded.updated,body=excluded.body",
         params![id,text(r,"scope")?,text(r,"owner")?,text(r,"status")?,ready,r.to_string()]).map_err(db_error)?;
         Ok(())

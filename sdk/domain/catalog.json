@@ -2509,6 +2509,27 @@
         "precondition": "resource_read_set",
         "scope": "explicit"
       },
+      "service.webhook_create": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "service.webhook_revoke": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "service.webhooks": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "explicit"
+      },
       "session.delete": {
         "access": "mutation",
         "extension": null,
@@ -3575,6 +3596,9 @@
     "service.upload.begin",
     "service.upload.cancel",
     "service.upload.commit",
+    "service.webhook_create",
+    "service.webhook_revoke",
+    "service.webhooks",
     "session.delete",
     "session.list",
     "session.open",

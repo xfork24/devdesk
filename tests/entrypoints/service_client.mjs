@@ -8,6 +8,7 @@ import {
   ServiceError,
   createServiceClient,
   parseSse,
+  verifyWebhook,
 } from "../../sdk/service-client/index.mjs";
 
 const scope = { project_id: "p", service: "svc", version: 1 };
@@ -277,4 +278,35 @@ test("types.d.ts is generated from the published schema", () => {
   execFileSync("node", ["sdk/service-client/generate-types.mjs", "--check"], {
     stdio: "pipe",
   });
+});
+
+test("a webhook verifies with the Host's signature and fails on a tampered body, a wrong secret or a stale timestamp", async () => {
+  const secret = "whsec_test";
+  const body = JSON.stringify({ id: "wh:1", type: "request.completed" });
+  const stamp = 1_800_000_000;
+  // The Host signs HMAC-SHA256(secret, "<timestamp>.<body>").
+  const { createHmac } = await import("node:crypto");
+  const sign = (s, b = body) =>
+    `v1=${createHmac("sha256", s).update(`${stamp}.${b}`).digest("hex")}`;
+  const headers = {
+    "x-devdesk-timestamp": String(stamp),
+    "x-devdesk-signature": sign(secret),
+  };
+  const now = () => stamp * 1000 + 60_000;
+  assert.equal(
+    (await verifyWebhook({ secret, headers, body, now })).id,
+    "wh:1",
+  );
+  for (const bad of [
+    { secret: "whsec_other" },
+    { body: body.replace("completed", "failed") },
+    { now: () => stamp * 1000 + 3_600_000 },
+    { headers: { ...headers, "x-devdesk-signature": "v1=00" } },
+    { headers: {} },
+  ]) {
+    await assert.rejects(
+      verifyWebhook({ secret, headers, body, now, ...bad }),
+      ServiceError,
+    );
+  }
 });

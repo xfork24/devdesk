@@ -71,3 +71,18 @@ export function sha256Hex(bytes: Uint8Array): Promise<string>;
 export function parseSse(
   body: AsyncIterable<Uint8Array | string>,
 ): AsyncGenerator<{ id: string; event: string; data: string }>;
+
+export function verifyWebhook(options: {
+  secret: string;
+  headers: Headers | Record<string, string | undefined>;
+  body: string | Uint8Array;
+  toleranceSeconds?: number;
+  now?: () => number;
+}): Promise<{
+  id: string;
+  type: string;
+  request_id: string;
+  seq: number;
+  time_ms: number;
+  data: ServiceEvent;
+}>;

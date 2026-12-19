@@ -39,6 +39,16 @@
 
 在项目、服务版本、组织、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。
 
+## Webhook
+
+不想轮询 `/service/feed` 的平台可以注册 webhook，由 Host 主动推送事件。
+
+- `service.webhook_create`（仅 Host 操作员）：传三项范围、`url`、`source`，可选 `organization` 和 `events`（默认 `request.completed`、`request.failed`、`request.cancelled`、`interaction.required`、`file.available`）。返回 `webhook_id` 和 `secret`，**只在此时返回明文**。每个服务范围最多 8 个。`service.webhooks` 列出（不含密钥，带积压计数），`service.webhook_revoke` 停用并放弃未投递的载荷。
+- 只推送 `source`（和 `organization`）相同的请求的事件，不含嵌套调用的子请求。
+- 地址必须是 `https` 加域名，不能带用户名口令，不接受 IP 地址和 `localhost`、`.local`、`.internal`。每次投递前解析域名，**任一结果**落在回环、私网、链路本地（含 `169.254.169.254`）、CGNAT、保留、文档或组播地址（含映射到这些地址的 IPv6）都拒绝，且只连接已核实的地址，不再二次解析。不跟随重定向，3xx 视为失败。
+- 载荷 `{id, type, request_id, seq, time_ms, data}`，`id` 即 `X-DevDesk-Delivery`。头：`X-DevDesk-Event`、`X-DevDesk-Timestamp`（秒）、`X-DevDesk-Signature: v1=<hex>`，其值是用 webhook 密钥对 `"<时间戳>.<原始正文>"` 做 HMAC-SHA256。接收方应核对签名并拒绝过旧的时间戳。
+- 事件和待投递记录在同一事务写入（先落意图，后执行）。投递在事务外进行，成功回执为 2xx。5xx、408、425、429 和网络错误按 30 秒起指数退避重试，最多 8 次；其他 4xx、被拒绝的目标直接标为 `dead`。投递中途宕机的载荷在 60 秒租约到期后用同一个 `X-DevDesk-Delivery` 重发，所以是至少一次，接收方按该编号去重。
+
 ## 文件、事件和决定
 
 1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件上限 64 MiB。

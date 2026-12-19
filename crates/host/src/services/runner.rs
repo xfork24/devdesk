@@ -14,9 +14,23 @@ pub(super) fn command(r: &Value, kind: &str) -> Result<String> {
 }
 pub(crate) async fn schedule(app: Arc<App>) {
     let mut active = HashMap::<String, (Arc<AtomicBool>, tokio::task::JoinHandle<()>)>::new();
+    let mut hooks: Option<tokio::task::JoinHandle<()>> = None;
+    let mut hooks_at = std::time::Instant::now();
     while !app.stopping.load(Ordering::Relaxed) {
         tokio::time::sleep(Duration::from_millis(100)).await;
         active.retain(|_, (_, handle)| !handle.is_finished());
+        // Webhook deliveries run once a second, one pass at a time, apart from requests.
+        if hooks.as_ref().is_none_or(|h| h.is_finished())
+            && hooks_at.elapsed() >= Duration::from_secs(1)
+        {
+            hooks_at = std::time::Instant::now();
+            let a = app.clone();
+            hooks = Some(tokio::task::spawn_blocking(move || {
+                if let Err(e) = webhooks::run(&a) {
+                    eprintln!("webhook delivery: {} {}", e.code, e.message);
+                }
+            }));
+        }
         let Ok(w) = app.workspace() else { continue };
         if !std::path::Path::new(&w.global.root())
             .join("domain-services.sqlite3")
@@ -50,6 +64,9 @@ pub(crate) async fn schedule(app: Arc<App>) {
         }
     }
     for (_, (_, handle)) in active {
+        let _ = handle.await;
+    }
+    if let Some(handle) = hooks {
         let _ = handle.await;
     }
 }

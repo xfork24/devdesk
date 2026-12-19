@@ -320,3 +320,48 @@ export async function* parseSse(body) {
     }
   }
 }
+
+/**
+ * Verifies a webhook delivery. `body` is the raw request body exactly as received.
+ * Throws unless the signature matches and the timestamp is within `toleranceSeconds`.
+ */
+export async function verifyWebhook({
+  secret,
+  headers,
+  body,
+  toleranceSeconds = 300,
+  now = () => Date.now(),
+}) {
+  const get = (name) =>
+    typeof headers.get === "function"
+      ? headers.get(name)
+      : headers[name.toLowerCase()];
+  const timestamp = Number(get("x-devdesk-timestamp"));
+  const signature = get("x-devdesk-signature") ?? "";
+  if (
+    !Number.isInteger(timestamp) ||
+    Math.abs(now() / 1000 - timestamp) > toleranceSeconds
+  ) {
+    throw new ServiceError("webhook_stale", "webhook 时间戳缺失或已过期");
+  }
+  const raw = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const message = new Uint8Array([
+    ...new TextEncoder().encode(`${timestamp}.`),
+    ...raw,
+  ]);
+  const expected = `v1=${hex(await globalThis.crypto.subtle.sign("HMAC", key, message))}`;
+  // Constant-time comparison of equal-length strings.
+  let diff = expected.length ^ signature.length;
+  for (let i = 0; i < expected.length; i++)
+    diff |= expected.charCodeAt(i) ^ (signature.charCodeAt(i) || 0);
+  if (diff !== 0)
+    throw new ServiceError("webhook_signature", "webhook 签名不匹配");
+  return JSON.parse(new TextDecoder().decode(raw));
+}
