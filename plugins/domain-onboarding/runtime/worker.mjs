@@ -156,6 +156,10 @@ function intake({ input, files, receipt, state, request_id }) {
 
 export const handlers = { "domain-onboarding.intake": intake };
 
+// Technical exploration calls one matter may spend. The default is the old fixed
+// allowance; the requester can extend it in steps of up to 24, never past `hard`.
+const EXPLORATION_CALLS = { default: 24, hard: 96 };
+
 // A reducer invocation only proposes one durable effect. The original project
 // workflow owns all four stages, including each human signature and handover.
 function onboardingService({ request_id, input, files, receipt, state }) {
@@ -168,6 +172,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     model_revision: 1,
     changes: [],
     calls: 0,
+    call_limit: EXPLORATION_CALLS.default,
   };
   const prefix = "software-development.";
   const produce = (phase, effect, stage, extra = {}) => ({
@@ -228,6 +233,8 @@ function onboardingService({ request_id, input, files, receipt, state }) {
           type: "object",
           properties: {
             input: text,
+            // Honoured only when the exploration quota is what paused the matter.
+            extend_calls: { type: "integer", minimum: 1, maximum: 24 },
             suggestion: { type: "string", maxLength: 1000 },
           },
           required: ["input"],
@@ -317,11 +324,15 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         if (!job.input.candidate_sha256)
           return stop("原型缺少可复核的实验版本");
       }
-      if (s.calls >= 24)
+      if (s.calls >= (s.call_limit ?? EXPLORATION_CALLS.default)) {
+        s.quota_paused = true;
         return prompt(
           "paused",
-          "本次探索额度已用完，请说明处置意见或另行核准补充授权。",
+          "本次探索额度已用完，请说明处置意见，或填写 extend_calls 追加额度（单次最多 24 次，总额不超过 " +
+            EXPLORATION_CALLS.hard +
+            " 次）。",
         );
+      }
       const next = begin(
         job.name,
         job.input,
@@ -790,6 +801,22 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     case "choose":
     case "paused": {
       const note = receipt.answer.input;
+      if (
+        s.phase === "paused" &&
+        s.quota_paused &&
+        receipt.answer.extend_calls
+      ) {
+        const limit = s.call_limit ?? EXPLORATION_CALLS.default;
+        if (limit >= EXPLORATION_CALLS.hard)
+          return stop("探索额度已达平台上限，不能再追加");
+        s.call_limit = Math.min(
+          EXPLORATION_CALLS.hard,
+          limit + receipt.answer.extend_calls,
+        );
+        s.quota_paused = false;
+        return explore();
+      }
+      s.quota_paused = false;
       if (s.phase === "choose") {
         const current = s.studies[s.current.index];
         current.answer = note;
@@ -898,6 +925,9 @@ function onboardingService({ request_id, input, files, receipt, state }) {
               reason: { type: "string", maxLength: 2000 },
               ...(d.kind === "acceptance"
                 ? {
+                    // Where a returned acceptance goes: back to the implementation
+                    // (the default, with a retest case) or back to the business model.
+                    target: { enum: ["implementation", "model"] },
                     retest: {
                       type: "object",
                       required: ["clause", "actual", "case"],

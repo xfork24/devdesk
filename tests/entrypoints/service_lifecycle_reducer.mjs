@@ -415,6 +415,65 @@ test("only a business acceptance draft offers a structured retest on return", ()
   }
 });
 
+test("only the acceptance draft can send a return back to the business model", () => {
+  for (const kind of ["definition", "acceptance", "release"]) {
+    const prompt = step(
+      {
+        ...initial,
+        phase: "draft",
+        gate: { kind, proof: "sealed", role: "reviewer" },
+      },
+      { file_id: "file", sha256: "digest" },
+    );
+    assert.deepEqual(
+      prompt.effect.schema.properties.target?.enum,
+      kind === "acceptance" ? ["implementation", "model"] : undefined,
+    );
+    if (kind === "acceptance") {
+      // The route is chosen by the host from the human's answer; the reducer only
+      // forwards the return for the same sealed proof, whichever target was named.
+      const sent = step(prompt.state, {
+        action: "return",
+        answer: { reason: "需求模型漏了例外条款", target: "model" },
+      });
+      assert.equal(sent.effect.operation, "returnStep");
+      assert.equal(sent.effect.input.proof, "sealed");
+      assert.equal(sent.effect.input.reason, "需求模型漏了例外条款");
+    }
+  }
+});
+test("a spent exploration allowance pauses, and only that pause accepts an extension up to the hard limit", () => {
+  const first = study(initial, probe);
+  const spent = { ...first.state, phase: "sent", calls: 24 };
+  spent.jobs = spent.jobs.map(({ branch, ...job }) => job);
+  const paused = step(spent, {});
+  assert.equal(paused.effect.kind, "interaction");
+  assert.equal(paused.state.phase, "paused");
+  assert.equal(paused.state.quota_paused, true);
+  assert.equal(paused.effect.schema.properties.extend_calls.maximum, 24);
+
+  const extended = step(paused.state, {
+    answer: { input: "继续试验", extend_calls: 5 },
+  });
+  assert.equal(extended.state.call_limit, 29);
+  assert.equal(extended.state.quota_paused, false);
+  assert.notEqual(extended.effect.kind, "interaction");
+
+  // A pause for any other reason ignores the extension and answers the question as before.
+  const other = step(
+    { ...paused.state, quota_paused: false },
+    { answer: { input: "按原文", extend_calls: 5 } },
+  );
+  assert.equal(other.state.call_limit, 24);
+
+  // The platform limit holds however often it is extended.
+  const capped = step(
+    { ...paused.state, call_limit: 96, calls: 96 },
+    { answer: { input: "再来", extend_calls: 24 } },
+  );
+  assert.equal(capped.effect.kind, "fail");
+});
+
 // The user chooses the repository once at intake; service materialization preserves it.
 test("intake preserves the explicit repository choice without a second question", () => {
   for (const mode of ["create", "reuse"]) {

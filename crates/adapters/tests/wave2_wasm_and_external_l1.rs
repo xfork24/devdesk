@@ -692,6 +692,7 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
         Arc::new(SqliteStore::open_fixture(&proj_dir).unwrap());
     let artifacts = FileArtifacts::new(proj_dir.join("artifacts"));
     let ctx = ExtensionContext {
+        materials: None,
         store: store.as_ref(),
         artifacts: &artifacts,
         domain_reader: None,
@@ -1033,6 +1034,7 @@ int main(void) {
     let store = SqliteStore::open_fixture(&temp.path().join("project")).unwrap();
     let artifacts = FileArtifacts::new(temp.path().join("artifacts"));
     let ctx = ExtensionContext {
+        materials: None,
         store: &store,
         artifacts: &artifacts,
         domain_reader: None,

@@ -801,7 +801,7 @@ pub(super) fn extension_tools(required: &[String]) -> Result<Vec<ConfigurationRe
             devdesk_core::extensions::group_of_handler(
                 source.data["qualified_name"].as_str().unwrap_or_default(),
             )
-            .is_some_and(|group| required.contains(&group.reference()))
+            .is_some_and(|group| group.is_required_by(required))
         })
         .collect())
 }
@@ -832,7 +832,7 @@ pub(super) fn check_extension_references(
             };
             let handler = tool.data["qualified_name"].as_str().unwrap_or_default();
             if let Some(group) = devdesk_core::extensions::group_of_handler(handler)
-                && !required.contains(&group.reference())
+                && !group.is_required_by(required)
             {
                 return Err(err(
                     "extension_unavailable",
@@ -864,7 +864,8 @@ pub(super) fn gate_extensions(manifest: &Manifest, sources: &[ConfigurationRecor
     }
     let group = |provided: Option<devdesk_core::ExtensionDescriptor>, what: &str| match provided {
         None => Ok(()),
-        Some(group) => (manifest.requires.extensions.contains(&group.reference()))
+        Some(group) => group
+            .is_required_by(&manifest.requires.extensions)
             .then_some(())
             .ok_or_else(|| {
                 err(

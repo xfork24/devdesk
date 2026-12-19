@@ -23,6 +23,7 @@ OPERATIONS = {
     "submit",
     "get",
     "list_requests",
+    "interaction_link",
     "respond",
     "cancel",
     "files",

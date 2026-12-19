@@ -19,6 +19,8 @@ from domain_services import (
     ROOT,
     Client,
     External,
+    HostSigner,
+    SIGNER_SUBJECT,
     Website,
     activate,
     audit,
@@ -113,12 +115,13 @@ def acceptance(args, admin, target):
     for account, role, subject in [
         ("owner", "requester", OPERATOR),
         ("host_editor", "reviewer", "editor"),
-        ("host_manager", "approver", "manager"),
     ]:
         grant = admin.call(
             "service.grant", **target, source="host", role=role, subject=subject
         )
         users[account] = {REPORT: External(admin.origin, target, grant["token"])}
+    # Signing is a person at the Host: bearer tokens cannot carry the approver role.
+    users["host_manager"] = {REPORT: HostSigner(admin, target)}
 
     def internal(op, label, **params):
         payload = dict(
@@ -148,8 +151,8 @@ def acceptance(args, admin, target):
     with external_site(users, out) as website:
         if args.case != "cancel":
             for label, day, reviewer, approver in [
-                ("internal-review", "2026-04-01", OPERATOR, "manager"),
-                ("website-review", "2026-04-02", "editor", "manager"),
+                ("internal-review", "2026-04-01", OPERATOR, SIGNER_SUBJECT),
+                ("website-review", "2026-04-02", "editor", SIGNER_SUBJECT),
                 ("internal-approval", "2026-04-03", "editor", OPERATOR),
             ]:
                 reverse = label == "website-review"

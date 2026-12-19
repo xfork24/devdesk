@@ -187,15 +187,21 @@ impl Engine {
         };
         let mut delivery_refresh = Value::Null;
         let document = &root.instance.plan.document;
-        if let Some(source_publication) = document.delivery_evidence_step("source_publication")
+        if let Some(publication_step) =
+            crate::delivery_evidence_step(document, crate::EvidencePurpose::Publication)
             && e.failure
                 .as_ref()
                 .is_some_and(WorkflowFailure::requires_delivery_refresh)
         {
-            let published = root.step(self, source_publication)?;
+            let published = root.step(self, publication_step)?;
             if published.execution.status == StepExecutionStatus::Completed {
-                let reviewed =
-                    root.step(self, document.require_delivery_evidence_step("review")?)?;
+                let reviewed = root.step(
+                    self,
+                    crate::require_delivery_evidence_step(
+                        document,
+                        crate::EvidencePurpose::Review,
+                    )?,
+                )?;
                 let source = text(&reviewed.execution.inputs["workspace"], "revision")?;
                 let budget = one(
                     self.store.as_ref(),
@@ -253,7 +259,7 @@ impl Engine {
         let mut result = json!({"step":step.key,"node_id":step.node_id,"execution":e,"step_revision":resources.step.revision,"dispatchable":actions.dispatch.allowed,"actions":actions,"retry_count":retry_count,"input_gap":input_gap,"completion_satisfied":completion,"completion_overridden":overridden,"human_satisfied":human,"confirmation_status":disposition,"confirmation_ref":confirmation,"confirmation_waiver_ref":if waived{waiver.value.as_ref().map(|r|&r["id"])}else{None},"confirmation_blocked_reason":confirmation_blocked_reason});
         result["retry_limit"] = json!(step.budget.retry_limit);
         if !completion && !overridden {
-            result["recovery"] = self.test_recovery_view(&mut selected, root, resources)?;
+            result["recovery"] = self.check_recovery_view(&mut selected, root, resources)?;
         }
         if ((!completion && !overridden) || actions.accept.code == "review_rework_required")
             && result["recovery"].is_null()
@@ -326,7 +332,7 @@ impl Engine {
             let fixture = self.test_fixture_recovery(&mut selected, root, resources)?;
             let fixture_remaining = fixture
                 .as_ref()
-                .map(|recovery| self.test_recovery_remaining(root, resources, recovery))
+                .map(|recovery| self.check_recovery_remaining(root, resources, recovery))
                 .transpose()?;
             let fixture_available = fixture_remaining.is_some_and(|remaining| remaining > 0);
             let may_continue = actions.retry.allowed

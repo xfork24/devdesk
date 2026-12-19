@@ -140,6 +140,7 @@ impl PlatformExtension for MockExtension {
             }],
             protected_workspace_paths: vec![".mock-meta".into()],
             privileged: true,
+            satisfies: Vec::new(),
         }]
     }
 

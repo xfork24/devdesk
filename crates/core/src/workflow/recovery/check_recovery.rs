@@ -33,7 +33,7 @@ impl TestRecovery {
 }
 
 impl Engine {
-    pub(crate) fn test_recovery(
+    pub(crate) fn check_recovery(
         &self,
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,
@@ -71,7 +71,7 @@ impl Engine {
                     && tool.data["qualified_name"]
                         .as_str()
                         .and_then(crate::handler_registry::handler_semantics)
-                        .is_some_and(|s| s.supports_test_recovery)
+                        .is_some_and(|s| s.emits_verification_report)
             })
         {
             return Ok(None);
@@ -93,7 +93,9 @@ impl Engine {
         {
             return Ok(None);
         }
-        let independent_green = document.delivery_evidence_step("green") == Some(step.key.as_str());
+        let independent_green =
+            crate::delivery_evidence_step(document, crate::EvidencePurpose::IndependentPass)
+                == Some(step.key.as_str());
         let verifier = row.data["handler"]
             .as_str()
             .filter(|name| instance.plan.definitions[tool_ref].data["qualified_name"] == *name)
@@ -161,7 +163,7 @@ impl Engine {
                 && output.data["provenance"]["tool"]
                     .as_str()
                     .and_then(crate::handler_registry::handler_semantics)
-                    .is_some_and(|s| s.supports_test_recovery)
+                    .is_some_and(|s| s.emits_verification_report)
                 && output.data["provenance"]["call_id"] == *call_id
                 && output.data["value"] == *receipt
             {
@@ -199,9 +201,9 @@ impl Engine {
             return Ok(None);
         }
         let document = &root.instance.plan.document;
-        let Some(green) = document
-            .delivery_evidence_step("green")
-            .and_then(|key| document.steps.iter().find(|s| s.key == key))
+        let Some(green) =
+            crate::delivery_evidence_step(document, crate::EvidencePurpose::IndependentPass)
+                .and_then(|key| document.steps.iter().find(|s| s.key == key))
         else {
             return Ok(None);
         };
@@ -240,7 +242,7 @@ impl Engine {
             .and_then(|tool| tool.data["qualified_name"].as_str())
             .filter(|handler| output.data["provenance"]["tool"] == *handler)
             .and_then(crate::handler_semantics)
-            .filter(|s| s.supports_test_recovery)
+            .filter(|s| s.emits_verification_report)
             .and_then(|s| s.verifier)
         else {
             return Ok(None);
@@ -310,7 +312,7 @@ impl Engine {
                 .get(tool_ref)
                 .and_then(|tool| tool.data["qualified_name"].as_str())
                 .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.supports_test_recovery)
+                .is_some_and(|s| s.emits_verification_report)
                 || !matches!(arguments.get("recipe"), Some(InputBinding::Source{source}) if source.step==recipe.step && source.port==recipe.port && source.pointer==recipe.pointer)
                 || !document
                     .ancestors(implementation)
@@ -361,7 +363,7 @@ impl Engine {
         Ok(None)
     }
 
-    pub(crate) fn prepare_test_recovery(
+    pub(crate) fn prepare_check_recovery(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
@@ -584,7 +586,7 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) fn native_test_recovery_evidence(
+    pub(crate) fn native_check_recovery_evidence(
         &self,
         commit: &mut WorkflowCommit<'_>,
         execution: &StepExecution,
@@ -610,7 +612,7 @@ impl Engine {
                 && report.data["provenance"]["tool"]
                     .as_str()
                     .and_then(crate::handler_registry::handler_semantics)
-                    .is_some_and(|s| s.supports_test_recovery),
+                    .is_some_and(|s| s.emits_verification_report),
             "无法核对恢复步骤的原始测试报告",
         )?;
         commit.witness([version(&source)])?;
@@ -651,16 +653,16 @@ impl Engine {
         Ok(evidence)
     }
 
-    pub(crate) fn test_recovery_view(
+    pub(crate) fn check_recovery_view(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
         resources: &WorkflowResources,
     ) -> Result<Value> {
-        let Some(recovery) = self.test_recovery(commit, resources)? else {
+        let Some(recovery) = self.check_recovery(commit, resources)? else {
             return Ok(Value::Null);
         };
-        let remaining = self.test_recovery_remaining(root, resources, &recovery)?;
+        let remaining = self.check_recovery_remaining(root, resources, &recovery)?;
         Ok(json!({
             "status":if remaining==0 {"exhausted"} else {"needs_manager"},
             "kind":recovery.kind,"producer":recovery.producer,"report_id":recovery.report,
@@ -670,7 +672,7 @@ impl Engine {
         }))
     }
 
-    pub(crate) fn test_recovery_remaining(
+    pub(crate) fn check_recovery_remaining(
         &self,
         root: &WorkflowHeaderFacts,
         failed: &WorkflowResources,

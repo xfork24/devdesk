@@ -108,6 +108,7 @@
             "properties":{"kind":{"const":"hard_cost"},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}}
         ]},
         "enabled": {"type": "boolean"},
+        "require_human_decision": {"type": "boolean", "description": "A person must accept the prepared adoption before any asset is published. Personal methods without auto_adopt always need one."},
         "baseline_ref": {"type": "string"},
         "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},
         "proposer_ref": {"type": "string"},
@@ -4177,12 +4178,21 @@
           "minLength": 1
         },
         "format": {
-          "enum": [
-            "markdown",
-            "diff",
-            "test_report",
-            "json",
-            "text"
+          "anyOf": [
+            {
+              "enum": [
+                "markdown",
+                "diff",
+                "test_report",
+                "json",
+                "text",
+                "file"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^x\\.[a-z0-9._-]{1,64}/[a-z0-9._-]{1,64}$"
+            }
           ]
         },
         "content_schema": {
@@ -7718,7 +7728,7 @@
     {"if":{"properties":{"method":{"const":"workflow.delegation.accept"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.delegation.reject"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.delegation.cancel"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}}}},
-    {"if":{"properties":{"method":{"const":"workflow.delegation.answer"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id","question_id","input"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"question_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"input":{"type":"string","minLength":1,"maxLength":8192},"intent":{"enum":["supplement","change_requirements"]},"materials":{"type":"array","maxItems":32,"items":{"$ref":"#/$defs/MaterialRef"}}}}}}},
+    {"if":{"properties":{"method":{"const":"workflow.delegation.answer"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id","question_id","input"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"question_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"input":{"type":"string","minLength":1,"maxLength":8192},"intent":{"enum":["supplement","change_requirements"]},"choice":{"type":"string","minLength":1,"maxLength":64},"refs":{"type":"array","maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["type","id"],"properties":{"type":{"enum":["clause","model_revision","material","delivery"]},"id":{"type":"string","minLength":1,"maxLength":256}}}},"materials":{"type":"array","maxItems":32,"items":{"$ref":"#/$defs/MaterialRef"}}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.delegation.resume"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id","reason"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"reason":{"type":"string","minLength":1,"maxLength":4096}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.delegation.review"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","delegation_id","report_digest"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"delegation_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"report_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.release.reconcile"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","command_id","expected_revision","release_id","archive_sha256","action","reason"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"command_id":{"type":"string","minLength":1,"maxLength":256},"expected_revision":{"type":"integer","minimum":0},"action":{"enum":["resume","rollback"]},"archive_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"previous_digest":{"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$"},{"type":"null"}]},"release_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"reason":{"type":"string","minLength":1,"maxLength":2048}}}}}},

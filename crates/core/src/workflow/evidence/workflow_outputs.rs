@@ -155,7 +155,7 @@ fn validate_checkpoint_inputs(
                     && tool.data["qualified_name"]
                         .as_str()
                         .and_then(crate::handler_registry::handler_semantics)
-                        .is_some_and(|s| s.is_workspace_checkpoint)
+                        .is_some_and(|s| s.preserves_workspace_continuation)
             })
         {
             continue;

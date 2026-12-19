@@ -27,6 +27,7 @@
 | [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器](test-runner.md)（`CommandTests` 集成测试） |
 | [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器](test-runner.md)（扩展组准入与配置工作流集成测试） |
 | [tests/delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（本地 `CliGit` + `CommandTests` 端到端交付验收） |
+| [tests/external_tool_workflow.rs](../../../crates/engineering-adapters/tests/external_tool_workflow.rs) | A workflow step runs a tool published by a signed out-of-process L1 extension: signature check, handshake, tool records from the manifest, project gating, the real child process, and the receipt the engine seals. Nothing in core or the Host knows this extension. |
 | [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（Git 工作树、快照与 checkpoint 回归测试） |
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |
 | [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（主线快照测试发现集成测试） |

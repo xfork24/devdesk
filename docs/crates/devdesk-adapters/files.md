@@ -59,10 +59,12 @@
 | [src/extensions/core_workspace.rs](../../../crates/adapters/src/extensions/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
 | [src/extensions/extension_ledger.rs](../../../crates/adapters/src/extensions/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
 | [src/extensions/extension_state.rs](../../../crates/adapters/src/extensions/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
+| [src/extensions/external_extensions/builtin.rs](../../../crates/adapters/src/extensions/external_extensions/builtin.rs) | Extensions that ship with the Host. |
 | [src/extensions/external_extensions/mod.rs](../../../crates/adapters/src/extensions/external_extensions/mod.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
 | [src/extensions/external_extensions/process_bridge.rs](../../../crates/adapters/src/extensions/external_extensions/process_bridge.rs) | A bounded request channel to a sandboxed native extension process. |
 | [src/extensions/external_extensions/providers.rs](../../../crates/adapters/src/extensions/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
 | [src/extensions/external_extensions/registry.rs](../../../crates/adapters/src/extensions/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
+| [src/extensions/external_extensions/tool_records.rs](../../../crates/adapters/src/extensions/external_extensions/tool_records.rs) | What a signed manifest may declare about its handlers: tool semantics and the tool records that let a domain package and its Agents call them. |
 | [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
 | [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
@@ -161,6 +163,7 @@
 | [src/workflow/workflow_stop_events.rs](../../../crates/adapters/src/workflow/workflow_stop_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（正常终态与停止证明事件识别） |
 | [tests/advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界只读查询边界测试） |
 | [tests/agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Agent 工具调用与权限能力测试） |
+| [tests/builtin_extensions.rs](../../../crates/adapters/tests/builtin_extensions.rs) | Extensions that ship with the Host are enabled at start by the release key compiled into it, without an operator's review, and an operator can still switch one off. |
 | [tests/catalog_commit_cache.rs](../../../crates/adapters/tests/catalog_commit_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [tests/collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQLite 集合版本令牌并发测试） |
 | [tests/configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
@@ -200,6 +203,7 @@
 | [tests/runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [tests/schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（全量 Schema 与定义离线往返校验） |
 | [tests/settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（全局设置并发版本控制测试） |
+| [tests/source_revision_identity.rs](../../../crates/adapters/tests/source_revision_identity.rs) | A concept is identified only by `identity:revision`. Re-adopting the same reference must never fail, whatever its content, and later content wins. |
 | [tests/standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（规范快照与采用合同测试） |
 | [tests/support/adoption_restart.rs](../../../crates/adapters/tests/support/adoption_restart.rs) | Stop the real SQLite writer after each durable boundary, before the caller can observe success. Only the provider observations come from a fixture. |
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |

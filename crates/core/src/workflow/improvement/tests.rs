@@ -33,6 +33,7 @@ fn fixture() -> (ConfigurationRecord, ImprovementPolicy, &'static str) {
         max_attempts: 2,
         budget: None,
         diagnosis: None,
+        require_human_decision: false,
     };
     (base, policy, path)
 }
@@ -381,5 +382,30 @@ fn platform_handoff_is_separate_from_workflow_feedback_and_requires_its_own_rece
     assert_eq!(
         selected(&policies, &missing_rule),
         vec![matching::default_id()]
+    );
+}
+
+#[test]
+fn human_decision_is_required_for_any_asset_only_when_asked() {
+    let (_, mut policy, _) = fixture();
+    assert!(!policy.requires_human_decision());
+    policy.require_human_decision = true;
+    assert!(policy.requires_human_decision());
+    // The frozen policy of an unchanged configuration keeps its exact bytes.
+    policy.require_human_decision = false;
+    assert!(
+        !serde_json::to_value(&policy)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .contains_key("require_human_decision")
+    );
+    assert!(
+        serde_json::from_value::<ImprovementPolicy>(json!({
+            "enabled": true, "baseline_ref": "base:1", "proposer_ref": "agent:1",
+            "max_attempts": 2, "require_human_decision": true
+        }))
+        .unwrap()
+        .requires_human_decision()
     );
 }

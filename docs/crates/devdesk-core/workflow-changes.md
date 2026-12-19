@@ -11,7 +11,7 @@
 | 技术失败重试 | [workflow/recovery/retries.rs](../../../crates/core/src/workflow/recovery/retries.rs) | 仅在允许重试且预算充足时按原冻结条件发起新尝试；等待核对的步骤须先核验原执行停止证明与已落盘工作区 |
 | 前驱草稿继承 | [workflow/recovery/retry_drafts.rs](../../../crates/core/src/workflow/recovery/retry_drafts.rs) | 允许重试读取前驱尝试留下的精确草稿；草稿不具备正式 `workflow_output` 溯源，也不能单独满足任何完成规则 |
 | 修复尝试去重与升级 | [workflow/recovery/repair_attempts.rs](../../../crates/core/src/workflow/recovery/repair_attempts.rs) | 通过 `repair_attempt_id`、`action_digest` 防止重复修复环路，必要时触发 `workflow_notice_escalation` 升级提醒 |
-| 独立测试失败自动回溯 | [workflow/recovery/test_recovery.rs](../../../crates/core/src/workflow/recovery/test_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
+| 独立测试失败自动回溯 | [workflow/recovery/check_recovery.rs](../../../crates/core/src/workflow/recovery/check_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
 | 候选测试证据读取 | [candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) | 为交付计划声明的建议步骤提供只读候选测试证据投影 |
 
 ## 2. 两阶段计划变更

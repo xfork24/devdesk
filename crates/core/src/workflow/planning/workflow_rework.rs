@@ -167,7 +167,7 @@ impl Engine {
                 .get(tool_ref)
                 .and_then(|r| r.data["qualified_name"].as_str())
                 .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::DeliveryMerge)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::DeliveryFinalize)
             {
                 let reason = if matches!(
                     execution.status,

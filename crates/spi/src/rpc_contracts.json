@@ -2430,6 +2430,15 @@
       ]
     },
     {
+      "method": "service.interaction_link",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/requests.rs"
+      ]
+    },
+    {
       "method": "service.list",
       "access": "read",
       "scope": "explicit",
@@ -3491,6 +3500,7 @@
     "request.cancelling",
     "request.completed",
     "request.failed",
+    "request.progress",
     "request.started",
     "requirements.txt",
     "retest.json",

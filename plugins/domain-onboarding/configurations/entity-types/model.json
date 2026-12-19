@@ -471,5 +471,96 @@
         "outputs": {}
       }
     }
+  },
+  "domain-onboarding.onboarding:5": {
+    "name": "领域接入事项",
+    "schema": {
+      "type": "object",
+      "required": [
+        "title",
+        "request",
+        "materials"
+      ],
+      "properties": {
+        "materials": {
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "business": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseline": {
+          "type": "object"
+        },
+        "intent": {
+          "type": "string",
+          "enum": [
+            "create",
+            "add",
+            "modify"
+          ]
+        },
+        "frontend": {
+          "type": "string",
+          "enum": [
+            "external",
+            "internal",
+            "workbench",
+            "headless"
+          ]
+        },
+        "delivery_modes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "none",
+              "interactive"
+            ]
+          }
+        },
+        "repository_request": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "create",
+                "reuse"
+              ]
+            },
+            "repository": {
+              "type": "string",
+              "maxLength": 140,
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+            },
+            "private": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "mode",
+            "repository",
+            "private"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "x-devdesk-material-list": "materials"
+    },
+    "relations": {},
+    "workflows": {
+      "domain-onboarding.onboarding:5": {
+        "input": "request",
+        "outputs": {}
+      }
+    }
   }
 }

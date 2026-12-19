@@ -21,8 +21,90 @@ use std::{
     sync::{Arc, OnceLock, RwLock},
 };
 
+/// A place in an Agent prompt that registered extensions may contribute to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptSlot {
+    /// Platform observation context rendered into the step's runtime context.
+    StepObservation,
+    /// The step's rendered input document.
+    StepInput,
+}
+
+/// What a step of a delivery workflow's evidence contract is for, in terms the kernel
+/// understands. The workflow names its evidence sources freely; the extension that
+/// owns the verifier says which name plays which purpose (`EngineExtension::evidence_role`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EvidencePurpose {
+    /// The check of the candidate before it is offered for publication.
+    CandidateCheck,
+    /// The candidate's advisory run, whose result informs but does not gate.
+    CandidateAdvisory,
+    /// The step that publishes the reviewed candidate to its target.
+    Publication,
+    /// The check that runs on the target after publication.
+    PostPublicationCheck,
+    /// The review that approves what gets published.
+    Review,
+    /// The independent pass that confirms the check authored for the candidate holds.
+    IndependentPass,
+}
+
+/// The workflow step that plays `purpose`, as declared by the registered extensions.
+pub fn delivery_evidence_step(
+    document: &devdesk_domain::WorkflowDefinition,
+    purpose: EvidencePurpose,
+) -> Option<&str> {
+    registered_engine_extensions()
+        .iter()
+        .filter_map(|extension| extension.evidence_role(purpose))
+        .find_map(|role| document.delivery_evidence_step(role))
+}
+
+/// Like [`delivery_evidence_step`], failing with `configuration_required` when absent.
+pub fn require_delivery_evidence_step(
+    document: &devdesk_domain::WorkflowDefinition,
+    purpose: EvidencePurpose,
+) -> Result<&str> {
+    delivery_evidence_step(document, purpose).ok_or_else(|| {
+        devdesk_domain::err(
+            "configuration_required",
+            format!("缺少冻结的交付证据 {purpose:?}"),
+        )
+    })
+}
+
+/// Whether the workflow publishes a candidate to a target (so a stale target can be refreshed).
+pub fn publishes_candidate(document: &devdesk_domain::WorkflowDefinition) -> bool {
+    delivery_evidence_step(document, EvidencePurpose::Publication).is_some()
+}
+
+/// Neutral facts the kernel offers to `EngineExtension::contribute_prompt`.
+pub struct PromptFacts<'a> {
+    pub execution: &'a StepExecution,
+    /// The step authors a recipe that a later tool step runs as an independent check.
+    pub authors_independent_check: bool,
+    /// Operator-supplied guidance for that authoring, as `(sha256, text)`.
+    pub check_authoring_guidance: Option<(String, String)>,
+}
+
+/// Authorized access to sealed materials. Reads check the current grant and the pinned digest;
+/// writes seal the bytes under the caller's isolation key, so retrying the same bytes yields the
+/// same material. An extension still decides which materials one call may name or write.
+pub trait MaterialAccess: Send + Sync {
+    fn read_material(&self, reference: &devdesk_domain::MaterialRef) -> Result<Vec<u8>>;
+    fn seal_material(
+        &self,
+        project: &str,
+        name: &str,
+        purpose: &str,
+        isolation: &str,
+        bytes: &[u8],
+    ) -> Result<devdesk_domain::MaterialRef>;
+}
+
 /// Bounded, domain-neutral kernel context passed into L1 extension callbacks.
 pub struct ExtensionContext<'a> {
+    pub materials: Option<&'a dyn MaterialAccess>,
     pub store: &'a dyn ProjectStore,
     pub artifacts: &'a dyn ArtifactStore,
     pub domain_reader: Option<&'a dyn DomainReader>,
@@ -409,6 +491,16 @@ pub fn register_extension_bundle(bundle: ConfigurationBundle) {
         .insert(bundle.hash.clone(), bundle);
 }
 
+/// Withdraws an extension-owned configuration bundle by its hash, when the extension goes away.
+fn unregister_extension_bundle(extension: &dyn PlatformExtension) {
+    if let Some(bundle) = extension.configuration_bundle() {
+        extension_bundles()
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&bundle.hash);
+    }
+}
+
 /// Returns all configuration bundles published by registered L1 extensions.
 pub fn registered_extension_bundles() -> Vec<ConfigurationBundle> {
     extension_bundles()
@@ -520,6 +612,12 @@ pub fn replace_platform_extension(
         replacement.declared_rpc_methods(),
         persist,
     )?;
+    if let Some(previous) = original {
+        unregister_extension_bundle(previous.as_ref());
+    }
+    if let Some(bundle) = replacement.configuration_bundle() {
+        register_extension_bundle(bundle);
+    }
     registry.by_group.retain(|_, owner| owner != &id);
     registry.by_handler.retain(|_, owner| owner != &id);
     install_runtime(&mut registry, replacement, &next);
@@ -545,6 +643,7 @@ pub fn unregister_platform_extension(
         &[],
         persist,
     )?;
+    unregister_extension_bundle(original.as_ref());
     registry.by_group.retain(|_, owner| owner != id);
     registry.by_handler.retain(|_, owner| owner != id);
     registry.registration_order.retain(|owner| owner != id);
@@ -870,6 +969,16 @@ pub trait EngineExtension: Send + Sync {
     }
 
     fn compact_runtime_context_for_prompt(&self, _execution: &StepExecution, _input: &mut Value) {}
+
+    /// Add extension-owned instructions or facts to a prompt slot. The kernel
+    /// names the slot and supplies neutral facts; the text itself belongs to
+    /// the extension, so kernel code never carries domain wording.
+    fn contribute_prompt(&self, _slot: PromptSlot, _facts: &PromptFacts<'_>, _target: &mut Value) {}
+
+    /// The name this extension's workflows give the evidence source that plays `purpose`.
+    fn evidence_role(&self, _purpose: EvidencePurpose) -> Option<&'static str> {
+        None
+    }
 
     fn read_execution_evidence(
         &self,

@@ -34,12 +34,25 @@ pub struct ExtensionCapabilities {
     pub hooks: Vec<Cow<'static, str>>,
     /// Workflow inputs a workflow may declare this group the provider of.
     pub provided_inputs: Vec<Cow<'static, str>>,
+    /// Earlier versions this group also answers for.
+    pub satisfies: Vec<u32>,
 }
 
 impl ExtensionCapabilities {
     /// The name a package writes in `requires.extensions`.
     pub fn reference(&self) -> String {
         format!("{}/{}", self.id, self.version)
+    }
+
+    /// Every name that is answered by this group: its own version and those it satisfies.
+    pub fn references(&self) -> Vec<String> {
+        std::iter::once(self.reference())
+            .chain(
+                self.satisfies
+                    .iter()
+                    .map(|version| format!("{}/{version}", self.id)),
+            )
+            .collect()
     }
 }
 
@@ -170,6 +183,7 @@ impl Capabilities {
                         .iter()
                         .map(|input| input.name.clone())
                         .collect(),
+                    satisfies: group.satisfies.clone(),
                 })
                 .collect(),
             rpc: contracts
@@ -210,7 +224,7 @@ impl Capabilities {
             &self
                 .extensions
                 .iter()
-                .map(ExtensionCapabilities::reference)
+                .flat_map(ExtensionCapabilities::references)
                 .collect::<Vec<_>>(),
         );
         if !absent.is_empty() {
@@ -305,6 +319,7 @@ mod tests {
             }],
             protected_workspace_paths: vec![],
             privileged: false,
+            satisfies: Vec::new(),
         });
         let capabilities = Capabilities::current();
         let ext = capabilities
@@ -349,6 +364,33 @@ mod tests {
         assert_eq!(
             capabilities.negotiate(&rpc).unwrap_err().code,
             "rpc_unsupported"
+        );
+    }
+
+    #[test]
+    fn a_requirement_is_met_by_a_version_that_satisfies_it() {
+        let mut capabilities = Capabilities::current();
+        capabilities.extensions.push(ExtensionCapabilities {
+            id: "acme.docs".into(),
+            version: 2,
+            handlers: vec![],
+            core_inputs: vec![],
+            hooks: vec![],
+            provided_inputs: vec![],
+            satisfies: vec![1],
+        });
+        let requires = |reference: &str| Requires {
+            extensions: vec![reference.into()],
+            ..Default::default()
+        };
+        capabilities.negotiate(&requires("acme.docs/1")).unwrap();
+        capabilities.negotiate(&requires("acme.docs/2")).unwrap();
+        assert_eq!(
+            capabilities
+                .negotiate(&requires("acme.docs/3"))
+                .unwrap_err()
+                .code,
+            "extension_unavailable"
         );
     }
 }

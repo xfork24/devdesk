@@ -145,6 +145,15 @@ impl Access {
         }
     }
 }
+/// A token proves who the operator minted it for, not that a person is present. Signing
+/// H1/H2/H3 is for a person on a Host session, so no token may carry a signing role.
+fn grantable_role(role: &str) -> Result<()> {
+    require(
+        !requests::signer(role),
+        "签署角色不能签发给服务令牌：H1/H2/H3 须由人在 Host 中签署（用 service.interaction_link 取得入口）",
+    )?;
+    require(matches!(role, "requester" | "reviewer"), "角色无效")
+}
 fn definition(w: &Workspace, p: &Value) -> Result<(String, Value)> {
     let (digest, _, services) = w
         .domain_packages()?
@@ -305,17 +314,7 @@ fn dispatch(
             let token = format!("ds_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
             let key = hash(&token);
             let role = text(p, "role")?;
-            require(
-                matches!(
-                    role,
-                    "requester"
-                        | "reviewer"
-                        | "approver"
-                        | "developer_authorizer"
-                        | "release_approver"
-                ),
-                "角色无效",
-            )?;
+            grantable_role(role)?;
             let expires =
                 now() + p["ttl_seconds"].as_u64().unwrap_or(86400).clamp(1, 2592000) * 1000;
             let organization = p
@@ -416,7 +415,7 @@ fn request_operation(
     match method {
         // Keep the grant and list on one WAL snapshot. service.get also
         // records first-use readback, so it must still commit as a writer.
-        "service.list_requests" | "service.files" => db.snapshot(run),
+        "service.list_requests" | "service.files" | "service.interaction_link" => db.snapshot(run),
         _ => db.write(run),
     }
 }

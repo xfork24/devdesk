@@ -129,6 +129,13 @@ fn apply(
     let i = &r["interaction"].clone();
     let role = text(i, "role")?;
     let decisions = r["decisions"].as_array().ok_or_else(invalid)?;
+    // Grants issued before signer roles were withdrawn may still exist; they cannot sign.
+    if !a.local && signer(role) {
+        return Err(err(
+            "permission_denied",
+            "签署须由人在 Host 中完成，服务令牌不能代签",
+        ));
+    }
     if !a.local
         && (role != a.role
             || (signer(role)
@@ -169,7 +176,10 @@ fn apply(
         .unwrap_or(1)
         .saturating_sub(prior.len() as u64 + 1);
     let mut decision = json!({"interaction_id":i["interaction_id"],"revision":i["revision"],"action":p["action"],"subject":a.subject,"role":role,
-        "sha256":i["data"]["sha256"],"file_id":i["data"]["file_id"],"at":now(),"prompt_digest":hash(i),"answer_digest":hash(&p["answer"])});
+        "sha256":i["data"]["sha256"],"file_id":i["data"]["file_id"],"at":now(),"prompt_digest":hash(i),"answer_digest":hash(&p["answer"]),
+        // How the signer was identified: a Host session proves a person, a bearer grant
+        // only proves who the operator minted the token for.
+        "assurance":if a.local { "host_session" } else { "bearer_grant" }});
     if let Some(text) = p["answer"]["suggestion"]
         .as_str()
         .filter(|t| !t.trim().is_empty())

@@ -259,7 +259,7 @@ pub(crate) fn drive(w: &Workspace, source: &Engine, row: &ExtensionRecord) -> Re
     let stop = state == "cancelling"
         || root.instance.cancel_requested
         || root.instance.status == StepExecutionStatus::Cancelled
-        || root.instance.active_plan_revision_id != o["plan_revision"]
+        || !devdesk_core::workflow_delegation::issuer_alive(&root.instance, o)
         || o["deadline"].as_u64().is_none_or(|t| t <= now());
     if state == "failed"
         && ledger::get(source, &format!("root:{}", root.record.id))?.is_some_and(|gate| {

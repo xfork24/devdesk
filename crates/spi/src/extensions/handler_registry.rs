@@ -24,12 +24,18 @@ pub trait CoreInputProvider: Send + Sync {
 pub enum ReconciliationKind {
     #[default]
     None,
-    /// Publishing a source ref or snapshot with idempotent inspection and recovery.
-    SourcePublication,
-    /// Opening a delivery target (for example, a pull request) bound to a frozen source.
-    DeliveryOpen,
-    /// Merging/finalizing a delivery target with post-merge observation.
-    DeliveryMerge,
+    /// Publishing a named state or snapshot with idempotent inspection and recovery.
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "source_publication")]
+    StatePublication,
+    /// Opening a delivery target bound to a frozen state.
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "delivery_open")]
+    DeliveryStart,
+    /// Finalizing a delivery target with post-finalization observation.
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "delivery_merge")]
+    DeliveryFinalize,
     /// Publishing to an external remote endpoint with network permission & retry bookkeeping.
     RemotePublish,
 }
@@ -120,20 +126,26 @@ pub struct ToolSemantics {
     pub requires_runtime_lease: bool,
     /// Produces a workspace revision snapshot (used when tracing upstream workspace producers).
     pub produces_workspace_snapshot: bool,
-    /// Preserves a workspace continuation checkpoint across rework / supplemental input.
-    pub is_workspace_checkpoint: bool,
+    /// Preserves a workspace continuation snapshot across rework / supplemental input.
+    pub preserves_workspace_continuation: bool,
     pub verifier: Option<&'static dyn ReceiptVerifier>,
-    /// Emits a structured test report eligible for automated test recovery & rework analysis.
-    pub supports_test_recovery: bool,
+    /// Emits a structured verification report eligible for automated recovery & rework analysis.
+    pub emits_verification_report: bool,
     /// Emits a structured external verification failure that triggers workflow step failure evaluation.
-    pub evaluates_external_test_failure: bool,
-    /// Supports independent red-phase test authoring guidance when paired with an agent producer.
-    pub supports_independent_red_authoring: bool,
+    pub reports_external_verification_failure: bool,
+    /// Supports independent check-authoring guidance when paired with an agent producer.
+    pub supports_independent_check_authoring: bool,
     /// When set to `(input_port, field_name)`, the step is treated as unconfigured/skipped
     /// when that workflow input field is explicitly `null`.
     pub optional_when_input_field_null: Option<(&'static str, &'static str)>,
     /// Reconciliation / durable-effect recovery class.
     pub reconciliation: ReconciliationKind,
+    /// For a handler that serves several operations selected by an `operation` argument: the
+    /// operations that never change anything, so a read-only caller may use them.
+    pub read_only_operations: &'static [&'static str],
+    /// An argument whose presence makes an otherwise read-only operation effectful (it selects
+    /// a billable provider, for example).
+    pub effectful_when_argument: Option<&'static str>,
 }
 
 impl ToolSemantics {
@@ -143,13 +155,27 @@ impl ToolSemantics {
             requires_network: false,
             requires_runtime_lease: false,
             produces_workspace_snapshot: false,
-            is_workspace_checkpoint: false,
+            preserves_workspace_continuation: false,
             verifier: None,
-            supports_test_recovery: false,
-            evaluates_external_test_failure: false,
-            supports_independent_red_authoring: false,
+            emits_verification_report: false,
+            reports_external_verification_failure: false,
+            supports_independent_check_authoring: false,
             optional_when_input_field_null: None,
             reconciliation: ReconciliationKind::None,
+            read_only_operations: &[],
+            effectful_when_argument: None,
+        }
+    }
+
+    /// A handler whose listed operations are reads, unless `effectful_when_argument` is present.
+    pub const fn read_only_operations(
+        operations: &'static [&'static str],
+        effectful_when_argument: Option<&'static str>,
+    ) -> Self {
+        Self {
+            read_only_operations: operations,
+            effectful_when_argument,
+            ..Self::standard()
         }
     }
 
@@ -183,11 +209,34 @@ pub struct ExtensionDescriptor {
     /// Marks extensions that grant privileged host capabilities (e.g. repository, Docker,
     /// or external execution access) so install-time permission review flags them generically.
     pub privileged: bool,
+    /// Earlier versions of this extension that this one can stand in for: a package that
+    /// requires `id/N` for an `N` listed here is served by this descriptor. Empty by default,
+    /// so a version satisfies only itself. An incompatible version lists none, and keeps its
+    /// own handler names (`id.v2.op`) so the two can be registered side by side.
+    pub satisfies: Vec<u32>,
 }
 
 impl ExtensionDescriptor {
     pub fn reference(&self) -> String {
         format!("{}/{}", self.id, self.version)
+    }
+
+    /// Every reference a package may write in `requires.extensions` to depend on this group.
+    pub fn references(&self) -> Vec<String> {
+        std::iter::once(self.reference())
+            .chain(
+                self.satisfies
+                    .iter()
+                    .map(|version| format!("{}/{version}", self.id)),
+            )
+            .collect()
+    }
+
+    /// Whether one of `required` names this group, by its own version or one it satisfies.
+    pub fn is_required_by(&self, required: &[String]) -> bool {
+        self.references()
+            .iter()
+            .any(|reference| required.contains(reference))
     }
 
     pub fn hook(&self, name: &str) -> Option<Hook> {
@@ -381,7 +430,24 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
     },
     RegisteredHandler {
         name: Cow::Borrowed("material.process"),
-        semantics: ToolSemantics::standard(),
+        semantics: ToolSemantics::read_only_operations(
+            &[
+                "inspect",
+                "preview",
+                "workbook_read",
+                "ocr_options",
+                "document_capabilities",
+                "pdf_read",
+                "sheet_read",
+                "word_read",
+                "image_info",
+                "layout",
+                "extract",
+                // A selected OCR profile can invoke a billable provider.
+                "recognize",
+            ],
+            Some("ocr"),
+        ),
     },
     RegisteredHandler {
         name: Cow::Borrowed("query.workflow_delegation"),
@@ -551,10 +617,18 @@ impl PlatformRegistry {
         self.dynamic_rpcs.get(method).map(String::as_str)
     }
 
+    /// The group a requirement names: the exact version if one is registered, otherwise the
+    /// highest version that declares it satisfies the requirement.
     pub fn extension_group(&self, reference: &str) -> Option<&ExtensionDescriptor> {
         self.extensions
             .iter()
             .find(|group| group.reference() == reference)
+            .or_else(|| {
+                self.extensions
+                    .iter()
+                    .filter(|group| group.references().iter().any(|item| item == reference))
+                    .max_by_key(|group| group.version)
+            })
     }
 
     pub fn group_of_handler(&self, handler: &str) -> Option<&ExtensionDescriptor> {
@@ -612,8 +686,11 @@ impl PlatformRegistry {
         let mut seen = BTreeSet::new();
         let mut ordered = Vec::new();
         for ext in &self.extensions {
-            let enabled = active_extensions
-                .is_none_or(|active| active.iter().any(|item| *item == ext.reference()));
+            let enabled = active_extensions.is_none_or(|active| {
+                ext.references()
+                    .iter()
+                    .any(|own| active.contains(&own.as_str()))
+            });
             if !enabled {
                 continue;
             }
@@ -834,7 +911,7 @@ pub fn extension_is_privileged(reference: &str) -> bool {
     read_global()
         .extensions
         .iter()
-        .any(|ext| ext.reference() == reference && ext.privileged)
+        .any(|ext| ext.privileged && ext.references().iter().any(|own| own == reference))
 }
 
 #[cfg(test)]
@@ -906,6 +983,7 @@ mod tests {
             provided_inputs: vec![],
             protected_workspace_paths: vec![".sample".into()],
             privileged: true,
+            satisfies: Vec::new(),
         };
         let mut wrong = ext.clone();
         wrong.version = 2;
@@ -976,7 +1054,92 @@ mod tests {
             provided_inputs: vec![],
             protected_workspace_paths: vec![],
             privileged: false,
+            satisfies: Vec::new(),
         };
         assert!(registry.register_extension(conflict).is_err());
+    }
+
+    fn group(
+        id: &'static str,
+        version: u32,
+        handler: &'static str,
+        satisfies: &[u32],
+    ) -> ExtensionDescriptor {
+        ExtensionDescriptor {
+            id: id.into(),
+            version,
+            handlers: vec![RegisteredHandler {
+                name: handler.into(),
+                semantics: ToolSemantics::standard(),
+            }],
+            core_inputs: vec![],
+            core_input_selections: vec![],
+            hooks: vec![],
+            resources: vec![],
+            provided_inputs: vec![],
+            protected_workspace_paths: vec![],
+            privileged: false,
+            satisfies: satisfies.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_compatible_version_answers_for_the_ones_it_satisfies() {
+        let mut registry = PlatformRegistry::default();
+        registry
+            .register_extension(group("acme.docs", 2, "acme.docs.read", &[1]))
+            .unwrap();
+        let both = ["acme.docs/1".to_owned()];
+        let wanted = registry.extension_group("acme.docs/1").unwrap();
+        assert_eq!(wanted.reference(), "acme.docs/2");
+        assert!(wanted.is_required_by(&both));
+        assert!(wanted.is_required_by(&["acme.docs/2".to_owned()]));
+        assert!(!wanted.is_required_by(&["acme.docs/3".to_owned()]));
+        assert!(registry.extension_group("acme.docs/3").is_none());
+    }
+
+    #[test]
+    fn incompatible_versions_live_side_by_side_under_their_own_handler_names() {
+        let mut registry = PlatformRegistry::default();
+        registry
+            .register_extension(group("acme.docs", 1, "acme.docs.read", &[]))
+            .unwrap();
+        registry
+            .register_extension(group("acme.docs", 2, "acme.docs.v2.read", &[]))
+            .unwrap();
+        // Each requirement reaches its own version, and each handler its own group.
+        assert_eq!(registry.extension_group("acme.docs/1").unwrap().version, 1);
+        assert_eq!(registry.extension_group("acme.docs/2").unwrap().version, 2);
+        assert_eq!(
+            registry.group_of_handler("acme.docs.read").unwrap().version,
+            1
+        );
+        assert_eq!(
+            registry
+                .group_of_handler("acme.docs.v2.read")
+                .unwrap()
+                .version,
+            2
+        );
+        // The same handler name in the second version is a collision, which is why the naming
+        // convention puts the version into incompatible handlers.
+        assert!(
+            registry
+                .register_extension(group("acme.docs", 3, "acme.docs.read", &[]))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_highest_satisfying_version_wins_when_the_exact_one_is_absent() {
+        let mut registry = PlatformRegistry::default();
+        registry
+            .register_extension(group("acme.docs", 2, "acme.docs.read", &[1]))
+            .unwrap();
+        registry
+            .register_extension(group("acme.docs", 3, "acme.docs.v3.read", &[1, 2]))
+            .unwrap();
+        assert_eq!(registry.extension_group("acme.docs/1").unwrap().version, 3);
+        assert_eq!(registry.extension_group("acme.docs/2").unwrap().version, 2);
     }
 }

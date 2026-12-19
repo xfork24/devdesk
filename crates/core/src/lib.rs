@@ -203,18 +203,20 @@ pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources}
 #[path = "extension_spi/extension_spi.rs"]
 pub mod extension_spi;
 pub use extension_spi::{
-    EngineExtension, EnginePlatformOutcome, ExtensionContext, ExtensionReconcileOutcome,
-    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension,
-    WorkspaceLeaseProvider, WorkspaceRecoveryAuthority, authorize_extension_credential,
+    EngineExtension, EnginePlatformOutcome, EvidencePurpose, ExtensionContext,
+    ExtensionReconcileOutcome, ExtensionToolPlan, ExtensionToolResult, HookDispatcher,
+    MaterialAccess, PlatformExtension, PromptFacts, PromptSlot, WorkspaceLeaseProvider,
+    WorkspaceRecoveryAuthority, authorize_extension_credential, delivery_evidence_step,
     dispatch_engine_extension_command, dispatch_extension_rpc, drive_engine_platform_cleanup,
     engine_extension_by_id, extension_for_group, extension_for_handler,
     extension_matches_owned_journal, extension_owns_rpc, normalize_extension_connection,
     on_extension_entity_purge, on_extension_project_connected, prepare_engine_extensions,
-    prepare_extension_authentication, register_engine_extension, register_extension_bundle,
-    register_platform_extension, register_workspace_lease_provider, registered_engine_extensions,
-    registered_extension_bundles, registered_platform_extensions, registered_scrubbed_env_vars,
-    stop_engine_extensions, tick_engine_extensions, tick_registered_extensions,
-    validate_extension_project_state, workspace_lease_provider, workspace_lease_providers,
+    prepare_extension_authentication, publishes_candidate, register_engine_extension,
+    register_extension_bundle, register_platform_extension, register_workspace_lease_provider,
+    registered_engine_extensions, registered_extension_bundles, registered_platform_extensions,
+    registered_scrubbed_env_vars, require_delivery_evidence_step, stop_engine_extensions,
+    tick_engine_extensions, tick_registered_extensions, validate_extension_project_state,
+    workspace_lease_provider, workspace_lease_providers,
 };
 /// Domain-neutral OCC and record primitives exposed for L1 `EngineExtension` crates.
 pub mod extension_runtime {
@@ -765,6 +767,7 @@ impl Engine {
     }
     pub fn extension_context<'a>(&'a self, project_id: Option<&'a str>) -> ExtensionContext<'a> {
         ExtensionContext {
+            materials: Some(self),
             store: self.store.as_ref(),
             artifacts: self.artifacts.as_ref(),
             domain_reader: self.domain_reader.as_deref(),
@@ -779,6 +782,7 @@ impl Engine {
         host_root: &'a std::path::Path,
     ) -> ExtensionContext<'a> {
         ExtensionContext {
+            materials: Some(self),
             store: self.store.as_ref(),
             artifacts: self.artifacts.as_ref(),
             domain_reader: self.domain_reader.as_deref(),

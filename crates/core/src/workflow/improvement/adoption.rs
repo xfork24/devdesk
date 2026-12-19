@@ -592,7 +592,7 @@ impl Engine {
                 && command.expected_revision == Some(selected.revision)
                 && config.enabled
                 && !config.matching.expired(now())
-                && config.personal().is_some_and(|p| !p.auto_adopt)
+                && config.requires_human_decision()
                 && row.data["policy"] == grant.data
                 && preview["candidate_digest"] == row.data["candidate_digest"]
                 && preview["policy_revision"] == policy.revision

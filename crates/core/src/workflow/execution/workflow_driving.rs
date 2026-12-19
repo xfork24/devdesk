@@ -22,7 +22,7 @@ impl Engine {
         };
         Ok(ready["actions"]["retry"]["allowed"] == true
             && failure.automatic_retry_safe()
-            && ((failure.code == "stale_target" && plan.uses_repository_delivery())
+            && ((failure.code == "stale_target" && crate::publishes_candidate(plan))
                 || (scheduling.retry_error_codes.contains(&failure.code)
                     && self.rust_retry_count(resources)?.1 < scheduling.max_retries)))
     }
@@ -666,11 +666,9 @@ impl Engine {
                             || execution.failure.as_ref().is_some_and(|failure| {
                                 failure.automatic_retry_safe()
                                     && ((failure.code == "stale_target"
-                                        && member
-                                            .instance
-                                            .plan
-                                            .document
-                                            .uses_repository_delivery())
+                                        && crate::publishes_candidate(
+                                            &member.instance.plan.document,
+                                        ))
                                         || member
                                             .instance
                                             .plan

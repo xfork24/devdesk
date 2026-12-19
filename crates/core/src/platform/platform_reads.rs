@@ -372,7 +372,7 @@ impl Engine {
                         && row.data["provenance"]["tool"]
                             .as_str()
                             .and_then(crate::handler_registry::handler_semantics)
-                            .is_some_and(|s| s.supports_test_recovery)
+                            .is_some_and(|s| s.emits_verification_report)
                         && row.data["execution_id"] == rework.assessment["failed_execution_id"],
                     "恢复报告不属于原独立测试执行",
                 )?;

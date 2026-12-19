@@ -5,7 +5,9 @@ mod handoff;
 mod l1;
 pub(crate) mod release;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use devdesk_adapters::domain_packages::{DomainPackages, MAX_ARCHIVE, is_digest};
+use devdesk_adapters::domain_packages::{
+    DelegationProvider, DomainPackages, MAX_ARCHIVE, is_digest,
+};
 use devdesk_core::{
     Command, InvocationContext, ResourceCommitStore, concurrency::*, ports::DomainReader,
 };

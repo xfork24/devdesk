@@ -36,6 +36,7 @@ impl ProcessBridge {
     pub(super) fn spawn(
         executable_name: &std::ffi::OsStr,
         verified_executable: &[u8],
+        files: &[super::BundleFile],
         profile: SandboxProfile,
         network: bool,
         workspace: Option<&Path>,
@@ -46,6 +47,15 @@ impl ProcessBridge {
         let executable = bundle.join(executable_name);
         fs::write(&executable, verified_executable).map_err(storage)?;
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o500)).map_err(storage)?;
+        for file in files {
+            // Paths were validated as plain relative components when the bundle was verified.
+            let target = bundle.join(&file.relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(storage)?;
+            }
+            fs::write(&target, &file.bytes).map_err(storage)?;
+            fs::set_permissions(&target, fs::Permissions::from_mode(0o400)).map_err(storage)?;
+        }
         let scratch = tempfile::tempdir().map_err(storage)?;
         let scratch_path = scratch.path().canonicalize().map_err(storage)?;
         let mut command = Command::new("/bin/sh");

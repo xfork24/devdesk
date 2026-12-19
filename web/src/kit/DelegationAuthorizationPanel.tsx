@@ -40,6 +40,8 @@ export type DelegationBlockDetails = {
   entry_existing_sources?: string[];
   entry_type_ref?: string;
   entry_workflow_ref?: string;
+  /** The installed package that publishes the entry; resolved by the Host. */
+  provider_domain?: string | null;
   suggested_destination?: string | null;
   locked_destination?: string | null;
   candidate_projects?: DelegationCandidate[];
@@ -104,14 +106,12 @@ export function DelegationAuthorizationPanel({
     selectedCandidate?.entry_existing_sources ??
     details.entry_existing_sources ??
     [];
+  const providerDomain = details.provider_domain ?? "";
+  const providerLabel = providerDomain || "研发服务";
   const selectedEntryTypeRef =
-    selectedCandidate?.entry_type_ref ??
-    details.entry_type_ref ??
-    "software-development.feature:1";
+    selectedCandidate?.entry_type_ref ?? details.entry_type_ref ?? "";
   const selectedEntryWorkflowRef =
-    selectedCandidate?.entry_workflow_ref ??
-    details.entry_workflow_ref ??
-    "software-development.workflow-feature-development:22";
+    selectedCandidate?.entry_workflow_ref ?? details.entry_workflow_ref ?? "";
   const sandboxCrossProjectRequired =
     inSandbox && (!selectedEntryReady || bindings.length > 0);
 
@@ -258,7 +258,7 @@ export function DelegationAuthorizationPanel({
         </label>
       ) : candidates.length > 0 ? (
         <label>
-          目标研发项目（software-development）
+          {`目标研发项目（${providerLabel}）`}
           <select
             value={destination}
             disabled={disabled || submitting}
@@ -276,12 +276,12 @@ export function DelegationAuthorizationPanel({
         </label>
       ) : (
         <label>
-          目标研发项目 ID（未检测到可用 software-development 项目，可手动填写）
+          {`目标研发项目 ID（未检测到可用 ${providerLabel} 项目，可手动填写）`}
           <input
             type="text"
             value={destination}
             disabled={disabled || submitting}
-            placeholder="输入 software-development 项目 ID"
+            placeholder={`输入 ${providerLabel} 项目 ID`}
             onChange={(event) => setDestination(event.target.value)}
           />
         </label>

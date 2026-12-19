@@ -63,10 +63,47 @@ fn args(
     }
     Ok((Credential::Local(lease.principal.subject, false), p))
 }
-fn response(out: std::result::Result<Result<Response>, tokio::task::JoinError>) -> Response {
+/// Clients that send `X-DevDesk-Error-Version: 2` get a distinct HTTP status per failure.
+/// Everyone else keeps the historical single 403 so existing integrations do not change.
+fn error_version_two(h: &HeaderMap) -> bool {
+    h.get("x-devdesk-error-version")
+        .and_then(|v| v.to_str().ok())
+        == Some("2")
+}
+/// Maps a service error code to its HTTP status. Unknown codes stay 403.
+pub(super) fn error_status(code: &str) -> StatusCode {
+    match code {
+        "unauthenticated" | "grant_expired" => StatusCode::UNAUTHORIZED,
+        "invalid_params" => StatusCode::BAD_REQUEST,
+        "not_found" => StatusCode::NOT_FOUND,
+        "idempotency_conflict" | "revision_conflict" | "interaction_closed" => StatusCode::CONFLICT,
+        "interaction_expired" => StatusCode::GONE,
+        "storage_busy" => StatusCode::SERVICE_UNAVAILABLE,
+        "rate_limited" => StatusCode::TOO_MANY_REQUESTS,
+        _ => StatusCode::FORBIDDEN,
+    }
+}
+fn failure_response(e: Error, v2: bool) -> Response {
+    let status = if v2 {
+        error_status(&e.code)
+    } else {
+        StatusCode::FORBIDDEN
+    };
+    let mut response = (status, Json(crate::failure(e))).into_response();
+    if v2 && status == StatusCode::SERVICE_UNAVAILABLE {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, "1".parse().expect("static header"));
+    }
+    response
+}
+fn response(
+    out: std::result::Result<Result<Response>, tokio::task::JoinError>,
+    v2: bool,
+) -> Response {
     match out {
         Ok(Ok(r)) => r,
-        Ok(Err(e)) => (StatusCode::FORBIDDEN, Json(crate::failure(e))).into_response(),
+        Ok(Err(e)) => failure_response(e, v2),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -76,6 +113,7 @@ pub(crate) async fn chunk(
     Query(q): Query<HashMap<String, String>>,
     bytes: axum::body::Bytes,
 ) -> Response {
+    let v2 = error_version_two(&h);
     response(
         tokio::task::spawn_blocking(move || {
             let (auth, p) = args(&app, &h, q, "service.upload.begin")?;
@@ -89,6 +127,7 @@ pub(crate) async fn chunk(
             .into_response())
         })
         .await,
+        v2,
     )
 }
 pub(crate) async fn file(
@@ -96,6 +135,7 @@ pub(crate) async fn file(
     h: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
+    let v2 = error_version_two(&h);
     response(
         tokio::task::spawn_blocking(move || {
             let (auth, p) = args(&app, &h, q, "service.files")?;
@@ -134,6 +174,7 @@ pub(crate) async fn file(
                 .into_response())
         })
         .await,
+        v2,
     )
 }
 fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Result<Vec<Value>> {
@@ -160,6 +201,7 @@ pub(crate) async fn events(
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
     static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
+    let v2 = error_version_two(&h);
     let Ok(permit) = LIMIT.try_acquire() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
@@ -175,8 +217,11 @@ pub(crate) async fn events(
         let (app, h, q) = (app.clone(), h.clone(), q.clone());
         tokio::task::spawn_blocking(move || page(&app, &h, q, cursor))
     };
-    let Ok(Ok(batch)) = poll(cursor).await else {
-        return StatusCode::FORBIDDEN.into_response();
+    let batch = match poll(cursor).await {
+        Ok(Ok(batch)) => batch,
+        Ok(Err(e)) if v2 => return failure_response(e, true),
+        Ok(Err(_)) => return StatusCode::FORBIDDEN.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let events = stream::unfold(
         (batch.into_iter(), cursor, permit, false),
@@ -205,4 +250,90 @@ pub(crate) async fn events(
     Sse::new(events)
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_codes_map_to_distinct_statuses_and_unknown_codes_stay_forbidden() {
+        for (code, status) in [
+            ("unauthenticated", StatusCode::UNAUTHORIZED),
+            ("grant_expired", StatusCode::UNAUTHORIZED),
+            ("invalid_params", StatusCode::BAD_REQUEST),
+            ("not_found", StatusCode::NOT_FOUND),
+            ("idempotency_conflict", StatusCode::CONFLICT),
+            ("revision_conflict", StatusCode::CONFLICT),
+            ("interaction_closed", StatusCode::CONFLICT),
+            ("interaction_expired", StatusCode::GONE),
+            ("storage_busy", StatusCode::SERVICE_UNAVAILABLE),
+            ("rate_limited", StatusCode::TOO_MANY_REQUESTS),
+            ("permission_denied", StatusCode::FORBIDDEN),
+            ("anything_else", StatusCode::FORBIDDEN),
+        ] {
+            assert_eq!(error_status(code), status, "{code}");
+        }
+    }
+
+    #[test]
+    fn only_an_explicit_header_opts_into_the_distinct_statuses() {
+        let mut headers = HeaderMap::new();
+        assert!(!error_version_two(&headers));
+        headers.insert("x-devdesk-error-version", "1".parse().unwrap());
+        assert!(!error_version_two(&headers));
+        headers.insert("x-devdesk-error-version", "2".parse().unwrap());
+        assert!(error_version_two(&headers));
+    }
+
+    fn schema() -> Value {
+        serde_json::from_str(include_str!("../../../../schemas/service-api.schema.json"))
+            .expect("service-api.schema.json is valid JSON")
+    }
+
+    #[test]
+    fn the_published_event_types_match_what_the_ledger_may_record() {
+        let schema = schema();
+        let mut published: Vec<&str> = schema["$defs"]["ServiceEventType"]["enum"]
+            .as_array()
+            .expect("event type enum")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut recorded = store::EVENT_TYPES.to_vec();
+        published.sort_unstable();
+        recorded.sort_unstable();
+        assert_eq!(published, recorded);
+    }
+
+    #[test]
+    fn the_published_error_statuses_match_the_mapping() {
+        let schema = schema();
+        let table = schema["$defs"]["ServiceHttpErrorStatus"]["properties"]
+            .as_object()
+            .expect("status table");
+        let codes = schema["$defs"]["ServiceErrorCode"]["enum"]
+            .as_array()
+            .expect("error codes");
+        for (code, status) in table {
+            assert!(
+                codes.iter().any(|c| c == code.as_str()),
+                "{code} is not a listed error code"
+            );
+            assert_eq!(
+                u64::from(error_status(code).as_u16()),
+                status["const"].as_u64().expect("numeric status"),
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_legacy_response_is_always_forbidden() {
+        let legacy = failure_response(err("invalid_params", "x"), false);
+        assert_eq!(legacy.status(), StatusCode::FORBIDDEN);
+        let versioned = failure_response(err("storage_busy", "x"), true);
+        assert_eq!(versioned.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(versioned.headers().contains_key(header::RETRY_AFTER));
+    }
 }

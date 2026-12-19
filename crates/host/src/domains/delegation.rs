@@ -9,7 +9,13 @@ use devdesk_core::{
 use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
 use uuid::Uuid;
 
+#[cfg(test)]
+#[path = "delegation/chain_tests.rs"]
+mod chain_tests;
 mod service;
+#[cfg(test)]
+#[path = "delegation/structured_tests.rs"]
+mod structured_tests;
 pub(crate) use service::{check_service_ticket, service_answer, service_binding, service_stop};
 
 fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
@@ -328,7 +334,18 @@ pub(super) fn dispatch(
                 )?;
                 engine.validate_material(material)?;
             }
-            let answer = json!({"question_id":question["id"],"subject":subject,"input":p["input"],"materials":materials,"intent":purpose});
+            require(
+                row.value["thread"]["rounds"].as_u64().unwrap_or(0) <= ledger::MAX_THREAD_ROUNDS,
+                "问答轮数已达上限，请取消委托或变更已签业务需求",
+            )?;
+            let (choice, refs) = answer_structure(p, question)?;
+            let mut answer = json!({"question_id":question["id"],"subject":subject,"input":p["input"],"materials":materials,"intent":purpose});
+            if let Some(choice) = choice {
+                answer["choice"] = json!(choice);
+            }
+            if !refs.is_empty() {
+                answer["refs"] = json!(refs);
+            }
             if purpose == "change_requirements" {
                 require(
                     basis["confirmation_id"].is_string() && basis["output_id"].is_string(),
@@ -451,9 +468,9 @@ pub(super) fn validate_package_request(
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
     if entry["name"] == super::handoff::SERVICE_ENTRY {
         let (_, _, services) = packages.service_catalog(project)?;
-        // New work is cut from the recorded mainline head. A baseline signed on
-        // another commit fails hours later at the regression; refuse it now.
-        // A repair starts from the delivered commit it repairs, not from the signed baseline.
+        // New work starts from the recorded head of the delivered source. A baseline signed
+        // against another revision fails hours later at the final check; refuse it now.
+        // A repair starts from the delivered revision it repairs, not from the signed baseline.
         if ticket["request"]["data"].get("repair_of").is_none()
             && let Some(baseline) = ticket["source_basis"]["contract"]["baseline_commit"]
                 .as_str()
@@ -645,6 +662,134 @@ fn answer_origin(w: &Workspace, ticket: &Value) -> Result<Arc<Engine>> {
     Err(err("invalid_scope", "追问链过深"))
 }
 
+const MAX_OPTIONS: usize = 8;
+const MAX_REFERENCES: usize = 16;
+
+fn short_text(value: &Value, limit: usize) -> Option<String> {
+    value
+        .as_str()
+        .filter(|text| !text.trim().is_empty() && text.len() <= limit)
+        .map(str::to_owned)
+}
+
+fn references(value: &Value) -> Option<Vec<Value>> {
+    let list = value.as_array()?;
+    if list.len() > MAX_REFERENCES {
+        return None;
+    }
+    list.iter()
+        .map(|reference| {
+            let kind = reference["type"].as_str()?;
+            let id = short_text(&reference["id"], 256)?;
+            ledger::REFERENCE_TYPES
+                .contains(&kind)
+                .then(|| json!({"type":kind,"id":id}))
+        })
+        .collect()
+}
+
+/// A recipient's question may be structured: `needs_input` text of the form
+/// `@question{"question":…,"kind":…,"options":[{"id","label"}],"refs":[{"type","id"}],
+/// "model_revision":…}`. Anything that does not parse exactly stays a plain question,
+/// so a malformed one is never dropped or half-read.
+fn structured_question(reason: &str) -> Option<Vec<(&'static str, Value)>> {
+    let body = reason.trim_start().strip_prefix("@question")?;
+    let parsed: Value = serde_json::from_str(body.trim()).ok()?;
+    let object = parsed.as_object()?;
+    let known = ["question", "kind", "options", "refs", "model_revision"];
+    if object.keys().any(|key| !known.contains(&key.as_str())) {
+        return None;
+    }
+    // A bare `{"question"}` is the plain public form services already use; it stays
+    // exactly as it was.
+    if object.len() == 1 {
+        return None;
+    }
+    let prompt = short_text(&parsed["question"], 8192)?;
+    let kind = match parsed.get("kind") {
+        None => "clarify_fact".to_owned(),
+        Some(kind) => kind
+            .as_str()
+            .filter(|kind| ledger::QUESTION_KINDS.contains(kind))?
+            .to_owned(),
+    };
+    let options = match parsed.get("options") {
+        None => Vec::new(),
+        Some(list) => {
+            let list = list.as_array().filter(|list| list.len() <= MAX_OPTIONS)?;
+            let mut seen = std::collections::BTreeSet::new();
+            list.iter()
+                .map(|option| {
+                    let id = short_text(&option["id"], 64)?;
+                    let label = short_text(&option["label"], 256)?;
+                    seen.insert(id.clone())
+                        .then(|| json!({"id":id,"label":label}))
+                })
+                .collect::<Option<Vec<_>>>()?
+        }
+    };
+    if kind == "choose_option" && options.is_empty() {
+        return None;
+    }
+    let refs = match parsed.get("refs") {
+        None => Vec::new(),
+        Some(list) => references(list)?,
+    };
+    let mut fields = vec![
+        ("prompt", json!(prompt)),
+        ("kind", json!(kind)),
+        ("options", json!(options)),
+        ("refs", json!(refs)),
+    ];
+    if let Some(revision) = parsed.get("model_revision") {
+        fields.push(("model_revision", json!(short_text(revision, 128)?)));
+    }
+    Some(fields)
+}
+
+/// The choice and references an answer carries, checked against the question it answers.
+fn answer_structure(p: &Value, question: &Value) -> Result<(Option<String>, Vec<Value>)> {
+    let options = question["options"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let choice = match p.get("choice") {
+        None | Some(Value::Null) => None,
+        Some(choice) => {
+            let choice = short_text(choice, 64)
+                .filter(|choice| options.iter().any(|option| option["id"] == json!(choice)))
+                .ok_or_else(|| err("invalid_params", "所选项不在问题提供的选项中"))?;
+            Some(choice)
+        }
+    };
+    require(
+        choice.is_some() || question["kind"] != "choose_option",
+        "选择题需要选择一个选项",
+    )?;
+    let refs = match p.get("refs") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(list) => {
+            references(list).ok_or_else(|| err("invalid_params", "引用无效或超出限制"))?
+        }
+    };
+    Ok((choice, refs))
+}
+
+/// The text delivered to the waiting step: the person's words, led by their choice.
+fn answer_text(question: &Value, answer: &Value) -> Result<String> {
+    let text = field(answer, "input")?;
+    let Some(choice) = answer["choice"].as_str() else {
+        return Ok(text.to_owned());
+    };
+    let label = question["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|option| option["id"] == json!(choice))
+        .and_then(|option| option["label"].as_str())
+        .ok_or_else(|| err("invalid_params", "所选项已不在问题的选项中"))?;
+    Ok(format!("所选项：{choice}（{label}）\n{text}"))
+}
+
 fn deliver_answer(
     w: &Workspace,
     source: &Engine,
@@ -712,7 +857,7 @@ fn deliver_answer(
     let original = answer_origin(w, &ticket.value)?;
     let transfer = configuration_hash(&(question_id, answer));
     let files = handoff(&original, target, &answer["materials"], &transfer, &[])?;
-    let text = field(answer, "input")?;
+    let text = answer_text(q, answer)?;
     payload["input"] = json!(text);
     if files.as_array().is_some_and(|v| !v.is_empty()) {
         payload["materials"] = files;
@@ -805,9 +950,13 @@ fn find_question(
             &s.reason,
             &runtime.active_plan_revision_id,
         ));
-        return Ok(Some(
-            json!({"id":qid,"instance":id,"revision":h.record.revision,"binding":binding,"text":s.reason,"turn_id":s.turn_id}),
-        ));
+        let mut question = json!({"id":qid,"instance":id,"revision":h.record.revision,"binding":binding,"text":s.reason,"turn_id":s.turn_id});
+        if let Some(structured) = structured_question(&s.reason) {
+            for (name, value) in structured {
+                question[name] = value;
+            }
+        }
+        return Ok(Some(question));
     }
     Ok(None)
 }

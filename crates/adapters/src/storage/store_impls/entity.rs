@@ -4,15 +4,15 @@ impl EntityStore for SqliteStore {
     fn purge_domain_work(
         &self,
         request: &Value,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<Value> {
-        self.purge_work(request, repository_cleanup)
+        self.purge_work(request, external_cleanup)
     }
     fn finish_domain_work_purges(
         &self,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<()> {
-        self.finish_work_purges(repository_cleanup)
+        self.finish_work_purges(external_cleanup)
     }
     fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
         workflow_details::with_catalog(self, |catalog| {

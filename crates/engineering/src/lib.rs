@@ -16,6 +16,7 @@ mod platform_plan;
 mod platform_publish;
 #[path = "extension/ports.rs"]
 pub mod ports;
+mod prompt_contribution;
 pub mod repository;
 #[path = "repository/repository_ledger.rs"]
 mod repository_ledger;
@@ -114,7 +115,7 @@ pub fn git_extension() -> ExtensionDescriptor {
                 name: "workspace.checkpoint".into(),
                 semantics: ToolSemantics {
                     produces_workspace_snapshot: true,
-                    is_workspace_checkpoint: true,
+                    preserves_workspace_continuation: true,
                     ..ToolSemantics::standard()
                 },
             },
@@ -125,21 +126,21 @@ pub fn git_extension() -> ExtensionDescriptor {
             RegisteredHandler {
                 name: "git.source.publish".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::SourcePublication,
+                    reconciliation: ReconciliationKind::StatePublication,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
                 name: "git.delivery.open".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryOpen,
+                    reconciliation: ReconciliationKind::DeliveryStart,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
                 name: "git.delivery.merge".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryMerge,
+                    reconciliation: ReconciliationKind::DeliveryFinalize,
                     ..ToolSemantics::standard()
                 },
             },
@@ -179,6 +180,7 @@ pub fn git_extension() -> ExtensionDescriptor {
         provided_inputs: vec![],
         protected_workspace_paths: vec![".git".into()],
         privileged: true,
+        satisfies: Vec::new(),
     }
 }
 
@@ -194,8 +196,8 @@ pub fn tests_extension() -> ExtensionDescriptor {
                     read_only_agent_call: true,
                     requires_runtime_lease: true,
                     verifier: Some(&testing::report::REPORT),
-                    supports_test_recovery: true,
-                    supports_independent_red_authoring: true,
+                    emits_verification_report: true,
+                    supports_independent_check_authoring: true,
                     ..ToolSemantics::standard()
                 },
             },
@@ -203,7 +205,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
                 name: "tests.project".into(),
                 semantics: ToolSemantics {
                     verifier: Some(&testing::report::REPORT),
-                    evaluates_external_test_failure: true,
+                    reports_external_verification_failure: true,
                     optional_when_input_field_null: Some(("test_configuration", "regression")),
                     ..ToolSemantics::standard()
                 },
@@ -222,6 +224,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
         }],
         protected_workspace_paths: vec![],
         privileged: true,
+        satisfies: Vec::new(),
     }
 }
 
@@ -414,6 +417,27 @@ impl EngineExtension for EngineeringEngineExtension {
             context["candidate_test_evidence"] = evidence;
         }
         Ok(())
+    }
+
+    fn evidence_role(&self, purpose: devdesk_core::EvidencePurpose) -> Option<&'static str> {
+        use devdesk_core::EvidencePurpose::*;
+        Some(match purpose {
+            CandidateCheck => "candidate_regression",
+            CandidateAdvisory => "candidate_advisory",
+            Publication => "source_publication",
+            PostPublicationCheck => "source_regression",
+            Review => "review",
+            IndependentPass => "green",
+        })
+    }
+
+    fn contribute_prompt(
+        &self,
+        slot: devdesk_core::PromptSlot,
+        facts: &devdesk_core::PromptFacts<'_>,
+        target: &mut Value,
+    ) {
+        prompt_contribution::contribute(slot, facts, target);
     }
 
     fn compact_runtime_context_for_prompt(&self, execution: &StepExecution, input: &mut Value) {
@@ -1321,6 +1345,34 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_declared_evidence_roles_resolve_in_the_shipped_delivery_workflow() {
+        use devdesk_core::EvidencePurpose::*;
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v22.json"
+        ))
+        .unwrap();
+        let evidence = catalog["data"]["operation_evidence"].as_object().unwrap();
+        let extension = EngineeringEngineExtension;
+        for purpose in [
+            CandidateCheck,
+            CandidateAdvisory,
+            Publication,
+            PostPublicationCheck,
+            Review,
+        ] {
+            let role = extension
+                .evidence_role(purpose)
+                .expect("the extension names a role for every purpose the kernel asks about");
+            assert!(
+                evidence
+                    .values()
+                    .any(|binding| binding["sources"].get(role).is_some()),
+                "{purpose:?} is played by `{role}`, which the workflow must declare"
+            );
+        }
+    }
 
     #[test]
     fn engineering_descriptors_register_and_protect_git_only_when_enabled() {

@@ -52,7 +52,7 @@ pub(crate) fn execute(
                 ticket["status"] == "waiting_input"
                     && ticket["question"]["allow_supervisor"] == true
                     && ticket["question"]["id"] == args["question_id"]
-                    && ticket["plan_revision"] == workflow.active_plan_revision_id,
+                    && super::issuer_alive(workflow, &ticket),
                 "原问题已变化或未授权主管答复",
             )?;
             ticket["answer"] = json!({"question_id":args["question_id"],"input":text(args,"answer")?,

@@ -135,11 +135,17 @@ impl Engine {
             && let Some(domain) = &self.domain_reader
             && let Some(group) = extensions::group_of_handler(&request.definition.qualified_name)
         {
-            let group = group.reference();
-            if !domain.extension_enabled(&request.project_id, &group)? {
+            let mut enabled = false;
+            for reference in group.references() {
+                if domain.extension_enabled(&request.project_id, &reference)? {
+                    enabled = true;
+                    break;
+                }
+            }
+            if !enabled {
                 return Err(err(
                     "extension_unavailable",
-                    format!("当前项目未启用平台处理器所属的扩展组 {group}"),
+                    format!("当前项目未启用平台处理器所属的扩展组 {}", group.reference()),
                 ));
             }
         }
@@ -232,6 +238,7 @@ impl Engine {
                         action
                     } else if let Some(ext) = crate::extension_for_handler(handler) {
                         let ctx = crate::ExtensionContext {
+                            materials: Some(self),
                             store: self.store.as_ref(),
                             artifacts: self.artifacts.as_ref(),
                             domain_reader: self.domain_reader.as_deref(),

@@ -1121,7 +1121,7 @@ impl Iteration<'_> {
                 next["superseded_decision"] = previous;
             }
             return self.save(
-                if policy.personal().is_some_and(|v| !v.auto_adopt) {
+                if policy.requires_human_decision() {
                     Event::DecisionRequested
                 } else {
                     Event::AdoptionPrepared
@@ -1133,7 +1133,7 @@ impl Iteration<'_> {
                 }])?,
             );
         }
-        if policy.personal().is_some_and(|v| !v.auto_adopt) {
+        if policy.requires_human_decision() {
             let decision = &next["adoption_decision"];
             require(
                 decision["decision"] == "accept"

@@ -234,5 +234,80 @@ mod nested;
         ])
 
 
+class ExtensionCoupling(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+        self.write('kernel/engineering/tools/t.json', '{"data": {"qualified_name": "git.delivery.merge"}}')
+        known = architecture.KNOWN_EXTENSION_COUPLING
+        architecture.KNOWN_EXTENSION_COUPLING = {}
+        self.addCleanup(setattr, architecture, 'KNOWN_EXTENSION_COUPLING', known)
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def errors(self):
+        sources = sorted((self.root / 'crates').rglob('*.rs'))
+        return architecture.extension_coupling_errors(self.root, ProductionSources(sources))
+
+    def test_a_tool_of_the_optional_extension_may_not_be_named_by_the_neutral_layers(self):
+        self.write('crates/core/src/plan.rs', 'fn f(t: &str) -> bool { t == "git.delivery.merge" }\n')
+        self.assertEqual(self.errors(), [
+            'crates/core/src/plan.rs:1 names a tool owned by an optional extension ("git.delivery.merge")'])
+        self.write('crates/core/src/plan.rs',
+                   '#[cfg(test)]\nmod tests { fn f() { let _ = "git.delivery.merge"; } }\n')
+        self.assertEqual(self.errors(), [])
+
+    def test_assuming_a_particular_extension_is_registered_is_rejected(self):
+        self.write('crates/core/src/x.rs',
+                   'fn f() { let e = crate::registered_engine_extensions().first(); }\n')
+        self.write('crates/core/src/y.rs', 'fn g() { crate::engine_extension_by_id("engineering.git"); }\n')
+        self.assertEqual(self.errors(), [
+            'crates/core/src/x.rs:1 assumes a particular extension is registered',
+            'crates/core/src/y.rs:1 assumes a particular extension is registered'])
+
+    def test_known_coupling_matches_exactly_and_goes_stale(self):
+        path = 'crates/core/src/plan.rs'
+        architecture.KNOWN_EXTENSION_COUPLING = {path: ('reviewed', 1)}
+        self.write(path, 'const A: &str = "git.delivery.merge";\n')
+        self.assertEqual(self.errors(), [])
+        self.write(path, 'const A: &str = "git.delivery.merge"; const B: &str = "git.delivery.merge";\n')
+        self.assertEqual(len(self.errors()), 2)
+        self.write(path, 'const A: &str = "other";\n')
+        self.assertEqual(self.errors(), [f'known extension coupling is stale: {path}'])
+
+
+class CompositionRoot(unittest.TestCase):
+    def test_only_the_composition_root_may_name_an_l1_crate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            host = root / 'crates/host/src'
+            host.mkdir(parents=True)
+            (host / 'composition.rs').write_text('fn a() { devdesk_engineering_adapters::register(); }\n')
+            (host / 'projects.rs').write_text(
+                'fn b() { devdesk_engineering::x(); }\n#[cfg(test)]\nmod t { fn c() { devdesk_engineering::y(); } }\n')
+            sources = sorted(host.rglob('*.rs'))
+            self.assertEqual(
+                architecture.composition_root_errors(root, ProductionSources(sources)),
+                ['crates/host/src/projects.rs:1 names an L1 crate outside crates/host/src/composition.rs'])
+
+
+class WideVocabulary(unittest.TestCase):
+    def test_benign_lines_are_excused_and_the_rest_still_counts(self):
+        benign = architecture.re.compile('cargo-git')
+        source = 'let a = "cargo-git";\nlet b = "rebase";\n'
+        self.assertEqual(architecture.wide_hits(source, benign), (1, 1))
+        self.assertEqual(architecture.wide_hits(source), (2, 0))
+
+    def test_every_benign_entry_excuses_something(self):
+        sources = [p.resolve() for p in (architecture.ROOT / 'crates').rglob('*.rs')
+                   if p.relative_to(architecture.ROOT).as_posix() in architecture.WIDE_BENIGN_USES]
+        self.assertEqual(
+            architecture.wide_benign_errors(architecture.ROOT, ProductionSources(sources)), [])
+
+
 if __name__ == '__main__':
     unittest.main()

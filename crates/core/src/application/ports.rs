@@ -849,13 +849,13 @@ pub trait EntityStore: Send + Sync {
     fn purge_domain_work(
         &self,
         _request: &Value,
-        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        _external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<Value> {
         Err(err("unsupported", "存储不支持永久删除领域工作"))
     }
     fn finish_domain_work_purges(
         &self,
-        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+        _external_cleanup: &dyn Fn(&Value) -> Result<()>,
     ) -> Result<()> {
         Ok(())
     }

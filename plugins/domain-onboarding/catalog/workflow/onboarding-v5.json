@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.onboarding",
-  "revision": 4,
+  "revision": 5,
   "scope": "global",
   "name": "Domain Service Onboarding, Retest & First-Use Handover",
   "data": {
@@ -619,6 +619,14 @@
               "port": "result",
               "pointer": ""
             }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
           }
         },
         "task_instructions": "按已绑定测试岗 Skill 与试装验收规范独立核对隔离试装结果、正反例、留验、回归及 candidate.trial.retests（逐项核对原退回凭据、条款与本次修复，缺一不得通过），逐字复制 build_id、archive.sha256 与 sample.sha256。",
@@ -806,6 +814,13 @@
           "producer_step"
         ],
         "max_reworks": 5
+      },
+      "acceptance_remodel": {
+        "entry_step": "outline",
+        "allowed_targets": [
+          "producer_step"
+        ],
+        "max_reworks": 3
       }
     },
     "review_policies": {
@@ -821,6 +836,19 @@
         },
         "rework_policy": "definition_review",
         "allow_human_approval": false
+      },
+      "acceptance": {
+        "review_step": "acceptance",
+        "rejected_when": {
+          "op": "exists",
+          "source": {
+            "step": "acceptance",
+            "port": "result",
+            "pointer": "/remodel"
+          }
+        },
+        "rework_policy": "acceptance_remodel",
+        "allow_human_approval": true
       }
     }
   }
