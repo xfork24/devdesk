@@ -131,7 +131,11 @@ pub(super) fn load_rows<T: DeserializeOwned>(
                 .as_str()
                 .ok_or_else(|| err("storage", "消息正文不是文本"))?
                 .to_owned();
-            value["content"] = json!(payload_store::unpack_text(conn, text)?);
+            value["content"] = json!(if value["kind"] == "reasoning" {
+                payload_store::unpack_reasoning_text(conn, text)?
+            } else {
+                payload_store::unpack_text(conn, text)?
+            });
         }
         serde_json::from_value(value).map_err(storage)
     })

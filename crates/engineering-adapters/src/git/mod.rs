@@ -1838,6 +1838,28 @@ impl CliGit {
                     branch: branch.into(),
                 });
             }
+            // A retry after a failure that happened between pushing the candidate branch and
+            // opening the pull request meets its own earlier projection on the remote. The
+            // branch name is stable for the delivery, so adopt that exact observed head as the
+            // lease: same parent as the frozen projection and a DevDesk delivery commit. Any
+            // other remote change is still refused.
+            let adopted = match (stage, expected, actual.as_deref()) {
+                (PublishStage::DeliveryProjection, None, Some(actual)) => {
+                    self.output(&repo, &["fetch", "--no-tags", "origin", actual])?;
+                    let parents = |commit: &str| -> Result<Option<String>> {
+                        Ok(self
+                            .output(&repo, &["rev-list", "--parents", "-n", "1", commit])?
+                            .split_once(' ')
+                            .map(|(_, parents)| parents.to_owned()))
+                    };
+                    let subject = self.output(&repo, &["log", "-1", "--format=%s", actual])?;
+                    (subject.starts_with("DevDesk code delivery")
+                        && parents(actual)? == parents(revision)?)
+                    .then(|| actual.to_owned())
+                }
+                _ => None,
+            };
+            let expected = adopted.as_deref().or(expected);
             require(
                 actual.as_deref() == expected,
                 "远端目标已变化，精确 lease 拒绝覆盖",

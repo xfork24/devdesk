@@ -1785,3 +1785,24 @@ fn operations_projects_only_local_immutable_joint_plan_references() {
     assert_eq!(task["proposal_digest"], "immutable");
     assert!(!task.to_string().contains("private-"));
 }
+
+#[test]
+fn execution_list_omits_the_plan_and_step_bodies() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _conn, _) = fixture(dir.path(), PROJECT, "");
+    let list = store
+        .operational_read(
+            "query.project_workflow_summary",
+            &json!({"project_id":PROJECT,"view":"execution","limit":10}),
+        )
+        .unwrap();
+    let root = list["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "root")
+        .expect("root listed");
+    assert_eq!(root["data"]["status"], "running");
+    assert!(root["data"].get("plan").is_none(), "{root}");
+    assert!(root["data"].get("steps").is_none(), "{root}");
+}

@@ -133,4 +133,81 @@ mod tests {
     fn no_base_workflow_means_no_base_executors() {
         assert_eq!(base_executors(None), BaseExecutors::default());
     }
+
+    /// Kernel platform tools a plan node may run without the base workflow naming them.
+    /// Everything else a kernel ships must sit under a management prefix. A new tool that is
+    /// in neither place fails here, so it is never opened to plan nodes by default.
+    const DATA_PLANE_TOOLS: [&str; 20] = [
+        "entities.create",
+        "entities.patch",
+        "git.delivery.merge",
+        "git.delivery.open",
+        "git.source.publish",
+        "github.repository.prepare",
+        "material.process",
+        "materials.capture",
+        "project.artifact.read",
+        "project.overview",
+        "project.record.read",
+        "project.records.list",
+        "project.resources",
+        "spec.lint",
+        "tests.project",
+        "tests.run",
+        "workspace.checkpoint",
+        "workspace.current",
+        "workspace.snapshot",
+        "workspace.target",
+    ];
+
+    fn kernel_platform_tools() -> BTreeSet<String> {
+        let kernel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel");
+        let mut names = BTreeSet::new();
+        for layer in std::fs::read_dir(&kernel).expect("kernel dir") {
+            let tools = layer.expect("layer entry").path().join("tools");
+            let Ok(files) = std::fs::read_dir(&tools) else {
+                continue;
+            };
+            for file in files {
+                let path = file.expect("tool entry").path();
+                let doc: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).expect("read tool"))
+                        .expect("tool json");
+                let data = doc.get("data").unwrap_or(&doc);
+                if data["implementation"] == "platform" {
+                    names.insert(
+                        data["qualified_name"]
+                            .as_str()
+                            .unwrap_or_else(|| panic!("{path:?} has no qualified_name"))
+                            .to_owned(),
+                    );
+                }
+            }
+        }
+        names
+    }
+
+    #[test]
+    fn every_kernel_platform_tool_is_classified_as_data_or_management() {
+        let management = |name: &str| {
+            MANAGEMENT_TOOL_PREFIXES
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
+        };
+        let tools = kernel_platform_tools();
+        assert!(tools.len() > 30, "kernel tools not found: {tools:?}");
+        let unclassified: Vec<_> = tools
+            .iter()
+            .filter(|name| !management(name) && !DATA_PLANE_TOOLS.contains(&name.as_str()))
+            .collect();
+        assert!(
+            unclassified.is_empty(),
+            "classify as data-plane (DATA_PLANE_TOOLS) or give it a management prefix: {unclassified:?}"
+        );
+        let stale: Vec<_> = DATA_PLANE_TOOLS
+            .iter()
+            .filter(|name| !tools.contains(**name))
+            .collect();
+        assert!(stale.is_empty(), "no such kernel tool: {stale:?}");
+    }
 }

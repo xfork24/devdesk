@@ -108,6 +108,15 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
             break;
         }
     }
+    // A model sometimes writes one line of prose and the envelope right after it on the same line.
+    // Accept it only when the prose before it holds no other structured result.
+    if let Some(index) = assistant.find("{\"") {
+        require_single_result(&assistant[..index])?;
+        let body = &assistant[index..];
+        let candidate_start = start + index;
+        return decode_candidate(body, candidate_start, allow_missing_outer_close)
+            .or_else(|error| recover_bare_envelope(body, candidate_start).ok_or(error));
+    }
     Err(invalid("没有找到唯一的 JSON 对象"))
 }
 
@@ -310,6 +319,16 @@ fn decode_candidate(
         )));
     }
     Err(invalid(error))
+}
+
+#[test]
+fn an_envelope_after_one_line_of_prose_on_the_same_line_is_still_found() {
+    let raw = "验证齐全，提交封套：{\"status\":\"completed\",\"summary\":\"done\",\"outputs\":{\"result\":true}}";
+    let parsed = agent_output_envelope(raw).unwrap();
+    assert_eq!(parsed.value["outputs"]["result"], json!(true));
+    // A second structured result in the prose is still refused.
+    let two = "先给 {\"status\":\"failed\"} 再给：{\"status\":\"completed\",\"summary\":\"d\",\"outputs\":{\"result\":1}}";
+    assert!(agent_output_envelope(two).is_err());
 }
 
 #[test]

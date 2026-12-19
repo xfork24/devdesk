@@ -312,8 +312,6 @@ mod permission_switch;
 pub use permission_switch::permission_switch_id;
 #[path = "workflow/planning/auto_planning.rs"]
 mod auto_planning;
-#[path = "workflow/planning/plan_scope.rs"]
-mod plan_scope;
 #[path = "runtime/bootstrap_recovery.rs"]
 mod bootstrap_recovery;
 #[path = "workflow/controller/controller_definitions.rs"]
@@ -326,6 +324,8 @@ mod formal_inputs;
 mod formal_sessions;
 #[path = "workflow/evidence/operation_evidence.rs"]
 mod operation_evidence;
+#[path = "workflow/planning/plan_scope.rs"]
+mod plan_scope;
 #[path = "application/ports.rs"]
 pub mod ports;
 #[path = "workflow/evidence/step_sessions.rs"]

@@ -279,7 +279,7 @@ fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
     } else {
         load()?
     };
-    let bytes = bytes.ok_or_else(|| err("storage", "项目正文文件缺失"))?;
+    let bytes = bytes.ok_or_else(|| err("storage", MISSING_BODY))?;
     require(bytes.len() == body.bytes, "项目正文长度与引用不符")?;
     Ok(bytes)
 }
@@ -734,6 +734,19 @@ pub(super) fn pack_text(root: &Path, text: &str) -> Result<String> {
     Ok(format!("{TEXT_PREFIX}{}:{}", body.bytes, body.sha256))
 }
 
+/// Model reasoning is an opaque, non-authoritative trace. An earlier cleanup removed reasoning
+/// bodies as orphans, and a missing one must not make the whole conversation unreadable.
+pub(super) fn unpack_reasoning_text(conn: &Connection, text: String) -> Result<String> {
+    match unpack_text(conn, text) {
+        Err(error) if error.code == "storage" && error.message == MISSING_BODY => {
+            Ok("（推理正文已丢失，仅影响该推理记录）".into())
+        }
+        other => other,
+    }
+}
+
+const MISSING_BODY: &str = "项目正文文件缺失";
+
 pub(super) fn unpack_text(conn: &Connection, text: String) -> Result<String> {
     let mut text = history_archive::text(conn, "conversation_events", None, text)?;
     let Some(marker) = text.strip_prefix(TEXT_PREFIX) else {
@@ -944,7 +957,7 @@ fn referenced_bodies_from(conn: &Connection, rows: &Connection) -> Result<BTreeM
             false,
         ),
         (
-            "SELECT content,'' FROM conversation_events WHERE (kind IN ('user','tool','assistant') AND substr(content,1,20)=char(29)||'devdesk-payload/v1:') OR substr(content,1,3)=char(29)||'h:'",
+            "SELECT content,'' FROM conversation_events WHERE (kind IN ('user','tool','assistant','reasoning') AND substr(content,1,20)=char(29)||'devdesk-payload/v1:') OR substr(content,1,3)=char(29)||'h:'",
             true,
         ),
     ] {
@@ -1305,6 +1318,60 @@ mod tests {
         assert!(files.read_binary(&bad).is_err());
         fs::write(&path, vec![0; bytes.len()]).unwrap();
         assert!(files.read_binary(&artifact).is_err());
+    }
+
+    #[test]
+    fn online_cleanup_keeps_bodies_of_every_externalized_conversation_kind() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+        let text = "r".repeat(20_000);
+        // The same kinds sql_rows externalizes when it writes and hydrates conversation events.
+        for (index, kind) in ["user", "tool", "assistant", "reasoning"]
+            .into_iter()
+            .enumerate()
+        {
+            let packed = pack_text(&root, &format!("{kind}:{text}")).unwrap();
+            conn.execute(
+                "INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES(?1,'s','t',?2,?1,?3,?4,0)",
+                params![format!("event-{kind}"), index as i64, kind, packed],
+            )
+            .unwrap();
+        }
+        retire_orphans(&conn, &root, BTreeSet::new()).unwrap();
+        for kind in ["user", "tool", "assistant", "reasoning"] {
+            let content: String = conn
+                .query_row(
+                    "SELECT content FROM conversation_events WHERE id=?1",
+                    [format!("event-{kind}")],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                unpack_text(&conn, content).unwrap(),
+                format!("{kind}:{text}"),
+                "{kind} body was removed as an orphan"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lost_reasoning_body_degrades_to_a_placeholder_but_other_kinds_still_fail() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
+        let packed = pack_text(&root, &"x".repeat(20_000)).unwrap();
+        let hash = packed.rsplit(':').next().unwrap().to_owned();
+        fs::remove_file(object_path(&root, &hash, false).unwrap()).unwrap();
+        assert!(
+            unpack_reasoning_text(&conn, packed.clone())
+                .unwrap()
+                .contains("推理正文已丢失")
+        );
+        assert!(unpack_text(&conn, packed).is_err());
     }
 
     #[test]

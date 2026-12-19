@@ -114,6 +114,16 @@ pub trait PlatformExtension: Send + Sync {
     fn check_package_source(&self, _configuration: &Value) -> Result<()> {
         Err(err_code(ErrorCode::ExtensionUnavailable, "未配置制品来源"))
     }
+    /// New work for `project` starts from the platform's recorded source head.
+    /// A signed baseline that differs can only fail later, so refuse it up front.
+    fn verify_start_head(
+        &self,
+        _engine: &crate::Engine,
+        _project: &str,
+        _baseline: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
     fn verify_baseline(&self, _receipt: &Value, _revision: &str) -> Result<()> {
         Err(err_code(
             ErrorCode::ExtensionUnavailable,

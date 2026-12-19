@@ -206,7 +206,15 @@ fn project_workflow_summary(
     .map(ConfigurationRecord::from_storage)
     .collect::<Result<Vec<_>>>()?;
     let mut memo = Default::default();
+    // The execution list shows one row per root: status, owner and timestamps. The frozen plan
+    // and the step table are hundreds of kilobytes each and are served by
+    // query.workflow_instance, so never restore them for the list.
+    let listing = p["view"] == "execution";
     for record in &mut records {
+        if listing && let Some(data) = record.data.as_object_mut() {
+            data.remove("plan");
+            data.remove("steps");
+        }
         record.data = source_views::restore_with(&catalog.state, &record.data, &mut memo)?;
         record.content_hash = content_digest(&record.refs, &record.data);
     }

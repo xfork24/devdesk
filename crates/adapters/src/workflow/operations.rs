@@ -67,22 +67,46 @@ const ROOTS: &str = r#"
 
 // Contributions can display the same delivery and scheduling facts as the
 // worklist without receiving operator decisions, leases or delegation grants.
+/// Only the two facts the execution list shows (driver mode and completion id), for a page of
+/// roots in one statement. The full `ROOTS` projection also reads the admission record and the
+/// event log per root, which made a ten-row list slower than the page's ten second budget.
+const ROOT_LIST_INFO: &str = r#"
+ SELECT i.id,
+   (SELECT coalesce(d.data->>'$.mode','unknown') FROM governance_records d
+     WHERE d.type='workflow_driver' AND d.definition_id=i.id AND d.owner_project=?1
+     ORDER BY d.rowid DESC LIMIT 1),
+   (SELECT c.id FROM governance_records c
+     WHERE c.type='workflow_completion' AND c.definition_id=i.id AND c.immutable=1
+       AND c.owner_project=?1 AND c.data->>'$.plan_revision_id'=i.data->>'$.active_plan_revision_id'
+     ORDER BY c.rowid DESC LIMIT 1)
+ FROM governance_records i
+ WHERE i.id IN (SELECT value FROM json_each(?2)) AND i.type='workflow_instance'
+   AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=i.id
+   AND i.data->>'$.parent_execution_id' IS NULL"#;
+
 pub(super) fn execution_info(
     conn: &Connection,
     project: &str,
     records: &[ConfigurationRecord],
 ) -> Result<Value> {
     let mut info = json!({});
-    let mut query = conn.prepare_cached(ROOTS).map_err(storage)?;
-    for record in records {
-        let raw: Option<String> = query
-            .query_row(params![project, record.id, 1, 0], |row| row.get(0))
-            .optional()
-            .map_err(storage)?;
-        if let Some(raw) = raw {
-            let task: Value = serde_json::from_str(&raw).map_err(storage)?;
-            info[&record.id] = json!({"mode":task["mode"],"completion_id":task["completion_id"]});
-        }
+    if records.is_empty() {
+        return Ok(info);
+    }
+    let ids = json!(records.iter().map(|r| r.id.as_str()).collect::<Vec<_>>()).to_string();
+    let mut query = conn.prepare_cached(ROOT_LIST_INFO).map_err(storage)?;
+    let rows = query
+        .query_map(params![project, ids], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(storage)?;
+    for row in rows {
+        let (id, mode, completion) = row.map_err(storage)?;
+        info[&id] = json!({"mode":mode,"completion_id":completion});
     }
     Ok(info)
 }

@@ -11,6 +11,24 @@ fn value<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| err("invalid_params", format!("交付缺少 {key}")))
 }
 
+/// Compare the recorded mainline head with the baseline the requirements were signed on.
+pub(super) fn verify_start_head(engine: &Engine, project: &str, baseline: &str) -> Result<()> {
+    let head = devdesk_engineering::recorded_main_head(engine.store.as_ref(), project)?;
+    start_head_matches(head.as_deref(), baseline)
+}
+
+fn start_head_matches(head: Option<&str>, baseline: &str) -> Result<()> {
+    match head {
+        Some(head) if head != baseline => Err(err(
+            "blocked",
+            format!(
+                "目标项目记录的主干头 {head} 与已签基线 {baseline} 不一致：新工作会从记录的主干头开始，之后的回归和合入都会因起点不符失败。远端主干有外部提交时，请先在目标项目执行 repository.refresh 同步，或让需求基线与记录的主干头一致，再重发"
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn preflight(config: &Value) -> Result<()> {
     let tests = &config["data"]["extension_configurations"]["test_configuration"];
     let tests = if tests.is_object() {
@@ -58,6 +76,11 @@ fn receipt(target: &Engine, pin: &Value, tool: &str) -> Result<Value> {
         "制品必须来自原执行确切的平台回执",
     )?;
     Ok(data["value"].clone())
+}
+
+/// Whether this regression receipt tested exactly `revision`.
+fn tested_revision(test: &Value, revision: &str) -> bool {
+    test["candidate"] == revision
 }
 
 fn validate_merge(merge: &Value) -> Result<&str> {
@@ -126,11 +149,24 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
     let merge = receipt(target, &report["outputs"]["result"], "git.delivery.merge")?;
     let commit = validate_merge(&merge)?;
     let regression = |kind: &str, revision: &str| -> Result<Value> {
-        let key = runtime.plan.document.require_delivery_evidence_step(kind)?;
+        // A workflow composed at run time declares no evidence table. Its regressions are the
+        // platform `tests.project` receipts, found by the exact revision each one tested.
+        let declared = runtime.plan.document.delivery_evidence_step(kind);
         let run = runtime
             .steps
             .iter()
-            .find(|s| s.step == key && s.status == StepExecutionStatus::Completed)
+            .filter(|s| {
+                s.status == StepExecutionStatus::Completed
+                    && declared.is_none_or(|key| s.step == key)
+            })
+            .find(|s| {
+                declared.is_some()
+                    || s.outputs.get("result").is_some_and(|output_id| {
+                        let pin = json!({"execution_id":s.id,"input_digest":s.input_digest,"output_id":output_id});
+                        receipt(target, &pin, "tests.project")
+                            .is_ok_and(|test| tested_revision(&test, revision))
+                    })
+            })
             .ok_or_else(|| err("storage", "缺少已完成回归"))?;
         let mut pin = json!({"execution_id":run.id,"input_digest":run.input_digest,"output_id":run.outputs.get("result")});
         let test = receipt(target, &pin, "tests.project")?;
@@ -147,7 +183,9 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
     if ticket["request"]["entry"] == "sdk.domain-package.v2" {
         require(
             ticket["service_binding"].is_string()
-                && value(ticket, "service_baseline")? == value(publication, "target_revision")?,
+                && (ticket["service_baseline"].is_null()
+                    || value(ticket, "service_baseline")?
+                        == value(publication, "target_revision")?),
             "合并目标与本次服务的授权基线不一致",
         )?;
     }
@@ -217,6 +255,27 @@ pub(super) fn export_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_signed_baseline_must_equal_the_recorded_mainline_head() {
+        let head = "a".repeat(40);
+        let signed = "b".repeat(40);
+        assert!(start_head_matches(Some(&head), &head).is_ok());
+        assert!(start_head_matches(None, &signed).is_ok());
+        let error = start_head_matches(Some(&head), &signed).unwrap_err();
+        assert!(
+            error.message.contains("repository.refresh"),
+            "{}",
+            error.message
+        );
+    }
+    #[test]
+    fn a_regression_is_matched_by_the_exact_revision_it_tested() {
+        let receipt = json!({"candidate": "a".repeat(40), "status": "succeeded"});
+        assert!(tested_revision(&receipt, &"a".repeat(40)));
+        assert!(!tested_revision(&receipt, &"b".repeat(40)));
+        assert!(!tested_revision(&json!({}), &"a".repeat(40)));
+    }
+
     #[test]
     fn repository_discovery_may_defer_image_pin_to_the_execution_sandbox() {
         let mut config = json!({"data":{"test_configuration":{"independent_runner":"node_test","regression":{"runner":"node_test","files":["test.mjs"],"timeout_seconds":60}}}});

@@ -28,6 +28,20 @@ type Cuts = Vec<(String, String)>;
 struct Projection {
     cuts: Cuts,
     path: tempfile::TempPath,
+    /// What `pragma_database_list` reports for this file once it is attached.
+    marker: String,
+}
+
+/// SQLite reports the resolved pathname of an attached file, so the marker
+/// that tells whether a connection already holds the projection has to be
+/// resolved the same way. macOS temporary directories sit behind the
+/// `/var -> /private/var` symlink, and comparing the unresolved path made
+/// every read on such a host drop and rebuild all projection views.
+fn marker(path: &Path) -> String {
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 static PROJECTIONS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Projection>>>> = OnceLock::new();
@@ -179,9 +193,11 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
     )
     .map_err(storage)?;
     drop(conn);
+    let path = temp.into_temp_path();
     let image = Arc::new(Projection {
         cuts,
-        path: temp.into_temp_path(),
+        marker: marker(&path),
+        path,
     });
     caches.insert(root.to_owned(), image.clone());
     Ok(image)
@@ -208,7 +224,7 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
     } else {
         Some(projection(&root, conn, cuts)?)
     };
-    if current.as_deref() == image.as_ref().and_then(|image| image.path.to_str()) {
+    if current.as_deref() == image.as_ref().map(|image| image.marker.as_str()) {
         return Ok(());
     }
     conn.execute_batch("PRAGMA query_only=OFF")
@@ -509,4 +525,40 @@ pub(super) fn cut(conn: &mut Connection, root: &Path, feature: &str) -> Result<V
     let result = outcome?;
     detached?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_mount_marker_matches_what_sqlite_reports_behind_a_symlinked_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let real = temp.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = temp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let attached = link.join("projection.sqlite3");
+        Connection::open(&attached)
+            .unwrap()
+            .execute_batch("CREATE TABLE t(x)")
+            .unwrap();
+
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute(
+            "ATTACH DATABASE ?1 AS feature_read",
+            [attached.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+        let reported: String = conn
+            .query_row(
+                "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(marker(&attached), reported);
+    }
 }

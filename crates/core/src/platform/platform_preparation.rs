@@ -237,7 +237,11 @@ impl Engine {
         self.tool_executor
             .as_ref()
             .ok_or_else(|| err("unsupported", "缺少结构校验器"))?
-            .validate_arguments(&request.definition.input_schema, &request.arguments)?;
+            .validate_arguments(&request.definition.input_schema, &request.arguments)
+            // Arguments are checked before the platform call is created, so a mismatch has no
+            // external effect. Saying so lets the step be retried instead of waiting for a
+            // human to reconcile an effect that cannot have happened.
+            .map_err(Error::technical_not_applied)?;
         let source = ResourceKey::new(
             "source",
             request

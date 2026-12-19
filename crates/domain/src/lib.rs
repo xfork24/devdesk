@@ -211,9 +211,12 @@ mod execution_recipe;
 pub use execution_recipe::*;
 #[path = "workflow/auto_plan.rs"]
 mod auto_plan;
+#[path = "workflow/obligations.rs"]
+mod obligations;
 #[path = "workflow/workflow_driver.rs"]
 mod workflow_driver;
 pub use auto_plan::*;
+pub use obligations::{Obligation, ObligationWaiver, obligations};
 pub use workflow_driver::*;
 #[path = "delivery/spec_checks.rs"]
 mod spec_checks;
@@ -222,6 +225,24 @@ pub use spec_checks::*;
 #[cfg(test)]
 mod error_diagnostic_tests {
     use super::*;
+    #[test]
+    fn pre_effect_validation_errors_become_automatically_retryable_failures() {
+        let error = err(
+            "schema_validation",
+            "数据不符合契约: $。缺少必填字段 workspace",
+        )
+        .technical_not_applied();
+        let failure =
+            WorkflowFailure::from_error(&error, "call".into(), ExecutionFailureKind::Technical);
+        assert_eq!(failure.effect, ExecutionFailureEffect::NotApplied);
+        // Without a disposition the same error is an unknown effect and needs a human.
+        let unknown = WorkflowFailure::from_error(
+            &err("schema_validation", "x"),
+            "call".into(),
+            ExecutionFailureKind::Technical,
+        );
+        assert_eq!(unknown.effect, ExecutionFailureEffect::Unknown);
+    }
     #[test]
     fn retryable_conflicts_exclude_unknown_or_applied_effects_and_keep_diagnostics() {
         let conflict = err("revision_conflict", "stale step").with_context("prepare step", serde_json::json!({"workflow_instance_id":"root","execution_id":"step","expected_revision":1,"actual_revision":2}));

@@ -41,6 +41,11 @@ pub struct ComposeContract {
     pub review_policies: BTreeMap<String, ReviewPolicy>,
     #[serde(default)]
     pub rework_policies: BTreeMap<String, ReworkPolicy>,
+    /// Budget for Agent nodes that match no base step (or an ambiguous one): at least as large
+    /// as the biggest Agent budget the base workflow grants, so a free-form step is not cut off
+    /// by the 300 second default that only suits tool calls.
+    #[serde(default)]
+    pub default_agent_budget: Option<ExecutionBudget>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -63,6 +68,12 @@ pub struct StepProfile {
     pub sandbox_permission_ref: Option<Id>,
     #[serde(default)]
     pub required_skill_refs: Vec<Id>,
+}
+
+/// Identity of a base step whose delivery type is produced by several base steps: such a step
+/// can only be matched by its key, so its profile and obligations hang on this composite id.
+pub fn shared_step_id(delivery: &str, key: &str) -> String {
+    format!("{delivery}#{key}")
 }
 
 /// Rewrites base step keys found under the given object keys; `None` if any is unmapped.
@@ -90,7 +101,7 @@ fn remap_step_keys(
     }
 }
 
-fn remap_policy<T: Serialize + serde::de::DeserializeOwned>(
+pub(crate) fn remap_policy<T: Serialize + serde::de::DeserializeOwned>(
     policy: &T,
     fields: &[&str],
     map: &BTreeMap<String, String>,
@@ -109,6 +120,9 @@ pub struct AgentPlanProposal {
     pub result: Option<String>,
     #[serde(default)]
     pub outputs: BTreeMap<String, String>,
+    /// Base-workflow obligations this plan deliberately does not carry, each with a reason.
+    #[serde(default)]
+    pub waivers: Vec<crate::ObligationWaiver>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -425,17 +439,54 @@ impl AgentPlanProposal {
                     .or_insert_with(|| key.to_owned());
             }
         }
+        // A base step whose delivery type is shared is matched by key: the composed step must
+        // carry the same key and produce the same delivery type.
+        for (base_key, id) in &contract.base_step_deliveries {
+            if let Some((delivery, key)) = id.rsplit_once('#')
+                && key == base_key
+                && let Some(step) = steps
+                    .iter()
+                    .find(|s| s["key"] == key && s["outputs"]["result"]["delivery_ref"] == delivery)
+            {
+                by_delivery.insert(id.clone(), step["key"].as_str().unwrap_or(key).to_owned());
+            }
+        }
         let key_map: BTreeMap<String, String> = contract
             .base_step_deliveries
             .iter()
             .filter_map(|(base, delivery)| Some((base.clone(), by_delivery.get(delivery)?.clone())))
             .collect();
+        let agent_roles: BTreeMap<String, Id> = self
+            .nodes
+            .iter()
+            .filter(|n| n.tool_ref.is_none() && n.workflow_ref.is_none())
+            .filter_map(|n| Some((n.key.clone(), n.role_ref.clone()?)))
+            .collect();
+        let resolved = crate::obligations::resolve(
+            contract,
+            &key_map,
+            &by_delivery,
+            &agent_roles,
+            &self.waivers,
+        )?;
         for step in &mut steps {
             let delivery = step["outputs"]["result"]["delivery_ref"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
+            let key = step["key"].as_str().unwrap_or_default().to_owned();
+            let shared = shared_step_id(&delivery, &key);
+            let delivery = if contract.step_profiles.contains_key(&shared) {
+                shared
+            } else {
+                delivery
+            };
             let Some(profile) = contract.step_profiles.get(&delivery) else {
+                if let Some(budget) = &contract.default_agent_budget
+                    && step["executor"]["type"] == "agent"
+                {
+                    step["budget"] = json!(budget);
+                }
                 continue;
             };
             if !profile.tags.is_empty() {
@@ -465,30 +516,29 @@ impl AgentPlanProposal {
                     step["required_skill_refs"] = json!(profile.required_skill_refs);
                 }
             }
-            if let Some(rule) = &profile.completion
-                && let Some(remapped) = remap_policy(rule, &["step"], &key_map)
-            {
-                step["completion"] = json!(remapped);
+            if let Some(rule) = resolved.completions.get(&delivery) {
+                step["completion"] = json!(rule);
             }
         }
-        let rework_policies: BTreeMap<_, _> = contract
-            .rework_policies
-            .iter()
-            .filter_map(|(name, p)| {
-                Some((name.clone(), remap_policy(p, &["entry_step"], &key_map)?))
-            })
-            .collect();
-        let review_policies: BTreeMap<_, _> = contract
-            .review_policies
-            .iter()
-            .filter(|(_, p)| rework_policies.contains_key(&p.rework_policy))
-            .filter_map(|(name, p)| {
-                Some((
-                    name.clone(),
-                    remap_policy(p, &["review_step", "step"], &key_map)?,
-                ))
-            })
-            .collect();
+        // A waived obligation is never silent: the weakened steps need a human to confirm
+        // them, and agent steps carry the stated reason in their instructions.
+        for waived in &resolved.waived {
+            for step in steps.iter_mut().filter(|s| {
+                s["key"]
+                    .as_str()
+                    .is_some_and(|k| waived.steps.iter().any(|w| w == k))
+            }) {
+                step["confirmation"] = json!("human");
+                if let Some(task) = step["task_instructions"].as_str() {
+                    step["task_instructions"] = json!(format!(
+                        "{task}\n\n已豁免基础流程义务 {}：{}",
+                        waived.id, waived.reason
+                    ));
+                }
+            }
+        }
+        let rework_policies = resolved.rework_policies;
+        let review_policies = resolved.review_policies;
 
         let workflow_outputs: BTreeMap<String, Value> = output_bindings
             .iter()
@@ -964,5 +1014,79 @@ mod tests {
             .unwrap();
         assert!(workflow.review_policies.is_empty());
         assert!(workflow.rework_policies.is_empty());
+    }
+
+    #[test]
+    fn compose_guards_steps_that_share_a_delivery_type_by_their_step_key() {
+        let mut contract = ComposeContract::default();
+        for key in ["design_review", "code_review"] {
+            let id = shared_step_id("d.review:1", key);
+            contract.base_step_deliveries.insert(key.into(), id.clone());
+            contract.step_profiles.insert(
+                id,
+                StepProfile {
+                    completion: Some(
+                        serde_json::from_value(json!({
+                            "op": "equals",
+                            "source": {"step": key, "port": "result", "pointer": "/approve"},
+                            "value": true
+                        }))
+                        .unwrap(),
+                    ),
+                    ..StepProfile::default()
+                },
+            );
+        }
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "动态规划",
+            "nodes": [
+                {"key": "design_review", "dependencies": [], "role_ref": "role-dev:1",
+                 "task": "评审设计", "delivery_ref": "d.review:1"},
+                {"key": "code_review", "dependencies": ["design_review"], "role_ref": "role-qa:1",
+                 "task": "评审代码", "delivery_ref": "d.review:1"}
+            ],
+            "result": "code_review"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap();
+        for step in &workflow.steps {
+            let guard = serde_json::to_value(&step.completion).unwrap();
+            assert_eq!(guard["source"]["step"], step.key.as_str(), "{guard}");
+            assert_eq!(guard["value"], true);
+        }
+    }
+
+    #[test]
+    fn compose_gives_unprofiled_agent_nodes_the_base_agent_budget() {
+        let mut contract = ComposeContract::default();
+        contract.default_agent_budget = Some(ExecutionBudget {
+            time_limits: None,
+            max_turns: 30,
+            timeout_seconds: 1800,
+            retry_limit: 5,
+        });
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "动态规划",
+            "nodes": [{"key": "only", "dependencies": [], "role_ref": "role-dev:1", "task": "做"}],
+            "result": "only"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap();
+        assert_eq!(workflow.steps[0].budget.timeout_seconds, 1800);
+        assert_eq!(workflow.steps[0].budget.max_turns, 30);
     }
 }

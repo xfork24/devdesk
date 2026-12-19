@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-product-acceptance",
+  "revision": 1,
+  "name": "Product Acceptance",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "product-acceptance-v1.md"
+  }
+}

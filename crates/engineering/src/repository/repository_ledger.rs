@@ -77,6 +77,41 @@ pub(crate) fn read_revision(
     read_key(store, revision_key(project, id))
 }
 
+/// The mainline head the platform has recorded for `project`. New work is cut
+/// from it, so it can lag the remote when someone pushed outside DevDesk.
+pub fn recorded_main_head(store: &dyn ProjectStore, project: &str) -> Result<Option<String>> {
+    let head = read_revision(store, project, &format!("main:{project}")).map(unwrap_resource)?;
+    Ok(head_revision(head.value))
+}
+
+fn head_revision(value: Option<Value>) -> Option<String> {
+    value
+        .and_then(|v| v["revision"].as_str().map(str::to_owned))
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod head_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_recorded_head_is_read_from_the_unwrapped_resource_and_ignores_blanks() {
+        let sha = "2331185d4be8cbb229890088a6ac7c6bf01f3a89";
+        let key = revision_key("p", "main:p");
+        let stored = |data: Value| ResourceSnapshot {
+            resource: key.clone(),
+            revision: 7,
+            value: Some(json!({ "data": data })),
+        };
+        let head = unwrap_resource(stored(json!({"id":"main:p","revision":sha}))).value;
+        assert_eq!(head_revision(head).as_deref(), Some(sha));
+        let blank = unwrap_resource(stored(json!({"id":"main:p","revision":""}))).value;
+        assert_eq!(head_revision(blank), None);
+        assert_eq!(head_revision(None), None);
+    }
+}
+
 pub(crate) fn unwrap_resource(mut snapshot: ResourceSnapshot) -> ResourceSnapshot {
     snapshot.value = snapshot.value.map(|mut value| value["data"].take());
     snapshot

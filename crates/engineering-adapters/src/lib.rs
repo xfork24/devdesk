@@ -219,6 +219,9 @@ impl PlatformExtension for EngineeringPlatformExtension {
     fn check_package_source(&self, configuration: &Value) -> Result<()> {
         handoff::preflight(configuration)
     }
+    fn verify_start_head(&self, engine: &Engine, project: &str, baseline: &str) -> Result<()> {
+        handoff::verify_start_head(engine, project, baseline)
+    }
     fn verify_baseline(&self, receipt: &Value, revision: &str) -> Result<()> {
         handoff::validate_regression(receipt, revision)
     }

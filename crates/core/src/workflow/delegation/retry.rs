@@ -15,6 +15,9 @@ fn receipt(root: &str, request_key: &str, latest: &Value, ticket: &Value) -> Res
     let mut view = json!({"request_key":request_key,"request_revision":latest["revision"],"delegation_id":latest["id"],
         "status":ticket["status"],"service_stop":ticket["service_stop"].as_bool(),
         "delivery":ticket["delivery"].as_str(),"report_digest":ticket["report_digest"]});
+    if let Some(reason) = stop_reason(ticket) {
+        view["stop_reason"] = json!(reason);
+    }
     if ticket["status"] == "accepted" {
         let report = &ticket["report"];
         require(
@@ -33,6 +36,26 @@ fn receipt(root: &str, request_key: &str, latest: &Value, ticket: &Value) -> Res
         }
     }
     Ok(view)
+}
+
+/// Why a delegation stopped without a usable report, so a delivery review can
+/// state the failure and a retry can address it. Bounded and text only.
+fn stop_reason(ticket: &Value) -> Option<String> {
+    if !matches!(
+        ticket["status"].as_str(),
+        Some("failed" | "cancelled" | "rejected" | "expired")
+    ) {
+        return None;
+    }
+    ["reason", "error", "summary", "message"]
+        .iter()
+        .find_map(|k| {
+            ticket["report"][k]
+                .as_str()
+                .or_else(|| ticket[k].as_str())
+                .filter(|s| !s.trim().is_empty())
+        })
+        .map(|s| s.chars().take(500).collect())
 }
 
 /// A producer can finish hours before adoption. Freeze the receiver's
@@ -133,6 +156,21 @@ mod tests {
         assert!(!view.to_string().contains("private"));
         t["report"]["outputs"]["result"]["output_id"] = json!("other");
         assert!(receipt("r", "k", &latest, &t).is_err());
+    }
+    #[test]
+    fn a_stopped_delegation_exposes_a_bounded_reason() {
+        let t = json!({"root":"r","id":"d","request":{"request_key":"k","revision":1},
+            "status":"failed","report":{"status":"failed","reason":"x".repeat(900)}});
+        let latest = json!({"id":"d","revision":1});
+        let view = receipt("r", "k", &latest, &t).unwrap();
+        assert_eq!(view["stop_reason"].as_str().unwrap().chars().count(), 500);
+        let live = json!({"root":"r","id":"d","request":{"request_key":"k","revision":1},"status":"running"});
+        assert!(
+            receipt("r", "k", &latest, &live)
+                .unwrap()
+                .get("stop_reason")
+                .is_none()
+        );
     }
     #[test]
     fn last_stopped_revision_is_visible_without_transferring_the_request() {

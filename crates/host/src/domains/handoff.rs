@@ -62,7 +62,7 @@ fn ensure_current(engine: &Engine, root: &str, execution: &str, ticket: &Value) 
     super::release::validate_ticket_source(engine, root, execution, ticket)
 }
 
-fn provider(name: &Value) -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
+pub(super) fn provider(name: &Value) -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
     let mut providers = devdesk_core::registered_platform_extensions()
         .into_iter()
         .filter(|ext| ext.provides_package_source(name.as_str().unwrap_or_default()));

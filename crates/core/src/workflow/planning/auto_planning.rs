@@ -166,7 +166,7 @@ fn backfill_default_deliveries(
 
 /// A dynamic plan cannot author tags, budgets or review policies. The trusted compiler
 /// lends them from the selected base workflow, keyed by the delivery type a step produces.
-/// Delivery types produced by more than one base step are ambiguous and are skipped.
+/// Delivery types produced by more than one base step are matched by step key instead.
 fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinition) {
     let mut count: BTreeMap<&str, usize> = BTreeMap::new();
     for step in &doc.steps {
@@ -178,14 +178,18 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
         let Some(out) = step.outputs.get("result") else {
             continue;
         };
-        if count[out.delivery_ref.as_str()] != 1 {
-            continue;
-        }
+        // A delivery type produced by several base steps cannot identify one of them; such a
+        // step is matched by its key through a composite id (for example the four review steps).
+        let id = if count[out.delivery_ref.as_str()] == 1 {
+            out.delivery_ref.clone()
+        } else {
+            shared_step_id(&out.delivery_ref, &step.key)
+        };
         contract
             .base_step_deliveries
-            .insert(step.key.clone(), out.delivery_ref.clone());
+            .insert(step.key.clone(), id.clone());
         contract.step_profiles.insert(
-            out.delivery_ref.clone(),
+            id,
             StepProfile {
                 tags: step.tags.clone(),
                 budget: Some(step.budget.clone()),
@@ -197,6 +201,22 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
             },
         );
     }
+    contract.default_agent_budget = doc
+        .steps
+        .iter()
+        .filter(|s| matches!(s.executor, StepExecutor::Agent { .. }))
+        .map(|s| &s.budget)
+        .fold(None, |best: Option<ExecutionBudget>, b| {
+            Some(match best {
+                None => b.clone(),
+                Some(a) => ExecutionBudget {
+                    time_limits: a.time_limits.clone(),
+                    max_turns: a.max_turns.max(b.max_turns),
+                    timeout_seconds: a.timeout_seconds.max(b.timeout_seconds),
+                    retry_limit: a.retry_limit.max(b.retry_limit),
+                },
+            })
+        });
     contract.review_policies = doc.review_policies.clone();
     contract.rework_policies = doc.rework_policies.clone();
 }
@@ -488,6 +508,7 @@ fn build_compose_contract(
         "tools": tools_meta,
         "workflows": workflows_meta,
         "required_outputs": outputs_meta,
+        "obligations": devdesk_domain::obligations(&contract),
     });
     Ok((contract, catalog))
 }

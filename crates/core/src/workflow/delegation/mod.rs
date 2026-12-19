@@ -449,12 +449,20 @@ fn prepare_intent(
         let previous_id = previous["id"]
             .as_str()
             .ok_or_else(|| err("storage", "前一委托标识不完整"))?;
+        let previous_row = engine
+            .store
+            .read_resources(&[key(&format!("out:{previous_id}"))])?
+            .remove(0);
+        let previous_ticket = value(&previous_row);
+        // Re-issuing after the receiver stopped must not turn the stop into new
+        // requirements: the receiver's planner treats request text as work to do.
+        if is_stopped(&previous_ticket) {
+            require(
+                same_signed_request(&previous_ticket["request"]["data"], &spec.data),
+                "重新委托须沿用原已签请求内容，只有 request_revision 可以变化；停止原因留在原委托回执，不要写进请求",
+            )?;
+        }
         if pending.contains(&previous["id"]) {
-            let previous_row = engine
-                .store
-                .read_resources(&[key(&format!("out:{previous_id}"))])?
-                .remove(0);
-            let previous_ticket = value(&previous_row);
             let defect = &spec.data["repair_of"];
             require(
                 previous_ticket["request"]["destination"] == spec.destination
@@ -550,6 +558,72 @@ pub(crate) fn report_guard(engine: &Engine, root: &str) -> Result<Vec<ResourceVe
         require_report(&ticket, root, now())?;
     }
     Ok(reads)
+}
+
+fn is_stopped(ticket: &Value) -> bool {
+    matches!(
+        ticket["status"].as_str(),
+        Some("failed" | "cancelled" | "rejected" | "expired")
+    )
+}
+
+/// At most this many requests per key. A stopped delegation may be
+/// re-issued without redoing the signed requirements, but not forever.
+pub(crate) const MAX_REDELEGATION_REVISION: u64 = 5;
+
+/// The request content a receiver was signed on: everything except the revision counter.
+fn same_signed_request(previous: &Value, next: &Value) -> bool {
+    let strip = |data: &Value| {
+        let mut data = data.clone();
+        if let Some(object) = data.as_object_mut() {
+            object.remove("request_revision");
+        }
+        data
+    };
+    strip(previous) == strip(next)
+}
+
+fn reissuable(ticket: &Value, root: &str, execution: &str) -> bool {
+    ticket["execution"] == execution
+        && ticket["root"] == root
+        && is_stopped(ticket)
+        && ticket["request"]["revision"]
+            .as_u64()
+            .is_some_and(|r| r < MAX_REDELEGATION_REVISION)
+}
+
+/// Whether `execution` issued the latest request of its key and that request
+/// stopped without a usable delivery. Only then may the issuing step be run
+/// again, so a new revision replaces the stopped one on the same H1 and grant.
+pub(crate) fn stopped_origin(
+    engine: &Engine,
+    root: &str,
+    execution: &str,
+) -> Result<Option<Vec<ResourceVersion>>> {
+    let row = engine
+        .store
+        .read_resources(&[key(&format!("root:{root}"))])?
+        .remove(0);
+    let mut reads = vec![version(&row)];
+    let index = value(&row);
+    let Some(latest) = index["latest_by_key"].as_object() else {
+        return Ok(None);
+    };
+    for item in latest.values() {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let ticket = engine
+            .store
+            .read_resources(&[key(&format!("out:{id}"))])?
+            .remove(0);
+        let data = value(&ticket);
+        if reissuable(&data, root, execution) {
+            reads.push(version(&ticket));
+            return Ok(Some(reads));
+        }
+    }
+    Ok(None)
 }
 
 /// Observe only changes that require a manager decision. In particular,
@@ -1219,6 +1293,48 @@ mod tests {
                 "work"
             ));
         }
+    }
+    #[test]
+    fn a_reissued_request_keeps_the_signed_content_and_only_its_revision_counter_changes() {
+        let signed = json!({"title":"t","constraints":"c","request_revision":1,"scope":["a"]});
+        assert!(same_signed_request(
+            &signed,
+            &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"]})
+        ));
+        assert!(!same_signed_request(
+            &signed,
+            &json!({"title":"t","constraints":"c; 先同步主干头","request_revision":2,"scope":["a"]})
+        ));
+        assert!(!same_signed_request(
+            &signed,
+            &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],"note":"x"})
+        ));
+    }
+    #[test]
+    fn only_a_stopped_request_within_the_revision_cap_can_be_reissued() {
+        let mut t =
+            json!({"root":"r","execution":"implement","status":"failed","request":{"revision":1}});
+        assert!(reissuable(&t, "r", "implement"));
+        assert!(!reissuable(&t, "other", "implement"));
+        assert!(!reissuable(&t, "r", "someone-else"));
+        for status in ["cancelled", "rejected", "expired"] {
+            t["status"] = json!(status);
+            assert!(reissuable(&t, "r", "implement"), "{status}");
+        }
+        for status in [
+            "offered",
+            "running",
+            "reported",
+            "accepted",
+            "cancelling",
+            "waiting_input",
+        ] {
+            t["status"] = json!(status);
+            assert!(!reissuable(&t, "r", "implement"), "{status}");
+        }
+        t["status"] = json!("failed");
+        t["request"]["revision"] = json!(MAX_REDELEGATION_REVISION);
+        assert!(!reissuable(&t, "r", "implement"));
     }
     #[test]
     fn join_requires_current_completed_report() {

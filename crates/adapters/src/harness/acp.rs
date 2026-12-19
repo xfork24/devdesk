@@ -243,6 +243,39 @@ fn reconcile_opencode_assistant(
     }
 }
 
+/// ZCode ACP drops the tail of the final `agent_message_chunk` the same way, while its own
+/// model I/O log (`state/zcode/.zcode/cli/rollout/model-io-*.jsonl`) holds the complete final
+/// text of the last model request. Reconcile only the exact missing suffix, and only when the last
+/// request ended without tool calls.
+fn reconcile_zcode_assistant(state: &Path, current: &str) -> Option<String> {
+    let dir = state.join("zcode/.zcode/cli/rollout");
+    let newest = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("model-io-") && name.ends_with(".jsonl")
+        })
+        .max_by_key(|entry| entry.metadata().and_then(|m| m.modified()).ok())?;
+    let raw = std::fs::read_to_string(newest.path()).ok()?;
+    let last = raw.lines().rev().find(|line| !line.trim().is_empty())?;
+    let value: Value = serde_json::from_str(last).ok()?;
+    let response = &value["response"];
+    if !response["toolCalls"]
+        .as_array()
+        .is_none_or(|calls| calls.is_empty())
+    {
+        return None;
+    }
+    let full = response["text"].as_str()?;
+    if full.len() > current.len() && full.len() <= MAX_ASSISTANT && full.starts_with(current) {
+        Some(full[current.len()..].to_owned())
+    } else {
+        None
+    }
+}
+
 pub(super) fn project(
     worker: &mut Worker,
     activity: &mut Activity,
@@ -412,6 +445,15 @@ pub(super) fn project(
                 acp.last_message_id.as_deref(),
                 &acp.assistant,
             )
+            && acp.assistant.len() + tail.len() <= MAX_ASSISTANT
+        {
+            acp.assistant.push_str(&tail);
+            activity.serial += 1;
+            output.push(assistant(activity, MessageMode::Delta, tail));
+        }
+        if worker.provider == HarnessProvider::Zcode
+            && outcome == ProviderTerminal::Completed
+            && let Some(tail) = reconcile_zcode_assistant(&acp.state, &acp.assistant)
             && acp.assistant.len() + tail.len() <= MAX_ASSISTANT
         {
             acp.assistant.push_str(&tail);
@@ -780,4 +822,40 @@ pub(super) fn answer(worker: &mut Worker, interaction: &PendingInteraction) -> R
         activity.deadline = std::time::Instant::now() + activity.budget;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod zcode_tail_tests {
+    use super::*;
+
+    fn write_log(state: &Path, text: &str, tool_calls: Value) {
+        let dir = state.join("zcode/.zcode/cli/rollout");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = serde_json::json!({"response": {"text": text, "toolCalls": tool_calls}});
+        std::fs::write(
+            dir.join("model-io-sess_1.jsonl"),
+            format!("{{\"response\":{{\"text\":\"older\",\"toolCalls\":[]}}}}\n{line}\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn zcode_dropped_tail_is_recovered_from_the_model_io_log_only_when_it_extends_the_stream() {
+        let dir = tempfile::tempdir().unwrap();
+        let full = r#"{"status":"completed","summary":"验收完成"}"#;
+        write_log(dir.path(), full, serde_json::json!([]));
+        // The stream stopped inside the summary string.
+        let cut_at = full.char_indices().nth(full.chars().count() - 5).unwrap().0;
+        let cut = &full[..cut_at];
+        assert_eq!(
+            reconcile_zcode_assistant(dir.path(), cut).as_deref(),
+            Some(&full[cut.len()..])
+        );
+        // Nothing to add when the stream is complete or disagrees with the log.
+        assert_eq!(reconcile_zcode_assistant(dir.path(), full), None);
+        assert_eq!(reconcile_zcode_assistant(dir.path(), "other"), None);
+        // A last request that called tools is not a final message.
+        write_log(dir.path(), full, serde_json::json!([{"name": "x"}]));
+        assert_eq!(reconcile_zcode_assistant(dir.path(), cut), None);
+    }
 }

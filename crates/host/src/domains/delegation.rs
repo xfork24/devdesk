@@ -451,6 +451,17 @@ pub(super) fn validate_package_request(
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
     if entry["name"] == super::handoff::SERVICE_ENTRY {
         let (_, _, services) = packages.service_catalog(project)?;
+        // New work is cut from the recorded mainline head. A baseline signed on
+        // another commit fails hours later at the regression; refuse it now.
+        // A repair starts from the delivered commit it repairs, not from the signed baseline.
+        if ticket["request"]["data"].get("repair_of").is_none()
+            && let Some(baseline) = ticket["source_basis"]["contract"]["baseline_commit"]
+                .as_str()
+                .filter(|b| !b.is_empty())
+        {
+            super::handoff::provider(&json!(super::handoff::SERVICE_ENTRY))?
+                .verify_start_head(&target, project, baseline)?;
+        }
         require(
             services.iter().any(|service| {
                 service["internal"] == true

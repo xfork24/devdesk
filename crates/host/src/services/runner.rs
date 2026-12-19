@@ -42,7 +42,8 @@ pub(crate) async fn schedule(app: Arc<App>) {
             let (a, s, key) = (app.clone(), stop.clone(), id.clone());
             let handle = tokio::task::spawn_blocking(move || {
                 if let Err(e) = run(&a, &key, s) {
-                    eprintln!("service scheduler: {}", e.code)
+                    eprintln!("service scheduler: {} {key}: {}", e.code, e.message);
+                    retry_later(&a, &key, &e.code);
                 }
             });
             active.insert(id, (stop, handle));
@@ -52,6 +53,42 @@ pub(crate) async fn schedule(app: Arc<App>) {
         let _ = handle.await;
     }
 }
+/// How long a request whose last attempt failed stays out of the runnable set. Without
+/// it the 100 ms scheduler tick retried the same refusal (for example a cancel the
+/// platform rightly blocks until an unknown effect is reconciled) hundreds of
+/// thousands of times, holding a database connection and a CPU the whole time.
+fn retry_delay_ms(code: &str) -> u64 {
+    match code {
+        "storage_busy" | "revision_conflict" => 1_000,
+        _ => 15_000,
+    }
+}
+
+fn retry_later(app: &App, id: &str, code: &str) {
+    let Ok(w) = app.workspace() else { return };
+    let Ok(mut db) = Ledger::open(&w) else { return };
+    let until = now() + retry_delay_ms(code);
+    if let Err(e) = db.write(|tx| tx.defer(id, until)) {
+        eprintln!("service scheduler: cannot back off {id}: {}", e.code);
+    }
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::retry_delay_ms;
+
+    #[test]
+    fn a_refused_request_waits_longer_than_a_contended_one() {
+        assert_eq!(retry_delay_ms("storage_busy"), 1_000);
+        assert_eq!(retry_delay_ms("revision_conflict"), 1_000);
+        assert_eq!(retry_delay_ms("blocked"), 15_000);
+        assert!(
+            retry_delay_ms("blocked") > 300,
+            "must outlast the 100 ms scheduler tick"
+        );
+    }
+}
+
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     let w = app.workspace()?;
     let mut db = Ledger::open(&w)?;

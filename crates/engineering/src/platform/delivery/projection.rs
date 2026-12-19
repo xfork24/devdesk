@@ -5,6 +5,25 @@ use super::*;
 pub(crate) const PROJECTION_PREFLIGHT_NOT_APPLIED: &str = "projection_preflight_not_applied";
 pub(crate) const PROJECTION_REF_NOT_APPLIED: &str = "projection_ref_not_applied";
 
+/// Classify a failed projection push that may be retried with a fresh create-only lease:
+/// `(rejected before any write, acknowledgement lost after the write)`.
+fn push_outcome(error: &Error) -> (bool, bool) {
+    let rejected = error.code == "blocked"
+        && matches!(
+            error.message.as_str(),
+            "精确 lease 推送未成功，需核对远端目标" | "远端目标已变化，精确 lease 拒绝覆盖"
+        );
+    let lost_acknowledgement =
+        error.code == "needs_reconciliation" && error.message.starts_with("Git push：");
+    (rejected, lost_acknowledgement)
+}
+
+/// A new service signed without a baseline is not pinned to a commit; one signed on a
+/// baseline only accepts delivery of exactly that commit.
+fn baseline_admits(ticket: &Value, target: &str) -> bool {
+    ticket["service_baseline"].is_null() || ticket["service_baseline"] == target
+}
+
 impl Eng<'_> {
     // Only a receiver-side delegation can opt a Feature into SDK scaffolding.
     // A domain.json in an ordinary repository can be unrelated product data.
@@ -38,7 +57,7 @@ impl Eng<'_> {
         )?;
         if ticket["request"]["entry"] == "sdk.domain-package.v2" {
             require(
-                ticket["service_binding"].is_string() && ticket["service_baseline"] == target,
+                ticket["service_binding"].is_string() && baseline_admits(&ticket, target),
                 "目标提交与受托服务的签署或修复基线不符，请核对变更",
             )?;
         }
@@ -122,10 +141,8 @@ impl Eng<'_> {
         // A timed-out push may have reached the remote. In both cases below,
         // recovery requires a fresh remote read and a create-only original
         // lease. The successor cannot overwrite a ref created by a late push.
-        let rejected =
-            error.code == "blocked" && error.message == "精确 lease 推送未成功，需核对远端目标";
-        let lost_acknowledgement =
-            error.code == "needs_reconciliation" && error.message.starts_with("Git push：");
+        // The second message comes from the check made before any write: nothing was pushed.
+        let (rejected, lost_acknowledgement) = push_outcome(&error);
         if !rejected && !lost_acknowledgement {
             return Ok(None);
         }
@@ -138,6 +155,7 @@ impl Eng<'_> {
             context: original,
             merge,
             branch,
+            revision,
             expected: None,
             stage: PublishStage::DeliveryProjection,
             ..
@@ -154,8 +172,15 @@ impl Eng<'_> {
         }
         let mut candidate = context.clone();
         candidate.target.branch = branch;
-        if self.git().observe_delivery_target(&candidate)?.is_some() {
-            return Ok(None);
+        if let Some(head) = self.git().observe_delivery_target(&candidate)? {
+            // A branch from an earlier attempt of this same delivery is not this push's
+            // doing: it projects the same frozen target. Anything else may be a late push.
+            self.git().fetch_delivery_target(&candidate, &head)?;
+            if self.git().commit_parents(&candidate, &head)?
+                != self.git().commit_parents(context, &revision)?
+            {
+                return Ok(None);
+            }
         }
         Ok(Some(ReadSet::new(vec![
             version(&reference),
@@ -422,5 +447,49 @@ impl Eng<'_> {
             pull_request,
             projection: Some(projection.clone()),
         })))
+    }
+}
+
+#[cfg(test)]
+mod baseline_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_rejected_or_unacknowledged_push_may_be_retried_with_a_fresh_lease() {
+        let blocked = |m: &str| err("blocked", m);
+        assert_eq!(
+            push_outcome(&blocked("精确 lease 推送未成功，需核对远端目标")),
+            (true, false)
+        );
+        assert_eq!(
+            push_outcome(&blocked("远端目标已变化，精确 lease 拒绝覆盖")),
+            (true, false)
+        );
+        assert_eq!(
+            push_outcome(&err("needs_reconciliation", "Git push：连接中断")),
+            (false, true)
+        );
+        assert_eq!(push_outcome(&blocked("其他阻塞")), (false, false));
+        assert_eq!(
+            push_outcome(&err("needs_reconciliation", "别的错误")),
+            (false, false)
+        );
+    }
+
+    #[test]
+    fn a_service_without_a_signed_baseline_is_not_pinned_to_a_commit() {
+        let target = "a".repeat(40);
+        let other = "b".repeat(40);
+        assert!(baseline_admits(&json!({"service_baseline": null}), &target));
+        assert!(baseline_admits(&json!({}), &target));
+        assert!(baseline_admits(
+            &json!({"service_baseline": target}),
+            &target
+        ));
+        assert!(!baseline_admits(
+            &json!({"service_baseline": other}),
+            &target
+        ));
     }
 }

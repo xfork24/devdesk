@@ -327,10 +327,27 @@ impl Engine {
                 "门禁阻断返工需要团队主管说明核查结论与修订要求",
             )?;
         }
+        // The delegation this step issued stopped without a delivery: run the
+        // issuing step again under the same signed requirements and grant.
+        let delegation_stopped = rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && match crate::workflow_delegation::stopped_origin(
+                self,
+                &root.instance.root_instance_id,
+                &execution.id,
+            )? {
+                Some(reads) => {
+                    commit.witness(reads)?;
+                    true
+                }
+                None => false,
+            };
         require(
             !rework
                 || scope.is_some()
                 || confirmation_blocked_rework
+                || delegation_stopped
                 || root.instance.plan.document.rework_policies.is_empty()
                 || matches!(commit.context.actor(), WorkflowActor::Human),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
