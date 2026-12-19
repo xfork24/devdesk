@@ -192,8 +192,11 @@
                 "type": "array", "minItems": 1, "maxItems": 8,
                 "items": {
                   "type": "object", "additionalProperties": false,
-                  "required": ["step", "port", "pointer", "equals"],
-                  "properties": {"step": {"type": "string"}, "port": {"type": "string"}, "pointer": {"type": "string"}, "equals": {}}
+                  "required": ["step", "port", "pointer"],
+                  "properties": {"step": {"type": "string"}, "port": {"type": "string"}, "pointer": {"type": "string"}, "op": {"enum": ["equals", "present", "schema_valid", "step_completes_without"], "default": "equals"}, "equals": {}},
+                  "if": {"properties": {"op": {"const": "equals"}}},
+                  "then": {"required": ["equals"]},
+                  "else": {"required": ["op"]}
                 }
               }
             }

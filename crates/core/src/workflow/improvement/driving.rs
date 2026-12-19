@@ -293,8 +293,14 @@ impl Iteration<'_> {
         }
     }
 
-    fn run(&self, name: &str) -> Result<Option<WorkflowHeaderFacts>> {
-        let Some(id) = self.request.data[name].as_str() else {
+    /// The request's stored facts as the typed view (see `ImprovementRequestData`).
+    fn facts(&self) -> Result<ImprovementRequestData> {
+        ImprovementRequestData::read(&self.request.data)
+    }
+
+    fn run(&self, slot: Run) -> Result<Option<WorkflowHeaderFacts>> {
+        let facts = self.facts()?;
+        let Some(id) = facts.execution_of(slot) else {
             return Ok(None);
         };
         WorkflowHeaderFacts::read(self.engine, id).map(Some)
@@ -418,7 +424,7 @@ impl Iteration<'_> {
 
     fn receive_proposal(&self) -> Result<()> {
         let run = self
-            .run(Run::Proposal.field())?
+            .run(Run::Proposal)?
             .ok_or_else(|| err("storage", "提案缺少运行引用"))?;
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "提案流程中止");
@@ -577,7 +583,7 @@ impl Iteration<'_> {
             .ok_or_else(|| err("storage", "改进请求缺少平台交付目标"))?;
         let project = self.project()?;
         let work = text(&self.request.data["delivery_work"], "id")?;
-        let Some(run) = self.run(Run::Delivery.field())? else {
+        let Some(run) = self.run(Run::Delivery)? else {
             let catalog = self.engine.store.configuration_snapshot()?;
             let selected = crate::standards::project_configuration(&catalog.state, project)
                 .ok_or_else(|| err("configuration_required", "缺少冻结的项目配置"))?;
@@ -655,7 +661,7 @@ impl Iteration<'_> {
 
     fn observe_platform_delivery_recovery(&self) -> Result<()> {
         let run = self
-            .run(Run::Delivery.field())?
+            .run(Run::Delivery)?
             .ok_or_else(|| err("storage", "缺少待恢复的平台交付流程"))?;
         if run.instance.status == StepExecutionStatus::Cancelled {
             return self.await_run(&run, "平台交付流程已取消");
@@ -740,7 +746,7 @@ impl Iteration<'_> {
             Run::Verification
         };
         let field = slot.field();
-        let Some(run) = self.run(field)? else {
+        let Some(run) = self.run(slot)? else {
             if ordinary_use {
                 return Ok(());
             }
@@ -1045,7 +1051,8 @@ impl Iteration<'_> {
             &self.request.scope,
         )?;
         require(
-            configuration_hash(&source.data) == self.request.data["candidate_digest"],
+            self.facts()?.candidate_digest.as_deref()
+                == Some(configuration_hash(&source.data).as_str()),
             "候选已变化",
         )?;
         let owner = crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), project)?;
@@ -1191,7 +1198,7 @@ impl Iteration<'_> {
         let recipient = manager["agent_ref"]
             .as_str()
             .unwrap_or(&self.policy.proposer_ref);
-        let Some(run) = self.run(Run::Feedback.field())? else {
+        let Some(run) = self.run(Run::Feedback)? else {
             let data = &self.request.data;
             let mut delivery = data["delivery_receipt"].clone();
             if self.policy.release().is_some() {

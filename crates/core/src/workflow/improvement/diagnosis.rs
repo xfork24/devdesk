@@ -414,7 +414,7 @@ impl Iteration<'_> {
             );
         }
         let run = self
-            .run(Run::Proposal.field())?
+            .run(Run::Proposal)?
             .ok_or_else(|| err("storage", "诊断缺少实际执行"))?;
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "诊断中止");

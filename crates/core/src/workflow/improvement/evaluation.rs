@@ -434,7 +434,7 @@ impl Iteration<'_> {
             }
             return self.adopt();
         }
-        let Some(run) = self.run(Run::Review.field())? else {
+        let Some(run) = self.run(Run::Review)? else {
             let mut input = json!({"request_id":self.request.id,
                 "candidate_ref":facts["candidate_ref"],"candidate_digest":facts["candidate_digest"],
                 "evidence_digest":evidence_digest,"evaluation_report":report,"candidate":facts["candidate"],
