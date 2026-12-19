@@ -1,0 +1,6 @@
+{
+  "targets": [
+    {"repository": "xfork24/chec-integration", "branch": "main", "actor_id": 494524, "policy": {"mode": "local_unprotected"}},
+    {"repository": "xfork24/chec-integration", "branch": "devdesk/features/*", "actor_id": 494524, "policy": {"mode": "local_unprotected"}}
+  ]
+}

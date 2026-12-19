@@ -25,8 +25,19 @@
 | `logs/request-run*.json` | 第 1–17 轮提交的申请 |
 | `inputs/pile-record-SB07-19.png` | 业务输入：手写 RC 打桩记录，最终贯入深度 33.5m |
 
+## evidence/（删除 data-e2e 前补充）
+
+| 文件 | 内容 |
+|---|---|
+| `github-publication-policy.json` | 重建数据目录时要写回 `data-e2e/core/` 的 GitHub 发布策略 |
+| `software-repo-mirror.bundle` | 软件项目本地仓库镜像（`git bundle --all`，约 100 KB），含各轮 agent 产出的提交；`git clone software-repo-mirror.bundle` 可还原 |
+| `host-4318.log.nospam.gz` | Host 日志，去掉 45.5 万行重复的 `service scheduler: blocked` |
+| `state-snapshot.md` | 第 18 轮结束时的票据、收件、主干头与取消中请求的状态 |
+| `pkg-do.log`、`pkg-sd.log` | 两个包的构建日志 |
+
 ## 没有备份的内容
 
 - `pkg/*.zip`：可用 `plugins/*/build.py` 加 `devdesk-domain.mjs sign` 重新生成。
-- `logs/host-4318.log`（12 MB）和 cargo 构建日志。
+- 完整的 `logs/host-4318.log`（12 MB，精简版在 `evidence/`）和 cargo 构建日志。
+- `data-e2e` 里的 SQLite 数据、各岗位会话记录、`credentials/` 和 `sessions-4318.json`（含令牌摘要）：删除后第 18 轮无法再恢复，会话记录也无法回看。
 - 第 9–18 轮的 PNG 副本：与原图只差一个用于区分轮次的 tEXt 标记。
