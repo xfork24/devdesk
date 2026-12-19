@@ -417,6 +417,16 @@ pub fn register_extension_bundle(bundle: ConfigurationBundle) {
         .insert(bundle.hash.clone(), bundle);
 }
 
+/// Withdraws an extension-owned configuration bundle by its hash, when the extension goes away.
+fn unregister_extension_bundle(extension: &dyn PlatformExtension) {
+    if let Some(bundle) = extension.configuration_bundle() {
+        extension_bundles()
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&bundle.hash);
+    }
+}
+
 /// Returns all configuration bundles published by registered L1 extensions.
 pub fn registered_extension_bundles() -> Vec<ConfigurationBundle> {
     extension_bundles()
@@ -528,6 +538,12 @@ pub fn replace_platform_extension(
         replacement.declared_rpc_methods(),
         persist,
     )?;
+    if let Some(previous) = original {
+        unregister_extension_bundle(previous.as_ref());
+    }
+    if let Some(bundle) = replacement.configuration_bundle() {
+        register_extension_bundle(bundle);
+    }
     registry.by_group.retain(|_, owner| owner != &id);
     registry.by_handler.retain(|_, owner| owner != &id);
     install_runtime(&mut registry, replacement, &next);
@@ -553,6 +569,7 @@ pub fn unregister_platform_extension(
         &[],
         persist,
     )?;
+    unregister_extension_bundle(original.as_ref());
     registry.by_group.retain(|_, owner| owner != id);
     registry.by_handler.retain(|_, owner| owner != id);
     registry.registration_order.retain(|owner| owner != id);

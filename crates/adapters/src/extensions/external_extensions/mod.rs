@@ -10,6 +10,7 @@
 mod process_bridge;
 mod providers;
 pub(crate) mod registry;
+mod tool_records;
 use super::*;
 use crate::domain_packages::signature::{self, TrustedKey};
 use base64::Engine as _;
@@ -40,6 +41,15 @@ pub struct ExternalHandlerSpec {
     pub read_only: bool,
     #[serde(default)]
     pub requires_network: bool,
+    /// The step needs a frozen execution runtime (harness and sandbox) in the workflow plan.
+    #[serde(default)]
+    pub requires_runtime_lease: bool,
+    /// How the engine recovers a call whose outcome is unknown.
+    #[serde(default)]
+    pub reconciliation: tool_records::ExternalReconciliation,
+    /// `[input port, field]`: the step is skipped when that workflow input field is `null`.
+    #[serde(default)]
+    pub optional_when_input_field_null: Option<[String; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -78,6 +88,9 @@ pub struct ExternalExtensionManifest {
     pub tick_stage: bool,
     #[serde(default)]
     pub on_entity_purge: bool,
+    /// Tool records published for the handlers, so packages and Agents can call them.
+    #[serde(default)]
+    pub tools: Vec<tool_records::ExternalToolSpec>,
 }
 
 impl ExternalExtensionManifest {
@@ -197,6 +210,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
             && manifest.core_inputs.len() <= 16,
         "外部扩展声明的处理器或 RPC 数量超出上限",
     )?;
+    tool_records::validate(&manifest)?;
     let prefix = format!("{}.", manifest.id);
     for h in &manifest.handlers {
         require(
@@ -373,6 +387,7 @@ pub struct ExternalProcessExtension {
     workspace_leases: bool,
     tick_stage: bool,
     on_entity_purge: bool,
+    bundle: Option<devdesk_core::ConfigurationBundle>,
     bridge: Mutex<BridgeSlot>,
     available: Condvar,
 }
@@ -580,6 +595,10 @@ impl PlatformExtension for ExternalProcessExtension {
 
     fn execution_revision(&self) -> Option<&str> {
         Some(&self.execution_revision)
+    }
+
+    fn configuration_bundle(&self) -> Option<devdesk_core::ConfigurationBundle> {
+        self.bundle.clone()
     }
 
     fn core_input_provider(
@@ -873,17 +892,9 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
         .manifest
         .handlers
         .iter()
-        .map(|h| {
-            let mut semantics = if h.read_only {
-                ToolSemantics::read_only()
-            } else {
-                ToolSemantics::standard()
-            };
-            semantics.requires_network = verified.manifest.network_enabled();
-            RegisteredHandler {
-                name: h.name.clone().into(),
-                semantics,
-            }
+        .map(|h| RegisteredHandler {
+            name: h.name.clone().into(),
+            semantics: tool_records::semantics(h, verified.manifest.network_enabled()),
         })
         .collect();
     let core_inputs = verified
@@ -936,6 +947,7 @@ fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtens
         workspace_leases: verified.manifest.workspace_leases,
         tick_stage: verified.manifest.tick_stage,
         on_entity_purge: verified.manifest.on_entity_purge,
+        bundle: tool_records::bundle(&verified.manifest)?,
         bridge: Mutex::new(BridgeSlot {
             active: false,
             stopping: false,

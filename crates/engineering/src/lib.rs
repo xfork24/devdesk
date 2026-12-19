@@ -133,7 +133,7 @@ pub fn git_extension() -> ExtensionDescriptor {
             RegisteredHandler {
                 name: "git.delivery.open".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryOpen,
+                    reconciliation: ReconciliationKind::DeliveryStart,
                     ..ToolSemantics::standard()
                 },
             },

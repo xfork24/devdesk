@@ -29,7 +29,9 @@ pub enum ReconciliationKind {
     #[serde(rename = "source_publication")]
     StatePublication,
     /// Opening a delivery target bound to a frozen state.
-    DeliveryOpen,
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "delivery_open")]
+    DeliveryStart,
     /// Finalizing a delivery target with post-finalization observation.
     /// The wire value keeps its historical name so published manifests stay valid.
     #[serde(rename = "delivery_merge")]
