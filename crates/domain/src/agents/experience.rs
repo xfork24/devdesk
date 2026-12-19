@@ -14,12 +14,13 @@ struct Vocabulary {
     observations: Vec<Entry>,
 }
 
-/// The vocabulary ships as data (`observations.json`, next to this file) so the Rust kernel names no
-/// domain-specific observation. A different domain supplies its own file.
-static VOCABULARY: std::sync::LazyLock<Vocabulary> = std::sync::LazyLock::new(|| {
+/// The vocabulary ships as data (`observations.json`, next to this file) so the Rust kernel
+/// names no domain-specific observation. A different domain supplies its own file. The file is
+/// small and parsed on demand: the domain crate holds no global state.
+fn vocabulary() -> Vocabulary {
     serde_json::from_str(include_str!("observations.json"))
         .expect("built-in observation vocabulary is valid JSON")
-});
+}
 
 /// A key of the closed observation vocabulary. Deserialization rejects unknown keys, so a
 /// value of this type is always a known, portable observation.
@@ -36,7 +37,7 @@ impl<'de> Deserialize<'de> for Observation {
 
 impl Observation {
     pub fn parse(key: &str) -> std::result::Result<Self, String> {
-        VOCABULARY
+        vocabulary()
             .observations
             .iter()
             .any(|entry| entry.key == key)
@@ -44,21 +45,22 @@ impl Observation {
             .ok_or_else(|| format!("未知的经验观察 `{key}`"))
     }
 
-    pub fn keys() -> impl Iterator<Item = &'static str> {
-        VOCABULARY
+    pub fn keys() -> Vec<String> {
+        vocabulary()
             .observations
-            .iter()
-            .map(|entry| entry.key.as_str())
+            .into_iter()
+            .map(|entry| entry.key)
+            .collect()
     }
 
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    fn entry(&self) -> &'static Entry {
-        VOCABULARY
+    fn entry(&self) -> Entry {
+        vocabulary()
             .observations
-            .iter()
+            .into_iter()
             .find(|entry| entry.key == self.0)
             .expect("an Observation is always built from a vocabulary key")
     }
@@ -71,8 +73,9 @@ impl Observation {
             .any(|term| normalized.contains(term.as_str()))
     }
 
-    pub fn summary(&self) -> &'static str {
-        &self.entry().summary
+    /// The portable summary of this observation, from the vocabulary.
+    pub fn summary(&self) -> String {
+        self.entry().summary
     }
 }
 
@@ -119,11 +122,11 @@ mod tests {
 
     #[test]
     fn vocabulary_is_data_and_unknown_keys_are_rejected() {
-        let keys: Vec<_> = Observation::keys().collect();
+        let keys = Observation::keys();
         assert_eq!(keys.len(), 5);
         for key in &keys {
             let observation: Observation = serde_json::from_value(serde_json::json!(key)).unwrap();
-            assert_eq!(observation.as_str(), *key);
+            assert_eq!(observation.as_str(), key);
             assert!(!observation.summary().is_empty());
         }
         assert!(serde_json::from_value::<Observation>(serde_json::json!("secret_sauce")).is_err());

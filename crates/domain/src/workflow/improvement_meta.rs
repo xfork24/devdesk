@@ -143,7 +143,8 @@ mod tests {
     fn a_meta_request_passes_only_when_every_rule_holds() {
         assert!(meta().is_meta());
         assert!(meta().check().is_ok());
-        let breakers: [(&str, fn(&mut MetaRequest)); 8] = [
+        type Break = fn(&mut MetaRequest);
+        let breakers: [(&str, Break); 8] = [
             ("depth zero", |r| r.depth = 0),
             ("too deep", |r| r.depth = 2),
             ("no human", |r| r.require_human_decision = false),

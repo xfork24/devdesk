@@ -418,7 +418,7 @@ fn templates(
         }
         if !workflow && key == "candidate" {
             data["content_schema"]["properties"]["observations"] = json!({"type":"array","maxItems":5,
-                "items":{"type":"string","enum":Observation::keys().collect::<Vec<_>>()}});
+                "items":{"type":"string","enum":Observation::keys()}});
         }
         if produced {
             data["producer"] = json!({"kind":"agent"});

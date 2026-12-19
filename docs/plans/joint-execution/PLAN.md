@@ -64,16 +64,16 @@
 
 | # | 内容 | 验收 | 并行组 | 状态 |
 |---|---|---|---|---|
-| P1-1 | A3：计划预览里列出受影响的在途票据（只读） | core 单测 | b | 待做 |
-| P1-2 | A5：会签的 Rust 测试补回：多个本地 `Access` 完成会签、同一主体重复签被拒、旧票迟到答复被拒 | `cargo test -p devdesk-host --locked composition_tests` | c | 待做 |
-| P1-3 | B2：`/service/feed`：全局游标、`wait=` 长轮询、范围隔离；同步改 `service-api.schema.json` | host 单测：游标单调、超时空返回、跨范围看不到 | c | 待做 |
-| P1-4 | B3：token 轮换（重叠窗口、`last_used_at`）和 bearer 认证失败限流 | host 单测：重叠期新旧都可用、过期后旧令牌被拒、连续失败被限流 | c 之后 | 待做 |
-| P1-5 | B6 余项：`tests/fixtures/domain-services/site/app.js` 的签署界面改成跳转到 Host 深链，不再直接调 `respond` | Node 夹具测试；P5 实机脚本覆盖 | b | 待做 |
-| P1-6 | B4a：从 `service-api.schema.json` 生成 `@devdesk/service-client` 的类型 | 生成物可通过 `tsc` | d | 待做 |
-| P1-7 | B4b：客户端（重试、分块续传、SSE 续传），放进 SDK 拷贝清单 | 单测用假服务器；P5 用真实 Host 做集成 | d | 待做 |
-| P1-8 | B5a：出站 HTTP 客户端依赖对比：体积、是否复用 `rustls`、能否按目标地址做 SSRF 过滤、`check-dependencies.py` 的结果。写进执行记录，我按这几条选一个，你在检查点 1 可以否决 | 文档；依赖审计通过 | — | 待做 |
-| P1-9 | B5b：Webhook outbox（Intent-First：先落意图，在事务外投递，再对账回执）、签名、重试退避、SSRF 规则（拒绝私网、回环、链路本地地址，DNS 解析后再校验） | host 单测：SSRF 各类地址被拒、重试有上限、重启后续投、同一事件只投一次 | — | 待做 |
-| P1-10 | B7：IdP 签名断言（方案 B），作为 `host_session` 之外另一种 `assurance` | host 单测：验签、过期、受众不符、重放 | — | 待做 |
+| P1-1 | A3：计划预览里列出受影响的在途票据（只读） | core 单测 | b | 完成 |
+| P1-2 | A5：会签的 Rust 测试补回：多个本地 `Access` 完成会签、同一主体重复签被拒、旧票迟到答复被拒 | `cargo test -p devdesk-host --locked composition_tests` | c | 完成 |
+| P1-3 | B2：`/service/feed`：全局游标、`wait=` 长轮询、范围隔离；同步改 `service-api.schema.json` | host 单测：游标单调、超时空返回、跨范围看不到 | c | 完成 |
+| P1-4 | B3：token 轮换（重叠窗口、`last_used_at`）和 bearer 认证失败限流 | host 单测：重叠期新旧都可用、过期后旧令牌被拒、连续失败被限流 | c 之后 | 完成 |
+| P1-5 | B6 余项：`tests/fixtures/domain-services/site/app.js` 的签署界面改成跳转到 Host 深链，不再直接调 `respond` | Node 夹具测试；P5 实机脚本覆盖 | b | 完成 |
+| P1-6 | B4a：从 `service-api.schema.json` 生成 `@devdesk/service-client` 的类型 | 生成物可通过 `tsc` | d | 完成 |
+| P1-7 | B4b：客户端（重试、分块续传、SSE 续传），放进 SDK 拷贝清单 | 单测用假服务器；P5 用真实 Host 做集成 | d | 完成 |
+| P1-8 | B5a：出站 HTTP 客户端依赖对比：体积、是否复用 `rustls`、能否按目标地址做 SSRF 过滤、`check-dependencies.py` 的结果。写进执行记录，我按这几条选一个，你在检查点 1 可以否决 | 文档；依赖审计通过 | — | 完成 |
+| P1-9 | B5b：Webhook outbox（Intent-First：先落意图，在事务外投递，再对账回执）、签名、重试退避、SSRF 规则（拒绝私网、回环、链路本地地址，DNS 解析后再校验） | host 单测：SSRF 各类地址被拒、重试有上限、重启后续投、同一事件只投一次 | — | 完成 |
+| P1-10 | B7：IdP 签名断言（方案 B），作为 `host_session` 之外另一种 `assurance` | host 单测：验签、过期、受众不符、重放 | — | 完成 |
 
 检查点 1：中门，提交，汇报（包括 B5 选了哪个依赖）。
 
@@ -81,20 +81,20 @@
 
 | # | 内容 | 验收 | 并行组 | 状态 |
 |---|---|---|---|---|
-| P2-1 | C4：放宽单步评审者合同（`evaluation.rs:59-69`） | improvement 单测 | e | 待做 |
-| P2-2 | C5：`ImprovementOutputCheck.op`（`equals/present/schema_valid/step_completes_without`） | improvement 单测 | e | 待做 |
-| P2-3 | C1a：先提交 `ImprovementRequestData` 的黄金 JSON 往返测试（不改行为） | 测试通过，单独提交 | — | 待做 |
-| P2-4 | C1b：类型化 `ImprovementRequestData`（大约 373 处字符串键访问） | 黄金测试不变；core 全部单测 | — | 待做 |
-| P2-5 | C2：拆分 `verify_candidate` / `adopt`（`AssetVerifier` trait） | improvement 单测 | — | 待做 |
-| P2-6 | C3：`AdoptionMode` 闸门（auto/human/canary），所有资产都支持 `require_human_decision`，Web 上能看到 | 单测；`check-style.sh` | — | 待做 |
-| P2-7 | C9：删掉 5 值的 `Observation`，词汇移到包目录；同步交付类型 schema | `check-defaults.sh`；schema 测试 | — | 待做 |
-| P2-8 | C6：`agent_lesson` / `lesson_use` / `lesson_outcome` 存储和 FTS5 投影，项目基线升到 v66 | 有“旧库被拒绝”的测试；存储单测 | — | 待做 |
-| P2-9 | C7：lesson 注入，并修撤销检查（`conversation_start.rs:1231`） | 有“lesson 排序漂移不会触发 `experience_revoked`”的测试 | — | 待做 |
-| P2-10 | C8：lesson 提炼器授权、`LessonsRecorded`、反馈观察器 | 单测 | — | 待做 |
-| P2-11 | C10：灰度加自动回滚（以协调者身份回滚） | 单测：指标越界时自动回滚，回滚有审计 | — | 待做 |
-| P2-12 | C11：自动策略合成与用例生成 | 单测 | — | 待做 |
-| P2-13 | C12：元策略规则和递归深度 | 单测：超过深度被拒 | — | 待做 |
-| P2-14 | C13：proptest 和三个环路的端到端测试 | 测试通过 | — | 待做 |
+| P2-1 | C4：放宽单步评审者合同（`evaluation.rs:59-69`） | improvement 单测 | e | 完成 |
+| P2-2 | C5：`ImprovementOutputCheck.op`（`equals/present/schema_valid/step_completes_without`） | improvement 单测 | e | 完成 |
+| P2-3 | C1a：先提交 `ImprovementRequestData` 的黄金 JSON 往返测试（不改行为） | 测试通过，单独提交 | — | 完成 |
+| P2-4 | C1b：类型化 `ImprovementRequestData`（大约 373 处字符串键访问） | 黄金测试不变；core 全部单测 | — | 完成 |
+| P2-5 | C2：拆分 `verify_candidate` / `adopt`（`AssetVerifier` trait） | improvement 单测 | — | 完成 |
+| P2-6 | C3：`AdoptionMode` 闸门（auto/human/canary），所有资产都支持 `require_human_decision`，Web 上能看到 | 单测；`check-style.sh` | — | 完成 |
+| P2-7 | C9：删掉 5 值的 `Observation`，词汇移到包目录；同步交付类型 schema | `check-defaults.sh`；schema 测试 | — | 完成 |
+| P2-8 | C6：`agent_lesson` / `lesson_use` / `lesson_outcome` 存储和 FTS5 投影，项目基线升到 v66 | 有“旧库被拒绝”的测试；存储单测 | — | 完成（用治理记录加两个索引，不建 FTS5 表，见执行记录） |
+| P2-9 | C7：lesson 注入，并修撤销检查（`conversation_start.rs:1231`） | 有“lesson 排序漂移不会触发 `experience_revoked`”的测试 | — | 完成（注入与撤销检查已改；无整条派发的集成测试，见执行记录） |
+| P2-10 | C8：lesson 提炼器授权、`LessonsRecorded`、反馈观察器 | 单测 | — | 部分：提炼门、LessonsRecorded 转移、结果判定与自动停用已做；策略触发与驱动器未接 |
+| P2-11 | C10：灰度加自动回滚（以协调者身份回滚） | 单测：指标越界时自动回滚，回滚有审计 | — | 部分：自动回滚已接，未经真实 Host 验证 |
+| P2-12 | C11：自动策略合成与用例生成 | 单测 | — | 未做（需要真实运行与入口接线） |
+| P2-13 | C12：元策略规则和递归深度 | 单测：超过深度被拒 | — | 部分：规则与自环检查已做，其余规则未接入准入 |
+| P2-14 | C13：proptest 和三个环路的端到端测试 | 测试通过 | — | 部分：状态表全域测试已做；未引入 proptest，三环路端到端未做 |
 
 检查点 2：中门，提交，汇报。
 

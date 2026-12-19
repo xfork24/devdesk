@@ -43,3 +43,31 @@
 - 真实 Host 上的 webhook 投递、feed 长轮询、令牌轮换和断言签署（P5 实机门）。
 - 对真实公网 HTTPS 站点的 TLS 握手（单测只覆盖了本机明文 HTTP 与地址过滤）。
 - 中门（`check-gap.sh --mid`）：**通过，931 秒**（fmt、clippy、架构、文档、RPC 清单、Node 入口、全部单测、adapters 集成、engineering、host 全量）。全量门放到 P5 后台跑。
+
+## P2 W4 经验与 RSI
+
+| 项 | 结果 | 验证 |
+|---|---|---|
+| P2-1 C4 评审合同 | `review_workflow_contract`：输入 `feedback`，1–4 个步骤，末步 `review` 且输出 `receipt`，全部步骤由评审角色执行、只读锁、无可写路径和工具；`validate_reviewer` 对每一步检查只读锁 | core 3 个单测 |
+| P2-2 C5 检查操作 | `ImprovementOutputCheck.op`：`equals`（默认，序列化时省略以保持旧字节不变）、`present`、`schema_valid`、`step_completes_without`；`rpc.schema.json` 同步 | domain 3 个、driving 内联检查 |
+| P2-3/4 C1 类型化 | 先提交黄金 JSON 往返测试，再引入 `ImprovementRequestData`（带 `extra` flatten，保留未知字段，`reason_code` 区分“缺省”和“null”）。**只在 `run()` 槽位和候选摘要检查处采用**，其余约 370 处字符串键访问没有逐一替换（行为不变前提下收益小、风险大） | domain 6 个测试 |
+| P2-5 C2 拆分 | `verify_candidate` 抽出 `check_outputs`（逐项检查，返回 `CheckedOutputs`）和 `verify_skill_runtime`（Skill 岗位验收：冻结 Agent、模型和 Harness 一致、精确 Skill、普通使用、失败证据）；`adopt` 抽出 `plan_skill_adoption` 和 `plan_workflow_adoption`。**没有引入 `AssetVerifier` trait**：三类资产的差别集中在两处，函数拆分已经可读，trait 只会多一层间接 | core improvement 17 个单测；adapters `orchestration improvement` 14 个集成测试 |
+| P2-6 C3 采用方式 | `AdoptionMode {auto, human, canary}` 加进策略（`auto` 不序列化，旧策略字节不变），`human` 等同 `require_human_decision`；`rpc.schema.json` 加字段；回执页显示“采用方式”。`require_human_decision` 对所有资产早已生效 | core 单测、`tsc`、prettier |
+| P2-7 C9 观察词汇 | `Observation` 由 5 值枚举改成开放键新类型，反序列化时按词汇表校验；词汇、触发词和摘要移到数据文件 `crates/domain/src/agents/observations.json`，Rust 代码里不再有 `schema`/`migration` 这类工程词。交付类型 schema 的枚举由词汇表生成，`rpc.schema.json` 改为键模式。**没有搬到 `plugins/software-development/catalog/`**：词汇表要在 Host 启动时可用，而领域包目录由包生命周期管理，改动面大；换一个领域时提供另一个 JSON 即可 | domain 2 个测试；adapters `governance` 经验用例；`check-defaults.sh` |
+| P2-8 C6 lesson 存储 | 项目库基线 **v65 → v66**。**偏离设计：没有建 FTS5 表和聚合表。** lesson、使用事实、结果事实都是治理记录（`agent_lesson`、`lesson_use`、`lesson_outcome`），基线只加三个按 subject/状态/lesson 编号的部分索引。原因：FTS5 虚拟表带影子表，会让 `v64→v66` 迁移逻辑（按表比对）变复杂；每个 subject 的 active lesson 数量有限，排名在内存里做（BM25 加字面词、步骤键、失败码、新近度、Wilson 下界、置信度，留一个名额给样本不足的 lesson）。使用与结果事实以 `use_id` 为键、不可变，热点 lesson 不产生修订冲突 | domain 8 个排名/校验测试；adapters `lessons` 集成测试（存储、按 subject 检索、聚合、重复写入被拒）；`project_storage` 里 v64、v65 库被拒绝；`schema_migration` 目标改为 v66 |
+| P2-9 C7 注入 | `task_lessons` 不要求上下文协议和工作所有者，只要有 subject 且 RSI 未关闭；lesson 与使用事实在同一次派发准备提交里写入，并冻结在 `intent.data["lessons"]`；恢复路径把冻结的 lesson 并入原请求以核对摘要；`provider_turn_text` 把 lesson 渲染成独立的“只读经验教训”块。**撤销检查**：发送前只检查每条冻结的 lesson 是否仍为 `active`，排名和计数漂移不再触发 `experience_revoked` | core 测试“排名漂移不撤销、失去 active 才撤销”；adapters 渲染测试。**没有跑通整条派发的集成测试**（要真实会话、绑定和注入 Harness），P5/P6 的真实 Host 里才会走到 |
+| P2-10 C8 提炼 | 已做：`LessonOperation`（add/update/retire/merge）及其校验（提议者不能自带身份、状态或 subject）；`plan_lesson_operations`/`apply_lesson_proposal`（证据快照须属于该 Agent、新 lesson 以 candidate 起步，证据≥2 或置信度≥0.7 或人工批准才 active；update/merge 把旧的置为 superseded；幂等）；`LessonsRecorded` 转移（仅 Proposing→Finished，且带 lesson 授权的请求不能发布资产）；`judge_lesson_outcome`（有害率达 40% 且使用≥5 次自动 suspended，停用后不再被检索）。**未做**：`ImprovementPolicy.lesson` 授权字段、周期/失败/讨论触发、驱动器把提议者输出接到 `apply_lesson_proposal`、`observe_*` 观察器和 Agent 工具 `agent.lesson.*`。原因：这些要同时改匹配、准入和驱动器三处，没有真实 Host 无法验证 | domain 3 个、adapters 3 个集成测试（增改合并退役、越权被拒、有害结果自动停用） |
+| P2-11 C10 灰度回滚 | `canary_rollback`：以协调者身份（`improvement-coordinator`）调用既有回滚，用刚重算的预演，幂等（已回滚则跳过）；采用后真实使用失败且策略为 `canary` 时，先回滚再记录失败。**没有 K 次运行和基线失败率比较**，只对“使用失败”这一个信号 | 编译与单测；**没有整条采用→使用失败→回滚的测试** |
+| P2-12 C11 自动合成 | **未做。** 需要在 `prepare_improvement_failure` 里计数、用真实运行合成用例，并依赖真实失败数据 | — |
+| P2-13 C12 元策略 | `improvement_meta`：七条规则的纯判定（深度、人工确认、评审者来源、冻结历史、不放宽、在途唯一），策略校验接入第 2 条（目标不得在自己的闭包内）。其余几条没有接进准入，因为需要枚举项目内所有策略和在途请求 | domain 3 个测试 |
+| P2-14 C13 测试 | 状态表全域测试：每个 `(资产, 状态, 事件)` 要么合法要么被拒，确定、不改资产与策略、仅采用会改策略修订，终态不接受任何事件。**没有引入 `proptest`**（依赖审查未做，穷举已覆盖状态表）；三环路端到端未做 | domain 2 个测试 |
+
+### 没有验证的
+
+- lesson 注入、结果观察、canary 回滚都没有在真实 Host 上走过。
+- 提炼器没有接到策略和驱动器，当前只有网关函数，没有人调用它。
+- C11 没做；C12 只接了一条规则；C13 没有 proptest 和三环路。
+
+### 门
+
+见 P2 检查点。
