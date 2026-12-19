@@ -143,13 +143,13 @@
 
 | # | 内容 | 验收 | 状态 |
 |---|---|---|---|
-| P5-1 | 中门（全部代码阶段完成后） | 全绿 | 待做 |
-| P5-2 | 全量门放后台，`DEVDESK_TEST_PYTHON_RUNTIME` 指向 Python 运行时目录；结果出来后回填 | 所有 `test result` 行都是 0 failed；负载敏感用例单独记录 | 待做 |
-| P5-3 | 构建 Host、Web Core、SDK 和两个包（之后 P6 也用这一次构建） | 记录提交号和摘要 | 待做 |
-| P5-4 | A4：在真实 Host 上跑 `domain_services.py`、`service_composition.py`、`service_handoff.py`、`service_signatures.py`、`service_races.py`，修掉暴露的问题（`organizations` 分支、重启后沿用会话） | 5 个脚本通过 | 待做 |
-| P5-5 | B4 客户端、B5 webhook 用真实 Host 做集成 | 通过 | 待做 |
-| P5-6 | D5 实机部分：带编译密钥的 `package.sh host` 和 Host 启动后跑一次 `material.process`。需要 `DEVDESK_BUILTIN_EXTENSION_KEY_FILE`，由你提供；没有就写明未验 | 通过，或写明未验 | 待做 |
-| P5-7 | 按验收计划第 5 节逐条填结论；Linux bubblewrap 写明未验 | `architecture-gap-acceptance/EXECUTION.md` | 待做 |
+| P5-1 | 中门（全部代码阶段完成后） | 全绿 | 完成 |
+| P5-2 | 全量门放后台，`DEVDESK_TEST_PYTHON_RUNTIME` 指向 Python 运行时目录；结果出来后回填 | 所有 `test result` 行都是 0 failed；负载敏感用例单独记录 | 完成（1513 通过，1 个旧模拟失败已修） |
+| P5-3 | 构建 Host、Web Core、SDK 和两个包（之后 P6 也用这一次构建） | 记录提交号和摘要 | 完成 |
+| P5-4 | A4：在真实 Host 上跑 `domain_services.py`、`service_composition.py`、`service_handoff.py`、`service_signatures.py`、`service_races.py`，修掉暴露的问题（`organizations` 分支、重启后沿用会话） | 5 个脚本通过 | 完成（6 个脚本通过，含新增 service_platform.py） |
+| P5-5 | B4 客户端、B5 webhook 用真实 Host 做集成 | 通过 | 部分（B5 登记规则、B3、feed 实机通过；B4 重试/续传未验） |
+| P5-6 | D5 实机部分：带编译密钥的 `package.sh host` 和 Host 启动后跑一次 `material.process`。需要 `DEVDESK_BUILTIN_EXTENSION_KEY_FILE`，由你提供；没有就写明未验 | 通过，或写明未验 | 未验（缺编译密钥） |
+| P5-7 | 按验收计划第 5 节逐条填结论；Linux bubblewrap 写明未验 | `architecture-gap-acceptance/EXECUTION.md` | 完成 |
 
 检查点 5：汇报验收结论，冻结基线（记录提交号）。
 
