@@ -8432,7 +8432,7 @@
         "properties":{"expected_revision":{"type":"integer","minimum":0},"payload":{"type":"object","oneOf":[
           {"required":["preferences"],"additionalProperties":false,"properties":{"preferences":{"type":"object","required":["provide","receive"],"additionalProperties":false,
             "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
-          {"required":["agent_ref","observations","reason"],"additionalProperties":false,"properties":{"agent_ref":{"type":"string"},"observations":{"type":"array","maxItems":5,"uniqueItems":true,"items":{"enum":["data_compatibility","exceptional_cases","stale_inputs","independent_checks","retry_effects"]}},"reason":{"type":"string","minLength":1,"maxLength":512}}},
+          {"required":["agent_ref","observations","reason"],"additionalProperties":false,"properties":{"agent_ref":{"type":"string"},"observations":{"type":"array","maxItems":5,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z][a-z0-9_]{1,47}$","description":"A key of the observation vocabulary (crates/domain/src/agents/observations.json); unknown keys are rejected by the Host."}},"reason":{"type":"string","minLength":1,"maxLength":512}}},
           {"required":["publication","candidate_digest"],"additionalProperties":false,"properties":{"publication":{"enum":["publish","withdraw","revoke"]},"candidate_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
           {"required":["withdraw"],"additionalProperties":false,"properties":{"withdraw":{"const":true}}}
         ]}}}}}

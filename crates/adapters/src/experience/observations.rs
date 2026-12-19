@@ -108,18 +108,19 @@ pub(super) fn references(
             };
             for observation in observations {
                 if !seen.contains(&observation) && observation.relevant(task) {
-                    seen.insert(observation);
+                    seen.insert(observation.clone());
+                    let digest = configuration_hash(&(
+                        "rsi-reference/v1",
+                        subject,
+                        &p.id,
+                        &row.content_hash,
+                        row.revision,
+                        &observation,
+                    ));
                     refs.push(ExperienceReference {
                         observation,
                         revision: row.revision,
-                        digest: configuration_hash(&(
-                            "rsi-reference/v1",
-                            subject,
-                            &p.id,
-                            &row.content_hash,
-                            row.revision,
-                            observation,
-                        )),
+                        digest,
                     });
                     if refs.len() == 3 {
                         return Ok(refs);

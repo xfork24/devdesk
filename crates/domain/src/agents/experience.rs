@@ -1,67 +1,78 @@
 //! Portable observations have a closed vocabulary. Free text, locators and source ids stay local.
 use crate::*;
 
-#[derive(Debug, Copy, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
-#[serde(rename_all = "snake_case")]
-pub enum Observation {
-    DataCompatibility,
-    ExceptionalCases,
-    StaleInputs,
-    IndependentChecks,
-    RetryEffects,
+/// One entry of the portable-observation vocabulary (data, see `observations.json`).
+#[derive(Debug, Deserialize)]
+struct Entry {
+    key: String,
+    terms: Vec<String>,
+    summary: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Vocabulary {
+    observations: Vec<Entry>,
+}
+
+/// The vocabulary ships as data (`observations.json`, next to this file) so the Rust kernel names no
+/// domain-specific observation. A different domain supplies its own file.
+static VOCABULARY: std::sync::LazyLock<Vocabulary> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("observations.json"))
+        .expect("built-in observation vocabulary is valid JSON")
+});
+
+/// A key of the closed observation vocabulary. Deserialization rejects unknown keys, so a
+/// value of this type is always a known, portable observation.
+#[derive(Debug, Clone, Serialize, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[serde(transparent)]
+pub struct Observation(String);
+
+impl<'de> Deserialize<'de> for Observation {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let key = String::deserialize(d)?;
+        Observation::parse(&key).map_err(serde::de::Error::custom)
+    }
 }
 
 impl Observation {
-    pub fn relevant(self, task: &str) -> bool {
-        let terms: &[&str] = match self {
-            Self::DataCompatibility => &[
-                "schema",
-                "migration",
-                "database",
-                "旧数据",
-                "迁移",
-                "改表",
-                "表结构",
-                "兼容",
-            ],
-            Self::ExceptionalCases => &[
-                "例外",
-                "需求",
-                "边界",
-                "异常",
-                "requirement",
-                "exception",
-                "edge case",
-            ],
-            Self::StaleInputs => &["交接", "版本", "过期", "handoff", "stale", "revision"],
-            Self::IndependentChecks => &[
-                "验收",
-                "验证",
-                "测试",
-                "acceptance",
-                "verification",
-                "regression",
-            ],
-            Self::RetryEffects => &["重试", "超时", "retry", "timeout", "幂等"],
-        };
-        let normalized = task.to_lowercase();
-        terms.iter().any(|s| normalized.contains(s))
+    pub fn parse(key: &str) -> std::result::Result<Self, String> {
+        VOCABULARY
+            .observations
+            .iter()
+            .any(|entry| entry.key == key)
+            .then(|| Self(key.to_owned()))
+            .ok_or_else(|| format!("未知的经验观察 `{key}`"))
     }
 
-    pub fn summary(self) -> &'static str {
-        match self {
-            Self::DataCompatibility => {
-                "表结构变更时，新建数据通过仍可能遗漏旧数据读写问题。迁移方式取决于当前项目。"
-            }
-            Self::ExceptionalCases => {
-                "澄清需求时，先列例外有助于发现边界遗漏。未确认的例外仍需人决定。"
-            }
-            Self::StaleInputs => "多步交接中，同名输入可能已过期。核对本次实际版本有助于识别错用。",
-            Self::IndependentChecks => {
-                "验证结果时，仅凭任务完成状态可能遗漏错误。独立对照实际产物可发现偏差。"
-            }
-            Self::RetryEffects => "超时不能证明操作未生效。重试前核对原回执可降低重复执行的风险。",
-        }
+    pub fn keys() -> impl Iterator<Item = &'static str> {
+        VOCABULARY
+            .observations
+            .iter()
+            .map(|entry| entry.key.as_str())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn entry(&self) -> &'static Entry {
+        VOCABULARY
+            .observations
+            .iter()
+            .find(|entry| entry.key == self.0)
+            .expect("an Observation is always built from a vocabulary key")
+    }
+
+    pub fn relevant(&self, task: &str) -> bool {
+        let normalized = task.to_lowercase();
+        self.entry()
+            .terms
+            .iter()
+            .any(|term| normalized.contains(term.as_str()))
+    }
+
+    pub fn summary(&self) -> &'static str {
+        &self.entry().summary
     }
 }
 
@@ -99,5 +110,33 @@ pub struct ExperienceReference {
 impl ExperienceReference {
     pub fn as_context(&self) -> Value {
         serde_json::json!({"rsi_reference":self,"read_only":true,"summary":self.observation.summary()})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vocabulary_is_data_and_unknown_keys_are_rejected() {
+        let keys: Vec<_> = Observation::keys().collect();
+        assert_eq!(keys.len(), 5);
+        for key in &keys {
+            let observation: Observation = serde_json::from_value(serde_json::json!(key)).unwrap();
+            assert_eq!(observation.as_str(), *key);
+            assert!(!observation.summary().is_empty());
+        }
+        assert!(serde_json::from_value::<Observation>(serde_json::json!("secret_sauce")).is_err());
+        assert_eq!(
+            serde_json::to_value(Observation::parse("retry_effects").unwrap()).unwrap(),
+            "retry_effects"
+        );
+    }
+
+    #[test]
+    fn relevance_follows_the_vocabulary_terms() {
+        let retry = Observation::parse("retry_effects").unwrap();
+        assert!(retry.relevant("接口超时后要不要重试"));
+        assert!(!retry.relevant("改个按钮颜色"));
     }
 }

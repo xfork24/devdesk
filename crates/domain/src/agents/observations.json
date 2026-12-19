@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "description": "Portable experience observations: the closed vocabulary shared across projects of one domain. Free text, locators and source ids never leave the project.",
+  "observations": [
+    {
+      "key": "data_compatibility",
+      "terms": ["schema", "migration", "database", "旧数据", "迁移", "改表", "表结构", "兼容"],
+      "summary": "表结构变更时，新建数据通过仍可能遗漏旧数据读写问题。迁移方式取决于当前项目。"
+    },
+    {
+      "key": "exceptional_cases",
+      "terms": ["例外", "需求", "边界", "异常", "requirement", "exception", "edge case"],
+      "summary": "澄清需求时，先列例外有助于发现边界遗漏。未确认的例外仍需人决定。"
+    },
+    {
+      "key": "stale_inputs",
+      "terms": ["交接", "版本", "过期", "handoff", "stale", "revision"],
+      "summary": "多步交接中，同名输入可能已过期。核对本次实际版本有助于识别错用。"
+    },
+    {
+      "key": "independent_checks",
+      "terms": ["验收", "验证", "测试", "acceptance", "verification", "regression"],
+      "summary": "验证结果时，仅凭任务完成状态可能遗漏错误。独立对照实际产物可发现偏差。"
+    },
+    {
+      "key": "retry_effects",
+      "terms": ["重试", "超时", "retry", "timeout", "幂等"],
+      "summary": "超时不能证明操作未生效。重试前核对原回执可降低重复执行的风险。"
+    }
+  ]
+}
