@@ -174,7 +174,7 @@ impl PlatformCall {
                         .as_str()
                         .and_then(crate::handler_registry::handler_semantics)
                         .is_some_and(|s| {
-                            s.reconciliation == crate::ReconciliationKind::DeliveryMerge
+                            s.reconciliation == crate::ReconciliationKind::DeliveryFinalize
                         });
                 if !refresh {
                     error.execution_failure = Some(ExecutionFailureDisposition {

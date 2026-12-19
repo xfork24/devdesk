@@ -165,3 +165,22 @@ node --test tests/entrypoints/controller_services.mjs
 .venv/bin/python tests/entrypoints/controller_services_live.py start --root "$ROOT" --requirement "$REQUIREMENT"
 .venv/bin/python tests/entrypoints/controller_services_live.py verify --root "$ROOT" --require-question
 ```
+
+## 结果、事件和错误的机器契约
+
+结果、事件和错误的 JSON Schema 在 [`schemas/service-api.schema.json`](../../../schemas/service-api.schema.json)，请求参数仍在 `schemas/rpc.schema.json`。事件类型清单与 `crates/host/src/services/store.rs` 的 `EVENT_TYPES` 必须一致，Host 单测会核对。
+
+**错误状态码。** `/service/*` 路由默认对所有失败返回 403，保持既有集成不变。请求带 `X-DevDesk-Error-Version: 2` 时按下表返回，响应体仍是同一个错误对象，`data.code` 是稳定的错误码。`/rpc` 总是 HTTP 200，错误在 JSON-RPC 的 `error` 里。
+
+| `data.code` | HTTP | 含义 |
+|---|---|---|
+| `unauthenticated`、`grant_expired` | 401 | 缺失、未知或已过期的凭据 |
+| `invalid_params` | 400 | 参数无效 |
+| `permission_denied` | 403 | 角色或可见性拒绝。跨所有者访问也用它，不泄露存在性 |
+| `not_found` | 404 | 保留给不涉及所有权的缺失 |
+| `idempotency_conflict`、`revision_conflict`、`interaction_closed` | 409 | 重复提交、版本或待办已变化 |
+| `interaction_expired` | 410 | 待办已过期 |
+| `rate_limited` | 429 | 达到并发流上限 |
+| `storage_busy` | 503 | 带 `Retry-After`，可重试 |
+
+**决定的 `assurance`。** 每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。接入方应按需要决定是否接受 `bearer_grant` 的签署。旧决定没有该字段。

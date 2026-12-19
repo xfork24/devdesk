@@ -24,12 +24,16 @@ pub trait CoreInputProvider: Send + Sync {
 pub enum ReconciliationKind {
     #[default]
     None,
-    /// Publishing a source ref or snapshot with idempotent inspection and recovery.
-    SourcePublication,
-    /// Opening a delivery target (for example, a pull request) bound to a frozen source.
+    /// Publishing a named state or snapshot with idempotent inspection and recovery.
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "source_publication")]
+    StatePublication,
+    /// Opening a delivery target bound to a frozen state.
     DeliveryOpen,
-    /// Merging/finalizing a delivery target with post-merge observation.
-    DeliveryMerge,
+    /// Finalizing a delivery target with post-finalization observation.
+    /// The wire value keeps its historical name so published manifests stay valid.
+    #[serde(rename = "delivery_merge")]
+    DeliveryFinalize,
     /// Publishing to an external remote endpoint with network permission & retry bookkeeping.
     RemotePublish,
 }
@@ -120,15 +124,15 @@ pub struct ToolSemantics {
     pub requires_runtime_lease: bool,
     /// Produces a workspace revision snapshot (used when tracing upstream workspace producers).
     pub produces_workspace_snapshot: bool,
-    /// Preserves a workspace continuation checkpoint across rework / supplemental input.
-    pub is_workspace_checkpoint: bool,
+    /// Preserves a workspace continuation snapshot across rework / supplemental input.
+    pub preserves_workspace_continuation: bool,
     pub verifier: Option<&'static dyn ReceiptVerifier>,
-    /// Emits a structured test report eligible for automated test recovery & rework analysis.
-    pub supports_test_recovery: bool,
+    /// Emits a structured verification report eligible for automated recovery & rework analysis.
+    pub emits_verification_report: bool,
     /// Emits a structured external verification failure that triggers workflow step failure evaluation.
-    pub evaluates_external_test_failure: bool,
-    /// Supports independent red-phase test authoring guidance when paired with an agent producer.
-    pub supports_independent_red_authoring: bool,
+    pub reports_external_verification_failure: bool,
+    /// Supports independent check-authoring guidance when paired with an agent producer.
+    pub supports_independent_check_authoring: bool,
     /// When set to `(input_port, field_name)`, the step is treated as unconfigured/skipped
     /// when that workflow input field is explicitly `null`.
     pub optional_when_input_field_null: Option<(&'static str, &'static str)>,
@@ -143,11 +147,11 @@ impl ToolSemantics {
             requires_network: false,
             requires_runtime_lease: false,
             produces_workspace_snapshot: false,
-            is_workspace_checkpoint: false,
+            preserves_workspace_continuation: false,
             verifier: None,
-            supports_test_recovery: false,
-            evaluates_external_test_failure: false,
-            supports_independent_red_authoring: false,
+            emits_verification_report: false,
+            reports_external_verification_failure: false,
+            supports_independent_check_authoring: false,
             optional_when_input_field_null: None,
             reconciliation: ReconciliationKind::None,
         }

@@ -212,6 +212,50 @@ impl DomainPackages {
         Ok(catalogs)
     }
 
+    /// Resolves which installed package publishes the delegation entry `entry`. When several
+    /// packages declare it, the lowest package id wins so the answer is stable.
+    pub fn delegation_provider(&self, entry: &str) -> Result<Option<DelegationProvider>> {
+        let mut slots = self.snapshot_slots();
+        slots.sort_by(|a, b| a.0.cmp(&b.0));
+        for (domain_id, slot) in slots {
+            let guard = self.try_read_slot(&slot)?;
+            let Some(enabled) = guard.as_ref() else {
+                continue;
+            };
+            let package = enabled.package.as_ref();
+            if !package
+                .manifest
+                .services
+                .iter()
+                .any(|service| service["delegation_entry"].as_str() == Some(entry))
+            {
+                continue;
+            }
+            let Some(default_workflow_ref) = package.defaults["workflow_ref"].as_str() else {
+                continue;
+            };
+            let Some(type_ref) = package
+                .entity_types
+                .iter()
+                .find(|(_, entity)| entity.workflows.contains_key(default_workflow_ref))
+                .map(|(type_ref, _)| type_ref.clone())
+            else {
+                continue;
+            };
+            let workflow_family = default_workflow_ref
+                .rsplit_once(':')
+                .map_or(default_workflow_ref, |(family, _)| family)
+                .to_owned();
+            return Ok(Some(DelegationProvider {
+                domain_id,
+                type_ref,
+                workflow_family,
+                default_workflow_ref: default_workflow_ref.to_owned(),
+            }));
+        }
+        Ok(None)
+    }
+
     pub fn template_catalog(&self, domain_id: &str) -> Result<Option<DomainTemplateCatalog>> {
         let Some(slot) = self.slot_if_present(domain_id) else {
             return Ok(None);

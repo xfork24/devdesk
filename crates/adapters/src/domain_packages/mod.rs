@@ -50,6 +50,18 @@ pub struct DomainConfigurationSources {
     pub defaults: Value,
 }
 
+/// The installed package that publishes a delegation entry, with the entity type and the
+/// workflow family its default entry workflow is bound to. Everything is derived from the
+/// package's own services and defaults, so no consumer has to name the provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DelegationProvider {
+    pub domain_id: String,
+    pub type_ref: String,
+    /// The default workflow reference without its revision, for example `domain.workflow-x`.
+    pub workflow_family: String,
+    pub default_workflow_ref: String,
+}
+
 #[derive(Clone)]
 pub struct DomainTemplateCatalog {
     pub id: String,

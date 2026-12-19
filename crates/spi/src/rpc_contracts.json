@@ -3491,6 +3491,7 @@
     "request.cancelling",
     "request.completed",
     "request.failed",
+    "request.progress",
     "request.started",
     "requirements.txt",
     "retest.json",

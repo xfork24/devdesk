@@ -4,6 +4,32 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 pub(super) struct Ledger(Connection);
 
+/// Every event type the ledger may record. External platforms receive these names, so a
+/// new one must be added here, to `schemas/service-api.schema.json` and to the API doc.
+pub(super) const EVENT_TYPES: &[&str] = &[
+    "request.accepted",
+    "request.started",
+    "request.progress",
+    "request.completed",
+    "request.failed",
+    "request.cancelling",
+    "request.cancelled",
+    "progress",
+    "message",
+    "file.available",
+    "interaction.required",
+    "interaction.closed",
+    "interaction.resolved",
+    "delivery.acknowledged",
+    "call.accepted",
+    "call.progress",
+    "controller.accepted",
+    "controller.answered",
+    "controller.delivered",
+    "controller.failed",
+    "controller.cancelled",
+];
+
 pub(super) fn db_error(e: rusqlite::Error) -> Error {
     let code = match e.sqlite_error_code() {
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
@@ -162,6 +188,10 @@ impl Tx<'_> {
             .collect()
     }
     pub(super) fn save(&self, r: &mut Value, kind: &str, detail: Value) -> Result<()> {
+        debug_assert!(
+            EVENT_TYPES.contains(&kind),
+            "unregistered service event type: {kind}"
+        );
         let n = r["revision"].as_u64().unwrap_or_default() + 1;
         r["revision"] = json!(n);
         let id = text(r, "id")?;

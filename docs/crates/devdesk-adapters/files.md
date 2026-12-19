@@ -200,6 +200,7 @@
 | [tests/runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [tests/schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（全量 Schema 与定义离线往返校验） |
 | [tests/settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（全局设置并发版本控制测试） |
+| [tests/source_revision_identity.rs](../../../crates/adapters/tests/source_revision_identity.rs) | A concept is identified only by `identity:revision`. Re-adopting the same reference must never fail, whatever its content, and later content wins. |
 | [tests/standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（规范快照与采用合同测试） |
 | [tests/support/adoption_restart.rs](../../../crates/adapters/tests/support/adoption_restart.rs) | Stop the real SQLite writer after each durable boundary, before the caller can observe success. Only the provider observations come from a fixture. |
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |

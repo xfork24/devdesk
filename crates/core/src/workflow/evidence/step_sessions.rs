@@ -471,7 +471,7 @@ pub(crate) fn guard_tool_retry(
             .and_then(|tool| tool.data["qualified_name"].as_str())
             .and_then(crate::handler_semantics)
             .is_some_and(|semantics| {
-                semantics.read_only_agent_call || semantics.evaluates_external_test_failure
+                semantics.read_only_agent_call || semantics.reports_external_verification_failure
             });
         if failure.effect == ExecutionFailureEffect::Applied && !repeatable {
             return Err(err(

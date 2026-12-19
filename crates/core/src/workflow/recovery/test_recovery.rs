@@ -71,7 +71,7 @@ impl Engine {
                     && tool.data["qualified_name"]
                         .as_str()
                         .and_then(crate::handler_registry::handler_semantics)
-                        .is_some_and(|s| s.supports_test_recovery)
+                        .is_some_and(|s| s.emits_verification_report)
             })
         {
             return Ok(None);
@@ -161,7 +161,7 @@ impl Engine {
                 && output.data["provenance"]["tool"]
                     .as_str()
                     .and_then(crate::handler_registry::handler_semantics)
-                    .is_some_and(|s| s.supports_test_recovery)
+                    .is_some_and(|s| s.emits_verification_report)
                 && output.data["provenance"]["call_id"] == *call_id
                 && output.data["value"] == *receipt
             {
@@ -240,7 +240,7 @@ impl Engine {
             .and_then(|tool| tool.data["qualified_name"].as_str())
             .filter(|handler| output.data["provenance"]["tool"] == *handler)
             .and_then(crate::handler_semantics)
-            .filter(|s| s.supports_test_recovery)
+            .filter(|s| s.emits_verification_report)
             .and_then(|s| s.verifier)
         else {
             return Ok(None);
@@ -310,7 +310,7 @@ impl Engine {
                 .get(tool_ref)
                 .and_then(|tool| tool.data["qualified_name"].as_str())
                 .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.supports_test_recovery)
+                .is_some_and(|s| s.emits_verification_report)
                 || !matches!(arguments.get("recipe"), Some(InputBinding::Source{source}) if source.step==recipe.step && source.port==recipe.port && source.pointer==recipe.pointer)
                 || !document
                     .ancestors(implementation)
@@ -610,7 +610,7 @@ impl Engine {
                 && report.data["provenance"]["tool"]
                     .as_str()
                     .and_then(crate::handler_registry::handler_semantics)
-                    .is_some_and(|s| s.supports_test_recovery),
+                    .is_some_and(|s| s.emits_verification_report),
             "无法核对恢复步骤的原始测试报告",
         )?;
         commit.witness([version(&source)])?;

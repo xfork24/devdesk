@@ -114,7 +114,7 @@ pub fn git_extension() -> ExtensionDescriptor {
                 name: "workspace.checkpoint".into(),
                 semantics: ToolSemantics {
                     produces_workspace_snapshot: true,
-                    is_workspace_checkpoint: true,
+                    preserves_workspace_continuation: true,
                     ..ToolSemantics::standard()
                 },
             },
@@ -125,7 +125,7 @@ pub fn git_extension() -> ExtensionDescriptor {
             RegisteredHandler {
                 name: "git.source.publish".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::SourcePublication,
+                    reconciliation: ReconciliationKind::StatePublication,
                     ..ToolSemantics::standard()
                 },
             },
@@ -139,7 +139,7 @@ pub fn git_extension() -> ExtensionDescriptor {
             RegisteredHandler {
                 name: "git.delivery.merge".into(),
                 semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryMerge,
+                    reconciliation: ReconciliationKind::DeliveryFinalize,
                     ..ToolSemantics::standard()
                 },
             },
@@ -194,8 +194,8 @@ pub fn tests_extension() -> ExtensionDescriptor {
                     read_only_agent_call: true,
                     requires_runtime_lease: true,
                     verifier: Some(&testing::report::REPORT),
-                    supports_test_recovery: true,
-                    supports_independent_red_authoring: true,
+                    emits_verification_report: true,
+                    supports_independent_check_authoring: true,
                     ..ToolSemantics::standard()
                 },
             },
@@ -203,7 +203,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
                 name: "tests.project".into(),
                 semantics: ToolSemantics {
                     verifier: Some(&testing::report::REPORT),
-                    evaluates_external_test_failure: true,
+                    reports_external_verification_failure: true,
                     optional_when_input_field_null: Some(("test_configuration", "regression")),
                     ..ToolSemantics::standard()
                 },

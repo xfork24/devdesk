@@ -561,18 +561,21 @@ struct DelegationEntryStatus {
 fn default_delegation_workflow_ref(
     packages: &DomainPackages,
     destination: &str,
-    type_ref: &str,
+    provider: Option<&DelegationProvider>,
 ) -> String {
-    let Ok(Some(catalog)) = packages.template_catalog("software-development") else {
+    let Some(provider) = provider else {
         return String::new();
     };
+    let Ok(Some(catalog)) = packages.template_catalog(&provider.domain_id) else {
+        return String::new();
+    };
+    let type_ref = provider.type_ref.as_str();
     // Highest bound revision wins; catalog order carries no meaning.
     let bound = catalog
         .records
         .iter()
         .filter(|record| {
-            record.r#type == "workflow"
-                && record.definition_id == "software-development.workflow-feature-development"
+            record.r#type == "workflow" && record.definition_id == provider.workflow_family
         })
         .filter(|record| {
             let candidate = format!("{}:{}", record.definition_id, record.version);
@@ -589,13 +592,10 @@ fn default_delegation_workflow_ref(
         .unwrap_or_default()
 }
 
-/// The package's own default entry workflow, shown before any entry is published.
-fn package_default_workflow_ref(packages: &DomainPackages) -> String {
-    packages
-        .template_catalog("software-development")
-        .ok()
-        .flatten()
-        .and_then(|catalog| catalog.defaults["workflow_ref"].as_str().map(str::to_owned))
+/// The provider package's own default entry workflow, shown before any entry is published.
+fn package_default_workflow_ref(provider: Option<&DelegationProvider>) -> String {
+    provider
+        .map(|provider| provider.default_workflow_ref.clone())
         .unwrap_or_default()
 }
 
@@ -606,9 +606,13 @@ fn check_delegation_entry_status(
     destination: &str,
     entry_name: &str,
 ) -> DelegationEntryStatus {
-    let default_type_ref = "software-development.feature:1".to_owned();
+    let provider = packages.delegation_provider(entry_name).ok().flatten();
+    let default_type_ref = provider
+        .as_ref()
+        .map(|provider| provider.type_ref.clone())
+        .unwrap_or_default();
     let default_workflow_ref =
-        default_delegation_workflow_ref(packages, destination, &default_type_ref);
+        default_delegation_workflow_ref(packages, destination, provider.as_ref());
     let Ok(target) = workspace.project_engine(Some(destination)) else {
         return DelegationEntryStatus {
             ready: false,
@@ -807,9 +811,11 @@ pub(super) fn delegation_authorization_block_details(
             .filter(|s| !s.trim().is_empty())
             .map(str::to_owned)
     });
+    let provider = packages.delegation_provider(entry_name).ok().flatten();
     let mut candidate_projects = Vec::new();
-    for pid in packages
-        .projects("software-development")
+    for pid in provider
+        .as_ref()
+        .map(|provider| packages.projects(&provider.domain_id).unwrap_or_default())
         .unwrap_or_default()
     {
         if workspace.global.project_removed(&pid).unwrap_or(false) {
@@ -900,8 +906,9 @@ pub(super) fn delegation_authorization_block_details(
         "entry_ready": primary_entry.as_ref().is_some_and(|s| s.ready),
         "entry_expected_revision": primary_entry.as_ref().map_or(0, |s| s.expected_revision),
         "entry_existing_sources": primary_entry.as_ref().map(|s| s.existing_sources.clone()).unwrap_or_default(),
-        "entry_type_ref": primary_entry.as_ref().map(|s| s.type_ref.clone()).unwrap_or_else(|| "software-development.feature:1".to_owned()),
-        "entry_workflow_ref": primary_entry.as_ref().map(|s| s.workflow_ref.clone()).unwrap_or_else(|| package_default_workflow_ref(packages)),
+        "entry_type_ref": primary_entry.as_ref().map(|s| s.type_ref.clone()).unwrap_or_else(|| provider.as_ref().map(|p| p.type_ref.clone()).unwrap_or_default()),
+        "entry_workflow_ref": primary_entry.as_ref().map(|s| s.workflow_ref.clone()).unwrap_or_else(|| package_default_workflow_ref(provider.as_ref())),
+        "provider_domain": provider.as_ref().map(|p| p.domain_id.clone()),
         "suggested_destination": suggested_destination,
         "locked_destination": locked_destination,
         "candidate_projects": candidate_projects,

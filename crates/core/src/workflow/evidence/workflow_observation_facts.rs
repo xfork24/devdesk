@@ -531,7 +531,7 @@ fn has_independent_red_consumer(plan: &ConfiguredWorkflowPlan, producer: &StepDe
                 tool.data["qualified_name"]
                     .as_str()
                     .and_then(crate::handler_semantics)
-                    .is_some_and(|s| s.supports_independent_red_authoring)
+                    .is_some_and(|s| s.supports_independent_check_authoring)
             })
                 && matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant { value }) if value == &json!(true))
                 && matches!(arguments.get("recipe"), Some(InputBinding::Source { source }) if source.step == producer.key && source.pointer == "/recipe")
@@ -566,7 +566,7 @@ mod tests {
             handlers: vec![crate::RegisteredHandler {
                 name: "sample.red_test".into(),
                 semantics: crate::ToolSemantics {
-                    supports_independent_red_authoring: true,
+                    supports_independent_check_authoring: true,
                     ..crate::ToolSemantics::standard()
                 },
             }],

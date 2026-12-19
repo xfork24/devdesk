@@ -148,7 +148,7 @@ package_target() {
       cp schemas/domain-package.schema.json schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
-         schemas/workflow.schema.json schemas/rpc.schema.json \
+         schemas/workflow.schema.json schemas/rpc.schema.json schemas/service-api.schema.json \
          schemas/orchestration.schema.json schemas/source-reference.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"

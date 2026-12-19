@@ -35,7 +35,7 @@ fn awaiting_project_regression_check(
                     tool.data["qualified_name"]
                         .as_str()
                         .and_then(crate::handler_semantics)
-                        .is_some_and(|s| s.evaluates_external_test_failure)
+                        .is_some_and(|s| s.reports_external_verification_failure)
                 }))
         })
 }
@@ -48,7 +48,7 @@ fn project_regression_failure(
     let request = &call.data["request"];
     let handler = call.data["handler"].as_str()?;
     let semantics = crate::handler_semantics(handler)?;
-    if !semantics.evaluates_external_test_failure
+    if !semantics.reports_external_verification_failure
         || call.r#type != "platform_call"
         || call.data["status"] != "succeeded"
         || request["definition"]["qualified_name"] != handler
@@ -125,7 +125,7 @@ impl Engine {
             || !data["handler"]
                 .as_str()
                 .and_then(crate::handler_semantics)
-                .is_some_and(|s| s.evaluates_external_test_failure)
+                .is_some_and(|s| s.reports_external_verification_failure)
         {
             return Ok(false);
         }

@@ -82,6 +82,10 @@ pub(crate) struct ImprovementPolicy {
     budget: Option<allocation::Budget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     diagnosis: Option<driving::diagnosis::Grant>,
+    /// A person must accept the prepared adoption before it is published. Personal methods
+    /// without `auto_adopt` always need one; this extends the same gate to every asset.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    require_human_decision: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -121,6 +125,14 @@ fn handoff_sources(step: &StepDefinition) -> BTreeMap<&str, &PortSource> {
 }
 
 impl ImprovementPolicy {
+    /// Whether adoption waits for an explicit decision instead of publishing as soon as
+    /// the evaluation is eligible. A platform release has its own signed executor and no
+    /// operator decision state, so the flag never applies to it.
+    fn requires_human_decision(&self) -> bool {
+        self.platform.is_none()
+            && (self.require_human_decision || self.personal().is_some_and(|v| !v.auto_adopt))
+    }
+
     fn verification_digest(&self) -> String {
         // Hash the frozen JSON representation shared with audit readers.
         configuration_hash(&json!({"cases":self.verification_cases,"evaluation":self.evaluation}))

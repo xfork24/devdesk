@@ -108,6 +108,7 @@
             "properties":{"kind":{"const":"hard_cost"},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}}
         ]},
         "enabled": {"type": "boolean"},
+        "require_human_decision": {"type": "boolean", "description": "A person must accept the prepared adoption before any asset is published. Personal methods without auto_adopt always need one."},
         "baseline_ref": {"type": "string"},
         "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},
         "proposer_ref": {"type": "string"},

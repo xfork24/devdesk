@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdesk.local/schemas/service-api.schema.json",
+  "title": "DevDesk domain service API: results, events and errors",
+  "description": "Result, event and error shapes of the service.* methods and the /service/* HTTP routes. Request parameters live in rpc.schema.json. The event type list must match EVENT_TYPES in crates/host/src/services/store.rs; a Host test enforces it.",
+  "$defs": {
+    "Identifier": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "InteractionMode": { "enum": ["none", "interactive"] },
+    "RequestStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "waiting_interaction",
+        "blocked",
+        "cancelling",
+        "completed",
+        "failed",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "ServiceFileMeta": {
+      "type": "object",
+      "required": ["file_id", "kind", "revision", "name", "media_type", "size", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "file_id": { "$ref": "#/$defs/Identifier" },
+        "kind": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ServiceReceipt": {
+      "description": "Result of service.submit.",
+      "type": "object",
+      "required": ["request_id", "status", "interaction_mode", "version", "digest", "cursor", "revision", "events"],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/Identifier" },
+        "status": { "const": "queued" },
+        "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
+        "version": { "type": "integer", "minimum": 1 },
+        "digest": { "type": "string" },
+        "cursor": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "events": { "type": "string", "description": "Relative URL of the per-request event stream." }
+      }
+    },
+    "ServiceDecision": {
+      "type": "object",
+      "required": ["interaction_id", "revision", "action", "subject", "role", "at"],
+      "properties": {
+        "interaction_id": { "$ref": "#/$defs/Identifier" },
+        "revision": { "type": "integer" },
+        "action": { "type": "string" },
+        "subject": { "type": "string" },
+        "role": { "enum": ["requester", "reviewer", "approver", "developer_authorizer", "release_approver"] },
+        "sha256": { "type": ["string", "null"] },
+        "file_id": { "type": ["string", "null"] },
+        "at": { "type": "integer" },
+        "prompt_digest": { "type": "string" },
+        "answer_digest": { "type": "string" },
+        "assurance": {
+          "description": "How the signer was identified. A Host session proves a person; a bearer grant only proves whom the operator minted the token for. Absent on decisions recorded before this field existed.",
+          "enum": ["host_session", "bearer_grant"]
+        }
+      }
+    },
+    "ServiceSnapshot": {
+      "description": "Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files.",
+      "type": "object",
+      "required": ["request_id", "cursor", "files"],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/Identifier" },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/ServiceFileMeta" } },
+        "input": {},
+        "project_id": { "type": "string" },
+        "service": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "status": { "$ref": "#/$defs/RequestStatus" },
+        "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
+        "progress": {},
+        "branches": {},
+        "revision": { "type": "integer", "minimum": 0 },
+        "interaction": {},
+        "result": {},
+        "error": {},
+        "acknowledged": {},
+        "digest": { "type": "string" },
+        "created_at": { "type": "integer" },
+        "decisions": { "type": "array", "items": { "$ref": "#/$defs/ServiceDecision" } },
+        "pending": {},
+        "effects": {}
+      }
+    },
+    "ServiceEventType": {
+      "enum": [
+        "request.accepted",
+        "request.started",
+        "request.progress",
+        "request.completed",
+        "request.failed",
+        "request.cancelling",
+        "request.cancelled",
+        "progress",
+        "message",
+        "file.available",
+        "interaction.required",
+        "interaction.closed",
+        "interaction.resolved",
+        "delivery.acknowledged",
+        "call.accepted",
+        "call.progress",
+        "controller.accepted",
+        "controller.answered",
+        "controller.delivered",
+        "controller.failed",
+        "controller.cancelled"
+      ]
+    },
+    "ServiceEvent": {
+      "description": "One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number.",
+      "type": "object",
+      "required": ["request_id", "seq", "revision", "type", "status", "time_ms", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "request_id": { "$ref": "#/$defs/Identifier" },
+        "seq": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "type": { "$ref": "#/$defs/ServiceEventType" },
+        "status": { "$ref": "#/$defs/RequestStatus" },
+        "time_ms": { "type": "integer", "minimum": 0 },
+        "detail": { "description": "Free-form per event type; callers must ignore unknown keys." }
+      }
+    },
+    "ServiceErrorCode": {
+      "enum": [
+        "unauthenticated",
+        "grant_expired",
+        "permission_denied",
+        "not_found",
+        "invalid_params",
+        "idempotency_conflict",
+        "revision_conflict",
+        "interaction_closed",
+        "interaction_expired",
+        "storage_busy",
+        "rate_limited",
+        "method_not_found",
+        "domain_service_rejected",
+        "storage"
+      ]
+    },
+    "ServiceError": {
+      "description": "JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403.",
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "integer" },
+        "message": { "type": "string" },
+        "data": {
+          "type": "object",
+          "required": ["code"],
+          "properties": { "code": { "$ref": "#/$defs/ServiceErrorCode" } }
+        }
+      }
+    },
+    "ServiceHttpErrorStatus": {
+      "description": "HTTP status per error code when X-DevDesk-Error-Version: 2 is sent.",
+      "type": "object",
+      "properties": {
+        "unauthenticated": { "const": 401 },
+        "grant_expired": { "const": 401 },
+        "permission_denied": { "const": 403 },
+        "invalid_params": { "const": 400 },
+        "not_found": { "const": 404 },
+        "idempotency_conflict": { "const": 409 },
+        "revision_conflict": { "const": 409 },
+        "interaction_closed": { "const": 409 },
+        "interaction_expired": { "const": 410 },
+        "storage_busy": { "const": 503 },
+        "rate_limited": { "const": 429 }
+      }
+    },
+    "ServiceSubmitResult": { "$ref": "#/$defs/ServiceReceipt" },
+    "ServiceGetResult": { "$ref": "#/$defs/ServiceSnapshot" },
+    "ServiceListRequestsResult": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/ServiceSnapshot" } },
+        "next_cursor": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

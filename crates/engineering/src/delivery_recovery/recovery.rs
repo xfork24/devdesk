@@ -1077,7 +1077,7 @@ impl Eng<'_> {
             || !call.data["request"]["definition"]["qualified_name"]
                 .as_str()
                 .and_then(handler_semantics)
-                .is_some_and(|s| s.reconciliation == ReconciliationKind::SourcePublication)
+                .is_some_and(|s| s.reconciliation == ReconciliationKind::StatePublication)
             || call.data["status"] != "needs_reconciliation"
             || call.data["remote_effect"] != "unknown"
         {
@@ -1428,7 +1428,7 @@ impl Eng<'_> {
                     && call.data["handler"]
                         .as_str()
                         .and_then(handler_semantics)
-                        .is_some_and(|s| s.reconciliation == ReconciliationKind::DeliveryMerge)
+                        .is_some_and(|s| s.reconciliation == ReconciliationKind::DeliveryFinalize)
                     && call.data["root_instance_id"] == resources.instance.root_instance_id
                     && call.data["status"] == "succeeded"
                     && call.data["remote_effect"] == "applied"
