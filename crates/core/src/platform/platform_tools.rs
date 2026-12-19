@@ -35,12 +35,30 @@ pub struct AgentPlatformCaller {
 }
 /// The same processor may be used by read-only reviewers and by producers.
 /// Tool-call authorization uses the actual operation. Recovery of a whole
-/// Agent session needs the stronger guarantee that *all* calls are reads.
+/// Agent session needs the stronger guarantee that *all* calls are reads: every operation the
+/// tool allows is a declared read, and it cannot select the argument that makes one effectful.
 pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
     let schema = &tool["input_schema"];
+    let Some(semantics) = tool["qualified_name"]
+        .as_str()
+        .and_then(handler_semantics)
+        .filter(|semantics| !semantics.read_only_operations.is_empty())
+    else {
+        return false;
+    };
+    let operations = schema["properties"]["operation"]["enum"].as_array();
     tool["implementation"] == "platform"
-        && tool["qualified_name"] == "material.process"
-        && schema["properties"]["operation"]["enum"] == json!(["inspect"])
+        && operations.is_some_and(|operations| {
+            !operations.is_empty()
+                && operations.iter().all(|operation| {
+                    operation
+                        .as_str()
+                        .is_some_and(|name| semantics.read_only_operations.contains(&name))
+                })
+        })
+        && semantics
+            .effectful_when_argument
+            .is_none_or(|argument| schema["properties"].get(argument).is_none())
         && schema["required"]
             .as_array()
             .is_some_and(|keys| keys.contains(&json!("operation")))
@@ -49,27 +67,18 @@ pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
 impl PlatformToolRequest {
     pub(crate) fn read_only_call(&self) -> bool {
         let name = &self.definition.qualified_name;
-        handler_semantics(name).is_some_and(|semantics| semantics.read_only_agent_call)
-            || (self.definition.implementation == "platform"
-                && name == "material.process"
-                && match self.arguments["operation"].as_str() {
-                    Some(
-                        "inspect"
-                        | "preview"
-                        | "workbook_read"
-                        | "ocr_options"
-                        | "document_capabilities"
-                        | "pdf_read"
-                        | "sheet_read"
-                        | "word_read"
-                        | "image_info"
-                        | "layout"
-                        | "extract",
-                    ) => true,
-                    // A selected OCR profile can invoke a billable provider.
-                    Some("recognize") => self.arguments.get("ocr").is_none(),
-                    _ => false,
-                })
+        handler_semantics(name).is_some_and(|semantics| {
+            semantics.read_only_agent_call
+                || (self.definition.implementation == "platform"
+                    && self.arguments["operation"]
+                        .as_str()
+                        .is_some_and(|operation| {
+                            semantics.read_only_operations.contains(&operation)
+                        })
+                    && semantics
+                        .effectful_when_argument
+                        .is_none_or(|argument| self.arguments.get(argument).is_none()))
+        })
     }
 
     pub fn step_execution_id(&self) -> &str {
@@ -107,4 +116,63 @@ pub(crate) fn project_platform_call(
     projected.data["platform_receipt"] = record.data["receipt"].clone();
     projected.data["receipt"]=state.governance.iter().find(|reply|reply.r#type=="platform_tool_reply"&&reply.definition_id==record.id).map(|reply|reply.data["receipt"].clone()).unwrap_or_else(||json!({"success":record.data["status"]=="succeeded","structured_content":record.data["receipt"],"error":record.data["error"]}));
     projected
+}
+
+#[cfg(test)]
+mod material_semantics_tests {
+    use super::*;
+
+    fn call(arguments: Value) -> PlatformToolRequest {
+        serde_json::from_value(json!({
+            "execution_id":"e","instance_id":"w","project_id":"p","owner_id":"o",
+            "definition":{"qualified_name":"material.process","implementation":"platform",
+                "input_schema":{"type":"object"},"output_schema":{"type":"object"}},
+            "arguments":arguments,"runtime":null,"permissions":null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn operations_are_read_only_as_the_handler_declares() {
+        assert!(call(json!({"operation":"inspect"})).read_only_call());
+        assert!(call(json!({"operation":"pdf_read"})).read_only_call());
+        assert!(!call(json!({"operation":"pdf_merge"})).read_only_call());
+        assert!(!call(json!({})).read_only_call());
+    }
+
+    #[test]
+    fn a_selected_ocr_profile_makes_recognition_effectful() {
+        assert!(call(json!({"operation":"recognize"})).read_only_call());
+        assert!(!call(json!({"operation":"recognize","ocr":{"profile":"x"}})).read_only_call());
+    }
+
+    fn tool(operations: Value, extra: Value) -> Value {
+        let mut properties = json!({"operation":{"enum":operations}});
+        properties
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        json!({"implementation":"platform","qualified_name":"material.process",
+            "input_schema":{"type":"object","properties":properties,"required":["operation"]}})
+    }
+
+    #[test]
+    fn a_tool_that_can_only_read_is_inspection_only() {
+        assert!(inspection_only_tool(&tool(json!(["inspect"]), json!({}))));
+        assert!(!inspection_only_tool(&tool(
+            json!(["inspect", "pdf_merge"]),
+            json!({})
+        )));
+        assert!(!inspection_only_tool(&tool(json!([]), json!({}))));
+        // The tool could still select the billable argument.
+        assert!(!inspection_only_tool(&tool(
+            json!(["recognize"]),
+            json!({"ocr":{}})
+        )));
+        assert!(inspection_only_tool(&tool(json!(["recognize"]), json!({}))));
+        // A handler without declared read-only operations never qualifies.
+        let mut other = tool(json!(["inspect"]), json!({}));
+        other["qualified_name"] = json!("materials.capture");
+        assert!(!inspection_only_tool(&other));
+    }
 }

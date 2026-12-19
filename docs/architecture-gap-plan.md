@@ -182,6 +182,12 @@ pub fn register_builtin_modules(root: &Path, a: &mut ExecutionAdapters) -> Resul
 5. 兼容垫片：隐含扩展表（`requires.rpc` 或 handlers 含 `material.process` 即隐含 `material.document/1` 和 `material.ocr/1`），由 `gate_extensions` 查询，使 `domain-onboarding` 不用改清单。
 6. 之后把 OCR 策略和计费移成回调，删除 `material_processor` 里的 Python 路径，新包显式声明所需扩展组。
 
+**实施发现（迁移开始后补记）：**
+
+- `material.process` 不是扩展调用。它走 `PlatformAction::ProjectService`，由 Host 的 `project_service(engine, request)` 执行，用到整个 `Engine`：`describe_material`、`validate_material`、`read_material`、`seal_scoped_material`，以及 `ocr_policy` 的凭据、计量和回执核对。`PlatformExtension::execute_tool` 拿到的 `ExtensionContext` 没有 `Engine`，只有本轮新增的 `MaterialAccess`（读、写）。所以直接把 `material.document.*` 注册成扩展处理器，执行不了。
+- 真正迁出要按这个顺序：① 把 `process_scoped` 拆成"Host 策略外壳"（校验引用、数量、范围，重放，回执，封存和格式核对）与 `execute_operation(operation, input)`；② 外壳用已有的 `MaterialAccess` 把材料交给扩展（读回调已有），扩展用 `host.material.put` 写出成品，外壳读回后再做 PK、%PDF 等格式核对；③ 只读、不涉及计费的操作先迁：`inspect`、`image_info`、`pdf_read`、`word_read`、`sheet_read`、`workbook_read`、`document_capabilities`、`layout`、`extract`；④ Python SDK 打成多文件签名包，它的第三方依赖要么随包，要么在沙箱白名单；⑤ 内置发布密钥自动启用（尚未做）；⑥ OCR 的凭据租用和计费改成宿主回调（`host.credential.lease`、`host.usage.charge`），最后迁。
+- 已先做的：`material.process` 的"哪些操作是只读"从 core 的硬编码移到处理器语义（`ToolSemantics.read_only_operations` 和 `effectful_when_argument`），core 的 `read_only_call` 和 `inspection_only_tool` 不再点名这个处理器和操作清单。行为不变，有单测钉住。
+
 ### 3.7 版本协商
 
 现状：`negotiate`（`spi/src/protocol/domain_protocol.rs:200`）是精确字符串比较。`requires.extensions` 是匹配 `^…/[1-9][0-9]{0,9}$` 的字符串（`schemas/domain-package.schema.json:231,239`）。大约 13 处精确比较：`package.rs:62/457/708/814/858/867/975`、`invocation.rs:259/278/488`、`project_scope.rs:322`、`registry.rs:614` 和 `package_dependency_unavailable`（SQL 比较 `e.id||'/'||e.version`）、`service_upgrade.rs:62`。`PlatformRegistry` 本身能容纳 `foo/1` 和 `foo/2` 两个不同引用。阻碍并存的是三件事：处理器名全局唯一（`duplicate_handler`，`handler_registry.rs:470-475`）；外部注册表按 `id` 为键且 `activate` 拒绝降级；校验器合同必须与引用一致。

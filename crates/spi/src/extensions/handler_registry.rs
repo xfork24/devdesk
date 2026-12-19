@@ -140,6 +140,12 @@ pub struct ToolSemantics {
     pub optional_when_input_field_null: Option<(&'static str, &'static str)>,
     /// Reconciliation / durable-effect recovery class.
     pub reconciliation: ReconciliationKind,
+    /// For a handler that serves several operations selected by an `operation` argument: the
+    /// operations that never change anything, so a read-only caller may use them.
+    pub read_only_operations: &'static [&'static str],
+    /// An argument whose presence makes an otherwise read-only operation effectful (it selects
+    /// a billable provider, for example).
+    pub effectful_when_argument: Option<&'static str>,
 }
 
 impl ToolSemantics {
@@ -156,6 +162,20 @@ impl ToolSemantics {
             supports_independent_check_authoring: false,
             optional_when_input_field_null: None,
             reconciliation: ReconciliationKind::None,
+            read_only_operations: &[],
+            effectful_when_argument: None,
+        }
+    }
+
+    /// A handler whose listed operations are reads, unless `effectful_when_argument` is present.
+    pub const fn read_only_operations(
+        operations: &'static [&'static str],
+        effectful_when_argument: Option<&'static str>,
+    ) -> Self {
+        Self {
+            read_only_operations: operations,
+            effectful_when_argument,
+            ..Self::standard()
         }
     }
 
@@ -387,7 +407,24 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
     },
     RegisteredHandler {
         name: Cow::Borrowed("material.process"),
-        semantics: ToolSemantics::standard(),
+        semantics: ToolSemantics::read_only_operations(
+            &[
+                "inspect",
+                "preview",
+                "workbook_read",
+                "ocr_options",
+                "document_capabilities",
+                "pdf_read",
+                "sheet_read",
+                "word_read",
+                "image_info",
+                "layout",
+                "extract",
+                // A selected OCR profile can invoke a billable provider.
+                "recognize",
+            ],
+            Some("ocr"),
+        ),
     },
     RegisteredHandler {
         name: Cow::Borrowed("query.workflow_delegation"),
