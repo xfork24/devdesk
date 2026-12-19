@@ -96,6 +96,7 @@ DEVDESK_TEST_PYTHON_RUNTIME=<python 运行时目录> cargo test --workspace --lo
 | 材料处理迁移 | host 的 `material_seam`、`material_chain`、`material_recovery` 通过；`material_package` 在设置 `DEVDESK_TEST_PYTHON_RUNTIME` 时通过 | 中 |
 | 内置扩展自动启用 | `builtin_extensions` 的 6 个测试通过；`cargo test -p devdesk-adapters --lib builtin` 通过（带与不带 `DEVDESK_BUILTIN_EXTENSION_KEYS`） | 快速 |
 | 真实发布构建 | 见实机门 | 实机 |
+| 验收 1、2 专项用例（遗留计划 D12） | 未做。通过标准：同一扩展 `/1` 与 `/2` 并存，两个包各自解析到需要的版本；进程外示例 L1 经领域包声明后被工作流调用成功，且不改 core 和 host | 中 |
 
 ### W2 协作
 

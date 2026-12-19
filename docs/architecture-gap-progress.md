@@ -41,9 +41,9 @@
 
 ## 决定与偏差
 
-- **没有禁止 bearer 签发签署角色。** `domain_services.py`、`service_signatures.py`、`service_composition.py`、`service_handoff.py`、`service_races.py` 以及 `composition_tests.rs` 都依赖"站点为每个经理签发 approver token"这一已支持的模式。直接禁止会让这些端到端用例失效，并改变产品行为。本轮先记录 `assurance`，是否禁止、用什么替代路径（跳转到 Host 会话、签名断言）需要维护者决定。
+- **bearer 签发签署角色已被禁止**（B1，维护者决定，连同 B6 的 Host 深链）。最初几轮曾保留该模式，因为 5 个端到端脚本依赖它；现在脚本已改用 Host 会话签署（`HostSigner`），但**尚未运行**，会签的多签署人分支暂时不在脚本里。见遗留计划 A4、A5。
 - 主 checkout 里有未提交的修改（`auto_planning.rs`、`core/lib.rs`、`domain/workflow/auto_plan.rs`、软件开发包目录），不在本 worktree 里。
 
 ## 待做
 
-W1-4 的算法迁移（现在只做了用途解析）、W1-5（扩展 trait 拆分）、W1-9（`Workspace.connection` 不透明化）、W2(d)（`matter` 上下文、`model-review` v2、`reviseModel`）、W2(b)（`amend` 及端口级重新播种）、整链脚本化回归、W3 其余、W4 其余。详见计划。全量 `cargo test --workspace` 见提交说明。`tests/entrypoints/service_lifecycle_reducer.mjs` 里有 1 个在本分支起点就失败的用例（“only an authorized current H1 may bind a ticket…”，期望 `cancel_call` 得到 `file`），与本轮改动无关，未处理。
+完整、带排序和验收方式的清单见 [遗留计划](plans/architecture-gap-remaining-plan.md) 和 [验收计划](plans/architecture-gap-acceptance-plan.md)，这里只列大类：B1/B6 的脚本补验与会签 Rust 测试（A4、A5）、W3 的 feed、令牌轮换、客户端 SDK、webhook、IdP 断言（B2–B5、B7）、W4 的 C1–C13（含 lesson 与 SQLite v66）、W2(d)(b) 及其前置夹具（D6–D8）、W2(e) 额度余项（D9）、W1 的 D1–D5、D10–D12，以及整链脚本化回归。起点就失败的 Node 用例（`service_lifecycle_reducer.mjs` 的 “only an authorized current H1 may bind a ticket…”，期望 `cancel_call` 得到 `file`）见 A1。

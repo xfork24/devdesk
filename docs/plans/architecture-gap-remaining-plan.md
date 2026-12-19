@@ -86,6 +86,10 @@ W4 已完成：`ImprovementPolicy.require_human_decision`（采用闸门统一�
 | D7 | W2(b) `amend` | 同上；另外要先验证 `SetInputs` 计划变更的预览→暂停→应用能否走通（现有测试从未用过它） |
 | D8 | W2(a) 余项：控制器来源的结构化答复、`request_material` 路径、Web 答复界面 | 随 D6 |
 | D9 | W2(e) 余项：探索额度的项目级覆盖实体；拆开 `acceptance_remodel` 与 `definition_review` 的额度 | 小，可做 |
+| D10 | W1-0 目标余项：宽口径工程词汇 ratchet 现在是 48 个文件 / 170 处，原计划目标是降到白名单以外约 0。剩下的多数是 W1-4 算法（D1）、已落盘名字（A2）和工程扩展自己的文件，所以随 D1 一起处理，不单独做。每个提交仍只许降不许升 | 随 D1；平时由快速门保证不回升 |
+| D11 | W1-3 完整版（`linkme` 模块注册表）：**不做**。`devdesk-core` 是 `forbid(unsafe_code)`，分布式切片展开的 `link_section` 会被拒绝，且要新增依赖。现状是“组合根”简化版：新增内置 L1 要改 `Cargo.toml` 和 `composition.rs` 两行。进程外扩展走外部桥，零 Rust 改动 | 已决定，仅记录 |
+| D12 | W1-11 验收 1、2 的专项用例：计划要求“不改 core 和 host，新增一个进程外示例 L1（如 `doc.summarize/1`），领域包声明后 Agent 在工作流里调用成功”，以及“同一扩展 `/1` 和 `/2` 同时注册，两个包各自解析到自己需要的版本”。现有 `material_chain_tests`、`external_tool_workflow`、`satisfies` 单测各覆盖一部分，但没有一条用例把这两句话原样走完 | 补两个测试，放 `crates/adapters/tests/`；需要 Agent 的那条用注入 Harness |
+| D13 | **范围外，只记录**：组织/租户隔离和多进程/多机（设计文档附录 A）。不在本计划内，也不做占位设计 | — |
 
 ### 5.1 D6/D7 的前置夹具
 
