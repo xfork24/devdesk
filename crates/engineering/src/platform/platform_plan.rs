@@ -2,8 +2,8 @@
 //! admission, unapplied-error verification, and controller recovery guidance.
 use crate::{
     platform_delivery::{
-        DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED,
-        PROJECTION_REF_NOT_APPLIED,
+        CANDIDATE_REFUSED, DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction,
+        PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
     },
     runtime_support::*,
 };
@@ -1135,10 +1135,10 @@ impl Eng<'_> {
         };
         let delivery = matches!(&action, EngineeringPlatformAction::Delivery(action) if matches!(
             (action.as_ref(), error.code.as_str()),
-            (DeliveryAction::Merge { .. }, "stale_target")
+            (DeliveryAction::Merge { .. }, "stale_target" | CANDIDATE_REFUSED)
                 | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
-                | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
-                | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
+                | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
+                | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
         ));
         let checkpoint = matches!(&action, EngineeringPlatformAction::Snapshot { operation, .. }
             if matches!(&operation.action, RepositoryAction::Checkpoint { .. })

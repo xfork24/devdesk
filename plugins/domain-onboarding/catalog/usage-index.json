@@ -363,6 +363,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -2173,6 +2182,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/14",
         "kind": "reference"
@@ -4160,6 +4178,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -4643,6 +4670,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -5136,6 +5172,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -5619,6 +5664,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -6112,6 +6166,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -6600,6 +6663,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -7083,6 +7155,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/15",
         "kind": "reference"
@@ -8892,6 +8973,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -9375,6 +9465,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -9868,6 +9967,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -10351,6 +10459,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -10844,6 +10961,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -11327,6 +11453,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -13314,6 +13449,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -13797,6 +13941,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -14290,6 +14443,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -14773,6 +14935,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -15266,6 +15437,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -15754,6 +15934,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3:1",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -16237,6 +16426,15 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -17724,6 +17922,17 @@
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "domain-onboarding.skill.coordinator:13": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:9",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 9,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"

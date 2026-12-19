@@ -125,10 +125,16 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
         "definition_digest":basis["digest"],"source_digest":basis["extension"]["digest"],
         "source_version":basis["extension"]["version"],"intent":basis["extension"]["intent"],
         "platform":platform_reuse_summary()});
+    // The merge check compares the package manifest's top-level id with the signed domain, so
+    // the developer must be told the exact value instead of inheriting whatever the repository
+    // baseline already declares.
+    if let Some(domain) = basis["public_blueprint"]["domain"].as_str() {
+        facts["manifest_domain_id"] = json!(domain);
+    }
     if let Some(scope) = blueprint_reuse_scope(&basis["public_blueprint"]) {
         facts["blueprint_scope"] = scope;
     }
-    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并显式绑定 required_skill_refs、输出走版本化 Delivery+Spec 并绑定 spec_refs、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
+    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并在 catalog 能力的 skills 字段里绑定、输出走版本化 Delivery+Spec 并在能力或步骤的 spec_refs 里绑定；domain.json 的顶层 id 必须等于 facts.manifest_domain_id（仓库里已有清单的 id 不同时，改成该 id，不要沿用旧 id）；domain.json 的 services 只允许 id、version、title、handler、modes、input_schema 等 SDK 清单字段，不得写入 required_skill_refs 之类的自定义字段、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
     let questions = r#"补问通过 needs_input，summary 只写 @question {"question":"单个公开问题"}。已签事实逐字使用 facts.question。不要夹带历史、编号、路径、答复或下一问。"#;
     let repair = if data.get("repair_of").is_some() {
         let commit = text(ticket, "service_baseline")?;

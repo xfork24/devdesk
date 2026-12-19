@@ -376,10 +376,30 @@ fn build_compose_contract(
                 || bound_external;
             if in_scope {
                 contract.allowed_tools.insert(record.id.clone());
-                let input_keys = record.data["input_schema"]["properties"]
-                    .as_object()
-                    .map(|o| o.keys().cloned().collect::<Vec<_>>())
-                    .unwrap_or_default();
+                // A schema may offer alternatives (`oneOf`); the planner needs every key a
+                // variant can take and the keys each variant requires, not an empty list.
+                let schema = &record.data["input_schema"];
+                let variants = schema["oneOf"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_else(|| vec![schema.clone()]);
+                let mut input_keys = Vec::<String>::new();
+                for variant in &variants {
+                    for key in variant["properties"]
+                        .as_object()
+                        .into_iter()
+                        .flat_map(|o| o.keys())
+                    {
+                        if !input_keys.contains(key) {
+                            input_keys.push(key.clone());
+                        }
+                    }
+                }
+                let required_keys = variants
+                    .iter()
+                    .map(|variant| variant["required"].clone())
+                    .filter(|required| required.is_array())
+                    .collect::<Vec<_>>();
                 let output_delivery_ref = record.data["qualified_name"]
                     .as_str()
                     .and_then(|qname| tool_deliveries.get(qname))
@@ -395,6 +415,9 @@ fn build_compose_contract(
                     "name": record.name,
                     "input_keys": input_keys,
                 });
+                if !required_keys.is_empty() {
+                    meta["required_input_keys"] = json!(required_keys);
+                }
                 if let Some(delivery_ref) = output_delivery_ref {
                     meta["output_delivery_ref"] = json!(delivery_ref);
                 }

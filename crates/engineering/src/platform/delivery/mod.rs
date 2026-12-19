@@ -57,6 +57,16 @@ pub(crate) enum DeliveryAction {
         operation: Id,
     },
 }
+/// The SDK refused the candidate before any external action. Nothing was applied, and the
+/// refusal is deterministic, so reconciliation may settle it as not applied.
+pub(crate) const CANDIDATE_REFUSED: &str = "candidate_check_failed";
+
+fn candidate_refused(error: Error) -> Error {
+    let mut refused = err(CANDIDATE_REFUSED, error.message.clone()).technical_not_applied();
+    refused.context = error.context;
+    refused
+}
+
 pub(crate) fn delivery_merge_request(
     context: &RepositoryContext,
     publication: &DeliveryPublication,
@@ -933,6 +943,17 @@ impl Eng<'_> {
                         && self.git().commit_tree(context, &candidate.revision)? == candidate.tree,
                     "PR 候选父提交或 tree 不符",
                 )?;
+                // A package that the SDK would refuse must stop here, before review sign-off
+                // and approval, not at the merge. The refusal is final and nothing was applied.
+                if !inspect && let Some(reader) = &self.domain_reader {
+                    reader
+                        .check_delivery_candidate(
+                            self.0,
+                            &context.source.owner,
+                            &candidate.revision,
+                        )
+                        .map_err(candidate_refused)?;
+                }
                 Ok(Some(json!(DeliveryPublication {
                     source_revision: source.clone(),
                     source_branch: context.source.branch.clone(),
@@ -959,12 +980,25 @@ impl Eng<'_> {
                 let request = delivery_merge_request(context, publication)?;
                 // Never repeat validation during reconciliation of an already
                 // granted merge. Inspecting its remote effect must remain possible.
-                if !inspect && let Some(reader) = &self.domain_reader {
-                    reader.check_delivery_candidate(
-                        self.0,
-                        &context.source.owner,
-                        &publication.revision,
-                    )?;
+                // Nothing is staged before the first remote stage. A candidate the SDK refuses
+                // is therefore proven not applied, also for a run that recorded it as unknown.
+                let untouched = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &format!("platform-publish-stage:{}:test-status", effect.id),
+                )?
+                .value
+                .is_none();
+                if (!inspect || untouched)
+                    && let Some(reader) = &self.domain_reader
+                {
+                    reader
+                        .check_delivery_candidate(
+                            self.0,
+                            &context.source.owner,
+                            &publication.revision,
+                        )
+                        .map_err(candidate_refused)?;
                 }
                 if stage(
                     "test-status",

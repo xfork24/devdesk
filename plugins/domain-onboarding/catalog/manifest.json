@@ -20,7 +20,8 @@
       "skill/skill.coordinator-v9.json",
       "skill/skill.coordinator-v10.json",
       "skill/skill.coordinator-v11.json",
-      "skill/skill.coordinator-v12.json"
+      "skill/skill.coordinator-v12.json",
+      "skill/skill.coordinator-v13.json"
     ],
     "role": [
       "role/plan.coordinator-v1.json",
@@ -223,6 +224,7 @@
       "capability/cap.plan.coordinator.pi-glm-5-3-flash-v6.json",
       "capability/cap.plan.coordinator.pi-glm-5-3-flash-v7.json",
       "capability/cap.plan.coordinator.pi-glm-5-3-flash-v8.json",
+      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v9.json",
       "capability/cap.plan.coordinator.pi-minimax-m3-v2.json",
       "capability/cap.plan.coordinator.pi-minimax-m3-1-flash-v2.json",
       "capability/cap.plan.coordinator.zcode-glm-5-3-v2.json",
@@ -445,6 +447,7 @@
       "agent/agent.plan.coordinator.pi-glm-5-3-flash-v6.json",
       "agent/agent.plan.coordinator.pi-glm-5-3-flash-v7.json",
       "agent/agent.plan.coordinator.pi-glm-5-3-flash-v8.json",
+      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v9.json",
       "agent/agent.plan.coordinator.pi-minimax-m3-v2.json",
       "agent/agent.plan.coordinator.pi-minimax-m3-1-flash-v2.json",
       "agent/agent.plan.coordinator.zcode-glm-5-3-v2.json",

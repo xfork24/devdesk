@@ -355,6 +355,13 @@ impl Eng<'_> {
             self.git().commit_parents(context, &revision)? == vec![target.clone()],
             "交付投影未绑定冻结目标",
         )?;
+        // The SDK check that would refuse the merge runs here, before the branch or the PR
+        // exist, so a package it refuses never reaches review sign-off or approval.
+        if !inspect && let Some(reader) = &self.domain_reader {
+            reader
+                .check_delivery_candidate(self.0, &context.source.owner, &revision)
+                .map_err(super::candidate_refused)?;
+        }
         let previous = state
             .value
             .as_ref()
