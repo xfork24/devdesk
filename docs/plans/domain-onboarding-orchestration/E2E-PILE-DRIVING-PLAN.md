@@ -1,6 +1,6 @@
 # 打桩日报端到端验收执行计划（A1 实例）
 
-2026-12-18 · 分支 `restore/cleanup-regressions` · 通过条件以 [ACCEPTANCE.md](ACCEPTANCE.md) 用例 A1 为准 · 执行人 Claude，代业务方答复和签署人工确认
+2026-12-18 · 2026-12-19 补充第 8–11 节 · 分支 `restore/cleanup-regressions` · 通过条件以 [ACCEPTANCE.md](ACCEPTANCE.md) 用例 A1 为准 · 执行人 Claude，代业务方答复和签署人工确认
 
 ## 1. 目标链路
 
@@ -112,4 +112,65 @@
 - 每个修复都记录现象、根因、改动和验证命令。
 
 ## 7. 预计耗时
-顺利时约 3–6 小时；每遇到一个需要修平台的问题，再加 0.5–2 小时。
+顺利时约 3–6 小时；每遇到一个需要修平台的问题，再加 0.5–2 小时。实测：2026-12-18 夜至 12-19 跑了 18 轮，一轮 1–2 小时，没有走完一次，原因见报告第 3b 节。
+
+---
+
+> 以下第 8–11 节在 2026-12-19 补充，来自 18 轮实测后的复盘。执行情况、问题与修复见 [E2E-PILE-DRIVING-REPORT.md](E2E-PILE-DRIVING-REPORT.md)。
+
+## 8. 实际执行口径（与第 2a、5 节相比的变化）
+
+- 数据目录 `./data-e2e`，Host 端口 4318，`./data` 不动。所有岗位用 Pi Harness + GLM 5.3 Flash（用户授权的替换）。开发仓库 `xfork24/chec-integration`；签名私钥只在 `~/.devdesk-e2e/publisher.ed25519.pem`，不进仓库。
+- 两个包的工作流都是 `agent_auto`：调度 Agent 自己动态创建流程，包内 workflow 只作参考。
+- 无人值守：我代替用户做人工批准和业务答复。模型自动审批不是问题；缺交付证据由自动交付复核兜住，人工确认补不了证据。
+- 代答口径以报告第 4 节为准，与第 5 节的差异：三个桩号拆成 `Pile ID 1/2/3` 三列；四个测量值按带单位的原样文本写入，去掉内部空格，`kn` 统一写成 `kN`，不拆数值列；置信度 ≤ 90% 由提交人在网页逐字段确认，静默模式带「待人工复核」标记写入；归属日取提交日，一次提交一个批次一份 Excel，文件名 `pile-daily-<归属日期>-<批次序号>.xlsx`；批次撤销仅提交人本人、转正式前可撤销。
+- 当前绑定（`e2e-run/configure_projects.py`）：接入协调员 `agent.plan.coordinator.pi-glm-5-3-flash:8`（skill `coordinator:12`）、工程岗 `agent.role.engineer.pi-glm-5-3-flash:4`（skill `engineer:5`）；软件侧团队主管 `agent-team-manager-pi-glm-5-3-flash:10`、开发 `agent-developer-pi-glm-5-3-flash:4`、产品验收 `agent-product-project-manager-pi-glm-5-3-flash:1`。软件项目回归配置：`node_test`，文件 `tests/service.test.mjs`，超时 120 秒。
+- 失败后必须从中断点恢复，不重走前置流程：软件侧失败用“重新委托”（同一 `request_key`，修订号加一，请求内容原样沿用）。
+- 只做针对性的基本测试，不跑全量和系统测试（太慢）。每个修复先复现、再修、再证明，之后才允许重跑。
+
+## 9. 重要验收文本与数据（已备份到 [e2e-run/](e2e-run/README.md)）
+
+| 内容 | 位置 | 用途 |
+|---|---|---|
+| 业务原文 | `e2e-run/submit.py` 的 `REQUEST` | 提交申请的正文，第 1 点按图片取 final penetration 33.5m；末尾的“验收轮次 N”每轮递增，用来避免命中重复 |
+| 业务输入图 | `e2e-run/inputs/pile-record-SB07-19.png` | 手写 RC 打桩记录，预期行见第 4 节 |
+| 预期 Excel 行 | 本文第 4 节 | N3D2 / SB07-19 / TTF3-21940 / TTF3-21937 / TTF3-23316 / 2300kN / 33.5m / 21mm / 66mm |
+| 代答口径 | 本文第 5 节和报告第 4 节 | 回答访谈追问、签 H1 / H2 / H3 的依据 |
+| 各轮申请 | `e2e-run/logs/request-run*.json` | 第 1–17 轮的请求号和根编号，`e2e-run/request.json` 是第 18 轮 |
+| 项目标识 | `e2e-run/projects.json` | 接入项目与软件项目的编号 |
+| 状态时间线 | `e2e-run/logs/watch.log`、`swwatch.log`、`watch2.log` | 逐轮看卡在哪一步 |
+| 发现记录 | `e2e-run/findings.md`、`logs/findings-snapshot.md` | 早期的逐条发现，完整版在报告里 |
+| 脚本 | `e2e-run/*.py`、`restart_host.sh`、`wait.sh` | 见 `e2e-run/README.md`；使用前复制回 `target/e2e/` |
+| 报告 | [E2E-PILE-DRIVING-REPORT.md](E2E-PILE-DRIVING-REPORT.md) | 已修问题、复盘、未覆盖项 |
+
+## 10. 待做工作（按顺序）
+
+**A. 开工前（不满足不得开始新一轮）**
+1. 写开工前预检脚本，逐项检查并输出缺什么：软件项目已配置回归且基线测试在远端 `main`；记录的主干头等于远端主干头（不等则由我以人工身份执行 `repository.refresh`）；GitHub 发布策略已写入 `data-e2e/core`；两个项目的服务绑定已启用；两个项目的岗位 Agent 绑定是最新修订；签名密钥与 Host 信任公钥一致；磁盘余量足够；GLM 额度。
+2. 确认运行中的 Host 二进制包含当前修复（二进制构建时间晚于最后一次源码改动），并在稳定运行几分钟后重新测 CPU。
+
+**B. 恢复运行 18（不重走前置流程）**
+3. 软件侧第 2 修订 `e6fca7ba` 已因 `platform_sync` 失败。用不改内容的请求发第 3 修订，确认新的特性分支从记录的主干头切出且包含基线测试，`baseline_regression` 通过。
+4. 软件侧走完：设计、计划、实现、评审、回归、发布、合入；回报给接入侧后依次 `verify_delivery`、`build`、H2、H3、`publish`、`handover`。
+5. 核对最终结果：首单 Excel 与第 4 节预期一致；接入侧一个根、受托侧一个 Feature；回报可追溯到合入提交和受管 ZIP。
+
+**C. 尚未修复或未覆盖的平台问题**
+6. 旧票 `10dd414f`、`21aa38e7` 仍在“取消中”（需先人工核对软件侧对应流程）；评估是否给运营一个明确的“核对后收口”入口。
+7. Host 高 CPU 的残余原因未定位（修复后仍有 110–220%）；`conversation_reads::queued`、`delegation::deliver_pending` 仍是候选。
+8. 重新委托没有集成测试；开 PR 重试的 lease 判断里“同父提交”的比较没有真实 git 夹具测试。
+9. 评审被签收后返工入口关闭；声明返工策略后 `confirmation_blocked` 的直接返工被拒；自动修订不能改已授权节点的预算和权限（见报告第 3 节）。
+10. 重装软件开发包会使接入服务的 7 个依赖绑定失效且没有提示；Host 重启后控制器进入 `needs_reconciliation` 需要接管再恢复。
+
+**D. 各岗位 skill、spec、能力、交付物复审**
+11. 按验收反馈逐个复审并更新：分析师、架构师、复核、测试、开发、产品验收；领域包 SDK 编写 skill 绑定到开发者能力；软件调度 Agent 不得把平台运营动作（如主干同步）编进计划。
+12. 评审门禁以并行工作 `obligations.rs` 为准，验收时核对：评审 `approve:false` 时流程是否被拦住并进入返工。
+
+**E. 收尾**
+13. 清理远端 `xfork24/chec-integration` 里验收留下的候选分支（删除远端分支需要用户确认）。
+14. 第一次完整走通并修完问题后，用同样的业务再完整跑一遍，确认修复稳定。
+
+## 11. 通过条件（补充）
+
+- 第 1 节的完成判定全部成立。
+- 报告第 3c 节的未覆盖项要么修复要么写明不影响通过的理由。
+- 整个过程中没有人工代调度、没有手改状态、没有绕过签名或摘要校验。
