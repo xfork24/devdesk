@@ -20,7 +20,7 @@ fast() {
     echo "check-docs: more than the 3 known dead links" >&2; exit 1
   fi
   step "rpc inventory"; python3 tests/entrypoints/rpc_contract_inventory.py
-  step "reducer";       node --test tests/entrypoints/service_lifecycle_reducer.mjs
+  step "node entrypoints"; node --test tests/entrypoints/service_lifecycle_reducer.mjs tests/entrypoints/service_client.mjs
 }
 
 mid() {

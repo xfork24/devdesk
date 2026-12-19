@@ -1,0 +1,31 @@
+{
+  "name": "@devdesk/service-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Client for the DevDesk domain service API: bearer RPC with retry, resumable uploads, per-request SSE and the scope feed",
+  "main": "index.mjs",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    },
+    "./types": {
+      "types": "./types.d.ts"
+    }
+  },
+  "scripts": {
+    "generate": "node generate-types.mjs",
+    "check": "node generate-types.mjs --check"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "types.d.ts",
+    "generate-types.mjs"
+  ]
+}
