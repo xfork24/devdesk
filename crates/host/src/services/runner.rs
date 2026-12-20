@@ -203,13 +203,16 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             break;
         }
         let attempt = advance(app, &w, &mut db, &r, &project, stop.clone());
-        if attempt.is_ok() && r["step_errors"].is_u64() {
+        if attempt.is_ok() && (r["step_errors"].is_u64() || r["pending"] == "binding_stale") {
             // The step went through again: the earlier errors are resolved.
             db.write(|tx| {
                 let mut current = tx.load(id)?;
                 if let Some(object) = current.as_object_mut() {
                     object.remove("step_errors");
                     object.remove("last_step_error");
+                }
+                if current["pending"] == "binding_stale" {
+                    current["pending"] = Value::Null;
                 }
                 tx.save(&mut current, "message", json!({"step_errors":"resolved"}))
             })?;
@@ -223,6 +226,19 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 let mut current = tx.load(id)?;
                 if current["status"] != "running" {
                     return Ok(());
+                }
+                if e.code == registry::BINDING_STALE {
+                    // Waiting for re-authorization is not a failing step: it
+                    // never counts towards stopping the work it started.
+                    let until = now() + 30_000;
+                    current["pending"] = json!("binding_stale");
+                    current["wake_at"] = json!(until);
+                    tx.save(
+                        &mut current,
+                        "message",
+                        json!({"pending":"binding_stale","message":e.message}),
+                    )?;
+                    return tx.defer(id, until);
                 }
                 if e.code == "service_revision_unavailable" {
                     current["status"] = json!("blocked");

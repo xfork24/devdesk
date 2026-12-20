@@ -32,11 +32,26 @@ pub(super) fn child(tx: &Tx<'_>, r: &Value, edge: &Value) -> Result<Value> {
 }
 pub(super) fn authorize(tx: &Tx<'_>, w: &Workspace, r: &Value, edge: &Value) -> Result<()> {
     let (b, _) = registry::binding(tx, w, r, edge)?;
-    require(
-        b["binding_id"] == edge["binding_id"],
-        "内部调用授权已被替换",
-    )
+    if b["binding_id"] == edge["binding_id"] {
+        return Ok(());
+    }
+    // A re-authorization after the target package was reinstalled replaces the
+    // binding but names the same project, service and version as the call, so
+    // it cannot redirect the call; any other replacement still stops it.
+    let c = child(tx, r, edge)?;
+    require(same_target(&b, &c, edge), "内部调用授权已被替换")
 }
+
+/// Whether a replacement binding still names the project that runs the call's
+/// child request, and the call's service and version.
+fn same_target(binding: &Value, child: &Value, edge: &Value) -> bool {
+    let target = &binding["target"];
+    !target["project_id"].is_null()
+        && target["project_id"] == child["project_id"]
+        && target["service"] == edge["service"]
+        && target["version"] == edge["version"]
+}
+
 pub(super) fn active(tx: &Tx<'_>, w: &Workspace, r: &Value) -> Result<()> {
     if let Some(id) = r["parent_request_id"].as_str() {
         let parent = tx.load(id)?;
@@ -452,4 +467,27 @@ pub(super) fn ticket(w: &Workspace, r: &Value) -> Result<Option<Value>> {
         return delegation::when_source_ready(status());
     }
     Ok(Some(v))
+}
+
+#[cfg(test)]
+mod rebinding_tests {
+    use super::*;
+
+    #[test]
+    fn a_re_authorization_to_the_same_target_keeps_the_call_and_any_other_does_not() {
+        let edge = json!({"service":"sw.change","version":1,"binding_id":"old"});
+        let child = json!({"project_id":"p2"});
+        let same = json!({"binding_id":"new","target":{"project_id":"p2","service":"sw.change","version":1}});
+        assert!(same_target(&same, &child, &edge));
+        for (key, value) in [
+            ("project_id", json!("p3")),
+            ("service", json!("sw.other")),
+            ("version", json!(2)),
+        ] {
+            let mut other = same.clone();
+            other["target"][key] = value;
+            assert!(!same_target(&other, &child, &edge), "{key}");
+        }
+        assert!(!same_target(&json!({"target":{}}), &json!({}), &json!({})));
+    }
 }

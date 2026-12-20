@@ -127,6 +127,9 @@ fn permits(def: &Value, e: &Value) -> bool {
             .any(|d| d["service"] == e["service"] && d["version"] == e["version"])
     })
 }
+/// A binding whose target package was reinstalled: recoverable by re-authorizing.
+pub(super) const BINDING_STALE: &str = "service_binding_stale";
+
 pub(super) fn binding(tx: &Tx<'_>, w: &Workspace, r: &Value, e: &Value) -> Result<(Value, Value)> {
     let scope = text(r, "scope")?;
     if !permits(&r["contract"], e) {
@@ -157,9 +160,14 @@ pub(super) fn binding(tx: &Tx<'_>, w: &Workspace, r: &Value, e: &Value) -> Resul
     }
     let (d, def) = definition(w, &b["target"])?;
     require(
-        b["digest"] == d && def["internal"] == true && definition(w, r)?.0 == b["consumer"],
+        def["internal"] == true && definition(w, r)?.0 == b["consumer"],
         "内部服务已换版，请重新授权",
     )?;
+    // The target package was reinstalled: the binding waits for the operator's
+    // re-authorization. The request waits with it instead of failing.
+    if b["digest"] != d {
+        return Err(err(BINDING_STALE, "内部服务已换版，等待重新授权服务绑定"));
+    }
     w.domain_packages()?
         .require_project_admission(text(&b["target"], "project_id")?, false)?;
     Ok((b, def))

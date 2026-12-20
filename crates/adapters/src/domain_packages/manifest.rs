@@ -400,6 +400,11 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
             }
             format!("，{location} 的类型必须为 {expected}")
         }
+        // A field that allows several forms (e.g. text or an object): name it,
+        // since the inner reason (length, undeclared field) is not reported.
+        ValidationErrorKind::OneOfNotValid { .. } | ValidationErrorKind::AnyOf { .. } => {
+            format!("，{location} 不符合允许的任一形式（检查长度上限、类型和未声明的字段）")
+        }
         _ => return None,
     };
     Some(detail)
@@ -453,6 +458,25 @@ mod tests {
         );
         assert!(validate_exchange(Some(&schema), &json!({"model_ref":"合".repeat(512)})).is_ok());
         assert!(message(json!({"materials":[1,2,3]})).contains("$.materials 最多 2 项"));
+    }
+
+    #[test]
+    fn exchange_names_a_field_that_fits_none_of_its_forms() {
+        let schema = json!({"type":"object","properties":{"implementation_context":{"oneOf":[
+            {"type":"string","maxLength":4},
+            {"type":"object","additionalProperties":false,"properties":{"instructions":{"type":"string","maxLength":4}}}]}}});
+        let failure = validate_exchange(
+            Some(&schema),
+            &json!({"implementation_context":{"instructions":"too long"}}),
+        )
+        .unwrap_err();
+        assert!(
+            failure
+                .message
+                .contains("$.implementation_context 不符合允许的任一形式"),
+            "{}",
+            failure.message
+        );
     }
 
     #[test]

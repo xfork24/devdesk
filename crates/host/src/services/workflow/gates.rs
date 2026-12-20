@@ -371,6 +371,11 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
         if d["signed"] != true {
             let signer = role(r, d, "decide")?;
             row["audit_ready"] = d["audit"]["ready"].clone();
+            // The exact refusal, so the coordinator and the signer act on the
+            // real cause instead of guessing at the design.
+            if d["audit"]["ready"] == false {
+                row["audit_reason"] = d["audit"]["reason"].clone();
+            }
             row["document"] = review_for(r, &v, d, signer);
             row["scope_valid"] = json!(definition(&v, d).is_some_and(|h1| pilot_matches(r, h1)));
         } else if d["authorization"].is_null()
