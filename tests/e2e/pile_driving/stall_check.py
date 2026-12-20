@@ -7,8 +7,13 @@ agent, limit = sys.argv[1], float(sys.argv[2])
 while True:
     try:
         s = [x for x in c.call("query.sessions", {"project_id": p, "limit": 10})["sessions"] if agent in x["agent"]][0]
-        d = c.call("query.session", {"project_id": p, "id": s["id"]})
-        events = d.get("events") or []
+        events, cursor = [], None
+        for _ in range(200):  # page to the newest event
+            d = c.call("query.session", {"project_id": p, "id": s["id"], **({"cursor": cursor} if cursor else {})})
+            events += d.get("events") or []
+            cursor = d.get("next_cursor")
+            if not cursor:
+                break
         last = max([e.get("time") or 0 for e in events] + [s.get("started") or 0]) / 1000
         if s.get("finished"):
             print("session finished", s["id"][:8], s.get("lifecycle")); break

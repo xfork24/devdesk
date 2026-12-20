@@ -43,10 +43,12 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
             && (!service
                 || (matches!(change["intent"].as_str(), Some("extend" | "modify"))
                     && proposal["verification"]["business_id"] == business))
+            // The manifest's business id: ^[a-z][a-z0-9._-]{0,127}$.
             && business.starts_with(|c: char| c.is_ascii_lowercase())
+            && business.len() <= 128
             && business
                 .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(&c))
             && modify
                 == baseline["businesses"]
                     .as_array()
@@ -215,6 +217,10 @@ mod tests {
         let base = json!({"active":true,"signature":"trusted","id":"production","version":"1.2.3","digest":"abc","businesses":[{"id":"old"}],"source":{"repository":"a/b","engineering":"p","package_path":".","commit":"c","blueprint":{"revision":1,"items":[old]}}});
         let candidate = json!({"blueprint":{"domain":"production","revision":2,"items":[old,{"id":"D08.more","refs":["production.more:1"]}]},"extension":{"domain":"production","version":"1.2.3","digest":"abc","business":"next","repository":"a/b","engineering":"p","package_path":".","commit":"c","regression":["旧记录"],"sharing":"不共享材料","conflicts":[],"workflows":["production.more:1"],"added":["D08.more"],"changed":[],"retained":["D08.old"]}});
         check_merge(&base, &candidate).unwrap();
+        // Business ids follow the manifest pattern, dots included.
+        let mut dotted = candidate.clone();
+        dotted["extension"]["business"] = json!("production.next_daily");
+        check_merge(&base, &dotted).unwrap();
         for (pointer, bad) in [
             ("/extension/business", json!("old")),
             ("/extension/commit", json!("other")),
