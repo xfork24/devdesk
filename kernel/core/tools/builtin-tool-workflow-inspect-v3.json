@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.inspect",
+    "description": "读取工作流实例的整体状态：各步骤状态、计划修订与恢复建议。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "material.process",
+    "description": "只读地检查已授权材料的类型与内容概要，不产生新文件；写入或转换请使用“处理项目材料”。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

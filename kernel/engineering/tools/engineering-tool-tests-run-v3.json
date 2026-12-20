@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "tests.run",
+    "description": "按给定配方在隔离沙箱里运行独立测试，可声明期望出现断言失败（用于先红后绿的验证）。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

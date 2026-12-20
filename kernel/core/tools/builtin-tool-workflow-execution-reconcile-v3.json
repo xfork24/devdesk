@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.execution.reconcile",
+    "description": "对结果未知的执行做核对：检查、确认已生效或确认未生效，之后才允许重试。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

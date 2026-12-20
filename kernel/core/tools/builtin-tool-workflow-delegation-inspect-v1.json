@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "query.workflow_delegation",
+    "description": "查询本项目发出或收到的工作委托及其升级的问题，返回台账条目与状态。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

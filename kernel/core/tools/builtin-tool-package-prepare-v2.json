@@ -6,6 +6,7 @@
   "name": "Build and Verify Domain Package",
   "data": {
     "qualified_name": "package.prepare",
+    "description": "用已审定的定义、实现与评审结论，构建领域包并做受管校验，随后在隔离环境中试装，产出待发布的候选包。",
     "implementation": "platform",
     "input_schema": {
       "oneOf": [

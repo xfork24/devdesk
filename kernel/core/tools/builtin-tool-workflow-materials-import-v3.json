@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.materials.import",
+    "description": "把一份外部提供的材料按指定交付类型导入工作流，成为可被步骤引用的产物。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

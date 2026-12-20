@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "entities.create",
+    "description": "按领域对象类型批量创建业务对象，并可同时建立它们之间的关系；写入随业务版本原子提交。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

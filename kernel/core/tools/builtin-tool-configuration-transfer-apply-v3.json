@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.transfer.apply",
+    "description": "应用一次已暂存的配置迁移（全局与项目配置一起落地），需给出期望修订以防并发覆盖。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

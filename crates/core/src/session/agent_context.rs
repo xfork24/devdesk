@@ -25,6 +25,7 @@ pub fn context_tool_definition(
             "未绑定工具不属于原源修订",
         )?;
         return Ok(ToolDefinition {
+            description: None,
             runtime: None,
             harness_provider: None,
             qualified_name: name.into(),
@@ -97,6 +98,7 @@ impl Engine {
             .find(|r| r.data["qualified_name"] == *tool)
         {
             let definition = ToolDefinition {
+                description: None,
                 runtime: None,
                 harness_provider: None,
                 qualified_name: tool.clone(),

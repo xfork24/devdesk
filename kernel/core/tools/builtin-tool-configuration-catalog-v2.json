@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.catalog",
+    "description": "分页检索当前可见的配置定义（模型、角色、技能、工作流等），按类型与关键字过滤，返回身份与修订号。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

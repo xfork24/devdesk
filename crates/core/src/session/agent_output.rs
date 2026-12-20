@@ -120,6 +120,28 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     Err(invalid("没有找到唯一的 JSON 对象"))
 }
 
+const DIAGNOSTIC_TAIL_CHARS: usize = 400;
+
+/// What an operator needs to extend the repair rules from a real sample: the
+/// parser's verdict, the reply size and its last characters, where a
+/// malformed or truncated envelope usually shows. It is stored as an
+/// operator-visible diagnostic, never copied into the failure message that
+/// the Agent reads back.
+pub(crate) fn failure_diagnostic(raw: &str, error: &Error) -> Value {
+    let chars = raw.chars().count();
+    let tail: String = raw
+        .chars()
+        .skip(chars.saturating_sub(DIAGNOSTIC_TAIL_CHARS))
+        .collect();
+    json!({
+        "message": error.message,
+        "reply_chars": chars,
+        "reply_bytes": raw.len(),
+        "tail_chars": tail.chars().count(),
+        "tail": tail,
+    })
+}
+
 fn invalid(error: impl fmt::Display) -> Error {
     err(
         "output_invalid",
@@ -299,6 +321,15 @@ fn decode_candidate(
         )));
     }
     if error.is_eof() {
+        let written = candidate.chars().count();
+        if error.to_string().starts_with("EOF while parsing a string") {
+            // The reply stopped inside a string value: the tail is lost, so no
+            // delimiter can be added without inventing text. The earlier turn
+            // is still in the session; resume from where it stopped.
+            return Err(invalid(format!(
+                "{error}。上一次输出在第 {written} 个字符处于字符串中间被截断，其后的内容已丢失。不要从头重写长文：沿用会话中已完成的工作，重新提交一个完整的 JSON 封套，把已写完的长文本（正文、依据、逐项说明）压缩为要点，使整个封套明显短于 {written} 个字符，且所有字符串、括号逐层闭合。"
+            )));
+        }
         return Err(invalid(format!(
             "{error}。JSON 封套在未闭合时提前结束（可能因输出过长被截断或缺少闭合 `}}`）。请精简 summary 与输出中的冗长正文，确保一次性输出完整且括号逐层闭合的 JSON 封套。"
         )));
@@ -859,4 +890,35 @@ fn output_format_repairs_reject_duplicate_keys_multiple_results_and_missing_valu
             .message
             .contains("重复 JSON 字段")
     );
+}
+
+#[test]
+fn a_reply_cut_inside_a_string_asks_to_resume_without_inventing_text() {
+    let raw =
+        r#"{"status":"completed","summary":"done","outputs":{"result":{"text":"第一段，第二段"#;
+    let error = agent_output_envelope(raw).unwrap_err();
+    assert_eq!(error.code, "output_invalid");
+    assert!(error.message.contains("处于字符串中间被截断"));
+    assert!(error.message.contains(&raw.chars().count().to_string()));
+    // Never echo what the Agent wrote.
+    assert!(!error.message.contains("第一段"));
+}
+
+#[test]
+fn an_unclosed_envelope_outside_a_string_keeps_the_generic_hint() {
+    let raw = r#"{"status":"completed","summary":"done","outputs":{"result":[1,2"#;
+    let error = agent_output_envelope(raw).unwrap_err();
+    assert!(error.message.contains("提前结束"));
+}
+
+#[test]
+fn failure_diagnostic_keeps_only_a_bounded_tail() {
+    let raw = format!("{{\"summary\":\"{}\"}} 多余的收尾", "长".repeat(1000));
+    let error = agent_output_envelope(&raw).unwrap_err();
+    let diagnostic = failure_diagnostic(&raw, &error);
+    assert_eq!(diagnostic["reply_chars"], raw.chars().count());
+    assert_eq!(diagnostic["tail_chars"], DIAGNOSTIC_TAIL_CHARS);
+    assert!(diagnostic["tail"].as_str().unwrap().ends_with("多余的收尾"));
+    assert!(diagnostic["message"].as_str().unwrap().contains("trailing"));
+    assert!(!error.message.contains("多余的收尾"));
 }

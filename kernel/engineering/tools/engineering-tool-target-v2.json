@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workspace.target",
+    "description": "检查并同步目标分支：读取远端目标分支最新提交，冻结后续拉取请求所基于的目标基线。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

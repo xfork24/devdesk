@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workspace.current",
+    "description": "只读地检查指定负责人名下工作区的当前状态，描述它、不修改它。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

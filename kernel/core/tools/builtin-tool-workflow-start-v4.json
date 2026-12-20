@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.start",
+    "description": "按工作流定义启动一个实例，并绑定角色与 Agent、标准与权限配置，返回实例标识。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

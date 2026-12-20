@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "material.process",
+    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

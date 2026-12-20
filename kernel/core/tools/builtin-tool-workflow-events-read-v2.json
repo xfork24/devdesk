@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.events.read",
+    "description": "按游标读取工作流事件流（状态变化、分派、失败等），用于协调 Agent 追踪进展。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

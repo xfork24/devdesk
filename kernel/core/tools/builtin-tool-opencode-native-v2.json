@@ -15,6 +15,7 @@
     "output_schema": {
       "type": "object"
     },
-    "qualified_name": "opencode.native"
+    "qualified_name": "opencode.native",
+    "description": "该 Harness 自带的原生工具组（读写文件、执行命令等），由 Harness 在沙箱内直接执行，并非平台工具。"
   }
 }

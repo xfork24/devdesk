@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workspace.checkpoint",
+    "description": "把工作区当前状态固化为一份检查点：按允许路径收集文件、可附相对基线的差异（scope_diff）并校验测试接口，产物供评审与后续交付使用。会产生快照。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

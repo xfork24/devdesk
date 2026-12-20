@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.step.rework",
+    "description": "返工一个步骤，使其与下游一起按新输入重新执行；返工会产生新的执行身份并保留旧记录。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

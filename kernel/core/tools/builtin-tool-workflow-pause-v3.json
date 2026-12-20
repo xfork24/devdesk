@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.pause",
+    "description": "暂停工作流的调度：不再分派新步骤，已在运行的不受影响。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

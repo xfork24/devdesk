@@ -6,12 +6,17 @@ import { ConfigurationList } from "./ConfigurationList";
 
 import { readToolRuntime } from "./tool-runtime";
 import toolNames from "./extended-tools.zh-CN.json";
+import toolDescriptions from "./extended-tools.descriptions.zh-CN.json";
 
 // Display labels never replace the protocol identifiers used for lookup.
 const toolTitle = (id: string) =>
   Object.hasOwn(toolNames, id) ? toolNames[id as keyof typeof toolNames] : id;
+const toolDescription = (id: string) =>
+  Object.hasOwn(toolDescriptions, id)
+    ? toolDescriptions[id as keyof typeof toolDescriptions]
+    : "";
 const searchable = (ids: string[]) =>
-  ids.flatMap((id) => [toolTitle(id), id]).join(" ");
+  ids.flatMap((id) => [toolTitle(id), toolDescription(id), id]).join(" ");
 
 function entries(catalog: Row) {
   const materials = catalog.materials;
@@ -45,6 +50,7 @@ function entries(catalog: Row) {
       ...group,
       rpc,
       name: toolTitle(group.id),
+      summary: toolDescription(group.id),
       id: group.reference,
       data: {
         qualified_name: searchable([
@@ -78,6 +84,9 @@ function List({ title, items }: { title: string; items?: string[] }) {
           <li key={id}>
             {toolTitle(id) !== id && <span>{toolTitle(id)} · </span>}
             <code>{id}</code>
+            {toolDescription(id) && (
+              <p className="muted">{toolDescription(id)}</p>
+            )}
           </li>
         ))}
       </ul>
@@ -317,6 +326,7 @@ export function L1Catalog({
                 />
               ) : (
                 <>
+                  {item.summary && <p>{item.summary}</p>}
                   {item.reference && (
                     <p>
                       已注册 · 包声明 <code>{item.reference}</code>

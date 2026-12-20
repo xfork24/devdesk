@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.change.preview",
+    "description": "预览对运行中计划的变更，返回新旧计划差异与受影响步骤，不落地。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

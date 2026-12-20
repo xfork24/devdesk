@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.read",
+    "description": "读取一个配置修订的完整内容，可按字节分段或用 JSON 指针取其中一部分。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

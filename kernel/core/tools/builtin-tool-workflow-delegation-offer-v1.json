@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.delegation.offer",
+    "description": "把一项工作委托给另一个项目或领域，附带入口、请求键、预算与期限；同一请求键重复提交不会重复发出。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

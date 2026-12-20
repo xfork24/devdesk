@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.usage",
+    "description": "查找哪些流程、角色、领域包引用了指定配置，改动或下线前用来评估影响面。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

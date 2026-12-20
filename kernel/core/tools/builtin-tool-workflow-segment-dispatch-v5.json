@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.segment.dispatch",
+    "description": "一次分派多个步骤（一段），由平台按依赖与并发上限推进，之后靠事件等待而不是逐步轮询。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

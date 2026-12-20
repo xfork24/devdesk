@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.transfer.status",
+    "description": "查询一次配置迁移所处的阶段（已暂存、已应用、已取消）及其校验结果。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

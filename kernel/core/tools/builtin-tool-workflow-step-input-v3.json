@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.step.input",
+    "description": "向等待输入的步骤补充输入，或让需要修复输出格式的步骤继续同一会话重新提交。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

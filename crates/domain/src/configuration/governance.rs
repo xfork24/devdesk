@@ -250,6 +250,10 @@ pub struct ToolDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_provider: Option<String>,
     pub qualified_name: String,
+    /// What the tool does, for people reading its contract. Never part of the
+    /// execution contract, so it may be refined without changing behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub implementation: String,
     /// The handler a tool with implementation `domain` runs; it belongs to the active package.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -25,6 +25,7 @@ pub fn agent_context_tools() -> Vec<ToolDefinition> {
     ]
     .into_iter()
     .map(|(name, input_schema)| ToolDefinition {
+        description: None,
         runtime: None,
         harness_provider: None,
         qualified_name: name.into(),

@@ -957,6 +957,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
         owner_id: "ws-owner-1".into(),
         project_id: project_id.clone(),
         definition: ToolDefinition {
+            description: None,
             runtime: None,
             harness_provider: None,
             qualified_name: handler.into(),

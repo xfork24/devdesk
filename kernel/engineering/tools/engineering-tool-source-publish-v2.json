@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "git.source.publish",
+    "description": "把工作区的源分支推送到远端，推送结果未知时按状态发布的规则核对。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

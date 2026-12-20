@@ -4276,6 +4276,10 @@
           "type": "string",
           "minLength": 1
         },
+        "description": {
+          "type": "string",
+          "description": "Human-readable function description shown with the tool contract; not part of execution."
+        },
         "implementation": {
           "enum": [
             "harness.native",
@@ -4330,6 +4334,10 @@
         "qualified_name": {
           "type": "string",
           "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable function description shown with the tool contract; not part of execution."
         },
         "implementation": {
           "const": "domain"

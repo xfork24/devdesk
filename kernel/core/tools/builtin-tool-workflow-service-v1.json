@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.service",
+    "description": "调用或管理已授权的领域服务（发起、查询、取消、补充文件），服务由另一领域按合同提供。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

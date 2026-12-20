@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "git.delivery.open",
+    "description": "基于已冻结的目标分支提交，开启或更新拉取请求，并检查验证路径下的文件；结果未知时由平台核对后才允许重试。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.resume",
+    "description": "恢复被暂停的工作流，继续分派步骤。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

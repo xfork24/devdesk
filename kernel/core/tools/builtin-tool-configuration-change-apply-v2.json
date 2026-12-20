@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.change.apply",
+    "description": "应用此前预览过的配置变更集，生成新的配置修订；旧修订保持可读，需携带预览返回的校验信息。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

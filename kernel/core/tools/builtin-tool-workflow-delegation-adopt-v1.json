@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.delegation.adopt",
+    "description": "审阅并采纳被委托方交回的结果；会核对报告摘要，采纳是对结果的签收，不会替人类给出业务审批。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

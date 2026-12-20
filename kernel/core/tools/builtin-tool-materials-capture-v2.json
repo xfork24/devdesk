@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "materials.capture",
+    "description": "把调用时给定的输入值固化为一份可追溯的材料交付物，不做其他处理。软件开发流程用它把评审、回归与验收意见汇总成合并审批包。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

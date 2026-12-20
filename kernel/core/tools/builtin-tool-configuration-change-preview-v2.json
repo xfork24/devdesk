@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.change.preview",
+    "description": "在不落盘的情况下预览一组配置变更，返回将产生的新修订与影响，供审阅后再应用。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

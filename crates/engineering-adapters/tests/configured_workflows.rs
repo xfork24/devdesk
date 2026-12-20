@@ -2133,6 +2133,57 @@ fn instance(engine: &Engine, id: &Value) -> Value {
 }
 
 #[test]
+fn an_unparseable_agent_reply_leaves_a_bounded_diagnostic_and_a_resume_hint() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = engine(directory.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    engine.harness = recorder.clone();
+    let (role, agent) = research_agent(&engine);
+    let definition = publish(
+        &engine,
+        json!({
+            "schema_version":6,
+            "stages":[{"key":"work","name":"撰写"}],
+            "steps":[
+                {"key":"prepare","name":"撰写方案","stage":"work",
+                 "executor":{"type":"agent","role_ref":role["id"]},
+                 "task_instructions":"撰写方案。",
+                 "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
+            ]
+        }),
+    );
+    let long = "字".repeat(600);
+    let truncated = format!(
+        "{{\"status\":\"completed\",\"summary\":\"ok\",\"outputs\":{{\"result\":{{\"text\":\"{long}"
+    );
+    recorder.responses.lock().unwrap().push(json!(truncated));
+    let project = command(&engine, "project.create", None, json!({"title":"截断回复"})).unwrap();
+    let run=command(&engine,"workflow.start",project["id"].as_str(),json!({"workflow_ref":definition["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    drive(&engine, 8);
+    let step = instance(&engine, &run["id"])["steps"][0].clone();
+    assert_eq!(step["failure"]["code"], "output_invalid");
+    let message = step["failure"]["message"].as_str().unwrap();
+    assert!(message.contains("处于字符串中间被截断"), "{message}");
+    assert!(
+        !message.contains(&"字".repeat(20)),
+        "the failure never echoes the reply"
+    );
+    let state = engine.store.snapshot().unwrap();
+    let diagnostic = state
+        .governance
+        .iter()
+        .find(|row| {
+            row.r#type == "workflow_agent_output_diagnostic"
+                && row.data["execution_id"] == step["id"]
+        })
+        .expect("the rejected reply leaves a diagnostic record");
+    let kept = &diagnostic.data["diagnostic"];
+    assert_eq!(kept["reply_chars"], truncated.chars().count());
+    assert_eq!(kept["tail_chars"], 400);
+    assert!(kept["tail"].as_str().unwrap().ends_with("字字字"));
+}
+
+#[test]
 fn checkpoint_interface_contract_rejects_an_incompatible_test_plan_before_sealing_it() {
     let directory = tempfile::tempdir().unwrap();
     let mut engine = engine(directory.path());

@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "project.overview",
+    "description": "返回当前项目的概览：基本信息、进行中的流程、近期状态，用于 Agent 了解所处环境。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

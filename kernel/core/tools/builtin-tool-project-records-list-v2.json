@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "project.records.list",
+    "description": "分页列出项目中某类记录，按类型与关键字过滤，返回快照摘要供后续逐条读取。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.transfer.stage",
+    "description": "把一组全局与项目配置变更暂存为一次迁移，先校验再等待应用。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

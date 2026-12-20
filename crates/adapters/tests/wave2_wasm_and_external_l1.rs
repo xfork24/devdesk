@@ -706,6 +706,7 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
         owner_id: "owner-1".into(),
         project_id: "proj-1".into(),
         definition: ToolDefinition {
+            description: None,
             runtime: None,
             harness_provider: None,
             qualified_name: "acme.vault.seal".into(),

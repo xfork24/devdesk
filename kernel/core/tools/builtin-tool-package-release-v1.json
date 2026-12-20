@@ -6,6 +6,7 @@
   "name": "Publish Approved Domain Package",
   "data": {
     "qualified_name": "package.release",
+    "description": "把已通过验收与审批的候选领域包正式发布到 Host，使其成为可启用的包版本。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

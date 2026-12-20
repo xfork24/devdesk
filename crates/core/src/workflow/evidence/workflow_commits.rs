@@ -226,6 +226,40 @@ impl<'a> WorkflowCommit<'a> {
         row.id = id;
         self.insert_record(&row)
     }
+    /// Keep the tail of an unparseable reply so repair rules can be written
+    /// from real samples. One immutable record per failed turn.
+    pub(crate) fn record_agent_output_diagnostic(
+        &mut self,
+        resources: &WorkflowResources,
+        turn: &str,
+        diagnostic: Value,
+    ) -> Result<()> {
+        let execution = &resources.execution;
+        let id = format!("workflow-agent-output-diagnostic:{}:{turn}", execution.id);
+        let prior = one(self.engine.store.as_ref(), "governance", &id)?;
+        if prior.value.is_some() {
+            return self.witness([version(&prior)]);
+        }
+        let mut row = record(
+            "workflow_agent_output_diagnostic",
+            resources.record.id.clone(),
+            resources.record.scope.clone(),
+            "Agent 输出无法解析的诊断".into(),
+            1,
+            None,
+            json!({
+                "workflow_instance_id": resources.record.id,
+                "execution_id": execution.id,
+                "step": execution.step,
+                "session_id": execution.session_id,
+                "turn_id": turn,
+                "diagnostic": diagnostic,
+            }),
+            true,
+        );
+        row.id = id;
+        self.insert_record(&row)
+    }
     pub fn replace_step(
         &mut self,
         resources: &WorkflowResources,

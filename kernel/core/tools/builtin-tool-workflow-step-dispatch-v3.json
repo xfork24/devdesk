@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.step.dispatch",
+    "description": "分派单个就绪步骤给其执行者（Agent、工具或人）。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

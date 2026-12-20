@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.controller.wait",
+    "description": "让协调 Agent 挂起，直到指定的流程事件发生或超时，避免空转轮询。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

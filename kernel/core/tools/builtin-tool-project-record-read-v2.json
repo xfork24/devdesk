@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "project.record.read",
+    "description": "按类型与标识读取项目中的一条记录，可分段或用 JSON 指针取部分内容。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

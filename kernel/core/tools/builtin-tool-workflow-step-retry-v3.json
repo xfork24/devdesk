@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.step.retry",
+    "description": "重试一个技术失败的步骤；重试占用该步骤的重试额度，额度用尽后需人工处理。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

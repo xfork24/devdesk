@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.cancel",
+    "description": "取消一个工作流实例，停止后续调度；已产生的结果与证据保留。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

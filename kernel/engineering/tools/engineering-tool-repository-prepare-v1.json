@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "github.repository.prepare",
+    "description": "按需求中已授权的选择，新建或复用 GitHub 仓库并交出回执；没有选择时不操作仓库。需要联网。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

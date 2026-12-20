@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "project.artifact.read",
+    "description": "读取项目中的一个产物（文件或结构化交付物），可按字节分段或用 JSON 指针取部分内容。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

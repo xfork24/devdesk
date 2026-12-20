@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "configuration.transfer.cancel",
+    "description": "取消一次尚未应用的配置迁移，释放其暂存内容。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

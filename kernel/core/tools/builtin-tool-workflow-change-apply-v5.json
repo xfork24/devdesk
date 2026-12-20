@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.change.apply",
+    "description": "应用已预览的计划变更（增删步骤、调整依赖等），生成新的计划修订；被决定门或未授权节点保护的步骤不可改。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

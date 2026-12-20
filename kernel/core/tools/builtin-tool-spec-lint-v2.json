@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "spec.lint",
+    "description": "按规格检查一份交付物或规格本身是否满足格式与完整性要求，返回逐条诊断，不修改内容。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

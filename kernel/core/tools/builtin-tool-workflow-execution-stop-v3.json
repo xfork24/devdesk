@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.execution.stop",
+    "description": "停止一个正在运行的步骤执行，并记录停止证据。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

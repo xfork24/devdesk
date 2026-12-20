@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "entities.patch",
+    "description": "按原版本号批量修改已有业务对象的字段，版本不符时拒绝，避免覆盖他人的改动。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

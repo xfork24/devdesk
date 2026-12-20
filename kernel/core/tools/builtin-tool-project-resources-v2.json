@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "project.resources",
+    "description": "读取项目资源清单以及 Host 的实际运行事实（实际可用的模型、Harness、沙箱与处理器），用于判断一项配置是否真能运行。只读。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

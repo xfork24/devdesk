@@ -408,6 +408,7 @@ impl Engine {
             .find(|s| s.key == execution.step)
             .ok_or_else(|| err("storage", "原执行步骤定义缺失"))?;
         let mut failure_source = execution.id.clone();
+        let mut output_diagnostic = None;
         let mut observed_effect = None;
         let mut input_admission_pending = false;
         let operation = (|| -> Result<()> {
@@ -552,6 +553,14 @@ impl Engine {
                                             ) {
                                                 Ok(parsed) => parsed,
                                                 Err(error) => {
+                                                    if error.code == "output_invalid" {
+                                                        output_diagnostic = Some((
+                                                            tid.clone(),
+                                                            crate::agent_output::failure_diagnostic(
+                                                                assistant, &error,
+                                                            ),
+                                                        ));
+                                                    }
                                                     if error.code == "output_invalid"
                                                     && next.step == "propose"
                                                     && self.can_resubmit_improvement(&mut commit, root, &next)?
@@ -798,6 +807,9 @@ impl Engine {
                 "实际执行结果未通过原输出合同",
                 ExecutionFailureKind::Business,
             );
+        }
+        if let Some((turn, diagnostic)) = output_diagnostic {
+            commit.record_agent_output_diagnostic(resources, &turn, diagnostic)?;
         }
         if let Some((turn, digest, repairs)) = format_repair {
             commit.record_agent_output_format_repair(resources, &turn, &digest, &repairs)?;

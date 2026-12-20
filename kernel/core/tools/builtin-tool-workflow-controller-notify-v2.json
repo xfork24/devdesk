@@ -6,6 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.controller.notify",
+    "description": "向操作者发出一份结构化的求助或交接：标题、背景、请求动作、已完成工作、评审摘要、问题与建议，并附材料与证据引用。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",
