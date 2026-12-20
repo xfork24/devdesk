@@ -185,7 +185,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
             HeaderValue::from_static("sandbox; default-src 'none'; frame-ancestors 'none'"),
         );
     } else if !sandbox_frame && !sandbox_asset {
-        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
     }
     if sandbox_asset {
         response.headers_mut().insert(

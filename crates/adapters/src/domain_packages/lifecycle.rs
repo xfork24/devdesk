@@ -315,6 +315,7 @@ impl DomainPackages {
                         .and_then(|body|serde_json::from_slice::<String>(body).ok())
                         .filter(|name| !name.trim().is_empty() && name.chars().count()<=32),
                     "contributions": &p.contributions,
+                    "businesses": p.business_pages(),
                     "targets": targets_for(p),
                     "sources": p.sources.as_ref(),
                     "agent_workflows": &p.agent_workflows,

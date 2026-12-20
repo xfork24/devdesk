@@ -24,8 +24,10 @@ import {
   KernelConnection,
 } from "../kit/KernelConnection";
 import { exchangeKernelSession } from "../kit/kernel-session";
+import { ServiceWorkbench } from "../kit/ServiceWorkbench";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
-import { RpcError } from "../sdk/rpc-types";
+import { RpcError, type Request, type Row } from "../sdk/rpc-types";
+import { transferMaterial } from "../sdk/materials";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
@@ -36,6 +38,8 @@ import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
   asDirectory,
   checkDomainProject,
+  soleDomainProject,
+  standardServiceHome,
   clearProjectRoute,
   domainParams,
   enabledDomainsOf,
@@ -61,6 +65,53 @@ const OperationsPage = lazy(() =>
 const CorePages = lazy(() =>
   import("./CorePages").then(({ CorePages }) => ({ default: CorePages })),
 );
+
+/** A service page needs a project. With one project in the domain it is
+ * chosen at once; with several the person picks; with none it says so. */
+function ServiceProjectChoice({
+  domain,
+  choose,
+}: {
+  domain?: DomainView;
+  choose: (id: string) => void;
+}) {
+  const [projects, setProjects] = useState<{ id: string; title?: string }[]>();
+  const [failure, setFailure] = useState("");
+  const domainId = domain?.id;
+  const epoch = domain?.epoch;
+  useEffect(() => {
+    if (!domainId) return;
+    const controller = new AbortController();
+    standaloneRequest(
+      "query.project_directory",
+      { domain_id: domainId, domain_epoch: epoch, limit: 100 },
+      { signal: controller.signal },
+    ).then(
+      (page: { projects?: { id: string; title?: string }[] }) => {
+        if (controller.signal.aborted) return;
+        const found = page?.projects ?? [];
+        if (found.length === 1) choose(found[0].id);
+        else setProjects(found);
+      },
+      (error) => !controller.signal.aborted && setFailure(String(error)),
+    );
+    return () => controller.abort();
+  }, [domainId, epoch, choose]);
+  if (failure) return <p role="alert">{failure}</p>;
+  if (!projects) return <p role="status">正在读取项目…</p>;
+  if (!projects.length)
+    return <p>该领域还没有项目，发布上线后会创建试点项目。</p>;
+  return (
+    <section>
+      <p>请选择项目：</p>
+      {projects.map((project) => (
+        <ActionButton key={project.id} onClick={() => choose(project.id)}>
+          {project.title || project.id}
+        </ActionButton>
+      ))}
+    </section>
+  );
+}
 
 function inlineTargets(directory: Directory) {
   const inline: string[] = [];
@@ -496,22 +547,22 @@ export function AppRoot() {
   const enterDomain = useCallback(
     async (domain: DomainView, source?: { id: string; project?: string }) => {
       pendingDomainEntry.current?.abort();
-      const view = workbenchEntry(asDirectory(directory, domain)) ?? "workflow";
+      const entered = asDirectory(directory, domain);
+      const view =
+        standardServiceHome(entered) ?? workbenchEntry(entered) ?? "workflow";
       const url = new URLSearchParams({ domain: domain.id, view });
       if (source) {
         url.set("from_domain", source.id);
         if (source.project) url.set("from_project", source.project);
       }
       const saved = lastDomainProject(domain.id);
+      const controller = new AbortController();
+      pendingDomainEntry.current = controller;
+      const within = () =>
+        AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
       if (saved) {
-        const controller = new AbortController();
-        pendingDomainEntry.current = controller;
         try {
-          await checkDomainProject(
-            domain,
-            saved,
-            AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-          );
+          await checkDomainProject(domain, saved, within());
           url.set("project_id", saved);
         } catch (failure) {
           if (
@@ -520,6 +571,15 @@ export function AppRoot() {
             failure.code === "not_found"
           )
             rememberDomainProject(domain.id, "");
+        }
+        if (controller.signal.aborted) return;
+      }
+      if (!url.has("project_id")) {
+        try {
+          const sole = await soleDomainProject(domain, within());
+          if (sole) url.set("project_id", sole);
+        } catch {
+          // Without a project the page asks for one, as before.
         }
         if (controller.signal.aborted) return;
       }
@@ -573,6 +633,28 @@ export function AppRoot() {
       openReceiver,
     ],
   );
+  // The standard service page talks to the kernel as the trusted shell:
+  // service calls carry the active domain's epoch, and file transfers go
+  // through the same chunked transfer a package page uses.
+  const activeEpoch = activeDomain?.epoch;
+  const serviceRequest = useCallback<Request>(
+    (method, params = {}, options = {}) =>
+      method.startsWith("bridge.service.")
+        ? transferMaterial(
+            method.slice("bridge.service.".length),
+            params,
+            standaloneRequest,
+            options.signal ?? AbortSignal.timeout(180000),
+            undefined,
+            true,
+          )
+        : standaloneRequest(
+            method,
+            { ...params, domain_id: activeDomainId, domain_epoch: activeEpoch },
+            options,
+          ),
+    [activeDomainId, activeEpoch],
+  );
   const home = workbenchEntry(activeDirectory);
   const coreTab = route.params.tab;
   const corePage =
@@ -586,16 +668,33 @@ export function AppRoot() {
           : "core"
         : undefined;
   const operations = selected === "operations" || restricted;
+  // The platform's standard page for one of the domain's services:
+  // view=service:<id>@<version>. It needs nothing from the package's UI.
+  // A home page that is a business's own service page is replaced by it,
+  // also when an older link names that home contribution.
+  const serviceHome = standardServiceHome(activeDirectory);
+  const replacedHome =
+    !!serviceHome &&
+    !operations &&
+    !corePage &&
+    (selected === null || selected === home);
+  const serviceView = selected?.startsWith("service:")
+    ? selected.slice("service:".length)
+    : replacedHome
+      ? serviceHome.slice("service:".length)
+      : undefined;
   const platformView =
     operations ||
     selected === "packages" ||
     !!corePage ||
+    !!serviceView ||
     (!home && selected === "workflow");
-  const contribution =
-    contributions?.find((item) => item.id === selected) ??
-    (!platformView
-      ? contributions?.find((item) => item.id === home)
-      : undefined);
+  const contribution = replacedHome
+    ? undefined
+    : (contributions?.find((item) => item.id === selected) ??
+      (!platformView
+        ? contributions?.find((item) => item.id === home)
+        : undefined));
   const destination = contribution?.id;
   useLayoutEffect(() => {
     if (activeDomainId && destination && project)
@@ -612,6 +711,11 @@ export function AppRoot() {
     history.replaceState({}, "", `?${params}`);
     readLocation();
   }, [destination, selected, selectedDomain, readLocation]);
+  // The services of the domain's businesses, as the domain view lists them:
+  // stable across projects and refreshes.
+  const services = (activeDirectory?.businesses ?? []).flatMap(
+    (business) => business.services,
+  );
 
   if (auth)
     return (
@@ -693,6 +797,54 @@ export function AppRoot() {
       })}
     </nav>
   );
+  // A section the service contract hands to the package's own component:
+  // that contribution runs in its sandbox and reads the request itself.
+  const renderSlot = (slot: string, id: string, item: Row) => {
+    const target = contributions?.find((c) => c.id === id);
+    if (!activeDirectory || !target)
+      return <p role="alert">定制区块 {id} 未在领域包中声明</p>;
+    return (
+      <DomainPageHost
+        key={`${item.request_id}:${slot}:${id}`}
+        directory={activeDirectory}
+        contribution={target}
+        shell={{
+          ...shell,
+          route: {
+            ...route,
+            params: {
+              ...route.params,
+              slot,
+              request_id: item.request_id,
+              service: item.service ?? "",
+              version: String(item.version ?? ""),
+            },
+          },
+        }}
+        onManagement={() => select("packages")}
+        streamGeneration={streamGeneration}
+      />
+    );
+  };
+  const serviceNavigation =
+    navigationDomain &&
+    services.map((service) => {
+      const view = `service:${service.id}@${service.version}`;
+      return (
+        <ActionButton
+          className="nav"
+          key={view}
+          aria-current={
+            selected === view || (replacedHome && serviceHome === view)
+              ? "page"
+              : undefined
+          }
+          onClick={() => select(view)}
+        >
+          服务 · {service.title ?? service.id}
+        </ActionButton>
+      );
+    });
   const packageNavigation = !bound && navigationDomain && (
     <>
       {!home && (
@@ -700,16 +852,18 @@ export function AppRoot() {
           领域工作流
         </ActionButton>
       )}
-      {contributions?.map((item) => (
-        <ActionButton
-          className="nav"
-          aria-current={selected === item.id ? "page" : undefined}
-          key={item.id}
-          onClick={() => select(item.id)}
-        >
-          {item.title}
-        </ActionButton>
-      ))}
+      {contributions
+        ?.filter((item) => !(serviceHome && item.id === home))
+        .map((item) => (
+          <ActionButton
+            className="nav"
+            aria-current={selected === item.id ? "page" : undefined}
+            key={item.id}
+            onClick={() => select(item.id)}
+          >
+            {item.title}
+          </ActionButton>
+        ))}
     </>
   );
   return (
@@ -731,6 +885,7 @@ export function AppRoot() {
             onSelect={enterDomain}
             domainNavigation={
               <>
+                {serviceNavigation}
                 {packageNavigation}
                 {outlet}
                 {/* Bound workbenches own their navigation and choose which
@@ -762,6 +917,26 @@ export function AppRoot() {
             <p role="status">内核已退出，请连接其他内核或重新启动后连接。</p>
             <KernelConnection />
           </section>
+        </main>
+      ) : serviceView ? (
+        <main>
+          {project ? (
+            <ServiceWorkbench
+              key={`${project}:${serviceView}`}
+              request={serviceRequest}
+              renderSlot={renderSlot}
+              projectId={project}
+              service={serviceView.slice(0, serviceView.lastIndexOf("@"))}
+              version={Number(
+                serviceView.slice(serviceView.lastIndexOf("@") + 1),
+              )}
+            />
+          ) : (
+            <ServiceProjectChoice
+              domain={activeDomain}
+              choose={selectProject}
+            />
+          )}
         </main>
       ) : activeDirectory && contribution ? (
         <DomainPageHost

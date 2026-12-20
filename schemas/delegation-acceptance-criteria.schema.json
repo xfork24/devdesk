@@ -227,6 +227,10 @@
               }
             }
           }
+        },
+        "page": {
+          "description": "Present when the contract signs a workbench or internal page: the business entry must be the platform's standard service page for the signed service (devdesk-domain service-page). Both sides check it in the trial runner.",
+          "const": "standard"
         }
       }
     }

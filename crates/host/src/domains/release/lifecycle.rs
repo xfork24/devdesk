@@ -1274,13 +1274,15 @@ fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
     if let Some(object) = only["verification"].as_object_mut() {
         object.remove("first");
     }
-    match trial(archive, &only) {
+    // The hold-out run only reports pass/fail; it must not claim the main
+    // trial's product directory (a second capture fails on the existing one).
+    match trial(archive, &only, false) {
         Ok(_) => json!({"passed": true}),
         Err(error) => json!({"passed": false, "reason": error.message}),
     }
 }
 
-fn trial(archive: &std::path::Path, definition: &Value) -> Result<Value> {
+fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result<Value> {
     let sdk = sdk_root()?;
     let root = archive
         .parent()
@@ -1298,7 +1300,7 @@ fn trial(archive: &std::path::Path, definition: &Value) -> Result<Value> {
     if let Some(endpoint) = crate::material_processor::docker_endpoint() {
         cmd.env("DOCKER_HOST", endpoint);
     }
-    let request = json!({"archive":archive,"capture":true,"host":std::env::current_exe().map_err(storage)?,
+    let request = json!({"archive":archive,"capture":capture,"host":std::env::current_exe().map_err(storage)?,
         "domain":definition["blueprint"]["domain"],"verification":definition["verification"]});
     let reply: Value = serde_json::from_slice(&crate::material_processor::execute_with_timeout(
         cmd,
@@ -1421,7 +1423,7 @@ pub(super) fn prepare(
     signed["verification"] = super::case_files::resolve(engine, project, &signed["verification"])?;
     // A delegated delivery that fails its contract's tests was refused before any
     // effect; the implementing side has to change it.
-    let mut build = trial(&archive, &effective).map_err(|error| {
+    let mut build = trial(&archive, &effective, true).map_err(|error| {
         if delegated_criteria.is_some() {
             let mut refused = err(devdesk_core::UPSTREAM_DEFECT_CODE, error.message.clone())
                 .technical_not_applied();
@@ -1520,7 +1522,9 @@ pub(super) fn prepare(
         "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
         "baseline":baseline,"trial":result,"sample":sample,"plan":definition["verification"],"implementation":p["implementation"]});
     if let Some(criteria) = delegated_criteria {
-        prepared["acceptance_criteria"] = criteria;
+        // The candidate is read by agents (verify, hand-over): it names the
+        // case files, it does not embed them.
+        prepared["acceptance_criteria"] = super::case_files::named(&criteria);
     }
     if let Some(outcome) = holdout {
         prepared["holdout_cases"] = outcome;

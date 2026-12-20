@@ -23,6 +23,20 @@ const labels: Record<string, string> = {
   insufficient: "依据不足",
 };
 
+/** How an answer field is edited: free text, a fixed choice, a table of
+ * text values keyed by name (for example "<row>:<field>"), or raw JSON. */
+function fieldKind(schema: Row): "text" | "enum" | "map" | "json" {
+  if (schema?.enum) return "enum";
+  if (schema?.type === "string") return "text";
+  if (
+    schema?.type === "object" &&
+    !schema.properties &&
+    schema.additionalProperties?.type === "string"
+  )
+    return "map";
+  return "json";
+}
+
 export function ServiceProgress({ item }: { item: Row }) {
   const p = item.progress;
   if (!p?.model_revision) return null;
@@ -92,10 +106,24 @@ export function ServiceDecision({
   const [error, setError] = useState("");
   const [attempt] = useState(() => crypto.randomUUID());
   const i = item.interaction,
-    properties = i.schema?.properties ?? {};
+    properties: Row = i.schema?.properties ?? {};
   const keys = Object.keys(properties);
-  if (keys.some((k) => properties[k].type !== "string" && !properties[k].enum))
-    return <p>请在相应业务页面核对材料后办理此待办。</p>;
+  // The handler may offer a prefilled answer in data.prefill, shaped like the
+  // answer schema; the person edits it instead of retyping every value.
+  const prefill: Row = i.data?.prefill ?? {};
+  const [maps, setMaps] = useState<Record<string, Record<string, string>>>(() =>
+    Object.fromEntries(
+      keys
+        .filter((k) => fieldKind(properties[k]) === "map")
+        .map((k) => [k, { ...(prefill[k] ?? {}) }]),
+    ),
+  );
+  const context = Object.fromEntries(
+    Object.entries(i.data ?? {}).filter(
+      ([k]) =>
+        !["prefill", "label", "question", "sha256", "options"].includes(k),
+    ),
+  );
   return (
     <form
       onSubmit={async (event) => {
@@ -109,7 +137,14 @@ export function ServiceDecision({
         setError("");
         try {
           const answer: Row = {};
-          for (const k of keys) if (data.get(k)) answer[k] = data.get(k);
+          for (const k of keys) {
+            const kind = fieldKind(properties[k]);
+            if (kind === "map") answer[k] = maps[k] ?? {};
+            else if (kind === "json") {
+              const text = String(data.get("json:" + k) ?? "").trim();
+              if (text) answer[k] = JSON.parse(text);
+            } else if (data.get(k)) answer[k] = data.get(k);
+          }
           if (action === "return" && properties.reason && !answer.reason)
             throw Error("请填写退回依据。");
           const ids = [];
@@ -147,26 +182,66 @@ export function ServiceDecision({
         <p>可选方案 {i.data.options.join("、")}</p>
       )}
       {i.data.sha256 && <small>送审稿 SHA-256 {i.data.sha256}</small>}
-      {keys.map((k) => (
-        <label key={k}>
-          {labels[k] ?? k}
-          {properties[k].enum ? (
-            <select name={k}>
-              {properties[k].enum.map((v: string) => (
-                <option key={v} value={v}>
-                  {labels[v] ?? v}
-                </option>
-              ))}
-            </select>
-          ) : (
+      {Object.keys(context).length > 0 && (
+        <details>
+          <summary>待办内容</summary>
+          <pre>{JSON.stringify(context, null, 2)}</pre>
+        </details>
+      )}
+      {keys.map((k) =>
+        fieldKind(properties[k]) === "map" ? (
+          <fieldset key={k}>
+            <legend>{properties[k].description ?? labels[k] ?? k}</legend>
+            {Object.keys(maps[k] ?? {}).length === 0 && (
+              <p>没有需要填写的项。</p>
+            )}
+            {Object.entries(maps[k] ?? {}).map(([entry, value]) => (
+              <label key={entry}>
+                {entry}
+                <input
+                  value={value}
+                  onChange={(event) =>
+                    setMaps({
+                      ...maps,
+                      [k]: { ...maps[k], [entry]: event.target.value },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+        ) : fieldKind(properties[k]) === "json" ? (
+          <label key={k}>
+            {properties[k].description ?? labels[k] ?? k}（JSON）
             <textarea
-              name={k}
-              required={i.schema.required?.includes(k)}
-              maxLength={properties[k].maxLength}
+              name={"json:" + k}
+              rows={6}
+              defaultValue={
+                k in prefill ? JSON.stringify(prefill[k], null, 2) : ""
+              }
             />
-          )}
-        </label>
-      ))}
+          </label>
+        ) : (
+          <label key={k}>
+            {labels[k] ?? k}
+            {properties[k].enum ? (
+              <select name={k}>
+                {properties[k].enum.map((v: string) => (
+                  <option key={v} value={v}>
+                    {labels[v] ?? v}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <textarea
+                name={k}
+                required={i.schema.required?.includes(k)}
+                maxLength={properties[k].maxLength}
+              />
+            )}
+          </label>
+        ),
+      )}
       {i.attachments && (
         <label>
           补充材料

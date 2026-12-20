@@ -163,6 +163,22 @@ pub(super) fn resolve(engine: &Engine, project: &str, verification: &Value) -> R
     Ok(out)
 }
 
+/// The case files named but not carried: a stored record (a candidate, an
+/// agent-readable output) keeps each file's name and digest, never its
+/// content. The trial reads the content from the sealed materials by digest.
+pub(super) fn named(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "content_base64")
+                .map(|(key, item)| (key.clone(), named(item)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(named).collect()),
+        other => other.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +233,17 @@ mod tests {
         let mut d = definition(json!([]), json!([]));
         d["contract"]["service_schema"] = json!({});
         check(&d).unwrap();
+    }
+
+    #[test]
+    fn a_stored_record_names_case_files_without_their_content() {
+        let criteria = json!({"verification":{"cases":[{"kind":"positive","files":[
+            {"name":"a.png","sha256":"aa","content_base64":"iVBORw0KGgo="}]}]}});
+        let stored = named(&criteria);
+        assert_eq!(
+            stored["verification"]["cases"][0]["files"][0],
+            json!({"name":"a.png","sha256":"aa"})
+        );
+        assert!(!stored.to_string().contains("content_base64"));
     }
 }

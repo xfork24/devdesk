@@ -333,6 +333,23 @@ pub(crate) fn first_fields(first: &Value, files: &Value) -> Result<serde_json::M
     Ok(fields)
 }
 
+/// The originals the signed first order uploads, in order: the case's
+/// `files` (each names its `sha256`), or the older `file_sha256` list.
+fn signed_upload(first: &Value) -> Value {
+    match first["files"].as_array() {
+        Some(files) => json!(
+            files
+                .iter()
+                .map(|f| f["sha256"].clone())
+                .collect::<Vec<_>>()
+        ),
+        None => first
+            .get("file_sha256")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    }
+}
+
 fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {
     let release = text(job, "release_id")?;
     let expected = &job["candidate"]["plan"]["first"];
@@ -366,11 +383,7 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         .map(|f| f["reference"]["sha256"].clone())
         .collect::<Vec<_>>();
     require(
-        expected
-            .get("file_sha256")
-            .cloned()
-            .unwrap_or_else(|| json!([]))
-            == json!(digests),
+        signed_upload(expected) == json!(digests),
         "首单上传原件与约定不一致",
     )?;
     let receipt = |id: &Value| tx.get("pilot_received", &hash(&(release, &r["id"], id)));
@@ -423,19 +436,33 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
             )?;
         }
     }
-    require(
-        r["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|f| f["kind"] == "final")
-            .all(|f| downloads.iter().any(|d| d["file_id"] == f["file_id"])),
-        "交付了未经首单计划核验的文件",
-    )?;
+    // The evidence digest stays the signed file's, when the plan signs one.
     let sha = downloads
         .first()
         .map(|row| row["sha256"].clone())
         .unwrap_or_else(|| json!(hash(&r["result"])));
+    // Every final file must be collected by the pilot, intact. Only a file
+    // the plan signs a digest for is also compared with that digest above;
+    // the plan signing only result fields does not make its files unverified.
+    for file in r["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f["kind"] == "final")
+    {
+        if downloads.iter().any(|d| d["file_id"] == file["file_id"]) {
+            continue;
+        }
+        let Some(download) = receipt(&file["file_id"])? else {
+            return Ok(None);
+        };
+        require(
+            download["owner"] == channel["owner"]
+                && download["sha256"] == file["reference"]["sha256"],
+            "试点下载凭证不符",
+        )?;
+        downloads.push(download);
+    }
     let first = json!({"root":r["id"],"entity":r["id"],"request_id":r["id"],"digest":r["digest"],"service":r["service"],
             "version":r["version"],"received_at":view["at"],"sha256":sha,"result_sha256":view["result"],
             "downloads":downloads,"verified_at":now()});

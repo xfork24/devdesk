@@ -28,8 +28,17 @@ type Binding = {
   export: string;
   home?: boolean;
 };
+/** A business of the package, its page entry and the services callers may
+ * use; the shell offers the platform's standard page for each service. */
+export type BusinessPage = {
+  id: string;
+  title?: string;
+  entry?: string | null;
+  services: { id: string; version: number; title?: string }[];
+};
 export type DomainView = {
   receive_action?: string | null;
+  businesses?: BusinessPage[];
   id: string;
   digest: string;
   version: string;
@@ -57,6 +66,7 @@ export type DomainView = {
 };
 export type Directory = {
   trust_sensitive?: boolean;
+  businesses?: BusinessPage[];
   epoch: number;
   domains?: DomainView[];
   active: Package | null;
@@ -201,6 +211,37 @@ export function checkDomainProject(
   );
 }
 
+/** The domain's only project, so a page that needs a project opens on it
+ * instead of asking the person to choose from a list of one. */
+export async function soleDomainProject(
+  domain: DomainView,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const page = (await rpc(
+    "query.project_directory",
+    { domain_id: domain.id, domain_epoch: domain.epoch, limit: 2 },
+    signal,
+  )) as { total_projects?: number; projects?: { id: string }[] };
+  return page?.total_projects === 1 ? page.projects?.[0]?.id : undefined;
+}
+
+/** The view of a service's standard page. */
+export const serviceViewOf = (service: { id: string; version: number }) =>
+  `service:${service.id}@${service.version}`;
+
+/** When the package's home page is a business's own service page (the home
+ * binding opens the business entry), the shell opens the platform's standard
+ * page for that business's service instead: one maintained page, not a copy
+ * in every package. Workbench packages without businesses keep their home. */
+export function standardServiceHome(directory?: Directory) {
+  const binding = supportedTarget(directory)?.bindings.find(({ home }) => home);
+  if (!binding) return undefined;
+  const business = directory?.businesses?.find(
+    (b) => b.entry && b.entry === binding.entry && b.services.length > 0,
+  );
+  return business ? serviceViewOf(business.services[0]) : undefined;
+}
+
 export function workbenchEntry(directory?: Directory) {
   return supportedTarget(directory)?.bindings.find(({ home }) => home)
     ?.contribution;
@@ -266,6 +307,7 @@ export function asDirectory(
     domains: directory.domains,
     active: domain.active,
     contributions: domain.contributions,
+    businesses: domain.businesses,
     targets: domain.targets,
     sources: domain.sources,
     agent_workflows: domain.agent_workflows,

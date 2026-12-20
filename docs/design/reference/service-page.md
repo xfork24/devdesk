@@ -1,0 +1,94 @@
+# 统一服务页面
+
+平台为每个领域服务提供一个标准页面。页面完全由服务的公开契约（`service.describe`）驱动，领域包不需要为服务手写页面。入口在工作台侧边栏：进入领域后，每个服务显示为「服务 · <名称>」。领域只有一个项目时会自动选中。
+
+实现：`web/src/kit/ServiceWorkbench.tsx`（页面）、`ServiceRequests.tsx`（请求列表）、`ServiceViews.tsx`（标准视图）、`ServiceDecision.tsx`（通用作答）；外壳接入在 `web/src/core/DomainWorkbench.tsx`。包内若需要同一页面，用 `devdesk-domain service-page` 生成（见下文“包内页面”）。
+
+## 三层
+
+| 层 | 写什么 | 适用 |
+|---|---|---|
+| 0 自动 | 什么都不写，只靠契约 | 大多数服务 |
+| 1 提示 | 服务契约里的 `ui`，只是数据 | 需要标签、字段顺序、视图选择 |
+| 2 区块 | `ui.slots` 把一个区块交给包内贡献 | 标准视图表达不了的交互（框选、绘图、多步向导） |
+
+### 第 0 层：按契约自动生成
+
+| 区块 | 依据 | 呈现 |
+|---|---|---|
+| 提交表单 | `input_schema` | 枚举→下拉，字符串→文本，数字→数字，布尔→勾选，其他→JSON |
+| 上传 | `min_files`、`max_files` | 多文件，数量校验，分块上传 |
+| 交付方式 | `modes` | 一个则固定，多个可选 |
+| 请求列表 | 服务请求 | 状态、进度、具体错误、取消、下载、签收 |
+| 原始文件 | 请求的输入文件 | 图片缩略图；每行一个文件时，第 i 个文件对应第 i 行 |
+| 结果 | `output_schema` | 对象数组→表格；其余标量→键值；见下文“结果视图” |
+| 作答 | 交互的 `schema` | 文本、枚举、文本映射（逐项编辑）、其他→JSON；记录复核见下文 |
+
+### 第 1 层：`ui` 提示
+
+写在 `domain.json` 的 `services[].ui`，结构由 `schemas/domain-package.schema.json` 约束（封闭对象，写错字段会被 SDK 和 Host 拒绝）。所有项都可省略，省略时按第 0 层推断。
+
+```json
+"ui": {
+  "fields": {"operation": {"label": "操作", "order": 1}, "batch_id": {"label": "要撤销的批次", "order": 2}},
+  "files": {"label": "打桩记录图片", "accept": ["image/png"]},
+  "result": {"view": "table", "table": "rows", "confidence": "confidences",
+             "flags": {"pending_review": "待复核", "unchecked": "待核"}, "threshold": 0.9},
+  "interaction": {"view": "records", "rows": "rows", "cells": "keys"},
+  "slots": {"interaction": {"contribution": "<包内贡献 id>"}}
+}
+```
+
+| 项 | 含义 |
+|---|---|
+| `fields.<输入>` | `label`、`order`、`hidden`、`widget`（text、textarea、number、date、select、checkbox） |
+| `files` | 上传区标签与 `accept` 文件类型 |
+| `result.view` | `table`、`fields`、`raw`（原样 JSON） |
+| `result.table` / `columns` / `labels` | 哪个数组作表格、显示哪些列、列名 |
+| `result.fields` | 需要显示的标量结果字段；不写则不显示（避免罗列内部字段） |
+| `result.confidence` | 置信度列表字段，元素为 `{row, field, confidence, box?, file?}`，`row` 从 1 起 |
+| `result.flags` | 每行的标记列表字段及其中文名，列表内是该行需提示的字段名 |
+| `result.threshold` | 低于等于该置信度的格高亮，缺省 0.9 |
+| `interaction.view` | `records`（记录复核网格）或 `form`（通用表单） |
+| `interaction.rows` / `cells` / `columns` | 交互数据里行数组、待确认格列表的字段名，网格列 |
+
+### 第 2 层：区块
+
+`ui.slots.result` 或 `ui.slots.interaction` 把该区块交给本包的一个界面贡献（`contribution` 必须在本包 `ui/contributions.json` 声明，Host 安装时检查）。外壳在包沙箱中渲染该贡献，路由参数带 `slot`、`request_id`、`service`、`version`；组件用 `useDomain().request` 调服务接口（`service.get`、`service.respond` 等）自行读写该请求，不能绕过服务契约。区块属于服务契约，须在 H1 中签署。
+
+## 记录看板（识别结果）
+
+识别类服务（每张图一行、每个字段一格）在复核中和交付后都用同一个看板：左侧是当前行的原图，右侧是识别表格。点表格行切换原图，点格子高亮图上对应的框。
+
+- 原图：请求的输入文件，第 i 张对应第 i 行（格子可用 `file` 指定从 0 起的图片序号）。
+- 框：格子带 `box: {x, y, w, h}`（相对图片宽高的比例，0–1），图上画出矩形并标注字段名和置信度；待确认、被标记或置信度不高于阈值的框为红色，其余为绿色。
+- 复核中：只有待确认的格可编辑（原地确认），其余只读；没有待确认格时不需要确认。
+- 交付后：同一看板只读显示；结果的标量字段默认不显示，只显示 `ui.result.fields` 点名的字段。
+
+## 结果视图
+
+- 表格：`result.table`（或推断出的第一个对象数组）。列为数组元素的属性，字符串数组属性视为“标记列表”，不作为列。
+- 高亮：格子出现在该行某个标记列表里，或置信度不高于阈值，则高亮，悬停显示标记名与置信度。
+- 标量字段只显示 `ui.result.fields` 点名的。文件由请求列表的下载按钮提供。
+
+## 记录复核（交互）
+
+当交互的答复 schema 含一个“文本映射”属性（`type: object`、`additionalProperties: {type: string}`），且交互数据里有行数组（缺省 `rows`）时，显示为复核网格：
+
+- 每行一条记录，列为记录的字段。
+- 待确认格：交互数据 `data.keys`（可由 `ui.interaction.cells` 改名）列出的格，元素为 `{key: "<行号>:<字段>", current, confidence, box?, file?}`；或 `data.prefill.<答复属性>` 的键。待确认格高亮、可编辑，显示置信度。
+- 全部格（可选）：`data.cells`，元素为 `{key, confidence, box?, file?}`，用于在图上画出高置信的框。
+- 预填：`data.prefill` 是一份符合答复 schema 的答复（例如 `{"values": {"1:pile_id_1": "TTF3-21940"}}`），优先于 `keys` 里的 `current`。
+- 提交的答复为 `{<答复属性>: {"<行号>:<字段>": 值}}`，与签署的答复 schema 一致。
+
+其他交互按通用表单作答，同样读取 `data.prefill` 作为初值。
+
+## 包内页面
+
+签了工作台页面（`frontend` 为 `workbench` 或 `internal`）的委托，验收标准带 `verification.page = "standard"`：业务入口必须是标准服务页面，在包目录运行
+
+```bash
+devdesk-domain service-page <包目录> [--service <服务 id>]
+```
+
+生成 `ui/web/service.mjs`、页面贡献与首页绑定。两侧试运行器逐字比对页面模板，并核对页面指向已签服务与版本。该页面与外壳侧边栏中的标准页面是同一组件。

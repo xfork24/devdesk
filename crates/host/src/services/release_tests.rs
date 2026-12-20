@@ -115,7 +115,9 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     readback(&db.read(), &a, &request)?;
     let mut dynamic = job.clone();
     dynamic["candidate"]["plan"]["first"]["expected"] = json!({"name":"trial"});
-    assert!(first(&workspace, &dynamic).is_err());
+    // A plan that signs only result fields: the file is not refused for
+    // lacking a sealed digest, the first order waits until it is collected.
+    assert!(first(&workspace, &dynamic)?.is_none());
     dynamic["candidate"]["trial"] =
         json!({"archive_sha256":"candidate","first_files":{"detail":"content"}});
     assert!(first(&workspace, &dynamic)?.is_none());
@@ -163,4 +165,18 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     assert_eq!(db.read().get("published", &key)?, Some(Value::Null));
     assert_eq!(db.read().get("grant", "replacement")?, Some(Value::Null));
     Ok(())
+}
+
+#[test]
+fn the_signed_first_order_upload_is_read_from_its_case_files() {
+    // Round 7: the signed first order names its originals as case `files`.
+    let first = json!({"input":{},"files":[{"material_id":"m","name":"a.png","sha256":"aa"},
+        {"material_id":"n","name":"b.png","sha256":"bb"}]});
+    assert_eq!(super::signed_upload(&first), json!(["aa", "bb"]));
+    // Older definitions still list the digests directly, or upload nothing.
+    assert_eq!(
+        super::signed_upload(&json!({"file_sha256":["cc"]})),
+        json!(["cc"])
+    );
+    assert_eq!(super::signed_upload(&json!({"input":{}})), json!([]));
 }

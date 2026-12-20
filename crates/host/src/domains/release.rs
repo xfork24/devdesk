@@ -54,16 +54,27 @@ fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
     signed_output(engine, &h, tag)
 }
 
+/// The workflow is waiting for a person, not stopped: paused (a takeover, an
+/// operator pause) or failed at a step that can still be retried. Only a
+/// cancellation ends it, so only a cancellation may block the release.
+fn waiting_for_recovery(engine: &Engine, root: &str) -> Result<bool> {
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    let cancelled =
+        h.instance.cancel_requested || matches!(h.instance.status, StepExecutionStatus::Cancelled);
+    Ok(!cancelled
+        && (h.instance.paused || matches!(h.instance.status, StepExecutionStatus::Failed)))
+}
+
+fn stopped(h: &WorkflowHeaderFacts) -> bool {
+    h.instance.cancel_requested
+        || matches!(
+            h.instance.status,
+            StepExecutionStatus::Cancelled | StepExecutionStatus::Failed
+        )
+}
+
 fn require_active(h: &WorkflowHeaderFacts) -> Result<()> {
-    require(
-        !h.instance.paused
-            && !h.instance.cancel_requested
-            && !matches!(
-                h.instance.status,
-                StepExecutionStatus::Cancelled | StepExecutionStatus::Failed
-            ),
-        "执行已停止或暂停",
-    )
+    require(!h.instance.paused && !stopped(h), "执行已停止或暂停")
 }
 
 fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<(String, Value)> {
@@ -2246,6 +2257,12 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
         let Some(row) = engine.store.extension_state_get(NS, &row.key)? else {
             continue;
         };
+        // A paused workflow, or one failed at a retryable step (for example a
+        // hand-over review run before the first order), is waiting: leave the
+        // job and its pilot as they are and look again after it recovers.
+        if waiting_for_recovery(engine, text(&row.value, "root")?)? {
+            continue;
+        }
         if let Err(error) = advance(app, engine, &row)
             && !error.retryable_conflict()
         {

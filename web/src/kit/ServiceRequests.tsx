@@ -1,5 +1,12 @@
 import { ServiceDecision, ServiceProgress } from "./ServiceDecision";
-import { useEffect, useState } from "react";
+import {
+  RecordsReview,
+  ResultView,
+  recordsReview,
+  resultLayout,
+  type ServiceUi,
+} from "./ServiceViews";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
 
 const stages: Record<string, string> = {
@@ -21,7 +28,15 @@ type Props = {
   title?: string;
   selectedRequest?: string;
   showSubmission?: boolean;
+  /** Start expanded, for a page whose purpose is these requests. */
+  initiallyOpen?: boolean;
   onOpen?: (id: string) => void;
+  /** The service's public contract: with it each request shows its source
+   * files, its result in the standard views and record reviews as a grid. */
+  contract?: Row;
+  /** A section the contract hands to the package's own component
+   * (`ui.slots`); the host renders it. */
+  renderSlot?: (slot: string, contribution: string, item: Row) => ReactNode;
 };
 
 /** A compact, opt-in inbox. A project switch remounts the component. Drafts
@@ -35,8 +50,16 @@ export function ServiceRequests({
   title = "服务请求与交付",
   selectedRequest,
   showSubmission,
+  initiallyOpen,
+  contract,
+  renderSlot,
 }: Props) {
-  const [open, setOpen] = useState(!!selectedRequest);
+  const ui: ServiceUi | undefined = contract?.ui;
+  const slot = (name: string) =>
+    renderSlot && ui?.slots?.[name]?.contribution
+      ? ui.slots[name].contribution
+      : undefined;
+  const [open, setOpen] = useState(!!selectedRequest || !!initiallyOpen);
   const [items, setItems] = useState<Row[]>([]);
   const [cursor, setCursor] = useState<number>();
   const [history, setHistory] = useState<(number | undefined)[]>([]);
@@ -145,6 +168,10 @@ export function ServiceRequests({
           prompt.schema.properties[field].type === "string";
         const key = prompt?.interaction_id;
         const answer = answers[key] ?? "";
+        const custom = prompt ? slot("interaction") : undefined;
+        const review =
+          contract && prompt && !custom ? recordsReview(prompt, ui) : undefined;
+        const resultSlot = item.result ? slot("result") : undefined;
         return (
           <article key={id}>
             <p>
@@ -166,7 +193,33 @@ export function ServiceRequests({
               </p>
             )}
             <ServiceProgress item={item} />
-            {prompt && !canReply && (
+            {custom && renderSlot!("interaction", custom, item)}
+            {review && (
+              <RecordsReview
+                key={key}
+                item={item}
+                ui={ui}
+                busy={busy}
+                request={request}
+                scope={{ project_id: projectId, service, version }}
+                labels={resultLayout(contract?.output_schema, ui).labels}
+                submit={(payload) => act("service.respond", id, payload)}
+              />
+            )}
+            {contract &&
+              item.result &&
+              (resultSlot ? (
+                renderSlot!("result", resultSlot, item)
+              ) : (
+                <ResultView
+                  item={item}
+                  output={contract.output_schema}
+                  ui={ui}
+                  request={request}
+                  scope={{ project_id: projectId, service, version }}
+                />
+              ))}
+            {prompt && !canReply && !custom && !review && (
               <ServiceDecision
                 key={key}
                 request={request}
@@ -176,7 +229,7 @@ export function ServiceRequests({
                 submit={(payload) => act("service.respond", id, payload)}
               />
             )}
-            {canReply && (
+            {canReply && !custom && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();

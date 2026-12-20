@@ -68,6 +68,46 @@ pub struct StepProfile {
     pub required_skill_refs: Vec<Id>,
 }
 
+/// Tags that make a base step an obligation of every plan composed from it: a
+/// human decision, a delegation grant or a release hand-over. A planner may
+/// reorder and regroup work, but may not drop these.
+const OBLIGATION_TAGS: &[&str] = &[
+    "required-decision:",
+    "delegation-grant:",
+    "release-handover:",
+];
+
+/// Every obligation step of the base workflow has a node producing its
+/// delivery in the composed plan, or the plan is refused naming what is missing.
+fn require_obligations(steps: &[Value], contract: &ComposeContract) -> Result<()> {
+    let produced: BTreeSet<&str> = steps
+        .iter()
+        .filter_map(|step| step["outputs"]["result"]["delivery_ref"].as_str())
+        .collect();
+    let mut missing: Vec<String> = Vec::new();
+    for (id, profile) in &contract.step_profiles {
+        let Some(tag) = profile
+            .tags
+            .iter()
+            .find(|tag| OBLIGATION_TAGS.iter().any(|kind| tag.starts_with(kind)))
+        else {
+            continue;
+        };
+        let delivery = id.split('#').next().unwrap_or(id);
+        if !produced.contains(delivery) {
+            let kind = tag.split(':').next().unwrap_or(tag);
+            missing.push(format!("{delivery}（{kind}）"));
+        }
+    }
+    require(
+        missing.is_empty(),
+        format!(
+            "计划缺少基础流程必经的步骤：{}。自行规划可以重排和合并工作，但不能去掉人工决定、委托授权和交接；请按基础流程补齐这些交付",
+            missing.join("、")
+        ),
+    )
+}
+
 /// Identity of a base step whose delivery type is produced by several base steps: such a step
 /// can only be matched by its key, so its profile and obligations hang on this composite id.
 pub fn shared_step_id(delivery: &str, key: &str) -> String {
@@ -414,6 +454,8 @@ impl AgentPlanProposal {
                 steps.push(step);
             }
         }
+
+        require_obligations(&steps, contract)?;
 
         // Compiler-supplied platform semantics, inherited by delivery type.
         let mut by_delivery: BTreeMap<String, String> = BTreeMap::new();
@@ -872,6 +914,77 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.message.contains("workspace_input"));
+    }
+
+    #[test]
+    fn a_composed_plan_keeps_the_base_decisions_delegation_and_handover() {
+        // Round 8: asked to change a page, the planner composed engineering
+        // steps only (edit, publish, merge) and dropped every decision,
+        // the delegation and the hand-over of the base workflow.
+        let mut contract = ComposeContract::default();
+        for (delivery, tag) in [
+            ("d.definition:1", "required-decision:definition"),
+            ("d.implement:1", "delegation-grant:x.authorization:1"),
+            ("d.handover:1", "release-handover:verified"),
+        ] {
+            contract.step_profiles.insert(
+                delivery.into(),
+                StepProfile {
+                    tags: vec![tag.into()],
+                    ..StepProfile::default()
+                },
+            );
+        }
+        let node = |key: &str, deps: &[&str], delivery: &str| {
+            json!({"key": key, "dependencies": deps, "role_ref": "role-dev:1",
+                   "task": key, "delivery_ref": delivery})
+        };
+        let shortcut: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "直接改页面",
+            "nodes": [node("modify_page", &[], "d.implement:1")],
+            "result": "modify_page"
+        }))
+        .unwrap();
+        let refused = shortcut
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap_err();
+        assert!(
+            refused.message.contains("d.definition:1"),
+            "{}",
+            refused.message
+        );
+        assert!(
+            refused.message.contains("d.handover:1"),
+            "{}",
+            refused.message
+        );
+        assert!(
+            !refused.message.contains("d.implement:1"),
+            "{}",
+            refused.message
+        );
+        let full: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "完整链路",
+            "nodes": [
+                node("definition", &[], "d.definition:1"),
+                node("implement", &["definition"], "d.implement:1"),
+                node("handover", &["implement"], "d.handover:1"),
+            ],
+            "result": "handover"
+        }))
+        .unwrap();
+        full.compose_with_contract(
+            "role-dev:1",
+            &roles(),
+            "builtin-devdesk-delivery-text:1",
+            &contract,
+        )
+        .unwrap();
     }
 
     #[test]

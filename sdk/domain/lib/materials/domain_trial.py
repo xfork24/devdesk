@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -12,6 +13,33 @@ from inputs import Invalid, digest, require
 from trial import isolated_host
 
 
+def standard_page(archive, manifest, verification):
+    """A signed workbench page is the SDK's standard service page for the
+    signed service: the template verbatim, then one line naming the service.
+    Both sides run this same check, so the rule is the same on both."""
+    business = next(
+        (b for b in manifest.get("businesses", []) if b.get("id") == verification["business_id"]),
+        None,
+    )
+    require(business and business.get("entry"), "签署了工作台页面，但业务没有页面入口")
+    text = archive.read(business["entry"]).decode("utf-8")
+    template = (Path(os.environ["DEVDESK_SDK"]) / "lib" / "service-page.mjs").read_text("utf-8")
+    require(
+        text.startswith(template),
+        "业务页面不是平台标准服务页面：请用 devdesk-domain service-page 生成，不要手写",
+        business["entry"],
+    )
+    rest = text[len(template):].strip()
+    prefix = "const service = "
+    require(rest.startswith(prefix) and rest.endswith(";"), "标准服务页面缺少服务说明行", business["entry"])
+    named = json.loads(rest[len(prefix):-1])
+    require(
+        named.get("id") == verification["service"] and named.get("version") == verification["version"],
+        "标准服务页面指向的服务或版本与签署不同",
+        business["entry"],
+    )
+
+
 def inspect_archive(path, verification, domain):
     # Read only known entries after Host review. Never unpack or run a build
     # script supplied in the candidate.
@@ -19,6 +47,8 @@ def inspect_archive(path, verification, domain):
         manifest = json.loads(archive.read("manifest.json"))
         require(manifest["id"] == domain, "候选包与签署的领域不同")
         if verification.get("kind") == "service":
+            if verification.get("page") == "standard":
+                standard_page(archive, manifest, verification)
             return manifest, None, []
         types = json.loads(archive.read(manifest["entity_types"]))
         flow = verification["workflow_ref"]

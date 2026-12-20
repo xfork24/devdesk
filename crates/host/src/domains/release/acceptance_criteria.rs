@@ -82,6 +82,11 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
         if let Some(cases) = tests["cases"].as_array_mut() {
             cases.retain(|case| case["kind"] != "holdout");
         }
+        // A signed page is the platform's standard service page for the
+        // signed service; the trial runner checks it on both sides.
+        if page {
+            tests["page"] = json!("standard");
+        }
         out["verification"] = tests;
     }
     Some(out)
@@ -146,6 +151,23 @@ mod tests {
     fn signed(contract: Value) -> Value {
         json!({"blueprint":{"domain":"piling.report"},"contract":contract,
             "verification":{"kind":"service","cases":[]}})
+    }
+
+    #[test]
+    fn a_signed_page_is_the_standard_service_page() {
+        let workbench = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+            "frontend":"workbench","delivery_modes":["none"]}));
+        assert_eq!(
+            state(&workbench).unwrap()["verification"]["page"],
+            "standard"
+        );
+        let headless = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+            "frontend":"headless","delivery_modes":["none"]}));
+        assert!(
+            state(&headless).unwrap()["verification"]
+                .get("page")
+                .is_none()
+        );
     }
 
     #[test]

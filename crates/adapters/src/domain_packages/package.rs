@@ -446,6 +446,18 @@ impl Package {
                 }
             }
         }
+        // A service's standard page may hand a section to this package's own
+        // component; that component must be one of its declared contributions.
+        let declared: BTreeSet<&str> = contributions.iter().map(|c| c.id.as_str()).collect();
+        for service in &manifest.services {
+            for slot in service["ui"]["slots"].as_object().into_iter().flatten() {
+                let id = slot.1["contribution"].as_str().unwrap_or_default();
+                require(
+                    declared.contains(id),
+                    format!("服务页面区块 {} 指向未声明的界面贡献 {id}", slot.0),
+                )?;
+            }
+        }
         if let Some(body) = files.get("configurations/manifest.json") {
             let value: Value =
                 serde_json::from_slice(body).map_err(|_| invalid("领域配置包清单不是有效 JSON"))?;
@@ -736,6 +748,36 @@ impl Package {
         let review_digest = digest(out.to_string().as_bytes());
         out["review_digest"] = json!(review_digest);
         out
+    }
+
+    /// The package's businesses with their page entry and the services a
+    /// caller may use (not internal, with a handler): the shell offers the
+    /// platform's standard page for each of them.
+    pub(super) fn business_pages(&self) -> Value {
+        let offered = |id: &Value, version: &Value| {
+            self.manifest.services.iter().find(|s| {
+                &s["id"] == id
+                    && &s["version"] == version
+                    && s["internal"] != true
+                    && s["handler"].is_string()
+            })
+        };
+        json!(
+            self.manifest
+                .businesses
+                .iter()
+                .map(|b| {
+                    let services = b["services"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|r| offered(&r["id"], &r["version"]))
+                        .map(|s| json!({"id":s["id"],"version":s["version"],"title":s["title"]}))
+                        .collect::<Vec<_>>();
+                    json!({"id":b["id"],"title":b["title"],"entry":b["entry"],"services":services})
+                })
+                .collect::<Vec<_>>()
+        )
     }
 
     pub(super) fn summary(&self) -> Value {

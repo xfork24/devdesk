@@ -24,6 +24,8 @@ export * from "./OrchestrationDiscussion";
 export * from "./PlanningProgress";
 export * from "./RoleManager";
 export * from "./ServiceRequests";
+export * from "./ServiceWorkbench";
+export * from "./ServiceViews";
 export * from "./RoleConversation";
 export * from "./RuntimePreparationStatus";
 export * from "./RuntimeSettings";

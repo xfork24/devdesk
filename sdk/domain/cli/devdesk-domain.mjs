@@ -55,6 +55,7 @@ import {
 } from "../lib/sign.mjs";
 import { inspectWasmModule, wasmNodeArgs } from "../lib/wasm.mjs";
 import { writeWasmScaffold } from "../lib/wasm-scaffold.mjs";
+import { writeServicePage } from "../lib/service-model.mjs";
 import { zip } from "../lib/zip.mjs";
 
 const fail = (message) => {
@@ -645,6 +646,12 @@ try {
       `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${requires.handlers.length} 个平台处理器，${requires.extensions.length} 个扩展组\n` +
         `L2 领域处理器 ${handlers} 个，L3 自带前端目标 ${targets} 个`,
     );
+  } else if (command === "service-page") {
+    const directory = path.resolve(positional() ?? ".");
+    const written = writeServicePage(directory, option("--service"));
+    console.log(
+      `devdesk-domain: 标准服务页面已写入 ${written.entry}（${written.service} v${written.version}，贡献 ${written.contribution}）`,
+    );
   } else if (command === "test") {
     const sdk = targetSdk();
     const directory = path.resolve(positional() ?? ".");
@@ -1085,7 +1092,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
+      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
     );
   }
 } catch (error) {
