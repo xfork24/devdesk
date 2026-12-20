@@ -527,17 +527,10 @@ pub struct ConfiguredSpecification {
 }
 impl ConfiguredSpecification {
     pub fn validate(&self) -> Result<()> {
+        require(!self.body.trim().is_empty(), "Spec 需要非空正文")?;
         require(
-            !self.body.trim().is_empty() && self.body.len() <= TASK_TEXT_LIMIT,
-            "Spec 需要非空正文",
-        )?;
-        require(
-            self.checks.len() <= 128
-                && serde_json::to_vec(&self.checks)
-                    .map_err(|e| err("invalid_spec", e.to_string()))?
-                    .len()
-                    <= TASK_TEXT_LIMIT,
-            "Spec 检查项超过数量或文本上限",
+            serde_json::to_vec(&self.checks).is_ok(),
+            "Spec 检查项无法序列化",
         )?;
         let mut keys = BTreeSet::new();
         for check in &self.checks {
@@ -880,7 +873,6 @@ impl WorkflowDefinition {
             allowed.insert(&step.key);
             policy.rejected_when.validate(self, &allowed, 0)?;
         }
-        let mut task_bytes = 0;
         for step in &self.steps {
             valid_key(&step.key)?;
             require(
@@ -895,11 +887,7 @@ impl WorkflowDefinition {
                         format!("{}: 请选择执行 Role", step.name),
                     )?;
                     let task = step.task_instructions.as_deref().unwrap_or("");
-                    require(
-                        !task.trim().is_empty() && task.len() <= TASK_TEXT_LIMIT,
-                        "Agent 任务必填且最多 32 KiB",
-                    )?;
-                    task_bytes += task.len();
+                    require(!task.trim().is_empty(), "Agent 任务必填")?;
                 }
                 executor => {
                     require(
@@ -1006,10 +994,6 @@ impl WorkflowDefinition {
             completion_scope.insert(&step.key);
             step.completion.validate(self, &completion_scope, 0)?;
         }
-        require(
-            task_bytes <= TASK_WORKFLOW_LIMIT,
-            "流程任务正文合计超过 1 MiB",
-        )?;
         for port in self.outputs.values() {
             self.source(port, &keys)?;
         }

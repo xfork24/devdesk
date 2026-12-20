@@ -35,10 +35,6 @@ impl DeliveryTypeDefinition {
             )?;
         }
         require(
-            self.body.len() <= TASK_TEXT_LIMIT,
-            "Delivery 正文最多 32 KiB；内容要求由根级 spec_refs 承担",
-        )?;
-        require(
             is_known_format(&self.format),
             "Delivery 格式不受支持，扩展格式须写成 x.<扩展>/<名字>",
         )?;

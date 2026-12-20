@@ -19,7 +19,6 @@ pub const EXTENSION_REF: &str = "core.workspace/1";
 pub const SNAPSHOT_INPUT: &str = "core.workspace.snapshot";
 
 const MAX_FILES_PER_OP: usize = 64;
-const MAX_FILE_BYTES: usize = 512 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 256 * 1024;
 
 pub struct CoreWorkspaceExtension;
@@ -143,15 +142,10 @@ fn apply_file_writes(dir: &Path, writes: &serde_json::Map<String, Value>) -> Res
                 }
             }
             Value::String(text) => {
-                require(text.len() <= MAX_FILE_BYTES, "工作区单文件大小超过 512 KiB")?;
                 fs::write(&full, text.as_bytes()).map_err(storage)?;
             }
             other => {
                 let encoded = serde_json::to_vec_pretty(other).map_err(storage)?;
-                require(
-                    encoded.len() <= MAX_FILE_BYTES,
-                    "工作区单文件大小超过 512 KiB",
-                )?;
                 fs::write(&full, encoded).map_err(storage)?;
             }
         }
@@ -437,7 +431,6 @@ impl PlatformExtension for CoreWorkspaceExtension {
                 reject_symlink(&full)?;
                 require(full.is_file(), "要导出的工作区文件不存在")?;
                 let bytes = fs::read(&full).map_err(storage)?;
-                require(bytes.len() <= MAX_FILE_BYTES, "导出文件超过 512 KiB 限制")?;
                 let text = std::str::from_utf8(&bytes)
                     .map_err(|_| err("invalid_params", "导出文件需要有效 UTF-8 文本"))?;
                 let category = plan["category"].as_str().unwrap_or("core-workspace");

@@ -580,10 +580,6 @@ pub(crate) fn task_input_with_renderer(
     }
     crate::step_sessions::repair_contract(execution, &mut input["output_contract"]);
     let input = serde_json::to_string(&input).map_err(|e| err("serialization", e.to_string()))?;
-    require(
-        input.len() <= TASK_PAYLOAD_LIMIT,
-        "步骤任务及输入超过 512 KiB",
-    )?;
     Ok(input)
 }
 

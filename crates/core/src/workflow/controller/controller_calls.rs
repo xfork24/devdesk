@@ -996,10 +996,6 @@ impl Engine {
             if method == "workflow.change.preview" {
                 result.as_object_mut().unwrap().remove("document");
             }
-            require(
-                result.to_string().len() <= 256 * 1024,
-                "查询结果过大，请使用分页或分块读取",
-            )?;
             return Ok(result);
         }
         let target = if method == "workflow.start" {

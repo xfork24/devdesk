@@ -452,10 +452,6 @@ impl Engine {
                 value,
             });
         }
-        require(
-            input.len() <= TASK_PAYLOAD_LIMIT,
-            "正式输入超过任务正文预算",
-        )?;
         self.admit_native_conversation_input(
             c,
             fingerprint,

@@ -1,7 +1,4 @@
-//! Technical payload bounds shared by the canonical Workflow task renderer.
-pub const TASK_TEXT_LIMIT: usize = 32 * 1024;
-pub const TASK_WORKFLOW_LIMIT: usize = 1024 * 1024;
-pub const TASK_PAYLOAD_LIMIT: usize = 512 * 1024;
+//! Constants shared by the canonical Workflow task renderer.
 /// Large-output reading mechanism named inside task contracts: the platform tool the
 /// agent must page through, and the first-chunk size it receives inline.
 pub const OUTPUT_READ_CALL_NAME: &str = "devdesk_workflow_outputs_read";
