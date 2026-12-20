@@ -12,8 +12,8 @@
     "mode": "agent_auto"
   },
   "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
-  "standard_ref": "domain-onboarding.standard:14",
-  "workflow_ref": "domain-onboarding.onboarding:8",
+  "standard_ref": "domain-onboarding.standard:15",
+  "workflow_ref": "domain-onboarding.onboarding:9",
   "authoring": {
     "schema_version": 1,
     "generator": "devdesk-domain/v1",

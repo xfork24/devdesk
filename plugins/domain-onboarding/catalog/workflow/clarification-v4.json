@@ -1,9 +1,9 @@
 {
   "type": "workflow",
-  "identity": "domain-onboarding.model_review",
-  "revision": 3,
+  "identity": "domain-onboarding.clarification",
+  "revision": 4,
   "scope": "global",
-  "name": "Domain Model Review",
+  "name": "Business Clarification",
   "data": {
     "schema_version": 6,
     "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
@@ -16,23 +16,23 @@
     "stages": [
       {
         "key": "work",
-        "name": "Domain Model Review"
+        "name": "Business Clarification"
       }
     ],
     "inputs": {
       "request": {
-        "delivery_ref": "domain-onboarding.model_review_input:1"
+        "delivery_ref": "domain-onboarding.clarification_input:1"
       }
     },
     "steps": [
       {
         "key": "consult",
-        "name": "Domain Model Review",
+        "name": "Business Clarification",
         "stage": "work",
         "dependencies": [],
         "executor": {
           "type": "agent",
-          "role_ref": "domain-onboarding.role.reviewer:1"
+          "role_ref": "domain-onboarding.role.analyst:1"
         },
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
@@ -46,22 +46,22 @@
             }
           }
         },
-        "task_instructions": "# 领域模型复核\n\n- 仅处理当前单项委托，不启动新接入、不要求上线审批、不披露内部处理记录。\n- 依据原要求和样例独立检查对象关系、状态流转、权限与例外，至少给出一条可推翻错误模型的反例及修订建议与依据。\n- 材料不足时通过 `needs_input` 沿原委托提问，严禁代替业务方批准模型。\n- 在 `summary` 回应委托完成条件，在 `evidence` 列出来源，在 `examples` 给出可复核样例。",
+        "task_instructions": "# 业务澄清\n\n- 仅处理当前单项委托，不启动新接入、不要求上线审批、不披露内部处理记录。\n- 列清歧义、不同解释与受影响的验收条件，严格区分原要求、原材料、用户答复与假设。\n- 缺少关键事实或存在多种合理解释时，通过 `needs_input` 沿原委托提问并由业务负责人决定。\n- 在 `summary` 回应委托完成条件，在 `evidence` 列出来源，在 `examples` 给出可复核的正反例。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.model_review_result:1"
+            "delivery_ref": "domain-onboarding.clarification_result:1"
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:4"
+          "domain-onboarding.skill.analyst:5"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.model_review_result:1"
+          "domain-onboarding.spec.clarification_result:1"
         ]
       }
     ]

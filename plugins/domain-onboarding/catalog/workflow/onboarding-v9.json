@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.onboarding",
-  "revision": 8,
+  "revision": 9,
   "scope": "global",
   "name": "Domain Service Onboarding & First-Use Handover",
   "data": {
@@ -98,7 +98,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.engineer:7"
+          "domain-onboarding.skill.engineer:8"
         ],
         "spec_refs": [
           "domain-onboarding.spec.repository_receipt:1"
@@ -137,7 +137,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.analyst:4"
+          "domain-onboarding.skill.analyst:5"
         ],
         "spec_refs": [
           "domain-onboarding.spec.interview_notes:2"
@@ -195,7 +195,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.architect:4"
+          "domain-onboarding.skill.architect:5"
         ],
         "spec_refs": [
           "domain-onboarding.spec.onboarding_outline:4"
@@ -261,7 +261,7 @@
           "value": []
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:4"
+          "domain-onboarding.skill.reviewer:5"
         ],
         "spec_refs": [
           "domain-onboarding.spec.findings:1"
@@ -418,7 +418,7 @@
           ]
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.analyst:4"
+          "domain-onboarding.skill.analyst:5"
         ],
         "spec_refs": [
           "domain-onboarding.spec.onboarding_definition:3"
@@ -476,7 +476,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.engineer:7"
+          "domain-onboarding.skill.engineer:8"
         ],
         "spec_refs": [
           "domain-onboarding.spec.onboarding_implementation:3"
@@ -529,7 +529,7 @@
           "delegation-accepted"
         ],
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:4"
+          "domain-onboarding.skill.reviewer:5"
         ],
         "spec_refs": [
           "domain-onboarding.spec.delivery_review:1"

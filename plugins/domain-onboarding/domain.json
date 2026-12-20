@@ -246,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:8"
+            "type_ref": "domain-onboarding.onboarding:9"
           }
         },
         "matter.authorize": {
@@ -546,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:8"
+            "type_ref": "domain-onboarding.onboarding:9"
           }
         },
         "launch": {
@@ -900,7 +900,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:8"
+            "type_ref": "domain-onboarding.onboarding:9"
           }
         },
         "launch": {
@@ -908,8 +908,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:8",
-            "standard_ref": "domain-onboarding.standard:14"
+            "workflow_ref": "domain-onboarding.onboarding:9",
+            "standard_ref": "domain-onboarding.standard:15"
           }
         },
         "link": {
@@ -1151,8 +1151,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.clarification:3",
-            "standard_ref": "domain-onboarding.consultation:4"
+            "workflow_ref": "domain-onboarding.clarification:4",
+            "standard_ref": "domain-onboarding.consultation:5"
           }
         },
         "snapshot": {
@@ -1324,8 +1324,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.model_review:3",
-            "standard_ref": "domain-onboarding.consultation:4"
+            "workflow_ref": "domain-onboarding.model_review:4",
+            "standard_ref": "domain-onboarding.consultation:5"
           }
         },
         "snapshot": {

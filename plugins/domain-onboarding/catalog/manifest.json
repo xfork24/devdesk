@@ -804,13 +804,13 @@
       "delivery_type/onboarding_definition-v4.json"
     ],
     "workflow": [
-      "workflow/onboarding-v8.json",
-      "workflow/clarification-v3.json",
-      "workflow/model_review-v3.json"
+      "workflow/onboarding-v9.json",
+      "workflow/clarification-v4.json",
+      "workflow/model_review-v4.json"
     ],
     "standard": [
-      "standard/standard-v14.json",
-      "standard/consultation-v4.json"
+      "standard/standard-v15.json",
+      "standard/consultation-v5.json"
     ]
   },
   "defaults": "defaults.json",
