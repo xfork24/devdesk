@@ -582,6 +582,10 @@ impl EngineExtension for EngineeringEngineExtension {
         code == delivery_recovery::DELIVERY_CONFLICT
     }
 
+    fn is_upstream_defect_failure_code(&self, code: &str) -> bool {
+        code == platform_delivery::CANDIDATE_REFUSED
+    }
+
     fn rework_failed_step(
         &self,
         engine: &Engine,

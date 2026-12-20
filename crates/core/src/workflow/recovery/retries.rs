@@ -23,6 +23,25 @@ fn workspace_source_binding(step: &StepDefinition) -> Option<&PortSource> {
     None
 }
 
+/// A step that depends on `step` failed before any external effect with a
+/// code that names an upstream defect.
+fn refused_downstream(
+    steps: &[StepExecution],
+    impacted: &BTreeSet<String>,
+    step: &str,
+    names_upstream_defect: impl Fn(&str) -> bool,
+) -> bool {
+    steps.iter().any(|candidate| {
+        candidate.step != step
+            && impacted.contains(&candidate.step)
+            && candidate.status == StepExecutionStatus::Failed
+            && candidate.failure.as_ref().is_some_and(|failure| {
+                failure.effect == ExecutionFailureEffect::NotApplied
+                    && names_upstream_defect(&failure.code)
+            })
+    })
+}
+
 impl Engine {
     pub(crate) fn rust_retry_count(
         &self,
@@ -325,7 +344,18 @@ impl Engine {
                         })
                 })
             });
-        if confirmation_blocked_rework {
+        // A downstream check refused the work before any effect: nobody
+        // rejected it in a review, so the manager sends the producing step
+        // back on its own stated finding.
+        let upstream_defect_rework = rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && refused_downstream(&root.instance.steps, &impacted, &execution.step, |code| {
+                crate::registered_engine_extensions()
+                    .iter()
+                    .any(|ext| ext.is_upstream_defect_failure_code(code))
+            });
+        if confirmation_blocked_rework || upstream_defect_rework {
             let reason = commit.command.payload["reason"]
                 .as_str()
                 .filter(|reason| !reason.trim().is_empty());
@@ -354,6 +384,7 @@ impl Engine {
             !rework
                 || scope.is_some()
                 || confirmation_blocked_rework
+                || upstream_defect_rework
                 || delegation_stopped
                 || root.instance.plan.document.rework_policies.is_empty()
                 || matches!(commit.context.actor(), WorkflowActor::Human),
@@ -1179,5 +1210,93 @@ impl Engine {
         next.runtime_context["reconciliation_request_id"] = json!(id);
         commit.step(resources, &mut next)?;
         Ok(next)
+    }
+}
+
+#[cfg(test)]
+mod upstream_defect_tests {
+    use super::*;
+
+    fn step(
+        name: &str,
+        status: StepExecutionStatus,
+        failure: Option<(&str, ExecutionFailureEffect)>,
+    ) -> StepExecution {
+        let mut execution: StepExecution = serde_json::from_value(json!({
+            "id": format!("e-{name}"), "workflow_instance_id": "w", "workflow_revision_id": "r",
+            "path": name, "step": name, "node_id": name, "round": 1, "sequence": 1,
+            "status": "queued", "plan_revision_id": "p", "input_digest": "i",
+            "contract_digest": "c", "inputs": {}, "outputs": {}, "agent_revision_id": null,
+            "session_id": null, "turn_id": null, "tool_call_id": null, "started": null,
+            "finished": null, "reason": ""
+        }))
+        .expect("minimal execution");
+        execution.status = status;
+        execution.failure = failure.map(|(code, effect)| WorkflowFailure {
+            code: code.into(),
+            message: String::new(),
+            source_ref: "s".into(),
+            kind: ExecutionFailureKind::Technical,
+            effect,
+        });
+        execution
+    }
+
+    fn impacted(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn only_a_downstream_not_applied_failure_with_a_named_code_counts() {
+        let named = |code: &str| code == "candidate_check_failed";
+        let steps = [
+            step("implementation", StepExecutionStatus::Completed, None),
+            step(
+                "publication",
+                StepExecutionStatus::Failed,
+                Some(("candidate_check_failed", ExecutionFailureEffect::NotApplied)),
+            ),
+        ];
+        let downstream = impacted(&["implementation", "publication"]);
+        assert!(refused_downstream(
+            &steps,
+            &downstream,
+            "implementation",
+            named
+        ));
+        // The failure belongs to another code, or may have had an effect.
+        assert!(!refused_downstream(
+            &steps,
+            &downstream,
+            "implementation",
+            |_| false
+        ));
+        let applied = [
+            step("implementation", StepExecutionStatus::Completed, None),
+            step(
+                "publication",
+                StepExecutionStatus::Failed,
+                Some(("candidate_check_failed", ExecutionFailureEffect::Unknown)),
+            ),
+        ];
+        assert!(!refused_downstream(
+            &applied,
+            &downstream,
+            "implementation",
+            named
+        ));
+        // A step outside the impacted set, or the step itself, never counts.
+        assert!(!refused_downstream(
+            &steps,
+            &impacted(&["implementation"]),
+            "implementation",
+            named
+        ));
+        assert!(!refused_downstream(
+            &steps,
+            &downstream,
+            "publication",
+            named
+        ));
     }
 }

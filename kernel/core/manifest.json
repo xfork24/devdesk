@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v17",
+  "bundle_version": "core-v18",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [

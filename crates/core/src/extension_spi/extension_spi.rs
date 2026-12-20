@@ -1031,6 +1031,14 @@ pub trait EngineExtension: Send + Sync {
         false
     }
 
+    /// A downstream check refused the delivered work before any external
+    /// effect, so the defect lies in an upstream step. The team manager may
+    /// send that step back with a stated finding; no rejected review exists
+    /// to bind because no reviewer saw the defect.
+    fn is_upstream_defect_failure_code(&self, _code: &str) -> bool {
+        false
+    }
+
     fn rework_failed_step(
         &self,
         _engine: &crate::Engine,

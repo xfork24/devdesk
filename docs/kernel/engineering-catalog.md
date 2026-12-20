@@ -1,6 +1,6 @@
 # 工程扩展目录清单（`kernel/engineering/`）
 
-`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v1"`，`defaults.json` 为空对象 `{}`，配套引用索引 `reference-usage.json`。全目录仅发布 **10 条 `tool` 源定义**（其余 14 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
+`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v2"`，`defaults.json` 为空对象 `{}`，配套引用索引 `reference-usage.json`。全目录仅发布 **10 条 `tool` 源定义**（其余 14 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
 
 与 `kernel/core/` 不同，`kernel/engineering/` 不会自动对所有项目生效，而是通过扩展组按需门控；只有声明依赖相应扩展组的领域包（例如 `software-development`）才会获得这些工具与内核能力。
 
@@ -80,3 +80,9 @@
 L1 工具 `engineering-tool-repository-prepare:1` 对应 `github.repository.prepare({})`，属于 `engineering.git/1`，由 `crates/engineering` 校验冻结输入、`crates/engineering-adapters` 执行 GitHub I/O。它不要求项目已有 Git 工作区，因此领域接入岗位也能使用。工具不接受可写参数；工作流须绑定名为 `repository_request` 的输入，值为 `{mode: "create" | "reuse", repository: "owner/name", private: true | false}`，或包含该字段的原始接入申请。
 
 角色只能处理已提交的选择。新建使用宿主已连接的 GitHub 账号创建并初始化仓库；复用仅查询现有仓库。回执包含操作编号、仓库数字 ID、地址、实际可见性、默认分支和确切提交。默认分支从 GitHub 读取，不固定为 main。角色拿不到凭据。宿主持久化请求意图和回执；相同操作重放返回原回执。未知写入结果只核对，不重新创建；已有同名仓库不能被新建请求自动当作自己的结果。GitHub 明确拒绝的建仓请求保存未应用证明，修正权限后可重新尝试。
+
+## 4. 功能说明的存放位置
+
+- 内核与工程工具的功能说明写在各工具源定义的 `data.description`（`kernel/core/tools/*.json`、`kernel/engineering/tools/*.json`）。设置页 Internal Tools 与 Tools 的工具详情会把它显示在“工具输入与输出合同”之上。`description` 只用于说明，不属于执行合同。
+- L1 扩展的处理器、扩展点、内核输入与 RPC 的功能说明写在 `web/src/kit/extended-tools.descriptions.zh-CN.json`（键与同目录 `extended-tools.zh-CN.json` 的显示名相同），Extended Tools 页在“处理器”等列表的每一项下显示。新增处理器时两处一起补。
+- 处理器本身在代码里注册（`crates/engineering/src/lib.rs`、`crates/spi/src/extensions/handler_registry.rs`），不是配置；已有数据目录里的同修订内置源不会自动刷新，须按 `bundle_version` 变更在设置页升级内置目录。
