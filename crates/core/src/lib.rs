@@ -223,7 +223,9 @@ pub use extension_spi::{
 };
 /// Domain-neutral OCC and record primitives exposed for L1 `EngineExtension` crates.
 pub mod extension_runtime {
-    pub use crate::agent_output::{AgentOutput, FormatEdit, agent_output_envelope};
+    pub use crate::agent_output::{
+        AgentOutput, FormatEdit, agent_output_envelope, remember_linted, resolve_linted_outputs,
+    };
     pub use crate::conversation_admission::NativeConversationInput;
     pub use crate::conversation_captures::ConversationCaptureFacts;
     pub use crate::domain_entities::{

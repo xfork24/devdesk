@@ -551,7 +551,17 @@ impl Engine {
                                             match crate::agent_output::agent_output_envelope(
                                                 assistant,
                                             ) {
-                                                Ok(parsed) => parsed,
+                                                Ok(mut parsed) => {
+                                                    // A long result may be submitted
+                                                    // by reference to what this session
+                                                    // validated with spec.lint.
+                                                    crate::agent_output::resolve_linted_outputs(
+                                                        self,
+                                                        turn["session_id"].as_str().unwrap_or(""),
+                                                        &mut parsed.value,
+                                                    )?;
+                                                    parsed
+                                                }
                                                 Err(error) => {
                                                     if error.code == "output_invalid" {
                                                         output_diagnostic = Some((

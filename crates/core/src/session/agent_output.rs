@@ -150,6 +150,75 @@ fn missing_closers(text: &str) -> Option<String> {
     (!in_string && ends_after_value && !stack.is_empty()).then(|| stack.iter().rev().collect())
 }
 
+/// Values a session validated with `spec.lint` against a delivery type, keyed by
+/// session and value digest. A long result already validated through a tool
+/// call can be submitted by reference instead of retyped in the final reply.
+pub(crate) const LINTED_VALUES: &str = "devdesk.spec_lint";
+/// `outputs.<port>` written as `{"spec_lint_digest": "<value_digest>"}`.
+pub(crate) const LINT_REFERENCE: &str = "spec_lint_digest";
+const LINT_REFERENCE_HINT: &str = "结果很长时可改用引用提交：先用 spec.lint（带 delivery_ref）校验完整值，structure_valid 为 true 后，在 outputs.<端口> 只写 {\"spec_lint_digest\":\"<返回的 value_digest>\"}，平台取回本会话校验过的值，不必在最终回复里重写全文。";
+
+fn linted_key(session: &str, digest: &str) -> String {
+    format!("{session}:{digest}")
+}
+
+/// Keeps a value the session's `spec.lint` found structurally valid.
+pub fn remember_linted(
+    engine: &Engine,
+    session: &str,
+    arguments: &Value,
+    report: &Value,
+) -> Result<()> {
+    let (Some(delivery_ref), Some(digest)) = (
+        arguments["delivery_ref"].as_str(),
+        report["value_digest"].as_str(),
+    ) else {
+        return Ok(());
+    };
+    if report["structure_valid"] != true {
+        return Ok(());
+    }
+    engine.store.extension_state_put(
+        LINTED_VALUES,
+        &linted_key(session, digest),
+        None,
+        &json!({"session_id":session,"delivery_ref":delivery_ref,"value":arguments["value"]}),
+    )?;
+    Ok(())
+}
+
+/// Replaces each `outputs.<port>` written as a lint reference by the value this
+/// session linted. The resolved value then passes the step's normal output
+/// validation like any other.
+pub fn resolve_linted_outputs(engine: &Engine, session: &str, output: &mut Value) -> Result<()> {
+    let Some(outputs) = output["outputs"].as_object_mut() else {
+        return Ok(());
+    };
+    for (port, value) in outputs.iter_mut() {
+        let Some(digest) = value
+            .as_object()
+            .filter(|fields| fields.len() == 1)
+            .and_then(|fields| fields.get(LINT_REFERENCE))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        let record = engine
+            .store
+            .extension_state_get(LINTED_VALUES, &linted_key(session, digest))?
+            .filter(|r| {
+                r.value["session_id"] == session && configuration_hash(&r.value["value"]) == digest
+            })
+            .ok_or_else(|| {
+                invalid(format!(
+                    "outputs.{port} 引用的 spec.lint 结果在本会话中不存在。请先在本会话中用 spec.lint（带 delivery_ref）校验该值，再引用它返回的 value_digest"
+                ))
+            })?;
+        *value = record.value["value"].clone();
+    }
+    Ok(())
+}
+
 const DIAGNOSTIC_TAIL_CHARS: usize = 400;
 
 /// What an operator needs to extend the repair rules from a real sample: the
@@ -367,12 +436,12 @@ fn decode_candidate(
         // after a value too, and its missing items must not pass silently.
         if let Some(closers) = missing_closers(candidate) {
             return Err(invalid(format!(
-                "{error}。封套在一个完整值之后结束，但还有 {} 层对象或数组没有闭合，末尾缺少 `{closers}`（从内到外）。逐字保留已写内容，只在末尾补上这些闭合符号后重新提交完整封套，不要删减任何字段。",
+                "{error}。封套在一个完整值之后结束，但还有 {} 层对象或数组没有闭合，末尾缺少 `{closers}`（从内到外）。逐字保留已写内容，只在末尾补上这些闭合符号后重新提交完整封套，不要删减任何字段。{LINT_REFERENCE_HINT}",
                 closers.chars().count()
             )));
         }
         return Err(invalid(format!(
-            "{error}。JSON 封套在第 {written} 个字符处提前结束、没有闭合，其后的内容可能已丢失。沿用会话中已完成的工作重新提交一个完整的 JSON 封套，保留全部必填字段，所有字符串和括号逐层闭合。"
+            "{error}。JSON 封套在第 {written} 个字符处提前结束、没有闭合，其后的内容可能已丢失。沿用会话中已完成的工作重新提交一个完整的 JSON 封套，保留全部必填字段，所有字符串和括号逐层闭合。{LINT_REFERENCE_HINT}"
         )));
     }
     // serde_json reports a byte column. For a long multilingual review
