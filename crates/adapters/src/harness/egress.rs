@@ -407,10 +407,7 @@ mod tests {
         assert!(pi.contains(&routed));
         assert!(dsh.contains(&routed));
         assert_eq!(connection.worker_endpoint, endpoint);
-        assert_eq!(
-            connection.output_budget(true, &BTreeMap::new()).unwrap(),
-            4096
-        );
+        assert_eq!(connection.output_budget(&BTreeMap::new()).unwrap(), 4096);
     }
 
     #[test]

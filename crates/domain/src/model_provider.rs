@@ -584,12 +584,15 @@ impl ModelConnection {
         }
         Ok(())
     }
-    pub fn output_budget(&self, formal: bool, parameters: &BTreeMap<String, Value>) -> Result<u64> {
+    /// The output the provider may produce for one turn: the model's declared
+    /// `max_tokens` parameter, else everything the model can produce. A smaller
+    /// platform default cut long structured outputs (reasoning counts too).
+    pub fn output_budget(&self, parameters: &BTreeMap<String, Value>) -> Result<u64> {
         self.validate("budget-check", parameters)?;
         Ok(parameters
             .get("max_tokens")
             .and_then(Value::as_u64)
-            .unwrap_or(if formal { 32768 } else { 8192 })
+            .unwrap_or(self.max_output_tokens)
             .min(self.max_output_tokens))
     }
 }
@@ -627,8 +630,7 @@ mod tests {
             c.validate("test-model", &model("zai-coding-cn").parameters)
                 .unwrap();
             assert_eq!(
-                c.output_budget(true, &model("zai-coding-cn").parameters)
-                    .unwrap(),
+                c.output_budget(&model("zai-coding-cn").parameters).unwrap(),
                 2048
             );
         }
