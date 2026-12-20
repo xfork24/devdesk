@@ -158,8 +158,8 @@ fn validate_capacities(models: &[ModelCapacity]) -> Result<()> {
             "模型目录条目无效或重复",
         )?;
         require(
-            (1..=2_000_000).contains(&model.context_window)
-                && (1..=1_000_000).contains(&model.max_output_tokens)
+            model.context_window >= 1
+                && model.max_output_tokens >= 1
                 && model.max_output_tokens <= model.context_window,
             "模型目录容量无效",
         )?;
@@ -472,9 +472,7 @@ pub fn validate_model_definition(m: &ModelDefinition, facts: &ProviderFacts) -> 
     let context = context.unwrap_or(1_000_000);
     let output = output.unwrap_or(131_072);
     require(
-        (1..=2_000_000).contains(&context)
-            && (1..=1_000_000).contains(&output)
-            && output <= context,
+        context >= 1 && output >= 1 && output <= context,
         "模型上下文或输出容量无效",
     )?;
     for (key, value) in &m.parameters {

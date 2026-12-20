@@ -1,10 +1,6 @@
 //! Immutable, sanitized command results for the originating worker. This is a
-//! bounded projection of its protocol journal, never a platform test receipt.
+//! projection of its protocol journal, never a platform test receipt.
 use super::*;
-use std::sync::Mutex;
-
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_FILES: usize = 512;
 
 pub(crate) fn directory(journal: &Path) -> Result<PathBuf> {
     let parent = journal
@@ -24,7 +20,6 @@ pub(crate) fn output_key(frame: &Value) -> String {
 
 pub(crate) struct CommandOutputs {
     root: PathBuf,
-    usage: Mutex<(usize, u64)>,
 }
 impl CommandOutputs {
     pub(crate) fn open(journal: &Path) -> Result<Self> {
@@ -36,24 +31,14 @@ impl CommandOutputs {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).map_err(storage)?;
         }
-        let mut usage = (0, 0);
         for entry in fs::read_dir(&root).map_err(storage)? {
             let entry = entry.map_err(storage)?;
             require(
                 entry.file_type().map_err(storage)?.is_file(),
                 "命令输出目录包含非文件对象",
             )?;
-            usage.0 += 1;
-            usage.1 += entry.metadata().map_err(storage)?.len();
         }
-        require(
-            usage.0 <= MAX_FILES && usage.1 <= MAX_BYTES,
-            "原生命令输出超过技术预算",
-        )?;
-        Ok(Self {
-            root,
-            usage: Mutex::new(usage),
-        })
+        Ok(Self { root })
     }
     pub(crate) fn record(&self, frame: &Value) -> Result<()> {
         let item = &frame["params"]["item"];
@@ -64,7 +49,6 @@ impl CommandOutputs {
         let key = output_key(frame);
         let file = self.root.join(format!("{key}.json"));
         let bytes=serde_json::to_vec(&json!({"source":"sanitized_native_command_observation","thread_id":frame["params"]["threadId"],"turn_id":frame["params"]["turnId"],"item":item})).map_err(storage)?;
-        let mut usage = self.usage.lock().map_err(storage)?;
         reject_symlink(&file)?;
         if file.exists() {
             require(
@@ -73,10 +57,6 @@ impl CommandOutputs {
             )?;
             return Ok(());
         }
-        require(
-            usage.0 < MAX_FILES && usage.1 + bytes.len() as u64 <= MAX_BYTES,
-            "原生命令输出超过技术预算",
-        )?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -99,8 +79,6 @@ impl CommandOutputs {
         File::open(&self.root)
             .and_then(|dir| dir.sync_all())
             .map_err(storage)?;
-        usage.0 += 1;
-        usage.1 += bytes.len() as u64;
         Ok(())
     }
 }
@@ -109,7 +87,7 @@ impl CommandOutputs {
 mod tests {
     use super::*;
     #[test]
-    fn full_command_results_are_immutable_bounded_and_reopenable() {
+    fn full_command_results_are_immutable_and_reopenable() {
         let root = tempfile::tempdir().unwrap();
         let journal = root.path().join("operation.jsonl");
         let log = CommandOutputs::open(&journal).unwrap();
@@ -130,12 +108,11 @@ mod tests {
         reopened.record(&frame).unwrap();
         frame["params"]["item"]["aggregatedOutput"] = json!("different");
         assert!(reopened.record(&frame).is_err());
-        *log.usage.lock().unwrap() = (MAX_FILES, MAX_BYTES);
         frame["params"]["item"]["id"] = json!("second");
-        assert!(log.record(&frame).is_err());
+        log.record(&frame).unwrap();
         assert_eq!(
             fs::read_dir(directory(&journal).unwrap()).unwrap().count(),
-            1
+            2
         );
     }
     #[cfg(unix)]

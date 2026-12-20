@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
   Source["领域源码<br/>domain.json / catalog / runtime / web"] --> SDK["领域 SDK<br/>devdesk-domain check & build"]
-  SDK --> ZIP["领域包 ZIP<br/>≤ 2 MiB"]
+  SDK --> ZIP["领域包 ZIP"]
   ZIP --> Host["devdesk-host<br/>安装 / 激活 / 冻结 / 调度"]
   Host --> Worker["领域 Worker<br/>常驻 Docker ESM 或进程内 WASM"]
   Host --> Web["Web Core<br/>以 iframe 加载领域页面"]

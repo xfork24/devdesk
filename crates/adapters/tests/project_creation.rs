@@ -61,14 +61,9 @@ fn a_project_keeps_the_connection_its_package_returned_as_it_was() {
     // The kernel does not read a connection: it stores what the package's handler returned.
     let root = tempfile::tempdir().unwrap();
     let plan = json!({"shop": "beta-3", "api": {"region": "cn"}, "flags": [true, null]});
-    let limit = devdesk_core::project_creation::MAX_PROJECT_CONNECTION;
     let project = devdesk_core::id();
     let store = Arc::new(SqliteStore::open_project(root.path(), &project).unwrap());
-    for connection in [
-        json!("shop"),
-        json!(["a"]),
-        json!({"blob": "x".repeat(limit)}),
-    ] {
+    for connection in [json!("shop"), json!(["a"])] {
         let mut command = command("create", "Not a connection");
         command.payload["connection"] = connection.clone();
         let error = create(
@@ -76,7 +71,7 @@ fn a_project_keeps_the_connection_its_package_returned_as_it_was() {
             &command,
             &InvocationContext::human(Some(project.clone())),
         )
-        .expect_err("a connection has to be a bounded JSON object");
+        .expect_err("a connection has to be a JSON object");
         assert_eq!(error.code, "blocked", "{connection}");
     }
     let mut command = command("create", "Connected");

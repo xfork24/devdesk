@@ -57,16 +57,6 @@ impl CliGit {
             let Some(oid) = entries.get(path) else {
                 continue;
             };
-            let size = self
-                .output(&repo, &["cat-file", "-s", oid])?
-                .parse::<usize>()
-                .map_err(storage)?;
-            if size > 256 * 1024 {
-                result
-                    .notes
-                    .push(format!("{path} 超出识别大小限制，使用默认测试入口。"));
-                continue;
-            }
             manifests.insert(
                 path.to_string(),
                 self.output(&repo, &["cat-file", "blob", oid])?,

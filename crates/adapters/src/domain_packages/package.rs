@@ -68,17 +68,12 @@ impl Package {
     }
 
     pub(super) fn read(bytes: &[u8], installed_root: Option<&Path>) -> Result<Self> {
-        if bytes.len() > MAX_ARCHIVE {
-            return Err(invalid("领域 ZIP 超出大小限制"));
-        }
         let mut zip =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid("无效的领域 ZIP"))?;
-        require(zip.len() <= 1024, "领域 ZIP 文件数超出限制")?;
         let mut files = BTreeMap::new();
         let mut seen = BTreeSet::new();
-        let mut remaining = MAX_EXPANDED;
         for index in 0..zip.len() {
-            let entry = zip
+            let mut entry = zip
                 .by_index(index)
                 .map_err(|_| invalid("无法读取 ZIP 项"))?;
             let name = entry.name().map_err(storage)?.into_owned();
@@ -96,14 +91,11 @@ impl Package {
             }
             let mut body = Vec::new();
             entry
-                .take(remaining + 1)
                 .read_to_end(&mut body)
                 .map_err(|_| invalid("ZIP 解压失败"))?;
-            let size = body.len() as u64;
-            if size > remaining || files.insert(name, body).is_some() {
-                return Err(invalid("领域 ZIP 解压超限或包含重复路径"));
+            if files.insert(name, body).is_some() {
+                return Err(invalid("领域 ZIP 包含重复路径"));
             }
-            remaining -= size;
         }
         if files.keys().any(|name| {
             name.match_indices('/')

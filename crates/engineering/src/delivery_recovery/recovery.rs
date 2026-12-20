@@ -98,8 +98,6 @@ fn assessment_matches_options(assessment: &ArchitectAssessment, options: &Value)
             (matches!(assessment.impact, ConflictImpact::Design)
                 == (plan.strategy == RecoveryStrategy::Redesign))
                 && !plan.instructions.trim().is_empty()
-                && plan.instructions.len() <= 8192
-                && plan.retest.len() <= WORKFLOW_STEP_LIMIT
                 && plan.retest.iter().collect::<BTreeSet<_>>().len() == plan.retest.len()
                 && options.as_array().into_iter().flatten().any(|option| {
                     option["instance_id"] == plan.instance_id
@@ -519,7 +517,7 @@ impl Eng<'_> {
                         let parsed = agent_output_envelope(event["content"].as_str()?).ok()?;
                         serde_json::from_value::<ArchitectAssessment>(parsed.value).ok()
                     })
-                    .filter(|a| !a.rationale.trim().is_empty() && a.rationale.len() <= 4096)
+                    .filter(|a| !a.rationale.trim().is_empty())
                     .filter(|a| {
                         request.data["recovery_options"].is_null()
                             || assessment_matches_options(a, &request.data["recovery_options"])
@@ -764,7 +762,6 @@ impl Eng<'_> {
             "original_platform_call_id":conflict.call_id,"evidence":conflict.details,
             "source_branch":conflict.context.source.branch, "target_branch":conflict.context.target.branch,
             "common_ancestor":common_ancestor,"materials":material_index,"recovery_options":options}).to_string();
-        require(input.len() <= 65536, "架构师评估输入超出上限")?;
         let seal = ArtifactSeal::prepare(
             stable_object_id(
                 self.store.as_ref(),

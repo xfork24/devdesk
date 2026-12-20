@@ -19,7 +19,6 @@ export type MaterialUploadOptions = {
 };
 
 export const DISCUSSION_NAMESPACE = "00000000-0000-4000-8000-000000000000";
-const limit = 64 * 1024 * 1024;
 const sha = async (bytes: ArrayBuffer) =>
   Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
@@ -104,8 +103,7 @@ export async function transferMaterial(
       );
       cursor = page.next_cursor;
     } while (!actual && cursor !== null);
-    if (!actual || actual.size > limit)
-      throw new Error("交付文件不存在或修订已更改");
+    if (!actual) throw new Error("交付文件不存在或修订已更改");
     const query = new URLSearchParams({
       project_id,
       request_id,
@@ -131,8 +129,7 @@ export async function transferMaterial(
   }
   if (action === "upload") {
     const file = params.file;
-    if (!(file instanceof File) || file.size > limit)
-      throw new Error("单个文件不能超过 64 MiB");
+    if (!(file instanceof File)) throw new Error("需要选择一个文件");
     const begin = {
       ...service,
       project_id,
@@ -214,8 +211,7 @@ export async function transferMaterial(
   if (
     Object.keys(actual).some(
       (k) => actual[k as keyof MaterialRef] !== ref[k as keyof MaterialRef],
-    ) ||
-    actual.size > limit
+    )
   )
     throw new Error("材料版本或内容不匹配");
   const range = action === "read" ? params.range : undefined;

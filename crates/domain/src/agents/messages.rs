@@ -84,14 +84,14 @@ pub struct PeerSpend {
 impl PeerBudget {
     pub fn validate(&self) -> Result<()> {
         require(
-            (2..=32).contains(&self.max_messages)
+            self.max_messages >= 2
                 && self.max_turns <= self.max_messages
                 && self.spend.as_ref().is_none_or(|s| {
                     s.currency.len() == 3
                         && s.currency.bytes().all(|c| c.is_ascii_uppercase())
                         && s.max_micros > 0
                 })
-                && (1..=65536).contains(&self.max_bytes),
+                && self.max_bytes >= 1,
             "通信额度无效",
         )
     }
@@ -157,12 +157,9 @@ impl PeerChannel {
         let id = configuration_hash(&(sender, &message.message_id));
         require(
             !message.message_id.trim().is_empty()
-                && message.message_id.len() <= 96
                 && !message.text.trim().is_empty()
-                && message.text.len() <= 4096
-                && message.materials.len() <= 3
                 && !self.messages.iter().any(|r| r.id == id),
-            "消息 ID、材料数或正文不合法",
+            "消息 ID 或正文不合法",
         )?;
         // An automatic turn receives only the response rights of the item
         // admitted to it. Plain text cannot authorize a new task or a relay.
@@ -197,7 +194,7 @@ impl PeerChannel {
             .sum();
         // One outstanding delegation can always be stopped, even at the budget boundary.
         require(
-            (message.kind == Cancel && message.materials.is_empty() && message.text.len() <= 256)
+            (message.kind == Cancel && message.materials.is_empty())
                 || (self.messages.len() < self.budget.max_messages
                     && used <= self.budget.max_bytes),
             "通信额度已用完",

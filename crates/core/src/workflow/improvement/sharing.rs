@@ -6,7 +6,6 @@ pub(super) const PUBLICATION: &str = "rsi_publication";
 fn portable_text(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     !text.trim().is_empty()
-        && text.len() <= 4096
         && !lower.contains(['/', '\\', '@', '`', '$', '=', '<', '>'])
         && ![
             "http:",

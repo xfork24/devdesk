@@ -253,7 +253,7 @@ impl GlobalStore {
             &["--version".into()],
             std::time::Duration::from_secs(5),
         )?;
-        require(output.code == 0 && !output.truncated, "Codex 版本查询失败")?;
+        require(output.code == 0, "Codex 版本查询失败")?;
         let version = String::from_utf8(output.stdout).map_err(storage)?;
         let version = version
             .trim()
@@ -439,9 +439,6 @@ pub(crate) fn docker_image_info(reference: &str) -> Result<Value> {
         ],
         std::time::Duration::from_secs(15),
     )?;
-    require(
-        output.code == 0 && !output.truncated,
-        "无法核对本机 Docker 运行时镜像",
-    )?;
+    require(output.code == 0, "无法核对本机 Docker 运行时镜像")?;
     serde_json::from_slice(&output.stdout).map_err(storage)
 }

@@ -1,6 +1,5 @@
 import { Failure } from "./sdk.mjs";
 
-const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_MEMORY_PAGES = 2048;
 const MAX_MEMORY_BYTES = MAX_MEMORY_PAGES * 65536;
 const magic = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -36,8 +35,6 @@ function checkSignatures(exports) {
 }
 
 export function inspectWasmModule(bytes) {
-  if (bytes.byteLength > MAX_BYTES)
-    throw new Failure("WASM 模块超过 2 MiB 上限");
   const view = ArrayBuffer.isView(bytes)
     ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     : Buffer.from(bytes);
@@ -80,7 +77,6 @@ export function invokeWasm(bytes, request) {
       params: request.params ?? {},
     }),
   );
-  if (input.length > MAX_BYTES) throw new Failure("WASM 请求超过 2 MiB 上限");
   const { exports } = new WebAssembly.Instance(inspectWasmModule(bytes));
   checkSignatures(exports);
   const { memory, devdesk_alloc: allocate, devdesk_handle: handle } = exports;
@@ -101,7 +97,6 @@ export function invokeWasm(bytes, request) {
   const outLength = Number(packed & 0xffffffffn);
   if (
     !outLength ||
-    outLength > MAX_BYTES ||
     memory.buffer.byteLength > MAX_MEMORY_BYTES ||
     outPointer + outLength > memory.buffer.byteLength
   )

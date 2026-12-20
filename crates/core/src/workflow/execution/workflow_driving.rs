@@ -368,7 +368,6 @@ impl Engine {
         let candidates = p["steps"]
             .as_array()
             .ok_or_else(|| err("invalid_params", "需要待处理步骤列表"))?;
-        require(candidates.len() <= 20, "一次最多核对 20 个待处理步骤")?;
         let mut waiting = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for candidate in candidates {

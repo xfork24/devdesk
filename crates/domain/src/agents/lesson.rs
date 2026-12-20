@@ -6,8 +6,6 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const TITLE_MAX: usize = 120;
-pub const LESSON_MAX: usize = 600;
 /// A lesson with this many evidence snapshots (or this confidence) starts `active`.
 pub const ACTIVATE_EVIDENCE: usize = 2;
 pub const ACTIVATE_CONFIDENCE: f64 = 0.7;
@@ -84,32 +82,27 @@ pub struct AgentLesson {
 }
 
 impl AgentLesson {
-    /// Structural gate for a proposed lesson: size limits, evidence and no path or secret
+    /// Structural gate for a proposed lesson: evidence and no path or secret
     /// patterns (a lesson is shown to other turns, so it must not carry locators).
     pub fn validate(&self) -> Result<()> {
         let chars = |s: &str| s.chars().count();
         require(
-            (1..=TITLE_MAX).contains(&chars(self.title.trim()))
-                && (1..=LESSON_MAX).contains(&chars(self.lesson.trim())),
-            "lesson 的标题或正文长度不合规",
+            chars(self.title.trim()) > 0 && chars(self.lesson.trim()) > 0,
+            "lesson 的标题或正文为空",
         )?;
         require(
             !self.subject.is_empty() && !self.lesson_id.is_empty() && !self.project_id.is_empty(),
             "lesson 缺少身份",
         )?;
         require(
-            !self.evidence.is_empty()
-                && self.evidence.iter().all(|e| !e.snapshot_id.is_empty())
-                && self.evidence.len() <= 16,
+            !self.evidence.is_empty() && self.evidence.iter().all(|e| !e.snapshot_id.is_empty()),
             "lesson 至少需要一个证据快照",
         )?;
         require(
             (0.0..=1.0).contains(&self.confidence) && self.confidence.is_finite(),
             "lesson 置信度须在 0 到 1 之间",
         )?;
-        let bounded = |items: &[String]| {
-            items.len() <= 16 && items.iter().all(|s| !s.trim().is_empty() && chars(s) <= 64)
-        };
+        let bounded = |items: &[String]| items.iter().all(|s| !s.trim().is_empty());
         let a = &self.applicability;
         require(
             [
@@ -121,14 +114,14 @@ impl AgentLesson {
             ]
             .iter()
             .all(|items| bounded(items)),
-            "lesson 适用条件超出限制",
+            "lesson 适用条件含空条目",
         )?;
         require(
             !contains_locator_or_secret(&self.title)
                 && !contains_locator_or_secret(&self.lesson)
                 && a.anti_conditions
                     .as_deref()
-                    .is_none_or(|s| chars(s) <= 300 && !contains_locator_or_secret(s)),
+                    .is_none_or(|s| !contains_locator_or_secret(s)),
             "lesson 含路径或密钥样式的内容",
         )
     }
@@ -490,8 +483,8 @@ mod tests {
     fn validation_enforces_limits_evidence_and_rejects_locators_and_secrets() {
         let mut l = lesson("a", "当导入表格时先核对列名，因为列名常变化", &[]);
         assert!(l.validate().is_ok());
-        l.lesson = "x".repeat(LESSON_MAX + 1);
-        assert!(l.validate().is_err());
+        l.lesson = "x".repeat(100_000);
+        assert!(l.validate().is_ok());
         l.lesson = "见 /Users/someone/project/secret.txt".into();
         assert!(l.validate().is_err());
         l.lesson = "使用 sk-abcdefghijklmnopqrstuv 调用".into();
@@ -683,16 +676,11 @@ pub struct LessonProposal {
     pub operations: Vec<LessonOperation>,
 }
 
-pub const MAX_OPERATIONS: usize = 8;
-
 impl LessonProposal {
-    /// Shape checks that need no stored state: bounded size, unique targets, and each proposed
+    /// Shape checks that need no stored state: unique targets, and each proposed
     /// lesson valid once it is given an identity (see [`ProposedLesson::into_lesson`]).
     pub fn validate(&self) -> Result<()> {
-        require(
-            (1..=MAX_OPERATIONS).contains(&self.operations.len()),
-            "lesson 提议需要 1 到 8 项操作",
-        )?;
+        require(!self.operations.is_empty(), "lesson 提议需要至少一项操作")?;
         let mut targets = BTreeSet::new();
         for operation in &self.operations {
             let ids: Vec<&Id> = match operation {
@@ -700,10 +688,7 @@ impl LessonProposal {
                 LessonOperation::Update { lesson_id, .. }
                 | LessonOperation::Retire { lesson_id, .. } => vec![lesson_id],
                 LessonOperation::Merge { lesson_ids, .. } => {
-                    require(
-                        (2..=4).contains(&lesson_ids.len()),
-                        "合并需要 2 到 4 条 lesson",
-                    )?;
+                    require(lesson_ids.len() >= 2, "合并需要至少 2 条 lesson")?;
                     lesson_ids.iter().collect()
                 }
             };
@@ -714,10 +699,9 @@ impl LessonProposal {
                 )?;
             }
             match operation {
-                LessonOperation::Retire { reason, .. } => require(
-                    !reason.trim().is_empty() && reason.chars().count() <= 300,
-                    "退役需要说明原因",
-                )?,
+                LessonOperation::Retire { reason, .. } => {
+                    require(!reason.trim().is_empty(), "退役需要说明原因")?
+                }
                 LessonOperation::Add { lesson }
                 | LessonOperation::Update { lesson, .. }
                 | LessonOperation::Merge { lesson, .. } => lesson

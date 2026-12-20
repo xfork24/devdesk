@@ -203,29 +203,3 @@ fn a_plain_question_still_takes_a_plain_answer() {
     );
     assert!(refused.is_err());
 }
-
-#[test]
-fn a_delegation_stops_taking_answers_after_its_rounds_are_spent() {
-    let (_root, w) = workspace();
-    let source = project(&w, "source");
-    let engine = w.project_engine(Some(&source)).unwrap();
-    let mut ticket = running_ticket(&source);
-    ticket["thread"] = json!({"last_seq":40,"rounds":ledger::MAX_THREAD_ROUNDS + 1,
-        "open_question_seq":null,"messages":[]});
-    let row = engine
-        .store
-        .extension_state_put(ledger::NAMESPACE, &format!("out:{ID}"), Some(0), &ticket)
-        .unwrap();
-    let plain =
-        json!({"id":"b".repeat(64),"instance":"i","revision":1,"text":"再问一次","turn_id":"t"});
-    let waiting =
-        ledger::update(&engine, &row, "waiting_input", json!({"question":plain})).unwrap();
-    let refused = dispatch(
-        &w,
-        "workflow.delegation.answer",
-        &answer(&source, "late", waiting.revision, json!({})),
-        RequestOrigin::Fixture,
-    )
-    .unwrap_err();
-    assert!(refused.message.contains("上限"), "{}", refused.message);
-}

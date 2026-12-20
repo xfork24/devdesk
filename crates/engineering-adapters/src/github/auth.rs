@@ -228,7 +228,7 @@ impl GitHubPullRequests {
                     ),
                 }
             })?;
-        if output.code != 0 || output.truncated {
+        if output.code != 0 {
             return Err(api_error(
                 &output,
                 "无法验证 GitHub 身份，请检查 GitHub 访问权限和网络连接",

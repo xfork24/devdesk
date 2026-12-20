@@ -3,43 +3,26 @@ use super::*;
 use std::{io::Write, time::Instant};
 
 const MIB: u64 = 1024 * 1024;
-const LIST_LIMIT: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct ExportBudget {
-    pub files: usize,
-    pub file_bytes: u64,
-    pub total_bytes: u64,
     pub timeout_ms: u64,
     pub reserve_bytes: u64,
 }
 impl Default for ExportBudget {
     fn default() -> Self {
         Self {
-            files: 16384,
-            file_bytes: 64 * MIB,
-            total_bytes: 256 * MIB,
             timeout_ms: 180_000,
             reserve_bytes: 128 * MIB,
         }
     }
 }
 impl ExportBudget {
-    fn check(
-        &self,
-        count: usize,
-        largest: u64,
-        total: u64,
-        available: u64,
-        estimate_ms: u64,
-    ) -> Result<()> {
+    /// Only time and free disk space bound an export; a revision's size and file count never do.
+    fn check(&self, total: u64, count: usize, available: u64, estimate_ms: u64) -> Result<()> {
         let cap = Self::default();
         require(
-            self.files <= cap.files
-                && self.file_bytes <= cap.file_bytes
-                && self.total_bytes <= cap.total_bytes
-                && self.timeout_ms <= cap.timeout_ms
-                && self.reserve_bytes >= cap.reserve_bytes,
+            self.timeout_ms <= cap.timeout_ms && self.reserve_bytes >= cap.reserve_bytes,
             "导出策略不能放宽宿主限制",
         )?;
         let needed = self
@@ -47,9 +30,6 @@ impl ExportBudget {
             .saturating_add(total)
             .saturating_add(count as u64 * 4096);
         for (kind, actual, limit) in [
-            ("文件数", count as u64, self.files as u64),
-            ("单文件字节", largest, self.file_bytes),
-            ("总字节", total, self.total_bytes),
             ("工作盘字节", needed, available),
             ("预计毫秒", estimate_ms, self.timeout_ms),
         ] {
@@ -158,9 +138,9 @@ impl CliGit {
         budget: ExportBudget,
     ) -> Result<Plan> {
         let started = Instant::now();
-        budget.check(0, 0, 0, u64::MAX, 0)?;
+        budget.check(0, 0, u64::MAX, 0)?;
         require(
-            valid_oid(revision) && scope.len() <= 128 && scope.iter().all(|name| valid_path(name)),
+            valid_oid(revision) && scope.iter().all(|name| valid_path(name)),
             "代码对象或导出路径无效",
         )?;
         let deadline = started
@@ -176,12 +156,9 @@ impl CliGit {
             None,
             deadline.saturating_duration_since(Instant::now()),
             None,
-            Some(65),
         )?;
         require(
-            commit.code == 0
-                && !commit.truncated
-                && commit.stdout.strip_suffix(b"\n") == Some(revision.as_bytes()),
+            commit.code == 0 && commit.stdout.strip_suffix(b"\n") == Some(revision.as_bytes()),
             "导出必须指定确切完整的 Git 提交",
         )?;
         let listing = self.git_with_credential(
@@ -196,12 +173,9 @@ impl CliGit {
             None,
             deadline.saturating_duration_since(Instant::now()),
             None,
-            Some(LIST_LIMIT),
         )?;
         require(
-            listing.code == 0
-                && !listing.truncated
-                && (listing.stdout.is_empty() || listing.stdout.last() == Some(&0)),
+            listing.code == 0 && (listing.stdout.is_empty() || listing.stdout.last() == Some(&0)),
             "冻结提交不存在或 Git 清单读取不完整",
         )?;
         let mut entries = Vec::new();
@@ -242,12 +216,6 @@ impl CliGit {
             let bytes = fields[3]
                 .parse::<u64>()
                 .map_err(|_| err("export_missing_blob", format!("Git 文件内容缺失 {path}")))?;
-            if bytes > budget.file_bytes {
-                return Err(err(
-                    "export_budget_exceeded",
-                    format!("{path} 单文件 {bytes} 字节超过上限 {}", budget.file_bytes),
-                ));
-            }
             total = total.saturating_add(bytes);
             largest = largest.max(bytes);
             entries.push(Entry {
@@ -256,9 +224,6 @@ impl CliGit {
                 bytes,
                 executable: fields[0] == "100755",
             });
-            if entries.len() > budget.files || total > budget.total_bytes {
-                budget.check(entries.len(), largest, total, u64::MAX, 0)?;
-            }
         }
         if let Some(i) = found.iter().position(|ok| !ok) {
             return Err(err(
@@ -270,7 +235,7 @@ impl CliGit {
         // The full repository and the 4,380-file sample both took about
         // 5 ms per file including durable writes. Reserve an extra ms per file.
         let estimate_ms = 100 + 6 * entries.len() as u64 + total.div_ceil(16 * 1024);
-        budget.check(entries.len(), largest, total, available, estimate_ms)?;
+        budget.check(total, entries.len(), available, estimate_ms)?;
         let report = ExportReport {
             project_id: project.into(),
             revision: revision.into(),
@@ -326,12 +291,8 @@ impl CliGit {
                 Some(input),
                 plan.remaining()?,
                 None,
-                Some(size),
             )?;
-            require(
-                result.code == 0 && !result.truncated,
-                "Git 批量导出失败，保留未发布现场",
-            )?;
+            require(result.code == 0, "Git 批量导出失败，保留未发布现场")?;
             batches += 1;
             let mut bytes = result.stdout.as_slice();
             for entry in &remaining[..n] {
@@ -407,12 +368,10 @@ impl CliGit {
             Some(input),
             plan.remaining()?,
             None,
-            Some(plan.entries.len() * 65),
         )?;
         let hashes = std::str::from_utf8(&result.stdout).map_err(storage)?;
         require(
             result.code == 0
-                && !result.truncated
                 && hashes
                     .lines()
                     .eq(plan.entries.iter().map(|entry| entry.oid.as_str())),
@@ -475,9 +434,8 @@ impl CliGit {
         let mut plan = self.export_plan(&repo, project, revision, scope, budget)?;
         plan.report.available_bytes = fs2::available_space(parent).map_err(storage)?;
         budget.check(
-            plan.report.files,
-            plan.report.largest_file_bytes,
             plan.report.total_bytes,
+            plan.report.files,
             plan.report.available_bytes,
             plan.report.estimated_ms,
         )?;
@@ -584,29 +542,22 @@ mod tests {
     }
 
     #[test]
-    fn d03_each_resource_limit_is_inclusive() {
+    fn d03_only_time_and_disk_bound_an_export() {
         let budget = ExportBudget {
-            files: 3,
-            file_bytes: 9,
-            total_bytes: 24,
             timeout_ms: 2000,
             ..Default::default()
         };
         for delta in [-1i64, 0, 1] {
             let accept = delta <= 0;
             let n = |base: i64| (base + delta) as u64;
-            assert_eq!(
-                budget.check(n(3) as usize, 9, 24, u64::MAX, 2000).is_ok(),
-                accept
-            );
-            assert_eq!(budget.check(3, n(9), 24, u64::MAX, 2000).is_ok(), accept);
-            assert_eq!(budget.check(3, 9, n(24), u64::MAX, 2000).is_ok(), accept);
-            assert_eq!(budget.check(3, 9, 24, u64::MAX, n(2000)).is_ok(), accept);
+            assert_eq!(budget.check(24, 3, u64::MAX, n(2000)).is_ok(), accept);
             let required = budget.reserve_bytes + 24 + 3 * 4096;
             assert_eq!(
-                budget.check(3, 9, 24, n(required as i64), 2000).is_ok(),
+                budget.check(24, 3, n(required as i64), 2000).is_ok(),
                 delta >= 0
             );
         }
+        // Any number of files or bytes is acceptable while time and disk allow it.
+        assert!(budget.check(1 << 40, 10_000_000, u64::MAX, 2000).is_ok());
     }
 }

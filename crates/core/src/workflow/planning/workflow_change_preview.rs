@@ -330,12 +330,7 @@ impl Engine {
         let mut todo = vec![(root.record.id.clone(), root.instance.clone(), 0)];
         let mut seen = BTreeSet::new();
         while let Some((id, instance, depth)) = todo.pop() {
-            require(
-                depth <= WORKFLOW_DEPTH_LIMIT
-                    && seen.insert(id.clone())
-                    && seen.len() <= WORKFLOW_STEP_LIMIT,
-                "实际子树超出预算或有环",
-            )?;
+            require(seen.insert(id.clone()), "实际子树存在环")?;
             if id != root.record.id {
                 let row = WorkflowHeaderFacts::read(self, &id)?;
                 facts.reads = facts.reads.merge([version(&row.header)])?;
@@ -431,7 +426,6 @@ impl Engine {
         let mut ids = BTreeSet::new();
         materials(&json!(change), &mut ids);
         materials(&json!(root.instance.plan.document), &mut ids);
-        require(ids.len() <= WORKFLOW_STEP_LIMIT, "材料集合超过预算")?;
         for id in ids {
             facts.row(self, "governance", &id)?;
         }

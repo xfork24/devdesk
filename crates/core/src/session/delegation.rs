@@ -68,8 +68,7 @@ pub(super) struct Agreement {
 impl Agreement {
     pub fn check(&self, time: u64, expires: u64, budget: &PeerBudget) -> Result<()> {
         let labels = |list: &[String]| {
-            list.len() <= 16
-                && list.iter().all(|v| !v.trim().is_empty() && v.len() <= 256)
+            list.iter().all(|v| !v.trim().is_empty())
                 && list.iter().collect::<std::collections::BTreeSet<_>>().len() == list.len()
         };
         require(

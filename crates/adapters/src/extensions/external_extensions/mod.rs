@@ -30,7 +30,6 @@ use std::{
 };
 
 pub const EXTERNAL_EXTENSION_SIGNING_DOMAIN: &[u8] = b"devdesk-external-extension-v1\n";
-pub const MAX_EXTERNAL_EXTENSIONS: usize = 32;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONCURRENCY: u32 = 8;
@@ -230,10 +229,6 @@ struct BundleFile {
     bytes: Vec<u8>,
 }
 
-const MAX_BUNDLE_FILES: usize = 256;
-const MAX_BUNDLE_FILE_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_BUNDLE_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
-
 /// Reads and checks every extra file the manifest pins. Called at registration and again at
 /// each process launch, so a file changed on disk in between is never executed.
 fn verify_files(
@@ -241,11 +236,6 @@ fn verify_files(
     executable: &str,
     declared: &BTreeMap<String, String>,
 ) -> Result<Vec<BundleFile>> {
-    require(
-        declared.len() <= MAX_BUNDLE_FILES,
-        "外部扩展声明的附加文件数量超出上限",
-    )?;
-    let mut total = 0u64;
     let mut files = Vec::with_capacity(declared.len());
     for (relative, expected) in declared {
         require(
@@ -257,12 +247,7 @@ fn verify_files(
             format!("外部扩展附加文件 {relative} 声明无效"),
         )?;
         let path = safe_relative_exec_path(root, relative)?;
-        let bytes = read_bundle_file(&path, MAX_BUNDLE_FILE_BYTES)?;
-        total += bytes.len() as u64;
-        require(
-            total <= MAX_BUNDLE_TOTAL_BYTES,
-            "外部扩展附加文件总量超出上限",
-        )?;
+        let bytes = read_bundle_file(&path)?;
         if sha256_hex(&bytes) != expected.to_ascii_lowercase() {
             return Err(err(
                 "extension_executable_tampered",
@@ -282,7 +267,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     require(dir.is_dir(), "外部扩展目录不存在")?;
     let dir = dir.canonicalize().map_err(storage)?;
     let manifest_path = dir.join("extension.json");
-    let manifest_bytes = read_bundle_file(&manifest_path, 128 * 1024)?;
+    let manifest_bytes = read_bundle_file(&manifest_path)?;
     let manifest: ExternalExtensionManifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|e| err("invalid_params", format!("外部扩展清单无效：{e}")))?;
     require(
@@ -349,7 +334,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
         "外部扩展只能为已声明的内核输入要求选择参数",
     )?;
     let exec_path = safe_relative_exec_path(&dir, &manifest.executable)?;
-    let exec_bytes = read_bundle_file(&exec_path, MAX_EXECUTABLE_BYTES)?;
+    let exec_bytes = read_bundle_file(&exec_path)?;
     let actual_exec_sha = sha256_hex(&exec_bytes);
     if actual_exec_sha != manifest.executable_sha256 {
         return Err(err(
@@ -362,7 +347,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     let payload_digest = canonical_extension_digest(&manifest_bytes, &actual_exec_sha);
     let sig_path = dir.join("extension.sig.json");
     let sig_report = if sig_path.exists() {
-        let sig_bytes = read_bundle_file(&sig_path, 16 * 1024)?;
+        let sig_bytes = read_bundle_file(&sig_path)?;
         let sig: ExternalExtensionSignature = serde_json::from_slice(&sig_bytes).map_err(|e| {
             err(
                 "extension_signature_invalid",
@@ -581,7 +566,6 @@ fn material_grants(arguments: &Value) -> Vec<MaterialRef> {
 }
 
 const MATERIAL_CHUNK_BYTES: usize = 1024 * 1024;
-const MAX_UPLOADS: usize = 8;
 
 /// What one call may do with materials: read those its arguments name, and write only when its
 /// handler is declared a writer and runs with write access.
@@ -694,7 +678,7 @@ impl ExternalProcessExtension {
         workspace: Option<&Path>,
         deadline: Instant,
     ) -> Result<ProcessBridge> {
-        let exec_bytes = read_bundle_file(&self.exec_path, MAX_EXECUTABLE_BYTES)?;
+        let exec_bytes = read_bundle_file(&self.exec_path)?;
         if sha256_hex(&exec_bytes) != self.expected_sha256 {
             return Err(err(
                 "extension_executable_tampered",
@@ -803,9 +787,6 @@ impl ExternalProcessExtension {
         let chunk = base64::engine::general_purpose::STANDARD
             .decode(field_base64(params)?)
             .map_err(|_| invalid("材料分块不是有效的 Base64"))?;
-        if chunk.len() > MATERIAL_CHUNK_BYTES {
-            return Err(invalid("材料分块超过 1 MiB"));
-        }
         let offset = params["offset"]
             .as_u64()
             .ok_or_else(|| invalid("写出材料需要 offset"))? as usize;
@@ -813,10 +794,6 @@ impl ExternalProcessExtension {
             .uploads
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let held: usize = uploads.values().map(|upload| upload.bytes.len()).sum();
-        if !uploads.contains_key(upload_id) && uploads.len() >= MAX_UPLOADS {
-            return Err(invalid("一次调用最多同时写出 8 个材料"));
-        }
         let upload = uploads
             .entry(upload_id.to_owned())
             .or_insert_with(|| Upload {
@@ -826,9 +803,6 @@ impl ExternalProcessExtension {
             });
         if upload.name != name || upload.purpose != purpose || upload.bytes.len() != offset {
             return Err(invalid("材料分块必须按顺序写入同一个文件"));
-        }
-        if held + chunk.len() > MaterialRef::MAX_BYTES {
-            return Err(invalid("一次调用写出的材料合计不超过 64 MiB"));
         }
         upload.bytes.extend_from_slice(&chunk);
         if params["last"] != true {
@@ -1151,26 +1125,18 @@ impl PlatformExtension for ExternalProcessExtension {
     }
 }
 
-const MAX_EXECUTABLE_BYTES: u64 = 256 * 1024 * 1024;
-
-fn read_bundle_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+fn read_bundle_file(path: &Path) -> Result<Vec<u8>> {
     use std::io::Read as _;
     use std::os::unix::fs::OpenOptionsExt as _;
-    let file = fs::OpenOptions::new()
+    let mut file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)
         .map_err(storage)?;
     let metadata = file.metadata().map_err(storage)?;
-    require(
-        metadata.is_file() && metadata.len() <= max_bytes,
-        "外部扩展文件类型或大小不受支持",
-    )?;
+    require(metadata.is_file(), "外部扩展文件类型不受支持")?;
     let mut bytes = Vec::new();
-    file.take(max_bytes + 1)
-        .read_to_end(&mut bytes)
-        .map_err(storage)?;
-    require(bytes.len() as u64 <= max_bytes, "外部扩展文件超过大小上限")?;
+    file.read_to_end(&mut bytes).map_err(storage)?;
     Ok(bytes)
 }
 

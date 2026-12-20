@@ -126,7 +126,7 @@ node --test tests/entrypoints/domain_worker.mjs
 
 ## 7. WASM ABI v1
 
-`runtime.entry` 指向 `runtime/` 内的 `.wasm` 文件。模块使用核心 WebAssembly 二进制格式 v1，大小至多 2 MiB，导入表为空，包括 WASI。字段 `api: 2` 仍用于 `describe` 握手。`handlers` 必须按名称排序，与清单声明一致。`invoke` 接收 `handler`、`input` 与 `core`。
+`runtime.entry` 指向 `runtime/` 内的 `.wasm` 文件。模块使用核心 WebAssembly 二进制格式 v1，大小不设上限，导入表为空，包括 WASI。字段 `api: 2` 仍用于 `describe` 握手。`handlers` 必须按名称排序，与清单声明一致。`invoke` 接收 `handler`、`input` 与 `core`。
 
 | 导出 | 约定 |
 |---|---|
@@ -134,7 +134,7 @@ node --test tests/entrypoints/domain_worker.mjs
 | `devdesk_alloc(i32) -> i32` | 接收 UTF-8 请求字节数，返回非负地址供运行时写入 |
 | `devdesk_handle(i32, i32) -> i64` | 接收请求地址和长度，返回高 32 位为响应地址、低 32 位为响应字节数的整数 |
 
-每次请求使用独立实例。请求和响应均为 UTF-8 JSON-RPC 2.0，响应需要保留请求 `id`，并包含 `result` 或 `error`。调用结束前须保持响应内存有效。请求及响应各最多 2 MiB。Host 将线性内存限制在 128 MiB，并为每次调用提供 5,000 万燃料。[Host WASM 运行时](../../crates/adapters/src/domain_packages/wasm_worker.rs)
+每次请求使用独立实例。请求和响应均为 UTF-8 JSON-RPC 2.0，响应需要保留请求 `id`，并包含 `result` 或 `error`。调用结束前须保持响应内存有效。请求及响应大小不设上限。Host 将线性内存限制在 128 MiB，并为每次调用提供 5,000 万燃料。[Host WASM 运行时](../../crates/adapters/src/domain_packages/wasm_worker.rs)
 
 `devdesk-domain test` 在内存受限的 Node 子进程中执行握手和骨架中的调用测试，单次超时 15 秒。SDK 还提供 `@devdesk/domain-sdk/wasm` 的 `inspectWasmModule`、`invokeWasm`，以及 `@devdesk/domain-sdk/wasm-runner`。同步 API 由调用者安排执行时限。[CLI 与打包参考](cli-and-packaging.md)
 

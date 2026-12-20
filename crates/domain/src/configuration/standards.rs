@@ -125,10 +125,7 @@ pub fn resolve_standard_sources(
     roots: &[Id],
     scope: &Scope,
 ) -> Result<StandardSnapshot> {
-    require(
-        !roots.is_empty() && roots.len() <= 100,
-        "Standard 需要 1—100 个 Workflow 入口",
-    )?;
+    require(!roots.is_empty(), "Standard 需要至少一个 Workflow 入口")?;
     struct Resolver<'a> {
         state: &'a ProjectState,
         nodes: BTreeMap<Id, StandardNode>,
@@ -196,15 +193,10 @@ pub fn resolve_standard_sources(
                     format!("源修订不可见: {reference}"),
                 ));
             }
-            require(depth <= WORKFLOW_DEPTH_LIMIT, "规范子流程深度超过 8")?;
             require(!self.active.contains(reference), "规范源引用存在循环")?;
             if self.nodes.contains_key(reference) {
                 return Ok(());
             }
-            require(
-                self.nodes.len() < WORKFLOW_STEP_LIMIT * 10,
-                "规范源闭包过大",
-            )?;
             self.active.insert(reference.into());
             match kind {
                 "workflow" => {

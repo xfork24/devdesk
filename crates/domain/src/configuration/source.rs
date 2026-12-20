@@ -210,10 +210,7 @@ pub fn validate_source_data(kind: &str, refs: &References, data: &Value) -> Resu
                 serde_json::from_value(data.clone()).map_err(invalid)?;
             standard.validate()?;
             let roots = reference_list(refs, "root_workflow_refs")?;
-            require(
-                !roots.is_empty() && roots.len() <= 100,
-                "Standard 需要 1—100 个 Workflow 入口",
-            )?;
+            require(!roots.is_empty(), "Standard 需要至少一个 Workflow 入口")?;
             if let Some(entry) = refs.get("default_workflow_ref") {
                 require(
                     roots.iter().any(|r| Some(r.as_str()) == entry.as_str()),

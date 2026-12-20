@@ -43,7 +43,6 @@ impl ArtifactSeal {
                 "非法 Artifact 身份或归属路径",
             )?;
         }
-        require(body.len() <= 64 * 1024 * 1024, "单个 Artifact 超出封存预算")?;
         let json = ["snapshots", "deliveries", "proposals"].contains(&category);
         let extension = if json { "json" } else { "md" };
         Ok(Self {
@@ -90,7 +89,6 @@ pub struct MaterialRef {
 }
 
 impl MaterialRef {
-    pub const MAX_BYTES: usize = 64 * 1024 * 1024;
     pub fn validate_name(name: &str, purpose: &str) -> Result<()> {
         require(
             !name.trim().is_empty()
@@ -123,10 +121,6 @@ impl ArtifactSeal {
         bytes: &[u8],
         origin: Origin,
     ) -> Result<Self> {
-        require(
-            bytes.len() <= MaterialRef::MAX_BYTES,
-            "单个文件不能超过 64 MiB",
-        )?;
         let mut seal = Self::prepare(id, owner, "materials", "", origin)?;
         seal.artifact
             .relative_path
@@ -188,7 +182,6 @@ impl FileDelivery {
                 && !source.material_id.trim().is_empty()
                 && source.revision > 0
                 && !source.media_type.trim().is_empty()
-                && source.size <= MaterialRef::MAX_BYTES as u64
                 && source.sha256.len() == 64
                 && source
                     .sha256

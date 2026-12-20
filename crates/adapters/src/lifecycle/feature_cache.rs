@@ -599,7 +599,7 @@ pub(super) fn cached_body(
         let mut bytes = Vec::new();
         // A cached file cannot expand the original artifact read budget.
         if file
-            .take(ceiling as u64 + 1)
+            .take((ceiling as u64).saturating_add(1))
             .read_to_end(&mut bytes)
             .is_ok()
             && matches(&bytes)

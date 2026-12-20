@@ -608,7 +608,6 @@ impl Engine {
                 .as_array()
                 .or_else(|| segment.data["node_ids"].as_array())
                 .ok_or_else(|| err("storage", "原委托节点缺失"))?;
-            require(ids.len() <= 32, "原委托超过预算")?;
             let mut status = if revoked {
                 Some(("stopped", "计划或驱动授权变化".to_owned()))
             } else if manager_revoked {

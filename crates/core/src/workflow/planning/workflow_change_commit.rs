@@ -367,10 +367,8 @@ impl Engine {
         let mut seen = BTreeSet::new();
         while let Some((resources, depth)) = todo.pop() {
             require(
-                depth <= WORKFLOW_DEPTH_LIMIT
-                    && seen.insert(resources.execution.id.clone())
-                    && seen.len() <= WORKFLOW_STEP_LIMIT,
-                "实际变更子树超过预算或有环",
+                seen.insert(resources.execution.id.clone()),
+                "实际子树存在环",
             )?;
             let group = one(
                 self.store.as_ref(),

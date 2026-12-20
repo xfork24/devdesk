@@ -317,7 +317,6 @@ impl Engine {
                 let Some(last) = page.last() else { break };
                 cursor = last.clone();
                 ids.extend(page.into_iter().filter(|id| id != root_id));
-                require(ids.len() <= 1024, "请指定需要报告的工作流实例")?;
             }
         }
         let mut exhausted = Vec::new();

@@ -40,8 +40,8 @@ impl WorkflowDefinition {
                 .ok_or_else(|| err("invalid_workflow", "所有阶段都需声明派发合同"))?;
             let members: Vec<_> = self.steps.iter().filter(|s| s.stage == stage.key).collect();
             require(
-                !members.is_empty() && members.len() <= 32 && !operations.contains_key(&stage.key),
-                "阶段与操作标识重合或超出派发上限",
+                !members.is_empty() && !operations.contains_key(&stage.key),
+                "阶段与操作标识重合",
             )?;
             let primary = operations
                 .get(&contract.primary)
@@ -112,7 +112,6 @@ impl WorkflowDefinition {
             } else {
                 result.push(key);
             }
-            require(result.len() <= 32, "展开后超出一次派发的操作上限")?;
         }
         Ok(result)
     }

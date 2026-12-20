@@ -81,14 +81,6 @@ impl Engine {
         };
         let refs: Vec<MaterialRef> = serde_json::from_value(raw.clone())
             .map_err(|_| err("invalid_params", "材料清单不是有效的版本引用"))?;
-        require(
-            refs.len() <= 32
-                && refs
-                    .iter()
-                    .try_fold(0u64, |n, r| n.checked_add(r.size))
-                    .is_some_and(|n| n <= MaterialRef::MAX_BYTES as u64),
-            "单次补充最多 32 份材料，总量不超过 64 MiB",
-        )?;
         let mut ids = std::collections::BTreeSet::new();
         let mut guards = Vec::with_capacity(refs.len());
         for item in &refs {
@@ -599,8 +591,7 @@ impl Engine {
         self.material_scope(project)?;
         MaterialRef::validate_name(name, purpose)?;
         require(
-            bytes.len() <= MaterialRef::MAX_BYTES
-                && !request.is_empty()
+            !request.is_empty()
                 && request.len() <= 256
                 && !author.is_empty()
                 && author.len() <= 256,
@@ -799,10 +790,7 @@ impl crate::MaterialAccess for Engine {
         bytes: &[u8],
     ) -> Result<MaterialRef> {
         MaterialRef::validate_name(name, purpose)?;
-        require(
-            !bytes.is_empty() && bytes.len() <= MaterialRef::MAX_BYTES,
-            "封存材料不能为空且不超过 64 MiB",
-        )?;
+        require(!bytes.is_empty(), "封存材料不能为空")?;
         self.seal_scoped_material(project, name, purpose, isolation, bytes)
     }
 }

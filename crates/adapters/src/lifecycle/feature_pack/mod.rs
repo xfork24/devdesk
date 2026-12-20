@@ -192,10 +192,9 @@ pub(super) fn object(
     let Some(owner) = owner else { return Ok(None) };
     let mut zip = archive(root, &owner)?;
     let member = zip.by_name(&format!("objects/{sha}")).map_err(storage)?;
-    require(member.size() <= ceiling as u64, "工作项正文超过大小上限")?;
     let mut bytes = Vec::new();
     member
-        .take(ceiling as u64 + 1)
+        .take((ceiling as u64).saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(storage)?;
     require(
@@ -230,18 +229,11 @@ pub(super) fn history(conn: &Connection, identity: i64, digest: &str) -> Result<
     let root = project_storage::connection_root(conn)
         .ok_or_else(|| err("storage", "工作项 归档目录无法解析"))?;
     let mut pack = archive(&root, &feature)?;
-    let member = pack
+    let mut member = pack
         .by_name(&format!("history/{digest}.json.gz"))
         .map_err(storage)?;
-    require(
-        member.size() <= 33 * 1024 * 1024,
-        "工作项 历史块超过大小上限",
-    )?;
     let mut compressed = Vec::with_capacity(member.size() as usize);
-    member
-        .take(33 * 1024 * 1024 + 1)
-        .read_to_end(&mut compressed)
-        .map_err(storage)?;
+    member.read_to_end(&mut compressed).map_err(storage)?;
     Ok(Some(compressed))
 }
 

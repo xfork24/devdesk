@@ -7,9 +7,6 @@ pub fn insert_permission_profiles(
     values: &[Value],
     source: &str,
 ) -> Result<Value> {
-    if values.len() > 512 {
-        return Err(err("invalid_params", "一次最多导入 512 个权限修订"));
-    }
     let mut profiles = Vec::new();
     for value in values {
         let source: SourceDefinition = serde_json::from_value(value.clone())

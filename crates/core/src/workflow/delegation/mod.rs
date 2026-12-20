@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 
 mod observed;
 mod thread;
-pub use thread::{MAX_THREAD_ROUNDS, QUESTION_KINDS, REFERENCE_TYPES};
+pub use thread::{QUESTION_KINDS, REFERENCE_TYPES};
 pub(crate) mod service;
 pub(crate) use service::attach_service_results;
 pub use service::finish_service_stop;
@@ -28,8 +28,6 @@ pub(crate) use prior_basis::previous_basis;
 pub(crate) use retry::{attach_receipts, record_latest};
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
-const MAX_DEPTH: usize = 8;
-const MAX_BUDGET: u64 = 64;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Offer {
@@ -207,14 +205,10 @@ fn validate(
             && identifier(&spec.entry)
             && identifier(&spec.request_key)
             && spec.revision > 0
-            && spec.data.is_object()
-            && spec.data.to_string().len() <= 64 * 1024,
-        "委托请求缺少目标、修订或有界输入",
+            && spec.data.is_object(),
+        "委托请求缺少目标、修订或输入",
     )?;
-    require(
-        chain.len() <= MAX_DEPTH && !chain.contains(&spec.destination),
-        "委托超过嵌套上限或产生等待环",
-    )?;
+    require(!chain.contains(&spec.destination), "委托产生等待环")?;
     let deadline = spec.deadline.unwrap_or(expiry);
     require(
         at < deadline && deadline <= expiry,
@@ -414,7 +408,7 @@ fn prepare_intent(
     let remaining = prior["remaining"]
         .as_u64()
         .or_else(|| ancestor["remaining"].as_u64())
-        .unwrap_or(MAX_BUDGET);
+        .unwrap_or(u64::MAX);
     let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
     let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
     let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":member.record.id,
@@ -602,10 +596,6 @@ fn is_stopped(ticket: &Value) -> bool {
     )
 }
 
-/// At most this many requests per key. A stopped delegation may be
-/// re-issued without redoing the signed requirements, but not forever.
-pub(crate) const MAX_REDELEGATION_REVISION: u64 = 5;
-
 /// The request content a receiver was signed on: everything except the revision counter.
 fn same_signed_request(previous: &Value, next: &Value) -> bool {
     let strip = |data: &Value| {
@@ -619,12 +609,7 @@ fn same_signed_request(previous: &Value, next: &Value) -> bool {
 }
 
 fn reissuable(ticket: &Value, root: &str, execution: &str) -> bool {
-    ticket["execution"] == execution
-        && ticket["root"] == root
-        && is_stopped(ticket)
-        && ticket["request"]["revision"]
-            .as_u64()
-            .is_some_and(|r| r < MAX_REDELEGATION_REVISION)
+    ticket["execution"] == execution && ticket["root"] == root && is_stopped(ticket)
 }
 
 /// Whether `execution` issued the latest request of its key and that request
@@ -786,7 +771,6 @@ pub fn update(
     let events = next["events"]
         .as_array_mut()
         .ok_or_else(|| err("storage", "缺少委托事件"))?;
-    require(events.len() < 512, "委托历史超出预算")?;
     events.push(json!({"status":status,"at":now(),"prior_revision":record.revision,"patch_digest":configuration_hash(&patch)}));
     if status == "ready" {
         // Automatic admission is atomic with receive(). A later human
@@ -1020,7 +1004,6 @@ pub fn resume_observation(
             && original["report"]["status"] == "failed"
             && original["source"] == project(engine)?
             && original["deadline"].as_u64().is_some_and(|d| d > at)
-            && reason.len() <= 4096
             && value(&rows[1])["pending"]
                 .as_array()
                 .is_some_and(|items| items.contains(&original["id"]))
@@ -1038,7 +1021,6 @@ pub fn resume_observation(
     let events = next["events"]
         .as_array_mut()
         .ok_or_else(|| err("storage", "缺少委托事件"))?;
-    require(events.len() < 512, "委托历史超出预算")?;
     events.push(json!({"status":"running","at":at,"prior_revision":record.revision,"prior_digest":original["report_digest"],"resumed_by":subject,"reason":reason}));
     let mut reads = rows.iter().map(version).collect::<Vec<_>>();
     reads.push(version(&active.header));
@@ -1477,8 +1459,8 @@ mod tests {
             assert!(!reissuable(&t, "r", "implement"), "{status}");
         }
         t["status"] = json!("failed");
-        t["request"]["revision"] = json!(MAX_REDELEGATION_REVISION);
-        assert!(!reissuable(&t, "r", "implement"));
+        t["request"]["revision"] = json!(50);
+        assert!(reissuable(&t, "r", "implement"));
     }
     #[test]
     fn join_requires_current_completed_report() {
@@ -1527,11 +1509,12 @@ mod tests {
         assert_ne!(order_id("a", "s", &r), order_id("a", "r", &r));
     }
     #[test]
-    fn delegation_caps_depth_budget_deadline_and_scope() {
+    fn delegation_caps_budget_deadline_and_scope() {
         let mut r = request();
         assert_eq!(validate(&r, &["a".into()], 1, 1, 10).unwrap(), (1, 10));
         assert!(validate(&r, &["b".into()], 1, 1, 10).is_err());
-        assert!(validate(&r, &vec!["a".into(); 9], 1, 1, 10).is_err());
+        // no depth limit: a long chain not containing the destination is fine
+        assert!(validate(&r, &vec!["a".into(); 9], 1, 1, 10).is_ok());
         r.budget = Some(3);
         assert!(validate(&r, &[], 2, 1, 10).is_err());
         r.deadline = Some(11);

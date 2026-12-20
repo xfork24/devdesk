@@ -205,15 +205,6 @@ pub(in crate::domains) fn submit(
     if let Some(template) = public.get(2) {
         files.push(template.clone());
     }
-    require(
-        files
-            .iter()
-            .chain([&answer])
-            .map(|m| m.size as u128)
-            .sum::<u128>()
-            <= MaterialRef::MAX_BYTES as u128,
-        "留验组含模板总量不得超过 64 MiB",
-    )?;
     let submission = json!({"project_id":project,"root":root,"requirements":proof,"requirements_output":output,"fingerprint":fingerprint,"day":day,
         "materials":files,"expected":answer,"submitted_by":operator.subject_id,"submitted_at":now()});
     let resource = ResourceKey::extension_state(PRIVATE, &key);
@@ -243,8 +234,7 @@ fn trial(engine: &Engine, input: &Value, candidate: &Value) -> Result<Value> {
     require(
         archive.project_id == project
             && archive.purpose == "package"
-            && archive.sha256 == candidate["manifest"]["archive_sha256"]
-            && archive.size <= MAX_ARCHIVE as u64,
+            && archive.sha256 == candidate["manifest"]["archive_sha256"],
         "留验候选与试装版本不符",
     )?;
     let bytes = engine.read_material(&archive)?;

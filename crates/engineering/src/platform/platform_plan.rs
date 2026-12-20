@@ -478,12 +478,7 @@ impl Eng<'_> {
                             p.get("protected_paths").cloned().unwrap_or(json!([])),
                         )
                         .map_err(|e| err("invalid_params", e.to_string()))?;
-                        require(
-                            !allowed_paths.is_empty()
-                                && allowed_paths.len() <= WORKFLOW_STEP_LIMIT
-                                && protected_paths.len() <= WORKFLOW_STEP_LIMIT,
-                            "快照原路径集合超出预算",
-                        )?;
+                        require(!allowed_paths.is_empty(), "快照原路径集合不能为空")?;
                         let scope_base = if let Some(base) = p.get("diff_base") {
                             require(
                                 base["workspace_id"] == p["workspace"]["workspace_id"],

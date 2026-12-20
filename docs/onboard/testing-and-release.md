@@ -73,15 +73,9 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$PLUGIN_DIR" \
 
 ## 3. ZIP 包格式上限与版本生命周期
 
-### 硬性包体限制
+### 包体建议
 
-Host 在 `domain.install` 阶段强制执行以下上限（详见 [包格式与限制](../sdk/kernel-sdk.md#包格式与限制)）：
-
-| 限制项 | 上限 | 建议做法 |
-|---|---|---|
-| **压缩包总大小** | `2 MiB` | 将 `web/`、`build.py`、测试夹具写入 `exclude`；前端依赖全部保持 React/SDK/Kit external，不重复打入包内 |
-| **解压后总大小** | `8 MiB` | 控制内联文档与静态资源体积，不在包内塞入大二进制文件 |
-| **ZIP 条目数** | `1024`（含 `manifest.json`，其余文件最多 `1023`） | 合并小片段，避免在 `catalog/` 或 `ui/web/` 产生海量碎片文件 |
+Host 不再对压缩包大小、解压后大小和条目数设平台上限（详见 [包格式与限制](../sdk/kernel-sdk.md#包格式与限制)）。仍建议：将 `web/`、`build.py`、测试夹具写入 `exclude`；前端依赖保持 React/SDK/Kit external；不在包内塞入大二进制文件或海量碎片文件。
 
 ### 激活、热更新、卸载、删除与「强制」操作
 
@@ -106,7 +100,7 @@ Host 在 `domain.install` 阶段强制执行以下上限（详见 [包格式与�
 正式向外分发领域 ZIP 前，请使用**独立解压的发行版 SDK**（不依赖 DevDesk 内核源码目录）按以下清单逐项验明并留存记录：
 
 - [ ] **独立干净构建**：在无内核源码的独立目录中完成 `npm run lint`、`npm run typecheck`、`npm run build`、`devdesk-domain check` 与 `devdesk-domain build`，零警告零错误。
-- [ ] **体量与摘要核对**：确认 ZIP ≤ 2 MiB、解压 ≤ 8 MiB、条目 ≤ 1024，记录产出 ZIP 的 SHA-256 摘要，并检查压缩包内不含 `web/` 源码、测试凭据或多余临时文件。
+- [ ] **体量与摘要核对**：记录产出 ZIP 的 SHA-256 摘要，并检查压缩包内不含 `web/` 源码、测试凭据或多余临时文件。
 - [ ] **目标环境能力校验**：对目标版本的 `devdesk-host` 执行 `devdesk-domain verify <dir> --url <host>` 通过，确认目标机已预拉取 `node@$worker_image`。
 - [ ] **安装、激活与冷启回归**：在干净数据目录的 Host + Web Core 上通过「领域管理」导入并激活 ZIP，核对首页自动打开、样式前缀生效、浏览器 Console 与 Network 无 4xx/5xx 错误。
 - [ ] **核心业务主路径验证**：

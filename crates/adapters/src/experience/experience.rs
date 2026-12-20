@@ -942,7 +942,6 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             let ids: Vec<Id> =
                 serde_json::from_value(params.get("ids").cloned().unwrap_or(json!([])))
                     .map_err(storage)?;
-            require(ids.len() <= 100, "最多读取 100 项原产物")?;
             let budget = params["max_bytes"]
                 .as_u64()
                 .unwrap_or(16384)

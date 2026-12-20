@@ -2,7 +2,6 @@
 use crate::*;
 use std::collections::BTreeSet;
 pub const SPEC_CHECKER_ID: &str = "spec-primitives/v1";
-pub const SPEC_VALUE_LIMIT: usize = 8 * 1024 * 1024;
 pub const EVIDENCE_QUOTE_INSTRUCTIONS: &str = "Optional. If present, quote must appear verbatim within the selected text (or equal it). For a short quotation, either point at the enclosing section/lines or exact range, or omit quote.";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -16,22 +15,15 @@ impl MachineAssertion {
     pub fn validate(&self) -> Result<()> {
         match self {
             Self::TaskDag { pointer } => require(valid_pointer(pointer), "任务图 JSON 路径无效"),
-            Self::TextLength { min, max } => require(
-                min <= max && *max <= SPEC_VALUE_LIMIT,
-                "文字长度检查范围无效",
-            ),
+            Self::TextLength { min, max } => require(min <= max, "文字长度检查范围无效"),
             Self::RequiredSections { headings } => require(
                 !headings.is_empty()
-                    && headings.len() <= 64
-                    && headings
-                        .iter()
-                        .all(|h| !h.trim().is_empty() && h.len() <= 256)
+                    && headings.iter().all(|h| !h.trim().is_empty())
                     && headings.iter().collect::<BTreeSet<_>>().len() == headings.len(),
-                "章节检查需要 1—64 个唯一标题",
+                "章节检查需要至少一个唯一标题",
             ),
             Self::RequiredPointers { pointers } => require(
                 !pointers.is_empty()
-                    && pointers.len() <= 64
                     && pointers.iter().all(|p| valid_pointer(p))
                     && pointers.iter().collect::<BTreeSet<_>>().len() == pointers.len(),
                 "JSON 路径检查无效",
@@ -40,13 +32,6 @@ impl MachineAssertion {
     }
     pub fn evaluate(&self, value: &Value) -> Result<bool> {
         self.validate()?;
-        require(
-            serde_json::to_vec(value)
-                .map_err(|e| err("invalid_value", e.to_string()))?
-                .len()
-                <= SPEC_VALUE_LIMIT,
-            "规范检查内容超过 8 MiB",
-        )?;
         Ok(match self {
             Self::TaskDag { pointer } => value
                 .pointer(pointer)
@@ -113,8 +98,7 @@ impl MachineAssertion {
     }
 }
 fn valid_pointer(pointer: &str) -> bool {
-    pointer.len() <= 1024
-        && (pointer.is_empty() || pointer.starts_with('/'))
+    (pointer.is_empty() || pointer.starts_with('/'))
         && !pointer.contains('\0')
         && pointer
             .as_bytes()
@@ -260,9 +244,9 @@ impl EvidenceLocation {
     /// The same bounded primitive shape must be visible to producers before admission.
     pub fn json_schema() -> Value {
         serde_json::json!({"type":"object","required":["source_ref","value_digest","locator"],"additionalProperties":false,
-        "properties":{"source_ref":{"type":"string","minLength":1},"value_digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"quote":{"type":"string","maxLength":4096,"description":EVIDENCE_QUOTE_INSTRUCTIONS},
+        "properties":{"source_ref":{"type":"string","minLength":1},"value_digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"quote":{"type":"string","description":EVIDENCE_QUOTE_INSTRUCTIONS},
             "locator":{"oneOf":[
-                {"type":"object","required":["type","pointer"],"properties":{"type":{"const":"json_pointer"},"pointer":{"type":"string","maxLength":1024}},"additionalProperties":false},
+                {"type":"object","required":["type","pointer"],"properties":{"type":{"const":"json_pointer"},"pointer":{"type":"string"}},"additionalProperties":false},
                 {"type":"object","required":["type","start","end"],"properties":{"type":{"const":"lines"},"start":{"type":"integer","minimum":1},"end":{"type":"integer","minimum":1}},"additionalProperties":false},
                 {"type":"object","required":["type","start","end"],"properties":{"type":{"const":"characters"},"start":{"type":"integer","minimum":0},"end":{"type":"integer","minimum":1}},"additionalProperties":false}
             ]}}})
@@ -329,9 +313,7 @@ impl EvidenceLocation {
         };
         if let Some(quote) = &self.quote {
             require(
-                !quote.trim().is_empty()
-                    && quote.len() <= 4096
-                    && selected.contains(quote.as_str()),
+                !quote.trim().is_empty() && selected.contains(quote.as_str()),
                 "证据引用文字未出现在实际定位范围内",
             )?;
         }

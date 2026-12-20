@@ -49,10 +49,7 @@ impl CliGit {
             ],
             None,
         )?;
-        require(
-            !merge.truncated && matches!(merge.code, 0 | 1),
-            "无法在冻结目标上封存冲突返工",
-        )?;
+        require(matches!(merge.code, 0 | 1), "无法在冻结目标上封存冲突返工")?;
         let mut entries = merge.stdout.split(|byte| *byte == 0);
         let mut tree = entries
             .next()
@@ -111,43 +108,37 @@ impl CliGit {
             .next()
             .and_then(|raw| std::str::from_utf8(raw).ok())
             .filter(|tree| valid_oid(tree));
-        if result.code == 1 && !result.truncated && tree.is_some() {
+        if result.code == 1 && tree.is_some() {
             let paths = records
                 .take_while(|raw| !raw.is_empty())
                 .collect::<Vec<_>>();
-            const MAX_PATHS: usize = 32;
             let files = paths
                 .iter()
-                .take(MAX_PATHS)
-                .enumerate()
-                .map(|(index, raw)| {
+                .map(|raw| {
                     let Some(path) = std::str::from_utf8(raw)
                         .ok()
                         .filter(|path| devdesk_engineering::test_relative_path(path))
                     else {
                         return json!({"unreadable_path":true});
                     };
-                    let difference = (index < 8)
-                        .then(|| {
-                            self.git(
-                                repo,
-                                &[
-                                    "diff",
-                                    "--no-ext-diff",
-                                    "--no-textconv",
-                                    "--no-renames",
-                                    target,
-                                    merge_source,
-                                    "--",
-                                    &format!(":(literal){path}"),
-                                ],
-                                None,
-                            )
-                            .ok()
-                        })
-                        .flatten()
+                    let difference = self
+                        .git(
+                            repo,
+                            &[
+                                "diff",
+                                "--no-ext-diff",
+                                "--no-textconv",
+                                "--no-renames",
+                                target,
+                                merge_source,
+                                "--",
+                                &format!(":(literal){path}"),
+                            ],
+                            None,
+                        )
+                        .ok()
                         .and_then(|diff| {
-                            (diff.code == 0 && !diff.truncated && diff.stdout.len() <= 2048)
+                            (diff.code == 0)
                                 .then(|| String::from_utf8(diff.stdout).ok())
                                 .flatten()
                         });
@@ -163,11 +154,11 @@ impl CliGit {
                 "delivery_conflict",
                 json!({
                     "source_revision":original_source,"target_revision":target,
-                    "files":files,"truncated":paths.len()>MAX_PATHS,
+                    "files":files,
                 }),
             ));
         }
-        require(result.code == 0 && !result.truncated, "Git 未能完成试合并")?;
+        require(result.code == 0, "Git 未能完成试合并")?;
         tree.map(str::to_owned)
             .ok_or_else(|| err("adapter_contract", "试合并缺少 tree"))
     }
@@ -176,10 +167,7 @@ impl CliGit {
             return Ok(BTreeMap::new());
         };
         let output = self.git(repo, &["ls-tree", "-z", tree], None)?;
-        require(
-            output.code == 0 && !output.truncated,
-            "交付 tree 读取未完成",
-        )?;
+        require(output.code == 0, "交付 tree 读取未完成")?;
         let mut entries = BTreeMap::new();
         for raw in output.stdout.split(|b| *b == 0).filter(|r| !r.is_empty()) {
             let text = std::str::from_utf8(raw).map_err(storage)?;
@@ -204,7 +192,7 @@ impl CliGit {
             input.extend_from_slice(format!("{mode} {kind} {sha}\t{name}\0").as_bytes());
         }
         let out = self.git(repo, &["mktree", "-z"], Some(input))?;
-        require(out.code == 0 && !out.truncated, "交付 tree 构建未确认")?;
+        require(out.code == 0, "交付 tree 构建未确认")?;
         let sha = String::from_utf8(out.stdout)
             .map_err(storage)?
             .trim()

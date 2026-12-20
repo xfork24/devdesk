@@ -93,10 +93,7 @@ impl IntegrationDefinition {
                         transport == "stdio"
                             && url.is_none()
                             && !command.is_empty()
-                            && command.len() <= 128
-                            && command
-                                .iter()
-                                .all(|s| s.len() <= 131072 && !s.contains('\0')),
+                            && command.iter().all(|s| !s.contains('\0')),
                         "无效 MCP 命令或传输",
                     )?;
                     let executable = command[0].rsplit('/').next().unwrap_or("");
@@ -280,12 +277,11 @@ impl ReconcileOperationSpec {
     pub fn validate(&self) -> Result<()> {
         require(
             !self.operation.is_empty()
-                && self.operation.len() <= 64
                 && self
                     .operation
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
-            "核对操作名只能包含字母、数字、下划线和连字符，最多 64 字符",
+            "核对操作名只能包含字母、数字、下划线和连字符",
         )?;
         for (param, pointer) in &self.argument_map {
             require(
@@ -295,7 +291,7 @@ impl ReconcileOperationSpec {
         }
         if let Some(o) = &self.observation {
             require(
-                (1..=16).contains(&o.matches.len())
+                !o.matches.is_empty()
                     && o.matches.iter().all(|(k, v)| {
                         k.starts_with('/')
                             && (v == "/invocation_id" || v.starts_with("/arguments/"))
@@ -373,9 +369,8 @@ impl IntegrationTemplate {
         require(
             !self.name.trim().is_empty()
                 && ["http_api", "openapi", "mcp"].contains(&self.kind.as_str())
-                && !self.operations.is_empty()
-                && self.operations.len() <= 64,
-            "集成模板需要名称、受支持的协议类型及 1 到 64 个操作",
+                && !self.operations.is_empty(),
+            "集成模板需要名称、受支持的协议类型及至少一个操作",
         )?;
         if let Some(base_url) = &self.default_base_url {
             require(
@@ -591,7 +586,7 @@ impl ExternalTool {
                     .qualified_name
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
-            "工具名称只能包含字母、数字、下划线和连字符，最多 64 字符",
+            "工具名称只能包含字母、数字、下划线和连字符",
         )?;
         require(
             !self.description.trim().is_empty() && !self.integration_ref.is_empty(),
@@ -659,12 +654,8 @@ impl ExternalTool {
 }
 impl SkillPackage {
     pub fn validate(&self) -> Result<()> {
-        require(
-            !self.body.trim().is_empty() && self.body.len() <= 262_144 && self.files.len() <= 128,
-            "Skill 正文为空或包过大",
-        )?;
+        require(!self.body.trim().is_empty(), "Skill 正文为空")?;
         let mut paths = BTreeSet::new();
-        let mut size = self.body.len();
         for f in &self.files {
             require(
                 !f.path.contains('\0')
@@ -691,8 +682,7 @@ impl SkillPackage {
                     ),
                 "脚本不能作为可执行 Skill 材料导入；请注册受控工具",
             )?;
-            size += f.content.len();
         }
-        require(size <= 2_097_152, "Skill 材料总量超限")
+        Ok(())
     }
 }

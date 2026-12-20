@@ -82,7 +82,6 @@ impl WorkflowCommit<'_> {
         self.execution_activity(execution, 0)
     }
     fn execution_activity(&mut self, execution: &StepExecution, depth: usize) -> Result<bool> {
-        require(depth <= WORKFLOW_DEPTH_LIMIT, "执行子树超过深度预算")?;
         let mut active = false;
         if let Some(session) = &execution.session_id {
             let workers = one(self.engine.store.as_ref(), "session_live_workers", session)?;
@@ -126,7 +125,6 @@ impl WorkflowCommit<'_> {
             let ids = raw["data"]["children"]
                 .as_array()
                 .ok_or_else(|| err("storage", "子流程集合缺失"))?;
-            require(ids.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
             for id in ids {
                 let child = crate::workflow_commits::WorkflowHeaderFacts::read(
                     self.engine,

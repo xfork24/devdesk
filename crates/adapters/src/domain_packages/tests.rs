@@ -283,7 +283,7 @@ fn an_entity_input_names_types_the_package_declares() {
     // The input belongs to the kernel: a package requires no extension group to use it.
     for selection in [
         json!({"types": ["sample.item:1"]}),
-        json!({"types": ["sample.item:1"], "max_items": 200}),
+        json!({"types": ["sample.item:1"], "max_items": 5000}),
         json!({"types": ["sample.item:1"], "scope": {"key": "/ids", "page_after": "/after"}}),
     ] {
         let package = Package::read(&listing(entity_handler(Some(selection.clone()))), None);
@@ -295,7 +295,6 @@ fn an_entity_input_names_types_the_package_declares() {
         json!({"types": []}),
         json!({"types": ["sample.item:1", "sample.item:1"]}),
         json!({"types": ["sample.item:1"], "max_items": 0}),
-        json!({"types": ["sample.item:1"], "max_items": 201}),
         json!({"types": ["sample.item:1"], "scope": {"key": "ids"}}),
         json!({"types": ["sample.item:1"], "scope": {"key": "/sku", "index": "missing"}}),
         json!({"types": ["sample.item:1"], "scope": {"key": "/owner", "relation": "missing"}}),

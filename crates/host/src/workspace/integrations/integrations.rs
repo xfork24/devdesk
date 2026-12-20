@@ -406,7 +406,6 @@ impl Workspace {
             if method == "integration.openapi.preview" || method == "integration.openapi.import" {
                 let source = text(&c.payload, "integration_ref")?;
                 let document = if let Some(s) = c.payload["document"].as_str() {
-                    require(s.len() <= 2_097_152, "OpenAPI 文件太大")?;
                     serde_yaml_value(s)?
                 } else {
                     c.payload["document"].clone()
@@ -478,7 +477,6 @@ impl Workspace {
                         )?
                     } else if let Some(encoded) = c.payload["zip_base64"].as_str() {
                         use base64::Engine;
-                        require(encoded.len() <= 3_000_000, "Skill 包过大")?;
                         let bytes = base64::engine::general_purpose::STANDARD
                             .decode(encoded)
                             .map_err(|_| err("invalid_params", "无效 ZIP base64"))?;

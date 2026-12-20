@@ -75,8 +75,7 @@ fn execute_api(
         input.map(|v| serde_json::to_vec(&v).unwrap()),
     )?;
     let mut value = serde_json::from_slice::<Value>(&output.stdout);
-    if !output.truncated
-        && endpoint == "graphql"
+    if endpoint == "graphql"
         && let Ok(result) = &mut value
         && let Some(errors) = result["errors"]
             .as_array_mut()
@@ -94,11 +93,10 @@ fn execute_api(
         }
         return value.map_err(storage);
     }
-    if output.code != 0 || output.truncated {
-        if !output.truncated
-            && value
-                .as_ref()
-                .is_ok_and(|value| private_rules_unavailable(method, endpoint, value))
+    if output.code != 0 {
+        if value
+            .as_ref()
+            .is_ok_and(|value| private_rules_unavailable(method, endpoint, value))
         {
             return Err(err(
                 PRIVATE_RULES_UNAVAILABLE,
@@ -117,9 +115,12 @@ fn execute_api(
         } else {
             err("needs_reconciliation", message).technical_unknown()
         };
-        return Err(error.with_context("GitHub delivery API", json!({
-            "method": method, "endpoint": endpoint, "exit_code": output.code, "truncated": output.truncated
-        })));
+        return Err(error.with_context(
+            "GitHub delivery API",
+            json!({
+                "method": method, "endpoint": endpoint, "exit_code": output.code
+            }),
+        ));
     }
     value.map_err(storage)
 }

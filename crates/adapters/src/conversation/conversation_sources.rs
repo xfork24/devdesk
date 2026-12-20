@@ -274,12 +274,10 @@ pub(super) fn source(
     let sql = if let Some(ids) = &document_ids {
         parameters.push(ids);
         format!(
-            "id IN (SELECT d.id FROM documents d WHERE ({ownership}) AND d.id IN (SELECT value FROM json_each(?2)) ORDER BY d.rowid LIMIT 2049)"
+            "id IN (SELECT d.id FROM documents d WHERE ({ownership}) AND d.id IN (SELECT value FROM json_each(?2)) ORDER BY d.rowid)"
         )
     } else {
-        format!(
-            "id IN (SELECT d.id FROM documents d WHERE {ownership} ORDER BY d.rowid LIMIT 2049)"
-        )
+        format!("id IN (SELECT d.id FROM documents d WHERE {ownership} ORDER BY d.rowid)")
     };
     // Explicit numbered bindings keep the owner predicate identical across scopes.
     let docs = if scope == SessionScope::Global && document_ids.is_none() {
@@ -289,7 +287,6 @@ pub(super) fn source(
     } else {
         load_table_filtered_params::<Document>(&conn, "documents", &sql, &parameters)?
     };
-    require(docs.len() <= 2048, "冻结会话材料超出有界读取预算")?;
     guards.extend(docs.iter().map(|d| ResourceVersion {
         resource: ResourceKey::new("immutable_document", &d.id),
         revision: 1,

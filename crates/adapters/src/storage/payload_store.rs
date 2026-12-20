@@ -12,7 +12,6 @@ const MIN_BYTES: usize = 512;
 // observation. Larger bodies and repeatedly referenced session input stay external.
 const INLINE_NATIVE_OBSERVATION_BYTES: usize = 4096;
 const COMPRESSED_PACK_PREFIX: &str = "gzip-";
-pub(super) const MAX_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
 
 type PackFiles = BTreeMap<PathBuf, (File, u64, u64)>;
 
@@ -426,7 +425,7 @@ pub(super) fn archived_artifact(
         Ok(bytes)
     };
     if let Some(owner) = owner {
-        return feature_cache::cached_body(root, &owner, sha256, MAX_ARTIFACT_BYTES, load);
+        return feature_cache::cached_body(root, &owner, sha256, usize::MAX, load);
     }
     load()
 }
@@ -442,19 +441,16 @@ pub(super) fn read_artifact_bytes(
             let mut bytes = Vec::new();
             File::open(loose)
                 .map_err(storage)?
-                .take(MAX_ARTIFACT_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(storage)?;
             require(
-                bytes.len() <= MAX_ARTIFACT_BYTES
-                    && format!("{:x}", Sha256::digest(&bytes)) == sha256,
-                "共享正文摘要或大小不符",
+                format!("{:x}", Sha256::digest(&bytes)) == sha256,
+                "共享正文摘要不符",
             )?;
             return Ok(Some(bytes));
         }
-        return feature_pack::object(db, root, sha256, MAX_ARTIFACT_BYTES);
+        return feature_pack::object(db, root, sha256, usize::MAX);
     };
-    require(bytes <= MAX_ARTIFACT_BYTES, "归档产物超出原始大小限制")?;
     packed(db, root, sha256, bytes)
 }
 
@@ -1197,7 +1193,7 @@ pub(super) fn preserve_before_feature_removal(
                 root,
                 &hash,
                 if artifact {
-                    MAX_ARTIFACT_BYTES
+                    usize::MAX
                 } else {
                     live[&hash].bytes
                 },

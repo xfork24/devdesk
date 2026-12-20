@@ -49,9 +49,7 @@ impl CliGit {
                 names.insert(name.to_owned());
             }
         }
-        require(names.len() <= 8192, "未封存文件超过核对预算")?;
         let mut files = Vec::new();
-        let mut total = 0u64;
         for name in names {
             let mut full = path.to_path_buf();
             for part in Path::new(&name).components() {
@@ -69,8 +67,6 @@ impl CliGit {
                 Err(e) => return Err(storage(e)),
             };
             require(metadata.is_file(), "未封存内容不是普通文件，保留现场待核对")?;
-            total += metadata.len();
-            require(total <= 64 * 1024 * 1024, "未封存内容超过核对预算")?;
             let mut hash = Sha256::new();
             let mut file = File::open(&full).map_err(storage)?;
             let mut buffer = [0u8; 65536];

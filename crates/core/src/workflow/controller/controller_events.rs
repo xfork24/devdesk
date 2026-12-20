@@ -245,11 +245,9 @@ pub(crate) fn wait(state: &mut ProjectState, id: &str, turn: &str, args: &Value)
         "等待必须绑定当前经理投递",
     )?;
     let summary = text(args, "summary")?;
-    require(summary.len() <= 8192, "经理工作摘要过大")?;
     let waiting: Vec<String> =
         serde_json::from_value(args.get("waiting_for").cloned().unwrap_or(json!([])))
             .map_err(|e| err("invalid_params", e.to_string()))?;
-    require(waiting.len() <= 32, "等待对象过多")?;
     for reference in &waiting {
         let r = state.configuration(reference)?;
         let root = if r.r#type == "workflow_instance" {

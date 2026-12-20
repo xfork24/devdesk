@@ -144,7 +144,7 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 
 - 侧栏保留所有已激活的包，超过 4 个时另提供搜索切换。其余布局保留领域管理入口，并允许从已安装列表直接打开激活项。
 - 领域管理按领域 ID 分组显示已安装版本，支持搜索、状态筛选和 `.mjs` / `.wasm` 运行时标识。激活、卸载和删除按包摘要显示等待与失败状态。删除会请用户确认，已有项目数据保留。
-- 可批量选择每个不超过 2 MiB 的 ZIP。`domain.review` 返回签名、风险与权限，用户逐项确认后才调用 `domain.install`，并携带对应 `approved_review_digest`。
+- 可批量选择 ZIP。`domain.review` 返回签名、风险与权限，用户逐项确认后才调用 `domain.install`，并携带对应 `approved_review_digest`。
 - 受信任发布者面板支持查看、添加和移除 Ed25519 公钥。信任更改使待确认项的审阅过期，用户可用原 ZIP 重新审阅。
 - `CorePages` 将 200 毫秒窗口内的相关资源事件合并为一次 `query.ui_bootstrap` 刷新，卸载时清理事件流和定时器。
 

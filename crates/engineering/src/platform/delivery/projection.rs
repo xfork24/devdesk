@@ -248,10 +248,7 @@ impl Eng<'_> {
                 .filter(|r| r["type"] == "workflow_children" && r["immutable"] == true)
                 .and_then(|r| r["data"]["children"].as_array())
                 .ok_or_else(|| err("blocked", "缺少冻结的子流程集合"))?;
-            require(
-                !ids.is_empty() && ids.len() + members.len() <= WORKFLOW_STEP_LIMIT,
-                "子流程集合为空或超过预算",
-            )?;
+            require(!ids.is_empty(), "子流程集合为空")?;
             *reads = reads.merge([version(&group)])?;
             require(
                 frozen.is_none_or(|f| f.versions().contains(&version(&group))),

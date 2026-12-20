@@ -127,10 +127,7 @@ impl Engine {
         let mut current = root.record.id.clone();
         let mut seen = std::collections::BTreeSet::new();
         loop {
-            require(
-                seen.insert(current.clone()) && seen.len() <= WORKFLOW_DEPTH_LIMIT,
-                "实际预算祖先存在环或超过边界",
-            )?;
+            require(seen.insert(current.clone()), "实际预算祖先存在环")?;
             let run = one(self.store.as_ref(), "workflow_run_authority", &current)?;
             let waits = one(
                 self.store.as_ref(),

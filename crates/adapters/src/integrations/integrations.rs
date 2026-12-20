@@ -180,32 +180,7 @@ fn schema_budget<'a>(
     stack.pop();
     Ok(())
 }
-fn data_budget(value: &Value, depth: usize, remaining: &mut usize) -> Result<()> {
-    require(
-        depth <= 64 && *remaining > 0,
-        "校验内容嵌套或节点数量超过边界",
-    )?;
-    *remaining -= 1;
-    match value {
-        Value::Object(map) => {
-            for child in map.values() {
-                data_budget(child, depth + 1, remaining)?
-            }
-        }
-        Value::Array(values) => {
-            for child in values {
-                data_budget(child, depth + 1, remaining)?
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
 fn validator(schema: &Value) -> Result<jsonschema::Validator> {
-    require(
-        serde_json::to_vec(schema).map_err(storage)?.len() <= 131072,
-        "Schema 太大",
-    )?;
     validate_schema_tree(schema, 0)?;
     schema_budget(schema, schema, 0, &mut 4096, &mut vec![])?;
     jsonschema::options()
@@ -582,11 +557,6 @@ impl ports::ToolExecutor for NativeTools {
         validator(schema).map(|_| ())
     }
     fn validate_arguments(&self, schema: &Value, value: &Value) -> Result<()> {
-        require(
-            serde_json::to_vec(value).map_err(storage)?.len() <= SPEC_VALUE_LIMIT,
-            "校验内容超过 8 MiB",
-        )?;
-        data_budget(value, 0, &mut 100000)?;
         // Surface independent corrections together. A repeated item constraint
         // only needs one example. Keep both work and feedback bounded.
         let checker = validator(schema)?;
@@ -1151,16 +1121,13 @@ pub fn import_openapi_with_auth(
 
 pub fn import_skill_zip(bytes: &[u8]) -> Result<Vec<SkillPackage>> {
     use std::io::Read;
-    require(bytes.len() <= 2_097_152, "Skill ZIP 太大")?;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|_| err("skill_package", "无效 ZIP"))?;
-    require(archive.len() <= 128, "包内文件过多")?;
     let mut files = vec![];
-    let mut total = 0;
     let mut body = None;
     let mut scripts = false;
     for index in 0..archive.len() {
-        let file = archive.by_index(index).map_err(storage)?;
+        let mut file = archive.by_index(index).map_err(storage)?;
         if file.is_dir() {
             continue;
         }
@@ -1172,16 +1139,10 @@ pub fn import_skill_zip(bytes: &[u8]) -> Result<Vec<SkillPackage>> {
             "包内路径或链接不合法",
         )?;
         let name = file.name().map_err(storage)?.into_owned();
-        require(
-            !name.contains('\\') && file.size() <= 1_048_576,
-            "包文件不合法或过大",
-        )?;
+        require(!name.contains('\\'), "包文件名不合法")?;
         let mut text = String::new();
-        file.take(1_048_577)
-            .read_to_string(&mut text)
+        file.read_to_string(&mut text)
             .map_err(|_| err("skill_package", "首版 Skill 材料只支持 UTF-8 文本"))?;
-        total += text.len();
-        require(total <= 2_097_152, "包解压后太大")?;
         if name.eq_ignore_ascii_case("SKILL.md") {
             require(body.is_none(), "包必须只有一个 SKILL.md")?;
             body = Some(text);
@@ -1285,10 +1246,7 @@ pub fn import_skill_git(
             ])
             .args(args);
         let out = crate::process::capture_command(cmd, Duration::from_secs(30), None)?;
-        require(
-            out.code == 0 && !out.truncated,
-            "Git Skill 导入失败或输出超限",
-        )?;
+        require(out.code == 0, "Git Skill 导入失败或输出超限")?;
         Ok(out.stdout)
     };
     git(vec!["init".into(), "--quiet".into()])?;

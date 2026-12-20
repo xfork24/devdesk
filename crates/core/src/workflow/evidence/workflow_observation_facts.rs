@@ -18,7 +18,7 @@ impl Engine {
     ) -> Result<bool> {
         let mut current = root.record.id.clone();
         let mut seen = BTreeSet::new();
-        for _ in 0..=WORKFLOW_DEPTH_LIMIT {
+        loop {
             require(seen.insert(current.clone()), "实际流程祖先存在环")?;
             let run = one(self.store.as_ref(), "workflow_run_authority", &current)?;
             commit.witness([version(&run)])?;
@@ -64,7 +64,6 @@ impl Engine {
                 return Ok(true);
             }
         }
-        Err(err("invalid_workflow", "实际祖先链超过预算"))
     }
     pub(crate) fn native_workflow_runtime_context(
         &self,
@@ -93,7 +92,6 @@ impl Engine {
             let targets = raw["data"]["targets"]
                 .as_array()
                 .ok_or_else(|| err("storage", "输入证据目标缺失"))?;
-            require(targets.len() <= WORKFLOW_STEP_LIMIT, "输入证据超过预算")?;
             for target in targets {
                 let Some(id) = target["origin_ref"].as_str() else {
                     continue;
@@ -384,7 +382,6 @@ impl Engine {
         )?;
         let ids: Vec<Id> = serde_json::from_value(raw["data"]["children"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        require(ids.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
         let StepExecutor::Workflow { foreach, .. } = &step.executor else {
             return Err(err("storage", "非子流程步骤不能汇总"));
         };

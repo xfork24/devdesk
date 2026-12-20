@@ -80,13 +80,6 @@ impl Engine {
         value: &Value,
     ) -> Result<Value> {
         spec.validate()?;
-        require(
-            serde_json::to_vec(value)
-                .map_err(|e| err("invalid_value", e.to_string()))?
-                .len()
-                <= SPEC_VALUE_LIMIT,
-            "检查内容超过 8 MiB",
-        )?;
         let mut checks = Vec::new();
         let mut valid = true;
         for check in &spec.checks {
@@ -115,7 +108,6 @@ impl Engine {
         let mut checks = Vec::new();
         let mut valid = structural.is_ok();
         let references = reference_list(&delivery.refs, "spec_refs")?;
-        require(references.len() <= 64, "一次最多关联 64 份规范")?;
         let mut machine_checks = 0usize;
         let value_bytes = serde_json::to_vec(value)
             .map_err(|e| err("invalid_value", e.to_string()))?

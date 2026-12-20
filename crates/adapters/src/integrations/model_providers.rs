@@ -210,7 +210,7 @@ fn read_ollama_models(endpoint: &str, header: Option<Vec<u8>>) -> Result<Value> 
     command.args(["--url", &format!("{url}/models")]);
     let result = process::capture_command(command, std::time::Duration::from_secs(12), header)?;
     require(
-        result.code == 0 && !result.truncated,
+        result.code == 0,
         "Ollama 模型目录不可达，请检查服务地址；此检查未验证容器访问或推理",
     )?;
     let body: Value = serde_json::from_slice(&result.stdout)
@@ -218,7 +218,6 @@ fn read_ollama_models(endpoint: &str, header: Option<Vec<u8>>) -> Result<Value> 
     let models = body["data"]
         .as_array()
         .ok_or_else(|| err("model_catalog_invalid", "Ollama 目录缺少 data 数组"))?;
-    require(models.len() <= 4096, "模型目录过大")?;
     let models: Vec<Value> = models
         .iter()
         .filter_map(|row| row["id"].as_str())
@@ -280,7 +279,7 @@ pub fn discover_deepseek_models(
                 "无法连接 DeepSeek 官方模型目录，请检查网络后刷新",
             )
         })?;
-    if response.code != 0 || response.truncated {
+    if response.code != 0 {
         return Err(err(
             "model_catalog_unavailable",
             "无法读取 DeepSeek 官方模型目录，请检查网络后刷新",
@@ -454,7 +453,7 @@ pub fn discover_dsh_models(
     }
     let result = result?;
     require(
-        result.code == 0 && !result.truncated,
+        result.code == 0,
         "DSH 运行时未能读取模型目录，请检查所选 DSH 镜像",
     )?;
     let body = std::str::from_utf8(&result.stdout).map_err(storage)?;

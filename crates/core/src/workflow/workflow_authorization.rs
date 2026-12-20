@@ -372,7 +372,6 @@ impl WorkflowCommit<'_> {
         let Some(refs) = payload["controller_input_refs"].as_array() else {
             return Ok(false);
         };
-        require(refs.len() <= 8, "原经理唤醒输入超过预算")?;
         let mut matching = false;
         for id in refs {
             let row = one(
@@ -437,7 +436,6 @@ impl WorkflowCommit<'_> {
                 if refs.is_empty() {
                     return Ok(false);
                 }
-                require(refs.len() <= 8, "原经理唤醒输入超过预算")?;
                 let mut has_human_message = false;
                 for id in refs {
                     let row = one(

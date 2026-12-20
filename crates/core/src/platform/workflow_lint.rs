@@ -120,10 +120,9 @@ fn shape_error(
             .any(|p| p.delivery_ref == reference && p.content_checks)
         && requires_object()
     {
-        let valid_json_object = encoded.len() <= SPEC_VALUE_LIMIT
-            && serde_json::from_str::<Value>(encoded)
-                .ok()
-                .is_some_and(|decoded| decoded.is_object());
+        let valid_json_object = serde_json::from_str::<Value>(encoded)
+            .ok()
+            .is_some_and(|decoded| decoded.is_object());
         if !valid_json_object {
             return Some(
                 "value 要求 JSON 对象，实际是无效字符串或非对象。保留 delivery_ref，只改 value 的传参类型",

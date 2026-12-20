@@ -758,9 +758,8 @@ fn isolated_trial(
 ) -> Result<(Value, MaterialRef)> {
     let refs: Vec<MaterialRef> = serde_json::from_value(p["materials"].clone()).map_err(storage)?;
     require(
-        (2..=3).contains(&refs.len())
-            && refs.iter().map(|m| m.size as u128).sum::<u128>() <= MaterialRef::MAX_BYTES as u128,
-        "试装需要两份样本，可附带模板，总大小不超过 64 MiB",
+        (2..=3).contains(&refs.len()),
+        "试装需要两份样本，可附带模板",
     )?;
     let mut files = vec![];
     for file in refs {
@@ -1060,10 +1059,7 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     if let Some(package) = &artifact {
         let reference: MaterialRef =
             serde_json::from_value(package["archive"].clone()).map_err(storage)?;
-        require(
-            reference.project_id == *project && reference.size <= MAX_ARCHIVE as u64,
-            "委托制品超界",
-        )?;
+        require(reference.project_id == *project, "委托制品不属于本项目")?;
         let bytes = engine.read_material(&reference)?;
         reference.verify(&bytes)?;
         bind_delegated_archive(&mut build, package, &bytes, &packages.review(&bytes)?)?;
@@ -1072,8 +1068,7 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     let bytes = fs::read(&archive).map_err(storage)?;
     let domain = text(&build["domain"], "id")?;
     require(
-        bytes.len() <= MAX_ARCHIVE
-            && build["archive_sha256"] == MaterialRef::digest(&bytes)
+        build["archive_sha256"] == MaterialRef::digest(&bytes)
             && build["archive_bytes"] == json!(bytes.len())
             && build["domain"] == p["plan"]["domain"],
         "实际包与构建清单不符",
@@ -1557,7 +1552,6 @@ pub(super) fn reconcile(
     require(
         p["expected_revision"] == row.revision
             && p["archive_sha256"] == job["candidate"]["archive"]["sha256"]
-            && reason.len() <= 2048
             && command.len() <= 256,
         "发布任务版本已变化或决定缺少依据",
     )?;
@@ -2126,9 +2120,8 @@ fn verify_first(
     let refs: Vec<MaterialRef> =
         serde_json::from_value(batch["materials"].clone()).map_err(storage)?;
     require(
-        (2..=3).contains(&refs.len())
-            && refs.iter().map(|m| m.size as u128).sum::<u128>() <= MaterialRef::MAX_BYTES as u128,
-        "首单原件超界",
+        (2..=3).contains(&refs.len()),
+        "首单原件需要两份样本，可附带模板",
     )?;
     let mut inputs = vec![];
     for m in refs {

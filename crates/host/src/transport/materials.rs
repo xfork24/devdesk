@@ -17,7 +17,6 @@ use uuid::Uuid;
 
 const CHUNK: usize = 1024 * 1024;
 const TTL: u64 = 60 * 60 * 1000;
-const MAX_PENDING: usize = 64;
 fn staging_lock(project: &str) -> Result<std::sync::MutexGuard<'static, ()>> {
     // Isolate concurrent projects without retaining an unbounded lock map.
     static STAGING: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
@@ -225,10 +224,8 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
     let size = p["size"].as_u64().ok_or_else(invalid)?;
     let sha256 = text(p, "sha256")?;
     require(
-        size <= MaterialRef::MAX_BYTES as u64
-            && sha256.len() == 64
-            && sha256.bytes().all(|b| b.is_ascii_hexdigit()),
-        "单个文件不能超过 64 MiB，须提供 SHA-256",
+        sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit()),
+        "须提供 SHA-256",
     )?;
     let parent: Option<MaterialRef> =
         serde_json::from_value(p["parent"].clone()).map_err(|_| invalid())?;
@@ -256,7 +253,7 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
     };
     let _lock = staging_lock(project)?;
     let dir = staging_dir(engine)?;
-    let count = sweep_uploads(&dir)?;
+    sweep_uploads(&dir)?;
     let path = dir.join(format!("{id}.part"));
     validate_file(&path)?;
     let current = if dir.join(format!("{id}.json")).exists() {
@@ -267,7 +264,6 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
         )?;
         original
     } else {
-        require(count < MAX_PENDING, "未完成上传过多，请取消不再使用的上传")?;
         save(&dir, &id, &value)?;
         value
     };
@@ -282,9 +278,7 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
             .map_err(storage)?
             .len()
     };
-    Ok(
-        json!({"upload_id":id,"offset":offset,"max_bytes":MaterialRef::MAX_BYTES,"chunk_size":CHUNK,"expires_at":current.expires_at}),
-    )
+    Ok(json!({"upload_id":id,"offset":offset,"chunk_size":CHUNK,"expires_at":current.expires_at}))
 }
 pub(crate) fn append(
     engine: &Engine,

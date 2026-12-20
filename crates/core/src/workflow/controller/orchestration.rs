@@ -98,9 +98,9 @@ impl Engine {
     fn bounded_workflow_inspect(&self, p: &Value) -> Result<Value> {
         let mut query = p.clone();
         let requested_limit = p["limit"].as_u64().unwrap_or(4).clamp(1, 64);
-        let mut limit = requested_limit;
+        let limit = requested_limit;
         let view = p["view"].as_str().unwrap_or("summary");
-        loop {
+        {
             query["limit"] = json!(limit);
             let mut page = self.native_workflow_control_query("workflow.inspect", &query)?;
             // A rework checkpoint can carry a complete runtime binding. The
@@ -141,28 +141,7 @@ impl Engine {
             page["page"]["guidance"] = json!(
                 "翻页请直接使用 next_arguments。当前页已经返回，同一状态下无需重复查询相同参数。若需要某个步骤的完整合同或输入，使用 workflow.execution.inspect 的 part=contract 或 part=inputs。"
             );
-            if limit < requested_limit {
-                page["page"]["requested_limit"] = json!(requested_limit);
-                page["page"]["limit_reason"] = json!("按响应大小缩小了本页");
-            }
-            // Leave room for manager receipt metadata within its 256 KiB budget.
-            if page.to_string().len() <= 255 * 1024 {
-                return Ok(page);
-            }
-            if limit == 1 {
-                let instance_id = page["record"]["id"].as_str().unwrap_or_default();
-                let execution_id = &page["steps"][0]["execution"]["id"];
-                let summary = (view == "full").then(|| {
-                    json!({"instance_id":instance_id,"view":"summary","offset":p["offset"].as_u64().unwrap_or(0),"limit":1})
-                });
-                let step = execution_id.as_str().map(
-                    |id| json!({"instance_id":instance_id,"execution_id":id,"part":"contract"}),
-                );
-                return Err(err("inspection_page_too_large",
-                    "单页仍超过响应上限。请改用回执中给出的摘要页或单步骤读取参数。相同参数重试不会缩小响应。")
-                    .with_context("workflow.inspect",json!({"summary_arguments":summary,"execution_inspect_arguments":step})));
-            }
-            limit /= 2;
+            Ok(page)
         }
     }
 }
@@ -174,7 +153,6 @@ pub fn read_workflow_outputs(
 ) -> Result<Value> {
     let ids: Vec<String> = serde_json::from_value(p.get("ids").cloned().unwrap_or(json!([])))
         .map_err(|e| err("invalid_params", e.to_string()))?;
-    require(ids.len() <= 100, "最多读取 100 项产物")?;
     let mut out = vec![];
     let count = ids.len().max(1);
     for id in ids {

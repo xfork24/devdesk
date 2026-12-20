@@ -14,7 +14,6 @@ const RELAY_IMAGE: &str =
     "node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f";
 const RELAY: &str = include_str!("../../runtime/egress-relay.cjs");
 const OWNERSHIP: &str = "devdesk.egress";
-const MAX_DESTINATIONS: usize = 16;
 static CONTROL_PLANE: OnceLock<(SocketAddr, url::Url)> = OnceLock::new();
 
 pub fn register_control_plane(local: SocketAddr, origin: url::Url) -> Result<()> {
@@ -150,10 +149,7 @@ pub(crate) fn runtime_routes(
             }
         }
     }
-    require(
-        !routes.is_empty() && routes.len() <= MAX_DESTINATIONS,
-        "缺少可执行的出站白名单或端点数超过限制",
-    )?;
+    require(!routes.is_empty(), "缺少可执行的出站白名单")?;
     Ok(routes)
 }
 
@@ -189,7 +185,7 @@ fn cli(args: &[String]) -> Result<Output> {
 
 fn required(args: Vec<String>, explanation: &str) -> Result<String> {
     let output = cli(&args)?;
-    if output.code != 0 || output.truncated {
+    if output.code != 0 {
         return Err(err("runtime_egress_unavailable", explanation).technical_not_applied());
     }
     String::from_utf8(output.stdout)
@@ -248,7 +244,7 @@ fn prepare_relay_image() -> Result<()> {
         &["pull".into(), RELAY_IMAGE.into()],
         Duration::from_secs(300),
     )?;
-    if pull.code != 0 || pull.truncated {
+    if pull.code != 0 {
         return Err(
             err("runtime_egress_unavailable", "未能准备固定出站代理镜像").technical_not_applied(),
         );
@@ -265,10 +261,7 @@ pub(crate) struct Network {
 impl Network {
     pub(crate) fn set_up(operation: Uuid, routes: &[Route]) -> Result<Self> {
         crate::docker::require_local_daemon()?;
-        require(
-            !routes.is_empty() && routes.len() <= MAX_DESTINATIONS,
-            "运行时出站目标数无效",
-        )?;
+        require(!routes.is_empty(), "运行时出站目标数无效")?;
         prepare_relay_image()?;
         cleanup(operation, true)?;
         let mut network = Self {

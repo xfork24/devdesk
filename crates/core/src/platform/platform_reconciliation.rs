@@ -297,7 +297,6 @@ impl Engine {
             "读取核对仅接受检查请求；回执由原冻结意图提供",
         )?;
         let reason = text(&command.payload, "reason")?;
-        require(reason.len() <= 65536, "核对说明超出预算")?;
         let request: PlatformToolRequest = serde_json::from_value(call.data["request"].clone())
             .map_err(|error| err("storage", error.to_string()))?;
         let caller = request

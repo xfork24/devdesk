@@ -16,7 +16,6 @@ impl Engine {
         let mut plan = text(&header.value.unwrap_or_default(), "active_plan_revision_id")?;
         let mut revisions = Vec::new();
         while proof.data["plan_revision_id"] != plan {
-            require(revisions.len() < 8, "自动修订链超过预算")?;
             let source = one(
                 self.store.as_ref(),
                 "workflow_change_for_plan",
@@ -242,7 +241,7 @@ impl Engine {
     pub(crate) fn controller_ancestors(&self, id: &str) -> Result<Vec<Id>> {
         let mut current = WorkflowHeaderFacts::read(self, id)?;
         let mut result = Vec::new();
-        for _ in 0..WORKFLOW_DEPTH_LIMIT {
+        loop {
             let Some(parent) = &current.instance.parent_execution_id else {
                 return Ok(result);
             };
@@ -258,7 +257,6 @@ impl Engine {
             result.push(id.clone());
             current = WorkflowHeaderFacts::read(self, &id)?;
         }
-        Err(err("storage", "流程祖先超过预算"))
     }
     pub(crate) fn controller_decision_view(&self, row: &ConfigurationRecord) -> Result<Value> {
         let request = &row.data["request"];

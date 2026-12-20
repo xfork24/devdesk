@@ -94,8 +94,7 @@ pub(crate) fn withdraw(
         uuid::Uuid::parse_str(root).is_ok()
             && command.len() <= 256
             && id.len() <= 256
-            && output.len() <= 256
-            && reason.chars().count() <= 2048,
+            && output.len() <= 256,
         "撤回决定参数无效",
     )?;
     let context = origin.context(Some(project.into()))?;

@@ -48,34 +48,28 @@ impl TestCommand {
     pub fn validate(&self) -> Result<()> {
         require(
             !self.argv.is_empty()
-                && self.argv.len() <= 100
-                && self
-                    .argv
-                    .iter()
-                    .all(|v| !v.contains('\0') && v.len() <= 8192)
+                && self.argv.iter().all(|v| !v.contains('\0'))
                 && !self.argv[0].is_empty(),
-            "测试入口需要有界的程序及参数",
+            "测试入口需要程序及参数",
         )?;
         require(
             self.cwd == "." || test_relative_path(&self.cwd),
             "测试 cwd 必须位于版本内",
         )?;
         require(
-            self.environment.len() <= 32
-                && self.environment.iter().all(|(k, v)| {
-                    !k.is_empty()
-                        && k.bytes()
-                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-                        && !k.contains("TOKEN")
-                        && !k.contains("SECRET")
-                        && !k.contains("PASSWORD")
-                        && !k.ends_with("API_KEY")
-                        && !["PYTHONPATH", "PYTHONHOME", "LD_PRELOAD", "LD_LIBRARY_PATH"]
-                            .contains(&k.as_str())
-                        && v.len() <= 4096
-                        && !v.contains('\0')
-                }),
-            "测试环境仅允许有界的非凭据配置",
+            self.environment.iter().all(|(k, v)| {
+                !k.is_empty()
+                    && k.bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                    && !k.contains("TOKEN")
+                    && !k.contains("SECRET")
+                    && !k.contains("PASSWORD")
+                    && !k.ends_with("API_KEY")
+                    && !["PYTHONPATH", "PYTHONHOME", "LD_PRELOAD", "LD_LIBRARY_PATH"]
+                        .contains(&k.as_str())
+                    && !v.contains('\0')
+            }),
+            "测试环境仅允许非凭据配置",
         )
     }
 }
@@ -130,10 +124,7 @@ pub struct TestInterface {
 }
 impl TestInterface {
     pub fn parse_list(value: &Value) -> Result<Vec<Self>> {
-        require(
-            value.as_array().is_some_and(|items| items.len() <= 32),
-            "接口基线需要包含最多 32 项声明的数组",
-        )?;
+        require(value.is_array(), "接口基线需要是声明数组")?;
         let interfaces: Vec<Self> = serde_json::from_value(value.clone())
             .map_err(|error| err("invalid_params", error.to_string()))?;
         let mut paths = std::collections::BTreeSet::new();
@@ -257,10 +248,7 @@ impl VerificationRecipe {
             (1..=7200).contains(&self.timeout_seconds),
             "测试超时需为 1—7200 秒",
         )?;
-        require(
-            !self.files.is_empty() && self.files.len() <= 100,
-            "测试配方需包含 1—100 个确定文件",
-        )?;
+        require(!self.files.is_empty(), "测试配方需包含至少一个确定文件")?;
         let mut seen = std::collections::HashSet::new();
         for file in &self.files {
             require(
@@ -272,7 +260,6 @@ impl VerificationRecipe {
             self.runner != TestRunner::NodeTest || self.preparation.is_empty(),
             "node_test 不支持 preparation。请清空准备步骤或改用 command 并显式指定测试入口",
         )?;
-        require(self.preparation.len() <= 8, "依赖准备入口超出预算")?;
         for command in &self.preparation {
             command.validate()?;
         }

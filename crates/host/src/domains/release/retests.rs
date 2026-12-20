@@ -34,8 +34,7 @@ fn append(definition: &mut Value, evidence: &Value) -> Result<()> {
             && case["input"].is_object()
             && !case["input"].to_string().contains("$file")
             && (case["kind"] != "negative"
-                || text(public, "exceptions")?.contains(text(case, "reason")?))
-            && evidence.to_string().len() <= 8192,
+                || text(public, "exceptions")?.contains(text(case, "reason")?)),
         "复测须指明已签 contract 中的 clause 字段名、实际偏差 actual 和公开 case。仅允许正例或反例，拒绝原因必须来自原签条款",
     )?;
     let plan = &mut definition["verification"];

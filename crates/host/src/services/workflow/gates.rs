@@ -540,7 +540,7 @@ pub(super) fn execute(
             };
             if let Some(note) = r["receipt"]["answer"]["suggestion"]
                 .as_str()
-                .filter(|v| !v.trim().is_empty() && v.chars().count() <= 1000)
+                .filter(|v| !v.trim().is_empty())
             {
                 body["input"] = json!(format!(
                     "{}\n\n独立改进建议，未经评审不得纳入本次业务规则或视为批准。\n{}",
@@ -705,7 +705,6 @@ pub(super) fn execute(
                     .unwrap_or("退回当前审批稿，补充依据后重审");
                 (step, reason.to_owned())
             };
-            require(reason.chars().count() <= 2000, "退回说明过长")?;
             json!({"execution_id":step,"reason":reason,
                 "plan_revision_id":instance["runtime"]["active_plan_revision_id"],
                 "control_version":instance["runtime"]["control_version"],

@@ -5,8 +5,6 @@ pub use phases::PhaseDispatch;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const WORKFLOW_STEP_LIMIT: usize = 1000;
-pub const WORKFLOW_DEPTH_LIMIT: usize = 8;
 /// Metadata recorded on persisted run instances; acceptance of stored instances is
 /// structural (a steps array), never a version comparison.
 pub const WORKFLOW_INSTANCE_SCHEMA: u64 = 6;
@@ -430,9 +428,6 @@ pub struct ContentCheckReport {
     pub checks: Vec<ContentCheckResult>,
 }
 impl ContentCheckReport {
-    pub const MAX_LOCATIONS_PER_CHECK: usize = 16;
-    pub const MAX_TOTAL_LOCATIONS: usize = 32;
-
     pub fn validate(&self, expected: &[ContentCheckDefinition]) -> Result<()> {
         require(
             !expected.is_empty() && !self.summary.trim().is_empty(),
@@ -452,11 +447,6 @@ impl ContentCheckReport {
         for check in expected {
             let result = self.checks.iter().find(|r| r.key == check.key).unwrap();
             require(
-                result.locations.len() <= Self::MAX_LOCATIONS_PER_CHECK
-                    && result.evidence.len() <= 32768,
-                "证据超出数量或文本边界",
-            )?;
-            require(
                 !(check.evidence_required || check.assertion.is_some())
                     || !result.locations.is_empty(),
                 "该检查项需要可定位的冻结输入证据",
@@ -473,20 +463,6 @@ impl ContentCheckReport {
         authorized: &[EvidenceTarget],
     ) -> Result<()> {
         self.validate(expected)?;
-        require(
-            self.checks.iter().map(|c| c.locations.len()).sum::<usize>()
-                <= Self::MAX_TOTAL_LOCATIONS,
-            format!("证据位置总数超过 {}", Self::MAX_TOTAL_LOCATIONS),
-        )?;
-        let bytes = authorized.iter().try_fold(0usize, |sum, target| {
-            serde_json::to_vec(&target.value)
-                .map(|bytes| sum.saturating_add(bytes.len()))
-                .map_err(|e| err("invalid_evidence", e.to_string()))
-        })?;
-        require(
-            authorized.len() <= 128 && bytes <= SPEC_VALUE_LIMIT,
-            "证据输入超过检查边界",
-        )?;
         for check in expected {
             let result = self.checks.iter().find(|r| r.key == check.key).unwrap();
             let targets = result
@@ -604,24 +580,15 @@ impl CompletionRule {
         }
     }
 
-    fn validate(
-        &self,
-        doc: &WorkflowDefinition,
-        allowed: &BTreeSet<&str>,
-        depth: usize,
-    ) -> Result<()> {
-        require(depth <= 16, "完成规则嵌套超过限制")?;
+    fn validate(&self, doc: &WorkflowDefinition, allowed: &BTreeSet<&str>) -> Result<()> {
         let step_ref =
             |key: &str| require(allowed.contains(key), format!("规则引用未就绪步骤 {key}"));
         match self {
             Self::Always => Ok(()),
             Self::All { rules } | Self::Any { rules } => {
-                require(
-                    !rules.is_empty() && rules.len() <= 32,
-                    "规则组合需要 1—32 个条件",
-                )?;
+                require(!rules.is_empty(), "规则组合需要至少一个条件")?;
                 for rule in rules {
-                    rule.validate(doc, allowed, depth + 1)?;
+                    rule.validate(doc, allowed)?;
                 }
                 Ok(())
             }
@@ -698,8 +665,7 @@ impl WorkflowDefinition {
         allowed: &BTreeSet<&str>,
     ) -> Result<&'a PortDefinition> {
         require(
-            source.pointer.is_empty()
-                || (source.pointer.starts_with('/') && source.pointer.len() <= 1024),
+            source.pointer.is_empty() || source.pointer.starts_with('/'),
             "无效 JSON Pointer",
         )?;
         if source.step == "$input" {
@@ -748,19 +714,14 @@ impl WorkflowDefinition {
             "Workflow schema_version 必须是正整数",
         )?;
         self.scheduling.validate()?;
-        require(
-            !self.steps.is_empty() && self.steps.len() <= WORKFLOW_STEP_LIMIT,
-            "流程需要 1—1000 个步骤",
-        )?;
+        require(!self.steps.is_empty(), "流程需要至少一个步骤")?;
         let stages: BTreeSet<_> = self.stages.iter().map(|s| s.key.as_str()).collect();
         let keys: BTreeSet<_> = self.steps.iter().map(|s| s.key.as_str()).collect();
         for evidence in self.operation_evidence.values() {
             require(
                 !evidence.verifier.trim().is_empty()
                     && !evidence.sources.is_empty()
-                    && evidence.sources.len() <= 32
-                    && !evidence.checks.is_empty()
-                    && evidence.checks.len() <= 32,
+                    && !evidence.checks.is_empty(),
                 "工作流操作证据合同无效",
             )?;
             for (field, source) in &evidence.context {
@@ -836,10 +797,6 @@ impl WorkflowDefinition {
                 .map(|s| (s.key.clone(), s.dependencies.clone()))
                 .collect::<Vec<_>>(),
         )?;
-        require(
-            self.rework_policies.len() <= 128 && self.review_policies.len() <= 128,
-            "返工及评审策略超过预算",
-        )?;
         for (key, policy) in &self.rework_policies {
             valid_key(key)?;
             require(
@@ -871,7 +828,7 @@ impl WorkflowDefinition {
                 "返工入口必须在评审依赖链中",
             )?;
             allowed.insert(&step.key);
-            policy.rejected_when.validate(self, &allowed, 0)?;
+            policy.rejected_when.validate(self, &allowed)?;
         }
         for step in &self.steps {
             valid_key(&step.key)?;
@@ -937,9 +894,8 @@ impl WorkflowDefinition {
                                 self.source(&collection.source, &ancestors)?;
                                 valid_key(&collection.item_input)?;
                                 require(
-                                    (1..=32).contains(&collection.max_concurrency)
-                                        && collection.min_items <= 1000,
-                                    "集合执行预算超出范围",
+                                    (1..=32).contains(&collection.max_concurrency),
+                                    "集合执行并发超出范围",
                                 )?;
                             }
                         }
@@ -989,15 +945,15 @@ impl WorkflowDefinition {
                     && unique(&step.access.tool_refs),
                 "配置引用不能为空或重复",
             )?;
-            step.condition.validate(self, &ancestors, 0)?;
+            step.condition.validate(self, &ancestors)?;
             let mut completion_scope = ancestors;
             completion_scope.insert(&step.key);
-            step.completion.validate(self, &completion_scope, 0)?;
+            step.completion.validate(self, &completion_scope)?;
         }
         for port in self.outputs.values() {
             self.source(port, &keys)?;
         }
-        self.completion.validate(self, &keys, 0)?;
+        self.completion.validate(self, &keys)?;
         self.validate_phases()?;
         Ok(order)
     }
@@ -1482,12 +1438,16 @@ impl ProjectState {
     /// A paused ancestor suspends the whole invocation subtree, preserving each child's own pause choice.
     pub fn workflow_instance_suspended(&self, instance_id: &str) -> bool {
         let mut current = Some(instance_id);
-        for _ in 0..=WORKFLOW_DEPTH_LIMIT {
-            let Some(row) = current.and_then(|id| {
-                self.governance
-                    .iter()
-                    .find(|r| r.id == id && r.r#type == "workflow_instance")
-            }) else {
+        let mut seen = BTreeSet::new();
+        while let Some(id) = current {
+            if !seen.insert(id) {
+                return true;
+            }
+            let Some(row) = self
+                .governance
+                .iter()
+                .find(|r| r.id == id && r.r#type == "workflow_instance")
+            else {
                 return false;
             };
             if row.data["paused"] == true {
@@ -1505,7 +1465,7 @@ impl ProjectState {
                 })
                 .map(|r| r.id.as_str());
         }
-        true
+        false
     }
 }
 

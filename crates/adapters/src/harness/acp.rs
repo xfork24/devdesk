@@ -3,8 +3,6 @@ use super::*;
 use std::time::{Duration, Instant};
 
 const STARTUP: Duration = Duration::from_secs(90);
-const MAX_ASSISTANT: usize = 1024 * 1024;
-const MAX_REASONING: usize = 2 * 1024 * 1024;
 
 pub(super) struct Acp {
     pub bridge: bridge::Bridge,
@@ -236,7 +234,7 @@ fn reconcile_opencode_assistant(
             full.push_str(text);
         }
     }
-    if full.len() > current.len() && full.len() <= MAX_ASSISTANT && full.starts_with(current) {
+    if full.len() > current.len() && full.starts_with(current) {
         Some(full[current.len()..].to_owned())
     } else {
         None
@@ -269,7 +267,7 @@ fn reconcile_zcode_assistant(state: &Path, current: &str) -> Option<String> {
         return None;
     }
     let full = response["text"].as_str()?;
-    if full.len() > current.len() && full.len() <= MAX_ASSISTANT && full.starts_with(current) {
+    if full.len() > current.len() && full.starts_with(current) {
         Some(full[current.len()..].to_owned())
     } else {
         None
@@ -338,10 +336,8 @@ pub(super) fn project(
                             continue;
                         };
                         observe_admission(activity, &mut output);
-                        if acp.reasoning.len() + text.len() <= MAX_REASONING {
-                            acp.reasoning.push_str(text);
-                            output.push(reasoning(activity, MessageMode::Delta, text.into()));
-                        }
+                        acp.reasoning.push_str(text);
+                        output.push(reasoning(activity, MessageMode::Delta, text.into()));
                     }
                     Some("agent_message_chunk") => {
                         let Some(text) = update["content"]["text"].as_str() else {
@@ -351,10 +347,6 @@ pub(super) fn project(
                             acp.last_message_id = Some(id.to_owned());
                         }
                         observe_admission(activity, &mut output);
-                        require(
-                            acp.assistant.len() + text.len() <= MAX_ASSISTANT,
-                            "ACP 助手文本超过观察预算",
-                        )?;
                         acp.assistant.push_str(text);
                         output.push(assistant(activity, MessageMode::Delta, text.into()));
                     }
@@ -445,7 +437,6 @@ pub(super) fn project(
                 acp.last_message_id.as_deref(),
                 &acp.assistant,
             )
-            && acp.assistant.len() + tail.len() <= MAX_ASSISTANT
         {
             acp.assistant.push_str(&tail);
             activity.serial += 1;
@@ -454,7 +445,6 @@ pub(super) fn project(
         if worker.provider == HarnessProvider::Zcode
             && outcome == ProviderTerminal::Completed
             && let Some(tail) = reconcile_zcode_assistant(&acp.state, &acp.assistant)
-            && acp.assistant.len() + tail.len() <= MAX_ASSISTANT
         {
             acp.assistant.push_str(&tail);
             activity.serial += 1;

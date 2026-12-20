@@ -120,7 +120,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
    - 扫描包目录（跳过隐藏文件、`node_modules`、`__pycache__`、`catalog`、`schemas`、`domain.json`、`README.md` 以及 `domain.json` 的 `exclude` 列表）。
    - 解析 `catalog/manifest.json`：校验源类型合法、路径无越界、源 `type` 与分类一致、无重复 `identity:revision`、无未收录的孤立文件；内联 `*_file` 正文并生成 `configurations/` 文件集合与实时引用索引。
    - 解析处理器 Schema 中的 `{"$file": "..."}` 相对引用，并自动推导 `requires.handlers` 与全量文件 SHA-256。
-2. **格式与协议版本核对**：先于 Schema 校验核对包格式及协议版本。入口为 `.wasm` 时，检查装配后的模块存在、二进制有效、大小至多 2 MiB、没有导入，并导出 ABI v1 要求的内存与函数。
+2. **格式与协议版本核对**：先于 Schema 校验核对包格式及协议版本。入口为 `.wasm` 时，检查装配后的模块存在、二进制有效、没有导入，并导出 ABI v1 要求的内存与函数。
 3. **引用索引新鲜度核对**：若 `catalog/manifest.json` 声明了 `usage_index` 且未传 `--write`，逐字段比对磁盘上保存的索引与实时计算结果，不一致时提示运行 `devdesk-domain check --write`。
 4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。
 5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.handlers`、`requires.extensions` 与 `requires.rpc`。

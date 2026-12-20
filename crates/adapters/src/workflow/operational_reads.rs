@@ -14,7 +14,6 @@ pub(super) fn ensure_history_index(conn: &Connection) -> Result<()> {
 
 fn page(p: &Value) -> Result<(u64, u64)> {
     let offset = p["offset"].as_u64().unwrap_or(0);
-    require(offset <= 1_000_000, "分页偏移过大")?;
     Ok((offset, p["limit"].as_u64().unwrap_or(50).clamp(1, 100)))
 }
 

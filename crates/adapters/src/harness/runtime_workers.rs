@@ -571,7 +571,6 @@ impl RuntimeWorkers {
                                 break;
                             }
                             require(paths != previous, "无法关闭未选择的原生 Skill 发现")?;
-                            require(paths.len() <= 512, "原生 Skill 发现超出边界预算")?;
                             for path in &paths {
                                 wire.request(
                                     "skills/config/write",

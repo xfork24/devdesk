@@ -1292,10 +1292,7 @@ pub(super) fn prepare(
     let bytes = if let Some(package) = &artifact {
         let reference: MaterialRef =
             serde_json::from_value(package["archive"].clone()).map_err(storage)?;
-        require(
-            reference.project_id == *project && reference.size <= MAX_ARCHIVE as u64,
-            "受托制品不属于本项目或超界",
-        )?;
+        require(reference.project_id == *project, "受托制品不属于本项目")?;
         let bytes = engine.read_material(&reference)?;
         reference.verify(&bytes)?;
         fs::write(&archive, &bytes).map_err(storage)?;

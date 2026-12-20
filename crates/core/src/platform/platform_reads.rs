@@ -23,7 +23,6 @@ pub(crate) fn input_evidence_from_manifest(
     let targets = manifest.data["targets"]
         .as_array()
         .ok_or_else(|| err("storage", "冻结证据缺少目标集合"))?;
-    require(targets.len() <= WORKFLOW_STEP_LIMIT, "冻结证据目标超出预算")?;
     targets
         .iter()
         .map(|target| {
@@ -136,7 +135,6 @@ impl Engine {
         } else if delivery.data["content_schema"]["type"] == "object"
             && let Some(encoded) = value.as_str()
         {
-            require(encoded.len() <= SPEC_VALUE_LIMIT, "待检查草稿超过 8 MiB")?;
             let decoded: Value = serde_json::from_str(encoded)
                 .map_err(|e| err("schema_validation", format!("待检查草稿 JSON 无效: {e}")))?;
             require(
@@ -419,7 +417,6 @@ impl Engine {
 
 fn normalize_content_report_draft(value: &Value) -> Result<Option<Value>> {
     if let Some(encoded) = value.as_str() {
-        require(encoded.len() <= SPEC_VALUE_LIMIT, "内容检查草稿超过 8 MiB")?;
         let decoded: Value = serde_json::from_str(encoded)
             .map_err(|e| err("invalid_params", format!("内容检查草稿 JSON 无效: {e}")))?;
         require(decoded.is_object(), "内容检查草稿 JSON 必须是对象")?;

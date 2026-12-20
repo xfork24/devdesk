@@ -768,23 +768,14 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     );
     assert!(git(path, &["status", "--porcelain"]).is_empty());
     let report = adapter.diff(&context, &base, &head).unwrap();
-    assert!(report.contains("patch_complete: false"));
+    assert!(!report.contains("patch_complete: false"));
     assert!(report.contains("large.txt"));
+    assert!(report.contains("+large source line"));
     assert!(report.contains("+updated source"));
     assert!(report.contains("+new code"));
     assert!(report.contains("+last source line"));
     assert!(report.contains("+observed acceptance evidence"));
-    let deferred = report
-        .split_once("# Paths whose patches were deferred\n")
-        .unwrap()
-        .1
-        .split_once("# Inline patches for bounded files\n")
-        .unwrap()
-        .0;
-    assert!(deferred.contains("\"large.txt\""));
-    assert!(!deferred.contains("review-source.txt"));
     assert!(!report.contains("runtime.bin"));
-    assert!(report.len() < 1024 * 1024);
     assert_eq!(
         adapter
             .snapshot_worktree(&context, &base, &operation)
@@ -793,14 +784,9 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     );
     adapter.validate_view(&context, &head).unwrap();
     fs::write(path.join("intentional-asset.bin"), vec![0; 9 * 1024 * 1024]).unwrap();
-    let rejected = adapter
-        .snapshot_worktree(&context, &head, &id())
-        .unwrap_err();
-    assert_eq!(rejected.code, "snapshot_source_limit");
-    assert_eq!(
-        rejected.execution_failure.unwrap().effect,
-        ExecutionFailureEffect::NotApplied
-    );
+    // A large untracked source file is an ordinary snapshot member; there is no size gate.
+    let large = adapter.snapshot_worktree(&context, &head, &id()).unwrap();
+    assert!(git(path, &["ls-tree", "-r", "--name-only", &large]).contains("intentional-asset.bin"));
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
     assert!(git(path, &["diff", "--cached", "--name-only"]).is_empty());
     let declared = adapter

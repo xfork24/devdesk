@@ -4,12 +4,6 @@ use super::{configuration_hash, now};
 use crate::ExtensionRecord;
 use serde_json::{Value, json};
 
-/// A delegation allows this many question rounds; a further question needs a new ticket
-/// (or the requester changing the signed requirements).
-pub const MAX_THREAD_ROUNDS: u64 = 16;
-/// Messages kept in a ticket's thread. Beyond it the ticket still works, the thread is
-/// marked `truncated` and stops recording.
-pub(super) const MAX_THREAD_MESSAGES: usize = 64;
 /// Kinds of question a recipient can ask. `clarify_fact` is the default for a plain one.
 pub const QUESTION_KINDS: [&str; 5] = [
     "clarify_fact",
@@ -33,11 +27,6 @@ pub(super) fn record(next: &mut Value) {
     };
     let at = now();
     let push = |thread: &mut Value, message: Value| {
-        let messages = thread["messages"].as_array().map_or(0, Vec::len);
-        if messages >= MAX_THREAD_MESSAGES {
-            thread["truncated"] = json!(true);
-            return None;
-        }
         let seq = thread["last_seq"].as_u64().unwrap_or(0) + 1;
         let mut message = message;
         message["seq"] = json!(seq);
@@ -168,17 +157,14 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_past_its_size_stops_recording_and_says_so() {
+    fn a_thread_records_every_message_without_a_size_limit() {
         let mut ticket = json!({});
-        for n in 0..(MAX_THREAD_MESSAGES + 3) {
+        for n in 0..200 {
             ticket["question"] = question(&format!("q{n}"));
             record(&mut ticket);
         }
-        assert_eq!(
-            ticket["thread"]["messages"].as_array().unwrap().len(),
-            MAX_THREAD_MESSAGES
-        );
-        assert_eq!(ticket["thread"]["truncated"], true);
+        assert_eq!(ticket["thread"]["messages"].as_array().unwrap().len(), 200);
+        assert!(ticket["thread"].get("truncated").is_none());
     }
 
     #[test]

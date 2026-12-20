@@ -395,7 +395,6 @@ impl SkillTarget {
         require(
             candidate.baseline_ref == self.skill_ref
                 && !candidate.body.trim().is_empty()
-                && candidate.body.len() <= 32768
                 && skill.is_none_or(|s| s.data["body"] != candidate.body)
                 && !candidate.diagnosis.trim().is_empty()
                 && !candidate.expected_behavior.trim().is_empty(),
@@ -538,7 +537,7 @@ impl Engine {
                 continue;
             };
             let catalog = self.store.configuration_snapshot()?;
-            for depth in 0..WORKFLOW_DEPTH_LIMIT {
+            for depth in 0.. {
                 if adopted["selection_id"] == id {
                     break;
                 }

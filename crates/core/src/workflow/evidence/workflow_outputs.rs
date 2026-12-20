@@ -245,7 +245,6 @@ impl WorkflowCommit<'_> {
                         && object.contains_key("sha256")
                         && object.contains_key("revision") =>
                 {
-                    require(refs.len() < 1024, "文件引用数量超出交付上限")?;
                     refs.push(value);
                 }
                 Value::Object(map) => {
@@ -413,15 +412,11 @@ impl Engine {
                     .as_array()
                     .ok_or_else(|| err("output_invalid", "缺少已尝试的诊断动作"))?;
                 require(
-                    summary.chars().count() <= 4096
-                        && diagnosis.chars().count() <= 2048
-                        && (1..=8).contains(&attempts.len())
-                        && attempts.iter().all(|action| {
-                            action
-                                .as_str()
-                                .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 512)
-                        }),
-                    "Agent 恢复诊断超出预算",
+                    !attempts.is_empty()
+                        && attempts
+                            .iter()
+                            .all(|action| action.as_str().is_some_and(|s| !s.trim().is_empty())),
+                    "Agent 恢复诊断需要至少一个已尝试的诊断动作",
                 )?;
                 let attempted = attempts
                     .iter()
@@ -549,9 +544,6 @@ impl Engine {
         };
         if let Some(message) = output_port_error(outputs, step.outputs.keys()) {
             return Err(agent_output_err(message));
-        }
-        if result.to_string().len() > SPEC_VALUE_LIMIT {
-            return Err(agent_output_err("一次执行的原始输出超过内容预算".into()));
         }
         if let Some(rework) = &next.rework
             && matches!(

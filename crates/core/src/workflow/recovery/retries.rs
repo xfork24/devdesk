@@ -700,7 +700,6 @@ impl Engine {
                     && failure.code == "needs_manager"
                 {
                     let reason = commit.command.payload["reason"].as_str().unwrap_or("");
-                    require(reason.chars().count() <= 4096, "经理重试指令超出预算")?;
                     let mut directive = record(
                         "workflow_manager_retry",
                         next.id.clone(),
@@ -803,7 +802,6 @@ impl Engine {
         execution: &StepExecution,
         depth: usize,
     ) -> Result<()> {
-        require(depth <= WORKFLOW_DEPTH_LIMIT, "实际子树深度超过预算")?;
         let selected = one(
             self.store.as_ref(),
             "workflow_children_source",
@@ -814,7 +812,6 @@ impl Engine {
             let ids = raw["data"]["children"]
                 .as_array()
                 .ok_or_else(|| err("storage", "子流程集合缺失"))?;
-            require(ids.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
             for id in ids {
                 let child = WorkflowHeaderFacts::read(
                     self,
@@ -1018,10 +1015,9 @@ impl Engine {
         root: &WorkflowHeaderFacts,
     ) -> Result<()> {
         let mut parent = root.instance.parent_execution_id.clone();
-        let mut depth = 0;
+        let mut seen = BTreeSet::new();
         while let Some(id) = parent {
-            depth += 1;
-            require(depth <= WORKFLOW_DEPTH_LIMIT, "实际祖先超过深度预算")?;
+            require(seen.insert(id.clone()), "实际祖先存在环")?;
             let owner = one(self.store.as_ref(), "workflow_execution_owner", &id)?;
             commit.witness([version(&owner)])?;
             let ancestor = WorkflowHeaderFacts::read(

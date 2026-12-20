@@ -50,7 +50,7 @@ fn completion_rules_use_actual_identity_and_order_not_business_labels() {
         {"op":"independent","author":"discover","reviewer":"inspect"},
         {"op":"approved","step":"inspect"}]}))
     .unwrap();
-    rule.validate(&doc, &doc.steps.iter().map(|s| s.key.as_str()).collect(), 0)
+    rule.validate(&doc, &doc.steps.iter().map(|s| s.key.as_str()).collect())
         .unwrap();
     let fact = |identity: &str, started, finished| ExecutionFact {
         operation_id: "test-operation".into(),

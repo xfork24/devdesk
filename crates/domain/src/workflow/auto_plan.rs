@@ -3,8 +3,6 @@ use crate::*;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const DYNAMIC_COMPOSE_MAX_NODES: usize = 24;
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ComposeContract {
     #[serde(default)]
@@ -155,15 +153,9 @@ pub struct ProposedNode {
 }
 
 impl AgentPlanProposal {
-    fn checked(&self, limit: usize) -> Result<BTreeSet<&str>> {
-        require(
-            !self.reason.trim().is_empty() && self.reason.len() <= 2048,
-            "计划需要简短的规划依据",
-        )?;
-        require(
-            !self.nodes.is_empty() && self.nodes.len() <= limit,
-            "计划节点数超出授权预算",
-        )?;
+    fn checked(&self) -> Result<BTreeSet<&str>> {
+        require(!self.reason.trim().is_empty(), "计划需要简短的规划依据")?;
+        require(!self.nodes.is_empty(), "计划需要至少一个节点")?;
         let keys = self
             .nodes
             .iter()
@@ -174,15 +166,11 @@ impl AgentPlanProposal {
             let deps = node.dependencies.iter().collect::<BTreeSet<_>>();
             require(
                 deps.len() == node.dependencies.len()
-                    && deps.len() <= limit
                     && deps.iter().all(|k| keys.contains(k.as_str())),
                 "计划依赖重复或不存在",
             )?;
             if let Some(task) = &node.task {
-                require(
-                    !task.trim().is_empty() && task.len() <= 4096,
-                    "计划任务为空或超过预算",
-                )?;
+                require(!task.trim().is_empty(), "计划任务为空")?;
             }
         }
         Ok(keys)
@@ -208,7 +196,7 @@ impl AgentPlanProposal {
         default_delivery: &str,
         contract: &ComposeContract,
     ) -> Result<WorkflowDefinition> {
-        let keys = self.checked(DYNAMIC_COMPOSE_MAX_NODES)?;
+        let keys = self.checked()?;
         let mut output_bindings = self.outputs.clone();
         if let Some(result_key) = &self.result {
             if let Some(existing) = output_bindings.get("result") {

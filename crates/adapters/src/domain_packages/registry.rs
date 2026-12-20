@@ -58,7 +58,6 @@ impl ArchiveLocation {
         let pin = self.source();
         require(
             pin.sha256 == expected
-                && pin.size <= MAX_ARCHIVE as u64
                 && pin.media_type == "application/zip"
                 && matches!(pin.purpose.as_str(), "domain-package" | "package"),
             "安装归档与原件不符",

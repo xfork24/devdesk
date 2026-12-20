@@ -69,13 +69,7 @@ impl FileArtifacts {
         self.read_body_with(path, sha256, || {
             let load = || payload_store::archived_artifact(&self.root, id, path, sha256);
             if let Some(feature) = feature_cache::requested_artifact_feature(&self.root, id) {
-                return feature_cache::cached_body(
-                    &self.root,
-                    &feature,
-                    sha256,
-                    payload_store::MAX_ARTIFACT_BYTES,
-                    load,
-                );
+                return feature_cache::cached_body(&self.root, &feature, sha256, usize::MAX, load);
             }
             load()
         })
@@ -263,7 +257,6 @@ fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
         "xlsx" | "docx" | "zip" if bytes.starts_with(b"PK") => {
             let mut archive =
                 zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| invalid())?;
-            require(archive.len() <= 16384, "文件内条目超限")?;
             let mut total = 0u64;
             for index in 0..archive.len() {
                 let item = archive.by_index_raw(index).map_err(|_| invalid())?;

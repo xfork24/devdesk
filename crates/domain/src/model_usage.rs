@@ -60,9 +60,8 @@ impl ModelPricing {
                 && self.currency.len() == 3
                 && self.currency.bytes().all(|b| b.is_ascii_uppercase())
                 && !self.revision.trim().is_empty()
-                && self.revision.len() <= 128
                 && !self.revision.chars().any(char::is_control)
-                && (1..=32).contains(&self.tiers.len()),
+                && !self.tiers.is_empty(),
             "计价版本、币种、舍入规则或分档数量无效",
         )?;
         let mut previous = 0;

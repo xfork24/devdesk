@@ -12,76 +12,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FRAME_LIMIT: usize = 1024 * 1024;
-const LARGE_FRAME_LIMIT: usize = 16 * FRAME_LIMIT;
+/// Frames at least this large are not queued whole: a managed Codex command's output is
+/// already journaled and saved immutably, so the queue carries a short reference instead.
+const COMMAND_OUTPUT_REFERENCE_BYTES: usize = 1024 * 1024;
 
-// Inspect the envelope before allocating a large JSON tree. Only a pending
-// resume or a managed Codex command's output string can exceed FRAME_LIMIT.
-#[derive(serde::Deserialize)]
-struct LargeFrame<'a> {
-    id: Option<u64>,
-    method: Option<&'a str>,
-    #[serde(borrow)]
-    params: Option<CommandParams<'a>>,
-}
-#[derive(serde::Deserialize)]
-struct CommandParams<'a> {
-    #[serde(borrow)]
-    item: CommandItem<'a>,
-}
-#[derive(serde::Deserialize)]
-struct CommandItem<'a> {
-    #[serde(rename = "type")]
-    kind: &'a str,
-    #[serde(rename = "aggregatedOutput", borrow)]
-    output: &'a serde_json::value::RawValue,
-}
-
-fn decode_frame(
-    bytes: &[u8],
-    resumes: &Mutex<HashSet<u64>>,
-    managed_codex: bool,
-) -> Option<(Value, bool)> {
+fn decode_frame(bytes: &[u8], resumes: &Mutex<HashSet<u64>>) -> Option<(Value, bool)> {
     let pending = |id| resumes.lock().is_ok_and(|ids| ids.contains(&id));
-    if bytes.len() > LARGE_FRAME_LIMIT {
-        return None;
-    }
-    if bytes.len() > FRAME_LIMIT {
-        let header: LargeFrame = serde_json::from_slice(bytes).ok()?;
-        match (header.method, header.id) {
-            (None, Some(id)) if pending(id) => (),
-            (Some("item/completed"), None) if managed_codex => {
-                let item = header.params?.item;
-                if item.kind != "commandExecution"
-                    || !item.output.get().starts_with('"')
-                    || bytes.len() - item.output.get().len() > FRAME_LIMIT - 256
-                {
-                    return None;
-                }
-            }
-            _ => return None,
-        }
-    }
     let frame: Value = serde_json::from_slice(bytes).ok()?;
     let resume = frame.get("method").is_none() && frame["id"].as_u64().is_some_and(pending);
-    if bytes.len() > FRAME_LIMIT && !resume {
-        let p = &frame["params"];
-        if !managed_codex
-            // Never let another driver's stream handling intercept the command
-            // before its output has been recorded.
-            || frame.as_object()?.keys().any(|k| !matches!(k.as_str(), "method" | "params" | "jsonrpc"))
-            || frame.get("jsonrpc").is_some_and(|v| v!="2.0")
-            || p.get("delta").is_some()
-            || frame["method"] != "item/completed"
-            || p["item"]["type"] != "commandExecution"
-            || !p["item"]["aggregatedOutput"].is_string()
-            || [&p["threadId"], &p["turnId"], &p["item"]["id"]]
-                .iter()
-                .any(|id| id.as_str().is_none_or(|s| s.trim().is_empty()))
-        {
-            return None;
-        }
-    }
     Some((frame, resume))
 }
 
@@ -662,11 +600,9 @@ impl JsonlProcess {
                 let cost = serde_json::to_vec(&frame)
                     .map(|bytes| bytes.len().saturating_mul(4))
                     .unwrap_or(8 * 1024 * 1024);
-                if budget
-                    .fetch_add(cost, Ordering::AcqRel)
-                    .saturating_add(cost)
-                    > 8 * 1024 * 1024
-                {
+                // A single frame is always admitted into an empty queue, whatever its size.
+                let queued_before = budget.fetch_add(cost, Ordering::AcqRel);
+                if queued_before > 0 && queued_before.saturating_add(cost) > 8 * 1024 * 1024 {
                     budget.fetch_sub(cost, Ordering::AcqRel);
                     signal.store(true, Ordering::Release);
                     return false;
@@ -683,10 +619,7 @@ impl JsonlProcess {
             };
             loop {
                 let mut bytes = Vec::new();
-                let read = reader
-                    .by_ref()
-                    .take(LARGE_FRAME_LIMIT as u64 + 1)
-                    .read_until(b'\n', &mut bytes);
+                let read = reader.by_ref().read_until(b'\n', &mut bytes);
                 if !matches!(read, Ok(1..)) {
                     break;
                 }
@@ -694,9 +627,7 @@ impl JsonlProcess {
                     .as_ref()
                     .and_then(|log| log.timing.as_ref())
                     .map(|_| performance::NativeProtocolTiming::observed());
-                let Some((frame, resume_reply)) =
-                    decode_frame(&bytes, &expected_resumes, codex && log.is_some())
-                else {
+                let Some((frame, resume_reply)) = decode_frame(&bytes, &expected_resumes) else {
                     signal.store(true, Ordering::Release);
                     break;
                 };
@@ -738,7 +669,14 @@ impl JsonlProcess {
                         thread.remove("turns");
                     }
                 }
-                if bytes.len() > FRAME_LIMIT && !resume_reply {
+                if bytes.len() > COMMAND_OUTPUT_REFERENCE_BYTES
+                    && codex
+                    && log.is_some()
+                    && !resume_reply
+                    && frame["method"] == "item/completed"
+                    && frame["params"]["item"]["type"] == "commandExecution"
+                    && frame["params"]["item"]["aggregatedOutput"].is_string()
+                {
                     // Both the journal and the immutable command file are durable
                     // and sanitized at this point. Never queue another large copy.
                     let key = crate::native_command_output::output_key(&frame);
@@ -800,7 +738,6 @@ impl JsonlProcess {
             log.append("out", &value)?;
         }
         let mut bytes = serde_json::to_vec(&value).map_err(storage)?;
-        require(bytes.len() <= 1024 * 1024, "协议输入超出限制")?;
         bytes.push(b'\n');
         let (tx, receipt) = mpsc::sync_channel(1);
         self.input
@@ -1049,18 +986,19 @@ mod tests {
     }
 
     #[test]
-    fn only_the_registered_resume_reply_can_exceed_the_normal_frame_limit() {
-        for mode in ["ordinary", "notification", "too_large"] {
+    fn a_frame_of_any_size_is_accepted_whatever_its_kind() {
+        for mode in ["ordinary", "too_large"] {
             let mut command = Command::new("node");
-            command.args(["-e", "const mode=process.argv[1];require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const q=JSON.parse(line),text='x'.repeat(mode==='too_large'?17000000:1200000);console.log(JSON.stringify(mode==='notification'?{id:q.id,method:'unexpected',params:{text}}:{id:q.id,result:{thread:{id:'t',turns:[{text}]}}}));});", mode]);
+            command.args(["-e", "const mode=process.argv[1];require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const q=JSON.parse(line),text='x'.repeat(mode==='too_large'?17000000:1200000);console.log(JSON.stringify({id:q.id,result:{thread:{id:'t',turns:[{text}]}}}));});", mode]);
             let mut wire = JsonlProcess::spawn(command).unwrap();
             let method = if mode == "ordinary" {
                 "models/list"
             } else {
                 "thread/resume"
             };
-            assert!(wire.request(method, json!({})).is_err(), "{mode}");
-            assert!(wire.failed.load(Ordering::Acquire), "{mode}");
+            // No frame-size limit: a reply is delivered whatever its size.
+            assert!(wire.request(method, json!({})).is_ok(), "{mode}");
+            assert!(!wire.failed.load(Ordering::Acquire), "{mode}");
         }
     }
 
@@ -1135,49 +1073,21 @@ mod tests {
     }
 
     #[test]
-    fn large_output_exception_requires_an_exact_managed_command() {
+    fn a_frame_of_any_size_decodes() {
         let resumes = Mutex::new(HashSet::from([9]));
-        let frame = json!({"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{
-            "id":"i","type":"commandExecution","aggregatedOutput":"x".repeat(FRAME_LIMIT)
-        }}});
-        let accepts = |value: &Value, codex| {
-            decode_frame(&serde_json::to_vec(value).unwrap(), &resumes, codex).is_some()
-        };
-        assert!(accepts(&frame, true));
-        assert!(!accepts(&frame, false));
-        for (key, value) in [
-            ("id", json!(9)),
-            ("id", Value::Null),
-            ("result", json!({})),
-            ("error", json!({})),
-            ("method", json!("item/started")),
-            ("assistantMessageEvent", json!({"type":"text_delta"})),
-            ("type", json!("message_update")),
-            ("jsonrpc", json!("1.0")),
-        ] {
-            let mut invalid = frame.clone();
-            invalid[key] = value;
-            assert!(!accepts(&invalid, true), "{key}");
-        }
-        for (key, value) in [
-            ("/params/threadId", json!("")),
-            ("/params/turnId", Value::Null),
-            ("/params/item/id", json!(1)),
-            ("/params/item/type", json!("agentMessage")),
-            (
-                "/params/item/aggregatedOutput",
-                json!(["x".repeat(FRAME_LIMIT)]),
-            ),
-        ] {
-            let mut invalid = frame.clone();
-            *invalid.pointer_mut(key).unwrap() = value;
-            assert!(!accepts(&invalid, true), "{key}");
-        }
-        let mut invalid = frame;
-        invalid["params"]["item"]["command"] = json!("x".repeat(FRAME_LIMIT));
-        assert!(!accepts(&invalid, true));
-        invalid["params"]["item"]["aggregatedOutput"] = json!("x".repeat(LARGE_FRAME_LIMIT));
-        assert!(!accepts(&invalid, true));
+        let big = "x".repeat(40 * 1024 * 1024);
+        let frame =
+            json!({"method":"item/completed","params":{"item":{"type":"agentMessage","text":big}}});
+        let (decoded, resume) =
+            decode_frame(&serde_json::to_vec(&frame).unwrap(), &resumes).unwrap();
+        assert_eq!(decoded, frame);
+        assert!(!resume);
+        let reply = json!({"id":9,"result":{"thread":{"turns":["x".repeat(2_000_000)]}}});
+        assert!(
+            decode_frame(&serde_json::to_vec(&reply).unwrap(), &resumes)
+                .unwrap()
+                .1
+        );
     }
 
     #[test]

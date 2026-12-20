@@ -100,7 +100,6 @@ pub fn prepare_configuration_publication(
             })
         })
         .collect::<Vec<_>>();
-    require(selected.len() <= 2048, "单次配置发布超过记录预算")?;
     let mut keys = vec![ResourceKey::new("catalog_clock", "configuration")];
     keys.extend(projects.iter().map(|p| ResourceKey::new("project", &p.id)));
     let mut heads = BTreeMap::new();

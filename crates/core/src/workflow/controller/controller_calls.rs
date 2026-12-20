@@ -240,7 +240,6 @@ impl Engine {
             ));
         }
         let summary = text(args, "summary")?;
-        require(summary.len() <= 8192, "经理工作摘要过大")?;
         let waiting: Vec<String> = serde_json::from_value(
             args.get("waiting_for").cloned().unwrap_or(json!([])),
         )
@@ -250,7 +249,6 @@ impl Engine {
                 json!({"retry_arguments":wait_arguments()}),
             )
         })?;
-        require(waiting.len() <= 32, "等待对象过多")?;
         let mut rejected = Vec::new();
         let mut retry_targets = Vec::new();
         for id in &waiting {

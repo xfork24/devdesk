@@ -146,7 +146,6 @@ impl WorkOwnerFacts {
 
 impl Engine {
     pub(crate) fn material_input_witnesses(&self, project: &str, ids: &[Id]) -> Result<ReadSet> {
-        require(ids.len() <= 256, "材料输入引用超出预算")?;
         let mut keys = Vec::new();
         let mut unique = std::collections::BTreeSet::new();
         for id in ids {

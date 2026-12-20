@@ -54,11 +54,6 @@ pub(super) fn activate(
                 return Ok(current.review.clone());
             }
         }
-    } else {
-        require(
-            registry.len() < MAX_EXTERNAL_EXTENSIONS,
-            "动态外部扩展数量已达上限",
-        )?;
     }
     let previous = current.map(|entry| entry.instance.clone() as Arc<dyn PlatformExtension>);
     replace_platform_extension(previous.as_ref(), instance.clone(), || persist(&verified))?;

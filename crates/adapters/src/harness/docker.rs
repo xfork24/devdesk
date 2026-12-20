@@ -390,10 +390,7 @@ pub(crate) fn require_local_daemon() -> Result<()> {
             ],
             Duration::from_secs(5),
         )?;
-        require(
-            output.code == 0 && !output.truncated,
-            "无法核对 Docker daemon 地址",
-        )?;
+        require(output.code == 0, "无法核对 Docker daemon 地址")?;
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
     require(
@@ -449,7 +446,7 @@ impl DockerSandbox {
         }
         args.extend([image_id.into(), "-euc".into(), script.into()]);
         let output = capture_split("docker", &args, Duration::from_secs(90))?;
-        if output.code != 0 || output.truncated {
+        if output.code != 0 {
             return Err(err(
                 "rebase_runtime_unavailable",
                 format!(
@@ -476,10 +473,7 @@ impl DockerSandbox {
             "--format".into(),
             "{{json .SecurityOptions}}".into(),
         ])?;
-        require(
-            output.code == 0 && !output.truncated,
-            "无法查询 Docker 安全策略",
-        )?;
+        require(output.code == 0, "无法查询 Docker 安全策略")?;
         let options: Vec<String> = serde_json::from_slice(&output.stdout).map_err(storage)?;
         if !options
             .iter()
@@ -817,10 +811,7 @@ impl DockerSandbox {
             // An unreachable daemon does not prove that a container is gone.
             daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
         }
-        require(
-            output.code == 0 && !output.truncated,
-            "无法核对 Docker 容器列表",
-        )?;
+        require(output.code == 0, "无法核对 Docker 容器列表")?;
         let listing = std::str::from_utf8(&output.stdout).map_err(storage)?;
         let mut found = None;
         for line in listing.lines() {
@@ -844,7 +835,6 @@ impl DockerSandbox {
             daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
             return Err(err("needs_reconciliation", "容器存在但无法核对"));
         }
-        require(!output.truncated, "容器元数据超出限制")?;
         let value: Value = serde_json::from_slice(&output.stdout).map_err(storage)?;
         let row = &value[0];
         let name = row["Name"]
@@ -1709,10 +1699,7 @@ done"#;
             &["logs".into(), receipt.id.clone()],
             Duration::from_secs(30),
         )?;
-        require(
-            output.code == 0 && !output.truncated,
-            "容器日志不可完整导出",
-        )?;
+        require(output.code == 0, "容器日志不可完整导出")?;
         Ok((
             String::from_utf8(output.stdout).map_err(storage)?,
             String::from_utf8(output.stderr).map_err(storage)?,
@@ -1769,7 +1756,7 @@ fn classify_dataset_container_list(result: Result<Output>) -> Result<bool> {
         Err(error) => return Err(error),
     };
     if output.code == 0 {
-        return Ok(!output.truncated && output.stdout.trim_ascii().is_empty());
+        return Ok(output.stdout.trim_ascii().is_empty());
     }
     let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
     let disconnected = stderr.contains("cannot connect to the docker daemon")

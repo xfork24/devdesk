@@ -56,7 +56,7 @@ pub(super) fn review_result(
             && proof["digest"] == review["digest"]
             && proof["review"].is_null()
             && review["accepted"].is_boolean()
-            && text(review, "reason")?.len() <= 2048
+            && text(review, "reason").is_ok()
             && ch.messages.iter().any(|m| {
                 m.id == id
                     && m.message.kind == PeerAction::Result

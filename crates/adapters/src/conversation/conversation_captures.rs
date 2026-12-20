@@ -31,7 +31,6 @@ fn ids(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Ve
         .map_err(storage)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(storage)?;
-    require(rows.len() <= 2048, "会话快照引用超出有界捕获预算")?;
     Ok(rows)
 }
 fn json_rows(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<Value>> {
@@ -129,18 +128,18 @@ pub(super) fn facts(
     {
         SessionScope::Global => ids(
             &conn,
-            "SELECT id FROM documents WHERE project_id IS NULL ORDER BY rowid LIMIT 2049",
+            "SELECT id FROM documents WHERE project_id IS NULL ORDER BY rowid",
             &[],
         )?,
         SessionScope::Project => ids(
             &conn,
-            "SELECT id FROM documents WHERE project_id=?1 ORDER BY rowid LIMIT 2049",
+            "SELECT id FROM documents WHERE project_id=?1 ORDER BY rowid",
             &[&session.project_id],
         )?,
     };
     let execution_ids = ids(
         &conn,
-        "SELECT id FROM executions WHERE session_id=?1 AND rowid<=?2 ORDER BY rowid LIMIT 2049",
+        "SELECT id FROM executions WHERE session_id=?1 AND rowid<=?2 ORDER BY rowid",
         &[&session.id, &worker_boundary],
     )?;
     let project = rows
@@ -267,7 +266,7 @@ pub(super) fn input(
     let documents = if let Some(turn) = through_turn {
         ids(
             &conn,
-            "SELECT d.value FROM turns t JOIN snapshots s ON s.id=t.input_snapshot, json_each(s.documents) d WHERE t.id=?1 AND t.session_id=?2 ORDER BY d.key LIMIT 2049",
+            "SELECT d.value FROM turns t JOIN snapshots s ON s.id=t.input_snapshot, json_each(s.documents) d WHERE t.id=?1 AND t.session_id=?2 ORDER BY d.key",
             &[&turn, &session.id],
         )?
     } else {
@@ -277,12 +276,12 @@ pub(super) fn input(
         {
             SessionScope::Global => ids(
                 &conn,
-                "SELECT d.id FROM documents d WHERE project_id IS NULL AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
+                "SELECT d.id FROM documents d WHERE project_id IS NULL AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid",
                 &[],
             )?,
             SessionScope::Project => ids(
                 &conn,
-                "SELECT d.id FROM documents d WHERE project_id=?1 AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
+                "SELECT d.id FROM documents d WHERE project_id=?1 AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid",
                 &[&session.project_id],
             )?,
         }

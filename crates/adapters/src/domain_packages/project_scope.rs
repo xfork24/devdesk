@@ -614,7 +614,6 @@ impl DomainPackages {
             .entity_types
             .get(reference)
             .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
-        require(data.to_string().len() <= 16 * 1024, "领域对象数据超出预算")?;
         validate_exchange(Some(&entity.schema), data)?;
         let index = devdesk_core::index_entries(&entity.indexes, data)?;
         write(

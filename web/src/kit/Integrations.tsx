@@ -3023,10 +3023,6 @@ function SkillImport({
 
                 const file = e.target.files?.[0];
                 if (!file) return;
-                if (file.size > 2097152) {
-                  setError("Skill ZIP 超过 2 MiB");
-                  return;
-                }
                 const reader = new FileReader();
                 reader.onload = () =>
                   setZip(String(reader.result).split(",")[1]);

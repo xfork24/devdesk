@@ -206,7 +206,6 @@ pub(super) fn seal(
         row["requirements"] = json!(h1);
         let data = serde_json::to_vec(row).map_err(storage)?;
         // material.process inspect exposes up to 8192 characters of JSON.
-        require(data.len() <= 8192, "批次证据超出完整读取范围")?;
         references[case] = json!(engine.seal_material(
             project,
             &format!("trial-{case}.json"),

@@ -11,8 +11,7 @@ fn intent(args: &Value, previous: &Value, defect: &str) -> Result<Value> {
             && prior["request_key"] == args["request_key"]
             && prior["revision"].as_u64().and_then(|v| v.checked_add(1))
                 == args["revision"].as_u64()
-            && !defect.trim().is_empty()
-            && defect.chars().count() <= 2000,
+            && !defect.trim().is_empty(),
         "修复须沿用同一工程目标和请求键，逐版递增并给出可复现 defect",
     )?;
     let basis = if previous["status"] == "accepted"

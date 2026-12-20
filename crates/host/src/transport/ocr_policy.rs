@@ -339,7 +339,6 @@ pub(super) fn resolve(
         )?;
         context["calibration"] = policy["calibration"].clone();
     }
-    require(context.to_string().len() < 64 * 1024, "OCR 配置过大")?;
     Ok(context)
 }
 

@@ -372,7 +372,6 @@ pub(super) fn vote(
             .or_insert(json!([]))
             .as_array_mut()
             .unwrap();
-        require(history.len() < 128, "代理变更次数超过限制")?;
         history.push(event);
         return Ok(true);
     }
@@ -393,7 +392,6 @@ pub(super) fn vote(
         .or_insert(json!([]))
         .as_array_mut()
         .unwrap();
-    require(votes.len() < 128, "表态次数超过限制")?;
     for (index, vote) in votes.iter_mut().enumerate() {
         vote["counted"] = json!(
             options["counted"]

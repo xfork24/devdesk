@@ -65,7 +65,7 @@ impl GitHubPullRequests {
                     error
                 }
             })?;
-        if output.code != 0 || output.truncated {
+        if output.code != 0 {
             return Err(auth::api_error(
                 &output,
                 "GitHub API 未能确认分支，请检查仓库访问和网络",
@@ -132,7 +132,7 @@ impl GitHubPullRequests {
         let mut command = self.api_command()?;
         command.args(args);
         let output = capture_command_split(command, Duration::from_secs(20), None)?;
-        if output.code != 0 || output.truncated {
+        if output.code != 0 {
             return Err(auth::api_error(
                 &output,
                 "无法读取 GitHub 仓库和分支规则，请检查仓库权限及网络连接",

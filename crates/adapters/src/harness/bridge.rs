@@ -19,8 +19,6 @@ use tokio::sync::{Semaphore, oneshot, watch};
 // prior review together. Keep each turn bounded below the global HTTP pool.
 const MAX_PENDING: usize = 16;
 static REQUESTS: Semaphore = Semaphore::const_new(64);
-const MAX_CALLS: usize = 256;
-const MAX_BODY: usize = 1024 * 1024;
 const PAGE_SIZE: usize = 32;
 const LEGACY_PROTOCOLS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const MODERN_PROTOCOL: &str = "2026-07-28";
@@ -264,10 +262,7 @@ pub(super) fn listen_address() -> Result<IpAddr> {
         ],
         Duration::from_secs(5),
     )?;
-    require(
-        output.code == 0 && !output.truncated,
-        "无法核对本地 Docker 网桥",
-    )?;
+    require(output.code == 0, "无法核对本地 Docker 网桥")?;
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .find_map(|line| {
@@ -392,7 +387,8 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
     };
     let (parts, body) = request.into_parts();
     let headers = parts.headers;
-    let Ok(Ok(body)) = tokio::time::timeout(Duration::from_secs(5), to_bytes(body, MAX_BODY)).await
+    let Ok(Ok(body)) =
+        tokio::time::timeout(Duration::from_secs(5), to_bytes(body, usize::MAX)).await
     else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -537,7 +533,7 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
                         .values()
                         .filter(|entry| entry.result.borrow().is_none())
                         .count();
-                    if pending >= MAX_PENDING || mailbox.calls.len() >= MAX_CALLS {
+                    if pending >= MAX_PENDING {
                         return result(id, tool_error("MCP call capacity exhausted"));
                     }
                     let call = Call {

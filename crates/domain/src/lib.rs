@@ -145,8 +145,9 @@ mod tests {
     }
 
     #[test]
-    fn topological_handles_a_reverse_chain_at_the_node_limit() {
-        let nodes: Vec<_> = (0..WORKFLOW_STEP_LIMIT)
+    fn topological_handles_a_long_reverse_chain() {
+        const CHAIN: usize = 5000;
+        let nodes: Vec<_> = (0..CHAIN)
             .rev()
             .map(|i| {
                 (
@@ -161,9 +162,7 @@ mod tests {
             .collect();
         assert_eq!(
             topological(&nodes).unwrap(),
-            (0..WORKFLOW_STEP_LIMIT)
-                .map(|i| i.to_string())
-                .collect::<Vec<_>>()
+            (0..CHAIN).map(|i| i.to_string()).collect::<Vec<_>>()
         );
         for nodes in [
             vec![("a".into(), vec![]), ("a".into(), vec![])],

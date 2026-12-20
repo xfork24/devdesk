@@ -49,7 +49,7 @@
 | 方法 | 职责与关键约束 |
 |---|---|
 | `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时提交相应摘要 |
-| `domain.install` | 提交 Base64 编码 ZIP `archive`（上限 2 MiB），校验格式 2/协议 3、SHA-256 与依赖协商，返回 ZIP 摘要；同内容幂等重放 |
+| `domain.install` | 提交 Base64 编码 ZIP `archive`，校验格式 2/协议 3、SHA-256 与依赖协商，返回 ZIP 摘要；同内容幂等重放 |
 | `domain.activate` / `domain.deactivate` / `domain.uninstall` | 提交 `digest`、原 `epoch` 及可选 `force`（默认 `false`）。切换与停用检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对记录允许切换）；删除活动包检查正在执行的工作流；受阻返回含项目名的 `domain_busy`。`force: true` 跳过活动检查但保留全部项目数据与修订 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
 | `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |

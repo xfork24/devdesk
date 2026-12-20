@@ -851,7 +851,6 @@ pub(crate) fn ready(conn: &Connection, roots: &[String]) -> Result<bool> {
 pub(super) fn manifest(root: &Path, feature: &str) -> Result<Value> {
     let mut archive = archive(root, feature)?;
     let file = archive.by_name("feature.json").map_err(storage)?;
-    require(file.size() <= 4 * 1024 * 1024, "工作项 归档清单超出上限")?;
     let result: Value = serde_json::from_reader(file).map_err(storage)?;
     require(
         result["format"] == FORMAT && result["feature_id"] == feature,

@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 const COMPLETION_FIELDS: [&str; 5] = ["step", "first", "second", "author", "reviewer"];
 const REVIEW_FIELDS: [&str; 2] = ["review_step", "step"];
 const REWORK_FIELDS: [&str; 1] = ["entry_step"];
-const MAX_WAIVER_REASON: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -309,11 +308,8 @@ pub(crate) fn resolve(
     for waiver in waivers {
         let reason = waiver.reason.trim();
         require(
-            !reason.is_empty() && reason.len() <= MAX_WAIVER_REASON,
-            format!(
-                "豁免 {} 需要 1—{MAX_WAIVER_REASON} 字节的理由",
-                waiver.obligation
-            ),
+            !reason.is_empty(),
+            format!("豁免 {} 需要理由", waiver.obligation),
         )?;
         require(
             unmet.iter().any(|u| u.id == waiver.obligation),

@@ -17,13 +17,10 @@ L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Ho
 
 ## 包格式与限制
 
-领域包分发为单个确定性 ZIP 压缩包。`crates/adapters/src/domain_packages/` 在安装解析阶段执行以下硬性边界检查：
+领域包分发为单个确定性 ZIP 压缩包。`crates/adapters/src/domain_packages/` 在安装解析阶段执行以下边界检查（压缩包体积、解压体积和条目数不设平台上限）：
 
 | 约束项 | 限制 | 说明 |
 |---|---|---|
-| ZIP 压缩包体积 | 最大 **2 MiB**（`2,097,152` 字节） | 超出返回 `invalid_domain_package` |
-| 解压后总体积 | 最大 **8 MiB**（`8,388,608` 字节） | 流式累计校验，防止 ZIP 炸弹 |
-| ZIP 条目总数 | 最多 **1024** 个条目（`manifest.json` + 最多 1023 个声明文件） | 超出拒绝安装 |
 | 路径与文件类型 | 仅允许普通文件或目录；拒绝符号链接、绝对路径、`..`、重复路径及文件/目录同名冲突 | 每段路径须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`，全路径不超过 256 字符 |
 | 确定性归档 | 按文件名排序、Deflate level 9 压缩、固定 DOS 时间戳 `1980-01-01 00:00:00` | 由 `sdk/domain/lib/zip.mjs` 生成，保证同输入产生一致 SHA-256 |
 | 清单格式与协议 | `format: 2`、`domain_protocol: 3` | 在 Schema 校验前优先核对，版本不符直接报错 |
@@ -88,7 +85,7 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 
 | 内核输入名 | 提供者 | 必填选择声明 | 返回数据与预算限制 |
 |---|---|---|---|
-| `domain.entities` | L0 查询与 L1 输入装配 | `entities: { types: [...], max_items?: 1..200, scope?: {...} }`。`types` 为本包声明的 1–32 个不重复类型，默认 `max_items: 100` | 当前项目的对象与 `workflow` 摘要。实体数组上限 **512 KiB**，列表显式标记截断，要求完整的查询超限则拒绝 |
+| `domain.entities` | L0 查询与 L1 输入装配 | `entities: { types: [...], max_items?: >=1, scope?: {...} }`。`types` 为本包声明的不重复类型，默认 `max_items: 100` | 当前项目的对象与 `workflow` 摘要。不设总载荷上限，按 `max_items` 分页续读 |
 | `engineering.git.head` | `engineering.git/1`（L1 提供，L2 使用） | 无（禁止附带 `git_snapshot` 或 `entities`） | `{"head": "<oid>"}` |
 | `engineering.git.snapshot` | `engineering.git/1`（L1 提供，L2 使用） | `git_snapshot: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
 
@@ -167,7 +164,7 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 ### 7.1 `entity_types` 声明
 
 - 路径约束：清单 `entity_types` 字段必须匹配 `^configurations/entity-types/.+[.]json$`，由 `schemas/domain-entity-types.schema.json` 校验。
-- 规模与命名：单包最多声明 **32** 种对象类型，键形如 `{id}.<type>:<revision>`，均须在 `{id}.` 命名空间下；每种类型包含 `name`（1–140 字符）、顶层 `type: "object"` 的 JSON `schema`、可选 `relations`（最多 16 条，基数 `0 <= min_items <= max_items <= 16`，目标类型须在本包声明且运行期关系图无环）与可选 `workflows`（最多 32 条，将工作流输入端口、`outputs` 与 `owner_relations` 绑定至对象类型）。
+- 规模与命名：单包对象类型数量不设上限，键形如 `{id}.<type>:<revision>`，均须在 `{id}.` 命名空间下；每种类型包含 `name`（1–140 字符）、顶层 `type: "object"` 的 JSON `schema`、可选 `relations`（最多 16 条，基数 `0 <= min_items <= max_items <= 16`，目标类型须在本包声明且运行期关系图无环）与可选 `workflows`（最多 32 条，将工作流输入端口、`outputs` 与 `owner_relations` 绑定至对象类型）。
 - 作用域可见性：仅被对象工作流闭包引用、未被普通源或默认值引用的源定义归入自动化私有闭包，日常配置目录仅展示可编辑源。
 
 ### 7.2 平台工具 `entities.create`

@@ -187,7 +187,7 @@ fn prompt(i: &Value) -> Result<Value> {
     )?;
     let question = i["data"]["question"]
         .as_str()
-        .filter(|s| !s.trim().is_empty() && s.len() <= 8192)
+        .filter(|s| !s.trim().is_empty())
         .ok_or_else(invalid)?;
     Ok(
         json!({"id":text(i,"interaction_id")?,"revision":i["revision"],"text":question,"allow_supervisor":i["allow_supervisor"]==true}),

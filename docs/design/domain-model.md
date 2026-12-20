@@ -37,7 +37,7 @@ flowchart TD
 | 概念 | 性质 | 含义 |
 |---|---|---|
 | **WorkflowDefinition** | 不可变配置源 | 声明步骤 DAG、输入输出端口、`orchestrator_role_ref`、预算、`operation_evidence` 门禁、`rework_policies`、`review_policies` 与 `CompletionRule` |
-| **WorkflowInstance** | 运行时实例 | 为某个 Project 或 DomainEntity 启动的一次具体流程。启动时冻结选定的配置闭包与计划修订（`plan_revision_id`），支持嵌套子工作流（最大深度 8，单实例最多 1000 步） |
+| **WorkflowInstance** | 运行时实例 | 为某个 Project 或 DomainEntity 启动的一次具体流程。启动时冻结选定的配置闭包与计划修订（`plan_revision_id`），支持嵌套子工作流（深度和单实例步数不设平台上限） |
 | **StepDefinition** | 计划中的步骤规格 | 声明执行器类型（`agent` / `tool` / `workflow` / `control`）、输入绑定、输出端口、访问权限、预算与人工确认策略 |
 | **StepExecution** | 某一步的单次尝试 | 记录本次执行的序号、输入摘要、关联会话或外部操作、状态变迁、产出与核对回执。重试或返工会创建新的 `StepExecution`，保留旧记录 |
 

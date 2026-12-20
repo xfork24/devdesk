@@ -30,17 +30,16 @@ fn independent(a: &Value, b: &Value) -> bool {
         && first != second
 }
 
-/// The reviewer workflow contract: a `feedback` input, one to four steps, all run by the
+/// The reviewer workflow contract: a `feedback` input, one or more steps, all run by the
 /// reviewing agent and read only, the last being `review` with a `receipt` output (the one
 /// the driver reads). A single `review` step is the simplest case.
 pub(super) fn review_workflow_contract(
     document: &WorkflowDefinition,
     reviewer_role: Option<&str>,
 ) -> bool {
-    const MAX_STEPS: usize = 4;
     let by_reviewer = |step: &StepDefinition| matches!(&step.executor, StepExecutor::Agent { role_ref } if role_ref.as_deref() == reviewer_role);
     document.inputs.contains_key("feedback")
-        && (1..=MAX_STEPS).contains(&document.steps.len())
+        && !document.steps.is_empty()
         && document
             .steps
             .last()
@@ -565,7 +564,7 @@ mod reviewer_contract_tests {
     }
 
     #[test]
-    fn a_reviewer_may_take_up_to_four_read_only_steps_ending_in_review() {
+    fn a_reviewer_may_take_any_number_of_read_only_steps_ending_in_review() {
         let gather = |n: usize| {
             step(
                 &format!("gather{n}"),
@@ -603,8 +602,8 @@ mod reviewer_contract_tests {
             ],
         );
         assert!(
-            !review_workflow_contract(&five, reviewer()),
-            "at most four steps"
+            review_workflow_contract(&five, reviewer()),
+            "no step-count limit"
         );
     }
 

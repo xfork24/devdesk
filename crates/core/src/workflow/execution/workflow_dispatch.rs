@@ -417,7 +417,6 @@ impl WorkflowCommit<'_> {
         let ids = row["data"]["children"]
             .as_array()
             .ok_or_else(|| err("storage", "实际子流程集合无效"))?;
-        require(ids.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
         let mut count = 0;
         for id in ids {
             if id == &resources.record.id {

@@ -128,7 +128,6 @@ impl Engine {
     ) -> Result<Value> {
         let ids: Vec<Id> = serde_json::from_value(p.get("ids").cloned().unwrap_or(json!([])))
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        require(ids.len() <= 100, "最多读取 100 项产物")?;
         let mut out = vec![];
         let budget =
             p["max_bytes"].as_u64().unwrap_or(16384).clamp(1024, 65536) / ids.len().max(1) as u64;

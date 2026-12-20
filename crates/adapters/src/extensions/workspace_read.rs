@@ -29,7 +29,6 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
     // Headers only. Bodies are read on disclosure through query.workflow_contexts.
     if let Some(owner) = query.feature_id.as_deref() {
         let page = p["detail_pages"]["contexts"].as_u64().unwrap_or(0);
-        require(page <= 20_000, "上下文分页超出预算")?;
         let mut stmt = conn.prepare_cached(
             "SELECT c.id, c.revision FROM contexts c
              WHERE c.owner_id=?1 AND EXISTS(

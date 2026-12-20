@@ -424,12 +424,7 @@ pub(super) fn decision_context(
         .transpose()?
         .flatten();
     let mut ancestor_instance_ids = Vec::new();
-    let mut finished = false;
-    for _ in 0..WORKFLOW_DEPTH_LIMIT {
-        let Some(execution) = parent else {
-            finished = true;
-            break;
-        };
+    while let Some(execution) = parent {
         let mut query = conn.prepare_cached("SELECT json_extract(v.resource_id,'$[0]') FROM resource_versions v JOIN governance_records i ON i.id=json_extract(v.resource_id,'$[0]') AND i.type='workflow_instance' AND i.owner_project=?2 WHERE v.kind='workflow_step_authority' AND json_extract(v.resource_id,'$[1]')=?1 LIMIT 2").map_err(storage)?;
         let ids = query
             .query_map(params![execution, project], |row| row.get::<_, String>(0))
@@ -447,7 +442,6 @@ pub(super) fn decision_context(
         ancestor_instance_ids.push(id.clone());
         parent = next;
     }
-    require(finished, "审批流程祖先超过预算")?;
     conn.execute_batch("COMMIT;").map_err(storage)?;
     Ok(DecisionContext {
         active_plan_revision_id,
@@ -463,7 +457,6 @@ pub(super) fn management(
     id: &str,
     child_offset: u64,
 ) -> Result<WorkflowManagementSummary> {
-    require(child_offset <= 1_000_000, "子流程页偏移过大")?;
     let _span = performance::Span::new("read_model.workflow_management");
     let conn = pool.read()?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
@@ -551,7 +544,6 @@ pub(super) fn progress(
     id: &str,
     stage_offset: u64,
 ) -> Result<WorkflowProgress> {
-    require(stage_offset <= 1_000_000, "阶段页偏移无效")?;
     let _span = performance::Span::new("read_model.workflow_progress");
     let conn = pool.read()?;
     conn.execute_batch("BEGIN;").map_err(storage)?;

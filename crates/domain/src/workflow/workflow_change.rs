@@ -80,9 +80,8 @@ impl WorkflowChangeSet {
         require(
             !self.plan_revision_id.is_empty()
                 && !self.reason.trim().is_empty()
-                && !self.operations.is_empty()
-                && self.operations.len() <= 128,
-            "变更需要计划、理由以及 1—128 项类型化操作",
+                && !self.operations.is_empty(),
+            "变更需要计划、理由以及至少一项类型化操作",
         )
     }
 }

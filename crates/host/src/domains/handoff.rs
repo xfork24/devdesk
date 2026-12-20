@@ -344,10 +344,6 @@ mod build {
                 .arg(format!("{domain}-key"));
             execute(sign, vec![], 32768)?;
         }
-        require(
-            fs::metadata(out).map_err(storage)?.len() <= MAX_ARCHIVE as u64,
-            "构建产物超过包大小上限",
-        )?;
         fs::read(out).map_err(storage)
     }
 

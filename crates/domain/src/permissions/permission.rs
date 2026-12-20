@@ -157,11 +157,9 @@ impl PermissionPolicy {
     }
     pub fn validate(&self) -> Result<()> {
         if let FilesystemPermission::Scoped { rules } = &self.filesystem {
-            require(rules.len() <= 128, "文件权限规则超出范围")?;
             for rule in rules {
                 require(
                     rule.path.starts_with('/')
-                        && rule.path.len() <= 4096
                         && !rule.path.contains("//")
                         && !rule.path.contains(['\\', '\n', '\r', '\0'])
                         && !rule.path.split('/').any(|p| p == ".." || p == ".")
@@ -171,10 +169,7 @@ impl PermissionPolicy {
             }
         }
         if let NetworkPermission::Allowlist { destinations } = &self.network {
-            require(
-                !destinations.is_empty() && destinations.len() <= 128,
-                "网络 allowlist 必须包含明确目标",
-            )?;
+            require(!destinations.is_empty(), "网络 allowlist 必须包含明确目标")?;
             for d in destinations {
                 let legacy_host = d
                     .chars()
@@ -195,7 +190,6 @@ impl PermissionPolicy {
             }
         }
         if let ToolPermission::Restricted { allow, deny } = &self.tools {
-            require(allow.len() + deny.len() <= 256, "工具规则超出范围")?;
             for name in allow.iter().chain(deny) {
                 require(
                     !name.is_empty()

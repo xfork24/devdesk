@@ -3,8 +3,6 @@
 use super::*;
 use devdesk_core::{ConfigurationBundle, ReconciliationKind, read_configuration_bundle};
 
-const MAX_TOOLS: usize = 64;
-
 /// The manifest's own names for the engine's recovery classes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,7 +52,7 @@ fn object_schema() -> Value {
 
 /// Semantics for one handler, as the signed manifest declares them. The two strings of
 /// `optional_when_input_field_null` outlive the registration, so they are leaked; the number
-/// of registrations is bounded by `MAX_EXTERNAL_EXTENSIONS` and by upgrades.
+/// of registrations is bounded by upgrades.
 pub(super) fn semantics(handler: &ExternalHandlerSpec, network: bool) -> ToolSemantics {
     let mut semantics = if handler.read_only {
         ToolSemantics::read_only()
@@ -77,10 +75,6 @@ pub(super) fn semantics(handler: &ExternalHandlerSpec, network: bool) -> ToolSem
 
 pub(super) fn validate(manifest: &ExternalExtensionManifest) -> Result<()> {
     let owner = format!("{}-", manifest.id.replace('.', "-"));
-    require(
-        manifest.tools.len() <= MAX_TOOLS,
-        "外部扩展声明的工具记录数量超出上限",
-    )?;
     let mut seen = BTreeSet::new();
     for tool in &manifest.tools {
         require(

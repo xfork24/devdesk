@@ -13,10 +13,7 @@ pub enum DefinitionVisibility {
 impl DefinitionVisibility {
     pub fn validate(&self) -> Result<()> {
         if let Self::Projects { project_ids } = self {
-            require(
-                !project_ids.is_empty() && project_ids.len() <= 1000,
-                "请选择明确的项目范围",
-            )?;
+            require(!project_ids.is_empty(), "请选择明确的项目范围")?;
             let unique: std::collections::BTreeSet<_> = project_ids.iter().collect();
             require(
                 unique.len() == project_ids.len() && project_ids.iter().all(|id| !id.is_empty()),

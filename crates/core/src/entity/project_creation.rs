@@ -4,9 +4,6 @@ use crate::{concurrency::*, *};
 
 pub const INITIAL_PROJECT_REVISION: u64 = 1;
 
-/// The most a project's connection may take, as JSON.
-pub const MAX_PROJECT_CONNECTION: usize = 64 * 1024;
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateProject {
@@ -88,10 +85,7 @@ pub fn create_with_concurrency(
     require(!mainline.trim().is_empty(), "mainline 不可为空")?;
     require((1..=32).contains(&concurrency), "并发额度需为 1—32")?;
     if let Some(connection) = &input.connection {
-        require(
-            connection.is_object() && connection.to_string().len() <= MAX_PROJECT_CONNECTION,
-            "项目接入信息需要是有界的 JSON 对象",
-        )?;
+        require(connection.is_object(), "项目接入信息需要是 JSON 对象")?;
     }
     let workspace = input.workspace.unwrap_or_default();
     let value = Project {

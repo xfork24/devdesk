@@ -564,12 +564,6 @@ fn process_scoped(
         serde_json::from_value::<MaterialRef>(item.clone())
             .map_err(|_|err("invalid_params","材料引用无效，请按原件复制完整引用，或仅在检查和试算中传 material_id 与 sha256"))
     }).collect::<Result<Vec<_>>>()?;
-    require(
-        refs.iter()
-            .try_fold(0u64, |n, item| n.checked_add(item.size))
-            .is_some_and(|n| n <= MaterialRef::MAX_BYTES as u64),
-        "每批材料总量不超过 64 MiB",
-    )?;
     for item in &refs {
         require(item.project_id == project, "请使用当前项目的材料引用")?;
         require(

@@ -347,14 +347,12 @@ pub struct AgentExecutionConfiguration {
 
 pub fn topological(nodes: &[(String, Vec<String>)]) -> Result<Vec<String>> {
     require(
-        nodes.len() <= WORKFLOW_STEP_LIMIT
-            && nodes.iter().all(|(key, deps)| {
-                !key.trim().is_empty()
-                    && deps.len() <= WORKFLOW_STEP_LIMIT
-                    && deps.iter().collect::<BTreeSet<_>>().len() == deps.len()
-                    && !deps.contains(key)
-            }),
-        "DAG 含空节点、自依赖、重复边或超出预算",
+        nodes.iter().all(|(key, deps)| {
+            !key.trim().is_empty()
+                && deps.iter().collect::<BTreeSet<_>>().len() == deps.len()
+                && !deps.contains(key)
+        }),
+        "DAG 含空节点、自依赖或重复边",
     )?;
     let indices: BTreeMap<_, _> = nodes
         .iter()

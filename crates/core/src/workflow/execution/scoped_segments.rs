@@ -338,7 +338,6 @@ pub(super) fn assign(
         "goal":text(p,"reason")?,"steps":bindings.keys().collect::<Vec<_>>(),"expires_at":grant.expires_at,
         "remaining":grant.max_operations-data["operations"].as_u64().unwrap_or_default(),
         "instructions":"Return result text as JSON with revision (starting at 1), reason and order (every step once). Choose priority only. Original dependencies and checks remain binding."});
-    require(invitation.to_string().len() <= 4096, "子图邀请超过通信上限")?;
     data["max_operations"] = json!(grant.max_operations);
     data["scope"] = json!({"epoch":epoch,"channel_id":row.id,"session_id":grant.session_id,"recipient":peer,
         "expires_at":grant.expires_at,"issuer":issuer,"predecessor":previous["id"],"invitation":invitation,
@@ -474,7 +473,6 @@ fn observe(
     require(
         plan.revision == versions.len() as u64 + 1
             && !plan.reason.trim().is_empty()
-            && plan.reason.len() <= 1024
             && plan.order.len() == bindings.len()
             && plan.order.iter().collect::<BTreeSet<_>>() == bindings.keys().collect(),
         "子计划版本或范围不符，禁止添加节点、跨图等待或重复提交",

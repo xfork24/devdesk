@@ -250,8 +250,6 @@ impl ImprovementPolicy {
                         if index.parse::<usize>().is_ok() && !port.is_empty())
                         && base.data.pointer(path).is_some()
                         && !choices.is_empty()
-                        && choices.len() <= 4
-                        && choices.iter().all(|choice| choice.to_string().len() <= 4096)
                 }),
                 "改进策略只能列出基线中已有的工具参数和有限候选值",
             )?;

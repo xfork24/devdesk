@@ -3,8 +3,6 @@ use crate::*;
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use std::{borrow::Cow, fmt};
 
-const MAX_FORMAT_EDITS: usize = 16;
-
 #[derive(Debug)]
 pub struct AgentOutput {
     pub value: Value,
@@ -449,9 +447,6 @@ fn completed_fields(value: &Value) -> bool {
 }
 
 fn add_edit(edits: &mut Vec<FormatEdit>, rule: &'static str, byte_offset: usize) -> Result<()> {
-    if edits.len() >= MAX_FORMAT_EDITS {
-        return Err(invalid("可修复的 JSON 标点超过数量上限"));
-    }
     edits.push(FormatEdit { rule, byte_offset });
     Ok(())
 }

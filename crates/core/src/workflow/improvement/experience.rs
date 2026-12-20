@@ -120,7 +120,6 @@ impl Engine {
     ) -> Result<Value> {
         require(
             !reason.trim().is_empty()
-                && reason.len() <= 2048
                 && observations.len() <= 5
                 && observations
                     .iter()

@@ -3,7 +3,7 @@
 use crate::{connection_pool::ConnectionPool, *};
 use devdesk_core::{concurrency::ResourceKey, read_models::*};
 use rusqlite::{OptionalExtension, params};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // The selected instance precedes its JSON steps, history and associations in
 // the loop order. On mixed histories SQLite otherwise materializes whole
@@ -153,7 +153,9 @@ fn ancestor_stage(
     plans: &mut BTreeMap<String, Value>,
 ) -> Result<Option<String>> {
     let mut parent = parent.to_owned();
-    for _ in 0..WORKFLOW_DEPTH_LIMIT {
+    let mut visited = BTreeSet::new();
+    loop {
+        require(visited.insert(parent.clone()), "审批流程祖先循环")?;
         let entry = conn.query_row(
             "SELECT i.id,json_extract(i.data,'$.parent_execution_id'),coalesce(
                 (SELECT s.value FROM json_each(i.data,'$.steps') s WHERE json_extract(s.value,'$.id')=?1),
@@ -181,7 +183,6 @@ fn ancestor_stage(
             return Ok(None);
         }
     }
-    Ok(None)
 }
 fn actor(
     conn: &Connection,

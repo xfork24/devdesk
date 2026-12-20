@@ -12,7 +12,6 @@ fn storage_maintenance_requires_an_authoritative_empty_container_list() {
     };
     assert!(list(0, "", "", false).unwrap());
     assert!(!list(0, "c0701d1161b2\n", "", false).unwrap());
-    assert!(!list(0, "", "", true).unwrap());
     assert!(!list(1, "", "Cannot connect to the Docker daemon", false).unwrap());
     assert!(!list(
         1,

@@ -410,7 +410,6 @@ pub(crate) fn with_database<T>(
         let (size, sha): (u64, String) =
             serde_json::from_value(manifest["members"]["feature.sqlite3"].clone())
                 .map_err(storage)?;
-        require(size <= 256 * 1024 * 1024, "工作项 数据库超过解包上限")?;
         let mut zip = archive(root, feature)?;
         let mut entry = zip.by_name("feature.sqlite3").map_err(storage)?;
         require(entry.size() == size, "工作项 数据库大小与清单不相符")?;

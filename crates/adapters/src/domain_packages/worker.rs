@@ -38,7 +38,6 @@ pub const POOL_MAX_TOTAL: usize = 24;
 pub const POOL_MAX_PER_PACKAGE: usize = 2;
 pub const POOL_MAX_CALLS_PER_WORKER: u64 = 500;
 const POOL_IDLE_TTL: Duration = Duration::from_secs(120);
-const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
@@ -240,7 +239,7 @@ impl PooledWorker {
             let mut reader = BufReader::new(stdout);
             loop {
                 let mut buf = Vec::new();
-                match read_bounded_line(&mut reader, MAX_RESPONSE_BYTES, &mut buf) {
+                match read_response_line(&mut reader, &mut buf) {
                     Ok(0) => break,
                     Ok(_) => {
                         let line = String::from_utf8(buf).map_err(|_| {
@@ -331,41 +330,13 @@ impl PooledWorker {
     }
 }
 
-fn read_bounded_line<R: BufRead>(
-    reader: &mut R,
-    limit: usize,
-    out: &mut Vec<u8>,
-) -> std::io::Result<usize> {
-    let mut total = 0usize;
-    loop {
-        let available = reader.fill_buf()?;
-        if available.is_empty() {
-            return Ok(total);
-        }
-        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
-            let take = pos + 1;
-            if total + take > limit {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "worker response exceeded size limit",
-                ));
-            }
-            out.extend_from_slice(&available[..pos]);
-            reader.consume(take);
-            total += take;
-            return Ok(total);
-        }
-        let len = available.len();
-        if total + len > limit {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "worker response exceeded size limit",
-            ));
-        }
-        out.extend_from_slice(available);
-        reader.consume(len);
-        total += len;
+/// Reads one line without its newline. A worker's response has no size limit.
+fn read_response_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>) -> std::io::Result<usize> {
+    let read = reader.read_until(b'\n', out)?;
+    if out.last() == Some(&b'\n') {
+        out.pop();
     }
+    Ok(read)
 }
 
 #[derive(Default)]

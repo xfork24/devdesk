@@ -49,7 +49,6 @@ fn service_question(t: &Value) -> Option<Value> {
     let question = question.trim();
     let lower = question.to_ascii_lowercase();
     if question.is_empty()
-        || question.chars().count() > 500
         || question.chars().any(char::is_control)
         || question.matches(['?', '？']).count() > 1
         || question
@@ -275,7 +274,7 @@ pub(crate) fn service_answer(
             && answer
                 .get("intent")
                 .is_none_or(|v| matches!(v.as_str(), Some("supplement" | "change_requirements")))
-            && field(answer, "input")?.len() <= 8192,
+            && field(answer, "input").is_ok(),
         "本授权只允许原问题的文本答复",
     )?;
     let intent = answer["intent"].as_str().unwrap_or("supplement");

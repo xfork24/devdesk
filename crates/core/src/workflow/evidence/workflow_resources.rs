@@ -270,7 +270,7 @@ fn workflow_chain(
     let mut executions = Vec::new();
     let mut reads = ReadSet::default();
     let mut leaf = None;
-    for depth in 0..=WORKFLOW_DEPTH_LIMIT {
+    for depth in 0.. {
         require(!instances.contains(&instance), "流程祖先存在环")?;
         let keys = [
             ResourceKey::new("workflow_run_authority", &instance),
@@ -356,5 +356,5 @@ fn workflow_chain(
         execution = parent.into();
         reads = reads.merge([version(&owner)])?;
     }
-    Err(err("invalid_workflow", "流程祖先超过深度预算"))
+    unreachable!("the ancestor walk returns at the root or fails on a cycle")
 }

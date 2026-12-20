@@ -16,7 +16,6 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-pub const MAX_BODY_BYTES: usize = 256 * 1024;
 
 /// Whether an address may be contacted. Everything that is not routable public unicast is no.
 pub fn is_public(ip: IpAddr) -> bool {
@@ -232,9 +231,6 @@ impl Client {
         headers: &[(String, String)],
         body: &[u8],
     ) -> std::result::Result<u16, SendError> {
-        if body.len() > MAX_BODY_BYTES {
-            return Err(SendError::Blocked("载荷过大".into()));
-        }
         for (k, v) in headers {
             if k.contains(['\r', '\n', ':']) || v.contains(['\r', '\n']) {
                 return Err(SendError::Blocked("请求头含有非法字符".into()));
@@ -534,11 +530,6 @@ mod tests {
         let name = vec![("X-A\r\nX-B".to_owned(), "1".to_owned())];
         assert!(matches!(
             client.post("https://hooks.example.com/", &name, b"x"),
-            Err(SendError::Blocked(_))
-        ));
-        let big = vec![0u8; MAX_BODY_BYTES + 1];
-        assert!(matches!(
-            client.post("https://hooks.example.com/", &[], &big),
             Err(SendError::Blocked(_))
         ));
     }

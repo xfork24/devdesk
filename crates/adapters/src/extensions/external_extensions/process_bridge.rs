@@ -1,6 +1,6 @@
 //! A bounded request channel to a sandboxed native extension process.
 use super::{SandboxProfile, err, storage};
-use devdesk_domain::{Result, require};
+use devdesk_domain::Result;
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -12,9 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_FRAME_BYTES: usize = 2 * 1024 * 1024;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
-const MAX_CALLBACKS: usize = 64;
 
 pub(super) struct ProcessBridge {
     child: Child,
@@ -114,12 +112,9 @@ impl ProcessBridge {
             let mut reader = BufReader::new(stdout);
             loop {
                 let mut line = Vec::new();
-                match (&mut reader)
-                    .take((MAX_FRAME_BYTES + 1) as u64)
-                    .read_until(b'\n', &mut line)
-                {
+                match reader.read_until(b'\n', &mut line) {
                     Ok(0) => break,
-                    Ok(size) if size <= MAX_FRAME_BYTES && line.last() == Some(&b'\n') => {
+                    Ok(_) if line.last() == Some(&b'\n') => {
                         if output.send(Ok(line)).is_err() {
                             break;
                         }
@@ -127,7 +122,7 @@ impl ProcessBridge {
                     Ok(_) => {
                         let _ = output.send(Err(std::io::Error::new(
                             std::io::ErrorKind::InvalidData,
-                            "invalid extension frame length",
+                            "extension frame is not newline terminated",
                         )));
                         break;
                     }
@@ -164,7 +159,6 @@ impl ProcessBridge {
 
     fn send(&self, frame: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&frame).map_err(storage)?;
-        require(bytes.len() < MAX_FRAME_BYTES, "外部扩展请求超过帧大小上限")?;
         bytes.push(b'\n');
         self.input
             .try_send(bytes)
@@ -181,7 +175,7 @@ impl ProcessBridge {
         let deadline = Instant::now() + timeout;
         let id = uuid::Uuid::new_v4().to_string();
         self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
-        for calls in 0..=MAX_CALLBACKS {
+        loop {
             let remaining = deadline
                 .checked_duration_since(Instant::now())
                 .ok_or_else(|| err("extension_timeout", format!("外部扩展调用 {method} 超时")))?;
@@ -213,12 +207,11 @@ impl ProcessBridge {
                 return Err(err("extension_failed", "外部扩展响应版本无效"));
             }
             if let Some(method) = reply["method"].as_str() {
-                if calls == MAX_CALLBACKS
-                    || !(reply["id"].is_string() || reply["id"].is_number())
+                if !(reply["id"].is_string() || reply["id"].is_number())
                     || reply.get("result").is_some()
                     || reply.get("error").is_some()
                 {
-                    return Err(err("extension_failed", "外部扩展回调超出协议限制"));
+                    return Err(err("extension_failed", "外部扩展回调不符合协议"));
                 }
                 let id = &reply["id"];
                 let response = match callback(method, &reply["params"]) {
@@ -253,7 +246,6 @@ impl ProcessBridge {
                 .cloned()
                 .ok_or_else(|| err("extension_failed", "外部扩展缺少 result 字段"));
         }
-        Err(err("extension_failed", "外部扩展回调超出协议限制"))
     }
 }
 

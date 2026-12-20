@@ -79,12 +79,12 @@ pub fn is_extension_format(format: &str) -> bool {
         .is_some_and(|(extension, name)| valid(extension) && valid(name) && !name.contains('/'))
 }
 
-/// A file-list delivery carries one to 64 material references and nothing else.
+/// A file-list delivery carries one or more material references and nothing else.
 pub fn validate_file_content(value: &serde_json::Value) -> Result<()> {
     let items = value
         .as_array()
-        .filter(|items| (1..=64).contains(&items.len()))
-        .ok_or_else(|| err("invalid_params", "file 交付物需要 1 至 64 个材料引用"))?;
+        .filter(|items| !items.is_empty())
+        .ok_or_else(|| err("invalid_params", "file 交付物需要至少一个材料引用"))?;
     for item in items {
         serde_json::from_value::<MaterialRef>(item.clone())
             .map_err(|_| err("invalid_params", "file 交付物的每一项必须是完整的材料引用"))?;
@@ -175,9 +175,10 @@ mod tests {
             json!("a.pdf"),
             json!([{"name":"a.pdf"}]),
             json!([reference.clone(), 3]),
-            json!(vec![reference; 65]),
         ] {
             assert!(validate_file_content(&bad).is_err(), "{bad}");
         }
+        // no count limit on the list
+        validate_file_content(&json!(vec![reference; 65])).unwrap();
     }
 }

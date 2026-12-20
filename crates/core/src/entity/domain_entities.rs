@@ -75,7 +75,6 @@ pub struct DomainRelation {
 }
 
 type Relations = BTreeMap<String, Vec<Id>>;
-const MAX_RELATION_OBJECTS: usize = 256;
 
 /// A declared delegated origin belongs to a receiver-side submission. Neither
 /// an ordinary edit nor a batch mutation may introduce, replace or strip it.
@@ -314,40 +313,31 @@ impl EntityFilter {
             return Err(err("invalid_params", "未知对象活动筛选条件"));
         }
         if (self.relation.is_some() && self.related_to.is_empty())
-            || self.ids.len() + self.related_to.len() > MAX_ENTITY_PAGE
             || self.ids.iter().chain(&self.related_to).any(|id| {
                 uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != *id)
             })
         {
             return Err(err(
                 "invalid_params",
-                "ids 与 related_to 合计最多 100 个规范对象 ID，relation 需要 related_to",
+                "ids 与 related_to 需要规范对象 ID，relation 需要 related_to",
             ));
         }
         if let Some(search) = &self.search
             && (search.text.trim().is_empty()
-                || search.text.chars().count() > 100
-                || !(1..=8).contains(&search.fields.len())
+                || search.fields.is_empty()
                 || search
                     .fields
                     .iter()
                     .any(|field| field.is_empty() || field.len() > 64))
         {
-            return Err(err(
-                "invalid_params",
-                "search 需要 1 到 100 字的关键词和 1 到 8 个数据字段",
-            ));
+            return Err(err("invalid_params", "search 需要关键词和至少一个数据字段"));
         }
         Ok(())
     }
 }
 
-/// The most entities one handler receives.
-pub const MAX_ENTITY_ITEMS: usize = 200;
 /// The most entities one page returns.
 pub const MAX_ENTITY_PAGE: usize = 100;
-/// A handler's entity input stops growing past this size.
-const MAX_ENTITY_INPUT: usize = 512 * 1024;
 /// Entities read from the store at a time while a handler's input is assembled.
 const ENTITY_READ: usize = 64;
 
@@ -355,11 +345,9 @@ fn default_entity_limit() -> usize {
     100
 }
 
-/// Distinct type references, at most the 32 a package can declare.
+/// Distinct type references.
 fn distinct_types(types: &[Id]) -> bool {
-    !types.is_empty()
-        && types.len() <= 32
-        && types.iter().collect::<BTreeSet<_>>().len() == types.len()
+    !types.is_empty() && types.iter().collect::<BTreeSet<_>>().len() == types.len()
 }
 
 impl EntitySelection {
@@ -386,13 +374,13 @@ impl EntitySelection {
         if !distinct_types(&self.types) {
             return Err(err(
                 "invalid_domain_package",
-                "领域对象输入需要 1 到 32 个不重复的对象类型",
+                "领域对象输入需要至少一个不重复的对象类型",
             ));
         }
-        if !(1..=MAX_ENTITY_ITEMS).contains(&self.max_items) {
+        if self.max_items == 0 {
             return Err(err(
                 "invalid_domain_package",
-                "领域对象输入的数量上限需要在 1 到 200 之间",
+                "领域对象输入的数量上限至少为 1",
             ));
         }
         Ok(())
@@ -404,7 +392,7 @@ impl EntityQuery {
         if !distinct_types(&self.types) {
             return Err(err(
                 "invalid_params",
-                "领域对象查询需要 1 到 32 个不重复的对象类型",
+                "领域对象查询需要至少一个不重复的对象类型",
             ));
         }
         if self.after.as_deref().is_some_and(|cursor| {
@@ -515,10 +503,6 @@ fn relation_versions(
             )?;
             continue;
         }
-        require(
-            seen.len() < MAX_RELATION_OBJECTS,
-            "领域对象关系超出遍历预算",
-        )?;
         let row = one(store, "governance", &domain_entity_key(project, &target))?;
         let entity = extract(&row, project)?
             .ok_or_else(|| err("not_found", "领域对象关系目标不在当前项目"))?;
@@ -582,7 +566,6 @@ impl Engine {
         };
         let records: Vec<MaterialRef> = serde_json::from_value(list.clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        require(records.len() <= 32, "材料引用超过单次上限")?;
         require(
             records.iter().all(|m| !m.purpose.starts_with("holdout:")),
             "留验专用材料不可作为业务实体输入",
@@ -873,8 +856,6 @@ impl Engine {
         request: &PlatformToolRequest,
         resources: &WorkflowResources,
     ) -> Result<(Value, ReadSet, Vec<ResourceChange>)> {
-        const MAX_ITEMS: usize = 64;
-        const MAX_DATA_BYTES: usize = 16 * 1024;
         let project = self.domain_entity_project()?;
         require(project == request.project_id, "领域对象创建跨项目")?;
         let live = one(self.store.as_ref(), "project_live", &project)?;
@@ -882,10 +863,7 @@ impl Engine {
         let items = request.arguments["items"]
             .as_array()
             .ok_or_else(|| err("invalid_params", "items 应为数组"))?;
-        require(
-            !items.is_empty() && items.len() <= MAX_ITEMS,
-            "批量创建领域对象数量需在 1 到 64 之间",
-        )?;
+        require(!items.is_empty(), "批量创建领域对象至少需要一项")?;
         let domain_reader = self
             .domain_reader
             .as_ref()
@@ -953,10 +931,6 @@ impl Engine {
                 let raw_links = relations(default_relations)?;
                 (type_ref, item, raw_links)
             };
-            require(
-                data.to_string().len() <= MAX_DATA_BYTES,
-                "领域对象数据超出预算",
-            )?;
             let spec = domain_reader
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
@@ -1080,17 +1054,12 @@ impl Engine {
         &self,
         request: &PlatformToolRequest,
     ) -> Result<(Value, ReadSet, Vec<ResourceChange>)> {
-        const MAX_ITEMS: usize = 64;
-        const MAX_DATA_BYTES: usize = 16 * 1024;
         let project = self.domain_entity_project()?;
         require(project == request.project_id, "领域对象修改跨项目")?;
         let items = request.arguments["items"]
             .as_array()
             .ok_or_else(|| err("invalid_params", "items 应为数组"))?;
-        require(
-            !items.is_empty() && items.len() <= MAX_ITEMS,
-            "批量修改领域对象数量需在 1 到 64 之间",
-        )?;
+        require(!items.is_empty(), "批量修改领域对象至少需要一项")?;
         let domain_reader = self
             .domain_reader
             .as_ref()
@@ -1137,10 +1106,7 @@ impl Engine {
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
             let mut data = entity["data"].clone();
             merge_patch(&mut data, &Value::Object(set.clone()));
-            require(
-                data.is_object() && data.to_string().len() <= MAX_DATA_BYTES,
-                "领域对象数据超出预算",
-            )?;
+            require(data.is_object(), "领域对象数据必须是对象")?;
             validator.validate_arguments(&spec.schema, &data)?;
             if spec.schema["x-devdesk-delegated-origin"] == true {
                 reject_delegated_origin(Some(&entity["data"]), &data)?;
@@ -1361,7 +1327,7 @@ impl EntityScope {
                 .as_array()
                 .map(Vec::as_slice)
                 .unwrap_or(std::slice::from_ref(key));
-            if values.is_empty() || values.len() > MAX_ENTITY_PAGE {
+            if values.is_empty() {
                 return Err(invalid());
             }
             let ids = values
@@ -1395,7 +1361,7 @@ fn attach_receipt(store: &dyn ProjectStore, project: &str, entity: &mut Value) -
 }
 
 /// A decision requires every matching record in one snapshot. A list may continue at
-/// the last record actually returned, even when the byte limit splits a SQL page.
+/// the last record actually returned.
 pub fn handler_entities_for(
     store: &dyn ProjectStore,
     project: &str,
@@ -1416,7 +1382,6 @@ pub fn handler_entities_for(
         .is_some_and(|s| s.page_after.is_none());
     let scope = query_scope(project, package, &selection.types, &filter);
     let mut entities = Vec::new();
-    let mut bytes = 2; // opening and closing array brackets
     let receipts = selection
         .scope
         .as_ref()
@@ -1449,13 +1414,9 @@ pub fn handler_entities_for(
         if receipts {
             attach_receipt(store, project, &mut record)?;
         }
-        bytes += record.to_string().len();
-        if bytes > MAX_ENTITY_INPUT {
-            return Err(err("entity_too_large", "关系目标超过领域输入上限"));
-        }
         target = Some((page["event_cursor"].take(), record));
     }
-    let (cursor, more) = 'pages: loop {
+    let (cursor, more) = loop {
         let mut page = filtered_entity_page(
             store,
             project,
@@ -1477,14 +1438,6 @@ pub fn handler_entities_for(
             if receipts {
                 attach_receipt(store, project, &mut record)?;
             }
-            let next = bytes + usize::from(!entities.is_empty()) + record.to_string().len();
-            if next > MAX_ENTITY_INPUT {
-                if entities.is_empty() {
-                    return Err(err("entity_too_large", "单个对象超过领域输入上限"));
-                }
-                break 'pages (cursor, true);
-            }
-            bytes = next;
             entities.push(record);
         }
         after = page["next_after"].as_str().map(str::to_owned);
@@ -1623,7 +1576,6 @@ impl WorkflowCommit<'_> {
             let value = facts
                 .value(source)
                 .ok_or_else(|| err("blocked", "领域交付缺少原产物"))?;
-            require(value.to_string().len() <= 16 * 1024, "领域对象数据超出预算")?;
             self.engine
                 .tool_executor
                 .as_ref()

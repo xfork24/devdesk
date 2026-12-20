@@ -46,7 +46,7 @@ impl WorkflowCommit<'_> {
                 .and_then(Value::as_array)
                 .ok_or_else(|| err("invalid_workflow", "集合输入必须为数组"))?;
             require(
-                values.len() as u64 >= collection.min_items && values.len() <= WORKFLOW_STEP_LIMIT,
+                values.len() as u64 >= collection.min_items,
                 "集合成员数量不满足冻结配置",
             )?;
             values.iter().cloned().map(Some).collect::<Vec<_>>()
@@ -54,17 +54,13 @@ impl WorkflowCommit<'_> {
             vec![None]
         };
         let frozen_members = members.iter().flatten().cloned().collect::<Vec<_>>();
-        let (authority, guards) = crate::workflow_resources::live_workflow_chain(
+        let (_, guards) = crate::workflow_resources::live_workflow_chain(
             self.engine.store.as_ref(),
             &resources.record.id,
             &execution.id,
             resources.execution.status.clone(),
         )?;
         self.witness(guards.versions().iter().cloned())?;
-        require(
-            authority.instances.len() < WORKFLOW_DEPTH_LIMIT,
-            "实际子流程调用深度超过上限",
-        )?;
         let group = one(
             self.engine.store.as_ref(),
             "workflow_children_source",
@@ -199,7 +195,6 @@ impl WorkflowCommit<'_> {
             count = count
                 .checked_add(document.steps.len())
                 .ok_or_else(|| err("resource_exhausted", "子流程展开计数溢出"))?;
-            require(count <= WORKFLOW_STEP_LIMIT, "实际流程树展开超过步骤上限")?;
             let child_roles: Vec<Option<Id>> = document
                 .steps
                 .iter()

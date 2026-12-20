@@ -1038,13 +1038,11 @@ pub(crate) fn compile_workflow_sources_with_runtime(
         path: &str,
     ) -> Result<()> {
         require(!stack.contains(&workflow.id), "子流程引用存在环")?;
-        require(stack.len() < WORKFLOW_DEPTH_LIMIT, "子流程深度超过 8")?;
         stack.push(workflow.id.clone());
         let mut doc = state.resolve_workflow_source(workflow)?;
         doc.assign_node_ids(&workflow.id);
         doc.validate()?;
         *count += doc.steps.len();
-        require(*count <= WORKFLOW_STEP_LIMIT, "展开流程超过 1000 个步骤")?;
         plan.definitions
             .insert(workflow.id.clone(), workflow.clone());
         if let Some(role) = &doc.orchestrator_role_ref {

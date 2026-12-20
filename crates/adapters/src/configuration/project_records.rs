@@ -243,7 +243,6 @@ pub(super) fn read(
         let search = p["search"].as_str();
         let supplied = p["snapshot_digest"].as_str();
         let seek = supplied.is_some_and(|s| s == "seek" || s.starts_with("seek:"));
-        require(search.is_none_or(|s| s.len() <= 1024), "搜索超出预算")?;
         require(
             !seek || (offset == 0 && search.is_none() && family.is_none()),
             "游标分页支持无搜索和类型过滤的列表",

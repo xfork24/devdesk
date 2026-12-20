@@ -23,6 +23,7 @@ while time.time() < end:
             label = (i.get("data") or {}).get("label")
             payload = {**base, "interaction_id": i["interaction_id"], "revision": i["revision"], "command_id": "drive-" + uuid.uuid4().hex[:12]}
             if i["actions"] == ["answer"]:
+                print(time.strftime("%H:%M:%S"), "QUESTION:", (i.get("data") or {}).get("question", "")[:500].replace("\n", " "), flush=True)
                 payload.update(action="answer", answer={"input": ANSWER})
             elif label in AUTO and "approve" in i["actions"]:
                 payload.update(action="approve", answer={})

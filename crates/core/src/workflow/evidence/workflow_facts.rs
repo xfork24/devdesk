@@ -95,10 +95,6 @@ impl WorkflowResources {
             .chain(selected.executions.iter().cloned())
             .chain(selected.approvals.iter().cloned())
             .collect::<BTreeSet<_>>();
-        require(
-            names.len() <= WORKFLOW_STEP_LIMIT && selected.materials.len() <= WORKFLOW_STEP_LIMIT,
-            "规则事实选择超过有界预算",
-        )?;
         for name in names {
             let execution = self
                 .instance

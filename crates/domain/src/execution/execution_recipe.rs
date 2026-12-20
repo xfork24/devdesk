@@ -50,7 +50,6 @@ pub struct ExecutionRecipe {
 }
 pub fn build_input_path(path: &str) -> bool {
     !path.is_empty()
-        && path.len() <= 1024
         && !path.contains('\\')
         && !path.contains('\0')
         && path
@@ -80,22 +79,17 @@ impl ExecutionRecipe {
                 "镜像必须使用完整不可变摘要，不能同时指定构建文件",
             )?;
         } else {
-            require(
-                !self.files.is_empty() && self.files.len() <= 128,
-                "构建配方需要 1—128 个文件",
-            )?;
+            require(!self.files.is_empty(), "构建配方需要至少一个文件")?;
             let mut paths = BTreeSet::new();
-            let mut total = 0usize;
             for file in &self.files {
                 require(
                     build_input_path(&file.path) && paths.insert(&file.path),
                     "构建文件路径越界或重复",
                 )?;
-                total = total.saturating_add(file.content.len());
             }
             require(
-                paths.contains(&"Dockerfile".to_owned()) && total <= 8 * 1024 * 1024,
-                "构建配方必须包含 Dockerfile 且不超过 8 MiB",
+                paths.contains(&"Dockerfile".to_owned()),
+                "构建配方必须包含 Dockerfile",
             )?;
         }
         for release in self.native_releases.values() {

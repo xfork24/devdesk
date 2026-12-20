@@ -1,4 +1,4 @@
-//! Bounded coordinator subprocesses. No shell interpolation or raw external errors.
+//! Coordinator subprocesses. No shell interpolation or raw external errors.
 use super::*;
 use std::{
     io::Read,
@@ -37,21 +37,21 @@ pub(crate) fn capture(program: &str, args: &[String], timeout: Duration) -> Resu
 pub(crate) fn capture_split(program: &str, args: &[String], timeout: Duration) -> Result<Output> {
     let mut command = Command::new(program);
     command.args(args);
-    capture_command_streams(command, timeout, None, 1024 * 1024, true)
+    capture_command_streams(command, timeout, None, usize::MAX, true)
 }
 pub fn capture_command_split(
     command: Command,
     timeout: Duration,
     input: Option<Vec<u8>>,
 ) -> Result<Output> {
-    capture_command_streams(command, timeout, input, 1024 * 1024, true)
+    capture_command_streams(command, timeout, input, usize::MAX, true)
 }
 pub fn capture_command(
     command: Command,
     timeout: Duration,
     input: Option<Vec<u8>>,
 ) -> Result<Output> {
-    capture_command_limited(command, timeout, input, 1024 * 1024)
+    capture_command_limited(command, timeout, input, usize::MAX)
 }
 pub fn capture_command_limited(
     command: Command,
@@ -78,7 +78,7 @@ pub(crate) fn capture_cancellable(
 ) -> Result<Output> {
     let mut command = Command::new(program);
     command.args(args);
-    capture_command_streams_cancellable(command, timeout, None, 1024 * 1024, false, Some(cancelled))
+    capture_command_streams_cancellable(command, timeout, None, usize::MAX, false, Some(cancelled))
 }
 fn capture_command_streams_cancellable(
     mut command: Command,

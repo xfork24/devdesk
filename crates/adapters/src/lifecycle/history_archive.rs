@@ -13,6 +13,7 @@ use std::{
 pub(super) const LAYOUT: &str = "single-host-resource-v2-cold-history";
 pub(super) const KEY: &str = "$devdesk_history_v1";
 const PREFIX: &str = "\u{1d}h:";
+/// Target size when batching entries into one block; larger entries get a block of their own.
 const MAX_BLOCK_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, serde::Deserialize)]
@@ -115,7 +116,6 @@ fn read_file(path: &Path, digest: &str, bytes: usize) -> Result<Vec<u8>> {
 }
 
 fn decode(input: impl std::io::BufRead, digest: &str, bytes: usize) -> Result<Vec<u8>> {
-    require(bytes <= MAX_BLOCK_BYTES, "历史归档超过大小上限")?;
     let mut raw = Vec::with_capacity(bytes);
     GzDecoder::new(input)
         .take((bytes + 1) as u64)
@@ -342,7 +342,6 @@ pub(super) fn json_body(
 
 fn publish(tx: &Connection, entries: &[Entry]) -> Result<i64> {
     let raw = serde_json::to_vec(entries).map_err(storage)?;
-    require(raw.len() <= MAX_BLOCK_BYTES, "历史归档超过大小上限")?;
     let digest = format!("{:x}", Sha256::digest(&raw));
     let dir = directory(tx)?;
     fs::create_dir_all(&dir).map_err(storage)?;
@@ -660,31 +659,22 @@ pub(super) fn archive(conn: &mut Connection) -> Result<usize> {
     Ok(count)
 }
 
-pub(super) fn assistant(
-    conn: &Connection,
-    turn: &str,
-    max_count: usize,
-    max_bytes: usize,
-    error: &str,
-) -> Result<String> {
+pub(super) fn assistant(conn: &Connection, turn: &str) -> Result<String> {
     let _history = read_scope();
     let mut statement = conn
         .prepare_cached(
             "SELECT content FROM conversation_events WHERE turn_id=?1 AND kind='assistant'
            AND sequence>=(SELECT coalesce(max(sequence),0) FROM conversation_events
                            WHERE turn_id=?1 AND kind='assistant' AND mode='full')
-         ORDER BY sequence LIMIT ?2",
+         ORDER BY sequence",
         )
         .map_err(storage)?;
     let mut answer = String::new();
-    for (index, part) in statement
-        .query_map(params![turn, max_count + 1], |r| r.get::<_, String>(0))
+    for part in statement
+        .query_map(params![turn], |r| r.get::<_, String>(0))
         .map_err(storage)?
-        .enumerate()
     {
-        require(index < max_count, error)?;
         let part = payload_store::unpack_text(conn, part.map_err(storage)?)?;
-        require(answer.len() + part.len() <= max_bytes, error)?;
         answer.push_str(&part);
     }
     Ok(answer)
@@ -880,14 +870,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(poll["value"], json!({"raw":[1,2,3]}));
-        assert_eq!(
-            assistant(&conn, "turn", 10, 32, "budget").unwrap(),
-            "original chat"
-        );
-        assert_eq!(
-            assistant(&conn, "other-turn", 10, 32, "budget").unwrap(),
-            "live chat"
-        );
+        assert_eq!(assistant(&conn, "turn").unwrap(), "original chat");
+        assert_eq!(assistant(&conn, "other-turn").unwrap(), "live chat");
         let saved: String = conn
             .query_row("SELECT result FROM operations", [], |r| r.get(0))
             .unwrap();

@@ -182,7 +182,6 @@ pub fn configuration_records(
 ) -> Result<Value> {
     let refs: Vec<String> = serde_json::from_value(p["refs"].clone())
         .map_err(|e| err("invalid_params", e.to_string()))?;
-    require(refs.len() <= 64, "一次最多读取 64 个确切配置修订")?;
     let records = refs
         .iter()
         .map(|id| {

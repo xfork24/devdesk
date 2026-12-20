@@ -48,7 +48,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
         }
         "controller_pending_inputs"=>{
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND json_extract(data,'$.consumed')=0 ORDER BY rowid LIMIT 8)",&[&key.id])?;
-            require(rows.iter().map(|r|r["data"]["input"].as_str().unwrap_or("").len()).sum::<usize>()<=65536,"原经理输入页超过预算")?;Ok(Some(json!(rows)))
+            Ok(Some(json!(rows)))
         }
         "controller_delegation_reads" => {
             let (controller,turn):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
@@ -388,10 +388,9 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                   AND o.definition_id=a.id AND o.owner_project=r.owner_project
                 WHERE r.type='workflow_reconciliation' AND r.definition_id=?1
                   AND json_extract(a.data,'$.resolution')='inspect'
-                ORDER BY o.id LIMIT 65
+                ORDER BY o.id
             "#).map_err(storage)?;
             let ids=q.query_map([&key.id],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-            require(ids.len()<=64,"原操作的核对记录超出读取预算")?;
             Ok(Some(json!(ids)))
         }
         "workflow_reconciliation_latest"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_reconciliation' AND definition_id=?1 ORDER BY rowid DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
@@ -523,21 +522,20 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
         "owner_context"=>Ok(load_table_filtered_params::<Value>(conn,"contexts","id=(SELECT id FROM contexts WHERE owner_id=?1 ORDER BY rowid LIMIT 1)",&[&key.id])?.into_iter().next()),
         "owner_materials"=>{
             let owner:MaterialOwner=serde_json::from_str(&key.id).map_err(storage)?;
-            let (predicate,args)=owner_documents(&owner);let mut q=conn.prepare_cached(&format!("SELECT id FROM documents WHERE {predicate} ORDER BY rowid LIMIT 2049")).map_err(storage)?;
+            let (predicate,args)=owner_documents(&owner);let mut q=conn.prepare_cached(&format!("SELECT id FROM documents WHERE {predicate} ORDER BY rowid")).map_err(storage)?;
             let ids=q.query_map(rusqlite::params_from_iter(args),|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-            require(ids.len()<=2048,"默认快照材料超出预算，请明确选择材料")?;Ok(Some(json!(ids)))
+            Ok(Some(json!(ids)))
         }
         "proposal_turn"=>{
             let (tid,extract):(String,bool)=serde_json::from_str(&key.id).map_err(storage)?;
             let raw=conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'status',status) FROM turns WHERE id=?1",[&tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
             let Some(raw)=raw else{return Ok(None);};let mut value:Value=serde_json::from_str(&raw).map_err(storage)?;
             if extract{
-                value["assistant"]=json!(history_archive::assistant(conn,&tid,1024,2*1024*1024,"提案来源超出提取预算，请明确提供材料内容")?);
+                value["assistant"]=json!(history_archive::assistant(conn,&tid)?);
             }Ok(Some(value))
         }
         "configuration_transfers_active" => {
-            let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='configuration_transfer' AND json_extract(data,'$.status') IN ('prepared','applying') ORDER BY id LIMIT 65)",&[])?;
-            require(rows.len()<=64,"活动配置发布操作超出预算")?;
+            let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='configuration_transfer' AND json_extract(data,'$.status') IN ('prepared','applying') ORDER BY id)",&[])?;
             Ok(Some(json!(rows)))
         }
         "workflows_for_owner" => conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.owner_id')=?1)",[&key.id],|r|r.get::<_,bool>(0)).map(|exists|Some(json!({"exists":exists}))).map_err(storage),
@@ -594,9 +592,8 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                     }))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let mut fences=conn.prepare_cached("SELECT json_object('workspace_operation',id,'workspace_path',json_extract(data,'$.workspace_path')) FROM governance_records WHERE type='platform_workspace_fence' AND owner_project=?1 AND json_extract(data,'$.status')='active' LIMIT 2049").map_err(storage)?;
+            let mut fences=conn.prepare_cached("SELECT json_object('workspace_operation',id,'workspace_path',json_extract(data,'$.workspace_path')) FROM governance_records WHERE type='platform_workspace_fence' AND owner_project=?1 AND json_extract(data,'$.status')='active'").map_err(storage)?;
             rows.extend(fences.query_map([&key.id],|r|r.get::<_,String>(0)).map_err(storage)?.map(|r|serde_json::from_str::<Value>(&r.map_err(storage)?).map_err(storage)).collect::<Result<Vec<_>>>()?);
-            require(rows.len() <= 2048, "活动工作区 writer 超出有界准入预算")?;
             Ok(Some(json!(rows)))
         }
         "session_protocol_exports" => conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records w JOIN executions e ON e.id=w.definition_id WHERE w.type='worker_cleanup_work' AND json_extract(w.data,'$.session_id')=?1 AND json_extract(w.data,'$.status')='pending' AND e.protocol_artifact IS NULL AND NOT EXISTS(SELECT 1 FROM governance_records p WHERE p.type='worker_protocol_observation' AND p.definition_id=e.id AND json_extract(p.data,'$.worker_operation_id')=e.operation_id))",[&key.id],|r|Ok(Some(json!({"pending":r.get::<_,bool>(0)?})))).map_err(storage),
@@ -607,8 +604,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             Ok(Some(json!(rows)))
         }
         "turn_pending_interactions" => {
-            let rows = load_table_filtered_params::<Value>(conn, "interactions", "id IN (SELECT id FROM interactions WHERE turn_id=?1 AND status='pending' ORDER BY id LIMIT 1025)", &[&key.id])?;
-            require(rows.len() <= 1024, "单轮待处理交互超出有界提交预算")?;
+            let rows = load_table_filtered_params::<Value>(conn, "interactions", "id IN (SELECT id FROM interactions WHERE turn_id=?1 AND status='pending' ORDER BY id)", &[&key.id])?;
             Ok(Some(json!(rows)))
         }
         "conversation_event_key" | "interaction_request" => {

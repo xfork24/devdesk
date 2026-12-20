@@ -40,11 +40,11 @@ fn by_key(doc: &WorkflowDefinition) -> BTreeMap<&str, &StepDefinition> {
 impl StructuralGrant {
     pub fn validate(&self, doc: &WorkflowDefinition) -> Result<()> {
         let steps = by_key(doc);
-        require((1..=16).contains(&self.editable_steps.len()) && self.max_added_steps<=8
+        require(!self.editable_steps.is_empty()
             && self.editable_steps.iter().all(|k|steps.get(k.as_str()).is_some_and(|s|worker(s)))
             && self.optional_steps.is_subset(&self.editable_steps)
             && self.alternative_roles.iter().all(|(key,roles)| self.editable_steps.contains(key)
-              && (1..=4).contains(&roles.len()) && roles.iter().all(|role|doc.steps.iter().any(|s|
+              && !roles.is_empty() && roles.iter().all(|role|doc.steps.iter().any(|s|
                 worker(s) && matches!(&s.executor,StepExecutor::Agent{role_ref:Some(id)} if id==role)
                 && s.harness_permission_ref==steps[key.as_str()].harness_permission_ref
                 && s.sandbox_permission_ref==steps[key.as_str()].sandbox_permission_ref))),
@@ -65,15 +65,14 @@ impl StructuralGrant {
             change.plan_revision_id == base
                 && !evidence.is_empty()
                 && proposal.evidence_digest == evidence
-                && change.operations.len() <= 16
                 && [
                     &change.reason,
                     &proposal.expected_behavior,
                     &proposal.impact,
                 ]
                 .iter()
-                .all(|s| !s.trim().is_empty() && s.len() <= 4096),
-            "结构候选必须绑定基线、证据、变更原因、预期和影响，最多 16 项操作",
+                .all(|s| !s.trim().is_empty()),
+            "结构候选必须绑定基线、证据、变更原因、预期和影响",
         )?;
         let (after, mut summary) = self.analyze(original, base, change)?;
         summary["evidence_digest"] = json!(evidence);
@@ -91,15 +90,13 @@ impl StructuralGrant {
     ) -> Result<Value> {
         change.validate()?;
         require(
-            change.operations.len() <= 16
-                && change.reason.len() <= 4096
-                && change.operations.iter().all(|op| {
-                    matches!(
-                        op,
-                        WorkflowChangeOperation::UpsertStep { .. }
-                            | WorkflowChangeOperation::BindInput { .. }
-                    )
-                }),
+            change.operations.iter().all(|op| {
+                matches!(
+                    op,
+                    WorkflowChangeOperation::UpsertStep { .. }
+                        | WorkflowChangeOperation::BindInput { .. }
+                )
+            }),
             "自动修订仅允许补充有界的执行步骤、依赖与交接，原授权和审核保持不变",
         )?;
         // Compare source contracts. The compiler derives tool lists and path

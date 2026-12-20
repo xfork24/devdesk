@@ -1,6 +1,6 @@
 //! Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts.
 use super::*;
-use crate::process::{Output, capture_command, capture_command_limited};
+use crate::process::{Output, capture_command};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -74,9 +74,7 @@ pub(crate) fn matches_owned_git_journal(kind: &str, body: &Value, owners: &BTree
 }
 
 fn owned_git_journal(entry: &fs::DirEntry, kind: &str, owners: &BTreeSet<&str>) -> Result<bool> {
-    if !entry.file_type().map_err(storage)?.is_file()
-        || entry.metadata().map_err(storage)?.len() > 4 * 1024 * 1024
-    {
+    if !entry.file_type().map_err(storage)?.is_file() {
         return Ok(false);
     }
     let Ok(body): std::result::Result<Value, _> =
@@ -227,12 +225,6 @@ fn read_local_git(path: &Path, args: &[&str]) -> Result<Output> {
         .arg(path)
         .args(args);
     let result = crate::process::capture_command_split(command, Duration::from_secs(10), None)?;
-    if result.truncated {
-        return Err(err(
-            "git_read_failed",
-            "Git 无法读取指定仓库或修订（输出超限）",
-        ));
-    }
     Ok(result)
 }
 
@@ -277,7 +269,6 @@ pub(crate) struct GitTrackedSnapshot {
     pub revision: String,
     pub paths: BTreeSet<String>,
     pub files: BTreeMap<String, String>,
-    pub omitted: Vec<String>,
     pub matches: BTreeMap<String, bool>,
 }
 
@@ -326,27 +317,16 @@ fn tracked_snapshot(
         revision: revision.into(),
         paths: entries.keys().map(|path| (*path).to_owned()).collect(),
         files: BTreeMap::new(),
-        omitted: Vec::new(),
         matches: BTreeMap::new(),
     };
-    let mut remaining = 1024 * 1024;
     for file in &selection.files {
         let Some(oid) = entries.get(file.as_str()) else {
             continue;
         };
-        let size = inspect_local_git(path, &["cat-file", "-s", oid])?
-            .trim()
-            .parse::<usize>()
-            .map_err(storage)?;
-        if size > 256 * 1024 || size > remaining {
-            snapshot.omitted.push(file.clone());
-            continue;
-        }
         snapshot.files.insert(
             file.clone(),
             inspect_local_git(path, &["cat-file", "blob", oid])?,
         );
-        remaining -= size;
     }
     for (name, search) in &selection.searches {
         let mut args = vec!["grep", "-q", "-F", "--no-textconv"];
@@ -507,10 +487,7 @@ impl CliGit {
             .map(|reference| format!("delete {reference}\n"))
             .collect();
         let result = self.git(&repo, &["update-ref", "--stdin"], Some(input.into_bytes()))?;
-        require(
-            result.code == 0 && !result.truncated,
-            "本地工作分支清理失败",
-        )?;
+        require(result.code == 0, "本地工作分支清理失败")?;
         for path in journals {
             reject_symlink(&path)?;
             fs::remove_file(path).map_err(storage)?;
@@ -637,7 +614,7 @@ impl CliGit {
         input: Option<Vec<u8>>,
         timeout: Duration,
     ) -> Result<Output> {
-        self.git_with_credential(path, args, input, timeout, None, None)
+        self.git_with_credential(path, args, input, timeout, None)
     }
 
     fn git_with_credential(
@@ -647,7 +624,6 @@ impl CliGit {
         input: Option<Vec<u8>>,
         timeout: Duration,
         fixed: Option<(Option<&str>, &str)>,
-        export_limit: Option<usize>,
     ) -> Result<Output> {
         let mut command = Command::new("git");
         let use_github_auth = if let Some((token, source)) = fixed {
@@ -706,12 +682,7 @@ impl CliGit {
             ]);
         }
         command.arg("-C").arg(path).args(args);
-        let result = if let Some(limit) = export_limit {
-            capture_command_limited(command, timeout, input, limit)
-        } else {
-            capture_command(command, timeout, input)
-        };
-        result.map_err(|mut error| {
+        capture_command(command, timeout, input).map_err(|mut error| {
             error.message = format!(
                 "Git {}：{}",
                 args.first().copied().unwrap_or("操作"),
@@ -725,15 +696,6 @@ impl CliGit {
     }
     fn output_with_timeout(&self, path: &Path, args: &[&str], timeout: Duration) -> Result<String> {
         let result = self.git_with_timeout(path, args, None, timeout)?;
-        if result.truncated {
-            return Err(err(
-                "git_output_limit",
-                format!(
-                    "Git {} 输出超过 1 MiB；原资源已保留，需使用有界差异读取",
-                    args.first().copied().unwrap_or("操作")
-                ),
-            ));
-        }
         if result.code != 0 {
             return Err(err(
                 "git_command_failed",
@@ -761,7 +723,7 @@ impl CliGit {
         if result.code == 1 {
             return Ok(None);
         }
-        require(result.code == 0 && !result.truncated, "Git ref 核对失败")?;
+        require(result.code == 0, "Git ref 核对失败")?;
         let value = self.oid(path, reference)?;
         Ok(Some(value))
     }
@@ -1384,7 +1346,6 @@ impl CliGit {
             return Ok(commit);
         }
         require(self.oid(&path, "HEAD")? == expected, "源分支已改变")?;
-        self.check_new_snapshot_files(&path, allowed_paths)?;
         self.output(&path, &["add", "--all", "--", "."])?;
         let changed = self.git(
             &path,
@@ -1398,10 +1359,7 @@ impl CliGit {
             ],
             None,
         )?;
-        require(
-            changed.code == 0 && !changed.truncated,
-            "修改文件清单不可核对",
-        )?;
+        require(changed.code == 0, "修改文件清单不可核对")?;
         for name in changed.stdout.split(|b| *b == 0).filter(|v| !v.is_empty()) {
             let name = std::str::from_utf8(name).map_err(storage)?;
             require(
@@ -1527,10 +1485,6 @@ impl CliGit {
             ],
         )?;
         let bundle = temp.path().join("frozen.bundle");
-        require(
-            fs::metadata(&bundle).map_err(storage)?.len() <= 128 * 1024 * 1024,
-            "冻结 rebase Git 对象超过交给单个 worker 的预算",
-        )?;
         fs::rename(bundle, destination).map_err(storage)?;
         Ok(())
     }
@@ -1891,7 +1845,6 @@ impl CliGit {
                 publication
                     .as_ref()
                     .map(|(token, source)| (token.as_deref(), *source)),
-                None,
             );
             // Re-read even when the subprocess lost/failed its acknowledgement.
             let observed = self.remote_head(&repo, c, branch);
@@ -2000,7 +1953,7 @@ impl CliGit {
         }
         let merge = self.git(&repo, &["merge-tree", "--write-tree", target, source], None)?;
         require(
-            merge.code == 0 && !merge.truncated,
+            merge.code == 0,
             "候选重放存在冲突；保留源分支，需新建修复执行",
         )?;
         let tree = String::from_utf8(merge.stdout)
@@ -2921,10 +2874,7 @@ impl ports::Git for CliGit {
             ],
             None,
         )?;
-        require(
-            changed.code == 0 && !changed.truncated,
-            "变更路径无法完整读取",
-        )?;
+        require(changed.code == 0, "变更路径无法完整读取")?;
         let mut args = vec![
             "--literal-pathspecs",
             "diff",

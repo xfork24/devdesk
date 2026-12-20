@@ -127,7 +127,6 @@ pub(crate) fn freeze(
     }
 
     let mut drafts = Vec::new();
-    let mut bytes_left = SPEC_VALUE_LIMIT;
     for (port, delivery) in ports {
         let (value, lint) = if let Some((value, call)) = checked.get(&delivery.delivery_ref) {
             (value, Some(call))
@@ -142,11 +141,6 @@ pub(crate) fn freeze(
         if value.is_null() {
             continue;
         }
-        let size = value.to_string().len();
-        if size > bytes_left {
-            continue;
-        }
-        bytes_left -= size;
         let Some(definition) = instance.plan.definitions.get(&delivery.delivery_ref) else {
             continue;
         };

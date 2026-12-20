@@ -64,7 +64,7 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 
 | 子系统 | 源码入口 | 机制与职责 |
 |---|---|---|
-| **内容寻址正文存储** | [`payload_store.rs`](../../crates/adapters/src/storage/payload_store.rs) | 将大体积交付、协议与观察正文按内容摘要外置至 `payloads/`（单产物上限 64 MiB，读取时核验 SHA-256），库内仅保留轻量索引 |
+| **内容寻址正文存储** | [`payload_store.rs`](../../crates/adapters/src/storage/payload_store.rs) | 将大体积交付、协议与观察正文按内容摘要外置至 `payloads/`（单产物不设上限，读取时核验 SHA-256），库内仅保留轻量索引 |
 | **冷历史分块归档** | [`history_archive.rs`](../../crates/adapters/src/lifecycle/history_archive.rs) | 将已消费的旧 `workflow_output`、操作回执与历史正文打包写入 32 MiB 上限的 Gzip 压缩块（`history/`），库内替换为 `$devdesk_history_v1` 指针并回收散文件 |
 | **不可变终态工作包** | [`feature_pack`](../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | 当工作项及其整个工作流树终结（无活动写者、主管调度权或待核对操作，且无需原地重试）后，Host 自动将其封包为 `workflows/<work-id>.pack`（格式 `devdesk-feature-pack/v1`，含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文与可归属的 Git 操作日志），核验成员后从主项目库清退原记录并回收空闲页；干净且可由分支恢复的 Git 工作树一并清理 |
 | **归档工作读缓存** | [`feature_cache.rs`](../../crates/adapters/src/lifecycle/feature_cache.rs) | 查看已归档工作项时，Host 在后台将其预取解压至 `cache/<id>/` 提供索引化分页与 SHA-256 原文件读取；按最后访问时间自动淘汰超过 **7 天**的缓存，缓存删除后可从 `.pack` 无损重建 |

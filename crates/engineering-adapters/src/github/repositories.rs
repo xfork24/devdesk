@@ -20,7 +20,7 @@ impl RepositoryApi for GitHubPullRequests {
                 .map_err(storage)?,
         )?;
         let value = serde_json::from_slice::<Value>(&output.stdout).ok();
-        if !output.truncated && output.code == 0 {
+        if output.code == 0 {
             return value.map(Some).ok_or_else(|| {
                 err(
                     "github_response",
@@ -29,7 +29,6 @@ impl RepositoryApi for GitHubPullRequests {
             });
         }
         if method == "GET"
-            && !output.truncated
             && value
                 .as_ref()
                 .is_some_and(|v| v["status"] == "404" || v["status"] == 404)
@@ -37,7 +36,6 @@ impl RepositoryApi for GitHubPullRequests {
             return Ok(None);
         }
         if method == "POST"
-            && !output.truncated
             && value.as_ref().is_some_and(|v| {
                 matches!(
                     v["status"]

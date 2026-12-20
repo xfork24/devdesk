@@ -388,23 +388,6 @@ export function MaterialPicker({
   }
   function select(files: File[], parent?: MaterialRef) {
     if (!multiple || parent) files = files.slice(0, 1);
-    if (!paged && !parent && value.length + files.length > 32) {
-      setError("每次最多选择 32 份材料");
-      return;
-    }
-    const retained = multiple ? value.filter((item) => item !== parent) : [];
-    const total = [...retained, ...files].reduce(
-      (sum, item) => sum + item.size,
-      0,
-    );
-    if (files.some((file) => file.size > 64 * 1024 * 1024)) {
-      setError("单个文件不能超过 64 MiB");
-      return;
-    }
-    if (!paged && total > 64 * 1024 * 1024) {
-      setError("所选材料总量不能超过 64 MiB");
-      return;
-    }
     if (
       files.some(
         (file) =>

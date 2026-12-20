@@ -92,11 +92,6 @@ fn rewrite_source(
         return Ok(id.clone());
     }
     require(active.insert(original.into()), "项目覆盖产生了循环引用")?;
-    require(
-        resolved.len() + active.len() <= WORKFLOW_STEP_LIMIT * 10,
-        "项目规范闭包过大",
-    )?;
-    require(active.len() <= WORKFLOW_DEPTH_LIMIT * 4, "项目覆盖引用过深")?;
     let selected = overrides
         .get(original)
         .map(String::as_str)
@@ -156,7 +151,6 @@ pub(crate) fn replace_standard_sources(
     let before = standard_snapshot(state, base, scope)?;
     let mut overrides: Vec<StandardOverride> = serde_json::from_value(raw_overrides.clone())
         .map_err(|e| err("invalid_params", e.to_string()))?;
-    require(overrides.len() <= 1000, "覆盖项超过上限")?;
     overrides.sort_by(|a, b| a.source_ref.cmp(&b.source_ref));
     let mut substitutions = BTreeMap::new();
     for item in &overrides {

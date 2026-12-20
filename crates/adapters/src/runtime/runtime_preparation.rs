@@ -135,7 +135,7 @@ impl GlobalStore {
             progress("正在检查 Docker 与所选 Harness/Sandbox");
             let daemon = crate::docker::daemon_info("{{.OSType}}", Duration::from_secs(15))?;
             require(
-                !daemon.truncated && String::from_utf8_lossy(&daemon.stdout).trim() == "linux",
+                String::from_utf8_lossy(&daemon.stdout).trim() == "linux",
                 "Docker 已连接，请切换到 Linux 容器模式",
             )?;
             let _image_lock = runtime_images::lock(resource.provider, &digest, || {
@@ -202,14 +202,10 @@ impl GlobalStore {
                             // A cold source build must also finish exporting the image.
                             Duration::from_secs(40 * 60),
                         )?;
-                        if output.code != 0 || output.truncated {
+                        if output.code != 0 {
                             let detail =
                                 docker_command_error_detail(&output.stderr, &output.stdout);
-                            let reason = if output.truncated {
-                                "输出被截断".to_string()
-                            } else {
-                                format!("exit {}", output.code)
-                            };
+                            let reason = format!("exit {}", output.code);
                             let msg = match detail {
                                 Some(d) => format!("执行镜像构建失败 ({reason}): {d}"),
                                 None => format!("执行镜像构建失败 ({reason})"),

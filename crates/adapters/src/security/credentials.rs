@@ -515,14 +515,10 @@ impl CredentialVault {
         // GNOME libsecret's lookup returns 1 without output only for a missing
         // value; errors emit stderr. Never turn an unknown failure into absence.
         // See GNOME libsecret secret-tool exit code behavior.
-        if output.code == 1
-            && !output.truncated
-            && output.stdout.is_empty()
-            && output.stderr.is_empty()
-        {
+        if output.code == 1 && output.stdout.is_empty() && output.stderr.is_empty() {
             return Ok(None);
         }
-        if output.code != 0 || output.truncated {
+        if output.code != 0 {
             return Err(err(
                 "credential_store_unavailable",
                 "无法读取系统凭据库，请检查桌面会话",
@@ -741,7 +737,7 @@ impl CredentialVault {
                             "Secret Service 读取超时，请解锁桌面凭据库后重试",
                         )
                     })?;
-            if output.code != 0 || output.truncated {
+            if output.code != 0 {
                 return Err(err(
                     "authentication_required",
                     "Secret Service 凭据不可用，请检查桌面会话并重新保存密钥",

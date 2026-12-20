@@ -334,10 +334,6 @@ pub(super) fn dispatch(
                 )?;
                 engine.validate_material(material)?;
             }
-            require(
-                row.value["thread"]["rounds"].as_u64().unwrap_or(0) <= ledger::MAX_THREAD_ROUNDS,
-                "问答轮数已达上限，请取消委托或变更已签业务需求",
-            )?;
             let (choice, refs) = answer_structure(p, question)?;
             let mut answer = json!({"question_id":question["id"],"subject":subject,"input":p["input"],"materials":materials,"intent":purpose});
             if let Some(choice) = choice {
@@ -396,7 +392,6 @@ fn handoff(
 ) -> Result<Value> {
     let list: Vec<MaterialRef> = serde_json::from_value(materials.clone())
         .map_err(|_| err("invalid_params", "材料清单无效"))?;
-    require(list.len() <= 32, "委托材料超过上限")?;
     let mut copies = vec![];
     for (i, item) in list.iter().enumerate() {
         if let Some(grant) = grants.iter().find(|f| {
@@ -631,7 +626,9 @@ fn require_link(parent: &Value, child: &Value) -> Result<()> {
 fn answer_origin(w: &Workspace, ticket: &Value) -> Result<Arc<Engine>> {
     let mut project = w.project_engine(Some(field(ticket, "source")?))?;
     let mut child = ticket.clone();
-    for _ in 0..=8 {
+    let mut seen = std::collections::BTreeSet::new();
+    loop {
+        require(seen.insert(field(&child, "id")?.to_owned()), "追问链存在环")?;
         if child["answer"]["origin"].is_null() {
             return Ok(project);
         }
@@ -659,28 +656,21 @@ fn answer_origin(w: &Workspace, ticket: &Value) -> Result<Arc<Engine>> {
         project = origin;
         child = parent;
     }
-    Err(err("invalid_scope", "追问链过深"))
 }
 
-const MAX_OPTIONS: usize = 8;
-const MAX_REFERENCES: usize = 16;
-
-fn short_text(value: &Value, limit: usize) -> Option<String> {
+fn short_text(value: &Value) -> Option<String> {
     value
         .as_str()
-        .filter(|text| !text.trim().is_empty() && text.len() <= limit)
+        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
 }
 
 fn references(value: &Value) -> Option<Vec<Value>> {
     let list = value.as_array()?;
-    if list.len() > MAX_REFERENCES {
-        return None;
-    }
     list.iter()
         .map(|reference| {
             let kind = reference["type"].as_str()?;
-            let id = short_text(&reference["id"], 256)?;
+            let id = short_text(&reference["id"])?;
             ledger::REFERENCE_TYPES
                 .contains(&kind)
                 .then(|| json!({"type":kind,"id":id}))
@@ -705,7 +695,7 @@ fn structured_question(reason: &str) -> Option<Vec<(&'static str, Value)>> {
     if object.len() == 1 {
         return None;
     }
-    let prompt = short_text(&parsed["question"], 8192)?;
+    let prompt = short_text(&parsed["question"])?;
     let kind = match parsed.get("kind") {
         None => "clarify_fact".to_owned(),
         Some(kind) => kind
@@ -716,12 +706,12 @@ fn structured_question(reason: &str) -> Option<Vec<(&'static str, Value)>> {
     let options = match parsed.get("options") {
         None => Vec::new(),
         Some(list) => {
-            let list = list.as_array().filter(|list| list.len() <= MAX_OPTIONS)?;
+            let list = list.as_array()?;
             let mut seen = std::collections::BTreeSet::new();
             list.iter()
                 .map(|option| {
-                    let id = short_text(&option["id"], 64)?;
-                    let label = short_text(&option["label"], 256)?;
+                    let id = short_text(&option["id"])?;
+                    let label = short_text(&option["label"])?;
                     seen.insert(id.clone())
                         .then(|| json!({"id":id,"label":label}))
                 })
@@ -742,7 +732,7 @@ fn structured_question(reason: &str) -> Option<Vec<(&'static str, Value)>> {
         ("refs", json!(refs)),
     ];
     if let Some(revision) = parsed.get("model_revision") {
-        fields.push(("model_revision", json!(short_text(revision, 128)?)));
+        fields.push(("model_revision", json!(short_text(revision)?)));
     }
     Some(fields)
 }
@@ -755,7 +745,7 @@ fn answer_structure(p: &Value, question: &Value) -> Result<(Option<String>, Vec<
     let choice = match p.get("choice") {
         None | Some(Value::Null) => None,
         Some(choice) => {
-            let choice = short_text(choice, 64)
+            let choice = short_text(choice)
                 .filter(|choice| options.iter().any(|option| option["id"] == json!(choice)))
                 .ok_or_else(|| err("invalid_params", "所选项不在问题提供的选项中"))?;
             Some(choice)
@@ -767,9 +757,7 @@ fn answer_structure(p: &Value, question: &Value) -> Result<(Option<String>, Vec<
     )?;
     let refs = match p.get("refs") {
         None | Some(Value::Null) => Vec::new(),
-        Some(list) => {
-            references(list).ok_or_else(|| err("invalid_params", "引用无效或超出限制"))?
-        }
+        Some(list) => references(list).ok_or_else(|| err("invalid_params", "引用无效"))?,
     };
     Ok((choice, refs))
 }

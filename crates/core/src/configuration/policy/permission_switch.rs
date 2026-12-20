@@ -110,7 +110,7 @@ impl Engine {
         require(
             !text(&c.payload, "client_message_id")?
                 .starts_with(crate::agent_messages::CLIENT_PREFIX)
-                && text(&c.payload, "input")?.len() <= 65536
+                && text(&c.payload, "input").is_ok()
                 && text(&c.payload, "client_message_id")?.len() <= 160,
             "原输入或客户端身份超出限制",
         )?;
@@ -122,7 +122,6 @@ impl Engine {
         let refs = references
             .as_array()
             .ok_or_else(|| err("invalid_params", "经验引用需要列表"))?;
-        require(refs.len() <= 20, "经验引用超出限制")?;
         for reference in refs {
             text(reference, "source_project_id")?;
             text(reference, "snapshot_id")?;

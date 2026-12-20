@@ -525,9 +525,6 @@ fn compile_permission_profiles_at(
             ));
         }
     }
-    if scope.writable_paths.len() > 128 || scope.read_only_paths.len() > 128 {
-        return Err(err("invalid_params", "ExecutionScope 路径数量超出范围"));
-    }
     let resolved = |bound: &BoundPermission| ResolvedPermission {
         reference: PermissionRef {
             revision_id: bound.profile.id.clone(),
@@ -865,7 +862,6 @@ impl GlobalStore {
             }
         } else {
             let root = permission_preset_directory(&source.path)?;
-            let mut bytes = 0;
             let mut files: Vec<_> = fs::read_dir(&root)
                 .map_err(storage)?
                 .collect::<std::io::Result<Vec<_>>>()
@@ -878,12 +874,8 @@ impl GlobalStore {
                 }
                 reject_symlink(&path)?;
                 let meta = fs::metadata(&path).map_err(storage)?;
-                if !meta.is_file() || meta.len() > 1024 * 1024 {
-                    return Err(err("invalid_params", "预设必须是不超过 1MiB 的 JSON 文件"));
-                }
-                bytes += meta.len();
-                if bytes > 4 * 1024 * 1024 {
-                    return Err(err("invalid_params", "预设导入超过 4MiB"));
+                if !meta.is_file() {
+                    return Err(err("invalid_params", "预设必须是 JSON 文件"));
                 }
                 let body = fs::read(&path).map_err(storage)?;
                 append_preset_file(&path, &body, &mut profiles, &mut origins)?;

@@ -369,7 +369,7 @@ fn project_turn(
 ) -> Result<()> {
     let turn = row["turn_id"].as_str().unwrap();
     let session = row["session_id"].as_str().unwrap();
-    let mut stmt=conn.prepare_cached("SELECT id,time,provider_item,content FROM conversation_events WHERE session_id=?1 AND turn_id=?2 AND kind='usage' ORDER BY sequence LIMIT 1025").map_err(storage)?;
+    let mut stmt=conn.prepare_cached("SELECT id,time,provider_item,content FROM conversation_events WHERE session_id=?1 AND turn_id=?2 AND kind='usage' ORDER BY sequence").map_err(storage)?;
     let mut samples = stmt
         .query_map(params![session, turn], |e| {
             Ok((
@@ -385,7 +385,6 @@ fn project_turn(
             Ok((id, time, key, serde_json::from_str::<ModelUsage>(&raw).ok()))
         })
         .collect::<Result<Vec<_>>>()?;
-    require(samples.len() <= 1024, "单轮调用过多，无法完整核算")?;
     samples.sort_by_key(|s| {
         s.3.as_ref()
             .and_then(|v| v.total.as_ref())

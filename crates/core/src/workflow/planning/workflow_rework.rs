@@ -195,12 +195,7 @@ impl Engine {
         let mut todo = vec![(root.record.id.clone(), impacted.clone(), 0)];
         let mut seen = BTreeSet::new();
         while let Some((id, affected, depth)) = todo.pop() {
-            require(
-                depth <= WORKFLOW_DEPTH_LIMIT
-                    && seen.insert(id.clone())
-                    && seen.len() <= WORKFLOW_STEP_LIMIT,
-                "返工影响子树超出预算或有环",
-            )?;
+            require(seen.insert(id.clone()), "实际子树存在环")?;
             let member = WorkflowHeaderFacts::read(self, &id)?;
             Self::preserve_finalized_effects(&member.instance, |e| affected.contains(&e.step))?;
             for e in member
@@ -555,7 +550,7 @@ impl Engine {
         let mut scopes = self.rework_budget_scopes(root, &affected)?;
         let mut parent_id = root.instance.parent_execution_id.clone();
         let mut withdrawn_calls = Vec::new();
-        for depth in 0..WORKFLOW_DEPTH_LIMIT {
+        for depth in 0.. {
             let Some(id) = parent_id else { break };
             let owner = one(self.store.as_ref(), "workflow_execution_owner", &id)?;
             commit.witness([version(&owner)])?;

@@ -262,7 +262,6 @@ impl Engine {
                 .unwrap_or_else(|| rows[1].value.clone().unwrap_or(json!([]))),
         )
         .map_err(|e| err("invalid_params", e.to_string()))?;
-        require(documents.len() <= 2048, "一次快照最多选择 2048 个材料")?;
         let selected = documents
             .iter()
             .map(|id| ResourceKey::new("document_ownership", id))

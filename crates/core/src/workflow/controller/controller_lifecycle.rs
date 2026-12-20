@@ -544,7 +544,6 @@ impl Engine {
                     "请先恢复经理再输入指令",
                 )?;
                 let input = text(&c.payload, "input")?;
-                require(input.len() <= 65536, "用户输入超过预算")?;
                 let message_source = match c.payload.get("message_source") {
                     None => json!({"kind":"user"}),
                     Some(source) if source["kind"] == "user" => json!({"kind":"user"}),

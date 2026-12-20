@@ -18,9 +18,6 @@ pub const EXTENSION_ID: &str = "core.workspace";
 pub const EXTENSION_REF: &str = "core.workspace/1";
 pub const SNAPSHOT_INPUT: &str = "core.workspace.snapshot";
 
-const MAX_FILES_PER_OP: usize = 64;
-const MAX_SNAPSHOT_BYTES: usize = 256 * 1024;
-
 pub struct CoreWorkspaceExtension;
 pub struct CoreWorkspaceLeaseProvider;
 struct CoreWorkspaceSnapshotProvider;
@@ -123,10 +120,6 @@ fn tree_revision(files: &BTreeMap<String, Vec<u8>>) -> String {
 }
 
 fn apply_file_writes(dir: &Path, writes: &serde_json::Map<String, Value>) -> Result<()> {
-    require(
-        writes.len() <= MAX_FILES_PER_OP,
-        "单次工作区文件操作最多处理 64 个文件",
-    )?;
     fs::create_dir_all(dir).map_err(storage)?;
     for (rel, body) in writes {
         let rel_path = validate_relative_path(rel)?;
@@ -389,18 +382,13 @@ impl PlatformExtension for CoreWorkspaceExtension {
                     .and_then(Value::as_array)
                     .map(|arr| arr.iter().filter_map(Value::as_str).collect());
                 let mut contents = serde_json::Map::new();
-                let mut total_bytes = 0usize;
                 for (path, bytes) in &all_files {
                     if let Some(filter) = &requested
                         && !filter.contains(&path.as_str())
                     {
                         continue;
                     }
-                    if total_bytes + bytes.len() > MAX_SNAPSHOT_BYTES {
-                        break;
-                    }
                     if let Ok(text) = std::str::from_utf8(bytes) {
-                        total_bytes += bytes.len();
                         contents.insert(path.clone(), json!(text));
                     }
                 }
@@ -544,7 +532,6 @@ impl CoreInputProvider for CoreWorkspaceSnapshotProvider {
             let list = files
                 .as_array()
                 .ok_or_else(|| err("invalid_domain_package", "files 必须是字符串数组"))?;
-            require(list.len() <= 64, "files 最多声明 64 个路径")?;
             for item in list {
                 let path = item
                     .as_str()
@@ -574,18 +561,13 @@ impl CoreInputProvider for CoreWorkspaceSnapshotProvider {
             .and_then(Value::as_array)
             .map(|arr| arr.iter().filter_map(Value::as_str).collect());
         let mut contents = serde_json::Map::new();
-        let mut total = 0usize;
         for (name, bytes) in &files {
             if let Some(allowed) = &filter
                 && !allowed.contains(&name.as_str())
             {
                 continue;
             }
-            if total + bytes.len() > MAX_SNAPSHOT_BYTES {
-                break;
-            }
             if let Ok(text) = std::str::from_utf8(bytes) {
-                total += bytes.len();
                 contents.insert(name.clone(), json!(text));
             }
         }

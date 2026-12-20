@@ -273,7 +273,6 @@ impl DeliveryProjection {
             [&self.source_revision, &self.target_revision]
                 .iter()
                 .all(|sha| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
-                && self.validation_paths.len() <= 100
                 && self.validation_paths.iter().all(|path| {
                     test_relative_path(path) && !path.starts_with('.') && !path.contains(':')
                 }),

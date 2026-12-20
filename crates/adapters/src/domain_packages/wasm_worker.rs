@@ -34,8 +34,6 @@ pub const WASM_ABI_VERSION: u64 = 1;
 pub const WASM_MEMORY_MB: usize = 128;
 pub const WASM_MAX_FUEL: u64 = 50_000_000;
 pub const WASM_MAX_CACHED_MODULES: usize = 128;
-const WASM_MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
-const WASM_MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
 
 pub fn limits() -> Value {
     json!({
@@ -209,9 +207,6 @@ impl WasmWorkerPool {
         let req_bytes =
             serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
                 .map_err(storage)?;
-        if req_bytes.len() > WASM_MAX_REQUEST_BYTES {
-            return Err(err("invalid_params", "WASM 领域请求超过 2 MiB 上限"));
-        }
 
         let limits = StoreLimitsBuilder::new()
             .memory_size(self.config.max_memory_bytes)
@@ -275,7 +270,7 @@ impl WasmWorkerPool {
             as u64;
         let out_ptr = (packed >> 32) as usize;
         let out_len = (packed & 0xffff_ffff) as usize;
-        if out_len == 0 || out_len > WASM_MAX_RESPONSE_BYTES {
+        if out_len == 0 {
             return Err(err(
                 "domain_worker_failed",
                 format!("WASM 响应长度非法：{out_len} 字节"),

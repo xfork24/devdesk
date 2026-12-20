@@ -13,10 +13,7 @@ impl CliGit {
             Some(bytes.to_vec()),
         )?;
         let oid = std::str::from_utf8(&result.stdout).map_err(storage)?.trim();
-        require(
-            result.code == 0 && !result.truncated && valid_oid(oid),
-            "领域构建文件写入失败",
-        )?;
+        require(result.code == 0 && valid_oid(oid), "领域构建文件写入失败")?;
         Ok(oid.into())
     }
 
@@ -30,10 +27,7 @@ impl CliGit {
             )?;
             mode.clone_from(existing);
             let result = self.git(repo, &["cat-file", "blob", oid], None)?;
-            require(
-                result.code == 0 && !result.truncated,
-                "无法读取完整的 .gitignore",
-            )?;
+            require(result.code == 0, "无法读取完整的 .gitignore")?;
             content = result.stdout;
             if content.split(|&b| b == b'\n').any(|line| {
                 matches!(

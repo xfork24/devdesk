@@ -180,8 +180,7 @@ export function reportModel(plan, mode = "rust", sdk = loadSdk()) {
 function retainReports(files, archive, plan, proof) {
   if (!archive) return [];
   const raw = readFileSync(archive);
-  if (raw.length > 2 * 1024 * 1024) throw new Failure("旧包超过 2 MiB");
-  const entries = unzip(raw, 8 * 1024 * 1024);
+  const entries = unzip(raw);
   const parsed = (name) => JSON.parse(entries[name].toString("utf8"));
   const manifest = parsed("manifest.json");
   for (const [name, expected] of Object.entries(manifest.files)) {

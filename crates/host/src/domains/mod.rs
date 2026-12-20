@@ -5,9 +5,7 @@ mod handoff;
 mod l1;
 pub(crate) mod release;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use devdesk_adapters::domain_packages::{
-    DelegationProvider, DomainPackages, MAX_ARCHIVE, is_digest,
-};
+use devdesk_adapters::domain_packages::{DelegationProvider, DomainPackages, is_digest};
 use devdesk_core::{
     Command, InvocationContext, ResourceCommitStore, concurrency::*, ports::DomainReader,
 };
@@ -650,9 +648,6 @@ fn dispatch_inner(
         }
         "domain.review" => {
             let archive = text("archive")?;
-            if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {
-                return Err(err("invalid_params", "领域 ZIP 超出大小限制"));
-            }
             let bytes = STANDARD
                 .decode(archive)
                 .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;
@@ -695,9 +690,6 @@ fn dispatch_inner(
         "extension.external.list" => packages.external_extensions(),
         "domain.install" => {
             let archive = text("archive")?;
-            if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {
-                return Err(err("invalid_params", "领域 ZIP 超出大小限制"));
-            }
             let bytes = STANDARD
                 .decode(archive)
                 .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;

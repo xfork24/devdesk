@@ -63,11 +63,7 @@ pub(crate) fn native_reply_value(method: &str, call_id: &str, mut value: Value) 
             value["receipt_ref"] = json!(call_id);
         }
     }
-    if !control_query(method) && value.to_string().len() > 128 * 1024 {
-        json!({"id":value["id"],"status":value["status"],"receipt_ref":call_id,"result_digest":configuration_hash(&value),"accepted":true,"next":"Use workflow.inspect to read the current bounded projection."})
-    } else {
-        value
-    }
+    value
 }
 
 pub(crate) fn operation(method: &str) -> &str {
@@ -219,8 +215,8 @@ mod reply_tests {
             native_reply_value("workflow.inspect", "source", result.clone()),
             result
         );
-        let mutation = native_reply_value("workflow.change.apply", "source", result);
-        assert_eq!(mutation["receipt_ref"], "source");
-        assert_eq!(mutation["accepted"], true);
+        // No size limit: a large mutation reply is also returned as is.
+        let mutation = native_reply_value("workflow.change.apply", "source", result.clone());
+        assert_eq!(mutation, result);
     }
 }

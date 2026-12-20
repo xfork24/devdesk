@@ -35,7 +35,6 @@ pub(super) fn prepare(
             )?;
             let files = FileArtifacts::new(PathBuf::from(&request.project_root));
             let body = files.read(artifact)?;
-            require(body.len() <= 1024 * 1024, "封存资源超出挂载预算")?;
             write_private(&private_work.join("artifact"), &body)?;
             Ok(private_work)
         }

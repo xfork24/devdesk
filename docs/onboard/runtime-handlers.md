@@ -105,7 +105,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 ```
 
 - `entities.types`：需要读取的对象类型修订列表（1–32 项）。
-- `entities.max_items`：最多返回条数（1–200；总载荷上限 512 KiB，超限时 `core.truncated` 为 `true`）。
+- `entities.max_items`：每页最多返回条数（至少 1；不设总载荷上限）。
 - 处理器中从 `core.entities` 读取对象数组，每项包含 `id`、`type_ref`、`revision`、`relations`、`data` 与 `workflow` 摘要。
 - **前端/RPC 调用注意**：通过 `query.domain.invoke` 调用声明了 `core: "domain.entities"` 的处理器时，**必须传入 `project_id`**（详见 [Web 界面与非浏览器客户端](./web-and-clients.md)）。
 

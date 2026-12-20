@@ -137,11 +137,7 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
     let mut transitions = BTreeSet::new();
     let mut roles = BTreeMap::new();
     let mut graph = vec![];
-    require(
-        draft.rules.len() <= 64 && draft.questions.len() <= 32,
-        "规则或问题数量超限",
-    )?;
-    if draft.rules.is_empty() || !known(&draft.goal) || draft.goal.chars().count() > 16_000 {
+    if draft.rules.is_empty() || !known(&draft.goal) {
         issues.push("请说明目标并至少确定一条规则".into());
     }
     for r in &draft.rules {
@@ -202,10 +198,9 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
         {
             report("请确认独立会签人员、人数及超时升级人");
         }
-        if r.accept.chars().count() > 16_000
-            || [&r.accept, &r.reject, &r.exception, &r.positive, &r.negative]
-                .into_iter()
-                .any(|s| !known(s))
+        if [&r.accept, &r.reject, &r.exception, &r.positive, &r.negative]
+            .into_iter()
+            .any(|s| !known(s))
             || r.accept.trim() == r.reject.trim()
             || r.positive.trim() == r.negative.trim()
         {
@@ -455,7 +450,6 @@ impl Engine {
         let events = detail["events"]
             .as_array()
             .ok_or_else(|| err("storage", "缺少讨论事件"))?;
-        require(events.len() < 100, "回复事件过多，请分析师单独回复完整规则")?;
         let reply = events
             .iter()
             .rev()

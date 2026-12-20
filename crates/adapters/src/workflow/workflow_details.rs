@@ -26,18 +26,11 @@ fn records(
     conn: &Connection,
     predicate: &str,
     parameters: &[&dyn rusqlite::ToSql],
-    limit: usize,
 ) -> Result<Vec<ConfigurationRecord>> {
-    let selected = format!(
-        "id IN (SELECT id FROM governance_records WHERE {predicate} ORDER BY rowid LIMIT {})",
-        limit + 1
-    );
+    let selected =
+        format!("id IN (SELECT id FROM governance_records WHERE {predicate} ORDER BY rowid)");
     let rows =
         load_table_filtered_params::<Value>(conn, "governance_records", &selected, parameters)?;
-    require(
-        rows.len() <= limit,
-        "流程关联事实超过有界读取预算，请缩小范围",
-    )?;
     rows.into_iter()
         .map(ConfigurationRecord::from_storage)
         .collect()
@@ -143,7 +136,11 @@ pub(super) fn detail(
             let mut cursor = target.clone();
             let mut selected_execution = execution.clone();
             let mut branch = None;
-            for _ in 0..=WORKFLOW_DEPTH_LIMIT {
+            let mut visited = BTreeSet::new();
+            loop {
+                if !visited.insert(cursor.clone()) {
+                    break;
+                }
                 if cursor == id {
                     let offset: u64 = conn.query_row("SELECT count(*) FROM workflow_display_steps WHERE instance_id=?1 AND execution_id<?2",params![id,selected_execution],|r|r.get(0)).map_err(storage)?;
                     focused.step_offset = offset / focused.step_limit * focused.step_limit;
@@ -172,7 +169,6 @@ pub(super) fn detail(
         &conn,
         "id=?1 AND type='workflow_instance' AND owner_project=?2",
         &[&id, &project],
-        1,
     )?
     .into_iter()
     .next()
@@ -188,10 +184,6 @@ pub(super) fn detail(
     let steps = row.data["steps"]
         .as_array()
         .ok_or_else(|| err("storage", "流程步骤结构无效"))?;
-    require(
-        steps.len() <= WORKFLOW_STEP_LIMIT,
-        "流程步骤超过有界读取预算",
-    )?;
     let executions = steps
         .iter()
         .filter_map(|e| e["id"].as_str())
@@ -213,7 +205,6 @@ pub(super) fn detail(
             &conn,
             "type='workflow_output' AND owner_project=?1 AND id IN (SELECT value FROM json_each(?2))",
             &[&project, &output_ids],
-            4096,
         )?
     } else {
         vec![]
@@ -223,7 +214,6 @@ pub(super) fn detail(
             &conn,
             "type='workflow_confirmation' AND owner_project=?1 AND definition_id IN (SELECT value FROM json_each(?2)) AND EXISTS(SELECT 1 FROM governance_records i,json_each(i.data,'$.steps') s WHERE i.id=?3 AND json_extract(s.value,'$.id')=governance_records.definition_id AND json_extract(s.value,'$.input_digest')=json_extract(governance_records.data,'$.input_digest') AND json_extract(s.value,'$.outputs')=json_extract(governance_records.data,'$.outputs'))",
             &[&project, &execution_ids, &id],
-            WORKFLOW_STEP_LIMIT,
         )?
     } else {
         vec![]
@@ -234,7 +224,6 @@ pub(super) fn detail(
             &conn,
             "type='workflow_waiver' AND owner_project=?1 AND json_extract(data,'$.plan_revision_id')=?2",
             &[&project, &plan_id],
-            WORKFLOW_STEP_LIMIT * 2,
         )?
     } else {
         vec![]
@@ -245,7 +234,6 @@ pub(super) fn detail(
             &conn,
             "type='typed_material' AND owner_project=?1 AND json_extract(data,'$.project_id')=?1 AND json_extract(data,'$.root_instance_id')=?2",
             &[&project, &root],
-            4096,
         )?
     } else {
         vec![]
@@ -300,7 +288,6 @@ pub(super) fn detail(
             &conn,
             "type='workflow_rule_hint' AND definition_id IN (SELECT value FROM json_each(?1))",
             &[&execution_ids],
-            WORKFLOW_STEP_LIMIT,
         )?;
         for hint in hints {
             let basis: devdesk_core::concurrency::ReadSet =
@@ -437,7 +424,6 @@ fn status(
         .map_err(storage)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(storage)?;
-    require(raw.len() <= WORKFLOW_STEP_LIMIT, "流程状态步骤超过预算")?;
     let mut steps = vec![];
     let mut step_revisions = BTreeMap::new();
     for (body, version) in raw {
@@ -544,21 +530,18 @@ fn status(
         conn,
         "type='workflow_confirmation' AND owner_project=?1 AND definition_id IN (SELECT value FROM json_each(?2)) AND EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=?3 AND s.execution_id=governance_records.definition_id AND json_extract(s.data,'$.input_digest')=json_extract(governance_records.data,'$.input_digest') AND json_extract(s.data,'$.outputs')=json_extract(governance_records.data,'$.outputs'))",
         &[&project, &ids, &id],
-        WORKFLOW_STEP_LIMIT,
     )?;
     let plan = row.data["active_plan_revision_id"].as_str().unwrap_or("");
     let waivers = records(
         conn,
         "type='workflow_waiver' AND owner_project=?1 AND json_extract(data,'$.plan_revision_id')=?2",
         &[&project, &plan],
-        WORKFLOW_STEP_LIMIT * 2,
     )?;
     let mut rule_hints = BTreeMap::new();
     for hint in records(
         conn,
         "type='workflow_rule_hint' AND definition_id IN (SELECT value FROM json_each(?1))",
         &[&ids],
-        WORKFLOW_STEP_LIMIT,
     )? {
         let basis: devdesk_core::concurrency::ReadSet =
             serde_json::from_value(hint.data["basis"].clone()).map_err(storage)?;
@@ -649,7 +632,7 @@ pub(super) fn task(
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "原任务读取需要更新源目录"));
     }
-    let record=records(&conn,"type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 AND owner_project=?2",&[&turn,&project],1)?.into_iter().next();
+    let record=records(&conn,"type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 AND owner_project=?2",&[&turn,&project])?.into_iter().next();
     let Some(record) = record else {
         conn.execute_batch("COMMIT;").map_err(storage)?;
         return Ok(None);

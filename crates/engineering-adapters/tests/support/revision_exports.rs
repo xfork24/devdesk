@@ -171,23 +171,13 @@ fn d03_explicit_scope_limits_and_preflight_match_dispatch() {
         ],
     );
     let facts = cli.inspect(&c.project, "fixture/local", "main").unwrap();
+    // Differs from the default so the manifest records which budget the export ran under.
     let budget = ExportBudget {
-        files: 1,
-        file_bytes: 5,
-        total_bytes: 5,
+        timeout_ms: 170_000,
         ..Default::default()
     };
     let path = execution(root.path(), &c, "fixture");
     for capped in [
-        ExportBudget { files: 0, ..budget },
-        ExportBudget {
-            file_bytes: 4,
-            ..budget
-        },
-        ExportBudget {
-            total_bytes: 4,
-            ..budget
-        },
         ExportBudget {
             reserve_bytes: u64::MAX,
             ..budget

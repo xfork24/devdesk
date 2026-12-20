@@ -157,7 +157,6 @@ impl PermissionProfile {
             _ => {}
         }
         if let Some(tools) = &self.policy.tool_refs {
-            require(tools.len() <= 256, "Profile 工具引用超过数量边界")?;
             let mut unique = std::collections::BTreeSet::new();
             for tool in tools {
                 parse_source_reference(tool)?;

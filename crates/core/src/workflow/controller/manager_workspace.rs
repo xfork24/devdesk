@@ -265,7 +265,6 @@ pub fn render_project_record(selected: &Value, p: &Value) -> Result<Value> {
     Ok(result)
 }
 pub fn render_project_artifact(artifact: &Artifact, bytes: Vec<u8>, p: &Value) -> Result<Value> {
-    require(bytes.len() <= SPEC_VALUE_LIMIT, "产物超过分块读取上限")?;
     let body =
         String::from_utf8(bytes).map_err(|_| err("unsupported", "二进制产物需要专用查看器"))?;
     let mut result = chunk(&json!(body), p)?;
@@ -633,7 +632,6 @@ pub fn read_project_knowledge(
                 records.retain(|r| r["type"] == family);
             }
             if let Some(search) = p["search"].as_str() {
-                require(search.len() <= 1024, "搜索过长")?;
                 records.retain(|r| r.to_string().contains(search));
             }
             records.sort_by_key(|r| r["id"].to_string());
@@ -672,7 +670,6 @@ pub fn read_project_knowledge(
                 .find(|a| a.id == id)
                 .ok_or_else(|| err("not_found", "项目没有此产物引用"))?;
             let body = artifacts.read(artifact)?;
-            require(body.len() <= 8 * 1024 * 1024, "产物超过经理分块读取上限")?;
             let text = String::from_utf8(body)
                 .map_err(|_| err("unsupported", "二进制产物需要专用查看器"))?;
             let mut result = chunk(&json!(text), p)?;
