@@ -25,7 +25,7 @@
         "input": "repository",
         "outputs": {}
       },
-      "software-development.repository-preflight:1": {
+      "software-development.repository-preflight:2": {
         "input": "repository",
         "outputs": {
           "test_configuration": "software-development.test-configuration:1"
@@ -464,7 +464,7 @@
       "x-devdesk-material-list": "materials"
     },
     "workflows": {
-      "software-development.workflow-feature-development:22": {
+      "software-development.workflow-feature-development:23": {
         "input": "feature",
         "outputs": {}
       }
@@ -602,7 +602,7 @@
       }
     },
     "workflows": {
-      "software-development.workflow-task-development:18": {
+      "software-development.workflow-task-development:19": {
         "input": "item",
         "outputs": {}
       }

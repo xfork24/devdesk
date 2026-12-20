@@ -148,7 +148,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     "software-development.role-product-project-manager:1",
   );
   expect(defaults.capability_ref).toBe(
-    "software-development.capability-developer-gpt-6-2-sol-codex:5",
+    "software-development.capability-developer-gpt-6-2-sol-codex:6",
   );
   const completeTools = await rpc(page, "query.configuration_records", {
     refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(

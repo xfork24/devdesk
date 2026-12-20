@@ -36,6 +36,7 @@
       "skills/builtin-skill-workflow-orchestration-v13.json",
       "skills/builtin-skill-workflow-orchestration-v14.json",
       "skills/builtin-skill-workflow-orchestration-v15.json",
+      "skills/builtin-skill-workflow-orchestration-v16.json",
       "skills/builtin-skill-domain-package-authoring-v1.json",
       "skills/builtin-skill-domain-package-authoring-v2.json",
       "skills/builtin-skill-domain-package-authoring-v3.json",
@@ -66,7 +67,8 @@
     ],
     "standard": [
       "standards/builtin-standard-engineering-delivery-v21.json",
-      "standards/builtin-standard-engineering-delivery-v22.json"
+      "standards/builtin-standard-engineering-delivery-v22.json",
+      "standards/builtin-standard-engineering-delivery-v23.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -77,10 +79,13 @@
       "workflows/builtin-workflow-task-development-v17.json",
       "workflows/software-development.project-test-preflight-v1.json",
       "workflows/software-development.repository-preflight-v1.json",
+      "workflows/software-development.repository-preflight-v2.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v4.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json",
       "workflows/builtin-workflow-feature-development-v22.json",
+      "workflows/builtin-workflow-feature-development-v23.json",
       "workflows/builtin-workflow-task-development-v18.json",
+      "workflows/builtin-workflow-task-development-v19.json",
       "workflows/software-development.project-test-preflight-v2.json"
     ],
     "delivery_type": [
@@ -260,11 +265,13 @@
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v10.json",
       "capabilities/builtin-capability-workflow-improvement-gpt-6-2-sol-codex-v2.json",
       "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v5.json",
+      "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v6.json",
       "capabilities/builtin-capability-tester-gpt-6-2-sol-codex-v6.json",
       "capabilities/builtin-capability-reviewer-gpt-6-2-sol-codex-v7.json",
       "capabilities/builtin-capability-analyst-dsh-glm-5-3-flash-v5.json",
       "capabilities/builtin-capability-architect-dsh-glm-5-3-flash-v7.json",
       "capabilities/builtin-capability-developer-dsh-glm-5-3-flash-v5.json",
+      "capabilities/builtin-capability-developer-dsh-glm-5-3-flash-v6.json",
       "capabilities/builtin-capability-team-manager-dsh-glm-5-3-flash-v6.json",
       "capabilities/builtin-capability-reviewer-dsh-glm-5-3-flash-v5.json",
       "capabilities/builtin-capability-tester-dsh-glm-5-3-flash-v4.json",
@@ -309,6 +316,7 @@
       "capabilities/builtin-capability-product-project-manager-pi-minimax-m3-1-flash-v1.json",
       "capabilities/builtin-capability-product-project-manager-pi-minimax-m3-v1.json",
       "capabilities/builtin-capability-product-project-manager-zcode-glm-5-3-flash-v2.json",
+      "capabilities/builtin-capability-product-project-manager-zcode-glm-5-3-flash-v3.json",
       "capabilities/builtin-capability-product-project-manager-zcode-glm-5-3-v1.json",
       "capabilities/builtin-capability-team-manager-zcode-glm-5-3-v6.json",
       "capabilities/builtin-capability-team-manager-zcode-glm-5-3-flash-v6.json",
@@ -335,6 +343,7 @@
       "capabilities/builtin-capability-team-manager-glm-dsh-v17.json",
       "capabilities/builtin-capability-team-manager-minimax-dsh-v17.json",
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v11.json",
+      "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v12.json",
       "capabilities/builtin-capability-team-manager-dsh-glm-5-3-flash-v7.json",
       "capabilities/builtin-capability-team-manager-dsh-minimax-m3-v7.json",
       "capabilities/builtin-capability-team-manager-dsh-deepseek-pro-v7.json",
@@ -464,6 +473,7 @@
       "agents/builtin-agent-analyst-dsh-glm-5-3-flash-v6.json",
       "agents/builtin-agent-architect-dsh-glm-5-3-flash-v8.json",
       "agents/builtin-agent-developer-dsh-glm-5-3-flash-v6.json",
+      "agents/builtin-agent-developer-dsh-glm-5-3-flash-v7.json",
       "agents/builtin-agent-team-manager-dsh-glm-5-3-flash-v7.json",
       "agents/builtin-agent-reviewer-dsh-glm-5-3-flash-v6.json",
       "agents/builtin-agent-tester-dsh-glm-5-3-flash-v5.json",
@@ -508,6 +518,7 @@
       "agents/builtin-agent-product-project-manager-pi-minimax-m3-1-flash-v1.json",
       "agents/builtin-agent-product-project-manager-pi-minimax-m3-v1.json",
       "agents/builtin-agent-product-project-manager-zcode-glm-5-3-flash-v2.json",
+      "agents/builtin-agent-product-project-manager-zcode-glm-5-3-flash-v3.json",
       "agents/builtin-agent-product-project-manager-zcode-glm-5-3-v1.json",
       "agents/builtin-agent-team-manager-zcode-glm-5-3-v6.json",
       "agents/builtin-agent-team-manager-zcode-glm-5-3-flash-v6.json",
@@ -534,13 +545,15 @@
       "agents/builtin-agent-glm-team-manager-v20.json",
       "agents/builtin-agent-minimax-team-manager-v20.json",
       "agents/builtin-agent-gpt-6-2-sol-team-manager-v14.json",
+      "agents/builtin-agent-gpt-6-2-sol-team-manager-v15.json",
       "agents/builtin-agent-team-manager-dsh-glm-5-3-flash-v8.json",
       "agents/builtin-agent-team-manager-dsh-minimax-m3-v8.json",
       "agents/builtin-agent-team-manager-dsh-deepseek-pro-v8.json",
       "agents/builtin-agent-team-manager-dsh-deepseek-flash-v8.json"
     ],
     "tool": [
-      "tools/software-development.detect-test-entry-v1.json"
+      "tools/software-development.detect-test-entry-v1.json",
+      "tools/software-development.detect-test-entry-v2.json"
     ]
   },
   "defaults": "defaults.json",

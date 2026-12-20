@@ -1218,7 +1218,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
       "software-development.role-product-project-manager:1"
     ],
   ).toBe(
-    "software-development.agent-product-project-manager-zcode-glm-5-3-flash:2",
+    "software-development.agent-product-project-manager-zcode-glm-5-3-flash:3",
   );
   const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;

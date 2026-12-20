@@ -438,16 +438,16 @@
           "service": "domain-onboarding.business-clarification",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:22",
-            "software-development.workflow-task-development:18"
+            "software-development.workflow-feature-development:23",
+            "software-development.workflow-task-development:19"
           ]
         },
         {
           "service": "domain-onboarding.model-review",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:22",
-            "software-development.workflow-task-development:18"
+            "software-development.workflow-feature-development:23",
+            "software-development.workflow-task-development:19"
           ]
         }
       ],

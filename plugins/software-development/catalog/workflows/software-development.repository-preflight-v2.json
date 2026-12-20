@@ -1,0 +1,71 @@
+{
+  "type": "workflow",
+  "identity": "software-development.repository-preflight",
+  "revision": 2,
+  "scope": "global",
+  "name": "Repository Preflight",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "prepare",
+        "name": "仓库预检",
+        "description": "读取指定提交下的仓库上下文，自动探测项目语言、独立测试运行器与项目回归测试入口。"
+      }
+    ],
+    "inputs": {
+      "repository": {
+        "delivery_ref": "software-development.repository-revision:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "discover",
+        "name": "探测测试入口",
+        "stage": "prepare",
+        "inputs": {
+          "repository": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "repository"
+            }
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "software-development.detect-test-entry:2",
+          "arguments": {
+            "path": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "repository",
+                "pointer": "/path"
+              }
+            },
+            "revision": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "repository",
+                "pointer": "/revision"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "test_configuration": {
+            "delivery_ref": "software-development.test-configuration:1"
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "test_configuration": {
+        "step": "discover",
+        "port": "test_configuration"
+      }
+    }
+  }
+}

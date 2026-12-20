@@ -1,0 +1,33 @@
+{
+  "type": "tool",
+  "identity": "software-development.detect-test-entry",
+  "revision": 2,
+  "scope": "global",
+  "name": "Detect Test Entry",
+  "data": {
+    "qualified_name": "software-development.detect-test-entry",
+    "implementation": "domain",
+    "handler": "software-development.tests.discover",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "revision"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      }
+    },
+    "output_schema_file": "../schemas/project-test-configuration.schema.json",
+    "description": "按指定提交读取仓库，探测项目语言、独立测试运行器和项目回归测试入口，输出可直接用于预检的测试配置。"
+  }
+}

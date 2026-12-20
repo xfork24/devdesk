@@ -50,6 +50,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high:1",
         "name": "Product Project Management · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -90,6 +99,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -227,6 +245,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/27",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/27",
         "kind": "reference"
@@ -702,6 +729,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/31",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1172,6 +1208,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/30",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1637,6 +1682,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/28",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/28",
         "kind": "reference"
@@ -2121,6 +2175,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/33",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2586,6 +2649,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/34",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/34",
         "kind": "reference"
@@ -3061,6 +3133,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/32",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3531,6 +3612,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/35",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3996,6 +4086,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/29",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/29",
         "kind": "reference"
@@ -4498,6 +4597,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -4885,6 +4993,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/8/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
+        }
+      },
+      {
         "reference": "software-development.workflow-platform-improvement-proposal:4",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
@@ -4931,10 +5056,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:2",
         "name": "Product Project Management · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4991,6 +5134,23 @@
         "step": {
           "key": "approval",
           "name": "Approve Main Branch Merge"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
         }
       }
     ],
@@ -6343,6 +6503,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/25",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6808,6 +6977,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/22",
         "kind": "reference"
@@ -7283,6 +7461,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/24",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7748,6 +7935,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/23",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/23",
         "kind": "reference"
@@ -8223,6 +8419,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/26",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8612,10 +8817,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -8742,6 +8965,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/36",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/36",
         "kind": "reference"
@@ -9253,6 +9485,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9718,6 +9959,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/16",
         "kind": "reference"
@@ -10193,6 +10443,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10658,6 +10917,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -11133,6 +11401,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/38",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -11598,6 +11875,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/37",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/37",
         "kind": "reference"
@@ -12073,6 +12359,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12453,6 +12748,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/42",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -12540,6 +12844,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/41",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/41",
         "kind": "reference"
@@ -12722,6 +13035,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -13197,6 +13519,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13662,6 +13993,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -14137,6 +14477,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -14602,6 +14951,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -15077,6 +15435,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15466,6 +15833,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -15475,10 +15851,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:2",
         "name": "Product Project Management · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15614,6 +16008,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -16125,6 +16528,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -16590,6 +17002,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
@@ -17065,6 +17486,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/39",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -17535,6 +17965,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -17915,6 +18354,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/40",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -18092,6 +18540,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -18567,6 +19024,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -19032,6 +19498,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -19507,6 +19982,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -19972,6 +20456,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -20447,6 +20940,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -20890,6 +21392,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3:1",
         "name": "Product Project Management · ZCode · GLM 5.3",
         "type": "capability",
@@ -21007,6 +21518,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21072,6 +21600,40 @@
         "step": {
           "key": "implementation_snapshot",
           "name": "Capture Implementation Checkpoint and Diff"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
         }
       }
     ],
@@ -21111,6 +21673,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/20/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21142,6 +21721,23 @@
         "step": {
           "key": "merge",
           "name": "Merge Task and Record Completion"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/14/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入 Task 并记录完成"
         }
       }
     ],
@@ -21181,6 +21777,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/16/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21212,6 +21825,23 @@
         "step": {
           "key": "publication",
           "name": "Open Task Pull Request"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/11/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "publication",
+          "name": "创建 Task 合入请求"
         }
       }
     ],
@@ -21353,6 +21983,57 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/13/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/17/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21418,6 +22099,40 @@
         "step": {
           "key": "regression",
           "name": "Run Task Source Regression Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/12/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/8/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Task 源分支回归"
         }
       }
     ],
@@ -21457,6 +22172,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/14/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21488,6 +22220,23 @@
         "step": {
           "key": "source_publish",
           "name": "Commit and Push Task Branch"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/9/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Task 分支"
         }
       }
     ],
@@ -21527,6 +22276,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/15/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21558,6 +22324,23 @@
         "step": {
           "key": "target",
           "name": "Resolve Feature Branch Baseline"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取 Feature 分支基线"
         }
       }
     ],
@@ -21628,6 +22411,40 @@
         "step": {
           "key": "green",
           "name": "Run Independent Green Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "red",
+          "name": "运行 Red 测试"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/6/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
         }
       }
     ],
@@ -21735,6 +22552,40 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "读取集成后的 Feature 工作区"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "采集源码基线"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -21766,6 +22617,23 @@
         "step": {
           "key": "workspace",
           "name": "Prepare Task Baseline"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
         }
       }
     ],
@@ -22023,6 +22891,132 @@
         "port": "workspace"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/13/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/14/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/15/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/16/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/20/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "workspace"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -22487,6 +23481,258 @@
         "step": {
           "key": "source_publish",
           "name": "Commit and Push Task Branch"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/10/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取 Feature 分支基线"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "publication",
+          "name": "创建 Task 合入请求"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/changes",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "changes"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/14/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入 Task 并记录完成"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "red",
+          "name": "运行 Red 测试"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/changes",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
+        },
+        "port": "changes"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/8/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Task 源分支回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/9/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Task 分支"
         },
         "port": "workspace"
       }
@@ -22709,6 +23955,114 @@
         "port": "design"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "design"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -22833,6 +24187,70 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/inputs/design/delivery_ref",
+        "kind": "workflow_input",
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "design"
       }
@@ -23183,6 +24601,178 @@
         "port": "feature"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "feature"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -23343,6 +24933,88 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "feature"
       }
@@ -23457,6 +25129,60 @@
         "port": "diff"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/scope_diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "scope_diff"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "diff"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -23597,6 +25323,96 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/scope_diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
+        },
+        "port": "scope_diff"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "diff"
       }
@@ -23671,6 +25487,42 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "implementation"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/implementation",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "implementation"
       }
@@ -23855,6 +25707,132 @@
           "name": "Review Task Changes Independently"
         },
         "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/green",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "green"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/red",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "red",
+          "name": "运行 Red 测试"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/red",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/green",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
+        },
+        "port": "green"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/red",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
+        },
+        "port": "red"
       }
     ],
     "software-development.delivery-merge-approval-packet:2": [
@@ -23891,6 +25869,24 @@
         "step": {
           "key": "approval",
           "name": "Approve Main Branch Merge"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
         },
         "port": "result"
       }
@@ -23953,6 +25949,34 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/20/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -24005,6 +26029,34 @@
         "step": {
           "key": "merge",
           "name": "Merge Task and Record Completion"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/14/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入 Task 并记录完成"
         },
         "port": "result"
       }
@@ -24403,6 +26455,168 @@
         "port": "requirements"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/work",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "work"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "requirements"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -24491,6 +26705,70 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/inputs/requirements/delivery_ref",
+        "kind": "workflow_input",
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "requirements"
       }
@@ -24601,6 +26879,60 @@
         "step": {
           "key": "approval",
           "name": "Approve Main Branch Merge"
+        },
+        "port": "product_acceptance"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/product_acceptance",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "product_acceptance"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/product_acceptance",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
         },
         "port": "product_acceptance"
       }
@@ -24875,6 +27207,106 @@
         "port": "test_configuration"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "test_configuration"
+      },
+      {
         "reference": "software-development.workflow-task-development:18",
         "name": "Task Development",
         "type": "workflow",
@@ -24917,6 +27349,52 @@
         "step": {
           "key": "implementation",
           "name": "Implement and Verify Task"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
         },
         "port": "test_configuration"
       }
@@ -25103,6 +27581,96 @@
         "port": "publication"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/16/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/publication",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/20/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "publication"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -25243,6 +27811,78 @@
         "step": {
           "key": "merge",
           "name": "Merge Task and Record Completion"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "publication",
+          "name": "创建 Task 合入请求"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/12/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/publication",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/14/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入 Task 并记录完成"
         },
         "port": "publication"
       }
@@ -25681,6 +28321,204 @@
         "port": "baseline_regression"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/13/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/17/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/merge_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/merge_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/source_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/merge_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/baseline_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "baseline_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/baseline_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "baseline_regression"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -25821,6 +28659,78 @@
         "step": {
           "key": "regression",
           "name": "Run Task Source Regression Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/12/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/candidate_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "candidate_regression"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Task 源分支回归"
         },
         "port": "result"
       }
@@ -26079,6 +28989,132 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/review",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -26183,6 +29219,60 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "result"
       }
@@ -26225,6 +29315,24 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/14/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -26257,6 +29365,24 @@
         "step": {
           "key": "source_publish",
           "name": "Commit and Push Task Branch"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Task 分支"
         },
         "port": "result"
       }
@@ -26335,6 +29461,42 @@
         "port": "target"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/15/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/16/executor/arguments/target",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "target"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -26403,6 +29565,42 @@
         "step": {
           "key": "publication",
           "name": "Open Task Pull Request"
+        },
+        "port": "target"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取 Feature 分支基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/target",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "publication",
+          "name": "创建 Task 合入请求"
         },
         "port": "target"
       }
@@ -26476,6 +29674,41 @@
         "step": {
           "key": "implementation",
           "name": "Execute Task Dependency Graph"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/executor/foreach/source",
+        "kind": "step_collection",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
         }
       },
       {
@@ -26567,6 +29800,42 @@
         "step": {
           "key": "implementation",
           "name": "Execute Task Dependency Graph"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/tasks",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "tasks"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
         },
         "port": "result"
       }
@@ -26713,6 +29982,78 @@
         "step": {
           "key": "tasks",
           "name": "Register Approved Task Graph"
+        },
+        "port": "items"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/8/executor/arguments/items",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
         },
         "port": "items"
       }
@@ -26879,6 +30220,88 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/inputs/item/delivery_ref",
+        "kind": "workflow_input",
+        "port": "item"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/owner_id",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
+        },
+        "port": "owner_id"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         },
         "port": "task"
       }
@@ -27061,6 +30484,96 @@
         "step": {
           "key": "green",
           "name": "Run Independent Green Tests"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/interfaces",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "interfaces"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/recipe",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "red",
+          "name": "运行 Red 测试"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/recipe",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/recipe",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
         },
         "port": "recipe"
       }
@@ -27741,6 +31254,186 @@
         "port": "workspace"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "读取集成后的 Feature 工作区"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/diff_base",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/baseline",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "baseline"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "采集源码基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "workspace"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -27881,6 +31574,78 @@
         "step": {
           "key": "implementation_snapshot",
           "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/diff_base",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "保存实现检查点与差异"
         },
         "port": "diff_base"
       }
@@ -27901,6 +31666,25 @@
         "step": {
           "key": "discover",
           "name": "Discover tests"
+        }
+      }
+    ],
+    "software-development.detect-test-entry:2": [
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
         }
       }
     ],
@@ -28008,6 +31792,70 @@
           "name": "Discover tests"
         },
         "port": "repository"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/repository/delivery_ref",
+        "kind": "workflow_input",
+        "port": "repository"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/path",
+        "kind": "step_argument",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "path"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/revision",
+        "kind": "step_argument",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "revision"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/repository",
+        "kind": "step_input",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "repository"
       }
     ],
     "software-development.role-team-manager:2": [
@@ -28030,6 +31878,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -28043,6 +31900,15 @@
         "name": "Task Development",
         "type": "workflow",
         "version": 18,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -28700,6 +32566,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -28722,6 +32597,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -29114,6 +32998,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3:1",
         "name": "Product Project Management · ZCode · GLM 5.3",
         "type": "capability",
@@ -29442,6 +33335,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -30058,6 +33960,24 @@
     ],
     "software-development.skill-domain-package-authoring:4": [
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-pi-glm-5-3-flash:7",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -30510,6 +34430,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -30532,6 +34461,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -31122,6 +35060,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3:1",
         "name": "Product Project Management · ZCode · GLM 5.3",
         "type": "capability",
@@ -31459,6 +35406,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -32267,6 +36223,15 @@
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
       }
     ],
     "software-development.skill-project-operations:1": [
@@ -32374,6 +36339,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/skills/5",
         "kind": "reference"
@@ -33186,6 +37160,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/skills/6",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -33993,6 +37976,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -34600,6 +38592,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -34622,6 +38623,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -34932,6 +38942,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -35369,6 +39388,17 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      }
+    ],
+    "software-development.skill-workflow-orchestration:16": [
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/skills/4",
         "kind": "reference"
@@ -36360,6 +40390,40 @@
           "key": "design_review",
           "name": "Review and Approve Design"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/5/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        }
       }
     ],
     "software-development.spec-feature-code-review:3": [
@@ -36396,6 +40460,23 @@
           "key": "review",
           "name": "Review Feature Changes"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/12/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        }
       }
     ],
     "software-development.spec-implementation-report:3": [
@@ -36427,6 +40508,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:6",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -36449,6 +40539,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:6",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -36683,6 +40782,23 @@
         "step": {
           "key": "implementation",
           "name": "Implement and Verify Task"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
         }
       }
     ],
@@ -37205,6 +41321,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:3",
+        "name": "Product Project Management · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3:1",
         "name": "Product Project Management · ZCode · GLM 5.3",
         "type": "capability",
@@ -37263,6 +41388,23 @@
         "step": {
           "key": "product_acceptance",
           "name": "Prepare Product Acceptance and Release Opinion"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/18/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
         }
       }
     ],
@@ -37550,6 +41692,40 @@
           "key": "requirements_review",
           "name": "Review and Approve PRD"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        }
       }
     ],
     "software-development.spec-task-code-review:3": [
@@ -37619,6 +41795,40 @@
         "step": {
           "key": "review",
           "name": "Review Task Changes Independently"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/13/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_integrate",
+          "name": "合入 Feature 分支"
+        },
+        "step": {
+          "key": "delivery_review",
+          "name": "验收 Task 合入候选"
+        }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/7/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "review",
+          "name": "独立评审 Task 改动"
         }
       }
     ],
@@ -37934,6 +42144,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:12",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 12,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -38374,6 +42593,40 @@
           "key": "plan_review",
           "name": "Review and Approve Task Plan"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/6/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:23",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 23,
+        "scope": "global",
+        "path": "/data/steps/7/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        }
       }
     ],
     "software-development.spec-test-design:3": [
@@ -38635,6 +42888,23 @@
           "key": "tests",
           "name": "Design Independent Behavioral Tests"
         }
+      },
+      {
+        "reference": "software-development.workflow-task-development:19",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 19,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        }
       }
     ],
     "software-development.spec-test-method-improvement:1": [
@@ -38790,6 +43060,34 @@
         "step": {
           "key": "discover",
           "name": "Discover tests"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/outputs/test_configuration",
+        "kind": "workflow_output",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.repository-preflight:2",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/test_configuration/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
         },
         "port": "test_configuration"
       }

@@ -455,7 +455,7 @@ def run(origin, action, args):
         assert plan["body"].splitlines()[0] == marker and revision in plan["body"]
         run = client.call("domain.workflow.start", epoch=epoch, project_id=project, entity_id=owner,
                           expected_revision=1, command_id=uuid.uuid4().hex,
-                          workflow_ref="software-development.repository-preflight:1", mode="rust")
+                          workflow_ref="software-development.repository-preflight:2", mode="rust")
         completed = wait_view(client, epoch, run, lambda view: view["record"]["data"]["status"] == "completed")
         entity_id = completed["domain_submission"]["entities"]["test_configuration"]
         proof = client.call("query.domain.entity", epoch=epoch, project_id=project, entity_id=entity_id)

@@ -181,10 +181,8 @@ fn platform_proposal_preserves_feature_attachments() {
     .unwrap();
     let baseline =
         cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone();
-    let defaults: Value = serde_json::from_str(include_str!(
-        "../../../../plugins/software-development/catalog/defaults.json"
-    ))
-    .unwrap();
+    // The engine holds the frozen package fixture, so bind that package's own agents.
+    let defaults = runtime::software_package_sources().1.clone();
     cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],
         "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":"rust"},

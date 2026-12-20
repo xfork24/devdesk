@@ -21,7 +21,7 @@ pub fn default_role_id(role: &str) -> String {
 }
 
 pub const DEFAULT_CAPABILITY_ID: &str =
-    "software-development.capability-developer-gpt-6-2-sol-codex:5";
+    "software-development.capability-developer-gpt-6-2-sol-codex:6";
 
 /// Defaults of the source checkout. Tests loading a frozen package must read that
 /// package's own defaults instead; its Agent revisions may legitimately differ.
