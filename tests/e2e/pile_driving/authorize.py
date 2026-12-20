@@ -14,8 +14,10 @@ dest = sys.argv[1]
 cand = next(c_ for c_ in det["candidate_projects"] if c_["id"] == dest)
 for spec in det.get("service_bindings", []):
     for dep in spec["dependencies"]:
+        # As the workbench panel does: a stale binding (package reinstalled) is replaced by naming it.
         print("bind", c.call("service.bind", {"service": spec["service"], "version": spec["version"], "project_id": p, "enabled": True,
-              "target_project_id": dest, "target_service": dep["service"], "target_version": dep["version"]}))
+              "target_project_id": dest, "target_service": dep["service"], "target_version": dep["version"],
+              **({"expected_binding_id": dep["binding_id"]} if dep.get("binding_id") else {})}))
 if not cand["entry_ready"]:
     srcs = sorted(set(cand["entry_existing_sources"]) | {p})
     print("publish", c.call("workflow.delegation.publish", {"project_id": dest, "expected_revision": cand["entry_expected_revision"],
