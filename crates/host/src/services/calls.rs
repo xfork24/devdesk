@@ -371,6 +371,7 @@ pub(super) fn stop(w: &Workspace, r: &Value) -> Result<bool> {
         &source,
         text(t, "workflow_id")?,
         text(t, "delegation_id")?,
+        r["error"]["message"].as_str(),
     )
 }
 

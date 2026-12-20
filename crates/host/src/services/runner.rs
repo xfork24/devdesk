@@ -203,6 +203,17 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             break;
         }
         let attempt = advance(app, &w, &mut db, &r, &project, stop.clone());
+        if attempt.is_ok() && r["step_errors"].is_u64() {
+            // The step went through again: the earlier errors are resolved.
+            db.write(|tx| {
+                let mut current = tx.load(id)?;
+                if let Some(object) = current.as_object_mut() {
+                    object.remove("step_errors");
+                    object.remove("last_step_error");
+                }
+                tx.save(&mut current, "message", json!({"step_errors":"resolved"}))
+            })?;
+        }
         if let Err(e) = attempt {
             if matches!(e.code.as_str(), "storage_busy" | "domain_busy") {
                 break;
@@ -237,6 +248,20 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                             .is_some_and(|v| !v.is_empty()))
                 {
                     current["status"] = json!("running");
+                    // Work it started is still running elsewhere: first try to
+                    // resolve this inside, by running the step again later. Only
+                    // a step that keeps failing stops that work, and the stop
+                    // carries this concrete reason to whoever delegated it.
+                    let attempts = current["step_errors"].as_u64().unwrap_or(0) + 1;
+                    current["step_errors"] = json!(attempts);
+                    if let Some(delay) = step_retry_delay(attempts) {
+                        current["error"] = Value::Null;
+                        current["last_step_error"] = detail.clone();
+                        let until = now() + delay;
+                        current["wake_at"] = json!(until);
+                        tx.save(&mut current, "message", detail)?;
+                        return tx.defer(id, until);
+                    }
                     return calls::cancel(tx, &mut current, "host", &detail);
                 }
                 let event = if terminal(&current) {
@@ -250,6 +275,33 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     }
     Ok(())
 }
+/// How long to wait before running a failed step again, while work it started
+/// is still running; `None` once it has failed often enough to stop that work.
+fn step_retry_delay(attempts: u64) -> Option<u64> {
+    (attempts < 6).then(|| 30_000 * (1 << (attempts - 1)))
+}
+
+#[cfg(test)]
+mod step_retry_tests {
+    use super::step_retry_delay;
+
+    #[test]
+    fn a_failing_step_is_retried_with_growing_pauses_before_its_work_is_stopped() {
+        let delays: Vec<_> = (1..=6).map(step_retry_delay).collect();
+        assert_eq!(
+            delays,
+            vec![
+                Some(30_000),
+                Some(60_000),
+                Some(120_000),
+                Some(240_000),
+                Some(480_000),
+                None
+            ]
+        );
+    }
+}
+
 fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
     let Some(cmd) = r["intent"]["command_id"].as_str() else {
         return Ok(false);

@@ -600,14 +600,22 @@ impl JsonlProcess {
                 let cost = serde_json::to_vec(&frame)
                     .map(|bytes| bytes.len().saturating_mul(4))
                     .unwrap_or(8 * 1024 * 1024);
-                // A single frame is always admitted into an empty queue, whatever its size.
-                let queued_before = budget.fetch_add(cost, Ordering::AcqRel);
-                if queued_before > 0 && queued_before.saturating_add(cost) > 8 * 1024 * 1024 {
-                    budget.fetch_sub(cost, Ordering::AcqRel);
-                    signal.store(true, Ordering::Release);
-                    return false;
+                // Bounded memory by backpressure: while the queue is full, wait for
+                // the consumer instead of failing the connection. A single frame is
+                // always admitted into an empty queue, whatever its size. This thread
+                // is the only producer, so the check and the add cannot race.
+                loop {
+                    let queued_before = budget.load(Ordering::Acquire);
+                    if queued_before == 0 || queued_before.saturating_add(cost) <= 8 * 1024 * 1024 {
+                        break;
+                    }
+                    if signal.load(Ordering::Acquire) {
+                        return false;
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
                 }
-                if tx.try_send((frame, cost)).is_err() {
+                budget.fetch_add(cost, Ordering::AcqRel);
+                if tx.send((frame, cost)).is_err() {
                     budget.fetch_sub(cost, Ordering::AcqRel);
                     signal.store(true, Ordering::Release);
                     return false;
@@ -1000,6 +1008,37 @@ mod tests {
             assert!(wire.request(method, json!({})).is_ok(), "{mode}");
             assert!(!wire.failed.load(Ordering::Acquire), "{mode}");
         }
+    }
+
+    /// A Pi tool result of about 1 MB arrives as several frames carrying the
+    /// same text. Queuing them must wait for the consumer, never fail the turn
+    /// (it did: "协议失败或帧日志不能落盘", and the manager's turn became unknown).
+    #[test]
+    fn several_large_frames_wait_for_the_consumer_instead_of_failing_the_connection() {
+        let mut command = Command::new("node");
+        command.args(["-e", "const text='x'.repeat(1200000);for(let i=0;i<4;i++) console.log(JSON.stringify({type:'tool_execution_update',seq:i,text})); console.log(JSON.stringify({type:'agent_end'}));"]);
+        let mut wire = JsonlProcess::spawn(command).unwrap();
+        // Let the reader fill its queue before anything is consumed.
+        std::thread::sleep(Duration::from_millis(500));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut frames = Vec::new();
+        while !frames.iter().any(|f: &Value| f["type"] == "agent_end") {
+            assert!(Instant::now() < deadline, "the final frame never arrived");
+            frames.extend(wire.drain().unwrap());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!wire.failed.load(Ordering::Acquire));
+        let large: Vec<_> = frames
+            .iter()
+            .filter(|f| f["type"] == "tool_execution_update")
+            .collect();
+        assert_eq!(large.len(), 4);
+        assert!(
+            large
+                .iter()
+                .all(|f| f["text"].as_str().unwrap().len() == 1200000)
+        );
+        assert_eq!(wire.queued.load(Ordering::Acquire), 0);
     }
 
     #[test]

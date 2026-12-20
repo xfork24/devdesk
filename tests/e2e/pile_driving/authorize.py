@@ -5,7 +5,8 @@ c = Client(); p = json.load(open("projects.json"))["onboarding"]; r = json.load(
 root = c.call("query.orchestration", {"project_id": p, "owner_id": r["request_id"], "view": "current", "workspace_only": False})["record"]["data"]["root_instance_id"]
 x = c.call("query.workflow_instance", {"project_id": p, "id": root})
 ex = [s for s in x["runtime"]["steps"] if s["step"] == "implement"][-1]
-d = ((x.get("completion_status") or {}).get(ex["id"]) or {}).get("recovery", {}) or {}
+q = c.call("query.workflow_instance", {"project_id": p, "id": root, "execution_id": ex["id"], "view": "qualification"})
+d = ((q.get("completion_status") or {}).get(ex["id"]) or {}).get("recovery", {}) or {}
 det = d.get("delegation")
 if len(sys.argv) < 2:
     print(json.dumps(d, ensure_ascii=False, indent=1)[:3500]); sys.exit()

@@ -425,3 +425,18 @@ fn docker_nanosecond_clocks_preserve_execution_time_and_unset_values() {
     assert_eq!(container_timestamp(&Value::Null).unwrap(), None);
     assert!(container_timestamp(&json!("not a timestamp")).is_err());
 }
+
+#[test]
+fn only_an_unseen_bind_source_is_asked_again() {
+    assert!(mount_not_yet_visible(
+        b"Error response from daemon: invalid mount config for type \"bind\": bind source path does not exist: /host_mnt/x"
+    ));
+    for other in [
+        "no such image: x",
+        "Mounts denied: /x",
+        "no space left on device",
+    ] {
+        assert!(!mount_not_yet_visible(other.as_bytes()), "{other}");
+    }
+    assert_eq!(MOUNT_VISIBILITY_PAUSES_MS.iter().sum::<u64>(), 15_500);
+}

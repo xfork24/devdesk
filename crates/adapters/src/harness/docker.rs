@@ -240,6 +240,16 @@ fn is_false(value: &bool) -> bool {
     !value
 }
 
+/// Pauses before asking Docker again when it does not yet see a mount source.
+const MOUNT_VISIBILITY_PAUSES_MS: [u64; 5] = [500, 1_000, 2_000, 4_000, 8_000];
+
+/// Docker refused the create only because it does not see a bind source yet.
+fn mount_not_yet_visible(stderr: &[u8]) -> bool {
+    String::from_utf8_lossy(stderr)
+        .to_ascii_lowercase()
+        .contains("bind source path does not exist")
+}
+
 // Docker can echo env-file contents and host paths. Persist only recognized
 // causes, never raw CLI output or the create arguments.
 fn create_failure(code: i32, stderr: &[u8]) -> Error {
@@ -1653,11 +1663,23 @@ done"#;
         } else {
             None
         };
-        let output = capture_split("docker", &args, Duration::from_secs(30))?;
-        // Even a create error may be an ambiguous receipt; inspect the stable operation.
-        let receipt = self
-            .inspect(&spec.operation_id)?
-            .ok_or_else(|| create_failure(output.code, &output.stderr))?;
+        // Docker Desktop can briefly not see a directory the Host has just
+        // created (its file sharing catches up within seconds). A refused create
+        // left no container, so asking again is safe; anything else fails at once.
+        let mut pauses = MOUNT_VISIBILITY_PAUSES_MS.iter();
+        let receipt = loop {
+            let output = capture_split("docker", &args, Duration::from_secs(30))?;
+            // Even a create error may be an ambiguous receipt; inspect the stable operation.
+            if let Some(receipt) = self.inspect(&spec.operation_id)? {
+                break receipt;
+            }
+            match pauses.next() {
+                Some(pause) if mount_not_yet_visible(&output.stderr) => {
+                    std::thread::sleep(Duration::from_millis(*pause));
+                }
+                _ => return Err(create_failure(output.code, &output.stderr)),
+            }
+        };
         require(receipt.specification_digest == digest, "容器规格核对失败")?;
         if let Some(network) = network {
             network.commit();

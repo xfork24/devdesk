@@ -5,7 +5,12 @@ set -uo pipefail
 DATA="${E2E_DATA:-./data-e2e}"
 cd /Users/hengliu/workspace/devdesk
 pkill -f "devdesk-host --data $DATA " 2>/dev/null; pkill -f "run-host.py target/debug/devdesk-host --data $DATA " 2>/dev/null
-for i in $(seq 1 30); do lsof -iTCP:4318 -sTCP:LISTEN >/dev/null 2>&1 || break; sleep 1; done
+# Wait until the old launcher and Host have exited, not just the port: a new launcher
+# started while the old one still holds the data-directory lock exits immediately.
+for i in $(seq 1 60); do
+  lsof -iTCP:4318 -sTCP:LISTEN >/dev/null 2>&1 || pgrep -f "devdesk-host --data $DATA " >/dev/null 2>&1 || break
+  sleep 1
+done
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host >/dev/null 2>&1
 source .venv/bin/activate
 export DEVDESK_ENV_FILE="$PWD/.env" DEVDESK_SDK="$PWD/sdk/domain" DEVDESK_PYTHON="$PWD/.venv/bin/python" DEVDESK_DOMAIN_SIGN_KEY="$HOME/.devdesk-e2e/publisher.ed25519.pem"

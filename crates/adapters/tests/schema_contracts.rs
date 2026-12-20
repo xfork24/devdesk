@@ -1036,8 +1036,19 @@ fn delegation_acceptance_criteria_follow_the_published_contract() {
     }
     let mut extra = json!({"package_id":"demo","business":{"id":"b","entry":"none"},"requires_rpc":[],
         "service":{"id":"demo.s","version":1,"handler":"string","internal":false,"modes":["none"],
-            "input_schema":null,"output_schema":null,"materials":[],"dependencies":[],
-            "operations":null,"resources":null,"min_files":0,"max_files":0}});
+            "input_schema":null,"output_schema":null}});
+    SCHEMAS.assert_valid("delegation-acceptance-criteria.schema.json", &extra);
+    // An empty list is never stated: the SDK manifest refuses it, and a developer copies it.
+    extra["service"]["dependencies"] = json!([]);
+    assert!(
+        !SCHEMAS
+            .validator("delegation-acceptance-criteria.schema.json")
+            .is_valid(&extra)
+    );
+    extra["service"]
+        .as_object_mut()
+        .unwrap()
+        .remove("dependencies");
     SCHEMAS.assert_valid("delegation-acceptance-criteria.schema.json", &extra);
     extra["unsigned_rule"] = json!(true);
     assert!(

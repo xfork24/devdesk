@@ -43,9 +43,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -204,9 +201,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -366,9 +360,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -522,9 +513,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -683,9 +671,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -845,9 +830,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1005,9 +987,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1164,9 +1143,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1335,9 +1311,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1502,9 +1475,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1663,9 +1633,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },
@@ -1824,9 +1791,6 @@
     "materials": [
      "image/png"
     ],
-    "dependencies": [],
-    "operations": null,
-    "resources": null,
     "min_files": 1,
     "max_files": 200
    },

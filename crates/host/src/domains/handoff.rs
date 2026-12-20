@@ -149,7 +149,7 @@ pub(super) fn require_current(engine: &Engine, root: &str, route: &Value) -> Res
             ticket["change_request"].is_null()
                 && ticket
                     .get("source_basis")
-                    .is_none_or(|stored| stored == &basis)
+                    .is_none_or(|stored| super::release::same_basis(stored, &basis))
                 && ticket["root"] == root
                 && ticket["report_digest"] == configuration_hash(&ticket["report"])
                 && ticket["request"]["revision"] == ticket["report"]["package"]["request_revision"],

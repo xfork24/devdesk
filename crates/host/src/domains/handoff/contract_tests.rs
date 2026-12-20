@@ -3,15 +3,22 @@ use super::*;
 /// The criteria stored in the delegation contract, written out as the
 /// delegating side stores them.
 fn criteria(service_schema: Value) -> Value {
-    let field = |k: &str| service_schema.get(k).cloned().unwrap_or(Value::Null);
-    let list = |k: &str| service_schema.get(k).cloned().unwrap_or_else(|| json!([]));
-    let count = |k: &str| service_schema.get(k).cloned().unwrap_or_else(|| json!(0));
-    json!({"package_id":"demo","business":{"id":"x","entry":"none"},
-        "service":{"id":"demo.delivery","version":1,"handler":"string","internal":false,"modes":["none"],
-            "input_schema":field("input_schema"),"output_schema":field("output_schema"),
-            "materials":list("materials"),"dependencies":list("dependencies"),
-            "operations":field("operations"),"resources":field("resources"),
-            "min_files":count("min_files"),"max_files":count("max_files")},
+    let mut service = json!({"id":"demo.delivery","version":1,"handler":"string","internal":false,
+        "modes":["none"],"input_schema":service_schema.get("input_schema").cloned().unwrap_or(Value::Null),
+        "output_schema":service_schema.get("output_schema").cloned().unwrap_or(Value::Null)});
+    for key in [
+        "materials",
+        "dependencies",
+        "operations",
+        "resources",
+        "min_files",
+        "max_files",
+    ] {
+        if let Some(value) = service_schema.get(key) {
+            service[key] = value.clone();
+        }
+    }
+    json!({"package_id":"demo","business":{"id":"x","entry":"none"},"service":service,
         "requires_rpc":[],"first_package":{"businesses":1,"has_ui":false}})
 }
 
@@ -238,4 +245,21 @@ fn successive_modification_delegations_are_each_accepted_against_their_own_contr
     assert!(candidate(&second, &manifest, &mut json!({"commit":"c1"})).is_err());
     manifest["services"][0]["max_files"] = json!(300);
     candidate(&second, &manifest, &mut json!({"commit":"c2"})).unwrap();
+}
+
+/// The delegating side's analysis of why the last revision stopped reaches the
+/// developer as a hint, apart from the signed requirements.
+#[test]
+fn a_reissued_request_tells_the_developer_why_the_last_attempt_stopped_and_how_to_fix_it() {
+    let t = ticket();
+    let mut data = t["request"]["data"].clone();
+    data["previous_attempt"] = json!({"stopped_because":"候选缺少服务 title",
+        "how_to_fix":"domain.json 服务块补上 title"});
+    feature(&t, &mut data).unwrap();
+    let told = data["implementation_context"]["instructions"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("候选缺少服务 title"));
+    assert!(told.contains("domain.json 服务块补上 title"));
+    assert!(told.contains("不是新增需求"));
 }

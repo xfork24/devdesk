@@ -136,7 +136,7 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
     if let Some(scope) = blueprint_reuse_scope(&basis["public_blueprint"]) {
         facts["blueprint_scope"] = scope;
     }
-    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并在 catalog 能力的 skills 字段里绑定、输出走版本化 Delivery+Spec 并在能力或步骤的 spec_refs 里绑定；domain.json 的顶层 id 必须等于 facts.manifest_domain_id（已有清单的 id 不同时，改成该 id，不要沿用旧 id；runtime.handlers 的每个键也必须以该 id 加点开头，旧包遗留的处理器改名或删除）；domain.json 的 services 只写 SDK 清单字段，并且必须逐项写出 facts.acceptance_criteria.service 里的字段（含 output_schema、materials、min_files、max_files，取值与它完全相同；这就是委托方构建时的验收标准，候选核验也按它），不得写入 required_skill_refs 之类的自定义字段、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归与合入后受管构建列作验收条件，勿另建开发任务。facts.acceptance_criteria.verification 的用例就是验收测试：交付前的候选核验和委托方构建都在隔离 Host 中逐条运行，正例 expected 字段逐字相等、反例错误信息包含 reason 原文，任一不过候选被拒；请把每条用例写成测试并在本地通过。验收标准之外没有其他验收，接入方留验不决定本次交付是否合格。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
+    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并在 catalog 能力的 skills 字段里绑定、输出走版本化 Delivery+Spec 并在能力或步骤的 spec_refs 里绑定；domain.json 的顶层 id 必须等于 facts.manifest_domain_id（已有清单的 id 不同时，改成该 id，不要沿用旧 id；runtime.handlers 的每个键也必须以该 id 加点开头，旧包遗留的处理器改名或删除）；domain.json 的 services 只写 SDK 清单字段，SDK 必填项（id、version、title、handler、modes、input_schema）一个都不能少，并且必须逐项写出 facts.acceptance_criteria.service 里的字段（含 output_schema、materials、min_files、max_files，取值与它完全相同；这就是委托方构建时的验收标准，候选核验也按它），不得写入 required_skill_refs 之类的自定义字段、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归与合入后受管构建列作验收条件，勿另建开发任务。facts.acceptance_criteria.verification 的用例就是验收测试：交付前的候选核验和委托方构建都在隔离 Host 中逐条运行，正例 expected 字段逐字相等、反例错误信息包含 reason 原文，任一不过候选被拒；请把每条用例写成测试并在本地通过。验收标准之外没有其他验收，接入方留验不决定本次交付是否合格。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
     let questions = r#"补问通过 needs_input，summary 只写 @question {"question":"单个公开问题"}。已签事实逐字使用 facts.question。不要夹带历史、编号、路径、答复或下一问。"#;
     let repair = if data.get("repair_of").is_some() {
         let commit = text(ticket, "service_baseline")?;
@@ -149,7 +149,17 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
     } else {
         ""
     };
-    let frozen = format!("{instructions}\n{guidance}\n{questions}\n{repair}{facts}");
+    // Why the last revision of this request stopped and how the delegating side
+    // wants it fixed. A hint for this attempt, not a new requirement.
+    let previous = match data.get("previous_attempt") {
+        Some(attempt) => format!(
+            "上一版委托停止的原因：{}\n委托方的修复提示：{}\n这只是本次重做的提示，不是新增需求；需求和验收标准仍以已签内容为准。\n",
+            attempt["stopped_because"].as_str().unwrap_or_default(),
+            attempt["how_to_fix"].as_str().unwrap_or_default()
+        ),
+        None => String::new(),
+    };
+    let frozen = format!("{instructions}\n{guidance}\n{questions}\n{repair}{previous}{facts}");
 
     data["implementation_context"] = json!({"package_path":directory,"instructions":frozen});
     for key in ["service", "contract"] {

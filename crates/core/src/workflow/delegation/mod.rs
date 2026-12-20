@@ -609,15 +609,30 @@ fn is_stopped(ticket: &Value) -> bool {
 }
 
 /// The request content a receiver was signed on: everything except the revision counter.
+/// A re-issued request keeps the signed content. Besides its revision counter it
+/// may only add `previous_attempt`: why the last revision stopped and how the
+/// delegating side wants it fixed, kept apart from the requirements so the
+/// receiver reads it as a hint, not as new work.
 fn same_signed_request(previous: &Value, next: &Value) -> bool {
     let strip = |data: &Value| {
         let mut data = data.clone();
         if let Some(object) = data.as_object_mut() {
             object.remove("request_revision");
+            object.remove("previous_attempt");
         }
         data
     };
     strip(previous) == strip(next)
+        && next.get("previous_attempt").is_none_or(|attempt| {
+            attempt.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|k| matches!(k.as_str(), "stopped_because" | "how_to_fix"))
+                    && fields
+                        .values()
+                        .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+            })
+        })
 }
 
 fn reissuable(ticket: &Value, root: &str, execution: &str) -> bool {
@@ -1478,6 +1493,16 @@ mod tests {
         assert!(!same_signed_request(
             &signed,
             &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],"note":"x"})
+        )); // The delegating side may say why the last revision stopped and how to fix it.
+        assert!(same_signed_request(
+            &signed,
+            &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],
+                "previous_attempt":{"stopped_because":"候选缺少 title","how_to_fix":"服务块补上 title"}})
+        ));
+        assert!(!same_signed_request(
+            &signed,
+            &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],
+                "previous_attempt":{"stopped_because":"x","new_scope":"y"}})
         ));
     }
     #[test]

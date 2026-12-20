@@ -4,69 +4,184 @@
   "title": "Delegation acceptance criteria",
   "description": "The acceptance criteria of a package delegation. The delegating side writes them once into the delegation contract (source_basis.acceptance_criteria) when the delivery is requested; both sides accept the delivery against exactly these criteria and nothing else.",
   "type": "object",
-  "required": ["package_id", "business", "service", "requires_rpc"],
+  "required": [
+    "package_id",
+    "business",
+    "service",
+    "requires_rpc"
+  ],
   "additionalProperties": false,
   "properties": {
-    "package_id": {"type": "string", "minLength": 1},
+    "package_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "business": {
       "type": "object",
-      "required": ["id", "entry"],
+      "required": [
+        "id",
+        "entry"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "minLength": 1},
-        "entry": {"enum": ["required", "none"]}
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry": {
+          "enum": [
+            "required",
+            "none"
+          ]
+        }
       }
     },
     "service": {
       "type": "object",
-      "required": ["id", "version", "handler", "internal", "modes", "input_schema", "output_schema", "materials", "dependencies", "operations", "resources", "min_files", "max_files"],
+      "required": [
+        "id",
+        "version",
+        "handler",
+        "internal",
+        "modes",
+        "input_schema",
+        "output_schema"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "minLength": 1},
-        "version": {"type": "integer", "minimum": 1},
-        "handler": {"const": "string"},
-        "internal": {"const": false},
-        "modes": {"type": "array", "items": {"enum": ["none", "interactive"]}},
-        "input_schema": {"type": ["object", "null"]},
-        "output_schema": {"type": ["object", "null"]},
-        "materials": {"type": "array"},
-        "dependencies": {"type": "array"},
-        "operations": {"type": ["object", "null"]},
-        "resources": {"type": ["object", "null"]},
-        "min_files": {"type": "integer", "minimum": 0},
-        "max_files": {"type": "integer", "minimum": 0}
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "handler": {
+          "const": "string"
+        },
+        "internal": {
+          "const": false
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "none",
+              "interactive"
+            ]
+          }
+        },
+        "input_schema": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "output_schema": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1
+        },
+        "dependencies": {
+          "type": "array",
+          "minItems": 1
+        },
+        "operations": {
+          "type": "object"
+        },
+        "resources": {
+          "type": "object"
+        },
+        "min_files": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_files": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
-    "requires_rpc": {"type": "array", "items": {"type": "string"}},
+    "requires_rpc": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "first_package": {
       "type": "object",
-      "required": ["businesses", "has_ui"],
+      "required": [
+        "businesses",
+        "has_ui"
+      ],
       "additionalProperties": false,
       "properties": {
-        "businesses": {"const": 1},
-        "has_ui": {"type": "boolean"}
+        "businesses": {
+          "const": 1
+        },
+        "has_ui": {
+          "type": "boolean"
+        }
       }
     },
     "verification": {
       "description": "The acceptance tests: every signed case except hold-out cases, run by the SDK trial runner on both sides.",
       "type": "object",
-      "required": ["kind", "service", "version", "business_id", "cases"],
+      "required": [
+        "kind",
+        "service",
+        "version",
+        "business_id",
+        "cases"
+      ],
       "properties": {
-        "kind": {"const": "service"},
-        "service": {"type": "string"},
-        "version": {"type": "integer"},
-        "business_id": {"type": "string"},
-        "first": {"type": "object"},
+        "kind": {
+          "const": "service"
+        },
+        "service": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "business_id": {
+          "type": "string"
+        },
+        "first": {
+          "type": "object"
+        },
         "cases": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["kind", "input", "expected"],
+            "required": [
+              "kind",
+              "input",
+              "expected"
+            ],
             "properties": {
-              "kind": {"enum": ["positive", "negative", "regression"]},
-              "input": {"type": "object"},
-              "expected": {"type": "object"},
-              "reason": {"type": "string"}
+              "kind": {
+                "enum": [
+                  "positive",
+                  "negative",
+                  "regression"
+                ]
+              },
+              "input": {
+                "type": "object"
+              },
+              "expected": {
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              }
             }
           }
         }

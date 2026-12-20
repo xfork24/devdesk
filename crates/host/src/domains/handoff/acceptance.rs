@@ -174,11 +174,11 @@ pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> 
     );
     differ(
         "min_files",
-        service_want["min_files"] != json!(count(&service["min_files"])),
+        count(&service_want["min_files"]) != count(&service["min_files"]),
     );
     differ(
         "max_files",
-        service_want["max_files"] != json!(count(&service["max_files"])),
+        count(&service_want["max_files"]) != count(&service["max_files"]),
     );
     Ok(found)
 }

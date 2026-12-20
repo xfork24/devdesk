@@ -11,6 +11,33 @@ fn count(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
 }
 
+/// The service fields the package must carry. Only what the contract signs is
+/// stated: an empty list or an absent object is left out, so the developer has
+/// nothing to copy that the SDK manifest would refuse (it refuses `[]`).
+fn service_block(id: Value, version: Value, modes: &Value, schema: &Value) -> Value {
+    let mut block = json!({"id": id, "version": version, "handler": "string", "internal": false,
+        "modes": modes, "input_schema": schema["input_schema"], "output_schema": schema["output_schema"]});
+    for list in ["materials", "dependencies"] {
+        if schema[list]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+        {
+            block[list] = schema[list].clone();
+        }
+    }
+    for object in ["operations", "resources"] {
+        if !schema[object].is_null() {
+            block[object] = schema[object].clone();
+        }
+    }
+    for limit in ["min_files", "max_files"] {
+        if count(&schema[limit]) > 0 {
+            block[limit] = json!(count(&schema[limit]));
+        }
+    }
+    block
+}
+
 /// The criteria for the signed definition, or `None` when it signs no service.
 pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     let signed = h1.get("contract")?;
@@ -27,16 +54,7 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     let mut out = json!({
         "package_id": h1["blueprint"]["domain"],
         "business": {"id": field("business_id"), "entry": if page { "required" } else { "none" }},
-        "service": {
-            "id": field("service"), "version": field("version"),
-            "handler": "string", "internal": false,
-            "modes": signed["delivery_modes"],
-            "input_schema": schema["input_schema"], "output_schema": schema["output_schema"],
-            "materials": schema["materials"].as_array().cloned().unwrap_or_default(),
-            "dependencies": schema["dependencies"].as_array().cloned().unwrap_or_default(),
-            "operations": schema["operations"], "resources": schema["resources"],
-            "min_files": count(&schema["min_files"]), "max_files": count(&schema["max_files"]),
-        },
+        "service": service_block(field("service"), field("version"), &signed["delivery_modes"], schema),
         "requires_rpc": signed["requires_rpc"].as_array().cloned().unwrap_or_default(),
     });
     if h1.get("extension").is_none() {
@@ -80,5 +98,8 @@ mod tests {
         assert_eq!(kinds, vec![json!("positive"), json!("negative")]);
         assert!(stated["verification"].get("pilot").is_none());
         assert!(!stated.to_string().contains("secret"));
+        // Nothing signed is stated as an empty list the SDK manifest would refuse.
+        assert!(stated["service"].get("dependencies").is_none());
+        assert!(stated["service"].get("materials").is_none());
     }
 }

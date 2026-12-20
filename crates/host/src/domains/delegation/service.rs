@@ -234,7 +234,16 @@ pub(crate) fn service_binding(
     Ok(snapshot)
 }
 
-pub(crate) fn service_stop(w: &Workspace, source: &Engine, root: &str, id: &str) -> Result<bool> {
+/// Stops a delegation the service started. `reason` is the concrete error that
+/// made the service stop it, so the delegating side can act on it; without one
+/// the service request itself was withdrawn upstream.
+pub(crate) fn service_stop(
+    w: &Workspace,
+    source: &Engine,
+    root: &str,
+    id: &str,
+    reason: Option<&str>,
+) -> Result<bool> {
     let row = ticket(source, root, id)?;
     match field(&row.value, "status")? {
         "accepted" | "rejected" | "cancelled" => return Ok(true),
@@ -247,7 +256,9 @@ pub(crate) fn service_stop(w: &Workspace, source: &Engine, root: &str, id: &str)
                 &row,
                 "cancelling",
                 json!({
-                    "operator":"service","reason":"上游已撤销本次委托","service_stop":true,"answer":null
+                    "operator":"service",
+                    "reason":reason.map_or_else(|| "上游已撤销本次委托".to_owned(), |r| format!("受托服务步骤反复失败后停止：{r}")),
+                    "service_stop":true,"answer":null
                 }),
             )?;
         }

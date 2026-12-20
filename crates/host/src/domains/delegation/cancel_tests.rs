@@ -58,3 +58,25 @@ fn a_cancellation_of_work_that_was_never_started_settles_too() {
     let out = ledger::item(&engine, &format!("out:{ID}")).unwrap();
     assert_eq!(out.value["status"], "cancelled");
 }
+
+/// A service that stops its delegation because a step keeps failing passes the
+/// concrete reason on, so the delegating side can act on it; it is not reported
+/// as a withdrawal from upstream.
+#[test]
+fn a_service_stop_carries_the_concrete_reason_to_the_delegating_side() {
+    let (_root, w, engine) = scene(json!("a-root-the-receiver-purged"));
+    let row = ledger::item(&engine, &format!("out:{ID}")).unwrap();
+    ledger::update(&engine, &row, "running", json!({})).unwrap();
+    super::service::service_stop(&w, &engine, "source-root", ID, Some("签署依据或授权已失效"))
+        .unwrap();
+    let out = ledger::item(&engine, &format!("out:{ID}")).unwrap();
+    assert!(
+        out.value["reason"]
+            .as_str()
+            .unwrap()
+            .contains("签署依据或授权已失效"),
+        "{}",
+        out.value["reason"]
+    );
+    assert!(!out.value["reason"].as_str().unwrap().contains("上游已撤销"));
+}

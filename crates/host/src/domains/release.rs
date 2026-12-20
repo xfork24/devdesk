@@ -577,6 +577,31 @@ pub(super) fn validate_ticket_source(
     )
 }
 
+/// Whether a delegation's stored source basis is still the current signed one.
+/// The acceptance criteria are written once into the contract and never
+/// recomputed, so they are not compared: a Host upgrade that writes criteria
+/// differently must not invalidate a delegation already in flight.
+pub(super) fn same_basis(stored: &Value, current: &Value) -> bool {
+    let without = |basis: &Value| {
+        let mut basis = basis.clone();
+        if let Some(object) = basis.as_object_mut() {
+            object.remove("acceptance_criteria");
+        }
+        basis
+    };
+    without(stored) == without(current)
+}
+
+#[test]
+fn a_rewritten_criteria_format_does_not_invalidate_a_delegation_in_flight() {
+    let stored = json!({"digest":"d","contract":{"service":"s"},"acceptance_criteria":{"service":{"dependencies":[]}}});
+    let mut current = stored.clone();
+    current["acceptance_criteria"] = json!({"service":{}});
+    assert!(same_basis(&stored, &current));
+    current["digest"] = json!("other");
+    assert!(!same_basis(&stored, &current));
+}
+
 fn check_ticket_authority(
     ticket: &Value,
     basis: &Value,
@@ -584,7 +609,10 @@ fn check_ticket_authority(
     paused: bool,
     cancelling: bool,
 ) -> Result<()> {
-    require(ticket["source_basis"] == *basis, "签署依据或授权已失效")?;
+    require(
+        same_basis(&ticket["source_basis"], basis),
+        "签署依据或授权已失效",
+    )?;
     require(
         !cancelling && *status != StepExecutionStatus::Cancelled,
         "执行已停止",
