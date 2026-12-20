@@ -79,10 +79,8 @@ pub(in crate::domains) fn evidence(
     // The sealed archive must still hash to what the report promised.
     let archive: MaterialRef = serde_json::from_value(package["archive"].clone())
         .map_err(|_| err("reuse_refused", "旧回报的制品引用无效"))?;
-    if engine.store.project_id().as_deref() != Some(archive.project_id.as_str())
-        || archive.size > MAX_ARCHIVE as u64
-    {
-        return Err(err("reuse_refused", "旧回报的制品不属于本项目或超界"));
+    if engine.store.project_id().as_deref() != Some(archive.project_id.as_str()) {
+        return Err(err("reuse_refused", "旧回报的制品不属于本项目"));
     }
     engine.validate_material(&archive)?;
     let bytes = engine.read_material(&archive)?;
