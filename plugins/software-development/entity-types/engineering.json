@@ -218,12 +218,10 @@
           "maxLength": 200
         },
         "initial_requirement": {
-          "type": "string",
-          "maxLength": 8192
+          "type": "string"
         },
         "summary": {
-          "type": "string",
-          "maxLength": 4096
+          "type": "string"
         },
         "target_branch": {
           "type": "string",
@@ -289,7 +287,6 @@
         },
         "materials": {
           "type": "array",
-          "maxItems": 32,
           "uniqueItems": true,
           "items": {
             "type": "object",
@@ -353,45 +350,37 @@
         },
         "objectives": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "scope": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "constraints": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "decisions": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "examples": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "acceptance": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "deliverables": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
+          "minLength": 1
         },
         "implementation_context": {
           "oneOf": [
             {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 12288
+              "minLength": 1
             },
             {
               "type": "object",
@@ -403,8 +392,7 @@
                   "maxLength": 1024
                 },
                 "instructions": {
-                  "type": "string",
-                  "maxLength": 12288
+                  "type": "string"
                 }
               },
               "required": [
