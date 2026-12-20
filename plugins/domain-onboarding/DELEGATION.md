@@ -52,3 +52,14 @@ H1 通过后，先查证当前工具和模型能否满足已确认的业务要�
 `domain-onboarding.onboarding:2` 及 `:3` 应用本节。`:3` 默认采用 Standard 9。修复时填写 `data.defect`，平台根据原签收回执核对并生成 `data.repair_of`。H2 对原签条款的实现退回通过 `answer.retest` 提交反例。正式研发目标选择 Standard 21 后，审批计划前还要核对基线回归、所需文件、创建者和依赖关系。工程步骤在有效 H1 和独立授权后，使用原工具 `workflow.delegation.offer`，入口为 `sdk.domain-package.v2`。以 `blueprint.domain` 为稳定请求键，`revision` 和 `data.request_revision` 从 1 同步递增。对同一修订只能有一张票，由接入服务绑定该票，受托方只能通过原票接单。
 
 沿用既有公开需求字段。新增 `data.service` 选择 `software-development.package-delivery`、`software-development.package-change` 或 `software-development.package-repair`。目录取 `extension.package_path`，新建包在仓库根目录时写 `.`。提交 `materials: []`，仅转交获准的合成样例和说明。不得传来源、仓库凭据、目标分支、原件、隐藏验收答案。Host 按实际签署取回 `contract`，开发任务没有签署、合入、上线权限。收到受管候选，主管须先按原票核实测试、合入和回报摘要，再调用 `workflow.delegation.adopt`。不得为轮询、补问或重启另开研发项目或 Feature。
+
+## 复用早先已完整交付的成果
+
+同一事项的前一个根因自身缺陷失败，而受托侧早已合入、构建并回报完成时，不要重新委托研发。先用 `query.workflow_delegation`（不带参数）查看结果里的 `reusable`：平台只列出已通过无外部依赖判定的旧委托（同目标项目、入口、请求键，回报完成，原发件根已终止，且本根已签的契约与旧委托所依据的一致），每项含 `delegation_id`、`report_digest`、`revision`、合入提交和制品摘要。有候选时仍调用 `workflow.delegation.offer`，入口、请求键、`revision` 取候选的值，`data` 只写 `materials: []` 与 `reuse_of`：
+
+```json
+{"destination":"目标项目 ID","entry":"sdk.domain-package.v2","request_key":"同候选",
+ "revision":2,"data":{"materials":[],"reuse_of":{"delegation_id":"候选编号","report_digest":"候选回报摘要"}}}
+```
+
+平台不会向软件团队再发件，而是在本根建一张已回报的委托，请求和回报沿用旧票；随后由 `verify_delivery` 按原流程核对并 `workflow.delegation.adopt`。平台会逐项核验：回报摘要、旧票状态、同一业务、未被后继修订取代、已签契约一致、原根已终止且未被另一存活根占用、受管归档重算摘要、合入提交仍在目标项目远端主干上。任一项不符会以 `reuse_refused` 拒绝并说明原因，此时按原路径正常委托，不要改写旧票。复用不授予也不转移 H1、H2、H3 或研发授权，本根自己的签署照旧必需。

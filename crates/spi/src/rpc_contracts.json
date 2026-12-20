@@ -3025,7 +3025,9 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/workflow/delegation/mod.rs"
+        "crates/core/src/workflow/delegation/mod.rs",
+        "crates/core/src/workflow/delegation/reuse.rs",
+        "crates/host/src/domains/handoff/reuse.rs"
       ]
     },
     {

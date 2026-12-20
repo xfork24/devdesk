@@ -254,6 +254,63 @@ pub(crate) fn claimed(old: &Value, new_id: &str, new_root: &str, at: u64) -> Val
     next
 }
 
+/// 本项目里新根可以复用的旧委托摘要。只做无外部依赖的判定；外部核验在真正复用时进行。
+/// Agent 只看到摘要，看不到其他根的委托正文。
+pub fn candidates(
+    engine: &Engine,
+    new_root: &str,
+    basis: &Value,
+    managed_entry: impl Fn(&Value) -> bool,
+) -> Result<Vec<Value>> {
+    let source = project(engine)?;
+    let mut found = Vec::new();
+    for row in list(engine, "out:")? {
+        let old = &row.value;
+        let request = &old["request"];
+        let (Some(id), Some(digest)) = (old["id"].as_str(), old["report_digest"].as_str()) else {
+            continue;
+        };
+        if old["root"] == new_root || !managed_entry(&request["entry"]) {
+            continue;
+        }
+        let Ok(spec) = serde_json::from_value::<Offer>(json!({
+            "destination":request["destination"],"entry":request["entry"],
+            "request_key":request["request_key"],"revision":request["revision"],"data":{}}))
+        else {
+            continue;
+        };
+        let asked = Asked {
+            id: id.to_owned(),
+            report_digest: digest.to_owned(),
+        };
+        let Ok(prior) = read_prior(engine, &asked) else {
+            continue;
+        };
+        let facts = Facts {
+            project: &source,
+            new_root,
+            spec: &spec,
+            asked: &asked,
+            old: &prior.old,
+            old_index: &prior.index,
+            old_root_live: prior.old_root_live,
+            claimant_live: prior.claimant_live,
+            basis,
+            evidence: None,
+        };
+        if check_reusable(&facts).is_ok() {
+            let package = &old["report"]["package"];
+            found.push(
+                json!({"delegation_id":id,"report_digest":digest,"status":old["status"],
+                "destination":spec.destination,"entry":spec.entry,"request_key":spec.request_key,
+                "revision":spec.revision,"commit":package["commit"],
+                "archive_sha256":package["archive_sha256"]}),
+            );
+        }
+    }
+    Ok(found)
+}
+
 /// 复用发件：与 `offer` 同一命令身份与指纹公式，因此平台对账与重放照旧适用。
 /// `approve` 取新根的已签依据（与普通发件同一道授权）；`verify` 在事务之前只读取得外部事实。
 pub fn reuse_offer(
@@ -262,8 +319,30 @@ pub fn reuse_offer(
     approve: impl Fn(&Value) -> Result<Option<OfferBasis>>,
     verify: impl Fn(&Value, &Value) -> Result<Value>,
 ) -> Result<Value> {
+    reuse_with(engine, request, &approve, &verify, true)
+}
+
+/// Fixture entry: a test root has no running Agent step to issue the call from. Everything else
+/// (authorization closure, checks, single transaction) is exactly the production path.
+#[cfg(any(test, feature = "test-fixtures"))]
+pub fn reuse_offer_from_idle_step(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    approve: impl Fn(&Value) -> Result<Option<OfferBasis>>,
+    verify: impl Fn(&Value, &Value) -> Result<Value>,
+) -> Result<Value> {
+    reuse_with(engine, request, &approve, &verify, false)
+}
+
+fn reuse_with(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    approve: &impl Fn(&Value) -> Result<Option<OfferBasis>>,
+    verify: &impl Fn(&Value, &Value) -> Result<Value>,
+    issuing: bool,
+) -> Result<Value> {
     retry_offer(|| {
-        let prepared = prepare_reuse(engine, request, &approve, &verify)
+        let prepared = prepare_reuse(engine, request, approve, verify, issuing)
             .map_err(|e| e.technical_not_applied())?;
         match prepared {
             PreparedOffer::Replay(result) => Ok(result),
@@ -277,6 +356,7 @@ fn prepare_reuse(
     request: &PlatformToolRequest,
     approve: &impl Fn(&Value) -> Result<Option<OfferBasis>>,
     verify: &impl Fn(&Value, &Value) -> Result<Value>,
+    issuing: bool,
 ) -> Result<PreparedOffer> {
     let source = project(engine)?;
     let spec: Offer = serde_json::from_value(request.arguments.clone())
@@ -308,7 +388,7 @@ fn prepare_reuse(
     require(
         !parent.instance.paused
             && !parent.instance.cancel_requested
-            && step.status == StepExecutionStatus::Running,
+            && (!issuing || step.status == StepExecutionStatus::Running),
         "原工作已不允许委托",
     )?;
     let rows = engine.store.read_resources(&[

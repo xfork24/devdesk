@@ -27,7 +27,9 @@ pub(crate) mod reuse;
 pub(crate) use observed::observed_watches;
 pub(crate) use prior_basis::previous_basis;
 pub(crate) use retry::{attach_receipts, record_latest};
-pub use reuse::reuse_offer;
+#[cfg(any(test, feature = "test-fixtures"))]
+pub use reuse::reuse_offer_from_idle_step;
+pub use reuse::{candidates as reusable_candidates, reuse_offer};
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
 #[derive(Debug, Clone, Serialize, Deserialize)]

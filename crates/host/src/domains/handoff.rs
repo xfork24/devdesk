@@ -7,6 +7,7 @@ use devdesk_domain::{Result, configuration_hash, require};
 pub(super) mod contract;
 pub(super) mod plan;
 pub(super) mod repair;
+pub(super) mod reuse;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {

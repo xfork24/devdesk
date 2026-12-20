@@ -162,6 +162,13 @@ impl DomainReader for ProjectReader {
                 release::service(&workspace, engine, request)
             }
             "material.process" => crate::material_processor::workflow_process(engine, request),
+            "workflow.delegation.offer" if handoff::reuse::requested(request) => {
+                let workspace = self
+                    .workspace
+                    .upgrade()
+                    .ok_or_else(|| err("storage", "项目已关闭"))?;
+                handoff::reuse::offer(&workspace, engine, request)
+            }
             "workflow.delegation.offer" => {
                 let request = &handoff::repair::resolve(engine, request)?;
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {

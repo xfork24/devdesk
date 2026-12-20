@@ -251,10 +251,11 @@ impl PlatformExtension for EngineeringPlatformExtension {
         &self,
         root: &Path,
         project: &str,
-        target_ref: &str,
+        connection: &Value,
         revision: &str,
     ) -> Result<Value> {
-        handoff::verify_published(root, project, target_ref, revision)
+        let branch = connection["mainline"].as_str().unwrap_or("main");
+        handoff::verify_published(root, project, branch, revision)
     }
 
     fn id(&self) -> &str {

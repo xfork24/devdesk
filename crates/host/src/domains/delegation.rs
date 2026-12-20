@@ -12,6 +12,9 @@ use uuid::Uuid;
 #[cfg(test)]
 #[path = "delegation/chain_tests.rs"]
 mod chain_tests;
+#[cfg(test)]
+#[path = "delegation/reuse_tests.rs"]
+mod reuse_tests;
 mod service;
 #[cfg(test)]
 #[path = "delegation/structured_tests.rs"]
@@ -157,6 +160,11 @@ pub(super) fn inspect(
     )?;
     if request.arguments.get("delegation_id").is_none() {
         super::release::lifecycle::inspect(engine, request, &mut result)?;
+        // Earlier finished deliveries this root may reuse (summary only, never their requests).
+        let reusable = super::handoff::reuse::candidates(engine, request).unwrap_or_default();
+        if !reusable.is_empty() {
+            result["reusable"] = json!(reusable);
+        }
     } else {
         // Read only the link to a previously signed candidate. Do not grant the
         // recipient's project view or copy the original request into the tool.
@@ -1037,7 +1045,8 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         status,
         "accepted" | "reported" | "rejected" | "cancelled" | "expired" | "failed"
     ) {
-        if matches!(status, "accepted" | "reported" | "failed") {
+        // A reused ticket never had a receiver to mirror; only its delivery job is cleared.
+        if matches!(status, "accepted" | "reported" | "failed") && o["reuse"].is_null() {
             let destination = field(&o["request"], "destination")?;
             let target = w.project_engine(Some(destination))?;
             let receiver = ledger::item(&target, &format!("in:{id}"))?;
