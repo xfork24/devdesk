@@ -537,7 +537,7 @@ impl Engine {
                 !commit.execution_active(&selected)?,
                 "受影响的执行或子流程仍有活动写者或未完成的调用",
             )?;
-            self.cancel_quiescent_native_children(commit, &selected.execution, 0)?;
+            self.cancel_quiescent_native_children(commit, &selected.execution)?;
             let current = &selected.execution;
             let physical = root
                 .instance
@@ -800,7 +800,6 @@ impl Engine {
         &self,
         commit: &mut WorkflowCommit<'_>,
         execution: &StepExecution,
-        depth: usize,
     ) -> Result<()> {
         let selected = one(
             self.store.as_ref(),
@@ -869,7 +868,7 @@ impl Engine {
                             "子流程仍有未知副作用，不能取消并返工",
                         ));
                     }
-                    self.cancel_quiescent_native_children(commit, execution, depth + 1)?;
+                    self.cancel_quiescent_native_children(commit, execution)?;
                 }
                 if !matches!(
                     child.instance.status,

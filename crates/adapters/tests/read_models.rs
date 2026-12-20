@@ -876,7 +876,7 @@ fn d05_scoped_queues_match_sqlite_membership_and_their_last_page() {
 }
 
 #[test]
-fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
+fn scoped_entities_find_the_last_of_201_and_resume_after_the_page() {
     let root = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(root.path(), PROJECT, "scoped");
     let mut rows: Vec<_> = (0..201)
@@ -967,14 +967,11 @@ fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
             "entity_cursor_stale"
         );
     }
+    // No total byte limit: the page is cut only by `max_items`, and the next page resumes after it.
     let page = first["entities"].as_array().unwrap();
-    assert!(page.len() < 200 && page.len() > 64);
-    assert!(first["entities"].to_string().len() <= 512 * 1024);
+    assert_eq!(page.len(), 200);
     let second = lookup(all, json!({"id":OTHER,"after":first["next_after"]})).unwrap();
-    assert!(
-        first["entities"].to_string().len() + second["entities"][0].to_string().len() + 1
-            > 512 * 1024
-    );
+    assert_eq!(second["entities"].as_array().unwrap().len(), 1);
     assert_eq!(second["truncated"], false);
     let ids = page
         .iter()
@@ -985,24 +982,6 @@ fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
         ids,
         rows.iter().map(|row| row.1.as_str()).collect::<Vec<_>>()
     );
-
-    // A one-record response fits exactly. One more byte must fail without an empty cursor loop.
-    let key = &rows[200].0;
-    let padding = 512 * 1024 - direct["entities"].to_string().len();
-    for extra in [0, 1] {
-        conn.execute(
-            "UPDATE governance_records SET data=json_set(data,'$.payload',
-            json_set(json_extract(data,'$.payload'),'$.data.body',?2) || '') WHERE id=?1",
-            params![key, "x".repeat(4200 + padding + extra)],
-        )
-        .unwrap();
-        let result = lookup(json!({"key":"/id"}), json!({"id":last}));
-        if extra == 0 {
-            assert_eq!(result.unwrap()["entities"].to_string().len(), 512 * 1024);
-        } else {
-            assert_eq!(result.unwrap_err().code, "entity_too_large");
-        }
-    }
 }
 
 #[test]

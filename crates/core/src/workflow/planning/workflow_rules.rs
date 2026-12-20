@@ -76,12 +76,12 @@ impl WorkflowCommit<'_> {
         }
     }
     pub fn execution_active(&mut self, resources: &WorkflowResources) -> Result<bool> {
-        self.execution_activity(&resources.execution, 0)
+        self.execution_activity(&resources.execution)
     }
     pub fn archived_execution_active(&mut self, execution: &StepExecution) -> Result<bool> {
-        self.execution_activity(execution, 0)
+        self.execution_activity(execution)
     }
-    fn execution_activity(&mut self, execution: &StepExecution, depth: usize) -> Result<bool> {
+    fn execution_activity(&mut self, execution: &StepExecution) -> Result<bool> {
         let mut active = false;
         if let Some(session) = &execution.session_id {
             let workers = one(self.engine.store.as_ref(), "session_live_workers", session)?;
@@ -154,7 +154,7 @@ impl WorkflowCommit<'_> {
                         "原子执行归属不符",
                     )?;
                     self.witness([version(&selected)])?;
-                    active |= self.execution_activity(&step, depth + 1)?;
+                    active |= self.execution_activity(&step)?;
                 }
             }
         }

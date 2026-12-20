@@ -747,7 +747,7 @@ impl Engine {
                 !commit.execution_active(&resources)?,
                 "子流程仍有活动执行者或未知副作用",
             )?;
-            self.cancel_quiescent_native_children(commit, e, 0)?;
+            self.cancel_quiescent_native_children(commit, e)?;
             commit.new_record(
                 record(
                     "workflow_execution_history",

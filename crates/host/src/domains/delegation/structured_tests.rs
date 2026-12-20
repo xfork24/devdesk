@@ -42,6 +42,10 @@ fn plain_and_malformed_questions_stay_plain() {
     ] {
         assert!(structured_question(reason).is_none(), "{reason}");
     }
+}
+
+#[test]
+fn the_number_of_options_is_not_capped() {
     let many = (0..9)
         .map(|n| format!(r#"{{"id":"o{n}","label":"l"}}"#))
         .collect::<Vec<_>>()
@@ -50,7 +54,7 @@ fn plain_and_malformed_questions_stay_plain() {
         structured_question(&format!(
             r#"@question{{"question":"x","options":[{many}]}}"#
         ))
-        .is_none()
+        .is_some()
     );
 }
 
@@ -75,17 +79,20 @@ fn an_answer_chooses_among_the_offered_options_only() {
 }
 
 #[test]
-fn references_are_typed_and_bounded() {
+fn references_are_typed_and_not_capped() {
     let q = json!({"id":"q"});
     let refs = answer_structure(&json!({"refs":[{"type":"material","id":"m"}]}), &q)
         .unwrap()
         .1;
     assert_eq!(refs, vec![json!({"type":"material","id":"m"})]);
     assert!(answer_structure(&json!({"refs":[{"type":"bad","id":"m"}]}), &q).is_err());
-    let too_many: Vec<Value> = (0..17)
+    let many: Vec<Value> = (0..17)
         .map(|n| json!({"type":"clause","id":format!("c{n}")}))
         .collect();
-    assert!(answer_structure(&json!({"refs":too_many}), &q).is_err());
+    assert_eq!(
+        answer_structure(&json!({"refs":many}), &q).unwrap().1.len(),
+        17
+    );
 }
 
 #[test]

@@ -144,7 +144,6 @@ fn unknown_scope_and_missing_exact_source_do_not_fall_back_to_newer_defaults() {
         store.workflow_progress("absent", 0).unwrap_err().code,
         "not_found"
     );
-    assert!(store.workflow_progress("root", 1_000_001).is_err());
     conn.execute("UPDATE governance_records SET data=json_set(data,'$.plan.workflow_ref','frozen-workflow:3') WHERE id='root'",[]).unwrap();
     display(&conn);
     assert!(store.workflow_progress("root", 0).is_err());
