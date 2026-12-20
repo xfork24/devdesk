@@ -381,3 +381,164 @@ fn a_second_root_may_take_the_delivery_only_after_the_first_taker_has_ended() {
     assert_eq!(old["reuse_claim"]["root"], second["id"]);
     assert_eq!(old["reuse_history"][0]["root"], first["id"]);
 }
+
+#[test]
+fn a_report_edited_after_signing_is_refused_by_its_digest() {
+    let scene = scene();
+    let digest = digest(&scene);
+    let row = ledger::item(&scene.engine, &format!("out:{OLD}")).unwrap();
+    let mut forged = row.value.clone();
+    forged["report"]["package"]["commit"] = json!("f".repeat(40));
+    scene
+        .engine
+        .store
+        .extension_state_put(ledger::NAMESPACE, &row.key, Some(row.revision), &forged)
+        .unwrap();
+    let new = start(&scene.w, &scene.project, &scene.workflow);
+    let error = reuse(
+        &scene,
+        &request(&scene.project, &scene.w, &new, &digest),
+        basis("new"),
+        &std::cell::Cell::new(0),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "reuse_refused");
+    assert!(error.message.contains("回报摘要"), "{}", error.message);
+    assert!(
+        ledger::get(
+            &scene.engine,
+            &format!("root:{}", new["id"].as_str().unwrap())
+        )
+        .unwrap()
+        .is_none()
+    );
+}
+
+#[test]
+fn adopting_again_with_another_payload_or_while_a_live_root_holds_it_is_refused() {
+    let scene = scene();
+    let digest = digest(&scene);
+    let new = start(&scene.w, &scene.project, &scene.workflow);
+    let good = request(&scene.project, &scene.w, &new, &digest);
+    let checked = std::cell::Cell::new(0);
+    reuse(&scene, &good, basis("new"), &checked).unwrap();
+    let held = ledger::list(&scene.engine, "").unwrap();
+
+    // The same root names the same business again with a different payload: no second ticket.
+    let mut again = good.clone();
+    again.arguments["data"]["note"] = json!("again");
+    assert!(reuse(&scene, &again, basis("new"), &checked).is_err());
+    assert_eq!(checked.get(), 1);
+    assert_eq!(ledger::list(&scene.engine, "").unwrap(), held);
+
+    // While the first taker is live, no other root even sees the delivery as reusable.
+    let others = |scene: &Scene| {
+        ledger::reusable_candidates(&scene.engine, "another-root", &basis("new"), |_| true).unwrap()
+    };
+    assert!(others(&scene).is_empty());
+    cancel(&scene.w, &scene.project, &new);
+    let listed = others(&scene);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["delegation_id"], OLD);
+    assert_eq!(listed[0]["commit"], COMMIT);
+    // A root whose signed contract differs sees nothing.
+    let mut changed = basis("new");
+    changed["contract"]["service"] = json!("another.service");
+    assert!(
+        ledger::reusable_candidates(&scene.engine, "another-root", &changed, |_| true)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_join_step_reads_the_adopted_report_merge_commit_and_archive_from_the_ticket() {
+    let scene = scene();
+    let digest = digest(&scene);
+    let new = start(&scene.w, &scene.project, &scene.workflow);
+    let request = request(&scene.project, &scene.w, &new, &digest);
+    let receipt = reuse(&scene, &request, basis("new"), &std::cell::Cell::new(0)).unwrap();
+    let id = receipt["delegation_id"].as_str().unwrap();
+    let row = ledger::item(&scene.engine, &format!("out:{id}")).unwrap();
+    dispatch(
+        &scene.w,
+        "workflow.delegation.review",
+        &json!({"project_id":scene.project,"expected_revision":row.revision,"delegation_id":id,"report_digest":digest}),
+        RequestOrigin::Fixture,
+    )
+    .unwrap();
+    // The reviewer's own query, bound to the new root, returns the adopted delivery.
+    let seen = ledger::inspect_bound(
+        &scene.engine,
+        &scene.project,
+        &request.owner_id,
+        &request.instance_id,
+        &json!({"delegation_id":id}),
+    )
+    .unwrap();
+    assert_eq!(seen["status"], "accepted");
+    assert_eq!(seen["report_digest"], digest.as_str());
+    assert_eq!(seen["report"]["package"]["commit"], COMMIT);
+    assert_eq!(
+        seen["report"]["package"]["archive"]["sha256"],
+        "c".repeat(64)
+    );
+    assert_eq!(seen["source_basis"]["confirmation_id"], "new");
+    assert_eq!(seen["reuse"]["of"], OLD);
+    assert_eq!(seen["reuse"]["evidence"]["published"]["contains"], true);
+    assert_eq!(seen["request_key"], KEY);
+    // The build step's own conditions (`release::implementation`) hold on the adopted ticket.
+    let ticket = ledger::item(&scene.engine, &format!("out:{id}"))
+        .unwrap()
+        .value;
+    let artifact = &ticket["report"]["package"];
+    assert!(
+        ticket["root"] == new["id"]
+            && ticket["source"] == scene.project.as_str()
+            && ticket["report_digest"] == configuration_hash(&ticket["report"])
+            && ticket["report"]["status"] == "completed"
+            && artifact["archive_sha256"] == artifact["archive"]["sha256"]
+            && artifact["request_revision"] == ticket["request"]["revision"]
+            && artifact["commit"].is_string()
+            && ticket["status"] == "accepted"
+    );
+    let index = ledger::item(
+        &scene.engine,
+        &format!("root:{}", new["id"].as_str().unwrap()),
+    )
+    .unwrap()
+    .value;
+    assert_eq!(index["latest_by_key"][KEY]["id"], id);
+}
+
+#[test]
+fn the_hosts_evidence_refuses_a_delivery_the_receiver_never_recorded() {
+    let scene = scene();
+    let engineering = project(&scene.w, "engineering");
+    let mut old = ledger::item(&scene.engine, &format!("out:{OLD}"))
+        .unwrap()
+        .value;
+    old["request"]["destination"] = json!(engineering);
+    let error =
+        crate::domains::handoff::reuse::evidence(&scene.w, &scene.engine, &old).unwrap_err();
+    assert_eq!(error.code, "reuse_refused");
+    assert!(
+        error.message.contains("接收方没有该委托的收件记录"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn the_operator_lists_reusable_work_for_a_root_only_once_it_holds_a_signed_definition() {
+    let scene = scene();
+    let new = start(&scene.w, &scene.project, &scene.workflow);
+    let error = dispatch(
+        &scene.w,
+        "query.workflow_delegation",
+        &json!({"project_id":scene.project,"view":"reusable","root":new["id"]}),
+        RequestOrigin::Fixture,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "reuse_refused");
+}

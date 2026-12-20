@@ -181,6 +181,9 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
         "service_stop":row.value["service_stop"].as_bool(), "stop_receipt":row.value["stop_receipt"],
         "delivery":row.value["delivery"].as_str(),
         "change_request":answer("change_request"), "last_answer":answer("last_answer"),
+        "reuse":row.value["reuse"].as_object().map(|_| json!({"of":row.value["reuse"]["of"],
+            "report_digest":row.value["reuse"]["report_digest"],"verified_at":row.value["reuse"]["verified_at"],
+            "evidence":row.value["reuse"]["evidence"]})),
         "request_key":row.value["request"]["request_key"],
         "request_revision":row.value["request"]["revision"],
         "thread":thread::view(row)

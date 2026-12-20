@@ -192,6 +192,10 @@ pub(super) fn dispatch(
     let project = field(p, "project_id")?;
     let engine = workspace.project_engine(Some(project))?;
     if method == "query.workflow_delegation" {
+        if p["view"] == "reusable" {
+            let items = super::handoff::reuse::candidates_for_root(&engine, field(p, "root")?)?;
+            return Ok(json!({"items":items}));
+        }
         let prefix = match p["view"].as_str() {
             Some("entries") => "entry:",
             Some("received") => "in:",

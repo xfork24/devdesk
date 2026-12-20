@@ -46,7 +46,11 @@ pub(in crate::domains) fn offer(
 }
 
 /// Read-only facts about the earlier delivery, taken from the Host's own stores.
-fn evidence(workspace: &Workspace, engine: &Engine, old: &Value) -> Result<Value> {
+pub(in crate::domains) fn evidence(
+    workspace: &Workspace,
+    engine: &Engine,
+    old: &Value,
+) -> Result<Value> {
     let package = &old["report"]["package"];
     let commit = value(package, "commit")?;
     let id = value(old, "id")?;
@@ -115,5 +119,34 @@ pub(in crate::domains) fn candidates(
     else {
         return Ok(vec![]);
     };
+    ledger::reusable_candidates(engine, root, &basis, managed)
+}
+
+/// The operator's view of the same list for a root: `query.workflow_delegation` with
+/// `view: "reusable"` and the new root. Unlike the Agent's best-effort list, a root that has no
+/// signed definition yet is reported as the reason, not as an empty list.
+pub(in crate::domains) fn candidates_for_root(engine: &Engine, root: &str) -> Result<Vec<Value>> {
+    let facts = WorkflowHeaderFacts::read(engine, root)?;
+    let issuing = facts
+        .instance
+        .steps
+        .iter()
+        .find(|run| {
+            facts.instance.plan.document.steps.iter().any(|step| {
+                step.key == run.step
+                    && step
+                        .tags
+                        .iter()
+                        .any(|tag| tag == "decision-source:current-definition")
+            })
+        })
+        .ok_or_else(|| err("reuse_refused", "该根没有发起研发委托的步骤"))?;
+    let basis = super::super::release::signed_requirements_input(engine, root, &issuing.id)
+        .map_err(|e| {
+            err(
+                "reuse_refused",
+                format!("该根尚无可核对的已签定义：{}", e.message),
+            )
+        })?;
     ledger::reusable_candidates(engine, root, &basis, managed)
 }

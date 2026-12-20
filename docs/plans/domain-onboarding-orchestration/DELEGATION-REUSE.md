@@ -33,7 +33,7 @@
 
 没有接收方票（`in:`）和投递任务（`job:`）；Host 的 `advance` 对带 `reuse` 的票只清理任务，不再镜像状态到接收方。
 
-调用方怎么知道旧票？`query.workflow_delegation` 不带 `delegation_id` 时，Host 在结果里追加 `reusable`：同项目、同请求键、通过**无外部依赖**的判定（见 §4 的 1–8）的候选，含 `delegation_id`、`report_digest`、修订、合入提交、制品摘要。Agent 看不到其他根的工单正文，只看到这份摘要。
+调用方怎么知道旧票？`query.workflow_delegation` 不带 `delegation_id` 时，Host 在结果里追加 `reusable`：同项目、同请求键、通过**无外部依赖**的判定（见 §4 的 1–8）的候选，含 `delegation_id`、`report_digest`、修订、合入提交、制品摘要。Agent 看不到其他根的工单正文，只看到这份摘要。操作员用 `query.workflow_delegation` 的 `view:"reusable"` 加 `root`（新根）取同一份列表；该根尚无已签定义时返回 `reuse_refused` 并说明原因，而不是空列表。接续后 `verify_delivery` 的 `query.workflow_delegation(delegation_id)` 投影含 `report`、`report_digest`、`source_basis`（新根的）和 `reuse`（来源票、验证时间、外部证据），`build` 的 `implementation()` 条件在被采纳的票上全部成立（受管 ZIP 取自回报的归档引用）。
 
 ### 3.1 “操作员或授权主管执行”
 
@@ -84,6 +84,12 @@ Host 再补外部/跨库核验，结果作为 `evidence` 传入同一判定（`e
 4. 变更落在 `preview → quiesce → apply` 内，保留旧执行与拒绝记录，新修订的摘要照常记录。
 
 此变体需要改 `domain` 的结构授权（工具步骤的“只追加参数”授权）与 `core` 的计划预览，范围与风险大于本次，列为后续；未做之前，同类失败走本文 §3 的跨根复用，或在失败根上走既有 `workflow.step.rework`。
+
+## 6.1 测试覆盖
+
+- 内核判定单测（`reuse/tests.rs`，14 项）：每一项拒绝（摘要被改/不符、状态、跨项目/本根/连环复用、业务不同、被取代、契约不一致、原根存活、占用者存活、回报凭证不全、外部证据不符、远端找不到合入提交、`reuse_of` 形状错误）；
+- 真实台账集成（`delegation/reuse_tests.rs`，9 项）：接续+运营者签收+`advance` 清理任务、同命令重放无二次效果且不再核验、拒绝后台账逐字不变、回报落库后被改被摘要拒绝、同根换载荷再采纳被拒、存活占用者阻止他根、占用者终止后改占并留 `reuse_history`、接收方无收件记录被 Host 证据拒绝、`view:"reusable"` 路由；
+- 真实 git 只读核对（`tests/published_head.rs`）：identical / ancestor / diverged / unknown_head。
 
 ## 7 局限（如实记录）
 
