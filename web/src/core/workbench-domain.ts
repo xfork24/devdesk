@@ -40,6 +40,8 @@ export type DomainView = {
   receive_action?: string | null;
   businesses?: BusinessPage[];
   id: string;
+  title?: string | null;
+  description?: string | null;
   digest: string;
   version: string;
   epoch: number;
@@ -229,18 +231,24 @@ export async function soleDomainProject(
 export const serviceViewOf = (service: { id: string; version: number }) =>
   `service:${service.id}@${service.version}`;
 
-/** When the package's home page is a business's own service page (the home
- * binding opens the business entry), the shell opens the platform's standard
- * page for that business's service instead: one maintained page, not a copy
- * in every package. Workbench packages without businesses keep their home. */
-export function standardServiceHome(directory?: Directory) {
+/** The platform's overview of a package: its name, version and services. */
+export const PACKAGE_OVERVIEW = "overview";
+
+/** A package whose home page is a business's own service page (the home
+ * binding opens a business entry) opens on the platform's package overview;
+ * each service has its own tab with the platform's standard page. Workbench
+ * packages without businesses keep their own home. */
+export function hasBusinessHome(directory?: Directory): boolean {
   const binding = supportedTarget(directory)?.bindings.find(({ home }) => home);
-  if (!binding) return undefined;
-  const business = directory?.businesses?.find(
+  if (!binding) return false;
+  return !!directory?.businesses?.some(
     (b) => b.entry && b.entry === binding.entry && b.services.length > 0,
   );
-  return business ? serviceViewOf(business.services[0]) : undefined;
 }
+
+/** The name a person reads for a package: its declared title, else its id. */
+export const domainTitle = (domain: { id: string; title?: string | null }) =>
+  domain.title || domain.id;
 
 export function workbenchEntry(directory?: Directory) {
   return supportedTarget(directory)?.bindings.find(({ home }) => home)
@@ -286,6 +294,14 @@ export function resolveDomainView(
       domain.contributions?.some(({ id }) => id === selectedView),
     );
     if (byContribution) return byContribution;
+    const byService = domains.find((domain) =>
+      domain.businesses?.some((business) =>
+        business.services.some(
+          (service) => serviceViewOf(service) === selectedView,
+        ),
+      ),
+    );
+    if (byService) return byService;
   }
   if (directory?.active?.digest) {
     const primary = domains.find(

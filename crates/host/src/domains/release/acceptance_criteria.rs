@@ -101,6 +101,50 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     Some(out)
 }
 
+/// The names the requester gave the package and its service, as the
+/// workbench shows them (package name, service tab). Both the implementer's
+/// candidate check and the delegator's build check use this one rule.
+pub(in crate::domains) fn naming_mismatches(manifest: &Value, want: &Value) -> Vec<String> {
+    let naming = &want["naming"];
+    let mut found = Vec::new();
+    if let Some(title) = naming["package_title"].as_str()
+        && manifest["title"].as_str() != Some(title)
+    {
+        found.push("package_title".into());
+    }
+    if let Some(title) = naming["service_title"].as_str() {
+        let service = &want["service"];
+        let named = manifest["services"].as_array().is_some_and(|items| {
+            items.iter().any(|s| {
+                s["id"] == service["id"]
+                    && s["version"] == service["version"]
+                    && s["title"].as_str() == Some(title)
+            })
+        });
+        if !named {
+            found.push("service.title".into());
+        }
+    }
+    found
+}
+
+/// The requester's names from the onboarding request (`naming`), trimmed;
+/// `None` when the request names neither.
+pub(in crate::domains) fn requested_naming(request: Option<&Value>) -> Option<Value> {
+    let naming = request?.get("naming")?;
+    let mut out = serde_json::Map::new();
+    for key in ["package_title", "service_title"] {
+        if let Some(title) = naming[key]
+            .as_str()
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && t.chars().count() <= 64)
+        {
+            out.insert(key.into(), json!(title));
+        }
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
 /// The signed `service_schema.materials` names platform material operations
 /// (for example `recognize` for OCR); a file type or an unknown name there
 /// signs a service that can never call the platform's material processing.
@@ -163,6 +207,30 @@ pub(in crate::domains) fn manifest_issues(h1: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_requested_names_are_the_package_title_and_the_service_title() {
+        let request =
+            json!({"naming":{"package_title":" 打桩日报 ","service_title":"打桩记录日报"}});
+        let naming = requested_naming(Some(&request)).unwrap();
+        assert_eq!(
+            naming,
+            json!({"package_title":"打桩日报","service_title":"打桩记录日报"})
+        );
+        assert!(requested_naming(Some(&json!({"naming":{"package_title":" "}}))).is_none());
+        assert!(requested_naming(Some(&json!({}))).is_none());
+        let want = json!({"naming":naming,"service":{"id":"p.s","version":1}});
+        let named = json!({"title":"打桩日报","services":[{"id":"p.s","version":1,"title":"打桩记录日报"}]});
+        assert!(naming_mismatches(&named, &want).is_empty());
+        let unnamed = json!({"services":[{"id":"p.s","version":1,"title":"其他"}]});
+        assert_eq!(
+            naming_mismatches(&unnamed, &want),
+            vec!["package_title", "service.title"]
+        );
+        assert!(
+            naming_mismatches(&unnamed, &json!({"service":{"id":"p.s","version":1}})).is_empty()
+        );
+    }
 
     #[test]
     fn the_tests_are_every_signed_case_but_the_hold_out_and_carry_no_pilot_audience() {

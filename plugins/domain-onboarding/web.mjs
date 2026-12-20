@@ -295,6 +295,10 @@ function NewMatter({
   );
   const [modify, setModify] = useState(false);
   const [frontend, setFrontend] = useState("external");
+  // Names people read in the workbench: the package name (new package only)
+  // and the service tab name. They become part of the acceptance criteria.
+  const [packageTitle, setPackageTitle] = useState("");
+  const [serviceTitle, setServiceTitle] = useState("");
   const [repositoryMode, setRepositoryMode] = useState("create");
   const [repositoryName, setRepositoryName] = useState("");
   const [repositoryPrivate, setRepositoryPrivate] = useState(true);
@@ -412,6 +416,18 @@ function NewMatter({
             frontend,
             repository_request: repositoryRequest,
             delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
+            ...((packageTitle.trim() && !expanding) || serviceTitle.trim()
+              ? {
+                  naming: {
+                    ...(packageTitle.trim() && !expanding
+                      ? { package_title: packageTitle.trim() }
+                      : {}),
+                    ...(serviceTitle.trim()
+                      ? { service_title: serviceTitle.trim() }
+                      : {}),
+                  },
+                }
+              : {}),
             ...(expanding
               ? {
                   target: {
@@ -425,6 +441,8 @@ function NewMatter({
         changed();
         setFiles([]);
         setForm({ ...form, title: "", request: "" });
+        setPackageTitle("");
+        setServiceTitle("");
         await open({ id: request_id, service: lifecycle });
         return;
       }
@@ -591,6 +609,39 @@ function NewMatter({
             !unified &&
               h("option", { value: "report" }, "双表制表 · 试装与上线"),
           ),
+        ),
+      unified &&
+        !draft &&
+        !expanding &&
+        h(
+          "label",
+          null,
+          "领域包名",
+          h("input", {
+            value: packageTitle,
+            maxLength: 64,
+            placeholder: "工作台显示的领域包名称，如：打桩日报",
+            onChange: (e) => {
+              setPackageTitle(e.target.value);
+              changed();
+            },
+          }),
+        ),
+      unified &&
+        !draft &&
+        h(
+          "label",
+          null,
+          modify ? "领域服务名（改名时填写）" : "领域服务名",
+          h("input", {
+            value: serviceTitle,
+            maxLength: 64,
+            placeholder: "页签显示的服务名称，如：打桩记录日报",
+            onChange: (e) => {
+              setServiceTitle(e.target.value);
+              changed();
+            },
+          }),
         ),
       unified &&
         !draft &&

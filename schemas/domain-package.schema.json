@@ -8,6 +8,8 @@
     "format": { "const": 2 },
     "id": { "$ref": "#/$defs/identifier", "not": { "pattern": "^[Cc][Oo][Rr][Ee]$" } },
     "version": { "$ref": "#/$defs/identifier" },
+    "title": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S", "description": "领域包名：工作台显示的包名称；id 仍是唯一键。"},
+    "description": {"type": "string", "maxLength": 500, "description": "领域包简介，显示在包概览中。"},
     "domain_protocol": { "const": 3 },
     "requires": { "$ref": "#/$defs/requires" },
     "entity_types": { "$ref": "#/$defs/path", "pattern": "^configurations/entity-types/.+[.]json$" },

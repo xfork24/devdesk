@@ -1,11 +1,10 @@
 import { ServiceDecision, ServiceProgress } from "./ServiceDecision";
+import { RecordsReview, ResultView } from "./ServiceViews";
 import {
-  RecordsReview,
-  ResultView,
   recordsReview,
   resultLayout,
   type ServiceUi,
-} from "./ServiceViews";
+} from "./service-view-data";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
 

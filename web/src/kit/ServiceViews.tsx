@@ -1,143 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
-
-/** Optional presentation hints a service may carry in its contract
- * (`services[].ui`). Data only: they choose among the platform's standard
- * views and never contain code. Every hint may be left out; the page then
- * infers the same views from the schemas. */
-export type ServiceUi = {
-  fields?: Record<
-    string,
-    { label?: string; order?: number; widget?: string; hidden?: boolean }
-  >;
-  files?: { label?: string; accept?: string[] };
-  result?: {
-    view?: "table" | "fields" | "raw";
-    table?: string;
-    columns?: string[];
-    labels?: Record<string, string>;
-    /** Scalar result fields worth showing; none are shown otherwise. */
-    fields?: string[];
-    confidence?: string;
-    flags?: Record<string, string>;
-    threshold?: number;
-  };
-  interaction?: {
-    view?: "records" | "form";
-    rows?: string;
-    cells?: string;
-    columns?: string[];
-  };
-  slots?: Record<string, { contribution: string }>;
-};
-
-/** A region of a source image, as fractions of its width and height. */
-type Box = { x: number; y: number; w: number; h: number };
-/** What the page knows about one cell ("<row>:<field>"). */
-type CellInfo = {
-  confidence?: number;
-  box?: Box;
-  file?: number;
-  flags: string[];
-  pending: boolean;
-};
-
-const isObjectArray = (schema: Row | undefined) =>
-  schema?.type === "array" && schema.items?.type === "object";
-const isStringList = (schema: Row | undefined) =>
-  schema?.type === "array" && schema.items?.type === "string";
-const percent = (value?: number) =>
-  value == null || Number.isNaN(value) ? "" : `${Math.round(value * 100)}%`;
-const asBox = (value: unknown): Box | undefined => {
-  const b = value as Row | undefined;
-  return b &&
-    [b.x, b.y, b.w, b.h].every((n) => typeof n === "number" && n >= 0 && n <= 1)
-    ? { x: b.x, y: b.y, w: b.w, h: b.h }
-    : undefined;
-};
-
-/** How a result is laid out: one table (an array of objects) with its
- * columns, the per-row lists that flag cells, an optional confidence list,
- * and the scalar fields the contract asks to show. */
-export function resultLayout(output: Row | undefined, ui?: ServiceUi) {
-  const props: Row = output?.properties ?? {};
-  const hint = ui?.result ?? {};
-  const confidence =
-    hint.confidence ??
-    Object.keys(props).find(
-      (key) =>
-        isObjectArray(props[key]) &&
-        "confidence" in (props[key].items?.properties ?? {}),
-    );
-  const table =
-    hint.table ??
-    Object.keys(props).find(
-      (key) => isObjectArray(props[key]) && key !== confidence,
-    );
-  const item: Row = (table && props[table]?.items?.properties) ?? {};
-  const flags = Object.keys(item).filter((key) => isStringList(item[key]));
-  const columns =
-    hint.columns ?? Object.keys(item).filter((key) => !flags.includes(key));
-  return {
-    table,
-    columns,
-    flags,
-    confidence,
-    fields: hint.fields ?? [],
-    labels: hint.labels ?? {},
-    flagLabels: hint.flags ?? {},
-    threshold: hint.threshold ?? 0.9,
-  };
-}
-
-/** The request's input files as previewable images, cached per file so a
- * refresh neither downloads them again nor invalidates a shown image. */
-const previews = new Map<string, Promise<string | undefined>>();
-export function useInputPreviews(item: Row, request: Request, scope: Row) {
-  const inputs: Row[] = (item.files ?? []).filter(
-    (file: Row) => file.kind === "input",
-  );
-  const keys = inputs.map(
-    (file) => `${item.request_id}:${file.file_id}:${file.revision}`,
-  );
-  const [urls, setUrls] = useState<(string | undefined)[]>([]);
-  const signature = keys.join("|");
-  useEffect(() => {
-    let live = true;
-    void Promise.all(
-      inputs.slice(0, 64).map((file, i) => {
-        const key = keys[i];
-        if (!previews.has(key))
-          previews.set(
-            key,
-            request("bridge.service.preview", {
-              ...scope,
-              request_id: item.request_id,
-              file_id: file.file_id,
-              revision: file.revision,
-            }).then(
-              (preview) =>
-                String(preview?.media_type ?? "").startsWith("image/")
-                  ? URL.createObjectURL(
-                      new Blob([preview.bytes], { type: preview.media_type }),
-                    )
-                  : undefined,
-              () => {
-                previews.delete(key);
-                return undefined;
-              },
-            ),
-          );
-        return previews.get(key)!;
-      }),
-    ).then((found) => live && setUrls(found));
-    return () => {
-      live = false;
-    };
-    // The signature names exactly these files and revisions.
-  }, [signature]);
-  return { urls, names: inputs.map((file) => String(file.name ?? "")) };
-}
+import {
+  asBox,
+  percent,
+  recordsReview,
+  resultLayout,
+  useInputPreviews,
+  type Box,
+  type CellInfo,
+  type ServiceUi,
+} from "./service-view-data";
 
 /** An image with its regions drawn on top: each box shows its confidence;
  * boxes needing attention are red, the selected one is emphasised. */
@@ -422,54 +294,6 @@ export function ResultView({
       )}
     </section>
   );
-}
-
-/** Whether an interaction is a review of extracted records: its answer is a
- * map of text values and its data carries the rows being reviewed. */
-export function recordsReview(interaction: Row, ui?: ServiceUi) {
-  if (ui?.interaction?.view === "form") return undefined;
-  const props: Row = interaction?.schema?.properties ?? {};
-  const answer = Object.keys(props).find(
-    (key) =>
-      props[key]?.type === "object" &&
-      !props[key].properties &&
-      props[key].additionalProperties?.type === "string",
-  );
-  const rows = interaction?.data?.[ui?.interaction?.rows ?? "rows"];
-  if (!answer || !Array.isArray(rows)) return undefined;
-  const pendingList: Row[] = Array.isArray(
-    interaction.data?.[ui?.interaction?.cells ?? "keys"],
-  )
-    ? interaction.data[ui?.interaction?.cells ?? "keys"]
-    : [];
-  const all: Row[] = Array.isArray(interaction.data?.cells)
-    ? interaction.data.cells
-    : [];
-  const cells = new Map<string, CellInfo>();
-  const at = (key: string) => {
-    if (!cells.has(key)) cells.set(key, { flags: [], pending: false });
-    return cells.get(key)!;
-  };
-  for (const c of [...all, ...pendingList])
-    if (typeof c.key === "string") {
-      const cell = at(c.key);
-      if (c.confidence != null) cell.confidence = Number(c.confidence);
-      cell.box = asBox(c.box) ?? cell.box;
-      if (typeof c.file === "number") cell.file = c.file;
-    }
-  const prefill: Record<string, string> = {
-    ...Object.fromEntries(
-      pendingList
-        .filter((c) => typeof c.key === "string")
-        .map((c) => [c.key, String(c.current ?? "")]),
-    ),
-    ...(interaction.data?.prefill?.[answer] ?? {}),
-  };
-  for (const key of Object.keys(prefill)) at(key).pending = true;
-  const columns: string[] =
-    ui?.interaction?.columns ??
-    Array.from(new Set(rows.flatMap((row: Row) => Object.keys(row ?? {}))));
-  return { answer, rows: rows as Row[], columns, prefill, cells };
 }
 
 /** Review in place: the records board with only the cells needing a person

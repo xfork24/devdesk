@@ -146,6 +146,7 @@ pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> 
             found.push("unauthorized_services".into());
         }
     }
+    found.extend(crate::domains::release::acceptance_criteria::naming_mismatches(manifest, want));
     let Some(service) = manifest["services"]
         .as_array()
         .and_then(|items| items.iter().find(|s| declared(s)))

@@ -7,7 +7,7 @@ import {
 } from "react";
 import { ChevronDown, LayoutDashboard, PackageOpen } from "lucide-react";
 import { ActionButton } from "../sdk/ActionFeedback";
-import type { DomainView } from "./workbench-domain";
+import { domainTitle, type DomainView } from "./workbench-domain";
 
 export function DomainSwitcher({
   domains,
@@ -40,8 +40,10 @@ export function DomainSwitcher({
     trigger.current?.focus();
   };
   const needle = query.trim().toLowerCase();
-  const matching = domains.filter(({ id }) =>
-    id.toLowerCase().includes(needle),
+  const matching = domains.filter(
+    ({ id, title }) =>
+      id.toLowerCase().includes(needle) ||
+      !!title?.toLowerCase().includes(needle),
   );
   const activate = (domain: DomainView) => {
     setCollapsedId(undefined);
@@ -63,7 +65,7 @@ export function DomainSwitcher({
             }}
           >
             <LayoutDashboard size={18} aria-hidden="true" />
-            <span>{domain.id}</span>
+            <span>{domainTitle(domain)}</span>
             <ChevronDown
               className="domain-sidebar-chevron"
               size={16}
@@ -139,7 +141,7 @@ export function DomainSwitcher({
                           activate(domain);
                         }}
                       >
-                        {domain.id}
+                        {domainTitle(domain)}
                       </ActionButton>
                     ))}
                   </div>

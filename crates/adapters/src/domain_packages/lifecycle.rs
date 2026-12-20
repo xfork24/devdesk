@@ -309,6 +309,8 @@ impl DomainPackages {
                     "id": id,
                     "digest": p.digest,
                     "version": p.manifest.version,
+                    "title": p.manifest.title,
+                    "description": p.manifest.description,
                     "epoch": entry.epoch,
                     "active": p.summary(),
                     "receive_action": p.files.get("ui/web/devdesk-entry-action.json")

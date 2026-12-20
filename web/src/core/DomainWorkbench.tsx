@@ -32,6 +32,7 @@ import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
 import { DomainSwitcher } from "./DomainSwitcher";
+import { PackageOverview } from "./PackageOverview";
 import { PageBoundary } from "./PageBoundary";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
@@ -39,7 +40,9 @@ import {
   asDirectory,
   checkDomainProject,
   soleDomainProject,
-  standardServiceHome,
+  hasBusinessHome,
+  PACKAGE_OVERVIEW,
+  domainTitle,
   clearProjectRoute,
   domainParams,
   enabledDomainsOf,
@@ -545,17 +548,25 @@ export function AppRoot() {
     [navigate],
   );
   const enterDomain = useCallback(
-    async (domain: DomainView, source?: { id: string; project?: string }) => {
+    async (
+      domain: DomainView,
+      source?: { id: string; project?: string },
+      requested?: string,
+      current?: string,
+    ) => {
       pendingDomainEntry.current?.abort();
       const entered = asDirectory(directory, domain);
       const view =
-        standardServiceHome(entered) ?? workbenchEntry(entered) ?? "workflow";
+        requested ??
+        (hasBusinessHome(entered)
+          ? PACKAGE_OVERVIEW
+          : (workbenchEntry(entered) ?? "workflow"));
       const url = new URLSearchParams({ domain: domain.id, view });
       if (source) {
         url.set("from_domain", source.id);
         if (source.project) url.set("from_project", source.project);
       }
-      const saved = lastDomainProject(domain.id);
+      const saved = current || lastDomainProject(domain.id);
       const controller = new AbortController();
       pendingDomainEntry.current = controller;
       const within = () =>
@@ -670,24 +681,23 @@ export function AppRoot() {
   const operations = selected === "operations" || restricted;
   // The platform's standard page for one of the domain's services:
   // view=service:<id>@<version>. It needs nothing from the package's UI.
-  // A home page that is a business's own service page is replaced by it,
-  // also when an older link names that home contribution.
-  const serviceHome = standardServiceHome(activeDirectory);
+  // A home page that is a business's own service page is replaced by the
+  // platform's package overview, also when an older link names that home.
+  const businessHome = hasBusinessHome(activeDirectory);
   const replacedHome =
-    !!serviceHome &&
+    businessHome &&
     !operations &&
     !corePage &&
-    (selected === null || selected === home);
+    (selected === null || selected === home || selected === PACKAGE_OVERVIEW);
   const serviceView = selected?.startsWith("service:")
     ? selected.slice("service:".length)
-    : replacedHome
-      ? serviceHome.slice("service:".length)
-      : undefined;
+    : undefined;
   const platformView =
     operations ||
     selected === "packages" ||
     !!corePage ||
     !!serviceView ||
+    replacedHome ||
     (!home && selected === "workflow");
   const contribution = replacedHome
     ? undefined
@@ -834,12 +844,16 @@ export function AppRoot() {
         <ActionButton
           className="nav"
           key={view}
-          aria-current={
-            selected === view || (replacedHome && serviceHome === view)
-              ? "page"
-              : undefined
+          aria-current={selected === view ? "page" : undefined}
+          onClick={() =>
+            activeDomain &&
+            void enterDomain(
+              activeDomain,
+              undefined,
+              view,
+              project || undefined,
+            )
           }
-          onClick={() => select(view)}
         >
           服务 · {service.title ?? service.id}
         </ActionButton>
@@ -853,7 +867,7 @@ export function AppRoot() {
         </ActionButton>
       )}
       {contributions
-        ?.filter((item) => !(serviceHome && item.id === home))
+        ?.filter((item) => !(businessHome && item.id === home))
         .map((item) => (
           <ActionButton
             className="nav"
@@ -898,7 +912,7 @@ export function AppRoot() {
                       className="nav"
                       onClick={() => openReceiver(d.id)}
                     >
-                      {d.receive_action} · {d.id}
+                      {d.receive_action} · {domainTitle(d)}
                     </ActionButton>
                   ))}
               </>
@@ -917,6 +931,20 @@ export function AppRoot() {
             <p role="status">内核已退出，请连接其他内核或重新启动后连接。</p>
             <KernelConnection />
           </section>
+        </main>
+      ) : replacedHome && activeDomain ? (
+        <main>
+          <PackageOverview
+            domain={activeDomain}
+            open={(view) =>
+              void enterDomain(
+                activeDomain,
+                undefined,
+                view,
+                project || undefined,
+              )
+            }
+          />
         </main>
       ) : serviceView ? (
         <main>

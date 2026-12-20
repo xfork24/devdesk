@@ -686,6 +686,15 @@
             },
             "uniqueItems": true
           },
+          "naming": {
+            "description": "工作台显示的名称：新建领域包的包名、本次业务的服务页签名。写入委托的验收标准。",
+            "type": "object",
+            "properties": {
+              "package_title": {"type": "string", "pattern": "\\S", "maxLength": 64},
+              "service_title": {"type": "string", "pattern": "\\S", "maxLength": 64}
+            },
+            "additionalProperties": false
+          },
           "previous_request_id": {
             "type": "string",
             "minLength": 1,

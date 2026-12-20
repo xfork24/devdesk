@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ServiceRequests } from "./ServiceRequests";
-import type { ServiceUi } from "./ServiceViews";
+import type { ServiceUi } from "./service-view-data";
 import type { Request, Row } from "../sdk/rpc-types";
 
 type Props = {

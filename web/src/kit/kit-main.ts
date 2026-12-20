@@ -26,6 +26,7 @@ export * from "./RoleManager";
 export * from "./ServiceRequests";
 export * from "./ServiceWorkbench";
 export * from "./ServiceViews";
+export * from "./service-view-data";
 export * from "./RoleConversation";
 export * from "./RuntimePreparationStatus";
 export * from "./RuntimeSettings";

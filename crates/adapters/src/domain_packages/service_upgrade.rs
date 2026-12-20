@@ -64,7 +64,7 @@ impl DomainPackages {
             "受管服务候选须使用沙箱 JavaScript 运行端，不得包含外部扩展或原生依赖",
         )?;
         Ok(
-            json!({"id":m.id,"version":m.version,"businesses":m.businesses,"services":m.services,
+            json!({"id":m.id,"version":m.version,"title":m.title,"businesses":m.businesses,"services":m.services,
             "source":m.source,"upgrade":m.upgrade,"requires":m.requires,"has_ui":m.ui.is_some(),
             "service_digests":service_digests(&package)}),
         )

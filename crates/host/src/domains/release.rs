@@ -121,7 +121,7 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
     Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
 }
 
-mod acceptance_criteria;
+pub(in crate::domains) mod acceptance_criteria;
 mod batches;
 mod candidates;
 mod case_files;
@@ -711,6 +711,13 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                         &criteria["verification"],
                     )?;
                 }
+                // The package and service names the requester chose travel
+                // with the criteria: both sides check the built package.
+                if let Some(naming) =
+                    acceptance_criteria::requested_naming(h.instance.inputs.get("request"))
+                {
+                    criteria["naming"] = naming;
+                }
                 value["acceptance_criteria"] = criteria;
             }
         }
@@ -892,6 +899,7 @@ fn isolated_trial(
         .env("HOME", root)
         .args(["-E", "-B"])
         .arg(sdk.join("lib/materials/trial.py"))
+        .envs(devdesk_adapters::local_ocr::trial_env())
         .current_dir(root);
     // Managed workers may require the same local Docker daemon as this Host.
     // Do not inherit remote endpoints, contexts or registry credentials.

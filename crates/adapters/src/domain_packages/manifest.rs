@@ -6,6 +6,11 @@ pub(super) struct Manifest {
     pub(super) format: u32,
     pub(super) id: String,
     pub(super) version: String,
+    /// The package name people read in the workbench; the id stays the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) description: Option<String>,
     pub(super) domain_protocol: u32,
     #[serde(default)]
     pub(super) requires: devdesk_core::domain_protocol::Requires,

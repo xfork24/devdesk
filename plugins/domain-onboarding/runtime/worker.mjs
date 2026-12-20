@@ -274,6 +274,9 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     if (input.previous_request_id)
       data.previous_request_id = input.previous_request_id;
     if (input.feedback_ids?.length) data.feedback_ids = input.feedback_ids;
+    // The names the workbench shows (package, service tab) travel with the
+    // request into the delegation's acceptance criteria.
+    if (input.naming) data.naming = input.naming;
     return produce("received", business("receive", { data }), "登记接入事项");
   };
   const transition = (branch, kind, extra = {}) => ({

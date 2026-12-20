@@ -198,6 +198,9 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
         }
     }
     mismatches.extend(changed_untouched(manifest, want));
+    mismatches.extend(super::acceptance_criteria::naming_mismatches(
+        manifest, want,
+    ));
     // Nothing was assembled and the refusal is deterministic: the delivered
     // package contradicts its acceptance criteria, so the producing step must change.
     if !mismatches.is_empty() {
