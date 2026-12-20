@@ -441,6 +441,9 @@ impl EngineExtension for EngineeringEngineExtension {
     }
 
     fn compact_runtime_context_for_prompt(&self, execution: &StepExecution, input: &mut Value) {
+        if execution.rework.is_some() {
+            drop_repeated_scope_diff(input);
+        }
         if let Some(evidence) = execution.runtime_context["candidate_test_evidence"].as_object() {
             let mut index = evidence.clone();
             index.remove("children");
@@ -1407,5 +1410,51 @@ mod tests {
         register();
         assert!(devdesk_core::handler_known("workspace.snapshot"));
         assert!(devdesk_core::handler_known("tests.run"));
+    }
+}
+
+/// A reworked step reads the sealed workspace of its earlier attempt. That
+/// snapshot carries the full diff twice when the scope diff equals it; keep
+/// one copy so the task stays within the prompt limit.
+fn drop_repeated_scope_diff(input: &mut Value) {
+    const MARKER: &str = "(identical to changes.diff)";
+    let Some(inputs) = input.get_mut("inputs").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for value in inputs.values_mut() {
+        let same = matches!(
+            (value["changes"]["diff"].as_str(), value["scope_changes"]["diff"].as_str()),
+            (Some(full), Some(scope)) if full == scope && full.len() > 1024
+        );
+        if same {
+            value["scope_changes"]["diff"] = json!(MARKER);
+        }
+    }
+}
+
+#[cfg(test)]
+mod prompt_diff_tests {
+    use super::*;
+
+    #[test]
+    fn a_repeated_scope_diff_is_kept_once() {
+        let diff = "x".repeat(4096);
+        let mut input = json!({"inputs": {
+            "workspace": {"changes": {"diff": diff}, "scope_changes": {"diff": diff, "base_revision": "b"}},
+            "other": {"changes": {"diff": "a"}, "scope_changes": {"diff": "b"}},
+            "plain": "text"
+        }});
+        drop_repeated_scope_diff(&mut input);
+        assert_eq!(input["inputs"]["workspace"]["changes"]["diff"], json!(diff));
+        assert_eq!(
+            input["inputs"]["workspace"]["scope_changes"]["diff"],
+            "(identical to changes.diff)"
+        );
+        assert_eq!(
+            input["inputs"]["workspace"]["scope_changes"]["base_revision"],
+            "b"
+        );
+        // Different or small diffs stay untouched.
+        assert_eq!(input["inputs"]["other"]["scope_changes"]["diff"], "b");
     }
 }
