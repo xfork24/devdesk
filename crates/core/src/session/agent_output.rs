@@ -150,29 +150,28 @@ fn missing_closers(text: &str) -> Option<String> {
     (!in_string && ends_after_value && !stack.is_empty()).then(|| stack.iter().rev().collect())
 }
 
-/// Values a session validated with `spec.lint` against a delivery type, keyed by
-/// session and value digest. A long result already validated through a tool
-/// call can be submitted by reference instead of retyped in the final reply.
+/// Values a step validated with `spec.lint` against one of its declared
+/// deliveries, keyed by execution and value digest. A long result already
+/// validated through a tool call can be submitted by reference instead of
+/// retyped in the final reply.
 pub(crate) const LINTED_VALUES: &str = "devdesk.spec_lint";
 /// `outputs.<port>` written as `{"spec_lint_digest": "<value_digest>"}`.
 pub(crate) const LINT_REFERENCE: &str = "spec_lint_digest";
-const LINT_REFERENCE_HINT: &str = "结果很长时可改用引用提交：先用 spec.lint（带 delivery_ref）校验完整值，structure_valid 为 true 后，在 outputs.<端口> 只写 {\"spec_lint_digest\":\"<返回的 value_digest>\"}，平台取回本会话校验过的值，不必在最终回复里重写全文。";
+const LINT_REFERENCE_HINT: &str = "结果很长时可改用引用提交：先用 spec.lint（带 delivery_ref）校验完整值，structure_valid 为 true 后，在 outputs.<端口> 只写 {\"spec_lint_digest\":\"<返回的 value_digest>\"}，平台取回本步骤校验过的值，不必在最终回复里重写全文。";
 
-fn linted_key(session: &str, digest: &str) -> String {
-    format!("{session}:{digest}")
+fn linted_key(execution: &str, digest: &str) -> String {
+    format!("{execution}:{digest}")
 }
 
-/// Keeps a value the session's `spec.lint` found structurally valid.
+/// Keeps a value this step's `spec.lint` found structurally valid.
 pub fn remember_linted(
     engine: &Engine,
-    session: &str,
-    arguments: &Value,
+    execution: &str,
+    delivery_ref: &str,
+    value: &Value,
     report: &Value,
 ) -> Result<()> {
-    let (Some(delivery_ref), Some(digest)) = (
-        arguments["delivery_ref"].as_str(),
-        report["value_digest"].as_str(),
-    ) else {
+    let Some(digest) = report["value_digest"].as_str() else {
         return Ok(());
     };
     if report["structure_valid"] != true {
@@ -180,17 +179,17 @@ pub fn remember_linted(
     }
     engine.store.extension_state_put(
         LINTED_VALUES,
-        &linted_key(session, digest),
+        &linted_key(execution, digest),
         None,
-        &json!({"session_id":session,"delivery_ref":delivery_ref,"value":arguments["value"]}),
+        &json!({"execution_id":execution,"delivery_ref":delivery_ref,"value":value}),
     )?;
     Ok(())
 }
 
 /// Replaces each `outputs.<port>` written as a lint reference by the value this
-/// session linted. The resolved value then passes the step's normal output
-/// validation like any other.
-pub fn resolve_linted_outputs(engine: &Engine, session: &str, output: &mut Value) -> Result<()> {
+/// step's execution linted. The resolved value then passes the step's normal
+/// output validation like any other.
+pub fn resolve_linted_outputs(engine: &Engine, execution: &str, output: &mut Value) -> Result<()> {
     let Some(outputs) = output["outputs"].as_object_mut() else {
         return Ok(());
     };
@@ -205,13 +204,14 @@ pub fn resolve_linted_outputs(engine: &Engine, session: &str, output: &mut Value
         };
         let record = engine
             .store
-            .extension_state_get(LINTED_VALUES, &linted_key(session, digest))?
+            .extension_state_get(LINTED_VALUES, &linted_key(execution, digest))?
             .filter(|r| {
-                r.value["session_id"] == session && configuration_hash(&r.value["value"]) == digest
+                r.value["execution_id"] == execution
+                    && configuration_hash(&r.value["value"]) == digest
             })
             .ok_or_else(|| {
                 invalid(format!(
-                    "outputs.{port} 引用的 spec.lint 结果在本会话中不存在。请先在本会话中用 spec.lint（带 delivery_ref）校验该值，再引用它返回的 value_digest"
+                    "outputs.{port} 引用的 spec.lint 结果在本步骤中不存在。请先在本步骤用 spec.lint（带 delivery_ref）校验该值，structure_valid 为 true 后再引用它返回的 value_digest"
                 ))
             })?;
         *value = record.value["value"].clone();

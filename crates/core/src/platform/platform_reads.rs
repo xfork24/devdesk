@@ -210,6 +210,11 @@ impl Engine {
             report["content_report_valid"] = json!(validation.is_ok());
             report["content_report_error"] = json!(validation.err());
         }
+        // A structurally valid value can be submitted by reference from this
+        // step's final reply (outputs.<port> = {"spec_lint_digest": ...}).
+        if !content_report {
+            crate::agent_output::remember_linted(self, &execution.id, &reference, value, &report)?;
+        }
         Ok((report, reads))
     }
     pub(crate) fn native_platform_outputs(

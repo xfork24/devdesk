@@ -553,11 +553,11 @@ impl Engine {
                                             ) {
                                                 Ok(mut parsed) => {
                                                     // A long result may be submitted
-                                                    // by reference to what this session
+                                                    // by reference to what this step
                                                     // validated with spec.lint.
                                                     crate::agent_output::resolve_linted_outputs(
                                                         self,
-                                                        turn["session_id"].as_str().unwrap_or(""),
+                                                        &execution.id,
                                                         &mut parsed.value,
                                                     )?;
                                                     parsed

@@ -324,9 +324,7 @@ impl Engine {
                         )?;
                     }
                 }
-                let report = self.specification_lint(arguments)?;
-                crate::agent_output::remember_linted(self, &session.id, arguments, &report)?;
-                Ok(report)
+                self.specification_lint(arguments)
             }
             method @ ("project.overview"
             | "project.records.list"
