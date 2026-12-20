@@ -644,10 +644,7 @@ impl Engine {
                     mode,
                     item,
                 } => {
-                    require(
-                        tid == &poll.turn.id && content.len() <= 1024 * 1024,
-                        "消息跨轮次或过大",
-                    )?;
+                    require(tid == &poll.turn.id, "消息跨轮次")?;
                     let lookup = lookup("conversation_event_key", &poll.session.id, key)?;
                     if let Some(previous) =
                         rows[&lookup].value.as_ref().or_else(|| messages.get(key))

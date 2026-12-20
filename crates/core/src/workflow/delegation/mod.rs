@@ -176,7 +176,7 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
     Ok(json!({
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
-        "diagnostic":row.value["diagnostic"], "source_basis":row.value["source_basis"],
+        "diagnostic":row.value["diagnostic"], "source_basis":without_file_content(&row.value["source_basis"]),
         "progress":row.value["progress"], "service":row.value["service_origin"]["service"],
         "service_stop":row.value["service_stop"].as_bool(), "stop_receipt":row.value["stop_receipt"],
         "delivery":row.value["delivery"].as_str(),
@@ -613,6 +613,33 @@ fn is_stopped(ticket: &Value) -> bool {
 /// may only add `previous_attempt`: why the last revision stopped and how the
 /// delegating side wants it fixed, kept apart from the requirements so the
 /// receiver reads it as a hint, not as new work.
+/// The delegation as an agent reads it: files a test case submits are named by
+/// `name` and `sha256`; their content (kept in the contract for the trial) is
+/// left out, so a query never carries whole images into a conversation.
+fn without_file_content(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "content_base64")
+                .map(|(key, item)| (key.clone(), without_file_content(item)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_file_content).collect()),
+        other => other.clone(),
+    }
+}
+
+#[test]
+fn a_delegation_query_names_case_files_without_their_content() {
+    let basis = json!({"acceptance_criteria":{"verification":{"cases":[{"files":[
+        {"name":"a.png","sha256":"s","content_base64":"QUFB"}]}]}}});
+    let seen = without_file_content(&basis);
+    assert_eq!(
+        seen["acceptance_criteria"]["verification"]["cases"][0]["files"][0],
+        json!({"name":"a.png","sha256":"s"})
+    );
+}
+
 fn same_signed_request(previous: &Value, next: &Value) -> bool {
     let strip = |data: &Value| {
         let mut data = data.clone();
