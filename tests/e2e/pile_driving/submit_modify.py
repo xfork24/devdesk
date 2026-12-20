@@ -1,6 +1,6 @@
 """Submit a change to an onboarded business through the onboarding lifecycle service (intent=modify).
 
-submit_modify.py <previous request.json> <package digest> [request text file] [title]
+submit_modify.py <previous request.json> <package digest> [request text file] [title] [file ...]
 Writes the new request to request.json (the previous one stays archived as request-runN.json).
 """
 import json
@@ -8,6 +8,7 @@ import sys
 import uuid
 
 from rpc import Client
+from respond_upload import upload
 
 REQUEST = """打桩日报（piling.report.daily）已上线，但业务页面无法使用：页面不能上传图片（提交时文件为空），没有按服务的交互方式提交，
 看不到逐格确认待办、无法作答，也没有日报下载入口。
@@ -28,10 +29,11 @@ def main():
     title = sys.argv[4] if len(sys.argv) > 4 else "打桩日报页面改用标准服务页面"
     c = Client()
     project = json.load(open("projects.json"))["onboarding"]
+    files = [upload(c, project, f) for f in sys.argv[5:]]
     key = "pile-driving-page-" + uuid.uuid4().hex[:8]
     res = c.call("service.submit", {
         "project_id": project, "service": "domain-onboarding.lifecycle", "version": 1,
-        "request_key": key, "interaction_mode": "interactive", "files": [],
+        "request_key": key, "interaction_mode": "interactive", "files": files,
         "input": {
             "title": title, "request": request, "intent": "modify",
             "frontend": "workbench", "delivery_modes": ["interactive"],
