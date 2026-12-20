@@ -38,7 +38,9 @@
       "skill/skill.architect-v5.json",
       "skill/skill.reviewer-v5.json",
       "skill/skill.coordinator-v16.json",
-      "skill/skill.engineer-v8.json"
+      "skill/skill.engineer-v8.json",
+      "skill/skill.architect-v6.json",
+      "skill/skill.coordinator-v17.json"
     ],
     "role": [
       "role/plan.coordinator-v1.json",
@@ -384,7 +386,11 @@
       "capability/cap.role.reviewer.pi-minimax-m3-1-flash-v5.json",
       "capability/cap.role.reviewer.zcode-glm-5-3-v5.json",
       "capability/cap.role.reviewer.zcode-glm-5-3-flash-v5.json",
-      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v12.json"
+      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v12.json",
+      "capability/cap.role.architect-v6.json",
+      "capability/cap.role.architect.pi-glm-5-3-flash-v5.json",
+      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v13.json",
+      "capability/cap.plan.coordinator-v9.json"
     ],
     "agent": [
       "agent/agent.role.analyst-v2.json",
@@ -721,7 +727,11 @@
       "agent/agent.role.reviewer.pi-minimax-m3-1-flash-v5.json",
       "agent/agent.role.reviewer.zcode-glm-5-3-v5.json",
       "agent/agent.role.reviewer.zcode-glm-5-3-flash-v5.json",
-      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v12.json"
+      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v12.json",
+      "agent/agent.role.architect-v6.json",
+      "agent/agent.role.architect.pi-glm-5-3-flash-v5.json",
+      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v13.json",
+      "agent/agent.plan.coordinator-v9.json"
     ],
     "spec": [
       "spec/spec.acceptance-v1.json",
@@ -804,13 +814,13 @@
       "delivery_type/onboarding_definition-v4.json"
     ],
     "workflow": [
-      "workflow/onboarding-v9.json",
       "workflow/clarification-v4.json",
-      "workflow/model_review-v4.json"
+      "workflow/model_review-v4.json",
+      "workflow/onboarding-v10.json"
     ],
     "standard": [
-      "standard/standard-v15.json",
-      "standard/consultation-v5.json"
+      "standard/consultation-v5.json",
+      "standard/standard-v16.json"
     ]
   },
   "defaults": "defaults.json",

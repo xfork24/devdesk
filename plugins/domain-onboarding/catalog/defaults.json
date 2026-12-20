@@ -1,8 +1,8 @@
 {
   "role_agent_bindings": {
-    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:8",
+    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:9",
     "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst:5",
-    "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:5",
+    "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:6",
     "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:7",
     "domain-onboarding.role.operations:1": "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
     "domain-onboarding.role.reviewer:1": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:5",
@@ -12,8 +12,8 @@
     "mode": "agent_auto"
   },
   "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
-  "standard_ref": "domain-onboarding.standard:15",
-  "workflow_ref": "domain-onboarding.onboarding:9",
+  "standard_ref": "domain-onboarding.standard:16",
+  "workflow_ref": "domain-onboarding.onboarding:10",
   "authoring": {
     "schema_version": 1,
     "generator": "devdesk-domain/v1",

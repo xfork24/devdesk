@@ -725,7 +725,10 @@ function onboardingService({ request_id, input, files, receipt, state }) {
           return gate(
             pending,
             false,
-            "当前审批稿未通过独立核对，请退回重新设计和复核。",
+            "当前审批稿未通过独立核对，请退回重新设计和复核。" +
+              (pending.audit_reason
+                ? "未通过的原因：" + pending.audit_reason
+                : ""),
           );
         if (s.studies.some((q) => q.open))
           return gate(

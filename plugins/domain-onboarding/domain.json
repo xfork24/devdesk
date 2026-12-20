@@ -246,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:9"
+            "type_ref": "domain-onboarding.onboarding:10"
           }
         },
         "matter.authorize": {
@@ -546,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:9"
+            "type_ref": "domain-onboarding.onboarding:10"
           }
         },
         "launch": {
@@ -909,7 +909,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:9"
+            "type_ref": "domain-onboarding.onboarding:10"
           }
         },
         "launch": {
@@ -917,8 +917,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:9",
-            "standard_ref": "domain-onboarding.standard:15"
+            "workflow_ref": "domain-onboarding.onboarding:10",
+            "standard_ref": "domain-onboarding.standard:16"
           }
         },
         "link": {

@@ -725,7 +725,7 @@
     "relations": {},
     "workflows": {}
   },
-  "domain-onboarding.onboarding:9": {
+  "domain-onboarding.onboarding:10": {
     "name": "领域接入事项",
     "schema": {
       "type": "object",
@@ -826,7 +826,7 @@
     },
     "relations": {},
     "workflows": {
-      "domain-onboarding.onboarding:9": {
+      "domain-onboarding.onboarding:10": {
         "input": "request",
         "outputs": {}
       }
