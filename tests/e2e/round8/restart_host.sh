@@ -12,8 +12,12 @@ for i in $(seq 1 60); do
   lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1 || pgrep -f "devdesk-host --data $DATA " >/dev/null 2>&1 || break
   sleep 1
 done
-mkdir -p "$DATA/core" target/e2e/logs
-cp "$MAIN/tests/e2e/pile_driving/evidence/github-publication-policy.json" "$DATA/core/github-publication-policy.json"
+mkdir -p target/e2e/logs
+# A new data set must start from an empty directory; the publication policy is
+# copied in once the Host has created it (run this script a second time).
+if [ -d "$DATA/core" ] && [ "$(ls -A "$DATA/core")" ]; then
+  cp "$MAIN/tests/e2e/pile_driving/evidence/github-publication-policy.json" "$DATA/core/github-publication-policy.json"
+fi
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host >/dev/null 2>&1
 source "$MAIN/.venv/bin/activate"
 export DEVDESK_ENV_FILE="$MAIN/.env" DEVDESK_SDK="$WT/sdk/domain" DEVDESK_PYTHON="$MAIN/.venv/bin/python" DEVDESK_DOMAIN_SIGN_KEY="$HOME/.devdesk-e2e/publisher.ed25519.pem"
