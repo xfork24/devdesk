@@ -118,17 +118,31 @@ fn validate(audit: &Value, decision: &Value) -> Result<()> {
 // The frozen step declares the required sections. Only evaluate the graph
 // selected by that step, never a rule supplied by the output itself.
 fn decision_map(rule: &str, draft: &Value, decision: &Value) -> Result<()> {
+    let field = rule
+        .split_once(':')
+        .ok_or_else(|| err("invalid_params", "复核表缺少分组声明"))?
+        .0;
+    let plan = &decision[field];
+    require(
+        !plan.is_null() && &draft[field] == plan,
+        "签署内容与独立复核的草案不一致，请更新草案并重新复核",
+    )?;
+    mapped(rule, decision)
+}
+
+/// The rules of one frozen `decision-map:` tag over a document, without the
+/// comparison to the reviewed draft. `spec.lint` runs the same rules on a
+/// draft or definition before it is submitted, so the producer sees the
+/// refusal the H1 gate would give.
+pub(super) fn mapped(rule: &str, document: &Value) -> Result<()> {
     let (field, groups) = rule
         .split_once(':')
         .ok_or_else(|| err("invalid_params", "复核表缺少分组声明"))?;
     let (groups, declaration) = groups.split_once(':').unwrap_or((groups, "null"));
     let policy: Value =
         serde_json::from_str(declaration).map_err(|_| err("invalid_params", "定义引用规则无效"))?;
-    let plan = &decision[field];
-    require(
-        !plan.is_null() && &draft[field] == plan,
-        "签署内容与独立复核的草案不一致，请更新草案并重新复核",
-    )?;
+    let plan = &document[field];
+    require(!plan.is_null(), format!("缺少 {field}"))?;
     detail(plan, "domain")?;
     require(
         plan["revision"].as_u64().is_some_and(|n| n > 0),
@@ -362,6 +376,18 @@ mod tests {
         let mut stale = doc.clone();
         stale["map"]["revision"] = serde_json::json!(2);
         assert!(decision_map(rule, &stale, &doc).is_err());
+    }
+    // spec.lint runs `mapped` on a draft alone, so the producer sees the
+    // refusal the H1 gate gives: here a reused item that names no capability.
+    #[test]
+    fn mapped_reports_gate_rules_without_a_reviewed_draft() {
+        let item = serde_json::json!({"id":"a.input","title":"输入","owner":"负责人","method":"reference","evidence":"样例","acceptance":"测试","links":[],"refs":["platform.upload"]});
+        let mut doc = serde_json::json!({"map":{"domain":"example","revision":1,"items":[item]}});
+        mapped("map:a", &doc).unwrap();
+        doc["map"]["items"][0]["refs"] = serde_json::json!([]);
+        let message = mapped("map:a", &doc).unwrap_err().message;
+        assert!(message.contains("a.input 未指定引用"), "{message}");
+        assert!(mapped("map:a", &serde_json::json!({})).is_err());
     }
     // The two review documents are private P5 exports, deliberately not committed.
     #[test]

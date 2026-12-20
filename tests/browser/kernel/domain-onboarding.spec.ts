@@ -392,7 +392,7 @@ test.describe("接入工作台", () => {
       .click();
     await expect(
       frame.locator(
-        'select option:checked[value="domain-onboarding.skill.analyst:3"]',
+        'select option:checked[value="domain-onboarding.skill.analyst:4"]',
       ),
     ).toHaveCount(1);
     await expect(
@@ -469,12 +469,12 @@ test.describe("接入工作台", () => {
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
     for (const [role, agent] of [
-      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:6"],
-      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:3"],
-      ["Domain Architect", "domain-onboarding.agent.role.architect:3"],
+      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:7"],
+      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:4"],
+      ["Domain Architect", "domain-onboarding.agent.role.architect:4"],
       [
         "Domain Package Engineer",
-        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:5",
+        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:6",
       ],
       [
         "Deployment & Operations Engineer",
@@ -482,7 +482,7 @@ test.describe("接入工作台", () => {
       ],
       [
         "Independent Requirements Reviewer",
-        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:2",
+        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:3",
       ],
       [
         "Independent Acceptance Engineer",
@@ -517,7 +517,7 @@ test.describe("接入工作台", () => {
       "domain-onboarding.role.analyst",
     );
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
-      "domain-onboarding.agent.role.analyst:3",
+      "domain-onboarding.agent.role.analyst:4",
     );
     await expect(
       frame
@@ -668,7 +668,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:6" },
+    data: { workflow_ref: "domain-onboarding.onboarding:7" },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";

@@ -27,7 +27,12 @@
       "skill/skill.coordinator-v11.json",
       "skill/skill.coordinator-v12.json",
       "skill/skill.coordinator-v13.json",
-      "skill/skill.coordinator-v14.json"
+      "skill/skill.coordinator-v14.json",
+      "skill/skill.architect-v4.json",
+      "skill/skill.analyst-v4.json",
+      "skill/skill.reviewer-v3.json",
+      "skill/skill.engineer-v7.json",
+      "skill/skill.coordinator-v15.json"
     ],
     "role": [
       "role/plan.coordinator-v1.json",
@@ -290,7 +295,37 @@
       "capability/cap.role.engineer.pi-minimax-m3-v2.json",
       "capability/cap.role.engineer.pi-minimax-m3-1-flash-v2.json",
       "capability/cap.role.engineer.zcode-glm-5-3-v2.json",
-      "capability/cap.role.engineer.zcode-glm-5-3-flash-v2.json"
+      "capability/cap.role.engineer.zcode-glm-5-3-flash-v2.json",
+      "capability/cap.role.analyst-v4.json",
+      "capability/cap.role.architect-v4.json",
+      "capability/cap.plan.coordinator-v7.json",
+      "capability/cap.role.reviewer-v5.json",
+      "capability/cap.role.analyst.pi-glm-5-3-flash-v3.json",
+      "capability/cap.role.architect.pi-glm-5-3-flash-v3.json",
+      "capability/cap.role.engineer.pi-glm-5-3-flash-v6.json",
+      "capability/cap.role.reviewer.pi-v3.json",
+      "capability/cap.role.reviewer.codex-gpt-6-2-sol-high-v3.json",
+      "capability/cap.role.reviewer.dsh-deepseek-flash-v3.json",
+      "capability/cap.role.reviewer.dsh-deepseek-pro-v3.json",
+      "capability/cap.role.reviewer.dsh-glm-5-3-v3.json",
+      "capability/cap.role.reviewer.dsh-glm-5-3-flash-v3.json",
+      "capability/cap.role.reviewer.dsh-minimax-m3-v3.json",
+      "capability/cap.role.reviewer.dsh-minimax-m3-1-flash-v3.json",
+      "capability/cap.role.reviewer.mcode-minimax-m3-v3.json",
+      "capability/cap.role.reviewer.mcode-minimax-m3-1-flash-v3.json",
+      "capability/cap.role.reviewer.opencode-deepseek-flash-v3.json",
+      "capability/cap.role.reviewer.opencode-deepseek-pro-v3.json",
+      "capability/cap.role.reviewer.opencode-glm-5-3-v3.json",
+      "capability/cap.role.reviewer.opencode-minimax-m3-v3.json",
+      "capability/cap.role.reviewer.opencode-minimax-m3-1-flash-v3.json",
+      "capability/cap.role.reviewer.pi-deepseek-flash-v3.json",
+      "capability/cap.role.reviewer.pi-deepseek-pro-v3.json",
+      "capability/cap.role.reviewer.pi-glm-5-3-v3.json",
+      "capability/cap.role.reviewer.pi-minimax-m3-v3.json",
+      "capability/cap.role.reviewer.pi-minimax-m3-1-flash-v3.json",
+      "capability/cap.role.reviewer.zcode-glm-5-3-v3.json",
+      "capability/cap.role.reviewer.zcode-glm-5-3-flash-v3.json",
+      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v11.json"
     ],
     "agent": [
       "agent/agent.role.analyst-v2.json",
@@ -544,7 +579,37 @@
       "agent/agent.role.engineer.pi-minimax-m3-v2.json",
       "agent/agent.role.engineer.pi-minimax-m3-1-flash-v2.json",
       "agent/agent.role.engineer.zcode-glm-5-3-v2.json",
-      "agent/agent.role.engineer.zcode-glm-5-3-flash-v2.json"
+      "agent/agent.role.engineer.zcode-glm-5-3-flash-v2.json",
+      "agent/agent.role.analyst-v4.json",
+      "agent/agent.role.architect-v4.json",
+      "agent/agent.plan.coordinator-v7.json",
+      "agent/agent.role.reviewer-v5.json",
+      "agent/agent.role.analyst.pi-glm-5-3-flash-v3.json",
+      "agent/agent.role.architect.pi-glm-5-3-flash-v3.json",
+      "agent/agent.role.engineer.pi-glm-5-3-flash-v6.json",
+      "agent/agent.role.reviewer.pi-v3.json",
+      "agent/agent.role.reviewer.codex-gpt-6-2-sol-high-v3.json",
+      "agent/agent.role.reviewer.dsh-deepseek-flash-v3.json",
+      "agent/agent.role.reviewer.dsh-deepseek-pro-v3.json",
+      "agent/agent.role.reviewer.dsh-glm-5-3-v3.json",
+      "agent/agent.role.reviewer.dsh-glm-5-3-flash-v3.json",
+      "agent/agent.role.reviewer.dsh-minimax-m3-v3.json",
+      "agent/agent.role.reviewer.dsh-minimax-m3-1-flash-v3.json",
+      "agent/agent.role.reviewer.mcode-minimax-m3-v3.json",
+      "agent/agent.role.reviewer.mcode-minimax-m3-1-flash-v3.json",
+      "agent/agent.role.reviewer.opencode-deepseek-flash-v3.json",
+      "agent/agent.role.reviewer.opencode-deepseek-pro-v3.json",
+      "agent/agent.role.reviewer.opencode-glm-5-3-v3.json",
+      "agent/agent.role.reviewer.opencode-minimax-m3-v3.json",
+      "agent/agent.role.reviewer.opencode-minimax-m3-1-flash-v3.json",
+      "agent/agent.role.reviewer.pi-deepseek-flash-v3.json",
+      "agent/agent.role.reviewer.pi-deepseek-pro-v3.json",
+      "agent/agent.role.reviewer.pi-glm-5-3-v3.json",
+      "agent/agent.role.reviewer.pi-minimax-m3-v3.json",
+      "agent/agent.role.reviewer.pi-minimax-m3-1-flash-v3.json",
+      "agent/agent.role.reviewer.zcode-glm-5-3-v3.json",
+      "agent/agent.role.reviewer.zcode-glm-5-3-flash-v3.json",
+      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v11.json"
     ],
     "spec": [
       "spec/spec.acceptance-v1.json",
@@ -582,7 +647,8 @@
       "spec/spec.onboarding_definition-v3.json",
       "spec/spec.onboarding_implementation-v2.json",
       "spec/spec.onboarding_implementation-v3.json",
-      "spec/spec.repository_receipt-v1.json"
+      "spec/spec.repository_receipt-v1.json",
+      "spec/spec.onboarding_outline-v4.json"
     ],
     "delivery_type": [
       "delivery_type/acceptance-v1.json",
@@ -621,16 +687,18 @@
       "delivery_type/onboarding_implementation-v2.json",
       "delivery_type/onboarding_implementation-v3.json",
       "delivery_type/onboarding_input-v3.json",
-      "delivery_type/repository_receipt-v1.json"
+      "delivery_type/repository_receipt-v1.json",
+      "delivery_type/onboarding_outline-v4.json",
+      "delivery_type/onboarding_definition-v4.json"
     ],
     "workflow": [
-      "workflow/clarification-v2.json",
-      "workflow/model_review-v1.json",
-      "workflow/onboarding-v6.json"
+      "workflow/onboarding-v7.json",
+      "workflow/clarification-v3.json",
+      "workflow/model_review-v2.json"
     ],
     "standard": [
-      "standard/consultation-v2.json",
-      "standard/standard-v12.json"
+      "standard/standard-v13.json",
+      "standard/consultation-v3.json"
     ]
   },
   "defaults": "defaults.json",

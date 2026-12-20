@@ -41,6 +41,10 @@ pub(in crate::domains) fn lint_delivery(
     if let Err(error) = super::case_files::check(value) {
         issues.push(error.message);
     }
+    issues.extend(blueprint_issues(
+        &resources.instance.plan.document.steps,
+        value,
+    ));
     if let Err(error) = check_service_namespace(value) {
         issues.push(error.message);
     }
@@ -112,6 +116,19 @@ pub(in crate::domains) fn lint_delivery(
     }
     Ok(issues)
 }
+/// The H1 gate's blueprint rules, read from the same frozen `decision-map:`
+/// step tags the gate uses, so a producer's `spec.lint` gives the refusal the
+/// gate would give (for example a `reference` item without `refs`).
+fn blueprint_issues(steps: &[devdesk_domain::StepDefinition], value: &Value) -> Vec<String> {
+    steps
+        .iter()
+        .flat_map(|s| s.tags.iter())
+        .filter_map(|t| t.strip_prefix("decision-map:"))
+        .filter_map(|rule| super::coverage::mapped(rule, value).err())
+        .map(|error| error.message)
+        .collect()
+}
+
 pub(super) fn decision_tag(unified: bool) -> &'static str {
     if unified {
         "required-decision:definition"
@@ -1654,6 +1671,28 @@ mod tests {
         .unwrap();
         let bytes = compile(&model, root.path(), &root.path().join("candidate.zip")).unwrap();
         assert!(bytes.starts_with(b"PK"));
+    }
+
+    // spec.lint gives the producer the H1 gate's blueprint refusal, read from
+    // the frozen signing step's tag; a plan without that tag adds nothing.
+    #[test]
+    fn lint_reports_the_gate_blueprint_rules_of_the_frozen_plan() {
+        let step = |tags: Value| -> devdesk_domain::StepDefinition {
+            serde_json::from_value(json!({"key":"definition","name":"H1","stage":"delivery",
+                "executor":{"type":"agent","role_ref":"r:1"},"tags":tags}))
+            .unwrap()
+        };
+        let item = json!({"id":"D03.input","title":"输入","owner":"业务方","method":"reference",
+            "evidence":"样例","acceptance":"测试","links":[],"refs":[]});
+        let draft =
+            json!({"blueprint":{"domain":"pile","revision":1,"mode":"light","items":[item]}});
+        let gated = [step(json!(["decision-map:blueprint:D03"]))];
+        let issues = blueprint_issues(&gated, &draft);
+        assert_eq!(issues, vec!["D03.input 未指定引用".to_owned()]);
+        assert!(blueprint_issues(&[step(json!([]))], &draft).is_empty());
+        let mut fixed = draft.clone();
+        fixed["blueprint"]["items"][0]["refs"] = json!(["platform.upload"]);
+        assert!(blueprint_issues(&gated, &fixed).is_empty());
     }
 
     #[test]
