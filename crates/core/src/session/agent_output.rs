@@ -118,6 +118,38 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     Err(invalid("没有找到唯一的 JSON 对象"))
 }
 
+/// The closers a reply still needs, innermost first, when it ends outside a
+/// string right after a complete value; `None` when it ends anywhere else.
+fn missing_closers(text: &str) -> Option<String> {
+    let mut stack = Vec::new();
+    let (mut in_string, mut escaped) = (false, false);
+    for c in text.chars() {
+        if in_string {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '{' => stack.push('}'),
+            '[' => stack.push(']'),
+            '}' | ']' if stack.pop() != Some(c) => return None,
+            _ => {}
+        }
+    }
+    let ends_after_value = text
+        .trim_end()
+        .chars()
+        .last()
+        // A trailing number or literal may itself be cut short (`2` of `23`).
+        .is_some_and(|c| matches!(c, '}' | ']' | '"'));
+    (!in_string && ends_after_value && !stack.is_empty()).then(|| stack.iter().rev().collect())
+}
+
 const DIAGNOSTIC_TAIL_CHARS: usize = 400;
 
 /// What an operator needs to extend the repair rules from a real sample: the
@@ -328,8 +360,19 @@ fn decode_candidate(
                 "{error}。上一次输出在第 {written} 个字符处于字符串中间被截断，其后的内容已丢失。不要从头重写长文：沿用会话中已完成的工作，重新提交一个完整的 JSON 封套，把已写完的长文本（正文、依据、逐项说明）压缩为要点，使整个封套明显短于 {written} 个字符，且所有字符串、括号逐层闭合。"
             )));
         }
+        // A reply that ends right after a complete value but leaves objects or
+        // arrays open is a counting mistake, not lost text: name the exact
+        // closers instead of asking for a shorter reply, which made agents drop
+        // required fields. Never append them here: a truncated reply could end
+        // after a value too, and its missing items must not pass silently.
+        if let Some(closers) = missing_closers(candidate) {
+            return Err(invalid(format!(
+                "{error}。封套在一个完整值之后结束，但还有 {} 层对象或数组没有闭合，末尾缺少 `{closers}`（从内到外）。逐字保留已写内容，只在末尾补上这些闭合符号后重新提交完整封套，不要删减任何字段。",
+                closers.chars().count()
+            )));
+        }
         return Err(invalid(format!(
-            "{error}。JSON 封套在未闭合时提前结束（可能因输出过长被截断或缺少闭合 `}}`）。请精简 summary 与输出中的冗长正文，确保一次性输出完整且括号逐层闭合的 JSON 封套。"
+            "{error}。JSON 封套在第 {written} 个字符处提前结束、没有闭合，其后的内容可能已丢失。沿用会话中已完成的工作重新提交一个完整的 JSON 封套，保留全部必填字段，所有字符串和括号逐层闭合。"
         )));
     }
     // serde_json reports a byte column. For a long multilingual review
@@ -916,4 +959,31 @@ fn failure_diagnostic_keeps_only_a_bounded_tail() {
     assert!(diagnostic["tail"].as_str().unwrap().ends_with("多余的收尾"));
     assert!(diagnostic["message"].as_str().unwrap().contains("trailing"));
     assert!(!error.message.contains("多余的收尾"));
+}
+
+#[cfg(test)]
+mod missing_closer_tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_that_leaves_objects_open_after_a_value_names_the_closers() {
+        assert_eq!(missing_closers(r#"{"a":{"b":[1,2]"#).as_deref(), Some("}}"));
+        assert_eq!(
+            missing_closers(r#"{"s":"brace } in text","o":{"x":"y \" z""#).as_deref(),
+            Some("}}")
+        );
+        let error = agent_output_envelope(r#"{"status":"completed","outputs":{"result":{"a":"x"}"#)
+            .unwrap_err();
+        assert!(error.message.contains("末尾缺少 `}}`"), "{}", error.message);
+        assert!(!error.message.contains("精简"));
+    }
+
+    #[test]
+    fn a_reply_cut_inside_a_value_or_after_a_separator_gets_no_closers() {
+        assert_eq!(missing_closers(r#"{"a":"unfinished"#), None);
+        assert_eq!(missing_closers(r#"{"a":1,"#), None);
+        assert_eq!(missing_closers(r#"{"a":1}"#), None);
+        assert_eq!(missing_closers(r#"{"a":1]"#), None);
+        assert_eq!(missing_closers(r#"{"a":{"b":tru"#), None);
+    }
 }
