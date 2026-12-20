@@ -1586,3 +1586,6 @@ pub(crate) mod multi_domain_tests;
 
 #[cfg(test)]
 mod report_dispatch_tests;
+
+#[cfg(all(test, feature = "builtin-engineering"))]
+mod package_modes_tests;
