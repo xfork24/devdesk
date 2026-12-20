@@ -237,9 +237,7 @@ pub(super) fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                 case["kind"].as_str(),
                 Some("positive" | "negative" | "holdout" | "regression")
             ) && case["input"].is_object()
-                && !cases[..i].iter().any(|v| {
-                    v["input"] == case["input"] && (!service || v["entry"] == case["entry"])
-                })
+                && !cases[..i].iter().any(|v| same_submission(v, case, service))
                 && if case["kind"] == "negative" {
                     case["expected"] == json!({}) && text(case, "reason").is_ok()
                 } else {
@@ -249,10 +247,20 @@ pub(super) fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                             .is_some_and(|v| !v.is_null())
                     })
                 },
-            "试装样例须独立，正例应覆盖所有核验字段，拒绝样例不得有产物",
+            "试装样例须独立（输入、提交文件与交互答复不能全部相同），正例应覆盖所有核验字段，拒绝样例不得有产物",
         )?;
     }
     Ok(())
+}
+
+/// Two cases are the same trial only when they submit the same input, the same
+/// files and the same answers (to the same entry): a service that takes files
+/// is tried with different files under one input.
+fn same_submission(a: &Value, b: &Value, service: bool) -> bool {
+    a["input"] == b["input"]
+        && a["files"] == b["files"]
+        && a["responses"] == b["responses"]
+        && (!service || a["entry"] == b["entry"])
 }
 fn check_service_route(definition: &Value) -> Result<()> {
     require(
@@ -1910,6 +1918,21 @@ mod tests {
             bad["cases"][index][field] = value;
             assert!(validate_cases(&bad, true).is_err());
         }
+    }
+
+    #[test]
+    fn cases_that_submit_different_files_under_one_input_are_independent() {
+        let file = |sha: char| json!([{"material_id":"m","name":"a.png","sha256":sha.to_string().repeat(64)}]);
+        let mut plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
+            "result_fields":["category"],"cases":[
+                {"kind":"positive","input":{"operation":"submit"},"files":file('a'),"expected":{"category":0}},
+                {"kind":"negative","input":{"operation":"cancel"},"reason":"拒绝","expected":{}},
+                {"kind":"holdout","input":{"operation":"submit"},"files":file('b'),"expected":{"category":0}}]});
+        validate_cases(&plan, false).unwrap();
+        plan["cases"][2]["files"] = file('a');
+        assert!(validate_cases(&plan, false).is_err());
+        plan["cases"][2]["responses"] = json!([{"role":"reviewer","action":"confirm","answer":{}}]);
+        validate_cases(&plan, false).unwrap();
     }
 
     #[test]
