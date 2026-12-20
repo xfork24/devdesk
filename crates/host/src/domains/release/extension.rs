@@ -19,7 +19,9 @@ fn fields<'a>(value: &'a Value, key: &str) -> Result<BTreeSet<&'a str>> {
     Ok(names)
 }
 
-fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
+/// The change lists against the baseline: the same rule for `spec.lint` on a
+/// design or definition and for the H1 gate, so a producer sees the refusal first.
+pub(super) fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
     let change = &proposal["extension"];
     let plan = &proposal["blueprint"];
     let source = &baseline["source"];
@@ -77,19 +79,61 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
         .flatten()
         .filter_map(|r| Some((r["id"].as_str()?, r)))
         .collect::<BTreeMap<_, _>>();
+    let listed: Vec<&str> = added.iter().chain(&changed).chain(&kept).copied().collect();
+    let uncovered: Vec<&str> = merged
+        .keys()
+        .filter(|id| !listed.contains(id))
+        .copied()
+        .collect();
+    let unknown: Vec<&str> = listed
+        .iter()
+        .filter(|id| !merged.contains_key(*id))
+        .copied()
+        .collect();
+    let twice: BTreeSet<&str> = listed
+        .iter()
+        .filter(|id| listed.iter().filter(|other| other == id).count() > 1)
+        .copied()
+        .collect();
     require(
         (if modify {
             !changed.is_empty()
         } else {
             !added.is_empty()
-        }) && added.is_disjoint(&changed)
-            && changed.is_disjoint(&kept)
-            && kept.is_disjoint(&added)
-            && added.len() + changed.len() + kept.len() == merged.len()
-            && merged
-                .keys()
-                .all(|id| added.contains(id) || changed.contains(id) || kept.contains(id)),
-        "新增、修改和沿用清单须完整且互不重复",
+        }) && uncovered.is_empty()
+            && unknown.is_empty()
+            && twice.is_empty(),
+        format!(
+            "新增、修改和沿用清单须完整且互不重复：extension.added、changed、retained 只写蓝图条目编号，\
+             合起来恰好覆盖 blueprint.items 的每个 id 各一次{}{}{}{}",
+            if uncovered.is_empty() {
+                String::new()
+            } else {
+                format!("；未列入：{}", uncovered.join("、"))
+            },
+            if unknown.is_empty() {
+                String::new()
+            } else {
+                format!("；不是蓝图条目编号：{}", unknown.join("、"))
+            },
+            if twice.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "；重复列入：{}",
+                    twice.into_iter().collect::<Vec<_>>().join("、")
+                )
+            },
+            if (modify && changed.is_empty()) || (!modify && added.is_empty()) {
+                if modify {
+                    "；修改须至少列一项 changed"
+                } else {
+                    "；增设须至少列一项 added"
+                }
+            } else {
+                ""
+            },
+        ),
     )?;
     if !old.is_null() {
         require(
@@ -221,6 +265,15 @@ mod tests {
         let mut dotted = candidate.clone();
         dotted["extension"]["business"] = json!("production.next_daily");
         check_merge(&base, &dotted).unwrap();
+        // The refusal names the items the lists leave out, so a producer can fix them.
+        let mut partial = candidate.clone();
+        partial["extension"]["retained"] = json!(["沿用其余条目"]);
+        let message = check_merge(&base, &partial).unwrap_err().message;
+        assert!(
+            message.contains("未列入：D08.old")
+                && message.contains("不是蓝图条目编号：沿用其余条目"),
+            "{message}"
+        );
         for (pointer, bad) in [
             ("/extension/business", json!("old")),
             ("/extension/commit", json!("other")),

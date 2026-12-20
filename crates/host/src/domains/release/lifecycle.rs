@@ -59,6 +59,15 @@ pub(in crate::domains) fn lint_delivery(
             .push("contract 与 verification 的 business_id、service、version 必须完全一致".into());
     }
     let brief = resources.execution.inputs.get("brief");
+    // The H1 gate's change-scope rule on the same baseline the brief carries.
+    if let Some(baseline) = brief
+        .map(|b| &b["baseline"])
+        .filter(|b| b["source"].is_object())
+        && value.get("extension").is_some()
+        && let Err(error) = super::extension::check_merge(baseline, value)
+    {
+        issues.push(error.message);
+    }
     let extend = brief.map_or_else(
         || value.get("extension").is_some(),
         |b| b.get("baseline").is_some(),
