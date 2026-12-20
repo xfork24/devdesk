@@ -233,11 +233,12 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 } else {
                     current["status"] = json!("failed");
                 }
-                let message = if e.code == "domain_service_rejected" {
-                    e.message
-                } else {
-                    "服务步骤未完成，请检查输入及执行记录".to_owned()
-                };
+                let message =
+                    if matches!(e.code.as_str(), "domain_service_rejected" | PROTOCOL_CODE) {
+                        e.message
+                    } else {
+                        "服务步骤未完成，请检查输入及执行记录".to_owned()
+                    };
                 let detail = json!({"code":e.code,"message":message,"step":r["step"]});
                 current["error"] = detail.clone();
                 if current["status"] == "failed"
@@ -316,6 +317,30 @@ fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
             .extension_state_get("devdesk.material.process.v1", &key)?
             .is_none())
 }
+/// A handler broke the step protocol. The message names what it must return
+/// instead, so it is shown to the caller (unlike internal errors).
+const PROTOCOL_CODE: &str = "domain_service_protocol";
+fn protocol(message: String) -> Error {
+    err(PROTOCOL_CODE, message)
+}
+
+/// The bytes of a `file` effect. A worker has no file system: binary output
+/// (a spreadsheet, an image) arrives as `content_base64`, text as `content`.
+fn file_bytes(effect: &Value) -> Result<Vec<u8>> {
+    if let Some(encoded) = effect["content_base64"].as_str() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        return STANDARD
+            .decode(encoded)
+            .map_err(|_| protocol("file 效果的 content_base64 不是合法的 base64".into()));
+    }
+    let content = &effect["content"];
+    Ok(content
+        .as_str()
+        .map(str::as_bytes)
+        .map(Vec::from)
+        .unwrap_or_else(|| content.to_string().into_bytes()))
+}
+
 pub(super) fn exposed(f: &Value) -> Value {
     let mut reference = f["reference"].clone();
     reference["file_id"] = f["file_id"].clone();
@@ -450,12 +475,7 @@ fn advance(
             })?;
         }
     } else if kind == "file" {
-        let content = &effect["content"];
-        let bytes = content
-            .as_str()
-            .map(str::as_bytes)
-            .map(Vec::from)
-            .unwrap_or_else(|| content.to_string().into_bytes());
+        let bytes = file_bytes(effect)?;
         let reference = w.project_engine(Some(project))?.seal_scoped_material(
             project,
             text(effect, "name")?,
@@ -579,12 +599,23 @@ fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     if let Some(schema) = r["contract"].get("output_schema") {
         DomainPackages::validate_service(schema, &effect["result"])?
     }
-    let ids = effect["files"].as_array().ok_or_else(invalid)?;
+    let ids = effect["files"]
+        .as_array()
+        .ok_or_else(|| protocol("complete 效果必须带 files 数组（没有交付文件时写 []）".into()))?;
     for id in ids {
-        require(
-            requests::find(r, id)?["kind"] == "intermediate",
-            "交付文件必须来自当前请求",
-        )?
+        let produced = r["files"].as_array().is_some_and(|files| {
+            files
+                .iter()
+                .any(|f| f["file_id"] == *id && f["kind"] == "intermediate")
+        });
+        if !produced {
+            let got: String = id.to_string().chars().take(120).collect();
+            return Err(protocol(format!(
+                "complete.files 只能列本请求 file 效果产出的 file_id：先返回 \
+                 {{kind:\"file\",name,content_base64}}（文本可用 content），\
+                 下一步从 receipt.file_id 取得 id 再 complete；收到 {got}"
+            )));
+        }
     }
     if let Some(key) = effect["publish_key"].as_str() {
         let decision = r["decisions"]
@@ -642,5 +673,57 @@ mod backoff_tests {
             retry_delay_ms("blocked") > 300,
             "must outlast the 100 ms scheduler tick"
         );
+    }
+}
+
+#[cfg(test)]
+mod file_protocol_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_effect_carries_binary_as_base64_and_text_as_content() -> Result<()> {
+        let xlsx = [0x50u8, 0x4b, 0x03, 0x04, 0xff, 0x00];
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let effect = json!({"kind":"file","name":"r.xlsx","content_base64":STANDARD.encode(xlsx)});
+        assert_eq!(file_bytes(&effect)?, xlsx);
+        assert_eq!(
+            file_bytes(&json!({"kind":"file","content":"箱"}))?,
+            "箱".as_bytes()
+        );
+        let bad = file_bytes(&json!({"kind":"file","content_base64":"not base64!"})).unwrap_err();
+        assert_eq!(bad.code, PROTOCOL_CODE);
+        Ok(())
+    }
+
+    #[test]
+    fn complete_names_only_files_its_own_steps_produced() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+        let mut db = Ledger::open(&w)?;
+        let r = json!({"id":"r","files":[{"file_id":"f1","kind":"intermediate"}],
+            "decisions":[],"workflows":[]});
+        // Round 7: the handler put the file itself into `complete.files`.
+        let inline = json!({"kind":"complete","result":{},
+            "files":[{"name":"report.xlsx","content":"UEsDBA=="}]});
+        let refused = db
+            .write(|tx| finish(tx, &mut r.clone(), &inline))
+            .unwrap_err();
+        assert_eq!(refused.code, PROTOCOL_CODE);
+        assert!(
+            refused.message.contains("receipt.file_id"),
+            "{}",
+            refused.message
+        );
+        let mut done = r.clone();
+        db.write(|tx| {
+            finish(
+                tx,
+                &mut done,
+                &json!({"kind":"complete","result":{},"files":["f1"]}),
+            )
+        })?;
+        assert_eq!(done["files"][0]["kind"], "final");
+        assert_eq!(done["status"], "completed");
+        Ok(())
     }
 }

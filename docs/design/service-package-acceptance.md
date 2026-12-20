@@ -26,6 +26,10 @@
 
 R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文件数范围：`max_files` 缺省为 0，即不接收任何文件。
 
+验收标准的 `service` 块里还有交互协议 `interactions`。它可以照抄进 `domain.json`，因为清单 schema 接受这个字段，两侧检查器也不比对它。交互行为由 R9 的用例 `responses` 验证。`"handler":"string"` 只要求 `handler` 是字符串，`"internal":false` 只要求 `internal` 不为 `true`。
+
+验收标准必须能写成合法的清单。H1 的 spec.lint 和 H1 签署门禁都会做同一项检查（`release/acceptance_criteria.rs::manifest_issues`）：把验收标准固定的包 id、业务、服务块和 `requires_rpc`，拿去对照 `schemas/domain-package.schema.json` 本身来校验。只要有一项不合法，这份合同就无法交付，所以在签署时就拒绝。空的 `operations`、`resources` 跟空列表一样不写入验收标准。
+
 ## 两侧怎么验收
 
 | | 实施方（软件开发） | 委托方（领域接入） |

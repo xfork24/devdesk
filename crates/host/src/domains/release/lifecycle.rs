@@ -41,6 +41,7 @@ pub(in crate::domains) fn lint_delivery(
     if let Err(error) = super::case_files::check(value) {
         issues.push(error.message);
     }
+    issues.extend(super::acceptance_criteria::manifest_issues(value));
     issues.extend(blueprint_issues(
         &resources.instance.plan.document.steps,
         value,
@@ -506,6 +507,8 @@ pub(super) fn validate_definition(
         check_service_route(definition)?;
         check_public_rejection_reasons(definition)?;
         super::case_files::check(definition)?;
+        let unfit = super::acceptance_criteria::manifest_issues(definition);
+        require(unfit.is_empty(), unfit.join("；"))?;
         check_service_namespace(definition)?;
         require(
             ["business_id", "service", "version"]

@@ -36,7 +36,7 @@ mod service_upgrade;
 use lifecycle::next_epoch;
 pub(crate) use manifest::experience_domains;
 use manifest::*;
-pub use manifest::{SandboxBinding, WorkflowPackage, is_digest, safe_path};
+pub use manifest::{SandboxBinding, WorkflowPackage, is_digest, manifest_part_issues, safe_path};
 #[cfg(any(test, feature = "test-fixtures"))]
 pub use package::package_catalog_sources;
 use package::*;

@@ -34,7 +34,10 @@ fn service_block(id: Value, version: Value, modes: &Value, schema: &Value) -> Va
         block["interactions"] = schema["interactions"].clone();
     }
     for object in ["operations", "resources"] {
-        if !schema[object].is_null() {
+        if schema[object]
+            .as_object()
+            .is_some_and(|fields| !fields.is_empty())
+        {
             block[object] = schema[object].clone();
         }
     }
@@ -84,6 +87,35 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     Some(out)
 }
 
+/// Why the manifest a delivery must carry could not exist: the parts the
+/// criteria fix (package id, business, service block, RPC) checked against
+/// the manifest schema itself, with the SDK-required fields the criteria
+/// leave to the developer filled in. Empty when the contract can be delivered.
+pub(in crate::domains) fn manifest_issues(h1: &Value) -> Vec<String> {
+    let Some(criteria) = state(h1) else {
+        return Vec::new();
+    };
+    let mut service = criteria["service"].clone();
+    service["title"] = json!("title");
+    service["handler"] = json!("handler");
+    let part = json!({
+        "id": criteria["package_id"],
+        "businesses": [{"id": criteria["business"]["id"], "title": "title",
+            "services": [{"id": service["id"], "version": service["version"]}]}],
+        "services": [service],
+        "requires": {"rpc": criteria["requires_rpc"]},
+    });
+    devdesk_adapters::domain_packages::manifest_part_issues(&part)
+        .into_iter()
+        .map(|issue| {
+            format!(
+                "已签契约写不成合法的领域包清单（{issue}）：请按领域包清单规则修正 \
+                 blueprint.domain、business_id、service、requires_rpc 或 service_schema"
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +141,40 @@ mod tests {
         // Nothing signed is stated as an empty list the SDK manifest would refuse.
         assert!(stated["service"].get("dependencies").is_none());
         assert!(stated["service"].get("materials").is_none());
+    }
+
+    fn signed(contract: Value) -> Value {
+        json!({"blueprint":{"domain":"piling.report"},"contract":contract,
+            "verification":{"kind":"service","cases":[]}})
+    }
+
+    #[test]
+    fn a_contract_the_manifest_can_carry_has_no_issues() {
+        // Round 7: a dotted business id, a file limit above 256 and an
+        // interaction protocol, all copied as signed into domain.json.
+        let h1 = signed(json!({"service":"piling.report.daily","version":1,
+            "business_id":"piling.report.daily","frontend":"workbench",
+            "delivery_modes":["interactive"],"requires_rpc":["query.workspace"],
+            "service_schema":{"input_schema":{"type":"object"},"output_schema":{"type":"object"},
+                "materials":["image/png"],"min_files":1,"max_files":999,"operations":{},"resources":{},
+                "interactions":[{"role":"reviewer","actions":["confirm"],"answer_schema":{"type":"object"}}]}}));
+        assert_eq!(manifest_issues(&h1), Vec::<String>::new());
+        // An empty object signs nothing, as an empty list does.
+        let stated = state(&h1).unwrap();
+        assert!(stated["service"].get("operations").is_none());
+        assert!(stated["service"].get("resources").is_none());
+    }
+
+    #[test]
+    fn a_contract_no_manifest_can_carry_is_named() {
+        let mut h1 = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+            "frontend":"headless","delivery_modes":["none"],"requires_rpc":["not an rpc"],
+            "service_schema":{"input_schema":{"type":"object"},
+                "dependencies":[{"name":"other"}]}}));
+        h1["blueprint"]["domain"] = json!("Bad Domain");
+        let issues = manifest_issues(&h1).join("\n");
+        assert!(issues.contains("/id"), "{issues}");
+        assert!(issues.contains("/requires/rpc/0"), "{issues}");
+        assert!(issues.contains("/services/0/dependencies/0"), "{issues}");
     }
 }

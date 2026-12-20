@@ -248,6 +248,12 @@ pub(super) fn project(
                 }
                 activity.assistant_item += 1;
                 activity.terminal = Some(match message["stopReason"].as_str() {
+                    // The provider refused before any inference (quota or rate
+                    // limit): name it and keep the provider's own words, which
+                    // usually say when the limit resets.
+                    Some("error") if rejected_before_inference(message) => {
+                        (ProviderTerminal::Failed, rate_limited_reason(message))
+                    }
                     Some("error") => (ProviderTerminal::Failed, "provider_error".into()),
                     Some("length") => (ProviderTerminal::Failed, "max_tokens".into()),
                     Some("aborted") => (ProviderTerminal::Cancelled, "aborted".into()),
@@ -298,6 +304,22 @@ pub(super) fn project(
 // empty assistant message with zero counters and retries within the same turn.
 // Keep its failed terminal state until a later message actually succeeds. Only
 // omit this exact rejection from the usage ledger, never an ambiguous call.
+fn rate_limited_reason(message: &Value) -> String {
+    let detail: String = message["errorMessage"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(300)
+        .collect();
+    let lower = detail.to_ascii_lowercase();
+    if detail.is_empty() || detail.contains("sk-") || lower.contains("bearer ") {
+        "rate_limited".into()
+    } else {
+        format!("rate_limited：模型服务拒绝了本轮请求（{detail}）")
+    }
+}
+
 fn rejected_before_inference(message: &Value) -> bool {
     let Some(detail) = message["errorMessage"]
         .as_str()
@@ -542,6 +564,19 @@ mod tests {
             "usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,
                 "totalTokens":0,"cost":{"input":0,"output":0,"total":0}}
         }})
+    }
+
+    #[test]
+    fn a_quota_refusal_is_named_with_the_providers_words() {
+        let mut message = rate_limit_frame()["message"].clone();
+        message["errorMessage"] = json!(
+            r#"429: {"code":"1308","message":"已达到 5 小时的使用上限。您的限额将在 2026-12-20 21:33:09 重置。"}"#
+        );
+        let reason = rate_limited_reason(&message);
+        assert!(reason.starts_with("rate_limited"), "{reason}");
+        assert!(reason.contains("21:33:09"), "{reason}");
+        message["errorMessage"] = json!("429: Bearer sk-secret");
+        assert_eq!(rate_limited_reason(&message), "rate_limited");
     }
 
     #[test]

@@ -10,6 +10,28 @@ from uuid import uuid4
 from inputs import Invalid, digest, get_input, require
 
 
+
+def outcome(row, sample):
+    """What the trial request actually ended as, so the delivering side gets a
+    concrete reason it can fix instead of a bare verdict."""
+    error = row.get("error") or {}
+    if not isinstance(error, dict):
+        error = {"message": str(error)}
+    text = error.get("message")
+    parts = [
+        "用例 " + str(sample.get("kind", "?")),
+        "状态 " + str(row.get("status")),
+    ]
+    if text:
+        parts.append("错误 " + str(text)[:1500])
+    if error.get("code"):
+        parts.append("错误码 " + str(error["code"]))
+    if error.get("step"):
+        parts.append("出错步骤 " + str(error["step"]))
+    if row.get("status") == "completed" and not isinstance(row.get("result"), dict):
+        parts.append("result 不是对象")
+    return "；".join(parts)
+
 class ServiceClient:
     def __init__(self, host, target, scope, role="requester"):
         self.origin, self.scope = host.origin, scope
@@ -224,13 +246,13 @@ class ServiceClient:
                 and not row.get("result")
                 and not any(f["kind"] == "final" for f in row["files"])
                 and sample["reason"] in row["error"]["message"],
-                "反例未按约定拒绝",
+                "反例未按约定拒绝：" + outcome(row, sample),
             )
             evidence["reason"] = row["error"]["message"]
         else:
             require(
                 row["status"] == "completed" and isinstance(row["result"], dict),
-                "服务未成功交付",
+                "服务未成功交付：" + outcome(row, sample),
                 request_id,
             )
             expected = dict(sample["expected"])

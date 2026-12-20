@@ -24,7 +24,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["id", "title", "services"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,95}$" },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{0,127}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 128 },
           "description": { "type": "string", "maxLength": 2048 },
           "entry": { "$ref": "#/$defs/path", "pattern": "^ui/" },
@@ -59,7 +59,7 @@
       "properties": {
         "intent": { "enum": ["extend", "modify"] },
         "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "business": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,95}$" }
+        "business": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{0,127}$" }
       }
     },
     "services": {
@@ -91,8 +91,19 @@
           "output_schema": { "type": "object" },
           "modes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["none", "interactive"] } },
           "materials": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
-          "max_files": { "type": "integer", "minimum": 0, "maximum": 256 },
-          "min_files": { "type": "integer", "minimum": 0, "maximum": 256 },
+          "max_files": { "type": "integer", "minimum": 0 },
+          "interactions": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["role", "actions"],
+              "properties": {
+                "role": { "type": "string", "minLength": 1 },
+                "actions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "answer_schema": { "type": "object" }
+              }
+            }
+          },
+          "min_files": { "type": "integer", "minimum": 0 },
           "resources": {
             "type": "object", "minProperties": 1, "maxProperties": 64,
             "propertyNames": { "$ref": "#/$defs/identifier" },

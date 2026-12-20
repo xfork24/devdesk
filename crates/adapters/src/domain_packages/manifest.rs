@@ -239,6 +239,30 @@ pub(super) fn embedded_schema(text: &str) -> jsonschema::Validator {
         .expect("valid embedded domain schema")
 }
 
+/// The parts of a manifest a delegation contract fixes (`id`, `businesses`,
+/// `services`, `requires`), checked against the same manifest schema the SDK
+/// and the Host apply to the delivered package. A contract whose fixed parts
+/// this refuses could never be delivered, so it is refused when it is signed.
+pub fn manifest_part_issues(part: &Value) -> Vec<String> {
+    static PART: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
+        let root: Value = serde_json::from_str(include_str!(
+            "../../../../schemas/domain-package.schema.json"
+        ))
+        .expect("domain schema JSON");
+        let fixed = &root["properties"];
+        let schema = json!({"$defs": root["$defs"], "type": "object", "properties": {
+            "id": fixed["id"], "businesses": fixed["businesses"],
+            "services": fixed["services"], "requires": fixed["requires"]}});
+        jsonschema::options()
+            .offline()
+            .build(&schema)
+            .expect("valid manifest part schema")
+    });
+    PART.iter_errors(part)
+        .map(|e| format!("{} {}", e.instance_path().as_str(), e))
+        .collect()
+}
+
 pub(super) static MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
     std::sync::LazyLock::new(|| {
         embedded_schema(include_str!(
