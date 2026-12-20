@@ -336,12 +336,6 @@ export function RoleManager({
               </ActionSelect>
             </label>
           )}
-          <ConfigurationUsage
-            request={request}
-            projectId={project?.id}
-            id={draft.selected}
-            kind="role"
-          />
           <MarkdownField
             key={draft.selected || "new"}
             disabled={detailLoading}
@@ -378,6 +372,12 @@ export function RoleManager({
               </ActionButton>
             )}
           </div>
+          <ConfigurationUsage
+            request={request}
+            projectId={project?.id}
+            id={draft.selected}
+            kind="role"
+          />
         </ActionForm>
       </div>
       {error && (

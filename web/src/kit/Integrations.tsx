@@ -409,12 +409,6 @@ function ToolCatalog({
                 )}
                 v{selected.version} · {displayText(selected.scope)}
               </p>
-              <ConfigurationUsage
-                request={request}
-                projectId={project?.id}
-                id={selected.id}
-                kind="tool"
-              />
               {selected.data.description ? (
                 <MarkdownPreview text={selected.data.description} />
               ) : null}
@@ -430,6 +424,12 @@ function ToolCatalog({
               {!native && (
                 <ToolContract tool={selected} projectId={project?.id} />
               )}
+              <ConfigurationUsage
+                request={request}
+                projectId={project?.id}
+                id={selected.id}
+                kind="tool"
+              />
             </article>
           ) : (
             <p className="muted">
@@ -531,14 +531,14 @@ function LinkedToolDefinition({
               <code>{displayText(tool.data.qualified_name)}</code> · v
               {tool.version}
             </p>
+            <MarkdownPreview text={tool.data.description || ""} />
+            <ToolContract tool={tool} projectId={project?.id} />
             <ConfigurationUsage
               request={request}
               projectId={project?.id}
               id={tool.id}
               kind="tool"
             />
-            <MarkdownPreview text={tool.data.description || ""} />
-            <ToolContract tool={tool} projectId={project?.id} />
           </>
         ) : (
           <p>{error ? displayText(error) : "正在读取工具定义…"}</p>
@@ -717,12 +717,6 @@ function SourceManager({
               <h3>
                 {displayText(selected.name)} · v{selected.version}
               </h3>
-              <ConfigurationUsage
-                request={request}
-                projectId={project?.id}
-                id={selected.id}
-                kind="integration"
-              />
               {tools.length > 0 && (
                 <ul aria-label="已发布工具">
                   {tools.map((tool) => (
@@ -736,6 +730,12 @@ function SourceManager({
                   ))}
                 </ul>
               )}
+              <ConfigurationUsage
+                request={request}
+                projectId={project?.id}
+                id={selected.id}
+                kind="integration"
+              />
             </article>
           )}
         </div>
@@ -1101,14 +1101,6 @@ function SourceManager({
                 )}
               </div>
               {selected && !deletedSource && (
-                <ConfigurationUsage
-                  request={request}
-                  projectId={project?.id}
-                  id={selected.id}
-                  kind="integration"
-                />
-              )}
-              {selected && !deletedSource && (
                 <label>
                   接入历史修订
                   <ActionSelect
@@ -1135,6 +1127,14 @@ function SourceManager({
                 </label>
               )}
             </fieldset>
+            {selected && !deletedSource && (
+              <ConfigurationUsage
+                request={request}
+                projectId={project?.id}
+                id={selected.id}
+                kind="integration"
+              />
+            )}
           </ActionForm>
         </div>
         {loading && <p role="status">正在读取接入源…</p>}
@@ -1219,12 +1219,6 @@ function PublishedTools({
             <p>
               <code>{displayText(tool.data.qualified_name)}</code>
             </p>
-            <ConfigurationUsage
-              request={request}
-              projectId={project?.id}
-              id={tool.id}
-              kind="tool"
-            />
             <div className="actions">
               <ActionButton
                 disabled={busy || removed.some((r) => r.id === tool.id)}
@@ -1254,6 +1248,12 @@ function PublishedTools({
                 删除工具 · {displayText(tool.name)}
               </ActionButton>
             </div>
+            <ConfigurationUsage
+              request={request}
+              projectId={project?.id}
+              id={tool.id}
+              kind="tool"
+            />
           </article>
         ))}
         {error && <p role="alert">{displayText(error)}</p>}
@@ -1870,14 +1870,6 @@ function BindingManager({
               />
             </label>
             {selected && (
-              <ConfigurationUsage
-                request={request}
-                projectId={project?.id}
-                id={selected.id}
-                kind="integration_binding"
-              />
-            )}
-            {selected && (
               <label>
                 绑定历史修订
                 <ActionSelect
@@ -2020,6 +2012,14 @@ function BindingManager({
               )}
             </div>
           </fieldset>
+          {selected && (
+            <ConfigurationUsage
+              request={request}
+              projectId={project?.id}
+              id={selected.id}
+              kind="integration_binding"
+            />
+          )}
         </ActionForm>
       </div>
       {discovery && (
@@ -2372,12 +2372,6 @@ function HttpToolEditor({
               }}
             />
           </label>
-          <ConfigurationUsage
-            request={request}
-            projectId={project?.id}
-            id={draft.selected}
-            kind="tool"
-          />
           <MarkdownField
             key={draft.selected || "new"}
             label="工具说明"
@@ -2665,6 +2659,12 @@ function HttpToolEditor({
               </ActionButton>
             </div>
           )}
+          <ConfigurationUsage
+            request={request}
+            projectId={project?.id}
+            id={draft.selected}
+            kind="tool"
+          />
         </ActionForm>
       </div>
       <details className="integration-content">

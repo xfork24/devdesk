@@ -1026,14 +1026,6 @@ export function WorkflowManager({
                 {draft.node === "workflow" ? (
                   <>
                     <legend>流程配置</legend>
-                    <ConfigurationUsage
-                      request={request}
-                      projectId={project?.id}
-                      id={
-                        selected?.type === "workflow" ? selected.id : undefined
-                      }
-                      kind="workflow"
-                    />
                     <RevisionSelect
                       label="编排角色"
                       records={roles.filter(isOrchestratorRole)}
@@ -1937,6 +1929,14 @@ export function WorkflowManager({
                   records={records}
                   project={project}
                   workflowId={draft.selected}
+                />
+              ) : null}
+              {draft.node === "workflow" ? (
+                <ConfigurationUsage
+                  request={request}
+                  projectId={project?.id}
+                  id={selected?.type === "workflow" ? selected.id : undefined}
+                  kind="workflow"
                 />
               ) : null}
             </div>

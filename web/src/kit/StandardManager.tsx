@@ -661,12 +661,6 @@ export function StandardManager({
               此快照已归档，可查看历史内容或基于它生成新快照。
             </p>
           ) : null}
-          <ConfigurationUsage
-            request={request}
-            projectId={project?.id}
-            id={snapshot.record.id}
-            kind="standard"
-          />
           {isolated ? (
             <StandardDetail snapshot={snapshot} projectId={project?.id} />
           ) : (
@@ -762,6 +756,12 @@ export function StandardManager({
               ))}
             </ul>
           </details>
+          <ConfigurationUsage
+            request={request}
+            projectId={project?.id}
+            id={snapshot.record.id}
+            kind="standard"
+          />
         </>
       ) : (
         <p className="muted">选择快照查看确切规范与关系。</p>

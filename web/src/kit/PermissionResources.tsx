@@ -248,12 +248,6 @@ export function PermissionResources({
           <p className="muted">
             保存产生独立修订。应用后，追随目标的新讨论采用新权限，已有讨论在下一轮切换；工程冻结与固定选择保留原版本。
           </p>
-          <ConfigurationUsage
-            request={request}
-            projectId={projectId}
-            id={profile?.id}
-            kind="permission_profile"
-          />
           {error && (
             <p role="alert" className="error">
               {displayText(error)}
@@ -406,6 +400,12 @@ export function PermissionResources({
               </ul>
             )}
           </details>
+          <ConfigurationUsage
+            request={request}
+            projectId={projectId}
+            id={profile?.id}
+            kind="permission_profile"
+          />
           <p role="status">{displayText(message)}</p>
         </section>
       </div>

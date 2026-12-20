@@ -1498,24 +1498,6 @@ export function ResourceEditor({
                 )}
               </>
             )}
-            {[
-              "agent",
-              "capability",
-              "model",
-              "harness",
-              "sandbox",
-              "spec",
-              "skill",
-              "tool",
-              "delivery_type",
-            ].includes(kind) && (
-              <ConfigurationUsage
-                request={request}
-                projectId={project?.id}
-                id={draft.selected}
-                kind={kind}
-              />
-            )}
             {kind === "delivery_type" && (
               <>
                 <label>
@@ -1701,6 +1683,24 @@ export function ResourceEditor({
                 )}
               </>
             </div>
+          )}
+          {[
+            "agent",
+            "capability",
+            "model",
+            "harness",
+            "sandbox",
+            "spec",
+            "skill",
+            "tool",
+            "delivery_type",
+          ].includes(kind) && (
+            <ConfigurationUsage
+              request={request}
+              projectId={project?.id}
+              id={draft.selected}
+              kind={kind}
+            />
           )}
         </ActionForm>
         {detailFooter && (
