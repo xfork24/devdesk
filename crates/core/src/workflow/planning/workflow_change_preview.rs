@@ -60,11 +60,16 @@ fn stopped_agent_timeout(
 
 // A decision is part of the admitted contract. Replanning may change the
 // work feeding it, but may never erase or replace the decision itself.
+//
+// A delegation join only guards that no unsigned delivery is consumed. Once every delegation
+// of the root is signed off it has done that, so its own tool call may take more references
+// (`settled`). Its identity, tags, order and every existing reference stay exactly as signed.
 fn preserve_decisions(
     before: &[devdesk_domain::StepDefinition],
     after: &[devdesk_domain::StepDefinition],
     bypassed: &BTreeSet<String>,
     waivers: &[(String, String)],
+    settled: bool,
 ) -> Result<()> {
     for prior in before.iter().filter(|step| {
         step.tags.iter().any(|t| {
@@ -73,13 +78,39 @@ fn preserve_decisions(
         })
     }) {
         require(
-            after.iter().any(|step| step == prior)
+            after
+                .iter()
+                .any(|step| step == prior || (settled && amends_join(prior, step)))
                 && !bypassed.contains(&prior.key)
                 && !waivers.iter().any(|(node, _)| node == &prior.node_id),
             "强制人工决定不可删除、替换、跳过或豁免",
         )?;
     }
     Ok(())
+}
+
+/// The one change a settled join admits: more references on the same tool call.
+fn amends_join(
+    prior: &devdesk_domain::StepDefinition,
+    next: &devdesk_domain::StepDefinition,
+) -> bool {
+    let carries_decision = prior.tags.iter().any(|t| {
+        t.starts_with("required-decision:")
+            || t.starts_with("business-decision:")
+            || t == "delegation-accepted"
+    });
+    let mut allowed = prior.clone();
+    allowed.executor = next.executor.clone();
+    !carries_decision
+        && devdesk_domain::amendable_tool(prior)
+        && allowed == *next
+        && devdesk_domain::appended_arguments(&prior.executor, &next.executor).is_some_and(
+            |added| {
+                added.iter().all(|(_, binding)| {
+                    matches!(binding, devdesk_domain::InputBinding::Source { .. })
+                })
+            },
+        )
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -799,6 +830,7 @@ impl Engine {
                 &restored.plan.document.steps,
                 &restored.bypassed,
                 &restored.waivers,
+                false,
             )?;
             return Ok(restored);
         }
@@ -1143,6 +1175,7 @@ impl Engine {
             &document.steps,
             &bypassed,
             &waivers,
+            crate::workflow_delegation::all_accepted(self, &old.root_instance_id)?,
         )?;
         seeds.extend(bypassed.iter().cloned());
         let mut affected = old.plan.document.impacted_nodes(&seeds);
@@ -1484,21 +1517,21 @@ mod decision_tests {
         let base = runtime["plan"]["workflow_revision_id"].as_str().unwrap();
         let before = &doc.steps;
         let empty = BTreeSet::new();
-        preserve_decisions(before, before, &empty, &[]).unwrap();
+        preserve_decisions(before, before, &empty, &[], false).unwrap();
         for phase in ["requirements", "acceptance", "release"] {
             let prior = before.iter().find(|s| s.key == phase).unwrap();
             assert_eq!(prior.confirmation, ConfirmationPolicy::Human);
             let mut after = before.clone();
             after.retain(|s| s.key != phase);
-            assert!(preserve_decisions(before, &after, &empty, &[]).is_err());
+            assert!(preserve_decisions(before, &after, &empty, &[], false).is_err());
             let skip = BTreeSet::from([prior.key.clone()]);
-            assert!(preserve_decisions(before, before, &skip, &[]).is_err());
+            assert!(preserve_decisions(before, before, &skip, &[], false).is_err());
             let waiver = [(prior.node_id.clone(), "confirmation".into())];
-            assert!(preserve_decisions(before, before, &empty, &waiver).is_err());
+            assert!(preserve_decisions(before, before, &empty, &waiver, false).is_err());
             let mut replace = prior.clone();
             replace.confirmation = ConfirmationPolicy::Automatic;
             after.push(replace);
-            assert!(preserve_decisions(before, &after, &empty, &[]).is_err());
+            assert!(preserve_decisions(before, &after, &empty, &[], false).is_err());
             println!("{phase}: removed, skipped, waived and substituted gate rejected");
         }
         let submit = |original: &WorkflowDefinition, step: StepDefinition| {
@@ -1527,7 +1560,7 @@ mod decision_tests {
         }
         let mut next = doc.clone();
         next.steps[phase] = adjusted.clone();
-        preserve_decisions(before, &next.steps, &empty, &[]).unwrap();
+        preserve_decisions(before, &next.steps, &empty, &[], false).unwrap();
         let duplicate = submit(&next, adjusted.clone()).unwrap_err();
         assert!(duplicate.message.contains("没有实际结构变化"));
         let mut access = adjusted.clone();
@@ -1610,27 +1643,119 @@ mod decision_tests {
         .unwrap();
         let before = std::slice::from_ref(&original);
         let bypass = BTreeSet::new();
-        assert!(preserve_decisions(before, before, &bypass, &[]).is_ok());
-        assert!(preserve_decisions(before, &[], &bypass, &[]).is_err());
+        assert!(preserve_decisions(before, before, &bypass, &[], false).is_ok());
+        assert!(preserve_decisions(before, &[], &bypass, &[], false).is_err());
         assert!(
-            preserve_decisions(before, before, &BTreeSet::from(["review".to_owned()]), &[])
-                .is_err()
+            preserve_decisions(
+                before,
+                before,
+                &BTreeSet::from(["review".to_owned()]),
+                &[],
+                false
+            )
+            .is_err()
         );
         assert!(
             preserve_decisions(
                 before,
                 before,
                 &bypass,
-                &[("review-1".into(), "confirmation".into())]
+                &[("review-1".into(), "confirmation".into())],
+                false
             )
             .is_err()
         );
         let mut override_step = original.clone();
         override_step.allow_completion_override = true;
-        assert!(preserve_decisions(before, &[override_step], &bypass, &[]).is_err());
+        assert!(preserve_decisions(before, &[override_step], &bypass, &[], false).is_err());
         let mut ordinary = original.clone();
         ordinary.tags.clear();
-        assert!(preserve_decisions(before, std::slice::from_ref(&ordinary), &bypass, &[]).is_err());
-        assert!(preserve_decisions(&[ordinary], &[], &bypass, &[]).is_ok());
+        assert!(
+            preserve_decisions(before, std::slice::from_ref(&ordinary), &bypass, &[], false)
+                .is_err()
+        );
+        assert!(preserve_decisions(&[ordinary], &[], &bypass, &[], false).is_ok());
+    }
+
+    fn join_tool(arguments: serde_json::Value) -> devdesk_domain::StepDefinition {
+        serde_json::from_value(json!({
+            "key":"build","node_id":"build-1","stage":"build","name":"Build",
+            "dependencies":["implement"],"tags":["delegation-join"],
+            "executor":{"type":"tool","tool_ref":"package.prepare:2","arguments":arguments}
+        }))
+        .unwrap()
+    }
+
+    fn reference(step: &str) -> serde_json::Value {
+        json!({"type":"source","source":{"step":step,"port":"result"}})
+    }
+
+    #[test]
+    fn a_settled_join_may_take_more_references_but_nothing_else() {
+        let prior = join_tool(json!({"package": reference("implement")}));
+        let before = std::slice::from_ref(&prior);
+        let none = BTreeSet::new();
+        let amended = join_tool(json!({
+            "package": reference("implement"), "title": reference("$input")
+        }));
+        let after = [amended.clone()];
+        assert!(preserve_decisions(before, &after, &none, &[], true).is_ok());
+        assert!(
+            preserve_decisions(before, &after, &none, &[], false).is_err(),
+            "an unsettled join stays byte-identical"
+        );
+        assert!(preserve_decisions(before, &[], &none, &[], true).is_err());
+        let skipped = BTreeSet::from(["build".to_owned()]);
+        assert!(preserve_decisions(before, &after, &skipped, &[], true).is_err());
+        let waiver = [("build-1".to_owned(), "confirmation".to_owned())];
+        assert!(preserve_decisions(before, &after, &none, &waiver, true).is_err());
+
+        let reject = |step: devdesk_domain::StepDefinition| {
+            assert!(preserve_decisions(before, &[step], &none, &[], true).is_err());
+        };
+        let mut untagged = amended.clone();
+        untagged.tags.clear();
+        reject(untagged);
+        let mut moved = amended.clone();
+        moved.dependencies.clear();
+        reject(moved);
+        let mut renamed = amended.clone();
+        renamed.node_id = "build-2".into();
+        reject(renamed);
+        let mut retargeted = amended.clone();
+        if let devdesk_domain::StepExecutor::Tool { tool_ref, .. } = &mut retargeted.executor {
+            *tool_ref = "package.other:1".into();
+        }
+        reject(retargeted);
+        let mut literal = amended.clone();
+        if let devdesk_domain::StepExecutor::Tool { arguments, .. } = &mut literal.executor {
+            arguments.insert(
+                "title".into(),
+                serde_json::from_value(json!({"type":"constant","value":"x"})).unwrap(),
+            );
+        }
+        reject(literal);
+        reject(join_tool(json!({"title": reference("$input")})));
+        reject(join_tool(json!({
+            "package": reference("define"), "title": reference("$input")
+        })));
+    }
+
+    #[test]
+    fn a_settled_join_keeps_decision_and_acceptance_steps_strict() {
+        let none = BTreeSet::new();
+        for tag in ["delegation-accepted", "required-decision:approval"] {
+            let mut prior = join_tool(json!({"package": reference("implement")}));
+            prior.tags.push(tag.into());
+            let mut amended = join_tool(json!({
+                "package": reference("implement"), "title": reference("$input")
+            }));
+            amended.tags.push(tag.into());
+            assert!(
+                preserve_decisions(std::slice::from_ref(&prior), &[amended], &none, &[], true)
+                    .is_err(),
+                "{tag}"
+            );
+        }
     }
 }

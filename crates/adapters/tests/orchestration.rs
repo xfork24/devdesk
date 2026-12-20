@@ -23,6 +23,8 @@ mod control_modes;
 mod decision_principals;
 #[path = "support/improvement_matching.rs"]
 mod improvement_matching;
+#[path = "support/join_amendment.rs"]
+mod join_amendment;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
 #[path = "support/segment_actions.rs"]

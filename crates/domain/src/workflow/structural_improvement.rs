@@ -33,6 +33,55 @@ fn worker(step: &StepDefinition) -> bool {
         && !step.allow_completion_override
 }
 
+/// A tool step the coordinator may amend with more argument references, never retarget.
+/// Steps that carry a human decision stay with their owners.
+pub fn amendable_tool(step: &StepDefinition) -> bool {
+    matches!(step.executor, StepExecutor::Tool { .. })
+        && step.access == StepAccess::default()
+        && step.confirmation == ConfirmationPolicy::Automatic
+        && step.condition == CompletionRule::Always
+        && step.completion == CompletionRule::Always
+        && !step.allow_completion_override
+        && !step
+            .tags
+            .iter()
+            .any(|t| t.starts_with("required-decision:") || t.starts_with("business-decision:"))
+}
+
+/// The argument references `next` adds to `prior`, when it changes nothing else about the
+/// tool call: same tool, same output mapping, every existing argument untouched.
+pub fn appended_arguments<'a>(
+    prior: &'a StepExecutor,
+    next: &'a StepExecutor,
+) -> Option<Vec<(&'a String, &'a InputBinding)>> {
+    let (
+        StepExecutor::Tool {
+            tool_ref: tool,
+            arguments: before,
+            output_mapping: mapping,
+        },
+        StepExecutor::Tool {
+            tool_ref: next_tool,
+            arguments: after,
+            output_mapping: next_mapping,
+        },
+    ) = (prior, next)
+    else {
+        return None;
+    };
+    (tool == next_tool
+        && mapping == next_mapping
+        && before
+            .iter()
+            .all(|(name, binding)| after.get(name) == Some(binding)))
+    .then(|| {
+        after
+            .iter()
+            .filter(|(name, _)| !before.contains_key(*name))
+            .collect()
+    })
+}
+
 fn by_key(doc: &WorkflowDefinition) -> BTreeMap<&str, &StepDefinition> {
     doc.steps.iter().map(|s| (s.key.as_str(), s)).collect()
 }
@@ -41,7 +90,7 @@ impl StructuralGrant {
     pub fn validate(&self, doc: &WorkflowDefinition) -> Result<()> {
         let steps = by_key(doc);
         require(!self.editable_steps.is_empty()
-            && self.editable_steps.iter().all(|k|steps.get(k.as_str()).is_some_and(|s|worker(s)))
+            && self.editable_steps.iter().all(|k|steps.get(k.as_str()).is_some_and(|s|worker(s)||amendable_tool(s)))
             && self.optional_steps.is_subset(&self.editable_steps)
             && self.alternative_roles.iter().all(|(key,roles)| self.editable_steps.contains(key)
               && !roles.is_empty() && roles.iter().all(|role|doc.steps.iter().any(|s|
@@ -122,7 +171,7 @@ impl StructuralGrant {
             editable_steps: document
                 .steps
                 .iter()
-                .filter(|s| worker(s))
+                .filter(|s| worker(s) || amendable_tool(s))
                 .map(|s| s.key.clone())
                 .collect(),
             optional_steps: BTreeSet::new(),
@@ -211,11 +260,33 @@ impl StructuralGrant {
                     allowed.node_id.clone_from(&step.node_id);
                     allowed.name.clone_from(&step.name);
                 } else if step.executor != allowed.executor {
-                    require(
-                        matches!(&step.executor,StepExecutor::Agent{role_ref:Some(r)}
-                    if self.alternative_roles.get(key).is_some_and(|roles|roles.contains(r))),
-                        "角色替换未获授权",
-                    )?;
+                    if let Some(added) = appended_arguments(&allowed.executor, &step.executor) {
+                        // An existing step may take more references to data it can already
+                        // reach: the workflow's own input or an upstream step. Nothing else.
+                        for (name, binding) in added {
+                            let InputBinding::Source { source } = binding else {
+                                return Err(err(
+                                    "permission_denied",
+                                    "新增参数只能引用输入或上游交付",
+                                ));
+                            };
+                            require(
+                                if source.step == "$input" {
+                                    after.inputs.contains_key(&source.port)
+                                } else {
+                                    old.contains_key(source.step.as_str())
+                                        && preserved.contains(source.step.as_str())
+                                },
+                                format!("参数 {name} 只能引用流程输入或本步骤的上游交付"),
+                            )?;
+                        }
+                    } else {
+                        require(
+                            matches!(&step.executor,StepExecutor::Agent{role_ref:Some(r)}
+                        if self.alternative_roles.get(key).is_some_and(|roles|roles.contains(r))),
+                            "角色替换未获授权",
+                        )?;
+                    }
                     allowed.executor.clone_from(&step.executor);
                 }
                 allowed.dependencies.clone_from(&step.dependencies);
@@ -280,9 +351,10 @@ impl StructuralGrant {
                 // Match the complete delegation, including its inputs. Choosing a
                 // shape first makes acceptance depend on unrelated step names.
                 require(
-                    self.editable_steps
-                        .iter()
-                        .any(|k| check(old[k.as_str()]).is_ok()),
+                    // A new step may copy a delegated Agent step, never a tool call.
+                    self.editable_steps.iter().any(|k| {
+                        !amendable_tool(old[k.as_str()]) && check(old[k.as_str()]).is_ok()
+                    }),
                     "新增步骤需沿用同一已委托步骤的完整输入、执行与交付约束",
                 )?;
             }

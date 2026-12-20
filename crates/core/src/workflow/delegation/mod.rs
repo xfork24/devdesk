@@ -658,6 +658,38 @@ pub(crate) fn stopped_origin(
     Ok(None)
 }
 
+/// Whether every delegation this root issued has been signed off and none is outstanding.
+/// Only then has a join step done its job, so a plan change may amend the join's own call.
+pub(crate) fn all_accepted(engine: &Engine, root: &str) -> Result<bool> {
+    let row = engine
+        .store
+        .read_resources(&[key(&format!("root:{root}"))])?
+        .remove(0);
+    let index = value(&row);
+    if index["pending"].as_array().is_some_and(|p| !p.is_empty()) {
+        return Ok(false);
+    }
+    let ids = index["latest_by_key"]
+        .as_object()
+        .into_iter()
+        .flat_map(|latest| latest.values())
+        .map(|item| {
+            item["id"]
+                .as_str()
+                .map(|id| key(&format!("out:{id}")))
+                .ok_or_else(|| err("storage", "委托缺少编号"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    if ids.is_empty() {
+        return Ok(true);
+    }
+    Ok(engine
+        .store
+        .read_resources(&ids)?
+        .iter()
+        .all(|row| value(row)["status"] == "accepted"))
+}
+
 /// Observe only changes that require a manager decision. In particular,
 /// routine progress inside a delegated workflow must not launch model turns.
 pub(crate) fn watch(engine: &Engine, root: &str) -> Result<(Vec<ResourceVersion>, Vec<Value>)> {

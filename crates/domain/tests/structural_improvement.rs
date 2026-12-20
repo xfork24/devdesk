@@ -205,3 +205,201 @@ fn optional_parallel_reader_can_be_removed() {
     assert_eq!(result.0.steps.len(), 3);
     assert_eq!(result.1["removed"], json!(["optional"]));
 }
+
+/// The shape of the onboarding root's blocked step: a tool call that joins a delegation.
+fn joined_tool() -> (WorkflowDefinition, Value) {
+    let mut doc: WorkflowDefinition = serde_json::from_value(json!({"schema_version":6,
+        "stages":[{"key":"build","name":"构建"}],
+        "inputs":{"request":{"delivery_ref":"request:1"}},
+        "steps":[
+          {"stage":"build","key":"define","name":"define","task_instructions":"定义","executor":{"type":"agent","role_ref":"analyst:1"},
+           "outputs":{"result":{"delivery_ref":"text:1"}}},
+          {"stage":"build","key":"implement","name":"implement","task_instructions":"实现","dependencies":["define"],
+           "executor":{"type":"agent","role_ref":"engineer:1"},"outputs":{"result":{"delivery_ref":"text:1"}}},
+          {"stage":"build","key":"prepare","name":"prepare","dependencies":["implement"],
+           "tags":["delegation-join"],
+           "executor":{"type":"tool","tool_ref":"package.prepare:2","arguments":{
+             "definition":{"type":"source","source":{"step":"define","port":"result"}},
+             "implementation":{"type":"source","source":{"step":"implement","port":"result"}}}},
+           "outputs":{"result":{"delivery_ref":"text:1"}}},
+          {"stage":"build","key":"accept","name":"accept","task_instructions":"验收","dependencies":["prepare"],
+           "executor":{"type":"agent","role_ref":"tester:1"},"confirmation":"human",
+           "inputs":{"candidate":{"type":"source","source":{"step":"prepare","port":"result"}}},
+           "outputs":{"result":{"delivery_ref":"text:1"}}}],
+        "outputs":{"result":{"step":"accept","port":"result"}}}))
+    .unwrap();
+    doc.assign_node_ids("build:1");
+    let prepare = serde_json::to_value(&doc.steps[2]).unwrap();
+    (doc, prepare)
+}
+
+fn amend(doc: &WorkflowDefinition, step: Value) -> Result<Value> {
+    let change: WorkflowChangeSet = serde_json::from_value(json!({"plan_revision_id":"build:1",
+        "reason":"补充缺失的必填参数","operations":[{"type":"upsert_step","step":step}]}))
+    .unwrap();
+    StructuralGrant::runtime_revision(doc, "build:1", &change, 8)
+}
+
+fn with_argument(prepare: &Value, name: &str, binding: Value) -> Value {
+    let mut step = prepare.clone();
+    step["executor"]["arguments"][name] = binding;
+    step
+}
+
+#[test]
+fn a_blocked_tool_step_may_take_one_more_reference_to_the_workflow_input() {
+    let (doc, prepare) = joined_tool();
+    let step = with_argument(
+        &prepare,
+        "title",
+        json!({"type":"source","source":{"step":"$input","port":"request","pointer":"/title"}}),
+    );
+    let summary = amend(&doc, step).unwrap();
+    assert_eq!(summary["changed"], json!(["prepare"]));
+    // The invalidation reaches exactly the amended step and what consumes it.
+    assert_eq!(summary["affected"], json!(["accept", "prepare"]));
+    assert_eq!(summary["human_gates"], json!([doc.steps[3].node_id]));
+}
+
+#[test]
+fn a_tool_step_may_also_reference_an_upstream_delivery_it_can_already_reach() {
+    let (doc, prepare) = joined_tool();
+    let step = with_argument(
+        &prepare,
+        "review",
+        json!({"type":"source","source":{"step":"define","port":"result","pointer":"/title"}}),
+    );
+    amend(&doc, step).unwrap();
+}
+
+#[test]
+fn a_tool_amendment_never_changes_identity_existing_references_or_reach() {
+    let (doc, prepare) = joined_tool();
+    let input = json!({"type":"source","source":{"step":"$input","port":"request"}});
+    let mut cases: Vec<(&str, Value)> = vec![];
+    // Identity and contract of the call.
+    let mut retarget = prepare.clone();
+    retarget["executor"]["tool_ref"] = json!("package.release:1");
+    cases.push(("another tool", retarget));
+    let mut remap = with_argument(&prepare, "title", input.clone());
+    remap["executor"]["output_mapping"] = json!({"x":"y"});
+    cases.push(("output mapping", remap));
+    let mut retag = with_argument(&prepare, "title", input.clone());
+    retag["tags"] = json!([]);
+    cases.push(("dropped join tag", retag));
+    let mut renode = with_argument(&prepare, "title", input.clone());
+    renode["node_id"] = json!("forged");
+    cases.push(("node identity", renode));
+    let mut gated = with_argument(&prepare, "title", input.clone());
+    gated["confirmation"] = json!("automatic");
+    gated["completion"] = json!({"op":"exists","source":{"step":"define","port":"result"}});
+    cases.push(("completion rule", gated));
+    let mut access = with_argument(&prepare, "title", input.clone());
+    access["access"] = json!({"writable_paths":["src"]});
+    cases.push(("access", access));
+    // The references themselves.
+    let mut rebound = prepare.clone();
+    rebound["executor"]["arguments"]["definition"] =
+        json!({"type":"source","source":{"step":"$input","port":"request"}});
+    cases.push(("rebinding an existing argument", rebound));
+    let mut dropped = prepare.clone();
+    dropped["executor"]["arguments"]
+        .as_object_mut()
+        .unwrap()
+        .remove("implementation");
+    cases.push(("removing an argument", dropped));
+    cases.push((
+        "a constant",
+        with_argument(&prepare, "title", json!({"type":"constant","value":"x"})),
+    ));
+    cases.push((
+        "a material",
+        with_argument(
+            &prepare,
+            "title",
+            json!({"type":"material","material_ref":"m"}),
+        ),
+    ));
+    cases.push((
+        "an undeclared input",
+        with_argument(
+            &prepare,
+            "title",
+            json!({"type":"source","source":{"step":"$input","port":"secret"}}),
+        ),
+    ));
+    cases.push((
+        "a downstream step",
+        with_argument(
+            &prepare,
+            "title",
+            json!({"type":"source","source":{"step":"accept","port":"result"}}),
+        ),
+    ));
+    cases.push((
+        "an unknown step",
+        with_argument(
+            &prepare,
+            "title",
+            json!({"type":"source","source":{"step":"ghost","port":"result"}}),
+        ),
+    ));
+    for (name, step) in cases {
+        assert!(amend(&doc, step).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_tool_step_that_carries_a_human_decision_or_extra_rights_is_not_amendable() {
+    let (mut doc, prepare) = joined_tool();
+    let input = json!({"type":"source","source":{"step":"$input","port":"request"}});
+    doc.steps[2].tags.push("required-decision:build".into());
+    assert!(
+        amend(
+            &doc,
+            with_argument(
+                &serde_json::to_value(&doc.steps[2]).unwrap(),
+                "title",
+                input.clone()
+            )
+        )
+        .is_err()
+    );
+    let (mut doc, _) = joined_tool();
+    doc.steps[2].confirmation = ConfirmationPolicy::Human;
+    assert!(
+        amend(
+            &doc,
+            with_argument(
+                &serde_json::to_value(&doc.steps[2]).unwrap(),
+                "title",
+                input.clone()
+            )
+        )
+        .is_err()
+    );
+    // And a tool call is never duplicated as a "new" step.
+    let (doc, prepare) = (joined_tool().0, prepare);
+    let mut copy = prepare.clone();
+    copy["key"] = json!("prepare_again");
+    copy["name"] = json!("prepare_again");
+    copy["node_id"] = json!(workflow_node_id("build", "step", "prepare_again"));
+    let change: WorkflowChangeSet = serde_json::from_value(json!({"plan_revision_id":"build:1",
+        "reason":"重复调用","operations":[{"type":"upsert_step","step":copy}]}))
+    .unwrap();
+    assert!(StructuralGrant::runtime_revision(&doc, "build:1", &change, 8).is_err());
+}
+
+#[test]
+fn redoing_a_middle_step_invalidates_it_and_its_consumers_but_never_upstream() {
+    let (doc, _) = joined_tool();
+    let mut implement = serde_json::to_value(&doc.steps[1]).unwrap();
+    implement["task_instructions"] = json!("按设计重做实现，补齐缺失的发布前检查");
+    let summary = amend(&doc, implement).unwrap();
+    assert_eq!(summary["changed"], json!(["implement"]));
+    // `define` finished correctly and is not the cause: it keeps its execution.
+    assert_eq!(
+        summary["affected"],
+        json!(["accept", "implement", "prepare"])
+    );
+}

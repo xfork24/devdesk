@@ -52,7 +52,9 @@ pub use workflow::*;
 pub use workflow_change::*;
 #[path = "workflow/structural_improvement.rs"]
 mod structural_improvement;
-pub use structural_improvement::{StructuralGrant, StructuralProposal};
+pub use structural_improvement::{
+    StructuralGrant, StructuralProposal, amendable_tool, appended_arguments,
+};
 #[path = "delivery/deliverable.rs"]
 mod deliverable;
 pub use deliverable::*;

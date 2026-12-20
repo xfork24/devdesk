@@ -1,6 +1,6 @@
 # 受托开发成果的跨根复用（设计与实现记录）
 
-状态：本分支实现 §3 的跨根复用原语；§6 的同根重排计划只写设计，未实现。动机见 [e2e-run-2/NOTES.md](e2e-run-2/NOTES.md) 发现 5，上位原则见 [joint-execution/PLAN.md](../joint-execution/PLAN.md) 附“P4-6 里程碑续跑设计”（本文实现其中“跨根”一项，即 P4-8 的一部分）。
+状态：本分支实现 §3 的跨根复用原语；§6 的同根重排（已签收后只追加 join 工具步骤的参数引用）也已实现。动机见 [e2e-run-2/NOTES.md](e2e-run-2/NOTES.md) 发现 5，上位原则见 [joint-execution/PLAN.md](../joint-execution/PLAN.md) 附“P4-6 里程碑续跑设计”（本文实现其中“跨根”一项，即 P4-8 的一部分）。
 
 ## 1 问题
 
@@ -67,32 +67,38 @@ Host 再补外部/跨库核验，结果作为 `evidence` 传入同一判定（`e
 - 旧票只追加 `reuse_claim` / `reuse_history`，其 `request`、`report`、`report_digest`、`source_basis`、状态一律不变；
 - 回放（同命令同指纹）返回同一回执；第二个活根要同一旧票得到“已被占用”。
 
-## 6 同根变体：计划无法修订、上游产物均已签署（设计，未实现）
+## 6 同根重排：不换根，只替换要重做的步骤（已实现）
 
-跨根复用要求新根重新取得与旧根一致的已签定义（§4.6）。若失败只源于接入侧计划缺陷，更直接的做法是**同根重排**：新计划修订保留已完成步骤的执行与产出（`NativePreview.restored_executions`），保留已签收的委托票，只替换尚未成功的步骤。因为仍在同一个根，H1、研发授权、签收的绑定无需转移，P4-6 的原则天然满足。
+跨根复用要求新根重新取得与旧根一致的已签定义（§4.6），而用户的要求是“前面所有工作都可以复用，没必要重新走需求接入”。更直接的做法是**同根重排**：新计划修订保留已完成步骤的执行与产出（`NativePreview.restored_executions`）、已签收的委托票、H1 与研发授权，只让被改步骤及其下游失效重跑。因为仍是同一个根，H1、授权与签收的绑定无需转移，P4-6 的原则天然满足。
 
-阻碍在两处，不在台账：
+重排原本被两处挡住，现已分别放宽（均不改身份、不放权）：
 
-- `workflow_change_preview.rs::preserve_decisions` 要求带 `delegation-join` 的步骤在新计划里**逐字不变**；
-- 协调员的计划修订经 `structural_improvement`（`editable_steps` 只含默认权限的普通 Agent 步骤），`build` 是工具步骤，因此被“结构操作改变了未授权节点”拒绝。
+1. **`preserve_decisions`（`workflow_change_preview.rs`）。** 带 `delegation-join` 的步骤原要求在新计划里与旧计划逐字相同（带 `required-decision:` 的步骤至今仍如此）。需要说明：“定义与输入未变则保留”在原实现里本来就成立，真正挡路的是 `build` 的修复**必然改变** join 步骤自身的定义（补上缺失的必填参数 `title`）。因此放宽为：当本根所有委托均已 `accepted`、无待回报票（`delegation::all_accepted`，读台账），join 步骤可以被**只追加工具参数引用**的新定义替换（`amends_join`）：
+   - 步骤键、`node_id`、阶段、依赖、标签（含 `delegation-join`）、条件、完成规则、确认策略、访问范围、预算、输入输出声明逐字不变；
+   - `tool_ref`、`output_mapping` 与全部既有参数绑定逐项不变，只允许新增参数，且新增的必须是 `Source` 引用（不允许常量、材料）；
+   - 带 `delegation-accepted`、`required-decision:`、`business-decision:` 标签的步骤不适用，仍逐字不变；
+   - 本根尚有未签收的委托时仍逐字不变；删除、跳过、豁免始终被拒绝。
+2. **协调员的结构授权（`structural_improvement.rs`）。** 可编辑步骤原只含普通 Agent 步骤。现增加 `amendable_tool`（工具步骤、默认访问、自动确认、无完成覆盖、不带人工决定标签），受控修改只有“追加参数引用”（`appended_arguments`）：新增绑定必须是 `Source`，且来源是工作流已声明的 `$input` 端口，或本计划里保留不变的已有步骤的输出；改 `tool_ref`、改映射、改/删既有参数、常量/材料、未声明的 `$input` 端口、下游步骤、未知步骤均被拒绝；工具步骤不能作为“新增步骤”复制。
 
-建议的放宽，须同时满足才允许（均可用现有数据校验）：
+**下游失效与重排。** 无需新机制：被改步骤进入 `seeds`，`impacted_nodes` 求出“被改步骤＋下游”为 `affected`，沿用 `preview → quiesce → apply` 与既有失效/重新调度；`affected_by_plan_change` 只看**待回报**票，已签收的票不受影响。未被改动的上游步骤（如 `implement`、`verify_delivery`）保留原执行记录。
 
-1. 该 `delegation-join` 步骤此前的**全部**票据已是 `accepted`，且与该步骤读取的 `implementation` 输出一致（join 的目的已达成）；
-2. 变更只**追加**工具参数，且追加值只能来自 `$input` 或已完成步骤的既有输出；原有绑定（definition、implementation、review）逐项不变；
-3. 被改步骤自身状态为 `Failed`、失败为 `Technical + NotApplied`、尚无输出（与现有 `retry` 放宽同一条件）；
-4. 变更落在 `preview → quiesce → apply` 内，保留旧执行与拒绝记录，新修订的摘要照常记录。
+**软件开发根“从 design 起重做”。** 这类重做改的是 Agent 步骤，本来就在结构授权内，也走同一条 `affected` 路径；本次没有为它新增代码，只在 `structural_improvement` 测试里验证 `affected` 为被改步骤及其下游。与父会话刚提交的经理返工（`45f01893`、`81d9158e`）互不依赖。
 
-此变体需要改 `domain` 的结构授权（工具步骤的“只追加参数”授权）与 `core` 的计划预览，范围与风险大于本次，列为后续；未做之前，同类失败走本文 §3 的跨根复用，或在失败根上走既有 `workflow.step.rework`。
+### 6.2 未做与注意
+
+- 协调 Agent 的自动准入路径（`StructuralGrant::runtime_revision`）由领域单测覆盖，没有用真实模型驱动的端到端验证；
+- 新增参数的**取值是否合理**不由平台判断，仍由下游工具的输入校验与 `verify_delivery` 把关；
+- 放宽只针对“已全部签收”的根；仍有待回报票时需先让接收方回报或取消，再重排。
 
 ## 6.1 测试覆盖
 
 - 内核判定单测（`reuse/tests.rs`，14 项）：每一项拒绝（摘要被改/不符、状态、跨项目/本根/连环复用、业务不同、被取代、契约不一致、原根存活、占用者存活、回报凭证不全、外部证据不符、远端找不到合入提交、`reuse_of` 形状错误）；
 - 真实台账集成（`delegation/reuse_tests.rs`，9 项）：接续+运营者签收+`advance` 清理任务、同命令重放无二次效果且不再核验、拒绝后台账逐字不变、回报落库后被改被摘要拒绝、同根换载荷再采纳被拒、存活占用者阻止他根、占用者终止后改占并留 `reuse_history`、接收方无收件记录被 Host 证据拒绝、`view:"reusable"` 路由；
-- 真实 git 只读核对（`tests/published_head.rs`）：identical / ancestor / diverged / unknown_head。
+- 真实 git 只读核对（`tests/published_head.rs`）：identical / ancestor / diverged / unknown_head；
+- 同根重排：领域单测（`domain/tests/structural_improvement.rs`，4 项新增，共 11）覆盖追加 `$input`/上游引用的正例与改身份、改映射、去标签、改既有参数、常量/材料、未声明端口、下游/未知步骤、人工决定工具、复制工具步骤的反例；核心单测（`decision_tests`）覆盖 `preserve_decisions` 在已签收/未签收下的放宽与保留严格（含 `delegation-accepted`、`required-decision`、常量参数）；真实 Engine＋SQLite＋台账集成（`adapters/tests/support/join_amendment.rs`，3 项）：有未签收委托时拒绝；全部签收后只追加引用被接受，`affected == [build, finish]`，上游 `define` 执行与已签收票逐字保留，`build` 失效后可重新派发；已签收时改 `tool_ref`/标签/既有参数/常量引用均被拒绝。
 
 ## 7 局限（如实记录）
 
-- §4.6 要求新根的**已签**契约与旧根相同。新请求会重新访谈、重新设计，Agent 重写的定义通常不会逐字相同，所以单靠本原语，新根要拿到一致的签署内容仍依赖人把原已签定义带入新请求；“把上游已签定义随请求带入新根”（P4-8 的另一半）未做。这也是 §6 同根重排更有价值的原因。
+- §4.6 要求新根的**已签**契约与旧根相同。新请求会重新访谈、重新设计，Agent 重写的定义通常不会逐字相同，所以单靠本原语，新根要拿到一致的签署内容仍依赖人把原已签定义带入新请求；“把上游已签定义随请求带入新根”（P4-8 的另一半）未做。这也是 §6 同根重排更有价值的原因（现已实现，不依赖定义逐字相同）。
 - 远端核对依赖本机镜像与 GitHub 可达；未做真实 Host 与真实远端的验证。
 - 本设计不新增工具、RPC、事件；`rpc_contracts.json` 只更新既有方法的实现位置。
