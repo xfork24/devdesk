@@ -483,6 +483,28 @@ impl Engine {
             .or_else(|| c.payload["node_id"].as_str())
             .ok_or_else(|| err("invalid_params", "缺少原执行"))?;
         let resources = root.step(self, key)?;
+        // `execution_id` wins over `step`; a disagreement would silently act on
+        // another step than the caller named, so say which execution is meant.
+        if let (Some(step), Some(_)) = (
+            c.payload["step"].as_str(),
+            c.payload["execution_id"].as_str(),
+        ) && resources.execution.step != step
+        {
+            let current = root
+                .instance
+                .steps
+                .iter()
+                .find(|candidate| candidate.step == step)
+                .map(|candidate| format!("；步骤 {step} 当前执行为 {}", candidate.id))
+                .unwrap_or_default();
+            return Err(err(
+                "invalid_params",
+                format!(
+                    "execution_id 属于步骤 {}，与 step={step} 不一致{current}。请传入要处理的那个步骤的执行标识",
+                    resources.execution.step
+                ),
+            ));
+        }
         root.guard_request(c, Some(&resources.step))?;
         if method == "workflow.step.input" {
             self.require_execution_time(&resources)?;

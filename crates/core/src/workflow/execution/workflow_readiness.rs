@@ -357,13 +357,25 @@ impl Engine {
             });
             let exhausted = (actions.retry.code == "retry_budget" && !fixture_available)
                 || actions.retry.code == "execution_wall_timeout";
+            // A check refused the delivered work before any effect: retrying
+            // this step cannot change that, the producing step must be sent back.
+            let defect = external_reason
+                .is_none()
+                .then_some(())
+                .and(e.failure.as_ref())
+                .filter(|failure| {
+                    failure.effect == ExecutionFailureEffect::NotApplied
+                        && crate::registered_engine_extensions()
+                            .iter()
+                            .any(|ext| ext.is_upstream_defect_failure_code(&failure.code))
+                });
             result["recovery"] = json!({
-                "status":if external_reason.is_some() {"external_blocked"} else if actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},
-                "kind":if external_block_reason.is_some() {"delegation_authorization"} else if e.failure.as_ref().is_some_and(|failure| failure.code=="needs_manager") {"agent_diagnosis"} else {"technical_failure"},
-                "operation":if external_reason.is_some() || exhausted {None} else if !actions.retry.allowed && fixture_available {Some("workflow.step.rework")} else {Some("workflow.step.retry")},
+                "status":if external_reason.is_some() {"external_blocked"} else if defect.is_some() || actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},
+                "kind":if external_block_reason.is_some() {"delegation_authorization"} else if defect.is_some() {"upstream_defect"} else if e.failure.as_ref().is_some_and(|failure| failure.code=="needs_manager") {"agent_diagnosis"} else {"technical_failure"},
+                "operation":if defect.is_some() {Some("workflow.step.rework")} else if external_reason.is_some() || exhausted {None} else if !actions.retry.allowed && fixture_available {Some("workflow.step.rework")} else {Some("workflow.step.retry")},
                 "remaining":step.budget.retry_limit.saturating_sub(retry_count),
-                "human_required":exhausted || external_reason.is_some(),
-                "reason":external_reason,
+                "human_required":!defect.is_some() && (exhausted || external_reason.is_some()),
+                "reason":defect.map(|failure| failure.message.as_str()).or(external_reason),
                 "delegation":external_block_details,
                 "continue_operation":if external_reason.is_none() && may_continue {Some("workflow.step.input")} else {None},
                 "fixture_repair":if external_reason.is_none() && fixture.is_some() {Some("workflow.step.rework")} else {None},
