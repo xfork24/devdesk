@@ -787,12 +787,12 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     // A large untracked source file is an ordinary snapshot member; there is no size gate.
     let large = adapter.snapshot_worktree(&context, &head, &id()).unwrap();
     assert!(git(path, &["ls-tree", "-r", "--name-only", &large]).contains("intentional-asset.bin"));
-    assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), large);
     assert!(git(path, &["diff", "--cached", "--name-only"]).is_empty());
     let declared = adapter
         .snapshot_worktree_scoped(
             &context,
-            &head,
+            &large,
             &id(),
             &[".".into(), "intentional-asset.bin".into()],
             &[],

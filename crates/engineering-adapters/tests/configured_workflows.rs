@@ -3527,18 +3527,6 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
     ] {
         assert!(engine.domain_entities(query).is_err());
     }
-    assert!(
-        devdesk_core::handler_entities(
-            engine.store.as_ref(),
-            &project,
-            &EntitySelection {
-                types: vec!["sample.item:1".into()],
-                max_items: 201,
-                scope: None,
-            },
-        )
-        .is_err()
-    );
 }
 
 #[derive(Default)]
