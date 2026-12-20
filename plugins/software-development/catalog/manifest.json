@@ -74,7 +74,8 @@
     "standard": [
       "standards/builtin-standard-engineering-delivery-v21.json",
       "standards/builtin-standard-engineering-delivery-v22.json",
-      "standards/builtin-standard-engineering-delivery-v23.json"
+      "standards/builtin-standard-engineering-delivery-v23.json",
+      "standards/builtin-standard-engineering-delivery-v24.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -90,8 +91,10 @@
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json",
       "workflows/builtin-workflow-feature-development-v22.json",
       "workflows/builtin-workflow-feature-development-v23.json",
+      "workflows/builtin-workflow-feature-development-v24.json",
       "workflows/builtin-workflow-task-development-v18.json",
       "workflows/builtin-workflow-task-development-v19.json",
+      "workflows/builtin-workflow-task-development-v20.json",
       "workflows/software-development.project-test-preflight-v2.json"
     ],
     "delivery_type": [
@@ -122,6 +125,7 @@
       "deliveries/builtin-delivery-test-design-v3.json",
       "deliveries/builtin-delivery-workspace-snapshot-v3.json",
       "deliveries/software-development.delivery-feature-request-v2.json",
+      "deliveries/software-development.delivery-feature-request-v3.json",
       "deliveries/software-development.repository-revision-v1.json",
       "deliveries/software-development.test-configuration-v1.json",
       "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",

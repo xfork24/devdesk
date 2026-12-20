@@ -452,7 +452,7 @@
       "x-devdesk-material-list": "materials"
     },
     "workflows": {
-      "software-development.workflow-feature-development:23": {
+      "software-development.workflow-feature-development:24": {
         "input": "feature",
         "outputs": {}
       }
@@ -590,7 +590,7 @@
       }
     },
     "workflows": {
-      "software-development.workflow-task-development:19": {
+      "software-development.workflow-task-development:20": {
         "input": "item",
         "outputs": {}
       }

@@ -1758,7 +1758,7 @@ function App({
       const { title, initial_requirement, ...featureData } = draft?.data || {};
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
-        "software-development.delivery-feature-request:2";
+        "software-development.delivery-feature-request:3";
       if (!requestV2 && featureData.request_revision)
         throw new Error(
           "请先为此工作选择支持 Feature Request v2 的 Standard。",

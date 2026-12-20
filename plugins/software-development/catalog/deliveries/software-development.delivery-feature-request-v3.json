@@ -1,0 +1,258 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-feature-request",
+  "revision": 3,
+  "name": "Feature Request",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-delivery-feature-request:2"
+  ],
+  "data": {
+    "body": "# 功能需求委托单（Feature Request）\n\n承载功能需求及其版本、委托来源、公开材料、业务决定、验收判据与交付目标；仅引用受控文件，严禁嵌入二进制内容或凭据。",
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "initial_requirement": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "target_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "repository_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "request_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "manual",
+                    "improvement"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "delegation_id",
+                "source_project",
+                "requirement_digest"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "delegated"
+                },
+                "delegation_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "source_project": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "requirement_digest": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "project_id",
+              "material_id",
+              "revision",
+              "sha256",
+              "name",
+              "size",
+              "media_type",
+              "purpose"
+            ],
+            "properties": {
+              "project_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "material_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 67108864
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "model_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "objectives": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "constraints": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decisions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "examples": {
+          "type": "string",
+          "minLength": 1
+        },
+        "acceptance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deliverables": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_context": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "package_path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "instructions": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "package_path"
+              ]
+            }
+          ]
+        },
+        "repair_of": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "delegation_id",
+            "report_digest",
+            "defect"
+          ],
+          "properties": {
+            "delegation_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "report_digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "defect": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "properties": {
+              "kind": {
+                "const": "delegated"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "request_revision",
+          "materials",
+          "acceptance",
+          "deliverables"
+        ]
+      },
+      "x-devdesk-material-list": "materials"
+    }
+  }
+}
