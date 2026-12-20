@@ -16,6 +16,8 @@ done
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host >/dev/null 2>&1
 source .venv/bin/activate
 export DEVDESK_ENV_FILE="$PWD/.env" DEVDESK_SDK="$PWD/sdk/domain" DEVDESK_PYTHON="$PWD/.venv/bin/python" DEVDESK_DOMAIN_SIGN_KEY="$HOME/.devdesk-e2e/publisher.ed25519.pem"
+# L1 ocr.local/1: GLM-OCR (0.9B) served by the local Ollama on loopback.
+export DEVDESK_LOCAL_OCR_MODEL="${DEVDESK_LOCAL_OCR_MODEL:-glm-ocr:latest}"
 nohup python3 scripts/dev/run-host.py target/debug/devdesk-host --data "$DATA" --port 4318 --prepare-credentials --web-dir "$PWD/web/dist/core" >> target/e2e/logs/host-4318.log 2>&1 &
 for i in $(seq 1 40); do
   if curl -s -o /dev/null http://127.0.0.1:4318/connection; then

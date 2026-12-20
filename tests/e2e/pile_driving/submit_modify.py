@@ -1,6 +1,6 @@
 """Submit a change to an onboarded business through the onboarding lifecycle service (intent=modify).
 
-submit_modify.py <previous request.json> <package digest>
+submit_modify.py <previous request.json> <package digest> [request text file] [title]
 Writes the new request to request.json (the previous one stays archived as request-runN.json).
 """
 import json
@@ -24,6 +24,8 @@ REQUEST = """打桩日报（piling.report.daily）已上线，但业务页面无
 def main():
     previous = json.load(open(sys.argv[1]))
     digest = sys.argv[2]
+    request = open(sys.argv[3]).read().strip() if len(sys.argv) > 3 else REQUEST
+    title = sys.argv[4] if len(sys.argv) > 4 else "打桩日报页面改用标准服务页面"
     c = Client()
     project = json.load(open("projects.json"))["onboarding"]
     key = "pile-driving-page-" + uuid.uuid4().hex[:8]
@@ -31,7 +33,7 @@ def main():
         "project_id": project, "service": "domain-onboarding.lifecycle", "version": 1,
         "request_key": key, "interaction_mode": "interactive", "files": [],
         "input": {
-            "title": "打桩日报页面改用标准服务页面", "request": REQUEST, "intent": "modify",
+            "title": title, "request": request, "intent": "modify",
             "frontend": "workbench", "delivery_modes": ["interactive"],
             "target": {"business_id": "piling.report.daily", "baseline_ref": digest},
             "previous_request_id": previous["request_id"],
