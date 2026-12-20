@@ -1,12 +1,12 @@
 {
   "type": "standard",
   "identity": "domain-onboarding.consultation",
-  "revision": 3,
+  "revision": 4,
   "scope": "global",
   "name": "Single-Topic Business Consultation Standard",
   "root_workflow_refs": [
     "domain-onboarding.clarification:3",
-    "domain-onboarding.model_review:2"
+    "domain-onboarding.model_review:3"
   ],
   "default_workflow_ref": "domain-onboarding.clarification:3",
   "data": {

@@ -410,7 +410,7 @@ fn repeated_failures_with_one_bearer_token_end_in_rate_limited_but_valid_tokens_
     let guess = Credential::Bearer(format!("guess-{}", uid()));
     for _ in 0..throttle::PER_TOKEN {
         let e = Access::authorize(&db.read(), &guess, &spec).err().unwrap();
-        assert_eq!(e.code, "permission_denied");
+        assert_eq!(e.code, "unauthenticated");
     }
     let limited = Access::authorize(&db.read(), &guess, &spec).err().unwrap();
     assert_eq!(limited.code, "rate_limited");

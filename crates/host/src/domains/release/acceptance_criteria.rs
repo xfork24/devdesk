@@ -68,8 +68,17 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
         "service": service_block(field("service"), field("version"), &signed["delivery_modes"], schema),
         "requires_rpc": signed["requires_rpc"].as_array().cloned().unwrap_or_default(),
     });
-    if h1.get("extension").is_none() {
-        out["first_package"] = json!({"businesses": 1, "has_ui": page});
+    match h1.get("extension") {
+        None => out["first_package"] = json!({"businesses": 1, "has_ui": page}),
+        // R10: a change to an existing package leaves every other service of the
+        // baseline exactly as it was. Both sides read the baseline's per-service
+        // digests from the archive with this digest when they check.
+        Some(extension) => {
+            out["unchanged_services"] = json!({
+                "baseline_digest": extension["digest"],
+                "changed": [field("service")],
+            });
+        }
     }
     // The acceptance tests: every signed case except the hold-out ones, which
     // stay with the delegating side and never decide whether a delivery is

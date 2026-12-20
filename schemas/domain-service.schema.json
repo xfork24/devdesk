@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "domain-service.schema.json",
+  "title": "Domain service contract",
+  "description": "One domain service's contract (services/<id>/service.json in a package, or an item of domain.json services). It is the single definition of the service's I/O: the REST and JSON-RPC bindings, the generated OpenAPI document, the delegation acceptance criteria and the Host's runtime checks all read it. It is identical to domain-package.schema.json#/properties/services/items; a contract test keeps the two the same.",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "title"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "handler": {
+      "$ref": "#/$defs/identifier"
+    },
+    "internal": {
+      "type": "boolean"
+    },
+    "catalog": {
+      "type": "boolean"
+    },
+    "delegation_entry": {
+      "$ref": "#/$defs/identifier"
+    },
+    "dependencies": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "service",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "service": {
+            "$ref": "#/$defs/identifier"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "workflows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        }
+      }
+    },
+    "input_schema": {
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "modes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "none",
+          "interactive"
+        ]
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "max_files": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "interactions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "actions"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "answer_schema": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "min_files": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "resources": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "operations": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "target"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "query",
+              "command"
+            ]
+          },
+          "target": {
+            "$ref": "#/$defs/identifier"
+          },
+          "fixed": {
+            "type": "object"
+          },
+          "input_schema": {
+            "type": "object"
+          },
+          "project_entity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "namespace",
+              "name_prefix"
+            ],
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+              },
+              "name_prefix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "effect": {
+            "enum": [
+              "intake",
+              "start",
+              "track",
+              "status",
+              "workflow"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "handler",
+        "input_schema",
+        "modes"
+      ]
+    },
+    {
+      "required": [
+        "operations"
+      ]
+    }
+  ]
+}

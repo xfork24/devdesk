@@ -362,6 +362,8 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
   return assembled;
 }
 
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 function describeWorker({
   directory,
   entry,
@@ -407,44 +409,66 @@ function testPackage(directory, sdk) {
   const { bootstrap } = sdk;
   const wasmRunner = path.join(sdk.root, "worker", "wasm-runner.mjs");
   if (assembled.manifest.runtime) {
-    const { entry, handlers } = assembled.manifest.runtime;
-    const run = describeWorker({
-      directory,
-      entry,
-      wasmBytes: entry.endsWith(".wasm")
-        ? assembled.files.get(entry)
-        : undefined,
-      bootstrap,
-      wasmRunner,
-    });
-    if (run.error || run.status !== 0)
-      throw new Failure(
-        `Worker 握手执行失败：${run.error?.message || run.stderr || run.stdout}`,
-      );
-    const response = JSON.parse(run.stdout);
-    if (response.error)
-      throw new Failure(`Worker 握手失败：${response.error.message}`);
-    const expected = Object.keys(handlers).sort();
-    if (
-      response.jsonrpc !== "2.0" ||
-      response.id !== "sdk-test-describe" ||
-      response.result?.api !== 2 ||
-      !deepEqual(response.result?.handlers, expected)
-    ) {
-      throw new Failure(
-        `Worker 导出的处理器与 domain.json 不符：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(response.result?.handlers)}`,
-      );
+    const { entry: main, handlers } = assembled.manifest.runtime;
+    // Each module (runtime.entry, or a service's own services/<id>/handler.mjs)
+    // runs in its own worker and must export exactly the handlers run from it.
+    const modules = new Map();
+    for (const [name, handler] of Object.entries(handlers)) {
+      const entry = handler.entry ?? main;
+      modules.set(entry, [...(modules.get(entry) ?? []), name]);
+    }
+    for (const [entry, names] of [...modules].sort(([a], [b]) => byText(a, b))) {
+      const run = describeWorker({
+        directory,
+        entry,
+        wasmBytes: entry.endsWith(".wasm")
+          ? assembled.files.get(entry)
+          : undefined,
+        bootstrap,
+        wasmRunner,
+      });
+      if (run.error || run.status !== 0)
+        throw new Failure(
+          `Worker 握手执行失败（${entry}）：${run.error?.message || run.stderr || run.stdout}`,
+        );
+      const response = JSON.parse(run.stdout);
+      if (response.error)
+        throw new Failure(`Worker 握手失败（${entry}）：${response.error.message}`);
+      const expected = names.sort();
+      if (
+        response.jsonrpc !== "2.0" ||
+        response.id !== "sdk-test-describe" ||
+        response.result?.api !== 2 ||
+        !deepEqual(response.result?.handlers, expected)
+      ) {
+        throw new Failure(
+          `Worker ${entry} 导出的处理器与 domain.json 不符：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(response.result?.handlers)}`,
+        );
+      }
     }
     console.log(
-      `devdesk-domain: Worker 握手通过（${expected.length} 个处理器）`,
+      `devdesk-domain: Worker 握手通过（${Object.keys(handlers).length} 个处理器，${modules.size} 个模块）`,
     );
   }
-  const testsDir = path.join(directory, "tests");
-  if (existsSync(testsDir)) {
-    const files = readdirSync(testsDir)
-      .filter((name) => name.endsWith(".test.mjs"))
-      .sort()
-      .map((name) => path.join(testsDir, name));
+  // The package's tests: tests/ (and the older test/) at the top, and each
+  // service's own services/<id>/tests/.
+  const testDirs = ["tests", "test"].map((name) => path.join(directory, name));
+  const servicesDir = path.join(directory, "services");
+  if (existsSync(servicesDir))
+    for (const service of readdirSync(servicesDir, { withFileTypes: true }).sort((a, b) =>
+      byText(a.name, b.name),
+    ))
+      if (service.isDirectory())
+        testDirs.push(path.join(servicesDir, service.name, "tests"));
+  {
+    const files = testDirs
+      .filter((dir) => existsSync(dir))
+      .flatMap((dir) =>
+        readdirSync(dir)
+          .filter((name) => name.endsWith(".test.mjs"))
+          .sort()
+          .map((name) => path.join(dir, name)),
+      );
     if (files.length) {
       const env = {
         ...process.env,

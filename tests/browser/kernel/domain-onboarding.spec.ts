@@ -482,7 +482,7 @@ test.describe("接入工作台", () => {
       ],
       [
         "Independent Requirements Reviewer",
-        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:3",
+        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:4",
       ],
       [
         "Independent Acceptance Engineer",
@@ -668,7 +668,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:7" },
+    data: { workflow_ref: "domain-onboarding.onboarding:8" },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";

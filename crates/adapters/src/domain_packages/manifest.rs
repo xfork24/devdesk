@@ -61,6 +61,29 @@ pub(super) struct Handler {
     /// The entities a handler with the `domain.entities` input reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) entities: Option<devdesk_core::EntitySelection>,
+    /// The handler's own module (`services/<service>/handler.mjs`); it runs in a
+    /// worker of its own. Without one the handler runs from `runtime.entry`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) entry: Option<String>,
+}
+
+impl Runtime {
+    /// The module a handler runs from.
+    pub(super) fn entry_of<'a>(&'a self, handler: &'a Handler) -> &'a str {
+        handler.entry.as_deref().unwrap_or(&self.entry)
+    }
+
+    /// Every module of the runtime with the handlers it must export, in order.
+    pub(super) fn entries(&self) -> BTreeMap<&str, Vec<&str>> {
+        let mut entries: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (name, handler) in &self.handlers {
+            entries
+                .entry(self.entry_of(handler))
+                .or_default()
+                .push(name.as_str());
+        }
+        entries
+    }
 }
 
 /// The project store a handler reads the kernel input `domain.entities` from.

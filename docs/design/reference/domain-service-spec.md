@@ -1,0 +1,55 @@
+# 领域服务规范 v1
+
+本文规定一个领域服务对外和对内的约定：契约写在哪里、代码放在哪里、外部应用怎么调用、改动怎么验收、新版本怎么上线、用户怎么反馈。调用细节（每个方法和路由的参数、结果、事件）见[领域服务接入参考](domain-service-api.md)；委托开发时两侧怎么验收见[委托的验收标准](../service-package-acceptance.md)。
+
+## 1. 服务契约：只定义一次
+
+- 一个服务的契约是 `domain.json` 里 `services[]` 的一项，格式是 `schemas/domain-service.schema.json`。它和 `domain-package.schema.json` 的服务项完全相同，由契约测试保证。
+- 契约写明：`id`、`version`（整数）、`title`、调用方式 `modes`（`none` 静默、`interactive` 交互）、`input_schema`、`output_schema`、交互协议 `interactions`（角色、动作、`answer_schema`）、文件范围 `min_files`/`max_files`/`materials`、查询和命令 `operations`/`resources`、对其他服务的调用 `dependencies`。
+- 下面这些都从这一份契约读，不另写一份：JSON-RPC 和 REST 两种绑定的参数校验、`service.describe` 的输出、按服务版本生成的 OpenAPI、委托的验收标准（R2–R7 就是"交付的契约等于已签契约"）、Host 运行时对输入输出的校验。
+
+## 2. 代码：一个服务一个目录
+
+```
+domain.json
+services/<服务短名>/handler.mjs      该服务的处理器模块，单文件、零依赖
+services/<服务短名>/tests/*.test.mjs  该服务的测试（SDK test 运行，不进 ZIP）
+runtime/worker.mjs                    没有独立目录的处理器（可以为空）
+tests/                                包级测试
+ui/                                   业务页面
+```
+
+- `domain.json` 的 `runtime.handlers.<处理器>.entry` 指向该服务的模块。没有 `entry` 的处理器在 `runtime.entry` 里运行，这是旧包的单文件写法，仍然有效。
+- 每个模块在自己的 worker 里运行（worker 按包摘要和模块路径区分）。一个服务的模块加载失败或卡死，不影响同包的其他服务；模块之间不能 import，也不共享内存状态。
+- Host 和 SDK 都要求模块是 `services/` 下的 `.mjs` 文件且在包内；SDK `test` 逐个模块握手，核对它导出的处理器正好是清单里归它的那些。
+- 每个服务有两个摘要（`service_manifest` 的 `service_digests`，键为 `id:version`）：契约摘要是它在 `services[]` 里的条目，代码摘要是它的模块字节。有独立模块的服务，改别的服务不会改变它的摘要；共用 `runtime/worker.mjs` 的服务共用一个代码摘要。
+
+## 3. 外部应用怎么调用
+
+- 两种等价绑定，落到同一个处理入口：
+  - **REST**（对外推荐）：`/v1/projects/{project}/services/{service}/versions/{version}/...` 和 `/v1/requests/{id}/...`，标准 HTTP 状态码，错误是 RFC 9457 `application/problem+json`，`Idempotency-Key` 请求头做幂等。每个服务版本提供生成的 OpenAPI 3.1 文档。路由表见接入参考的"REST 绑定"一节。
+  - **JSON-RPC**：`POST /rpc` 的 `service.*` 方法，保持兼容。
+- 事件：单个请求的 SSE、按服务版本（且只含调用方能看到的请求）的 SSE，以及 Webhook（HMAC-SHA256 签名，至少投递一次）。三者用同一份事件目录。
+- 凭据：`Bearer ds_…`。令牌可以只覆盖一个服务版本，也可以覆盖同一业务的一组服务版本。令牌不存在时报 `unauthenticated`，过期、吊销或已轮换报 `grant_expired`，范围不符报 `permission_denied`。
+- 不在本版范围：公开服务名寻址（仍按项目 id）、Host 内置 TLS、OAuth2/PKCE、调用方自助注册、生成各语言客户端。
+
+## 4. 改动：只改被委托的服务
+
+- 修改已有业务时，委托的验收标准带 `unchanged_services`（R10）：基线包里除被修改服务以外的每个服务，契约摘要不变；有独立模块的，模块路径和代码摘要也不变；不得删除。两侧各自从基线归档读出摘要比对。
+- 软件开发的编写技能（domain-package-authoring v6）要求按服务分目录，只改被委托服务的目录；提交前用 `git diff --stat` 自查。
+- 公开验收用例由 Host 在实施方候选核验时跑一次，委托方采信 Host 出具的验收回执（见验收标准文档的"验收回执"一节）。
+
+## 5. 上线：只等被替换的服务排空
+
+- 新包上线时，Host 比较新旧两包的每个服务：契约摘要、代码摘要、模块都相同，且不调用其他服务的服务，是"不变服务"（`steady_services`，在构建时算出并记入候选）。
+- 不变服务在切换前后都可以继续处理请求：在旧包上开始的请求继续用旧包里同样的代码做完，它的业务步骤也不再因"接单版本已变化"失败。
+- 被替换的服务必须先排空：H3 预核、构建和激活前都按实时的在途请求数检查，只拦被替换的服务。在途请求数是流量，不再写进上线基线指纹，所以不变服务的请求进出不会让已复核的基线失效。
+- 回滚仍是整包回滚，等全部服务排空。
+- 不在本版范围：按客户组织灰度、多客户同包（需要组织隔离）、上线后自动冒烟与自动回滚、向调用方推送"新版本已发布/旧版本将下线"事件。
+
+## 6. 反馈：用户的问题带着证据进入领域接入
+
+- 调用方对自己能看到的请求提交反馈：`service.feedback`（REST：`POST /v1/requests/{id}/feedback`），类别 `usage`（使用问题）、`data`（数据问题）、`defect`（缺陷）、`change`（需求变更）、`new`（新业务），附描述和期望结果，按 `command_id` 幂等。
+- Host 自动记下这次请求的服务版本、包摘要、状态、输入和结果的摘要、错误，并在该请求上记一条 `request.feedback` 事件。
+- 运营方用 `service.feedback_list` 列出某个项目的反馈并分诊。需要调整业务时，向领域接入的 `domain-onboarding.lifecycle` 提交 `intent: modify`，带上 `previous_request_id` 和要回应的 `feedback_ids`；这两项写进接入事项，后续的 H1、委托和上线都能追溯到原始反馈。
+- 不在本版范围：与领域接入角色的长期沟通线程、按组织边界脱敏、自动分诊。

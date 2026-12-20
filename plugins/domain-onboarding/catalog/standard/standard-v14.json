@@ -1,13 +1,13 @@
 {
   "type": "standard",
   "identity": "domain-onboarding.standard",
-  "revision": 13,
+  "revision": 14,
   "scope": "global",
   "name": "Domain Onboarding Standard",
   "root_workflow_refs": [
-    "domain-onboarding.onboarding:7"
+    "domain-onboarding.onboarding:8"
   ],
-  "default_workflow_ref": "domain-onboarding.onboarding:7",
+  "default_workflow_ref": "domain-onboarding.onboarding:8",
   "data": {
     "schema_version": 4
   }

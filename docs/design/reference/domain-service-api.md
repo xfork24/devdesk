@@ -1,13 +1,17 @@
 # 领域服务接入参考
 
-本页对应单 Host 的 [服务实现](../../../crates/host/src/services/mod.rs)、[包清单](../../../schemas/domain-package.schema.json)和[独立网站示例](../../../tests/fixtures/domain-services/site/server.py)。整体职责见[领域平台](../domain-platform.md)。协议号、包版本与服务版本各自独立。以下请求均经 `POST /rpc`，使用带 `id` 的 JSON-RPC 2.0。
+本页对应单 Host 的 [服务实现](../../../crates/host/src/services/mod.rs)、[包清单](../../../schemas/domain-package.schema.json)和[独立网站示例](../../../tests/fixtures/domain-services/site/server.py)。整体职责见[领域平台](../domain-platform.md)。协议号、包版本与服务版本各自独立。以下按 JSON-RPC 2.0（`POST /rpc`，请求带 `id`）写。对外应用也可以只用 HTTP，见[REST 绑定](#rest-绑定)；两种绑定走同一个处理入口，结果一样。
 
 ## 发布和身份
 
 1. 管理员安装并激活经过审查的领域 ZIP，创建或选择属于该领域的项目。核对受管 SDK、项目的 L1 配置与授权。正式 Host 需要将 `DEVDESK_SDK` 指到解压的 SDK 根目录，并用 `DEVDESK_PYTHON` 指定装好材料依赖的 Python。
 2. 可信操作员使用 Host 会话调用 `service.publish`。参数为 `project_id`、`service`、整数 `version` 和布尔 `enabled`。发布绑定包摘要。激活新包后显式发布新摘要。停止受理时设为 `false`，保留既有请求的查看、答复、取消和下载。
-3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。撤销用 `service.revoke` 和相同范围、`grant_id`。轮换用 `service.rotate`（相同范围、`grant_id`，可选 `overlap_seconds`，默认 3600、上限 86400，和 `ttl_seconds`）：签发同主体、来源、角色、组织的新令牌，旧令牌缩短到重叠期结束，两者在重叠期内都有效，一个令牌只能轮换一次。`service.grants` 列出范围内有效凭据（不含明文），含 `created_at`、`last_used_at`（最多滞后 60 秒）、`rotated_to`、`rotated_from`，用来确认旧令牌已无人使用。同一令牌认证失败 10 次、或所有令牌合计 200 次（每 60 秒窗口）后，对失败令牌返回 `rate_limited`（带 `X-DevDesk-Error-Version: 2` 时为 429 并附 `Retry-After: 60`）；有效令牌不受影响。
+3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。可选 `services`（`[{service, version}]`，最多 64 项）让一个凭据同时覆盖同一业务下的其他服务，见下文“按业务的调用方凭据”。撤销用 `service.revoke` 和相同范围、`grant_id`。轮换用 `service.rotate`（相同范围、`grant_id`，可选 `overlap_seconds`，默认 3600、上限 86400，和 `ttl_seconds`）：签发同主体、来源、角色、组织的新令牌，旧令牌缩短到重叠期结束，两者在重叠期内都有效，一个令牌只能轮换一次。`service.grants` 列出范围内有效凭据（不含明文），含 `created_at`、`last_used_at`（最多滞后 60 秒）、`rotated_to`、`rotated_from`，用来确认旧令牌已无人使用。同一令牌认证失败 10 次、或所有令牌合计 200 次（每 60 秒窗口）后，对失败令牌返回 `rate_limited`（带 `X-DevDesk-Error-Version: 2` 时为 429 并附 `Retry-After: 60`）；有效令牌不受影响。
 4. 网站后端为每个用户选择与已认证身份匹配的凭据，设置 HTTP 头 `Authorization: Bearer <token>`。凭据不得转交浏览器或放入 URL。服务凭据不能用于管理操作或通用 Host RPC。浏览器只连接自己的同源网站后端。跨网络部署需为后端与 Host 配置受保护的传输和可信反向代理。
+
+**凭据错误。** 没带令牌或令牌不存在，返回 `unauthenticated`；令牌已撤销、已过期，或轮换后重叠期已结束，返回 `grant_expired`；令牌有效但不覆盖所调用的服务版本，返回 `permission_denied`。三者都计入上面的失败限流。`/rpc` 和 `/service/*` 同样返回这三个码；收到 `grant_expired` 时向操作员换新令牌，不要重试。
+
+**按业务的调用方凭据。** `service.grant` 带 `services` 时，所列每个服务必须与本服务在同一项目、属于包清单 `businesses` 中的同一个业务，是对外服务，且已发布当前包。签发后同一个令牌可以调用本服务和所列服务，其他服务仍是 `permission_denied`。主体、来源、角色、组织和有效期对所有服务相同；每个服务仍各自记账，请求、幂等键和可见范围按服务版本分开。`service.grants` 在本服务和所列每个服务下都会列出这条凭据；用其中任一服务的范围都可以撤销或轮换，轮换后的新令牌覆盖同样的服务。签发响应多一个 `services`，是去重后的服务清单。
 
 同一项目下，带 `organization` 的授权将用户、幂等键、文件、待办和业务发布序列限定到该组织。例如两家公司对同一日报日期分别完成首次发布，各得到修订 1。省略组织沿用原作用域及历史版本。账号不应自行指定组织。这里的记录访问控制不覆盖共享数据库、Agent 上下文及备份，客户环境的使用边界见[组织与存储](../organization-boundaries.md)。
 
@@ -189,21 +193,66 @@ node --test tests/entrypoints/controller_services.mjs
 .venv/bin/python tests/entrypoints/controller_services_live.py verify --root "$ROOT" --require-question
 ```
 
+## 反馈
+
+- `service.feedback`：调用方对自己能看到的请求提交反馈（REST：`POST /v1/requests/{request}/feedback`，`Idempotency-Key` 即 `command_id`）。传 `request_id`、`category`（`usage`、`data`、`defect`、`change`、`new`）、`description`（不超过 4096 字）、可选 `expected`（不超过 2048 字）和 `command_id`。Host 记下请求的服务版本、包摘要、状态、输入与结果摘要和错误，在该请求上记 `request.feedback` 事件，返回反馈记录（`id` 形如 `<project>/<摘要>`）。同一调用方、同一 `command_id` 重复提交返回原记录，内容不同报 `idempotency_conflict`。
+- `service.feedback_list`（仅 Host 操作员）：传 `project_id`、可选 `limit`（1–200，默认 50），按时间倒序列出该项目的反馈，供分诊。
+- 领域接入的 `domain-onboarding.lifecycle` 在 `intent` 为 `add`/`modify` 时接受 `feedback_ids`：每条必须存在；外部调用方只能引用本组织的反馈；修改业务时反馈必须关于该业务的服务。它和 `previous_request_id` 一起写进接入事项。
+
+## REST 绑定
+
+对外应用（独立网站后端、脚本）可以不用 JSON-RPC，只用普通 HTTP。REST 路由只是一层转换：把路径、查询参数、请求体和 `Idempotency-Key` 换成对应 `service.*` 方法的参数，交给与 `/rpc` 相同的处理入口。所以授权、幂等、校验和结果与 JSON-RPC 完全一致，同一个幂等键在两种绑定下指向同一笔请求。
+
+- **只接受服务令牌。** 每个请求带 `Authorization: Bearer <ds_ 令牌>`，不需要 Host 会话。没有令牌是 401。和其他 Host 路由一样，带 `Origin` 头时必须与 Host 同源，浏览器不能直接跨域调用（CORS 未开放），令牌只放在网站后端。
+- **项目在路径里。** 令牌限定在（项目、服务、版本）上，所以服务级路由写成 `/v1/projects/{project}/services/{service}/versions/{version}/...`。按请求编号访问的路由（`/v1/requests/{request}/...`）先核对令牌有效，再从请求本身取得项目、服务和版本，然后按同样规则授权。
+- **请求体**是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
+- **`Idempotency-Key` 请求头**：提交请求时等于 `request_key`，其他写操作时等于 `command_id`。请求体里也可以直接写这两个字段；两处都写时必须相同。
+- **成功**返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求和开始上传返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试返回原回执。
+- **失败**返回 RFC 9457 `application/problem+json`：`type`（`urn:devdesk:problem:<code>`）、`title`、`status`、`detail`、`code`、`instance`（请求路径，不含查询串）。`code` 与 `/rpc` 的 `data.code` 相同；领域处理器附带的错误数据作为额外字段出现。HTTP 状态见下文错误状态码表，401 带 `WWW-Authenticate: Bearer`，429 和 503 带 `Retry-After`。形状见 `service-api.schema.json` 的 `ServiceProblem`。
+- **不存在与无权访问不区分。** 未知的请求编号和别人的请求都返回 403 `permission_denied`，不泄露请求是否存在；先认证令牌，再查请求，所以无效令牌拿到的总是 401。
+
+| 方法与路径（`S` = `/v1/projects/{project}/services/{service}/versions/{version}`） | 对应方法 | 说明 |
+|---|---|---|
+| `GET S` | `service.describe` | 公开契约 |
+| `GET S/openapi` | `service.describe` | 本服务版本的 OpenAPI 3.1 文档 |
+| `POST S/requests` | `service.submit` | 体：`input`、`files`、`interaction_mode`；201 |
+| `GET S/requests` | `service.list_requests` | 查询参数 `limit`、`cursor` |
+| `GET S/events` | `/service/feed` 的流式版本 | SSE，见下 |
+| `POST S/queries/{resource}` | `service.query` | 体：`target` |
+| `POST S/commands/{resource}` | `service.command` | 体：`target`、`expected_revision`、`input` |
+| `POST S/uploads` | `service.upload.begin` | 体：`name`、`size`、`sha256`；201 |
+| `POST S/uploads/{upload}/chunks?offset=&sha256=` | 上传分块 | 体是原始字节，同 `/service/chunk` |
+| `POST S/uploads/{upload}/commit`、`.../cancel` | `service.upload.commit`、`service.upload.cancel` | |
+| `GET /v1/requests/{request}` | `service.get` | |
+| `GET /v1/requests/{request}/files` | `service.files` | 查询参数 `limit`、`cursor` |
+| `GET /v1/requests/{request}/files/{file}?revision=` | 下载 | 同 `/service/file`，核对 ETag 与摘要 |
+| `GET /v1/requests/{request}/events` | 单个请求的事件 | SSE，同 `/service/events` |
+| `GET /v1/requests/{request}/interaction-link` | `service.interaction_link` | |
+| `POST /v1/requests/{request}/cancel` | `service.cancel` | 体可带 `reason` |
+| `POST /v1/requests/{request}/acknowledge` | `service.acknowledge` | 体：`file_id`、`revision`、`sha256` |
+| `POST /v1/requests/{request}/interactions/{interaction}/respond` | `service.respond` | 体：`revision`、`action`、`answer` 等 |
+
+**事件流。** 两条 SSE 都用 `Last-Event-ID`（或查询参数 `cursor`）续接。单个请求的流，事件 ID 是请求内 `seq`，到终态结束。服务级的流 `GET S/events` 推送本服务版本下调用方可见的全部事件，事件 ID 是 `/service/feed` 的全局游标，不会自己结束，令牌失效或 Host 停止时断开。两种流和 `/service/events` 共用每个 Host 最多 64 个订阅的上限，超出返回 429。
+
+**OpenAPI。** `GET S/openapi` 按服务契约生成 OpenAPI 3.1：路径里直接写好项目、服务和版本；请求与响应体用契约的 `input_schema`、`output_schema`、交互的 `answer_schema` 和资源 Schema，共用的回执、快照、事件和问题详情来自 `service-api.schema.json`；安全方案是 bearer。只有契约声明了资源才有 `queries`/`commands` 路径，`max_files` 大于 0 才有上传路径。拿得到文档的前提与 `service.describe` 相同：令牌有效且服务已发布。
+
 ## 结果、事件和错误的机器契约
 
 结果、事件和错误的 JSON Schema 在 [`schemas/service-api.schema.json`](../../../schemas/service-api.schema.json)，请求参数仍在 `schemas/rpc.schema.json`。事件类型清单与 `crates/host/src/services/store.rs` 的 `EVENT_TYPES` 必须一致，Host 单测会核对。
 
-**错误状态码。** `/service/*` 路由默认对所有失败返回 403，保持既有集成不变。请求带 `X-DevDesk-Error-Version: 2` 时按下表返回，响应体仍是同一个错误对象，`data.code` 是稳定的错误码。`/rpc` 总是 HTTP 200，错误在 JSON-RPC 的 `error` 里。
+**错误状态码。** `/v1/...` REST 路由总是按下表返回，响应体是 `application/problem+json`（见上文 REST 绑定）。`/service/*` 路由默认对所有失败返回 403，保持既有集成不变；请求带 `X-DevDesk-Error-Version: 2` 时按下表返回，响应体仍是同一个错误对象，`data.code` 是稳定的错误码。`/rpc` 总是 HTTP 200，错误在 JSON-RPC 的 `error` 里。表中没有的码一律 403。
 
 | `data.code` | HTTP | 含义 |
 |---|---|---|
-| `unauthenticated`、`grant_expired` | 401 | 缺失、未知或已过期的凭据 |
+| `unauthenticated` | 401 | 没带令牌，或令牌不存在 |
+| `grant_expired` | 401 | 令牌已撤销、已过期或轮换后已失效 |
 | `invalid_params` | 400 | 参数无效 |
 | `permission_denied` | 403 | 角色或可见性拒绝。跨所有者访问也用它，不泄露存在性 |
 | `not_found` | 404 | 保留给不涉及所有权的缺失 |
 | `idempotency_conflict`、`revision_conflict`、`interaction_closed` | 409 | 重复提交、版本或待办已变化 |
 | `interaction_expired` | 410 | 待办已过期 |
-| `rate_limited` | 429 | 达到并发流上限 |
+| `rate_limited` | 429 | 认证失败过多或达到并发流上限，带 `Retry-After` |
 | `storage_busy` | 503 | 带 `Retry-After`，可重试 |
+| `internal` | 500 | 只出现在 REST 绑定：Host 处理线程意外中断，可以重试 |
 
 **决定的 `assurance`。** 每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。签署角色已不再允许使用令牌，新决定的签署均为 `host_session`；`bearer_grant` 只会出现在此前留下的旧决定中。旧决定可能没有该字段。

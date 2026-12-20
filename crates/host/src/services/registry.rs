@@ -284,6 +284,32 @@ pub(super) fn validate_target(
             exists == (i["intent"] == "modify"),
             "业务标识与增设或修改意图不匹配",
         )?;
+        // The reports an adjustment answers exist, come from the caller's own
+        // organization (the operator may name any), and — for a change to a
+        // business — are about one of that business's services.
+        let business = selected["businesses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|b| b["id"] == target["business_id"]);
+        for id in i["feedback_ids"].as_array().into_iter().flatten() {
+            let report = super::feedback::get(tx, id.as_str().unwrap_or_default())?
+                .ok_or_else(|| err("invalid_params", format!("反馈 {id} 不存在")))?;
+            if !a.local && report["organization"] != json!(a.organization) {
+                return Err(denied());
+            }
+            let about = business.is_none_or(|b| {
+                b["services"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|s| s["id"] == report["service"])
+            });
+            require(
+                about,
+                format!("反馈 {id} 不是关于业务 {} 的服务", target["business_id"]),
+            )?;
+        }
     }
     Ok(())
 }

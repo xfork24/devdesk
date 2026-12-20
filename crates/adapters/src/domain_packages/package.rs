@@ -267,6 +267,28 @@ impl Package {
                     manifest.id
                 )));
             }
+            // A handler with its own module (one directory per service) runs in
+            // a worker of its own; only JavaScript runtimes can split.
+            for (name, handler) in &runtime.handlers {
+                let Some(entry) = &handler.entry else {
+                    continue;
+                };
+                if runtime.entry.ends_with(".wasm") {
+                    return Err(invalid(format!(
+                        "领域处理器 {name} 声明了独立入口 {entry}，但 WASM 运行端只有一个入口"
+                    )));
+                }
+                if !entry.starts_with("services/") || !entry.ends_with(".mjs") {
+                    return Err(invalid(format!(
+                        "领域处理器 {name} 的入口 {entry} 必须是 services/<服务>/ 下的 .mjs 文件"
+                    )));
+                }
+                if !files.contains_key(entry) {
+                    return Err(invalid(format!(
+                        "领域处理器 {name} 的入口 {entry} 不在包内"
+                    )));
+                }
+            }
         }
         if let Some(runtime) = &manifest.runtime {
             if let Some(handler) = &runtime.project_connection {

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash",
+  "revision": 4,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · DSH · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+  "data": {}
+}

@@ -183,6 +183,12 @@
                 "type": "object",
                 "description": "Extension-defined selection payload validated by the registered CoreInputProvider."
               },
+              "entry": {
+                "description": "This handler's module when the package keeps one directory per service (services/<service>/handler.mjs). Each entry runs in its own worker; a handler without one runs from runtime.entry.",
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^services/[a-z0-9][a-z0-9._-]{0,127}/[A-Za-z0-9._-]+[.]mjs$"
+              },
               "input_schema": { "type": ["object", "boolean"] },
               "output_schema": { "type": ["object", "boolean"] }
             }

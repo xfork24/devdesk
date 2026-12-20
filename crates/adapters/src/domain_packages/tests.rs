@@ -1270,3 +1270,82 @@ fn versioned_catalogs_can_exceed_512_files_but_remain_bounded() {
         .collect();
     assert!(Package::read(&archive(manifest, &files), None).is_err());
 }
+
+/// A package with one directory per service: each handler names its own module,
+/// a missing or misplaced module is refused, and each service gets a code digest
+/// of its own, so editing one service leaves the other's digests unchanged.
+#[test]
+fn services_in_their_own_directories_have_their_own_modules_and_digests() {
+    let report = "services/report/handler.mjs";
+    let query = "services/query/handler.mjs";
+    let manifest = |query_entry: &str| {
+        let mut handler_report = handler(None);
+        handler_report["entry"] = json!(report);
+        let mut handler_query = handler(None);
+        handler_query["entry"] = json!(query_entry);
+        let schema = json!({"type":"object"});
+        json!({
+            "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
+            "businesses": [{"id":"daily","title":"Daily","services":[
+                {"id":"sample.report","version":1},{"id":"sample.query","version":1}]}],
+            "services": [
+                {"id":"sample.report","version":1,"title":"Report","handler":"sample.report.process",
+                 "modes":["none"],"input_schema":schema,"output_schema":schema},
+                {"id":"sample.query","version":1,"title":"Query","handler":"sample.query.process",
+                 "modes":["none"],"input_schema":schema,"output_schema":schema}],
+            "runtime": {"entry": ENTRY, "handlers": {
+                "sample.report.process": handler_report, "sample.query.process": handler_query}},
+        })
+    };
+    let read = |manifest: Value, query_body: &[u8]| {
+        Package::read(
+            &archive(
+                manifest,
+                &[
+                    (report, b"export const handlers = {};"),
+                    (query, query_body),
+                ],
+            ),
+            None,
+        )
+    };
+    let before = read(manifest(query), b"export const handlers = {1:1};").unwrap();
+    let after = read(manifest(query), b"export const handlers = {1:2};").unwrap();
+    let (old, new) = (
+        super::service_upgrade::service_digests(&before),
+        super::service_upgrade::service_digests(&after),
+    );
+    assert_eq!(old["sample.report:1"], new["sample.report:1"]);
+    assert_eq!(old["sample.report:1"]["entry"], report);
+    assert_eq!(
+        old["sample.query:1"]["contract_sha256"],
+        new["sample.query:1"]["contract_sha256"]
+    );
+    assert_ne!(
+        old["sample.query:1"]["code_sha256"],
+        new["sample.query:1"]["code_sha256"]
+    );
+    // Only the untouched service may keep running through a switch.
+    assert_eq!(
+        super::service_upgrade::steady(&before, &after),
+        vec!["sample.report:1"]
+    );
+    assert_eq!(super::service_upgrade::steady(&before, &before).len(), 2);
+    assert_eq!(
+        before
+            .runtime()
+            .unwrap()
+            .entries()
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![query, report]
+    );
+    // The module must be in the package and under services/.
+    let missing = Package::read(
+        &archive(manifest(query), &[(report, b"export const handlers = {};")]),
+        None,
+    );
+    assert!(missing.is_err_and(|e| e.message.contains("不在包内")));
+    assert!(read(manifest("runtime/query.mjs"), b"").is_err());
+}

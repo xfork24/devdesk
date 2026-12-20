@@ -200,7 +200,43 @@ pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> 
         "max_files",
         count(&service_want["max_files"]) != count(&service["max_files"]),
     );
+    found.extend(unchanged_services(want, manifest));
     Ok(found)
+}
+
+/// R10: every baseline service other than the changed one is still there with
+/// the same contract, and — when it ran from its own module — the same code.
+/// `manifest.baseline_service_digests` is read by the caller from the baseline
+/// archive the criteria name.
+fn unchanged_services(want: &Value, manifest: &Value) -> Vec<String> {
+    let Some(rule) = want.get("unchanged_services") else {
+        return Vec::new();
+    };
+    let changed = rule["changed"].as_array().cloned().unwrap_or_default();
+    let candidate = &manifest["service_digests"];
+    let mut found = Vec::new();
+    for (key, old) in manifest["baseline_service_digests"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let id = key.rsplit_once(':').map_or(key.as_str(), |(id, _)| id);
+        if changed.iter().any(|c| c == id) {
+            continue;
+        }
+        let new = &candidate[key];
+        let own_module = old["entry"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("services/"));
+        if new.is_null()
+            || new["contract_sha256"] != old["contract_sha256"]
+            || (own_module
+                && (new["entry"] != old["entry"] || new["code_sha256"] != old["code_sha256"]))
+        {
+            found.push(format!("unchanged_services:{key}"));
+        }
+    }
+    found
 }
 
 /// The acceptance tests stored in the delegation contract, as the SDK trial
@@ -216,7 +252,7 @@ pub(super) fn tests_request(
         return Ok(None);
     }
     Ok(Some(
-        json!({"archive": archive, "capture": false, "host": host,
+        json!({"archive": archive, "capture": true, "host": host,
         "domain": want["package_id"], "verification": tests}),
     ))
 }

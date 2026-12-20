@@ -1020,6 +1020,77 @@ fn t03_diagnosis_cannot_preload_a_route_code_or_editable_candidate() {
     assert!(!policy.is_valid(&ordinary));
 }
 
+/// A service contract has one definition: the standalone `service.json` schema
+/// is exactly the manifest's service item, and the daily-report service of the
+/// built-in example validates against it.
+#[test]
+fn the_service_contract_schema_is_the_manifest_service_item() {
+    let read = |name: &str| -> Value {
+        serde_json::from_str(
+            &std::fs::read_to_string(format!(
+                "{}/../../schemas/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let package = read("domain-package.schema.json");
+    let mut service = read("domain-service.schema.json");
+    let object = service.as_object_mut().unwrap();
+    for key in ["$schema", "$id", "title", "description"] {
+        object.remove(key);
+    }
+    let defs = object.remove("$defs").unwrap();
+    assert_eq!(
+        Value::Object(object.clone()),
+        package["properties"]["services"]["items"]
+    );
+    for (name, def) in defs.as_object().unwrap() {
+        assert_eq!(*def, package["$defs"][name], "{name}");
+    }
+    SCHEMAS.assert_valid(
+        "domain-service.schema.json",
+        &json!({"id":"daily_report","version":1,"title":"打桩日报","handler":"daily_report",
+            "modes":["none","interactive"],"input_schema":{"type":"object"},
+            "output_schema":{"type":"object"},"min_files":1,"max_files":200,
+            "interactions":[{"role":"reviewer","actions":["confirm"]}]}),
+    );
+}
+
+/// The receipt a delivery carries is either issued, bound to the criteria,
+/// source tree, platform and both archives, or absent with its reason.
+#[test]
+fn delegation_acceptance_receipts_follow_the_published_contract() {
+    let sha = |c: char| c.to_string().repeat(64);
+    let issued = json!({"status":"issued","version":1,"criteria_sha256":"criteria",
+        "source_manifest_digest":sha('c'),
+        "toolchain":{"sdk_version":"1.0.0","catalog_sha256":sha('d'),"runner_sha256":"runner",
+            "host_sha256":sha('e')},
+        "candidate_archive_sha256":sha('a'),"delivered_archive_sha256":sha('b'),
+        "result":{"archive_sha256":sha('a'),"trial":{"passed":true,"cases":[]}},
+        "products":{(sha('f')):{"material_id":"m"}}});
+    SCHEMAS.assert_valid("delegation-acceptance-receipt.schema.json", &issued);
+    SCHEMAS.assert_valid(
+        "delegation-acceptance-receipt.schema.json",
+        &json!({"status":"absent","reason":"交付源码树与通过核验的候选不同"}),
+    );
+    let validator = SCHEMAS.validator("delegation-acceptance-receipt.schema.json");
+    for key in [
+        "toolchain",
+        "source_manifest_digest",
+        "delivered_archive_sha256",
+    ] {
+        let mut missing = issued.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        assert!(!validator.is_valid(&missing), "{key}");
+    }
+    let mut holdout = issued.clone();
+    holdout["holdout_cases"] = json!([]);
+    assert!(!validator.is_valid(&holdout));
+    assert!(!validator.is_valid(&json!({"status":"absent"})));
+}
+
 /// The criteria both sides accept a delegation against are described by the
 /// published contract, including every case in the two sides' shared table.
 #[test]

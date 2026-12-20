@@ -134,6 +134,9 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     {
         return (StatusCode::FORBIDDEN, "Origin rejected").into_response();
     }
+    // The REST binding of domain services takes bearer tokens only and needs no Host
+    // session: it is neither `protected` nor a page, and it is never cached.
+    let rest = path.starts_with("/v1/");
     let scoped = path == "/rpc" || path.starts_with("/service/");
     let external = scoped && services::credential(request.headers()).is_some();
     let protected = scoped
@@ -147,6 +150,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         || path.starts_with("/materials/")
         || path.starts_with("/artifacts/");
     let is_page = !protected
+        && !rest
         && !sandbox_asset
         && !sandbox_frame
         && path != "/connection"
@@ -193,7 +197,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
             HeaderValue::from_static("cross-origin"),
         );
     }
-    if protected || is_page || sandbox_asset || sandbox_frame || probe_frame {
+    if protected || rest || is_page || sandbox_asset || sandbox_frame || probe_frame {
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -1488,6 +1492,78 @@ fn router(app: Arc<App>) -> Router {
         .route("/service/file", get(services::file))
         .route("/service/events", get(services::events))
         .route("/service/feed", get(services::feed))
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}",
+            get(services::rest::describe),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/openapi",
+            get(services::rest::openapi),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/requests",
+            post(services::rest::submit)
+                .get(services::rest::list_requests)
+                .layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/events",
+            get(services::rest::scope_events),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/queries/{resource}",
+            post(services::rest::query),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/commands/{resource}",
+            post(services::rest::command).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/uploads",
+            post(services::rest::upload_begin),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/chunks",
+            post(services::rest::upload_chunk),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/commit",
+            post(services::rest::upload_commit),
+        )
+        .route(
+            "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/cancel",
+            post(services::rest::upload_cancel),
+        )
+        .route("/v1/requests/{request}", get(services::rest::get_request))
+        .route("/v1/requests/{request}/files", get(services::rest::files))
+        .route(
+            "/v1/requests/{request}/files/{file}",
+            get(services::rest::download),
+        )
+        .route(
+            "/v1/requests/{request}/events",
+            get(services::rest::request_events),
+        )
+        .route(
+            "/v1/requests/{request}/interaction-link",
+            get(services::rest::interaction_link),
+        )
+        .route(
+            "/v1/requests/{request}/cancel",
+            post(services::rest::cancel),
+        )
+        .route(
+            "/v1/requests/{request}/acknowledge",
+            post(services::rest::acknowledge),
+        )
+        .route(
+            "/v1/requests/{request}/feedback",
+            post(services::rest::feedback),
+        )
+        .route(
+            "/v1/requests/{request}/interactions/{interaction}/respond",
+            post(services::rest::respond),
+        )
         .route("/materials/chunk", post(materials::chunk))
         .route("/materials/content", post(materials::content))
         .route("/artifacts/{id}", get(artifact))

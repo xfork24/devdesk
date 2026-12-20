@@ -1,0 +1,4 @@
+pkg/
+projects.json
+request.json
+*.out

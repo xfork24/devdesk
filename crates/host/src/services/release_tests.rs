@@ -6,8 +6,8 @@ fn fixture() -> Value {
         "pilot":{"source":"client","organization":"org","subject":"pilot"},
         "first":{"input":{"name":"trial"},"expected":{"name":"trial","detail":{"$sha256":"content"}}}},
         "baseline":{"pilot":"pilot","impacts":[{"project":"pilot","services":[
-            {"scope":"retained","visible":true,"published":"previous","in_flight":0,"audiences":[]},
-            {"scope":"disabled","visible":false,"published":null,"in_flight":0,"audiences":[]}
+            {"scope":"retained","service":"demo.record","version":1,"visible":true,"published":"previous","audiences":[]},
+            {"scope":"disabled","service":"demo.lookup","version":1,"visible":false,"published":null,"audiences":[]}
         ]}]}}})
 }
 
@@ -16,16 +16,23 @@ fn managed_service_rejects_ambiguous_scope_and_unsettled_work() -> Result<()> {
     let job = fixture();
     let plan = &job["candidate"]["plan"];
     let baseline = &job["candidate"]["baseline"];
-    preflight(baseline, plan)?;
+    let idle = BTreeMap::new();
+    let none = json!([]);
+    preflight(baseline, plan, &idle, &none)?;
     for (path, value) in [
         ("/impacts/0/project", json!("other")),
-        ("/impacts/0/services/0/in_flight", json!(1)),
         ("/impacts/0/services/0/audiences", json!(["other-customer"])),
     ] {
         let mut changed = baseline.clone();
         *changed.pointer_mut(path).unwrap() = value;
-        assert!(preflight(&changed, plan).is_err(), "{path}");
+        assert!(preflight(&changed, plan, &idle, &none).is_err(), "{path}");
     }
+    // Running requests block a switch only for the services it replaces.
+    let busy = BTreeMap::from([("retained".to_owned(), 2)]);
+    let error = preflight(baseline, plan, &busy, &none).unwrap_err();
+    assert!(error.message.contains("demo.record:1"), "{}", error.message);
+    preflight(baseline, plan, &busy, &json!(["demo.record:1"]))?;
+    assert!(preflight(baseline, plan, &busy, &json!(["demo.lookup:1"])).is_err());
     Ok(())
 }
 

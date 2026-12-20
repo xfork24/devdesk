@@ -197,6 +197,7 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
             }
         }
     }
+    mismatches.extend(changed_untouched(manifest, want));
     // Nothing was assembled and the refusal is deterministic: the delivered
     // package contradicts its acceptance criteria, so the producing step must change.
     if !mismatches.is_empty() {
@@ -207,6 +208,46 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
         .technical_not_applied());
     }
     Ok(())
+}
+
+/// R10, checked on this side: each baseline service the delegation did not
+/// change must be delivered with its contract unchanged and, if it had a module
+/// of its own (`services/...`), the same module bytes. The caller puts the
+/// baseline's digests, read from the archive the criteria name, into
+/// `manifest.baseline_service_digests`.
+fn changed_untouched(manifest: &Value, want: &Value) -> Vec<String> {
+    let Some(rule) = want.get("unchanged_services") else {
+        return Vec::new();
+    };
+    let changed: Vec<&str> = rule["changed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let baseline = manifest["baseline_service_digests"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    baseline
+        .iter()
+        .filter(|(key, _)| {
+            let id = key.split(':').next().unwrap_or_default();
+            !changed.contains(&id)
+        })
+        .filter(|(key, before)| {
+            let after = &manifest["service_digests"][key.as_str()];
+            let separate = before["entry"]
+                .as_str()
+                .is_some_and(|path| path.starts_with("services/"));
+            after.is_null()
+                || after["contract_sha256"] != before["contract_sha256"]
+                || (separate
+                    && (after["code_sha256"] != before["code_sha256"]
+                        || after["entry"] != before["entry"]))
+        })
+        .map(|(key, _)| format!("unchanged_services:{key}"))
+        .collect()
 }
 
 fn first_sample(plan: &Value, sample: &Value) -> bool {
@@ -387,7 +428,11 @@ mod tests {
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../package_acceptance_cases.json")).unwrap();
         for case in cases {
-            let h1 = json!({"contract": case["signed_contract"], "blueprint": {"domain": "demo"}});
+            let mut h1 =
+                json!({"contract": case["signed_contract"], "blueprint": {"domain": "demo"}});
+            if let Some(extension) = case.get("signed_extension") {
+                h1["extension"] = extension.clone();
+            }
             assert_eq!(stated(&h1), case["criteria"], "{}", case["name"]);
         }
     }

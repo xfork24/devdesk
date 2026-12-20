@@ -1517,6 +1517,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1539,6 +1548,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1571,6 +1589,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -1593,6 +1620,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1625,6 +1661,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1647,6 +1692,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1679,6 +1733,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1701,6 +1764,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1733,6 +1805,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1755,6 +1836,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1787,6 +1877,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -1809,6 +1908,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1841,6 +1949,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -1863,6 +1980,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1895,6 +2021,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -1917,6 +2052,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1949,6 +2093,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1971,6 +2124,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2003,6 +2165,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -2025,6 +2196,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2057,6 +2237,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -2084,6 +2273,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -2106,6 +2304,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2338,10 +2545,10 @@
     ],
     "builtin-tool-package-prepare:2": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/executor/tool_ref",
         "kind": "step_tool",
@@ -2357,10 +2564,10 @@
     ],
     "builtin-tool-package-release:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -4095,6 +4302,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4117,6 +4333,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4149,6 +4374,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -4171,6 +4405,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4203,6 +4446,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4225,6 +4477,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4257,6 +4518,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4279,6 +4549,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4311,6 +4590,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4333,6 +4621,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4365,6 +4662,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -4387,6 +4693,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4419,6 +4734,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -4441,6 +4765,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4473,6 +4806,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -4495,6 +4837,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4527,6 +4878,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4549,6 +4909,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4581,6 +4950,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -4603,6 +4981,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4635,6 +5022,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -4662,6 +5058,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -4684,6 +5089,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -9383,6 +9797,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9405,6 +9828,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9437,6 +9869,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -9459,6 +9900,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9491,6 +9941,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9513,6 +9972,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9545,6 +10013,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9567,6 +10044,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9599,6 +10085,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -9621,6 +10116,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9653,6 +10157,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -9675,6 +10188,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9707,6 +10229,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -9729,6 +10260,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9761,6 +10301,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -9783,6 +10332,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9815,6 +10373,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9837,6 +10404,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9869,6 +10445,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -9891,6 +10476,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9923,6 +10517,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -9950,6 +10553,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -9972,6 +10584,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -14833,6 +15454,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -14855,6 +15485,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -14887,6 +15526,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -14909,6 +15557,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -14941,6 +15598,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -14963,6 +15629,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -14995,6 +15670,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15017,6 +15701,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15049,6 +15742,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -15071,6 +15773,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15103,6 +15814,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -15125,6 +15845,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15157,6 +15886,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -15179,6 +15917,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15211,6 +15958,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -15233,6 +15989,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15265,6 +16030,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15287,6 +16061,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15319,6 +16102,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -15341,6 +16133,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15373,6 +16174,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -15400,6 +16210,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -15422,6 +16241,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -19389,10 +20217,10 @@
     "domain-onboarding.brief:1": [],
     "domain-onboarding.candidate:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/10/executor/arguments/candidate",
         "kind": "step_argument",
@@ -19407,10 +20235,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/11/inputs/candidate",
         "kind": "step_input",
@@ -19425,10 +20253,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19443,10 +20271,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/8/inputs/candidate",
         "kind": "step_input",
@@ -19461,10 +20289,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/9/inputs/candidate",
         "kind": "step_input",
@@ -19542,10 +20370,10 @@
     "domain-onboarding.definition:3": [],
     "domain-onboarding.delivery_review:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/6/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19560,10 +20388,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/review",
         "kind": "step_argument",
@@ -19585,10 +20413,10 @@
     "domain-onboarding.expansion_input:1": [],
     "domain-onboarding.findings:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19603,10 +20431,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/inputs/findings",
         "kind": "step_input",
@@ -19624,20 +20452,20 @@
     "domain-onboarding.first_review:1": [],
     "domain-onboarding.first_review:2": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/outputs/result",
         "kind": "workflow_output",
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/11/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19655,10 +20483,10 @@
     "domain-onboarding.implementation:1": [],
     "domain-onboarding.interview_notes:2": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19673,10 +20501,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/inputs/notes",
         "kind": "step_input",
@@ -19691,10 +20519,10 @@
         "port": "notes"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/inputs/notes",
         "kind": "step_input",
@@ -19709,10 +20537,10 @@
         "port": "notes"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/inputs/notes",
         "kind": "step_input",
@@ -19729,20 +20557,20 @@
     ],
     "domain-onboarding.model_review_input:1": [
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/inputs/brief",
         "kind": "step_input",
@@ -19759,20 +20587,20 @@
     ],
     "domain-onboarding.model_review_result:1": [
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/outputs/result",
         "kind": "workflow_output",
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19791,10 +20619,10 @@
     "domain-onboarding.onboarding_definition:3": [],
     "domain-onboarding.onboarding_definition:4": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/11/inputs/definition",
         "kind": "step_input",
@@ -19809,10 +20637,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19827,10 +20655,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/5/inputs/definition",
         "kind": "step_input",
@@ -19845,10 +20673,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/6/inputs/definition",
         "kind": "step_input",
@@ -19863,10 +20691,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/definition",
         "kind": "step_argument",
@@ -19881,10 +20709,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/8/inputs/definition",
         "kind": "step_input",
@@ -19899,10 +20727,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/9/inputs/definition",
         "kind": "step_input",
@@ -19920,10 +20748,10 @@
     "domain-onboarding.onboarding_implementation:2": [],
     "domain-onboarding.onboarding_implementation:3": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/5/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -19938,10 +20766,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/6/inputs/implementation",
         "kind": "step_input",
@@ -19956,10 +20784,10 @@
         "port": "implementation"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/implementation",
         "kind": "step_argument",
@@ -19977,20 +20805,20 @@
     "domain-onboarding.onboarding_input:2": [],
     "domain-onboarding.onboarding_input:3": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/inputs/repository_request",
         "kind": "step_input",
@@ -20005,10 +20833,10 @@
         "port": "repository_request"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/brief",
         "kind": "step_input",
@@ -20023,10 +20851,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/inputs/brief",
         "kind": "step_input",
@@ -20041,10 +20869,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/inputs/brief",
         "kind": "step_input",
@@ -20059,10 +20887,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/inputs/brief",
         "kind": "step_input",
@@ -20077,10 +20905,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/title",
         "kind": "step_argument",
@@ -20099,10 +20927,10 @@
     "domain-onboarding.onboarding_outline:3": [],
     "domain-onboarding.onboarding_outline:4": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -20117,10 +20945,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/inputs/draft",
         "kind": "step_input",
@@ -20135,10 +20963,10 @@
         "port": "draft"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/inputs/draft",
         "kind": "step_input",
@@ -20153,10 +20981,10 @@
         "port": "draft"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/8/inputs/draft",
         "kind": "step_input",
@@ -20183,19 +21011,19 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -20203,10 +21031,10 @@
     ],
     "domain-onboarding.publication:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -20223,10 +21051,10 @@
     ],
     "domain-onboarding.published:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/10/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -20241,10 +21069,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/11/inputs/publication",
         "kind": "step_input",
@@ -20262,10 +21090,10 @@
     "domain-onboarding.release_plan:1": [],
     "domain-onboarding.repository_receipt:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -20280,10 +21108,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/inputs/repository",
         "kind": "step_input",
@@ -21372,6 +22200,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:2",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -21385,6 +22222,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21408,6 +22254,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:2",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -21421,6 +22276,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21444,6 +22308,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -21457,6 +22330,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21480,6 +22362,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -21493,6 +22384,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21516,6 +22416,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:2",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -21529,6 +22438,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21552,6 +22470,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:2",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -21565,6 +22492,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21588,6 +22524,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:2",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -21601,6 +22546,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21624,6 +22578,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:2",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -21637,6 +22600,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21660,6 +22632,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -21673,6 +22654,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21696,6 +22686,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:2",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -21709,6 +22708,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -21732,6 +22740,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:2",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -21750,6 +22767,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:4",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -21763,6 +22789,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -23334,6 +24369,215 @@
         "kind": "reference"
       }
     ],
+    "domain-onboarding.skill.reviewer:4": [
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:4",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:4",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:4",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:4",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:4",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:6",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "domain-onboarding.skill.tester:2": [
       {
         "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-2-sol-high:1",
@@ -23933,10 +25177,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/6/spec_refs/0",
         "kind": "step_spec",
@@ -24005,10 +25249,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/spec_refs/0",
         "kind": "step_spec",
@@ -24044,10 +25288,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/11/spec_refs/0",
         "kind": "step_spec",
@@ -24083,10 +25327,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -24122,10 +25366,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.model_review:2",
+        "reference": "domain-onboarding.model_review:3",
         "name": "Domain Model Review",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",
@@ -24170,10 +25414,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -24209,10 +25453,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/5/spec_refs/0",
         "kind": "step_spec",
@@ -24279,10 +25523,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/spec_refs/0",
         "kind": "step_spec",
@@ -24318,10 +25562,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/9/spec_refs/0",
         "kind": "step_spec",
@@ -24368,10 +25612,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",
@@ -24407,10 +25651,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/8/spec_refs/0",
         "kind": "step_spec",
@@ -24437,10 +25681,10 @@
     ],
     "domain-onboarding.trial_acceptance:1": [
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -24455,10 +25699,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:7",
+        "reference": "domain-onboarding.onboarding:8",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/9/inputs/acceptance",
         "kind": "step_input",

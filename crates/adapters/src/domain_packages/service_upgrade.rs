@@ -65,7 +65,97 @@ impl DomainPackages {
         )?;
         Ok(
             json!({"id":m.id,"version":m.version,"businesses":m.businesses,"services":m.services,
-            "source":m.source,"upgrade":m.upgrade,"requires":m.requires,"has_ui":m.ui.is_some()}),
+            "source":m.source,"upgrade":m.upgrade,"requires":m.requires,"has_ui":m.ui.is_some(),
+            "service_digests":service_digests(&package)}),
         )
     }
+}
+
+impl DomainPackages {
+    /// The candidate's service manifest, with the per-service digests of the
+    /// baseline archive the criteria name (`unchanged_services.baseline_digest`)
+    /// under `baseline_service_digests`, so R10 can be checked against it.
+    pub fn service_manifest_against(&self, bytes: &[u8], criteria: &Value) -> Result<Value> {
+        let mut manifest = self.service_manifest(bytes)?;
+        if let Some(baseline) = criteria["unchanged_services"]["baseline_digest"].as_str() {
+            let domain = criteria["package_id"].as_str().unwrap_or_default();
+            let old = Package::read(&self.release_source(domain, baseline)?, Some(&self.root))?;
+            manifest["baseline_service_digests"] = service_digests(&old);
+        }
+        Ok(manifest)
+    }
+}
+
+/// Services that a switch from `old` to `new` leaves exactly as they were: the
+/// same contract and the same code (digests and module), and no calls to other
+/// services (a caller's internal bindings name its package digest). A request
+/// of such a service that started on `old` may finish after the switch.
+pub(super) fn steady(old: &Package, new: &Package) -> Vec<String> {
+    let (before, after) = (service_digests(old), service_digests(new));
+    let calls_out = |key: &str| {
+        new.manifest.services.iter().any(|s| {
+            format!("{}:{}", s["id"].as_str().unwrap_or_default(), s["version"]) == key
+                && s.get("dependencies").is_some()
+        })
+    };
+    before
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(key, digests)| after.get(key.as_str()) == Some(*digests) && !calls_out(key))
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
+impl DomainPackages {
+    /// The services a switch from the installed `active` package to the
+    /// candidate `bytes` leaves unchanged (see `steady`).
+    pub fn steady_services(&self, domain: &str, active: &str, bytes: &[u8]) -> Result<Vec<String>> {
+        let old = Package::read(&self.release_source(domain, active)?, Some(&self.root))?;
+        Ok(steady(&old, &Package::read(bytes, Some(&self.root))?))
+    }
+
+    /// The services unchanged between two installed packages of `domain`.
+    pub fn steady_between(&self, domain: &str, old: &str, new: &str) -> Result<Vec<String>> {
+        if old == new {
+            let package = Package::read(&self.release_source(domain, new)?, Some(&self.root))?;
+            return Ok(service_digests(&package)
+                .as_object()
+                .map(|m| m.keys().cloned().collect())
+                .unwrap_or_default());
+        }
+        let before = Package::read(&self.release_source(domain, old)?, Some(&self.root))?;
+        let after = Package::read(&self.release_source(domain, new)?, Some(&self.root))?;
+        Ok(steady(&before, &after))
+    }
+}
+
+/// Each service's two digests, keyed `id:version`: the contract (the service's
+/// manifest item, exactly as declared) and the code (the module its handler
+/// runs from). A service in its own directory (`services/<id>/handler.mjs`)
+/// has a code digest of its own; services sharing `runtime.entry` share it,
+/// so a change to that file changes every one of them.
+pub(super) fn service_digests(package: &Package) -> Value {
+    let runtime = package.manifest.runtime.as_ref();
+    let mut out = serde_json::Map::new();
+    for service in &package.manifest.services {
+        let entry = runtime.and_then(|runtime| {
+            let handler = runtime.handlers.get(service["handler"].as_str()?)?;
+            Some(runtime.entry_of(handler).to_owned())
+        });
+        let code = entry
+            .as_ref()
+            .and_then(|path| package.files.get(path))
+            .map(|bytes| devdesk_domain::MaterialRef::digest(bytes));
+        out.insert(
+            format!(
+                "{}:{}",
+                service["id"].as_str().unwrap_or_default(),
+                service["version"]
+            ),
+            json!({"entry":entry,"contract_sha256":configuration_hash(service),
+                "code_sha256":code}),
+        );
+    }
+    Value::Object(out)
 }

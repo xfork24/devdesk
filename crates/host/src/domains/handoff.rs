@@ -7,6 +7,7 @@ use devdesk_domain::{Result, configuration_hash, require};
 mod acceptance;
 pub(super) mod contract;
 pub(super) mod plan;
+pub(super) mod receipt;
 pub(super) mod repair;
 pub(super) mod reuse;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
@@ -269,10 +270,10 @@ mod build {
     use devdesk_domain::MaterialRef;
     use std::{fs, path::Path, process::Command};
 
-    fn storage(e: impl std::fmt::Display) -> Error {
+    pub(in crate::domains::handoff) fn storage(e: impl std::fmt::Display) -> Error {
         err("storage", e.to_string())
     }
-    fn value<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
+    pub(in crate::domains::handoff) fn value<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
         obj[key]
             .as_str()
             .filter(|s| !s.trim().is_empty())
@@ -440,7 +441,9 @@ mod build {
         }
 
         if ticket["request"]["entry"] == SERVICE_ENTRY {
-            let manifest = w.domain_packages()?.service_manifest(&bytes)?;
+            let manifest = w
+                .domain_packages()?
+                .service_manifest_against(&bytes, acceptance::criteria(ticket)?)?;
             contract::candidate(ticket, &manifest, proof)?;
         }
 
@@ -496,13 +499,23 @@ mod build {
                 &scratch.path().join("package.zip"),
                 &host,
             )? {
-                proof["acceptance_tests"] = super::acceptance::tests_verdict(&run_trial(&request)?)
-                    .map_err(|e| {
+                let reply = run_trial(&request)?;
+                proof["acceptance_tests"] =
+                    super::acceptance::tests_verdict(&reply).map_err(|e| {
                         e.with_context(
                             "candidate",
                             json!({"revision":revision,"check":"acceptance_tests"}),
                         )
                     })?;
+                // The Host ran these cases itself: keep its receipt, so the
+                // delegating side can adopt it instead of running them again.
+                super::receipt::keep(
+                    engine,
+                    ticket,
+                    &proof["source_manifest_digest"],
+                    &reply["result"],
+                    &scratch.path().join("products"),
+                )?;
             }
             engine
                 .store
@@ -551,6 +564,7 @@ mod build {
             proof["archive_sha256"] = json!(seal.sha256);
             proof["review_digest"] = json!(value(&review, "review_digest")?);
             proof["signature"] = review["signature"].clone();
+            proof["acceptance_receipt"] = super::receipt::find(target, ticket, &proof)?;
             let saved = json!({"fingerprint":fingerprint,"proof":proof,"seal":seal});
             target
                 .store
@@ -570,6 +584,7 @@ mod build {
         )?;
         report["package"] = saved["proof"].clone();
         report["package"]["archive"] = json!(grant);
+        super::receipt::share(target, source, id, &mut report["package"])?;
         Ok(())
     }
 

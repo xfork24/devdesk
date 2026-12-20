@@ -36,6 +36,10 @@ function addTree(files, root, prefix, base, skip, { depth, sources, exclude }) {
     // top level directories of the package, such as build inputs.
     if (entry.name.startsWith(".") || skip.has(entry.name)) continue;
     if (depth === 0 && exclude.has(entry.name)) continue;
+    // A service's own tests (services/<id>/tests/) are run by `test`, never packed.
+    if (depth === 2 && entry.name === "tests" && entry.isDirectory() &&
+        path.basename(path.dirname(root)) === "services" && path.dirname(path.dirname(root)) === base)
+      continue;
     if (sources.has(path.resolve(root, entry.name))) continue;
     const file = path.join(root, entry.name);
     if (entry.isDirectory())
@@ -206,6 +210,10 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       throw new Failure("受托服务必须限定内部访问，声明内部调用需要执行处理器");
     if (service.handler && !Object.hasOwn(described.runtime?.handlers ?? {}, service.handler))
       throw new Failure("领域服务处理器未注册");
+    // One directory per service: the handler's own module must be in the package.
+    const own = service.handler && described.runtime.handlers[service.handler].entry;
+    if (own && !existsSync(path.join(directory, own)))
+      throw new Failure(`领域服务 ${service.id} 的处理器入口 ${own} 不在包内`);
     if ((service.min_files ?? 0) > (service.max_files ?? 0))
       throw new Failure("领域服务的最小文件数超过最大文件数");
     for (const op of Object.values(service.operations ?? {}))

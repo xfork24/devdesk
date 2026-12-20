@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.model_review",
-  "revision": 2,
+  "revision": 3,
   "scope": "global",
   "name": "Domain Model Review",
   "data": {
@@ -58,7 +58,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:3"
+          "domain-onboarding.skill.reviewer:4"
         ],
         "spec_refs": [
           "domain-onboarding.spec.model_review_result:1"

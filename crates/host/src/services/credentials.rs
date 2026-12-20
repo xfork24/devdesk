@@ -34,7 +34,7 @@ pub(super) fn rotate(tx: &Tx<'_>, scope: &str, p: &Value) -> Result<Value> {
     let old_id = text(p, "grant_id")?;
     let mut old = tx
         .get("grant", old_id)?
-        .filter(|g| !g.is_null() && g["scope"] == scope)
+        .filter(|g| !g.is_null() && covers(g, scope))
         .ok_or_else(denied)?;
     let at = now();
     require(

@@ -2,6 +2,7 @@
 //! Only publication mappings are changed. Grants never leave this ledger and
 //! are never copied, prolonged or recreated by a release or a rollback.
 use super::*;
+use std::collections::BTreeMap;
 use store::{db_error, decode};
 
 fn grant_owner(scope: &str, identity: &Value) -> Result<String> {
@@ -50,22 +51,87 @@ pub(crate) fn snapshot(w: &Workspace, project: &str) -> Result<Value> {
             .map(|(_, g)| hash(&(&g["organization"], &g["source"])))
             .collect::<std::collections::BTreeSet<_>>();
         rows.push(json!({"service":def["id"],"version":def["version"],"scope":key,"contract":hash(&def),"external":def["internal"]!=true && def["handler"].is_string(),
-            "published":published,"visible":published==digest,"in_flight":active_requests(&tx,&key)?,
+            "published":published,"visible":published==digest,
             "grant_count":grants.len(),"grants_sha256":hash(&grants),"audiences":organizations}));
     }
     Ok(json!(rows))
 }
 
-pub(crate) fn preflight(baseline: &Value, plan: &Value) -> Result<()> {
+/// The requests still running per service scope of `baseline`, read now. They
+/// are traffic, not configuration, so they are not part of a baseline: a
+/// release whose package does not change a service may switch while that
+/// service keeps working.
+pub(crate) fn in_flight(w: &Workspace, baseline: &Value) -> Result<BTreeMap<String, u64>> {
+    let db = Ledger::open(w)?;
+    let tx = db.read();
+    let mut out = BTreeMap::new();
+    for item in baseline["impacts"].as_array().into_iter().flatten() {
+        for s in item["services"].as_array().into_iter().flatten() {
+            let key = text(s, "scope")?;
+            out.insert(key.to_owned(), active_requests(&tx, key)?);
+        }
+    }
+    Ok(out)
+}
+
+/// The services `baseline` lists that must have no request in flight before a
+/// switch: all but the `steady` ones (`id:version`), which the new package
+/// leaves exactly as they are.
+fn unsettled(baseline: &Value, in_flight: &BTreeMap<String, u64>, steady: &Value) -> Vec<String> {
+    let steady: Vec<&str> = steady
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut out = Vec::new();
+    for item in baseline["impacts"].as_array().into_iter().flatten() {
+        for s in item["services"].as_array().into_iter().flatten() {
+            let key = format!(
+                "{}:{}",
+                s["service"].as_str().unwrap_or_default(),
+                s["version"]
+            );
+            let running = s["scope"]
+                .as_str()
+                .and_then(|scope| in_flight.get(scope))
+                .copied()
+                .unwrap_or(0);
+            if running > 0 && !steady.contains(&key.as_str()) {
+                out.push(key);
+            }
+        }
+    }
+    out
+}
+
+/// Whether every service the switch changes has finished its requests.
+pub(crate) fn drained(w: &Workspace, baseline: &Value, steady: &Value) -> Result<bool> {
+    Ok(unsettled(baseline, &in_flight(w, baseline)?, steady).is_empty())
+}
+
+pub(crate) fn preflight(
+    baseline: &Value,
+    plan: &Value,
+    in_flight: &BTreeMap<String, u64>,
+    steady: &Value,
+) -> Result<()> {
     let identity = &plan["pilot"];
     let audience = hash(&(&identity["organization"], &identity["source"]));
+    let unsettled = unsettled(baseline, in_flight, steady);
+    require(
+        unsettled.is_empty(),
+        format!(
+            "这些服务会被本次切换替换，仍有在途请求，请先排空：{}",
+            unsettled.join("、")
+        ),
+    )?;
     for item in baseline["impacts"].as_array().into_iter().flatten() {
         require(
             item["project"] == baseline["pilot"],
             "同包还有未授权的项目，不能安全切换",
         )?;
         for s in item["services"].as_array().into_iter().flatten() {
-            require(s["in_flight"] == 0, "服务仍有在途请求，请先排空")?;
             require(
                 s["audiences"]
                     .as_array()

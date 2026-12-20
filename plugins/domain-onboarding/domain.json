@@ -12,7 +12,7 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "requires": {
     "extensions": [
       "engineering.git/1"
@@ -246,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:7"
+            "type_ref": "domain-onboarding.onboarding:8"
           }
         },
         "matter.authorize": {
@@ -546,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:7"
+            "type_ref": "domain-onboarding.onboarding:8"
           }
         },
         "launch": {
@@ -691,6 +691,18 @@
             "minLength": 1,
             "maxLength": 128
           },
+          "feedback_ids": {
+            "description": "Reports on this business's service requests (service.feedback) that this adjustment answers.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
           "target": {
             "type": "object",
             "properties": {
@@ -763,6 +775,11 @@
               {
                 "required": [
                   "previous_request_id"
+                ]
+              },
+              {
+                "required": [
+                  "feedback_ids"
                 ]
               }
             ]
@@ -883,7 +900,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:7"
+            "type_ref": "domain-onboarding.onboarding:8"
           }
         },
         "launch": {
@@ -891,8 +908,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:7",
-            "standard_ref": "domain-onboarding.standard:13"
+            "workflow_ref": "domain-onboarding.onboarding:8",
+            "standard_ref": "domain-onboarding.standard:14"
           }
         },
         "link": {
@@ -1135,7 +1152,7 @@
           "effect": "start",
           "fixed": {
             "workflow_ref": "domain-onboarding.clarification:3",
-            "standard_ref": "domain-onboarding.consultation:3"
+            "standard_ref": "domain-onboarding.consultation:4"
           }
         },
         "snapshot": {
@@ -1307,8 +1324,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.model_review:2",
-            "standard_ref": "domain-onboarding.consultation:3"
+            "workflow_ref": "domain-onboarding.model_review:3",
+            "standard_ref": "domain-onboarding.consultation:4"
           }
         },
         "snapshot": {
