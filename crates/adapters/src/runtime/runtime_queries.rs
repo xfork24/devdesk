@@ -40,6 +40,7 @@ pub(super) const CONTROLLER_READY: &str = "(
  OR (coalesce(json_extract(c.data,'$.workspace_only'),0)=0
      AND json_type(c.data,'$.root_instance_id')='text'
      AND (json_array_length(c.data,'$.checkpoint.delegations')>0
+       OR json_array_length(c.data,'$.checkpoint.external_watch')>0
        OR json_extract(c.data,'$.checkpoint.service_watch.awaiting_update')=1))
  OR EXISTS(SELECT 1 FROM governance_records u WHERE u.type='controller_input' AND u.definition_id=c.id AND json_extract(u.data,'$.consumed')=0)
  OR EXISTS(SELECT 1 FROM events e WHERE e.kind='workflow.runtime' AND e.id>coalesce(json_extract(c.data,'$.source_cursor'),0)

@@ -19,12 +19,12 @@ function regression(runner, files, argv = null) {
   };
 }
 
-export function discoverTests({ revision, files, paths, omitted, matches }) {
+export function discoverTests({ revision, files, paths, matches }) {
   const result = {
     revision,
     source: "unconfigured",
     files: [],
-    notes: omitted.map((path) => `${path} 超出识别大小限制，使用默认测试入口。`),
+    notes: [],
     configuration: {
       language: "JavaScript / Node.js",
       independent_runner: "node_test",
@@ -96,7 +96,7 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
     const unittest = paths.filter((path) => {
       const name = path.split("/").at(-1);
       return name.startsWith("test") && name.endsWith(".py") && (path.startsWith("tests/") || !path.includes("/"));
-    }).slice(0, 100);
+    });
     if (unittest.length) {
       result.configuration.regression = regression("python_unittest", unittest);
       result.source = "repository";

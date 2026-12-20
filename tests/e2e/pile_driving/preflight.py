@@ -76,6 +76,10 @@ def static_checks(network: bool) -> None:
     check("trusted public key present", (KEY_DIR / "publisher.ed25519.pub").exists())
     policy = HERE / "evidence/github-publication-policy.json"
     check("publication policy file", policy.exists())
+    data = ROOT / os.environ.get("E2E_DATA", "data-e2e")
+    installed = data / "core/github-publication-policy.json"
+    check("Host data dir has the publication policy (repository, branch, account)", installed.exists(),
+          f"cp {policy} {installed}" if policy.exists() else "")
     missing = {"GLM-API-Key", "GitHub-Access-Token"} - env_keys()
     check("credentials in .env (names only)", not missing, f"missing: {sorted(missing)}" if missing else "")
     check("Pi harness installed", shutil.which("pi") is not None)

@@ -1341,6 +1341,20 @@ pub fn registered_engine_extensions() -> Vec<Arc<dyn EngineExtension>> {
         .collect()
 }
 
+/// Failure code a step uses when its own check refused the delivered work
+/// before any effect because the work contradicts what was signed. It is the
+/// producing step that has to change, so the manager sends that step back.
+pub const UPSTREAM_DEFECT_CODE: &str = "upstream_defect";
+
+/// Whether a failed step's code says an upstream producer delivered a defect:
+/// the generic code above, or a code an engine extension names.
+pub fn names_upstream_defect(code: &str) -> bool {
+    code == UPSTREAM_DEFECT_CODE
+        || registered_engine_extensions()
+            .iter()
+            .any(|ext| ext.is_upstream_defect_failure_code(code))
+}
+
 pub fn engine_extension_by_id(id: &str) -> Option<Arc<dyn EngineExtension>> {
     engine_extensions()
         .read()

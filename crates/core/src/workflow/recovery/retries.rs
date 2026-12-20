@@ -350,11 +350,12 @@ impl Engine {
         let upstream_defect_rework = rework
             && scope.is_none()
             && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
-            && refused_downstream(&root.instance.steps, &impacted, &execution.step, |code| {
-                crate::registered_engine_extensions()
-                    .iter()
-                    .any(|ext| ext.is_upstream_defect_failure_code(code))
-            });
+            && refused_downstream(
+                &root.instance.steps,
+                &impacted,
+                &execution.step,
+                crate::names_upstream_defect,
+            );
         if confirmation_blocked_rework || upstream_defect_rework {
             let reason = commit.command.payload["reason"]
                 .as_str()
@@ -1292,6 +1293,43 @@ mod upstream_defect_tests {
             &downstream,
             "publication",
             named
+        ));
+    }
+
+    #[test]
+    fn a_step_that_refuses_the_delivery_with_the_generic_code_sends_the_producer_back() {
+        let steps = [
+            step("implement", StepExecutionStatus::Completed, None),
+            step(
+                "build",
+                StepExecutionStatus::Failed,
+                Some((
+                    crate::UPSTREAM_DEFECT_CODE,
+                    ExecutionFailureEffect::NotApplied,
+                )),
+            ),
+        ];
+        let downstream = impacted(&["implement", "build"]);
+        assert!(refused_downstream(
+            &steps,
+            &downstream,
+            "implement",
+            crate::names_upstream_defect
+        ));
+        // An ordinary blocked step is not an upstream defect.
+        let blocked = [
+            step("implement", StepExecutionStatus::Completed, None),
+            step(
+                "build",
+                StepExecutionStatus::Failed,
+                Some(("blocked", ExecutionFailureEffect::NotApplied)),
+            ),
+        ];
+        assert!(!refused_downstream(
+            &blocked,
+            &downstream,
+            "implement",
+            crate::names_upstream_defect
         ));
     }
 }

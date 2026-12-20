@@ -365,9 +365,7 @@ impl Engine {
                 .and(e.failure.as_ref())
                 .filter(|failure| {
                     failure.effect == ExecutionFailureEffect::NotApplied
-                        && crate::registered_engine_extensions()
-                            .iter()
-                            .any(|ext| ext.is_upstream_defect_failure_code(&failure.code))
+                        && crate::names_upstream_defect(&failure.code)
                 });
             result["recovery"] = json!({
                 "status":if external_reason.is_some() {"external_blocked"} else if defect.is_some() || actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},

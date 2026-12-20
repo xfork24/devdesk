@@ -226,13 +226,18 @@ pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -
     if !upgrade_ok {
         mismatches.push("upgrade".into());
     }
-    require(
-        mismatches.is_empty(),
-        format!(
-            "业务、服务版本、处理器、权限或输入输出与签署计划不符（差异项：{}）",
-            mismatches.join("、")
-        ),
-    )?;
+    // Nothing was assembled and the refusal is deterministic: the delivered
+    // package contradicts the signed plan, so the producing step must change.
+    if !mismatches.is_empty() {
+        return Err(err(
+            devdesk_core::UPSTREAM_DEFECT_CODE,
+            format!(
+                "业务、服务版本、处理器、权限或输入输出与签署计划不符（差异项：{}）",
+                mismatches.join("、")
+            ),
+        )
+        .technical_not_applied());
+    }
     for project in baseline["impacts"].as_array().into_iter().flatten() {
         for old in project["services"].as_array().into_iter().flatten() {
             if old["external"] == false {

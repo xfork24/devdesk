@@ -1187,6 +1187,10 @@ struct NativeManager {
     delegate_children_before_waiting: bool,
     wait_for_execution: bool,
     wait_target: Option<String>,
+    /// Register a wait on every delivery instead of acting, as a manager does when
+    /// nothing it may do now is possible.
+    wait_without_acting: bool,
+    delivery_log: std::sync::Mutex<Vec<Value>>,
     deliveries: std::sync::Mutex<std::collections::HashMap<String, Value>>,
     observed: std::sync::Mutex<std::collections::HashMap<String, Value>>,
     reject_replies: std::sync::atomic::AtomicBool,
@@ -1354,6 +1358,7 @@ impl ports::Harness for NativeManager {
                 "subsequent turns receive events, not repeated graph snapshots"
             );
         }
+        self.delivery_log.lock().unwrap().push(input.clone());
         let instance = observed.get_mut(&r.session.id).unwrap();
         for event in input["events"].as_array().into_iter().flatten() {
             if event["source"]["source_revision"].is_number() {
@@ -1401,6 +1406,39 @@ impl ports::Harness for NativeManager {
         }
         let root = instance["id"].clone();
         let plan = instance["plan"].clone();
+        if self.wait_without_acting {
+            let action = O::ToolCall {
+                turn: r.turn.id.clone(),
+                request: json!(18),
+                thread: r.session.external_session.clone().unwrap(),
+                external_turn: format!("native-turn-{}", r.turn.id),
+                call: format!("wait-{}", r.turn.id),
+                tool: "devdesk_workflow_controller_wait".into(),
+                arguments: json!({"instance_id":root,"plan_revision_id":plan,"delivery_id":input["delivery_id"],
+                    "summary":"没有可以派发的步骤，等待","waiting_for":[root]}),
+                workspace_dir: String::new(),
+            };
+            self.turns
+                .lock()
+                .unwrap()
+                .insert(r.session.id.clone(), r.turn.id.clone());
+            self.pending.lock().unwrap().insert(
+                r.session.id.clone(),
+                vec![
+                    O::Admitted {
+                        turn: r.turn.id.clone(),
+                        message: Some("manager-message".into()),
+                        external_turn: Some(format!("native-turn-{}", r.turn.id)),
+                    },
+                    O::Consumed {
+                        turn: r.turn.id.clone(),
+                        message: Some("manager-message".into()),
+                    },
+                    action,
+                ],
+            );
+            return Ok(());
+        }
         let execution = instance["steps"]
             .as_array()
             .into_iter()
@@ -1794,6 +1832,118 @@ fn a_manager_cannot_sleep_with_a_ready_undelegated_sibling() {
         }
     }
     panic!("the previous epoch's delegation must remain revoked");
+}
+
+/// A step held for a prerequisite outside the workflow (an operator publishes an entry).
+struct HeldStep(std::sync::atomic::AtomicBool);
+impl ports::DomainReader for HeldStep {
+    fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+        Err(err("unsupported", "this fixture has no handler"))
+    }
+    fn step_external_block_reason(
+        &self,
+        _: &Engine,
+        _: &extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        self.0
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .then(|| "等待运营方发布委托接单入口".to_owned())
+    }
+}
+
+#[test]
+fn a_waiting_manager_is_woken_once_a_held_step_becomes_dispatchable_without_any_event() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let held = Arc::new(HeldStep(std::sync::atomic::AtomicBool::new(true)));
+    e.domain_reader = Some(held.clone());
+    let harness = Arc::new(NativeManager {
+        wait_without_acting: true,
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let root = start(&e, document());
+    let opened = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let controller_id = opened["id"].as_str().unwrap();
+    let waiting = |e: &Engine| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller_id)
+            .unwrap()
+            .data["run_state"]
+            == "waiting"
+    };
+    for _ in 0..32 {
+        drive_manager_cycle(&e, true, false);
+        if waiting(&e) {
+            break;
+        }
+    }
+    assert!(
+        waiting(&e),
+        "the manager registers a wait for the held step"
+    );
+    // The step is held, so the wait registered nothing dispatchable and nothing wakes it.
+    std::thread::sleep(std::time::Duration::from_millis(3200));
+    let before = harness.delivery_log.lock().unwrap().len();
+    for _ in 0..8 {
+        drive_manager_cycle(&e, true, false);
+    }
+    assert_eq!(harness.delivery_log.lock().unwrap().len(), before);
+    assert!(
+        harness
+            .delivery_log
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|delivery| delivery["pending_dispatch"].is_null())
+    );
+
+    // The prerequisite is met outside the workflow: no workflow event is produced.
+    held.0.store(false, std::sync::atomic::Ordering::Relaxed);
+    std::thread::sleep(std::time::Duration::from_millis(3200));
+    for _ in 0..16 {
+        drive_manager_cycle(&e, true, false);
+        if harness.delivery_log.lock().unwrap().len() > before {
+            break;
+        }
+    }
+    let log = harness.delivery_log.lock().unwrap();
+    let woken = log[before..]
+        .iter()
+        .find(|delivery| delivery["pending_dispatch"].is_array())
+        .expect("the manager is woken with the step it may now dispatch");
+    assert_eq!(woken["pending_dispatch"][0]["steps"][0]["step"], "one");
+    assert!(
+        !woken["external_prerequisite_met"]["steps"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // The watch is spent: the manager is not woken again for the same step.
+    let delivered = log.len();
+    drop(log);
+    std::thread::sleep(std::time::Duration::from_millis(2200));
+    for _ in 0..8 {
+        drive_manager_cycle(&e, true, false);
+    }
+    let again = harness
+        .delivery_log
+        .lock()
+        .unwrap()
+        .iter()
+        .skip(delivered)
+        .filter(|delivery| !delivery["external_prerequisite_met"].is_null())
+        .count();
+    assert_eq!(again, 0);
 }
 
 #[test]

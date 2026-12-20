@@ -137,6 +137,94 @@ impl Engine {
         Ok(pending)
     }
 
+    /// Queued steps held back by a prerequisite outside the workflow (an
+    /// operator publishing an entry, binding a service or signing a grant).
+    /// Nothing in the workflow changes when that prerequisite is met, so no
+    /// event can wake a manager that is waiting for it: the manager's wait
+    /// registers these steps and the platform watches them instead.
+    pub(crate) fn manager_externally_held(&self, root_id: &str) -> Result<Vec<Value>> {
+        let Some(reader) = self.domain_reader.as_ref() else {
+            return Ok(vec![]);
+        };
+        let mut held = vec![];
+        let mut after = String::new();
+        loop {
+            let page = self.native_workflow_members(root_id, &after)?;
+            let Some(last) = page.last() else { break };
+            after.clone_from(last);
+            for id in page {
+                let member = WorkflowHeaderFacts::read(self, &id)?;
+                let workflow = &member.instance;
+                if workflow.paused
+                    || workflow.cancel_requested
+                    || matches!(
+                        workflow.status,
+                        StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+                    )
+                {
+                    continue;
+                }
+                for step in workflow
+                    .steps
+                    .iter()
+                    .filter(|step| step.status == StepExecutionStatus::Queued)
+                {
+                    let resources = member.step(self, &step.id)?;
+                    if reader
+                        .step_external_block_reason(self, &resources)
+                        .is_some()
+                    {
+                        held.push(json!({"instance_id":id,"execution_id":step.id}));
+                    }
+                }
+            }
+        }
+        Ok(held)
+    }
+
+    /// Splits a manager's registered watch: the steps still held, and the ones
+    /// whose prerequisite was met while they stayed queued.
+    pub(crate) fn manager_external_watch(
+        &self,
+        watch: &[Value],
+    ) -> Result<(Vec<Value>, Vec<Value>)> {
+        let Some(reader) = self.domain_reader.as_ref() else {
+            return Ok((vec![], vec![]));
+        };
+        let (mut held, mut released) = (vec![], vec![]);
+        for entry in watch {
+            let (Some(instance), Some(execution)) = (
+                entry["instance_id"].as_str(),
+                entry["execution_id"].as_str(),
+            ) else {
+                continue;
+            };
+            let member = WorkflowHeaderFacts::read(self, instance)?;
+            let workflow = &member.instance;
+            let queued = !workflow.paused
+                && !workflow.cancel_requested
+                && workflow
+                    .steps
+                    .iter()
+                    .any(|step| step.id == execution && step.status == StepExecutionStatus::Queued);
+            if !queued {
+                // Dispatched, cancelled or replaced by other means: its own
+                // events reach the manager, there is nothing left to watch.
+                continue;
+            }
+            let resources = member.step(self, execution)?;
+            if reader
+                .step_external_block_reason(self, &resources)
+                .is_some()
+            {
+                held.push(entry.clone());
+            } else {
+                released.push(entry.clone());
+            }
+        }
+        Ok((held, released))
+    }
+
     fn segment_test_rework_witnesses(
         &self,
         root: &WorkflowHeaderFacts,

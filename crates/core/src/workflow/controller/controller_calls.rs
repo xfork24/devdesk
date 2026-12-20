@@ -414,6 +414,12 @@ impl Engine {
                 )?);
             controller.checkpoint["delegation_observed"] = json!(true);
         }
+        if status == "waiting" && !controller.workspace_only {
+            let held = self.manager_externally_held(root)?;
+            if !held.is_empty() {
+                controller.checkpoint["external_watch"] = json!(held);
+            }
+        }
         controller.wait_deadline = if pending_dispatch.is_empty() {
             seconds.map(|s| now() + s * 1000)
         } else {

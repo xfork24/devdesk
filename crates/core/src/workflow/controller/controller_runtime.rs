@@ -647,7 +647,30 @@ impl Engine {
                     } else {
                         None
                     };
+                    // Steps this manager waits on for a prerequisite outside the
+                    // workflow: no workflow event reports the prerequisite being
+                    // met, so the platform checks the watch it registered.
+                    let mut external_released = vec![];
+                    if controller.root_instance_id.is_some()
+                        && !controller.workspace_only
+                        && let Some(watch) = controller.checkpoint["external_watch"]
+                            .as_array()
+                            .filter(|watch| !watch.is_empty())
+                            .cloned()
+                        && external_watch_check_due(&row.id)
+                    {
+                        let (held, released) = self.manager_external_watch(&watch)?;
+                        if held.len() != watch.len() {
+                            controller.checkpoint["external_watch"] = if held.is_empty() {
+                                Value::Null
+                            } else {
+                                json!(held)
+                            };
+                        }
+                        external_released = released;
+                    }
                     let no_wakeup = service_update.is_none()
+                        && external_released.is_empty()
                         && changed_delegations.is_none()
                         && !bootstrap
                         && events.is_empty()
@@ -716,6 +739,13 @@ impl Engine {
                                 dispatch_stalled = !dispatch.is_empty();
                             }
                         }
+                    }
+                    if !external_released.is_empty()
+                        && dispatch_reminder.is_empty()
+                        && let Some(root_id) = controller.root_instance_id.as_deref()
+                    {
+                        dispatch_reminder =
+                            self.manager_pending_dispatch(root_id, &row.id, &controller)?;
                     }
                     if no_wakeup && recovery_reminder.is_none() && dispatch_reminder.is_empty() {
                         let run = if let Some(root) = controller.root_instance_id.as_deref() {
@@ -828,6 +858,12 @@ impl Engine {
                                 if !dispatch_reminder.is_empty() {
                                     snapshot["pending_dispatch"] = json!(dispatch_reminder);
                                 }
+                                if !external_released.is_empty() {
+                                    snapshot["external_prerequisite_met"] = json!({
+                                        "steps":external_released,
+                                        "instruction":"A prerequisite outside this workflow was met for these queued steps, so they are no longer held. Dispatch what pending_dispatch lists before waiting."
+                                    });
+                                }
                                 snapshot["workflow_tool_guidance"] = json!({
                                     "inspect": "workflow.inspect returns a bounded first page by default. Copy page.next_arguments to read the next page, or children_page.next_arguments to page children. Do not repeat the same page without a relevant workflow change. For exact step evidence or its input/contract, use workflow.execution.inspect.",
                                     "handoff": "When bootstrap is true, review workflow_tree and the latest pending_dispatch, pending_recovery and human_gates across all branches. Recovery references are exact execution IDs. Diagnose every recoverable branch in the same round using its current receipt and authorized recovery action. Completed, paused, cancelled or already covered work does not need a new dispatch. For a blocker requiring human input or external proof, report the exact receipt and advance the other branches.",
@@ -918,6 +954,7 @@ impl Engine {
                                 // successor. The current binding receives its own view.
                                 if let Some(checkpoint) = snapshot["checkpoint"].as_object_mut() {
                                     checkpoint.remove("service_watch");
+                                    checkpoint.remove("external_watch");
                                     checkpoint.remove("delegation_observed");
                                 }
                                 snapshot["instances"] = json!(instances);
@@ -1330,4 +1367,24 @@ impl Engine {
             hint.value.unwrap_or(Value::Null),
         ))
     }
+}
+
+/// A manager's registered external watch is rechecked at most this often: each
+/// check reads the watched steps and asks the domain whether they are still held.
+const EXTERNAL_WATCH_CHECK_MS: u64 = 2_000;
+
+fn external_watch_check_due(controller_id: &str) -> bool {
+    static LAST: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, u64>>> =
+        std::sync::OnceLock::new();
+    let mut last = LAST
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = now();
+    let previous = last.get(controller_id).copied().unwrap_or(0);
+    if at.saturating_sub(previous) < EXTERNAL_WATCH_CHECK_MS {
+        return false;
+    }
+    last.insert(controller_id.to_owned(), at);
+    true
 }
