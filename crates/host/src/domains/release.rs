@@ -132,6 +132,7 @@ pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
+pub(super) mod receipt;
 pub(crate) mod retests;
 mod service_trial;
 use impact::{fingerprint, report_config};
@@ -421,7 +422,12 @@ pub(super) fn preconfirm(
     }
     candidates::check_release_summary(engine, project, candidate, decision)?;
     if candidate["plan"]["kind"] == "service" {
-        crate::services::release::preflight(&candidate["baseline"], &candidate["plan"])?;
+        crate::services::release::preflight(
+            &candidate["baseline"],
+            &candidate["plan"],
+            &crate::services::release::in_flight(workspace, &candidate["baseline"])?,
+            &candidate["steady_services"],
+        )?;
     } else {
         impact::check_pilot_driver(workspace, &candidate["baseline"])?;
     }
@@ -1748,19 +1754,8 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             if service {
                 crate::services::release::stop_pilot(&workspace, job)?;
             }
-            if service
-                && current["impacts"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|entry| {
-                        entry["services"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .any(|s| s["in_flight"] != 0)
-                    })
-            {
+            // A rollback replaces every service again: wait for all of them.
+            if service && !crate::services::release::drained(&workspace, &current, &json!([]))? {
                 return Ok(());
             }
             let prior = impact::pilot(baseline);
@@ -1911,6 +1906,16 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     .ok_or_else(|| err("storage", "缺少活动代次"))?
             } else {
                 require(current == candidate["baseline"], "激活前发现项目或版本漂移")?;
+                // Only the services this package changes must have finished.
+                require(
+                    !service
+                        || crate::services::release::drained(
+                            &workspace,
+                            &candidate["baseline"],
+                            &candidate["steady_services"],
+                        )?,
+                    "本次切换替换的服务仍有在途请求，请先排空",
+                )?;
                 let projects = packages.projects(domain)?;
                 for project in &projects {
                     require(

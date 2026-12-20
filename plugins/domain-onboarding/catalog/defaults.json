@@ -5,15 +5,15 @@
     "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:4",
     "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:6",
     "domain-onboarding.role.operations:1": "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
-    "domain-onboarding.role.reviewer:1": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:3",
+    "domain-onboarding.role.reviewer:1": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:4",
     "domain-onboarding.role.tester:1": "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:2"
   },
   "orchestration": {
     "mode": "agent_auto"
   },
   "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
-  "standard_ref": "domain-onboarding.standard:13",
-  "workflow_ref": "domain-onboarding.onboarding:7",
+  "standard_ref": "domain-onboarding.standard:14",
+  "workflow_ref": "domain-onboarding.onboarding:8",
   "authoring": {
     "schema_version": 1,
     "generator": "devdesk-domain/v1",

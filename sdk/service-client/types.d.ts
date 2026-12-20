@@ -73,7 +73,7 @@ export interface ServiceSnapshot {
   effects?: unknown;
 }
 
-export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
+export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
 
 /** One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number. */
 export interface ServiceEvent {
@@ -95,7 +95,7 @@ export interface ServiceFeedPage {
 
 export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "method_not_found" | "domain_service_rejected" | "storage";
 
-/** JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403. */
+/** JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403. The /v1 REST routes answer with ServiceProblem instead. */
 export interface ServiceError {
   code: number;
   message: string;
@@ -104,7 +104,7 @@ export interface ServiceError {
   };
 }
 
-/** HTTP status per error code when X-DevDesk-Error-Version: 2 is sent. */
+/** HTTP status per error code: always on the /v1 REST routes, and on /service/* when X-DevDesk-Error-Version: 2 is sent. Codes not listed are 403. */
 export interface ServiceHttpErrorStatus {
   unauthenticated?: 401;
   grant_expired?: 401;
@@ -117,6 +117,20 @@ export interface ServiceHttpErrorStatus {
   interaction_expired?: 410;
   storage_busy?: 503;
   rate_limited?: 429;
+}
+
+/** RFC 9457 problem details (application/problem+json), the body of every failed /v1 REST call. status follows ServiceHttpErrorStatus; code is the same stable code as data.code on /rpc. Error data of a domain handler appears as extra members; callers must ignore unknown members. */
+export interface ServiceProblem {
+  /** urn:devdesk:problem:<code> */
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  /** Request path, without the query string. */
+  instance?: string;
+  /** Usually a ServiceErrorCode; Host-level codes (for example domain_inactive, or internal for a crashed worker task, status 500) can also appear. */
+  code: string;
+  [key: string]: unknown;
 }
 
 export type ServiceSubmitResult = ServiceReceipt;

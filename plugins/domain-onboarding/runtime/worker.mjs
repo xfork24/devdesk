@@ -269,6 +269,11 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     };
     if (baseline)
       Object.assign(data, { business: input.target.business_id, baseline });
+    // An adjustment keeps what it follows: the earlier request of this
+    // business and the users' reports it answers.
+    if (input.previous_request_id)
+      data.previous_request_id = input.previous_request_id;
+    if (input.feedback_ids?.length) data.feedback_ids = input.feedback_ids;
     return produce("received", business("receive", { data }), "登记接入事项");
   };
   const transition = (branch, kind, extra = {}) => ({

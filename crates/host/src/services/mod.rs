@@ -1,20 +1,27 @@
 //! Package-defined L2 operations. Outside callers never acquire a Host session.
 use devdesk_core::ResourceCommitStore;
 mod accounting;
+mod business;
 mod calls;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
 mod credentials;
 mod feed;
+mod feedback;
 mod http;
 mod idp;
 #[cfg(test)]
 mod idp_tests;
 mod offers;
+mod openapi;
+mod problem;
 mod registry;
 pub(crate) mod release;
 mod requests;
+pub(crate) mod rest;
+#[cfg(test)]
+mod rest_tests;
 mod routing;
 mod runner;
 mod store;
@@ -52,6 +59,15 @@ fn uid() -> String {
 fn denied() -> Error {
     err("permission_denied", "服务或请求不可访问")
 }
+fn unauthenticated() -> Error {
+    err("unauthenticated", "缺少有效的服务令牌")
+}
+fn grant_expired() -> Error {
+    err(
+        "grant_expired",
+        "服务令牌已过期或已撤销，请向操作员重新申请",
+    )
+}
 fn invalid() -> Error {
     err("invalid_params", "服务参数无效")
 }
@@ -87,7 +103,43 @@ struct Access {
     source: String,
     local: bool,
 }
+/// Whether a grant admits the scope `key`: its own scope, or one of the scopes of a
+/// business-wide grant (`service.grant` with `services`).
+fn covers(grant: &Value, key: &str) -> bool {
+    grant["scope"] == key
+        || grant["scopes"]
+            .as_array()
+            .is_some_and(|scopes| scopes.iter().any(|s| s == key))
+}
 impl Access {
+    /// The live grant a bearer token names. A missing token row is `unauthenticated`; a
+    /// revoked (null) row or an expired one, including a token rotated out after its
+    /// overlap, is `grant_expired`. Every failure counts toward the failure throttle.
+    fn grant(tx: &Tx<'_>, secret: &str) -> Result<Value> {
+        let throttle = throttle::global();
+        if throttle.blocked(secret, now()) {
+            return Err(err("rate_limited", "令牌认证失败次数过多，请稍后重试"));
+        }
+        let live = match tx.get("grant", secret)? {
+            Some(v) if !v.is_null() => v,
+            _ if throttle.saturated(now()) => {
+                return Err(err("rate_limited", "认证失败次数过多，请稍后重试"));
+            }
+            row => {
+                throttle.fail(secret, now());
+                return Err(if row.is_some() {
+                    grant_expired()
+                } else {
+                    unauthenticated()
+                });
+            }
+        };
+        if live["expires_at"].as_u64().unwrap_or(0) <= now() {
+            throttle.fail(secret, now());
+            return Err(grant_expired());
+        }
+        Ok(live)
+    }
     fn authorize(tx: &Tx<'_>, auth: &Credential, p: &Value) -> Result<Self> {
         let key = scope(p)?;
         let mut organization = None;
@@ -99,23 +151,11 @@ impl Access {
                 true,
             ),
             Credential::Bearer(secret) => {
-                let throttle = throttle::global();
-                if throttle.blocked(secret, now()) {
-                    return Err(err("rate_limited", "令牌认证失败次数过多，请稍后重试"));
-                }
-                let found = match tx.get("grant", secret)? {
-                    Some(v) if !v.is_null() => Some(v),
-                    _ if throttle.saturated(now()) => {
-                        return Err(err("rate_limited", "认证失败次数过多，请稍后重试"));
-                    }
-                    _ => None,
-                };
-                let Some(v) = found
-                    .filter(|v| v["scope"] == key && v["expires_at"].as_u64().unwrap_or(0) > now())
-                else {
-                    throttle.fail(secret, now());
+                let v = Self::grant(tx, secret)?;
+                if !covers(&v, &key) {
+                    throttle::global().fail(secret, now());
                     return Err(denied());
-                };
+                }
                 organization = v["organization"].as_str().map(str::to_owned);
                 (
                     text(&v, "subject")?.to_owned(),
@@ -229,6 +269,34 @@ pub(crate) fn local(
         None,
     )
 }
+/// Parameters only the Host sets. A bearer caller that sends any of them is refused.
+pub(super) const BEARER_FORBIDDEN: &[&str] = &[
+    "actor",
+    "subject",
+    "role",
+    "grant",
+    "source",
+    "operator",
+    "signer",
+    "subject_id",
+    "workflow_ref",
+    "organization",
+    "parent_request_id",
+    "root_request_id",
+    "owner",
+    "scope",
+    "payer",
+    "provider",
+    "delegation_id",
+    "binding_id",
+    "workflow_id",
+    "deadline",
+    "budget",
+    "call_revision",
+    "target_project_id",
+    "call_id",
+    "method",
+];
 fn dispatch(
     app: &App,
     auth: &Credential,
@@ -239,36 +307,7 @@ fn dispatch(
     if !method.starts_with("service.") {
         return Err(denied());
     }
-    if matches!(auth, Credential::Bearer(_))
-        && [
-            "actor",
-            "subject",
-            "role",
-            "grant",
-            "source",
-            "operator",
-            "signer",
-            "subject_id",
-            "workflow_ref",
-            "organization",
-            "parent_request_id",
-            "root_request_id",
-            "owner",
-            "scope",
-            "payer",
-            "provider",
-            "delegation_id",
-            "binding_id",
-            "workflow_id",
-            "deadline",
-            "budget",
-            "call_revision",
-            "target_project_id",
-            "call_id",
-            "method",
-        ]
-        .iter()
-        .any(|k| p.get(*k).is_some())
+    if matches!(auth, Credential::Bearer(_)) && BEARER_FORBIDDEN.iter().any(|k| p.get(*k).is_some())
     {
         return Err(denied());
     }
@@ -313,6 +352,15 @@ fn dispatch(
             }
             db.write(|tx| registry::admin(tx, &w, &a, method, p))
         }
+        "service.feedback_list" => {
+            // The operator triages the reports on a project's requests.
+            if !matches!(auth, Credential::Local(_, true)) {
+                return Err(denied());
+            }
+            let limit = p["limit"].as_i64().unwrap_or(50);
+            let items = feedback::list(&db.read(), text(p, "project_id")?, limit)?;
+            Ok(json!({"items":items}))
+        }
         "service.grants" | "service.webhooks" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
@@ -348,7 +396,7 @@ fn dispatch(
             if method == "service.revoke" {
                 let key = text(p, "grant_id")?;
                 return db.write(|tx| {
-                    if tx.get("grant", key)?.is_none_or(|v| v["scope"] != a.scope) {
+                    if tx.get("grant", key)?.is_none_or(|v| !covers(&v, &a.scope)) {
                         return Err(denied());
                     }
                     tx.put("grant", key, &Value::Null)?;
@@ -388,9 +436,17 @@ fn dispatch(
                 .get("organization")
                 .map(|_| text(p, "organization"))
                 .transpose()?;
-            let grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires,"organization":organization,"created_at":now()});
-            db.write(|tx| tx.put("grant", &key, &grant))?;
-            Ok(json!({"grant_id":key,"token":token,"expires_at":expires}))
+            let mut grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires,"organization":organization,"created_at":now()});
+            let mut out = json!({"grant_id":key,"token":token,"expires_at":expires});
+            db.write(|tx| {
+                if let Some(list) = p.get("services") {
+                    let (scopes, services) = business::scopes(tx, &w, p, &digest, list)?;
+                    grant["scopes"] = json!(scopes);
+                    out["services"] = json!(services);
+                }
+                tx.put("grant", &key, &grant)
+            })?;
+            Ok(out)
         }
         "service.describe"
         | "service.query"
@@ -483,6 +539,9 @@ fn request_operation(
         // Keep the grant and list on one WAL snapshot. service.get also
         // records first-use readback, so it must still commit as a writer.
         "service.list_requests" | "service.files" | "service.interaction_link" => db.snapshot(run),
+        "service.feedback" => {
+            db.write(|tx| feedback::submit(tx, &Access::authorize(tx, auth, p)?, p))
+        }
         _ => db.write(run),
     }
 }

@@ -107,6 +107,7 @@
         "request.failed",
         "request.cancelling",
         "request.cancelled",
+        "request.feedback",
         "progress",
         "message",
         "file.available",
@@ -167,7 +168,7 @@
       ]
     },
     "ServiceError": {
-      "description": "JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403.",
+      "description": "JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403. The /v1 REST routes answer with ServiceProblem instead.",
       "type": "object",
       "required": ["code", "message"],
       "properties": {
@@ -181,7 +182,7 @@
       }
     },
     "ServiceHttpErrorStatus": {
-      "description": "HTTP status per error code when X-DevDesk-Error-Version: 2 is sent.",
+      "description": "HTTP status per error code: always on the /v1 REST routes, and on /service/* when X-DevDesk-Error-Version: 2 is sent. Codes not listed are 403.",
       "type": "object",
       "properties": {
         "unauthenticated": { "const": 401 },
@@ -195,6 +196,20 @@
         "interaction_expired": { "const": 410 },
         "storage_busy": { "const": 503 },
         "rate_limited": { "const": 429 }
+      }
+    },
+    "ServiceProblem": {
+      "description": "RFC 9457 problem details (application/problem+json), the body of every failed /v1 REST call. status follows ServiceHttpErrorStatus; code is the same stable code as data.code on /rpc. Error data of a domain handler appears as extra members; callers must ignore unknown members.",
+      "type": "object",
+      "required": ["type", "title", "status", "detail", "code"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "type": "string", "description": "urn:devdesk:problem:<code>" },
+        "title": { "type": "string" },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "detail": { "type": "string" },
+        "instance": { "type": "string", "description": "Request path, without the query string." },
+        "code": { "type": "string", "description": "Usually a ServiceErrorCode; Host-level codes (for example domain_inactive, or internal for a crashed worker task, status 500) can also appear." }
       }
     },
     "ServiceSubmitResult": { "$ref": "#/$defs/ServiceReceipt" },

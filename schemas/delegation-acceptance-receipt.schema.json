@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegation-acceptance-receipt.schema.json",
+  "title": "Delegation acceptance receipt",
+  "description": "report.package.acceptance_receipt of a managed package delivery. The Host issues it when the implementing side's candidate passes every case of the delegation's acceptance criteria, and forwards it only when the delivered package was built from the same source tree under the same criteria on the same platform. The delegating side adopts an issued receipt that binds to what it received instead of running the public cases again; otherwise it runs them itself. Hold-out cases are never part of a receipt.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "status",
+        "version",
+        "criteria_sha256",
+        "source_manifest_digest",
+        "toolchain",
+        "candidate_archive_sha256",
+        "delivered_archive_sha256",
+        "result",
+        "products"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "const": "issued"
+        },
+        "version": {
+          "const": 1
+        },
+        "criteria_sha256": {
+          "description": "configuration_hash of source_basis.acceptance_criteria.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source_manifest_digest": {
+          "description": "Digest of the exported package source tree, the same for the checked candidate and the delivery.",
+          "$ref": "#/$defs/sha256"
+        },
+        "toolchain": {
+          "type": "object",
+          "required": [
+            "sdk_version",
+            "catalog_sha256",
+            "runner_sha256",
+            "host_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sdk_version": {},
+            "catalog_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "runner_sha256": {
+              "type": "string",
+              "minLength": 1
+            },
+            "host_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "candidate_archive_sha256": {
+          "description": "The archive the trial ran on: the unsigned candidate.",
+          "$ref": "#/$defs/sha256"
+        },
+        "delivered_archive_sha256": {
+          "description": "The signed archive delivered from the same source tree.",
+          "$ref": "#/$defs/sha256"
+        },
+        "result": {
+          "description": "The SDK trial runner's result for the candidate; every case passed.",
+          "type": "object",
+          "required": [
+            "archive_sha256",
+            "trial"
+          ]
+        },
+        "products": {
+          "description": "Captured product files by content digest, granted read-only to the delegating project.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "status",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "const": "absent"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

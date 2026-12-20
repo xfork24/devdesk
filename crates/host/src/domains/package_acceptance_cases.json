@@ -1904,5 +1904,1025 @@
     "max_files": 200
    }
   }
+ },
+ {
+  "name": "a change that leaves the other service untouched is accepted (R10)",
+  "accept": true,
+  "criteria": {
+   "package_id": "demo",
+   "business": {
+    "id": "daily",
+    "entry": "none"
+   },
+   "service": {
+    "id": "demo.report",
+    "version": 1,
+    "handler": "string",
+    "internal": false,
+    "modes": [
+     "interactive"
+    ],
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   },
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "unchanged_services": {
+    "baseline_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changed": [
+     "demo.report"
+    ]
+   }
+  },
+  "manifest": {
+   "id": "demo",
+   "has_ui": false,
+   "requires": {
+    "rpc": [
+     "query.workspace"
+    ]
+   },
+   "businesses": [
+    {
+     "id": "daily",
+     "entry": null,
+     "services": [
+      {
+       "id": "demo.report",
+       "version": 1
+      },
+      {
+       "id": "demo.query",
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "id": "demo.report",
+     "version": 1,
+     "handler": "demo.report.process",
+     "modes": [
+      "interactive"
+     ],
+     "input_schema": {
+      "type": "object",
+      "required": [
+       "a",
+       "b"
+      ],
+      "properties": {
+       "a": {
+        "type": "string"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     },
+     "output_schema": {
+      "type": "object",
+      "properties": {
+       "rows": {
+        "type": "array"
+       }
+      }
+     },
+     "materials": [
+      "image/png"
+     ],
+     "min_files": 1,
+     "max_files": 200
+    },
+    {
+     "id": "demo.query",
+     "version": 1,
+     "handler": "demo.query.process",
+     "modes": [
+      "none"
+     ],
+     "input_schema": {
+      "type": "object"
+     },
+     "output_schema": {
+      "type": "object"
+     }
+    }
+   ],
+   "baseline_service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code"
+    }
+   },
+   "service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code-changed"
+    }
+   }
+  },
+  "signed_contract": {
+   "service": "demo.report",
+   "version": 1,
+   "business_id": "daily",
+   "frontend": "headless",
+   "delivery_modes": [
+    "interactive"
+   ],
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "service_schema": {
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   }
+  },
+  "signed_extension": {
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ },
+ {
+  "name": "a change that also edits another service's own module is refused (R10)",
+  "accept": false,
+  "criteria": {
+   "package_id": "demo",
+   "business": {
+    "id": "daily",
+    "entry": "none"
+   },
+   "service": {
+    "id": "demo.report",
+    "version": 1,
+    "handler": "string",
+    "internal": false,
+    "modes": [
+     "interactive"
+    ],
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   },
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "unchanged_services": {
+    "baseline_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changed": [
+     "demo.report"
+    ]
+   }
+  },
+  "manifest": {
+   "id": "demo",
+   "has_ui": false,
+   "requires": {
+    "rpc": [
+     "query.workspace"
+    ]
+   },
+   "businesses": [
+    {
+     "id": "daily",
+     "entry": null,
+     "services": [
+      {
+       "id": "demo.report",
+       "version": 1
+      },
+      {
+       "id": "demo.query",
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "id": "demo.report",
+     "version": 1,
+     "handler": "demo.report.process",
+     "modes": [
+      "interactive"
+     ],
+     "input_schema": {
+      "type": "object",
+      "required": [
+       "a",
+       "b"
+      ],
+      "properties": {
+       "a": {
+        "type": "string"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     },
+     "output_schema": {
+      "type": "object",
+      "properties": {
+       "rows": {
+        "type": "array"
+       }
+      }
+     },
+     "materials": [
+      "image/png"
+     ],
+     "min_files": 1,
+     "max_files": 200
+    },
+    {
+     "id": "demo.query",
+     "version": 1,
+     "handler": "demo.query.process",
+     "modes": [
+      "none"
+     ],
+     "input_schema": {
+      "type": "object"
+     },
+     "output_schema": {
+      "type": "object"
+     }
+    }
+   ],
+   "baseline_service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code"
+    }
+   },
+   "service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code-changed"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code-changed"
+    }
+   }
+  },
+  "signed_contract": {
+   "service": "demo.report",
+   "version": 1,
+   "business_id": "daily",
+   "frontend": "headless",
+   "delivery_modes": [
+    "interactive"
+   ],
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "service_schema": {
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   }
+  },
+  "signed_extension": {
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ },
+ {
+  "name": "a change that alters another service's contract is refused (R10)",
+  "accept": false,
+  "criteria": {
+   "package_id": "demo",
+   "business": {
+    "id": "daily",
+    "entry": "none"
+   },
+   "service": {
+    "id": "demo.report",
+    "version": 1,
+    "handler": "string",
+    "internal": false,
+    "modes": [
+     "interactive"
+    ],
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   },
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "unchanged_services": {
+    "baseline_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changed": [
+     "demo.report"
+    ]
+   }
+  },
+  "manifest": {
+   "id": "demo",
+   "has_ui": false,
+   "requires": {
+    "rpc": [
+     "query.workspace"
+    ]
+   },
+   "businesses": [
+    {
+     "id": "daily",
+     "entry": null,
+     "services": [
+      {
+       "id": "demo.report",
+       "version": 1
+      },
+      {
+       "id": "demo.query",
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "id": "demo.report",
+     "version": 1,
+     "handler": "demo.report.process",
+     "modes": [
+      "interactive"
+     ],
+     "input_schema": {
+      "type": "object",
+      "required": [
+       "a",
+       "b"
+      ],
+      "properties": {
+       "a": {
+        "type": "string"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     },
+     "output_schema": {
+      "type": "object",
+      "properties": {
+       "rows": {
+        "type": "array"
+       }
+      }
+     },
+     "materials": [
+      "image/png"
+     ],
+     "min_files": 1,
+     "max_files": 200
+    },
+    {
+     "id": "demo.query",
+     "version": 1,
+     "handler": "demo.query.process",
+     "modes": [
+      "none"
+     ],
+     "input_schema": {
+      "type": "object"
+     },
+     "output_schema": {
+      "type": "object"
+     }
+    }
+   ],
+   "baseline_service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code"
+    }
+   },
+   "service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract-changed",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code-changed"
+    }
+   }
+  },
+  "signed_contract": {
+   "service": "demo.report",
+   "version": 1,
+   "business_id": "daily",
+   "frontend": "headless",
+   "delivery_modes": [
+    "interactive"
+   ],
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "service_schema": {
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   }
+  },
+  "signed_extension": {
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ },
+ {
+  "name": "a change that drops another service is refused (R10)",
+  "accept": false,
+  "criteria": {
+   "package_id": "demo",
+   "business": {
+    "id": "daily",
+    "entry": "none"
+   },
+   "service": {
+    "id": "demo.report",
+    "version": 1,
+    "handler": "string",
+    "internal": false,
+    "modes": [
+     "interactive"
+    ],
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   },
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "unchanged_services": {
+    "baseline_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changed": [
+     "demo.report"
+    ]
+   }
+  },
+  "manifest": {
+   "id": "demo",
+   "has_ui": false,
+   "requires": {
+    "rpc": [
+     "query.workspace"
+    ]
+   },
+   "businesses": [
+    {
+     "id": "daily",
+     "entry": null,
+     "services": [
+      {
+       "id": "demo.report",
+       "version": 1
+      },
+      {
+       "id": "demo.query",
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "id": "demo.report",
+     "version": 1,
+     "handler": "demo.report.process",
+     "modes": [
+      "interactive"
+     ],
+     "input_schema": {
+      "type": "object",
+      "required": [
+       "a",
+       "b"
+      ],
+      "properties": {
+       "a": {
+        "type": "string"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     },
+     "output_schema": {
+      "type": "object",
+      "properties": {
+       "rows": {
+        "type": "array"
+       }
+      }
+     },
+     "materials": [
+      "image/png"
+     ],
+     "min_files": 1,
+     "max_files": 200
+    },
+    {
+     "id": "demo.query",
+     "version": 1,
+     "handler": "demo.query.process",
+     "modes": [
+      "none"
+     ],
+     "input_schema": {
+      "type": "object"
+     },
+     "output_schema": {
+      "type": "object"
+     }
+    }
+   ],
+   "baseline_service_digests": {
+    "demo.query:1": {
+     "entry": "services/query/handler.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code"
+    }
+   },
+   "service_digests": {
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code-changed"
+    }
+   }
+  },
+  "signed_contract": {
+   "service": "demo.report",
+   "version": 1,
+   "business_id": "daily",
+   "frontend": "headless",
+   "delivery_modes": [
+    "interactive"
+   ],
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "service_schema": {
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   }
+  },
+  "signed_extension": {
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ },
+ {
+  "name": "a service that shared the single runtime file keeps only its contract (R10)",
+  "accept": true,
+  "criteria": {
+   "package_id": "demo",
+   "business": {
+    "id": "daily",
+    "entry": "none"
+   },
+   "service": {
+    "id": "demo.report",
+    "version": 1,
+    "handler": "string",
+    "internal": false,
+    "modes": [
+     "interactive"
+    ],
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   },
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "unchanged_services": {
+    "baseline_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changed": [
+     "demo.report"
+    ]
+   }
+  },
+  "manifest": {
+   "id": "demo",
+   "has_ui": false,
+   "requires": {
+    "rpc": [
+     "query.workspace"
+    ]
+   },
+   "businesses": [
+    {
+     "id": "daily",
+     "entry": null,
+     "services": [
+      {
+       "id": "demo.report",
+       "version": 1
+      },
+      {
+       "id": "demo.query",
+       "version": 1
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "id": "demo.report",
+     "version": 1,
+     "handler": "demo.report.process",
+     "modes": [
+      "interactive"
+     ],
+     "input_schema": {
+      "type": "object",
+      "required": [
+       "a",
+       "b"
+      ],
+      "properties": {
+       "a": {
+        "type": "string"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     },
+     "output_schema": {
+      "type": "object",
+      "properties": {
+       "rows": {
+        "type": "array"
+       }
+      }
+     },
+     "materials": [
+      "image/png"
+     ],
+     "min_files": 1,
+     "max_files": 200
+    },
+    {
+     "id": "demo.query",
+     "version": 1,
+     "handler": "demo.query.process",
+     "modes": [
+      "none"
+     ],
+     "input_schema": {
+      "type": "object"
+     },
+     "output_schema": {
+      "type": "object"
+     }
+    }
+   ],
+   "baseline_service_digests": {
+    "demo.query:1": {
+     "entry": "runtime/worker.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code"
+    }
+   },
+   "service_digests": {
+    "demo.query:1": {
+     "entry": "runtime/worker.mjs",
+     "contract_sha256": "q-contract",
+     "code_sha256": "q-code-changed"
+    },
+    "demo.report:1": {
+     "entry": "services/report/handler.mjs",
+     "contract_sha256": "r-contract",
+     "code_sha256": "r-code-changed"
+    }
+   }
+  },
+  "signed_contract": {
+   "service": "demo.report",
+   "version": 1,
+   "business_id": "daily",
+   "frontend": "headless",
+   "delivery_modes": [
+    "interactive"
+   ],
+   "requires_rpc": [
+    "query.workspace"
+   ],
+   "service_schema": {
+    "input_schema": {
+     "type": "object",
+     "required": [
+      "b",
+      "a"
+     ],
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x"
+      },
+      "b": {
+       "type": "integer"
+      }
+     }
+    },
+    "output_schema": {
+     "type": "object",
+     "properties": {
+      "rows": {
+       "type": "array"
+      }
+     }
+    },
+    "materials": [
+     "image/png"
+    ],
+    "min_files": 1,
+    "max_files": 200
+   }
+  },
+  "signed_extension": {
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
  }
 ]

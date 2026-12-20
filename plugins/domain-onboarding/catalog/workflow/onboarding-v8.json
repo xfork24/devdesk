@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.onboarding",
-  "revision": 7,
+  "revision": 8,
   "scope": "global",
   "name": "Domain Service Onboarding & First-Use Handover",
   "data": {
@@ -261,7 +261,7 @@
           "value": []
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:3"
+          "domain-onboarding.skill.reviewer:4"
         ],
         "spec_refs": [
           "domain-onboarding.spec.findings:1"
@@ -513,7 +513,7 @@
             }
           }
         },
-        "task_instructions": "按已绑定复核岗 Skill 与工程复核规范独立核验交付。delegated 路径先读 runtime_context.delegation_receipts，经 query.workflow_delegation 核对 latest_by_key、inputs.implementation.delegation_id、request_revision、status=accepted、report_digest 与 report.package（含合入、回归、制品签名及 repair_of 原签收），逐项记录真实证据。",
+        "task_instructions": "按已绑定复核岗 Skill 与工程复核规范核验交付。delegated 路径只核对票据事实与验收回执，不重做技术验收：先读 runtime_context.delegation_receipts，经 query.workflow_delegation 核对 latest_by_key、inputs.implementation.delegation_id、request_revision、status=accepted、report.status=completed、report.package 的合入提交、源/候选回归与受管制品（repair_of 核对原委托与原回报）；如实记录 report.package.acceptance_receipt 的 status 及 criteria_sha256/用例条数或 reason。公开用例由 Host 判定，回执缺失时 build 自行重跑，不据此退回。",
         "budget": {
           "max_turns": 30,
           "retry_limit": 5,
@@ -529,7 +529,7 @@
           "delegation-accepted"
         ],
         "required_skill_refs": [
-          "domain-onboarding.skill.reviewer:3"
+          "domain-onboarding.skill.reviewer:4"
         ],
         "spec_refs": [
           "domain-onboarding.spec.delivery_review:1"

@@ -4,6 +4,7 @@ pub(crate) mod delegation;
 mod handoff;
 mod l1;
 pub(crate) mod release;
+mod trial_toolchain;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DelegationProvider, DomainPackages, is_digest};
 use devdesk_core::{
@@ -1586,6 +1587,9 @@ pub(crate) mod multi_domain_tests;
 
 #[cfg(test)]
 mod report_dispatch_tests;
+
+#[cfg(test)]
+mod receipt_flow_tests;
 
 #[cfg(all(test, feature = "builtin-engineering"))]
 mod package_modes_tests;

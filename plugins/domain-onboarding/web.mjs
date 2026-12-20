@@ -216,7 +216,7 @@ function Inspection({ result }) {
 
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
-const unifiedFlow = "domain-onboarding.onboarding:7";
+const unifiedFlow = "domain-onboarding.onboarding:8";
 // Older matters keep running on their frozen workflow and stay listed.
 const unifiedFlows = [
   unifiedFlow,

@@ -1259,6 +1259,53 @@ fn deciding_cases(signed: &Value, criteria: Option<&Value>) -> Value {
     out
 }
 
+/// The trial of a build. A delegated delivery whose acceptance receipt binds to
+/// what was received adopts it; any other build runs the trial here. For a
+/// delegated delivery the returned record states which happened and why.
+fn delivery_trial(
+    engine: &Engine,
+    project: &str,
+    archive: &std::path::Path,
+    effective: &Value,
+    delegated: Option<(&Value, &Value)>,
+    bytes: &[u8],
+) -> Result<(Value, Option<Value>)> {
+    let adopted = match delegated {
+        Some((package, criteria)) => Some(super::receipt::adopt(
+            package,
+            criteria,
+            &MaterialRef::digest(bytes),
+            &crate::domains::trial_toolchain::current()?,
+        )),
+        None => None,
+    };
+    if let (Some(Ok(build)), Some((package, _))) = (&adopted, delegated) {
+        let products = archive
+            .parent()
+            .ok_or_else(|| err("storage", "缺少试装目录"))?
+            .join("products");
+        super::receipt::materialize(engine, project, package, &products)?;
+        let record = json!({"mode": "adopted",
+            "receipt": configuration_hash(&package["acceptance_receipt"])});
+        return Ok((build.clone(), Some(record)));
+    }
+    // A delegated delivery that fails its contract's tests was refused before any
+    // effect; the implementing side has to change it.
+    let build = trial(archive, effective, true).map_err(|error| {
+        if delegated.is_some() {
+            let mut refused = err(devdesk_core::UPSTREAM_DEFECT_CODE, error.message.clone())
+                .technical_not_applied();
+            refused.context = error.context;
+            refused
+        } else {
+            error
+        }
+    })?;
+    let record = adopted
+        .map(|outcome| json!({"mode": "rerun", "reason": outcome.err().unwrap_or_default()}));
+    Ok((build, record))
+}
+
 /// Runs only the hold-out cases and reports the outcome without refusing.
 fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
     let mut only = signed.clone();
@@ -1387,11 +1434,24 @@ pub(super) fn prepare(
     let plan = &definition["verification"];
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
     let mut delegated_criteria: Option<Value> = None;
+    // The services this switch leaves exactly as they are may keep working
+    // through it; every other service of the package has to drain first.
+    let steady = match baseline["active"]["digest"].as_str() {
+        Some(active) if plan["kind"] == "service" => {
+            json!(packages.steady_services(domain, active, &bytes)?)
+        }
+        _ => json!([]),
+    };
     if plan["kind"] == "service" {
-        crate::services::release::preflight(&baseline, plan)?;
-        let contract = packages.service_manifest(&bytes)?;
+        crate::services::release::preflight(
+            &baseline,
+            plan,
+            &crate::services::release::in_flight(workspace, &baseline)?,
+            &steady,
+        )?;
         let criteria = super::acceptance_for(engine, request, &definition)?
             .ok_or_else(|| err("blocked", "已签定义没有可验收的服务契约"))?;
+        let contract = packages.service_manifest_against(&bytes, &criteria)?;
         super::service_trial::contract(&contract, &criteria)?;
         if artifact.is_some() {
             delegated_criteria = Some(criteria);
@@ -1421,18 +1481,14 @@ pub(super) fn prepare(
         super::case_files::resolve(engine, project, &effective["verification"])?;
     let mut signed = signed;
     signed["verification"] = super::case_files::resolve(engine, project, &signed["verification"])?;
-    // A delegated delivery that fails its contract's tests was refused before any
-    // effect; the implementing side has to change it.
-    let mut build = trial(&archive, &effective, true).map_err(|error| {
-        if delegated_criteria.is_some() {
-            let mut refused = err(devdesk_core::UPSTREAM_DEFECT_CODE, error.message.clone())
-                .technical_not_applied();
-            refused.context = error.context;
-            refused
-        } else {
-            error
-        }
-    })?;
+    let (mut build, acceptance) = delivery_trial(
+        engine,
+        project,
+        &archive,
+        &effective,
+        artifact.as_ref().zip(delegated_criteria.as_ref()),
+        &bytes,
+    )?;
     // Hold-out cases stay with the delegating side and never refuse a delivery
     // that meets its contract. Their outcome is kept for the delegating side,
     // which sends a change delegation when one fails.
@@ -1464,6 +1520,9 @@ pub(super) fn prepare(
         impact::check_pilot_driver(workspace, &baseline)?;
     }
     let mut result = build["trial"].take();
+    if let Some(acceptance) = acceptance {
+        result["acceptance"] = acceptance;
+    }
     // The trial project is disposable. Preserve verified file bytes as
     // new immutable material in the originating intake project.
     for (row, case) in result["cases"].as_array_mut().into_iter().flatten().zip(
@@ -1529,6 +1588,7 @@ pub(super) fn prepare(
     if let Some(outcome) = holdout {
         prepared["holdout_cases"] = outcome;
     }
+    prepared["steady_services"] = steady;
     check_baseline(workspace, &definition, &prepared)?;
     let _guard = decisions::guard(run)?;
     check_trial(engine, &prepared, &definition)?;

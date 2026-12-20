@@ -1,6 +1,6 @@
 # 领域服务生命周期闭环：缺口与补齐计划
 
-**2026-12-20 · 草案，待评审。** 本文是计划，不是现状说明。现状以源码、`schemas/` 和 [领域服务接入参考](../../design/reference/domain-service-api.md) 为准；首版服务契约的来历见 [domain-services 计划](../domain-services/PLAN.md)。
+**2026-12-20 · 已评审修订，阶段 A（横切 PA）实施中。** 本文是计划，不是现状说明。评审结论和修正见第 8 节；与第 4 节冲突时以第 8 节为准。现状以源码、`schemas/` 和 [领域服务接入参考](../../design/reference/domain-service-api.md) 为准；首版服务契约的来历见 [domain-services 计划](../domain-services/PLAN.md)。
 
 ## 1. 目标场景
 
@@ -342,3 +342,94 @@ ui/                         # 业务页面
 - 本计划沿用 [domain-services](../domain-services/PLAN.md) 的服务分类（Query、Command、Request、Interaction、Event、File），在它之上补齐标准绑定、服务独立和变更闭环。
 - 与 [acceptance-parity](../acceptance-parity/PLAN.md) 的"同一份验收标准"原则一致。P4 把这份标准从单个服务扩展为按服务的集合。
 - 组织隔离（G-OP2）按 [organization-boundaries](../../design/organization-boundaries.md) 推进，不在本计划内展开。
+
+## 8. 评审修订（2026-12-20）
+
+### 8.1 抽查结论
+
+| 缺口 | 源码 | 结论 |
+|---|---|---|
+| G-IO1 | `services/http.rs`：标准状态码要 `X-DevDesk-Error-Version: 2` | 属实 |
+| G-IN4 | `domain_packages/extension.rs::validate_upgrade` 只比包 id，`_approved` 未使用 | 属实 |
+| G-IN2 | `domain_packages/worker.rs::WorkerKey` = (domain, digest, entry)，不含项目 | 属实；但按 entry 建池，见 8.2 第 4 条 |
+| G-HD1 | `services/release.rs` 要求 `in_flight == 0` | 属实 |
+| PA | 候选核验 `handoff.rs::check_candidate` 与委托方 `release/lifecycle.rs::prepare` 各跑一遍用例 | 属实 |
+
+### 8.2 设计修正（覆盖第 4 节的对应写法）
+
+1. **契约只有一个来源**：`service.json` 就是 H1 签署的服务契约；验收标准的 `service` 块等于它。R2–R7 合并为一条：交付的 `service.json` 等于已签契约（忽略描述性字段）。P0 的 schema 同时就是验收标准里 `service` 块的 schema。
+2. **"未改动的服务保持原样"写进验收标准（R10），两侧都查**，不作为 P1 里 Host 单侧的后继包检查。否则重犯 acceptance-parity 删除的"只在一侧存在的检查"。P1 的后继检查部分并入 P4。
+3. **代码摘要按服务的打包产物计算**：SDK 为每个服务单独打包（产物可复现），代码摘要就是产物摘要，不追踪 import。`shared/` 改动会改变所有引用它的服务的摘要，这些服务必须声明为修改。
+4. **运行时隔离成本低**：worker 池已按 (domain, digest, entry) 建键，服务各有入口文件即各用各的 worker。池键不含项目，跨客户共享模块状态的问题留给 G-OP2。
+5. **P5 风险**：新 epoch 激活后，在途请求所带旧 epoch 是否被判过期，需先核实再取消"在途为 0"。
+
+### 8.3 横切 PA 的技术修正（已核对源码）
+
+1. **结论没有回报给委托方**：候选核验结论只存在软件侧台账 `candidate:{id}:{hash}`，`attach` 重新构建签名时不带它。
+2. **包字节不一致**：`attach` 把合入后的 commit 写进 `domain.json` 的 `source` 再签名。合入产生新提交时"未签名包内容摘要"必然不等。回执改为绑定：验收标准摘要、源码树摘要（`source_manifest_digest`）、SDK 版本与 catalog 摘要、Host 版本。
+3. **试装产出不够**：软件侧试装 `capture:false`，委托方 `capture:true`，后者产出 `trial.json` 和 `first_files` 供 `check_trial` 与 H2 使用。软件侧必须同样 capture，并把产出随回报共享给委托方。
+4. **留验仍在委托方起一次隔离试装**。节省的是公开用例的重复运行（可能含模型调用）和两轮 agent 复核。
+
+### 8.4 范围收窄
+
+推迟（不在阶段 A–D 内）：Host 内置 TLS、OAuth2/PKCE、调用方自助注册、生成 TS/Python 客户端、按组织灰度、自动回滚。P3（反馈闭环）与 P5（热部署）另起计划。
+
+### 8.5 执行阶段
+
+| 阶段 | 内容 | 前置 |
+|---|---|---|
+| A | 横切 PA：Host 出具验收回执，委托方采信或回退重跑 | 无，第 8 轮前完成 |
+| B | 服务规范 v1（P0 收窄，含 8.2 第 1 条） | 决策 6-1 |
+| C | 包结构 v3 + 按服务变更契约（P1 与 P4 合并，含 R10） | B |
+| D | 公开接口最小集：REST 适配层、按服务版本的 OpenAPI、默认标准状态码与 `unauthenticated`/`grant_expired`、按服务 SSE、按业务授权的调用方凭据 | B |
+| E | P3、P5 另起计划 | C、D |
+
+决策建议：6-1 REST 为对外主绑定、内部同一处理入口；6-4 一份 H1 签一个业务的一组服务；6-7 verify_delivery 改为工具步骤。
+
+### 8.6 阶段 A 工作项
+
+- **A1 验收标准摘要**：委托存的 `acceptance_criteria` 计算一次摘要，两侧用同一函数。
+- **A2 软件侧出具回执**：候选核验用 `capture:true` 试装；回执 = {验收标准摘要、源码树摘要、SDK 版本、catalog 摘要、Host 版本、每条用例结论、试装结果（含首单文件）}，存进软件侧台账。
+- **A3 回报带回执**：`attach` 用合入后的源码树摘要查找同一回执；找到就附进回报，找不到（合入改过代码、平台升级）就对最终包重跑一次再附。试装产出文件作为材料随交付一起交给委托方。
+- **A4 委托方采信**：build 核对回执绑定（标准摘要等于委托所存、源码树摘要等于交付证明、SDK/catalog/Host 版本等于当前）。一致则用回执的试装结果，不再跑公开用例；否则完整重跑。构建结果写明 `acceptance.mode = adopted | rerun` 及原因。留验照常运行。
+- **A5 复核瘦身**：verify_delivery 改为确定性工具步骤（新的 onboarding workflow 修订）；评审、测试岗技能新修订：H2 只读回执与留验结果，做业务签收。
+- **A6 测试**：采信路径；三类绑定不一致回退重跑；留验照跑；无回执的旧委托（第 7 轮）回退重跑。
+- **A7 文档**：`docs/design/service-package-acceptance.md` 增加"验收回执"一节。
+
+兼容：没有回执的在途委托一律回退为重跑，行为与现在相同，第 7 轮项目可继续。
+
+### 8.7 阶段 A 进度（2026-12-20，分支 `feat/domain-service-lifecycle`）
+
+- **A1–A4 完成**，实现与上面的写法有两处差别：
+  - A3 简化：`attach` 不重跑。源码树或平台不同时，回报写 `{"status":"absent","reason":…}`，由委托方 build 重跑。效果相同，少一条执行路径。
+  - 平台指纹增加试装器目录摘要和 Host 二进制摘要（`domains/trial_toolchain.rs`）。Host 重新构建后回执自然失效。
+- **顺带修复**：委托方先跑公开用例、再在同一归档路径跑留验，试装器两次都 `mkdir products`（不允许已存在），留验那次必然失败、被记成"未通过"。合并后采用 `restore/cleanup-regressions` 上同一问题的修法：留验试装不收集成品（`capture=false`）。
+- **A6 完成**：回执出具与转交的单元测试（`handoff/receipt.rs`），采信与各类不一致回退的单元测试（`release/receipt.rs`），两个真实项目之间"出具 → 转交 → 采信 → 取回成品"的链路测试（`domains/receipt_flow_tests.rs`），回执 schema 测试。真实试装下的采信只能在第 8 轮端到端验证。
+- **A7 完成**：`schemas/delegation-acceptance-receipt.schema.json`，设计文档新增"验收回执"一节。
+- **A5 完成（选了"只改复核技能"）**：verify_delivery 仍是 agent 步骤。`direct` 路径要人工判断配方和公开接口，所以不能整体改成工具步骤。
+  - 复核技能 v4：`delegated` 路径只核对票据事实（最新票、`accepted`、回报完成、合入提交、源/候选回归、受管制品），如实记录验收回执的状态，不重做技术验收。回执缺失不是退回理由，验收标准之外的要求也不是。
+  - 交付复核规范 `delivery_review:1` 的措辞不变，技能里写明规范所说的"独立测试"就是 Host 的验收回执。不升规范，避免再牵动协调员技能和它的能力、agent。
+  - 按 79c8ae12 的做法级联出新修订：24 个复核能力和对应 agent、`onboarding:8`（实体类型同步新增 `onboarding:8`）、`model_review:3`、`standard:14`、`consultation:4`。defaults、manifest、usage-index、domain.json、web.mjs 和测试指针同步更新，领域接入包升到 0.5.6。onboarding:8 里 verify_delivery 的任务说明与技能一致。
+  - 第 7 轮在途流程冻结在 onboarding:7 和复核技能 v3，不受影响；回执采信是 Host 行为，对它同样生效。
+
+### 8.8 阶段 B–E 进度（2026-12-20，同一分支）
+
+用户要求先完成全部阶段的开发，最后一起做端到端验收。各阶段按 8.5 的收窄范围实现，单元和集成测试随各项一起写；决策 6-1、6-4、6-5 按 8.5 的建议执行。
+
+- **B 规范**：`docs/design/reference/domain-service-spec.md`（领域服务规范 v1），`schemas/domain-service.schema.json`。服务契约 schema 与清单的服务项完全相同，契约测试保证。
+- **C 服务独立**：
+  - 按服务分目录：`runtime.handlers.<处理器>.entry` 指向 `services/<服务>/handler.mjs`，每个模块各用各的 worker；Host 和 SDK 都校验模块位置；SDK `test` 逐个模块握手，运行 `tests/`、`test/`（G-IN7）和 `services/*/tests/`，服务测试不进 ZIP。
+  - 每个服务两个摘要（`service_digests`：契约、代码）。
+  - R10 `unchanged_services`：修改已有包时，基线里其他服务契约不变、独立模块不变、不得删除；两侧各自从基线归档读摘要核对，共用用例表新增 5 条。
+  - 编写技能 v6（按服务分目录、R10 自查），级联出开发者和团队经理的能力与 agent 新修订、编排技能 v18。
+  - 未做：一份 H1 签多个服务（G-IN5，牵动领域接入的定义格式、试装和发布，单独排期）、`shared/` 共享代码（worker 只挂载一个文件）、同业务服务之间的组合规则（G-IN6）。
+- **D 公开接口**：
+  - REST 绑定 `/v1/projects/{project}/services/{service}/versions/{version}/...` 和 `/v1/requests/{request}/...`（描述、OpenAPI、提交、列表、按服务 SSE、查询与命令、上传、请求的读取、文件、事件、取消、确认、答复、交互链接、反馈），与 `/rpc` 落到同一个 `dispatch`；`Idempotency-Key` 对应 `request_key`/`command_id`；只收 Bearer。
+  - `/v1` 一律标准状态码和 RFC 9457 problem+json；按服务版本生成 OpenAPI 3.1。
+  - 令牌错误真正发出 `unauthenticated`（无令牌或不存在）和 `grant_expired`（吊销、过期、轮换后），`/rpc` 和 `/service/*` 同样生效；范围不符仍是 `permission_denied`。
+  - `service.grant` 可带 `services` 让一个令牌覆盖同一业务的一组服务版本。
+  - 未做：公开服务名寻址与 `GET /v1/services`、版本别名和弃用响应头、CORS/PKCE、`/v1` 上 Origin/Host 校验失败仍回纯文本 403。
+- **E 反馈与热部署**：
+  - 热部署：在途请求数不再进上线基线指纹；排空检查改为实时、按服务，只拦被替换的服务；新旧包里契约、代码、模块都相同且不调用其他服务的"不变服务"（`steady_services`，构建时记入候选）可以在切换中继续处理，旧请求的业务步骤不再因"接单版本已变化"失败。回滚仍整包、全排空。
+  - 反馈：`services/feedback.rs`（类别、描述、期望结果，自动附请求引用，`request.feedback` 事件，按项目列出）；领域接入的生命周期服务接受 `feedback_ids`，接入事项记下 `previous_request_id`（G-FB3）和 `feedback_ids`。`service.feedback`、`service.feedback_list`、`POST /v1/requests/{request}/feedback` 和事件 `request.feedback` 已接上；生命周期服务校验 `feedback_ids`（存在、外部调用方只能引用本组织的、修改业务时须关于该业务的服务）。
+  - 未做：灰度、多客户同包、自动冒烟和自动回滚、版本发布/弃用事件（G-HD4，需要不依附请求的事件存储）、业务沟通线程（G-FB2）、自动分诊（G-FB4）。

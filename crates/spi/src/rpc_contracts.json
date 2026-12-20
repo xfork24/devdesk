@@ -2367,6 +2367,24 @@
       ]
     },
     {
+      "method": "service.feedback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.feedback_list",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.bind",
       "access": "mutation",
       "scope": "explicit",
@@ -3556,6 +3574,7 @@
     "request.cancelling",
     "request.completed",
     "request.failed",
+    "request.feedback",
     "request.progress",
     "request.started",
     "requirements.txt",
@@ -3749,6 +3768,126 @@
       "path": "/service/feed",
       "access": "read",
       "precondition": "service_grant_or_session"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/openapi",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/requests",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/requests",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/events",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/queries/{resource}",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/commands/{resource}",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/uploads",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/chunks",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/commit",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/{project}/services/{service}/versions/{version}/uploads/{upload}/cancel",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/requests/{request}",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/requests/{request}/files",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/requests/{request}/files/{file}",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/requests/{request}/events",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/requests/{request}/interaction-link",
+      "access": "read",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/requests/{request}/cancel",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/requests/{request}/acknowledge",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/requests/{request}/feedback",
+      "access": "mutation",
+      "precondition": "service_grant"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/requests/{request}/interactions/{interaction}/respond",
+      "access": "mutation",
+      "precondition": "service_grant"
     }
   ]
 }

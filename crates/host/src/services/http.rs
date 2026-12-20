@@ -144,54 +144,74 @@ pub(crate) async fn file(
     response(
         tokio::task::spawn_blocking(move || {
             let (auth, p) = args(&app, &h, q, "service.files")?;
-            let w = app.workspace()?;
-            let db = Ledger::open(&w)?;
-            let tx = db.read();
-            let a = Access::authorize(&tx, &auth, &p)?;
-            let r = tx.load(text(&p, "request_id")?)?;
-            a.check(&r)?;
-            let f = requests::find(&r, &p["file_id"])?;
-            if requests::signer(&a.role) && f["kind"] == "input" {
-                return Err(denied());
-            }
-            if f["reference"]["revision"] != p["revision"] {
-                return Err(denied());
-            }
-            let reference: MaterialRef =
-                serde_json::from_value(f["reference"].clone()).map_err(|_| invalid())?;
-            let bytes = w
-                .project_engine(Some(text(&p, "project_id")?))?
-                .read_material(&reference)?;
-            require(
-                MaterialRef::digest(&bytes) == reference.sha256,
-                "文件校验失败",
-            )?;
-            release::download(&tx, &a, &r, f)?;
-            Ok((
-                [
-                    (header::ETAG, format!("\"{}\"", reference.sha256)),
-                    (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
-                    (header::CONTENT_DISPOSITION, "attachment".to_owned()),
-                    (header::CACHE_CONTROL, "private, no-store".to_owned()),
-                ],
-                bytes,
-            )
-                .into_response())
+            download(&app, &auth, &p)
         })
         .await,
         v2,
     )
 }
+/// One file of a request, checked against its recorded digest. `p` carries the scope,
+/// `request_id`, `file_id` and the file's `revision`.
+pub(super) fn download(app: &App, auth: &Credential, p: &Value) -> Result<Response> {
+    let w = app.workspace()?;
+    let db = Ledger::open(&w)?;
+    let tx = db.read();
+    let a = Access::authorize(&tx, auth, p)?;
+    let r = tx.load(text(p, "request_id")?)?;
+    a.check(&r)?;
+    let f = requests::find(&r, &p["file_id"])?;
+    if requests::signer(&a.role) && f["kind"] == "input" {
+        return Err(denied());
+    }
+    if f["reference"]["revision"] != p["revision"] {
+        return Err(denied());
+    }
+    let reference: MaterialRef =
+        serde_json::from_value(f["reference"].clone()).map_err(|_| invalid())?;
+    let bytes = w
+        .project_engine(Some(text(p, "project_id")?))?
+        .read_material(&reference)?;
+    require(
+        MaterialRef::digest(&bytes) == reference.sha256,
+        "文件校验失败",
+    )?;
+    release::download(&tx, &a, &r, f)?;
+    Ok((
+        [
+            (header::ETAG, format!("\"{}\"", reference.sha256)),
+            (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+            (header::CONTENT_DISPOSITION, "attachment".to_owned()),
+            (header::CACHE_CONTROL, "private, no-store".to_owned()),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+/// Subscriptions (per-request and per-scope streams) one Host serves at once.
+pub(super) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
 fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Result<Vec<Value>> {
     if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
         return Err(denied());
     }
     let (auth, p) = args(app, h, q, "service.get")?;
+    request_page(app, &auth, &p, cursor)
+}
+/// Events of one request after `cursor`, re-authorized on every call so a revoked or
+/// expired token ends the stream.
+pub(super) fn request_page(
+    app: &App,
+    auth: &Credential,
+    p: &Value,
+    cursor: u64,
+) -> Result<Vec<Value>> {
+    if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(denied());
+    }
     let w = app.workspace()?;
     let db = Ledger::open(&w)?;
     let tx = db.read();
-    let a = Access::authorize(&tx, &auth, &p)?;
-    let id = text(&p, "request_id")?;
+    let a = Access::authorize(&tx, auth, p)?;
+    let id = text(p, "request_id")?;
     let r = tx.load(id)?;
     a.check(&r)?;
     require(
@@ -261,9 +281,8 @@ pub(crate) async fn events(
     h: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
     let v2 = error_version_two(&h);
-    let Ok(permit) = LIMIT.try_acquire() else {
+    let Ok(permit) = STREAMS.try_acquire() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
     let cursor = h
@@ -284,6 +303,23 @@ pub(crate) async fn events(
         Ok(Err(_)) => return StatusCode::FORBIDDEN.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
+    request_stream(batch, cursor, permit, poll)
+}
+/// An SSE stream of one request's events from a first `batch`. It polls for more until a
+/// terminal event, an error (revoked token, Host stopping) or the client leaves.
+pub(super) fn request_stream<P, F>(
+    batch: Vec<Value>,
+    cursor: u64,
+    permit: tokio::sync::SemaphorePermit<'static>,
+    poll: P,
+) -> Response
+where
+    P: Fn(u64) -> F + Clone + Send + 'static,
+    F: std::future::Future<
+            Output = std::result::Result<Result<Vec<Value>>, tokio::task::JoinError>,
+        > + Send
+        + 'static,
+{
     let events = stream::unfold(
         (batch.into_iter(), cursor, permit, false),
         move |(mut batch, mut cursor, permit, done)| {

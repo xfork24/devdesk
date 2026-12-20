@@ -720,7 +720,16 @@ fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
     Ok(file)
 }
 
-fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) -> Result<Value> {
+/// Ask the worker of one module. Each module (the runtime entry, or a service's
+/// own `services/<service>/handler.mjs`) has workers of its own: a fault or a
+/// slow call in one service never reaches another service's worker.
+fn request(
+    package: &Package,
+    runtime: &Runtime,
+    entry: &str,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
     if runtime.entry.ends_with(".wasm") {
         return super::wasm_worker::request(package, runtime, method, params);
     }
@@ -729,12 +738,17 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
     } else {
         TIMEOUT
     };
-    let entry_bytes = &package.files[&runtime.entry];
+    let entry_bytes = package.files.get(entry).ok_or_else(|| {
+        err(
+            "domain_worker_failed",
+            format!("领域运行入口 {entry} 不在包内"),
+        )
+    })?;
     GLOBAL_POOL.request_raw(
         &WorkerKey {
             domain: package.manifest.id.clone(),
             digest: package.digest.clone(),
-            entry: runtime.entry.clone(),
+            entry: entry.to_owned(),
         },
         entry_bytes,
         method,
@@ -794,13 +808,17 @@ fn handshake_error(error: Error) -> Error {
     }
 }
 
+/// Every module exports exactly the handlers the manifest runs from it.
 pub(super) fn describe(package: &Package, runtime: &Runtime) -> Result<()> {
-    let response = request(package, runtime, "describe", json!({})).map_err(handshake_error)?;
-    let expected = runtime.handlers.keys().collect::<Vec<_>>();
-    require(
-        response["api"] == API && response["handlers"] == json!(expected),
-        "领域 worker 握手与清单不符",
-    )
+    for (entry, expected) in runtime.entries() {
+        let response =
+            request(package, runtime, entry, "describe", json!({})).map_err(handshake_error)?;
+        require(
+            response["api"] == API && response["handlers"] == json!(expected),
+            format!("领域 worker 握手与清单不符：{entry} 应导出 {expected:?}"),
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) fn invoke(
@@ -810,9 +828,14 @@ pub(super) fn invoke(
     input: Value,
     core: Value,
 ) -> Result<Value> {
+    let entry = runtime
+        .handlers
+        .get(name)
+        .map_or(runtime.entry.as_str(), |handler| runtime.entry_of(handler));
     request(
         package,
         runtime,
+        entry,
         "invoke",
         json!({"handler":name,"input":input,"core":core}),
     )
@@ -887,6 +910,75 @@ mod tests {
         let removed = list();
         assert_eq!(removed.code, 0);
         assert!(removed.stdout.trim_ascii().is_empty());
+    }
+
+    /// One package, one module per service: each module has workers of its own,
+    /// so a module that cannot even load fails only its own service, and module
+    /// state is never shared between services of the same package.
+    #[test]
+    fn each_service_module_of_one_package_runs_in_its_own_worker() {
+        let pool = DomainWorkerPool::new(WorkerPoolConfig {
+            backend: WorkerBackend::LocalNode,
+            max_total: 4,
+            max_per_package: 1,
+            max_calls_per_worker: 50,
+            idle_ttl: Duration::from_secs(60),
+        });
+        let report = br#"
+let calls = 0;
+export const handlers = { "pkg.report.process": () => ({ calls: ++calls }) };
+"#;
+        let broken = br#"throw new Error("broken module"); export const handlers = {};"#;
+        let key = |entry: &str| WorkerKey {
+            domain: "pkg".into(),
+            digest: "same-package".into(),
+            entry: entry.into(),
+        };
+        let call = |entry: &str, bytes: &[u8], handler: &str| {
+            pool.request_raw(
+                &key(entry),
+                bytes,
+                "invoke",
+                json!({"handler":handler,"input":{}}),
+                Duration::from_secs(5),
+            )
+        };
+        let first = call("services/report/handler.mjs", report, "pkg.report.process").unwrap();
+        assert!(call("services/query/handler.mjs", broken, "pkg.query.process").is_err());
+        let second = call("services/report/handler.mjs", report, "pkg.report.process").unwrap();
+        assert_eq!(
+            (first["calls"].clone(), second["calls"].clone()),
+            (json!(1), json!(2))
+        );
+        let runtime = Runtime {
+            entry: "runtime/worker.mjs".into(),
+            handlers: [
+                ("pkg.legacy".to_owned(), None),
+                (
+                    "pkg.query.process".to_owned(),
+                    Some("services/query/handler.mjs"),
+                ),
+                (
+                    "pkg.report.process".to_owned(),
+                    Some("services/report/handler.mjs"),
+                ),
+            ]
+            .into_iter()
+            .map(|(name, entry)| {
+                let handler: Handler = serde_json::from_value(json!({"entry": entry})).unwrap();
+                (name, handler)
+            })
+            .collect(),
+            project_connection: None,
+        };
+        assert_eq!(
+            runtime.entries().into_iter().collect::<Vec<_>>(),
+            vec![
+                ("runtime/worker.mjs", vec!["pkg.legacy"]),
+                ("services/query/handler.mjs", vec!["pkg.query.process"]),
+                ("services/report/handler.mjs", vec!["pkg.report.process"]),
+            ]
+        );
     }
 
     #[test]

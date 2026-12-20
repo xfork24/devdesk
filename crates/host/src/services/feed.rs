@@ -16,6 +16,20 @@ pub(super) struct Page {
 
 /// One page of events after `cursor` that `access` may see.
 pub(super) fn page(tx: &Tx<'_>, access: &Access, cursor: u64) -> Result<Page> {
+    let (entries, next_cursor) = entries(tx, access, cursor)?;
+    Ok(Page {
+        items: entries.into_iter().map(|(_, event)| event).collect(),
+        next_cursor,
+    })
+}
+
+/// Like [`page`], with each visible event's own global cursor, so a stream can name every
+/// event (`id:`) and a client can resume right after it with `Last-Event-ID`.
+pub(super) fn entries(
+    tx: &Tx<'_>,
+    access: &Access,
+    cursor: u64,
+) -> Result<(Vec<(u64, Value)>, u64)> {
     if cursor > tx.feed_head()? {
         return Err(err("invalid_params", "游标无效，请重新读取"));
     }
@@ -25,10 +39,10 @@ pub(super) fn page(tx: &Tx<'_>, access: &Access, cursor: u64) -> Result<Page> {
     for (row, event, request) in rows {
         next_cursor = row;
         if access.check(&request).is_ok() {
-            items.push(event);
+            items.push((row, event));
         }
     }
-    Ok(Page { items, next_cursor })
+    Ok((items, next_cursor))
 }
 
 pub(super) fn wait_seconds(q: &std::collections::HashMap<String, String>) -> Result<u64> {

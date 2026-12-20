@@ -14,6 +14,7 @@ pub(super) const EVENT_TYPES: &[&str] = &[
     "request.failed",
     "request.cancelling",
     "request.cancelled",
+    "request.feedback",
     "progress",
     "message",
     "file.available",
@@ -159,12 +160,15 @@ impl Tx<'_> {
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)
     }
-    /// Live (unexpired, unrevoked) grants of one scope, without secrets: the key is the hash.
+    /// Live (unexpired, unrevoked) grants that admit one scope, without secrets: the key is
+    /// the hash. A business-wide grant appears under its own scope and every scope it covers.
     pub(super) fn live_grants(&self, scope: &str) -> Result<Vec<Value>> {
         let mut q = self
             .0
             .prepare(
-                "SELECT k, v FROM entries WHERE kind='grant' AND json_extract(v,'$.scope')=?1
+                "SELECT k, v FROM entries WHERE kind='grant'
+                 AND (json_extract(v,'$.scope')=?1
+                      OR EXISTS(SELECT 1 FROM json_each(v,'$.scopes') WHERE value=?1))
                  AND json_extract(v,'$.expires_at')>?2 ORDER BY k",
             )
             .map_err(db_error)?;

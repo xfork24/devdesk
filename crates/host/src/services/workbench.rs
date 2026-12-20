@@ -137,10 +137,19 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
     let w = app.workspace()?;
     let packages = w.domain_packages()?;
     let (digest, epoch, catalog) = packages.service_catalog(project)?;
-    require(
-        request["digest"] == digest && request["project_id"] == project,
-        "接单版本已变化",
-    )?;
+    require(request["project_id"] == project, "接单版本已变化")?;
+    // A request that started on an earlier package continues only if the
+    // switch left its service exactly as it was (same contract and code).
+    if request["digest"] != digest {
+        let (domain, _) = packages.project_binding(project)?.ok_or_else(denied)?;
+        let key = format!("{}:{}", text(request, "service")?, request["version"]);
+        require(
+            packages
+                .steady_between(&domain, text(request, "digest")?, &digest)?
+                .contains(&key),
+            "接单版本已变化",
+        )?;
+    }
     packages.require_project_admission(project, false)?;
     let name = text(effect, "operation")?;
     let op = operation(&catalog, request, name)?;
