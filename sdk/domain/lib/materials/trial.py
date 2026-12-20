@@ -117,6 +117,10 @@ def isolated_host(binary, *, web=None):
         endpoint = os.environ.get("DOCKER_HOST", "")
         if endpoint.startswith("unix:///"):
             env["DOCKER_HOST"] = endpoint
+        # The same local OCR model as the delegating Host (L1 ocr.local/1).
+        for name in ("DEVDESK_LOCAL_OCR_MODEL", "DEVDESK_LOCAL_OCR_ENDPOINT"):
+            if os.environ.get(name):
+                env[name] = os.environ[name]
         log = root / "host.log"
         with log.open("w") as output:
             host = subprocess.Popen(

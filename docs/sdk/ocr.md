@@ -28,7 +28,24 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 只给新命令分配新编号。相同命令在校验当前授权和材料后复用已封存的结果。如果请求发出后 Host 意外中断，先用批次和请求编号核对服务商记录，避免重复收费。当前授权修订变化后需要重新选择。流程中的显式 OCR 配置按可能产生费用的调用授权。
 
-未传 `ocr` 的已有包始终使用 `local`，先尝试本机 Apple Vision，需要时再使用 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。每次最多 8 张图，每图 1 至 12 个互异区域。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
+未传 `ocr` 的已有包始终使用 `local`。Host 启用本地 OCR 模型扩展时先用该模型，否则先尝试本机 Apple Vision，需要时再使用 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。每次最多 8 张图，每图 1 至 12 个互异区域。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
+
+## 本地 OCR 模型（L1 扩展 `ocr.local/1`）
+
+内置 L1 扩展 `ocr.local/1` 把本机的 OCR 模型服务提供给平台材料处理，默认对接 Ollama 上的 GLM-OCR（0.9B）。部署与启用：
+
+```bash
+ollama pull glm-ocr:latest
+export DEVDESK_LOCAL_OCR_MODEL=glm-ocr:latest
+# 可选，默认 http://127.0.0.1:11434/api/chat，只接受回环地址
+export DEVDESK_LOCAL_OCR_ENDPOINT=http://127.0.0.1:11434/api/chat
+```
+
+- Host 启动时读取上述变量注册扩展，未设置则不注册。`local` 依次使用本地模型、Apple Vision 和 Tesseract，另有只用本地模型的 `ocr.local` 选项。`ocr_options` 实时探测模型服务，并以模型摘要作为 `revision`。
+- 每个区域单独请求，提示词为 `Text Recognition:`，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑，避免错读的字段凭较高的平均值被自动接受。空白区域会返回空文本，交给下一个引擎。
+- 回执记录 `engine: "local_model"`、`extension: "ocr.local/1"`、模型名与摘要，以及提示和生成的 token 数。不产生费用，裁剪图不离开本机。
+- 必须使用本地模型的自建领域包可声明 `requires.extensions: ["ocr.local/1"]`，Host 未启用时拒绝激活。受管服务候选（领域接入委托开发的包）不能声明扩展，直接调用 `recognize` 即可，`local` 会先用本地模型。
+- 在 Apple M1 上，单个字段区域约 1 秒，整页约 40 秒。
 
 ## Host 私有配置
 

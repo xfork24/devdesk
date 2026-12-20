@@ -327,6 +327,19 @@ pub(super) fn resolve(
     require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
     let mut context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
         "metered":metered,"concurrency":concurrency,"policy_revision":revision,"batch_id":key});
+    // An L1 extension (`ocr.local/1`) may offer a local OCR model; the `local`
+    // chain tries it first. Loopback only, so crops never leave the machine.
+    context["local_models"] = json!(
+        devdesk_core::registered_text_recognition()
+            .into_iter()
+            .filter(|model| {
+                model["endpoint"]
+                    .as_str()
+                    .is_some_and(|e| devdesk_adapters::local_ocr::loopback_endpoint(e).is_ok())
+            })
+            .take(1)
+            .collect::<Vec<_>>()
+    );
     if let Some(version) = policy["calibration"]["version"].as_str() {
         context["calibration_version"] = json!(version);
     }

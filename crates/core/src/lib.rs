@@ -217,9 +217,9 @@ pub use extension_spi::{
     publishes_candidate, register_engine_extension, register_extension_bundle,
     register_platform_extension, register_workspace_lease_provider, registered_engine_extensions,
     registered_extension_bundles, registered_platform_extensions, registered_scrubbed_env_vars,
-    require_delivery_evidence_step, stop_engine_extensions, tick_engine_extensions,
-    tick_registered_extensions, validate_extension_project_state, workspace_lease_provider,
-    workspace_lease_providers,
+    registered_text_recognition, require_delivery_evidence_step, stop_engine_extensions,
+    tick_engine_extensions, tick_registered_extensions, validate_extension_project_state,
+    workspace_lease_provider, workspace_lease_providers,
 };
 /// Domain-neutral OCC and record primitives exposed for L1 `EngineExtension` crates.
 pub mod extension_runtime {

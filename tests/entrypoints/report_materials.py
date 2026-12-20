@@ -67,6 +67,54 @@ class OfficeMaterials(unittest.TestCase):
                 self.assertIsNone(row["confidence"])
                 self.assertEqual(row["confidence_source"], "unavailable")
 
+    def test_local_ocr_model_scores_by_its_least_certain_token(self):
+        import ocr_engines
+
+        engine = {
+            "kind": "local_model",
+            "model": "glm-ocr:latest",
+            "endpoint": "http://127.0.0.1:11434/api/chat",
+            "prompt": "Text Recognition:",
+        }
+
+        def reply(body):
+            class Response(io.BytesIO):
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_):
+                    return False
+
+            return lambda *_args, **_kw: Response(json.dumps(body).encode())
+
+        cases = (
+            (
+                {"message": {"content": "SB 07-19"}, "logprobs": [
+                    {"token": "SB", "logprob": -0.01},
+                    {"token": " ", "logprob": -5.0},
+                    {"token": "07", "logprob": -0.4},
+                ]},
+                ("SB 07-19", round(__import__("math").exp(-0.4), 4)),
+            ),
+            ({"message": {"content": "```markdown\n\n```"}, "logprobs": [
+                {"token": "```", "logprob": -1.2}]}, ("", None)),
+        )
+        for body, expected in cases:
+            body = {"model": "glm-ocr:latest", "done": True, "done_reason": "stop", **body}
+            with patch("urllib.request.OpenerDirector.open", reply(body)):
+                row, _ = ocr_engines.post_local_model(engine, "AA==", 5)
+            self.assertEqual((row["text"], row["confidence"]), expected)
+            self.assertEqual(
+                candidate(row, "local_model")["confidence_source"],
+                "token_min" if expected[1] is not None else "unavailable",
+            )
+        wrong = {"model": "other", "done": True, "message": {"content": "x"}}
+        with patch("urllib.request.OpenerDirector.open", reply(wrong)):
+            with self.assertRaises(Invalid):
+                ocr_engines.post_local_model(engine, "AA==", 5)
+
     def test_workbook_creation_and_range_read_use_typed_cells(self):
         request = {
             "operation": "workbook",

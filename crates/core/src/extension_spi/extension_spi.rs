@@ -309,6 +309,13 @@ pub trait PlatformExtension: Send + Sync {
         )))
     }
 
+    /// Optional local text-recognition model offered to the platform's material
+    /// processing (`recognize`): `{kind, provider, model, endpoint, prompt}`. The
+    /// endpoint is a loopback model service; crops never leave the machine this way.
+    fn text_recognition(&self) -> Option<Value> {
+        None
+    }
+
     /// Optional background scheduling tick. Returns `true` if work made progress.
     fn tick_stage(&self, _ctx: &ExtensionContext<'_>) -> Result<bool> {
         Ok(false)
@@ -706,6 +713,14 @@ pub fn registered_platform_extensions() -> Vec<Arc<dyn PlatformExtension>> {
         .registration_order
         .iter()
         .map(|id| registry.extensions[id].clone())
+        .collect()
+}
+
+/// Local text-recognition models offered by registered L1 extensions, in registration order.
+pub fn registered_text_recognition() -> Vec<Value> {
+    registered_platform_extensions()
+        .iter()
+        .filter_map(|extension| extension.text_recognition())
         .collect()
 }
 

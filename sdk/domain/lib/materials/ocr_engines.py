@@ -21,6 +21,9 @@ from PIL import ImageOps
 _CONTEXT = json.loads(os.environ.pop("DEVDESK_OCR_CONTEXT", "{}"))
 _SWIFT = str(Path(__file__).with_name("recognize.swift"))
 _LOCAL = ("apple_vision", "tesseract")
+# A local OCR model offered by the Host's `ocr.local/1` extension (loopback).
+_MODELS = _CONTEXT.get("local_models", [])[:1]
+_MODEL_KIND = "local_model"
 
 
 def local_engine(kind):
@@ -55,19 +58,68 @@ def local_engine(kind):
     return info
 
 
+def model_engine(row):
+    """Probe the loopback model service for the model and its exact digest."""
+    info = {
+        "kind": _MODEL_KIND,
+        "provider": row.get("provider", "ollama"),
+        "model": row["model"],
+        "revision": None,
+        "deployment": "local",
+        "cost_micros": 0,
+        "endpoint": row["endpoint"],
+        "prompt": row.get("prompt", "Text Recognition:"),
+        "extension": row.get("extension"),
+        "available": False,
+    }
+    tags = row["endpoint"].rsplit("/api/", 1)[0] + "/api/tags"
+    try:
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), NoRedirect()
+        )
+        with opener.open(tags, timeout=3) as response:
+            listed = json.loads(response.read(1024 * 1024))
+        found = next(
+            (m for m in listed.get("models", []) if m.get("name") == row["model"]),
+            None,
+        )
+        if found and isinstance(found.get("digest"), str):
+            info.update(revision=found["digest"], available=True)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return info
+
+
 def profiles():
     apple, tess = ({"kind": kind} for kind in _LOCAL)
+    models = [{"kind": _MODEL_KIND} for _ in _MODELS]
+    extension = [
+        {
+            "id": "ocr.local",
+            "label": "本地 OCR 模型 " + row["model"],
+            "engines": [{"kind": _MODEL_KIND}],
+        }
+        for row in _MODELS
+    ]
     return [
-        {"id": "local", "label": "本地自动选择", "engines": [apple, tess]},
+        {"id": "local", "label": "本地自动选择", "engines": [*models, apple, tess]},
+        *extension,
         {"id": "apple_vision", "label": "Apple Vision", "engines": [apple]},
         {"id": "tesseract", "label": "Tesseract", "engines": [tess]},
         *_CONTEXT.get("profiles", []),
     ]
 
 
+def local_engines():
+    local = {k: local_engine(k) for k in _LOCAL}
+    for row in _MODELS:
+        local[_MODEL_KIND] = model_engine(row)
+    return local
+
+
 def describe_options():
     """Offline discovery. Never send a test image or charge for opening settings."""
-    local = {k: local_engine(k) for k in _LOCAL}
+    local = local_engines()
     items = []
     for profile in profiles():
         engines = []
@@ -95,7 +147,7 @@ def describe_options():
         available = any(e.get("available", True) for e in engines)
         reason = profile.get("reason", "")
         if not available and not reason:
-            reason = "请检查本机 Swift、Vision 或 Tesseract 和英文语言包"
+            reason = "请检查本机 OCR 模型服务、Swift、Vision 或 Tesseract 和英文语言包"
         elif untested:
             reason = "配置已校验，尚未向模型发送图片"
         items.append(
@@ -128,9 +180,69 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def unfence(content):
+    """GLM-OCR may wrap a reading in a Markdown code fence; a blank region
+    comes back as an empty fence. Keep only the text inside."""
+    text = content.strip()
+    if text.startswith("```") and text.endswith("```") and len(text) >= 6:
+        inner = text[3:-3]
+        first, _, rest = inner.partition("\n")
+        text = (rest if first.strip().isalnum() or not first.strip() else inner).strip()
+    return text
+
+
+def post_local_model(engine, content, timeout):
+    """One crop to the loopback OCR model. Confidence is the lowest token
+    probability of the transcription: one doubtful character makes the whole
+    field doubtful, so a misread field is not accepted on a high average."""
+    payload = {
+        "model": engine["model"],
+        "stream": False,
+        "logprobs": True,
+        "options": {"temperature": 0},
+        "messages": [
+            {"role": "user", "content": engine["prompt"], "images": [content]}
+        ],
+    }
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    request = urllib.request.Request(
+        engine["endpoint"],
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with opener.open(request, timeout=timeout) as response:
+        raw = response.read(1024 * 1024 + 1)
+        require(response.status == 200 and len(raw) <= 1024 * 1024, "OCR 回执无效")
+    result = json.loads(raw)
+    require(
+        isinstance(result, dict)
+        and result.get("model") == engine["model"]
+        and result.get("done") is True,
+        "本地 OCR 模型与请求不符",
+    )
+    require(result.get("done_reason", "stop") == "stop", "本地 OCR 输出不完整")
+    text = unfence(result["message"]["content"])
+    tokens = [
+        t["logprob"]
+        for t in result.get("logprobs") or []
+        if isinstance(t, dict)
+        and type(t.get("logprob")) in (int, float)
+        and str(t.get("token", "")).strip()
+    ]
+    confidence = round(math.exp(min(tokens)), 4) if tokens and text else None
+    usage = {
+        "prompt_tokens": result.get("prompt_eval_count", 0),
+        "completion_tokens": result.get("eval_count", 0),
+    }
+    usage = {k: v for k, v in usage.items() if type(v) is int and 0 <= v < 2**53}
+    return {"text": text, "confidence": confidence}, usage
+
+
 def post_crop(engine, path, request_id, timeout):
     content = base64.b64encode(path.read_bytes()).decode("ascii")
     model = engine["model"]
+    if engine["kind"] == _MODEL_KIND:
+        return post_local_model(engine, content, timeout)
     if engine["kind"] == "vision_llm":
         payload = {
             "model": model,
@@ -246,7 +358,11 @@ def candidate(row, kind):
     result["confidence_source"] = "unavailable"
     if result["confidence"] is not None:
         result["confidence_source"] = (
-            "model_estimate" if kind == "vision_llm" else "engine"
+            "model_estimate"
+            if kind == "vision_llm"
+            else "token_min"
+            if kind == _MODEL_KIND
+            else "engine"
         )
     for key in ("words", "lines", "cells"):
         if key in row:
@@ -328,6 +444,8 @@ def recognize_page(page, paths, profile, usage, local, deadline, batch, index):
         kind = provider["kind"]
         if kind in _LOCAL and kind not in local:
             local[kind] = local_engine(kind)
+        elif kind == _MODEL_KIND and kind not in local:
+            local[kind] = model_engine(_MODELS[0])
         engine = local.get(kind, provider)
         source = {
             k: engine.get(k)
@@ -340,6 +458,8 @@ def recognize_page(page, paths, profile, usage, local, deadline, batch, index):
                 "harness_ref",
             )
         }
+        if engine.get("extension"):
+            source["extension"] = engine["extension"]
         source["engine"] = kind
         swift = None
         started = time.monotonic()
