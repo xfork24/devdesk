@@ -387,12 +387,12 @@ test.describe("接入工作台", () => {
     await tab("Capability");
     await frame
       .getByRole("button", {
-        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v2/,
+        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v3/,
       })
       .click();
     await expect(
       frame.locator(
-        'select option:checked[value="domain-onboarding.skill.analyst:2"]',
+        'select option:checked[value="domain-onboarding.skill.analyst:3"]',
       ),
     ).toHaveCount(1);
     await expect(
@@ -469,12 +469,12 @@ test.describe("接入工作台", () => {
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
     for (const [role, agent] of [
-      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:5"],
-      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:2"],
-      ["Domain Architect", "domain-onboarding.agent.role.architect:2"],
+      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:6"],
+      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:3"],
+      ["Domain Architect", "domain-onboarding.agent.role.architect:3"],
       [
         "Domain Package Engineer",
-        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:2",
+        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:5",
       ],
       [
         "Deployment & Operations Engineer",
@@ -482,11 +482,11 @@ test.describe("接入工作台", () => {
       ],
       [
         "Independent Requirements Reviewer",
-        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:1",
+        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:2",
       ],
       [
         "Independent Acceptance Engineer",
-        "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:1",
+        "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:2",
       ],
     ]) {
       await expect(
@@ -517,7 +517,7 @@ test.describe("接入工作台", () => {
       "domain-onboarding.role.analyst",
     );
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
-      "domain-onboarding.agent.role.analyst:2",
+      "domain-onboarding.agent.role.analyst:3",
     );
     await expect(
       frame
@@ -668,7 +668,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:5" },
+    data: { workflow_ref: "domain-onboarding.onboarding:6" },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";

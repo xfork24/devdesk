@@ -246,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:5"
+            "type_ref": "domain-onboarding.onboarding:6"
           }
         },
         "matter.authorize": {
@@ -546,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:5"
+            "type_ref": "domain-onboarding.onboarding:6"
           }
         },
         "launch": {
@@ -883,7 +883,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:5"
+            "type_ref": "domain-onboarding.onboarding:6"
           }
         },
         "launch": {
@@ -891,8 +891,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:5",
-            "standard_ref": "domain-onboarding.standard:11"
+            "workflow_ref": "domain-onboarding.onboarding:6",
+            "standard_ref": "domain-onboarding.standard:12"
           }
         },
         "link": {
@@ -1134,8 +1134,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.clarification:1",
-            "standard_ref": "domain-onboarding.consultation:1"
+            "workflow_ref": "domain-onboarding.clarification:2",
+            "standard_ref": "domain-onboarding.consultation:2"
           }
         },
         "snapshot": {
@@ -1308,7 +1308,7 @@
           "effect": "start",
           "fixed": {
             "workflow_ref": "domain-onboarding.model_review:1",
-            "standard_ref": "domain-onboarding.consultation:1"
+            "standard_ref": "domain-onboarding.consultation:2"
           }
         },
         "snapshot": {

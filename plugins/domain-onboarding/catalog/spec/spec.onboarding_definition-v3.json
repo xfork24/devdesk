@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.onboarding_definition",
+  "revision": 3,
+  "scope": "global",
+  "name": "H1 Signing Draft",
+  "data": {
+    "schema_version": 3,
+    "body": "# H1 签署稿规范\n\n签署稿交给人类在 H1 签署，内容必须是已通过独立复核的设计草案，加上逐项处置结论。\n\n## 1. 与设计草案一致\n\n- `blueprint`、`contract`、`verification`、`extension`、`model_revision`、`changes`、`delivery_route`、`summary` 与通过复核的设计草案（`draft`）逐字一致，不得改写。\n- 发现草案有问题时，不要自行修改后提交；用 `needs_manager` 报告，由主管退回设计返工。\n\n## 2. 处置结论\n\n- `coverage` 恰好 6 项，`sources`（来源）、`processing`（处理规则）、`delivery`（交付）、`exceptions`（异常）、`engineering`（工程实现）、`validation`（验收）各一项；每项写 `resolution`（结论）和 `evidence`（依据）。\n- `resolutions` 逐条对应独立复核报告 `findings.missing` 中的每一项，沿用原 `id` 与 `topic`，写明 `resolution` 与 `evidence`；复核没有缺口时为空数组。\n- `complete` 为 `true`，`open` 为空数组：所有问题都已解决才可送签。\n\n## 3. 安全\n\n- 不得包含内部路径、凭据、留验答案或内部身份。\n- 提交前运行 `spec.lint`，消除全部结构错误与 `domain_lint_errors`。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "H1 Signing Draft",
+        "instructions": "签署稿的 blueprint、contract、verification、extension、model_revision、changes、delivery_route、summary 与通过复核的设计草案逐字一致；coverage 恰好 6 个主题各一项；resolutions 逐条沿用 findings.missing 的 id 与 topic；complete 为 true 且 open 为空；无内部或留验信息，并通过 spec.lint。"
+      }
+    ]
+  }
+}

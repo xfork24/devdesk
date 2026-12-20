@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.first_review",
+  "revision": 2,
+  "scope": "global",
+  "name": "First-Use Handover Verification",
+  "data": {
+    "schema_version": 3,
+    "body": "# 首单交接复核规范\n\n只在发布状态为 `handed_over` 后复核。平台会逐项比对以下字段，必须逐字照抄：\n\n- `release_id`：取 `publication.release_id`。\n- `execution_id`：取 `runtime_context.service_status.first.root`（首单执行编号）。\n- `sha256`：取 `runtime_context.service_status.first.sha256`（首单结果摘要）。\n\n核对业务方实际首单交付与已签契约一致后，`passed` 填 `true`，`checks` 逐项写明核对依据；不一致时不要提交通过，向主管报告。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "First-Use Handover Verification",
+        "instructions": "release_id 取 publication.release_id，execution_id 取 service_status.first.root，sha256 取 service_status.first.sha256，逐字照抄；核对首单交付与已签契约一致后才可通过。"
+      }
+    ]
+  }
+}

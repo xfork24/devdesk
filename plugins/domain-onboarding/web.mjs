@@ -216,9 +216,13 @@ function Inspection({ result }) {
 
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
-const unifiedFlow = "domain-onboarding.onboarding:5";
-// :4 matters keep running on their frozen workflow and stay listed.
-const unifiedFlows = [unifiedFlow, "domain-onboarding.onboarding:4"];
+const unifiedFlow = "domain-onboarding.onboarding:6";
+// :5 and :4 matters keep running on their frozen workflow and stay listed.
+const unifiedFlows = [
+  unifiedFlow,
+  "domain-onboarding.onboarding:5",
+  "domain-onboarding.onboarding:4",
+];
 const serviceEntries = unifiedFlows;
 const handoffType = "domain-onboarding.handoff:1";
 const expansionType = "domain-onboarding.expansion:1";
@@ -1865,9 +1869,7 @@ function Case({ request, scope, matter, refreshWork }) {
           ? item.type_ref
           : null;
         if (!entry)
-          throw Error(
-            "旧版接入流程已下线，请使用新版统一接入流程（domain-onboarding.onboarding:5）重新发起。",
-          );
+          throw Error("旧版接入流程已下线，请使用新版统一接入流程重新发起。");
         let current = await ensureConfiguration(
           request,
           scope,

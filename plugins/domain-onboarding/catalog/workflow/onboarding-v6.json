@@ -1,9 +1,9 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.onboarding",
-  "revision": 5,
+  "revision": 6,
   "scope": "global",
-  "name": "Domain Service Onboarding, Retest & First-Use Handover",
+  "name": "Domain Service Onboarding & First-Use Handover",
   "data": {
     "schema_version": 6,
     "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
@@ -17,7 +17,7 @@
       {
         "key": "define",
         "name": "Business Discovery & Definition",
-        "description": "Triggered by a new domain or package expansion request. Stakeholders approve the definition while engineering authorization is handled separately.",
+        "description": "Triggered by a new domain or package expansion request. Stakeholders sign off the definition (H1); the project owner grants engineering authorization separately before any delegation.",
         "dispatch": {
           "primary": "outline",
           "reviews": [
@@ -67,7 +67,7 @@
     "steps": [
       {
         "key": "prepare_repository",
-        "name": "准备开发仓库",
+        "name": "Prepare Development Repository",
         "stage": "define",
         "dependencies": [],
         "executor": {
@@ -86,9 +86,9 @@
             }
           }
         },
-        "task_instructions": "本步骤仅准备仓库，不是研发委托；按需求表单的选择执行，不等待 H1 或研发委托授权，不查询委托台账。读取 repository_request 中的申请原文。若其中有 repository_request，调用 github.repository.prepare({}) 完成已授权的仓库新建或复用并原样交付实际回执，不再问用户选择。没有选择则返回 {\"status\":\"not_requested\"}，不操作仓库。技术失败交主管排查，不能要求用户或外部助手帮忙建仓。",
+        "task_instructions": "本步骤仅准备仓库，不是研发委托；按需求表单的选择执行，不等待 H1 或研发委托授权，不查询委托台账。输入端口 repository_request 是接入申请原文。若申请里填写了仓库选择（新建或复用，字段同样叫 repository_request），调用 github.repository.prepare({}) 完成已授权的仓库新建或复用并原样交付实际回执，不再问用户选择。没有选择则返回 {\"status\":\"not_requested\"}，不操作仓库。技术失败交主管排查，不能要求用户或外部助手帮忙建仓。",
         "budget": {
-          "max_turns": 4,
+          "max_turns": 30,
           "retry_limit": 2,
           "timeout_seconds": 600
         },
@@ -98,7 +98,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.engineer:3"
+          "domain-onboarding.skill.engineer:6"
         ],
         "spec_refs": [
           "domain-onboarding.spec.repository_receipt:1"
@@ -125,9 +125,9 @@
             }
           }
         },
-        "task_instructions": "按已绑定分析师 Skill 与访谈规范核对原件、补足指定业务事实并经 @study 完成技术探索与独立复验。model_revision 记录当前各项技术结论的最大模型修订（未实验从 1 开始），sources 保留问题编号、修订与已核实依据。needs_input 必须填写顶层 input_kind（human_fact 或 business_decision）。",
+        "task_instructions": "按已绑定分析师 Skill 与访谈规范核对原件、补足指定业务事实；仅当技术方案需要平台先验证再请业务方取舍时，按 Skill 中的 @study 协议发起技术探索。model_revision 记录当前各项技术结论的最大模型修订（未实验从 1 开始），sources 保留问题编号、修订与已核实依据。needs_input 必须填写顶层 input_kind（human_fact 或 business_decision）。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
@@ -137,7 +137,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.analyst:2"
+          "domain-onboarding.skill.analyst:3"
         ],
         "spec_refs": [
           "domain-onboarding.spec.interview_notes:2"
@@ -183,22 +183,22 @@
             }
           }
         },
-        "task_instructions": "按已绑定架构师 Skill、设计规范与已确认访谈 notes 产出业务设计与验收约定（blueprint D01–D12、contract、verification、workflows、delivery_route、model_revision、changes）。优先复用 L0/L1 平台与目录能力，需领域代码实现的条目在 blueprint.items 标明 method=domain 与 delivery_route=delegated。仅在 brief.baseline 存在时附 extension（新建省略）。 若 repository 是实际仓库回执，必须沿用其中的仓库、默认分支与 revision 写入合同，不得猜测基线；仓库初始化与项目连接仍需工程岗位分别完成。",
+        "task_instructions": "按已绑定架构师 Skill、设计规范与已确认访谈 notes 产出业务设计与验收约定（blueprint D01–D12、contract、verification、workflows、delivery_route、model_revision、changes）。优先复用 L0/L1 平台与目录能力，需领域代码实现的条目在 blueprint.items 标明 method=domain 与 delivery_route=delegated。仅在 brief.baseline 存在时附 extension（新建省略）。若 repository 是实际仓库回执，必须沿用其中的仓库、默认分支与 revision 写入合同，不得猜测基线；仓库初始化与项目连接仍需工程岗位分别完成。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.onboarding_outline:2"
+            "delivery_ref": "domain-onboarding.onboarding_outline:3"
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.architect:2"
+          "domain-onboarding.skill.architect:3"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.onboarding_outline:2"
+          "domain-onboarding.spec.onboarding_outline:3"
         ]
       },
       {
@@ -242,7 +242,7 @@
         },
         "task_instructions": "按已绑定复核岗 Skill 与复核规范独立审查 draft 的 blueprint、contract、verification、正反例与留验预期，反查 negative.reason 与 contract.exceptions 一致性。核对完成用 completed 交付复核报告；存在缺口据实列入 outputs.result.missing 退回修订，交付复核结果不代表批准草稿。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
@@ -269,7 +269,7 @@
       },
       {
         "key": "definition",
-        "name": "H1 Requirements Approval",
+        "name": "Requirements Sign-off (H1)",
         "stage": "define",
         "dependencies": [
           "review"
@@ -323,13 +323,13 @@
           "decision-extension:when-present"
         ],
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.onboarding_definition:2"
+            "delivery_ref": "domain-onboarding.onboarding_definition:3"
           }
         },
         "confirmation": "human",
@@ -418,15 +418,15 @@
           ]
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.analyst:2"
+          "domain-onboarding.skill.analyst:3"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.onboarding_definition:2"
+          "domain-onboarding.spec.onboarding_definition:3"
         ]
       },
       {
         "key": "implement",
-        "name": "Produce Qualified Candidate",
+        "name": "Implement or Delegate Package Development",
         "stage": "develop",
         "dependencies": [
           "definition"
@@ -449,13 +449,13 @@
         },
         "task_instructions": "按已绑定工程岗 Skill 与实现规范执行已签 H1（route=direct 直装或 route=delegated 经 sdk.domain-package.v2 委托研发）。核对 authorization、latest_by_key、retry_instruction.latest_delegations 与 repair_history；在 scope/constraints 中明确可复用的 L0/L1 平台能力及 blueprint.domain 增量范围。修复填 data.defect 由 Host 自动核对并生成 data.repair_of（含原 delegation_id、report_digest、defect）。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.onboarding_implementation:2"
+            "delivery_ref": "domain-onboarding.onboarding_implementation:3"
           }
         },
         "tags": [
@@ -476,10 +476,10 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.engineer:3"
+          "domain-onboarding.skill.engineer:6"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.onboarding_implementation:2"
+          "domain-onboarding.spec.onboarding_implementation:3"
         ]
       },
       {
@@ -515,7 +515,7 @@
         },
         "task_instructions": "按已绑定复核岗 Skill 与工程复核规范独立核验交付。delegated 路径先读 runtime_context.delegation_receipts，经 query.workflow_delegation 核对 latest_by_key、inputs.implementation.delegation_id、request_revision、status=accepted、report_digest 与 report.package（含合入、回归、制品签名及 repair_of 原签收），逐项记录真实证据。",
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
@@ -592,7 +592,7 @@
       },
       {
         "key": "acceptance",
-        "name": "H2 Business Acceptance",
+        "name": "Business Acceptance of the Trial (H2)",
         "stage": "trial",
         "dependencies": [
           "build"
@@ -635,7 +635,7 @@
           "required-decision:acceptance"
         ],
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
@@ -647,7 +647,7 @@
         "confirmation": "human",
         "allow_completion_override": false,
         "required_skill_refs": [
-          "domain-onboarding.skill.tester:2"
+          "domain-onboarding.skill.tester:3"
         ],
         "spec_refs": [
           "domain-onboarding.spec.trial_acceptance:1"
@@ -655,7 +655,7 @@
       },
       {
         "key": "release",
-        "name": "H3 Rollout Approval",
+        "name": "Rollout Approval (H3)",
         "stage": "promote",
         "dependencies": [
           "acceptance"
@@ -698,7 +698,7 @@
           "required-decision:release"
         ],
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
@@ -789,21 +789,21 @@
           "service-status:receipt"
         ],
         "budget": {
-          "max_turns": 8,
+          "max_turns": 30,
           "retry_limit": 5,
           "timeout_seconds": 1800
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.first_review:1"
+            "delivery_ref": "domain-onboarding.first_review:2"
           }
         },
         "allow_completion_override": false,
         "required_skill_refs": [
-          "domain-onboarding.skill.tester:2"
+          "domain-onboarding.skill.tester:3"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.first_review:1"
+          "domain-onboarding.spec.first_review:2"
         ]
       }
     ],

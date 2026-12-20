@@ -60,9 +60,9 @@ test("legacy entries remain distinct and the new manager can inspect, call and a
   );
 });
 
-for (const [name, key, role] of [
-  ["business-clarification", "clarification", "analyst"],
-  ["model-review", "model_review", "reviewer"],
+for (const [name, key, role, revision] of [
+  ["business-clarification", "clarification", "analyst", 2],
+  ["model-review", "model_review", "reviewer", 1],
 ]) {
   const id = "domain-onboarding." + name;
   test(
@@ -81,14 +81,20 @@ for (const [name, key, role] of [
         "result",
         "snapshot",
       ]);
-      const ref = "domain-onboarding." + key + ":1";
-      assert.equal(s.operations.launch.fixed.workflow_ref, ref);
+      const type = "domain-onboarding." + key + ":1";
+      assert.equal(
+        s.operations.launch.fixed.workflow_ref,
+        "domain-onboarding." + key + ":" + revision,
+      );
       assert.equal(
         s.operations.launch.fixed.standard_ref,
-        "domain-onboarding.consultation:1",
+        "domain-onboarding.consultation:2",
       );
-      assert.equal(s.operations.receive.fixed.type_ref, ref);
-      const workflow = read(dir, "catalog/workflow/" + key + "-v1.json").data;
+      assert.equal(s.operations.receive.fixed.type_ref, type);
+      const workflow = read(
+        dir,
+        "catalog/workflow/" + key + "-v" + revision + ".json",
+      ).data;
       assert.equal(workflow.steps.length, 1);
       assert.equal(
         workflow.steps[0].executor.role_ref,
