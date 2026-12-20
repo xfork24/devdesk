@@ -59,6 +59,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high:1",
         "name": "Product Project Management · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -108,6 +117,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -254,6 +272,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/27",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/27",
         "kind": "reference"
@@ -488,6 +515,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/27",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/27",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/27",
         "kind": "reference"
@@ -738,6 +783,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/31",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -967,6 +1021,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/31",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/31",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/31",
         "kind": "reference"
@@ -1217,6 +1289,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/30",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1446,6 +1527,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/30",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/30",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/30",
         "kind": "reference"
@@ -1696,6 +1795,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/28",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1925,6 +2033,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/28",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/28",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/28",
         "kind": "reference"
@@ -2184,6 +2310,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/33",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2413,6 +2548,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/33",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/33",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/33",
         "kind": "reference"
@@ -2663,6 +2816,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/34",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2892,6 +3054,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/34",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/34",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/34",
         "kind": "reference"
@@ -3142,6 +3322,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/32",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3371,6 +3560,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/32",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/32",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/32",
         "kind": "reference"
@@ -3621,6 +3828,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/35",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3850,6 +4066,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/35",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/35",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/35",
         "kind": "reference"
@@ -4100,6 +4334,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/29",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4329,6 +4572,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/29",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/29",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/29",
         "kind": "reference"
@@ -4601,6 +4862,15 @@
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -5060,6 +5330,15 @@
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -5979,6 +6258,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -6249,6 +6537,24 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:6",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -6512,6 +6818,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/25",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6741,6 +7056,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/25",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/25",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/25",
         "kind": "reference"
@@ -6991,6 +7324,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7220,6 +7562,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/22",
         "kind": "reference"
@@ -7470,6 +7830,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/24",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7699,6 +8068,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/24",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/24",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/24",
         "kind": "reference"
@@ -7949,6 +8336,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/23",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8178,6 +8574,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/23",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/23",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/23",
         "kind": "reference"
@@ -8428,6 +8842,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/26",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8657,6 +9080,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/26",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/26",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/26",
         "kind": "reference"
@@ -8826,6 +9267,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -8839,6 +9289,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -8974,6 +9433,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/36",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/36",
         "kind": "reference"
@@ -9208,6 +9676,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/36",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/36",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/36",
         "kind": "reference"
@@ -9494,6 +9980,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9723,6 +10218,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/14",
         "kind": "reference"
@@ -9973,6 +10486,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10202,6 +10724,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/16",
         "kind": "reference"
@@ -10452,6 +10992,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10681,6 +11230,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/15",
         "kind": "reference"
@@ -10931,6 +11498,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -11160,6 +11736,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -11410,6 +12004,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/38",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -11639,6 +12242,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/38",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/38",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/38",
         "kind": "reference"
@@ -11889,6 +12510,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/37",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12118,6 +12748,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/37",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/37",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/37",
         "kind": "reference"
@@ -12368,6 +13016,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12597,6 +13254,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/18",
         "kind": "reference"
@@ -12757,6 +13432,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/42",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -12788,6 +13472,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/42",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/42",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/42",
         "kind": "reference"
@@ -12858,6 +13560,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/41",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -12889,6 +13600,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/41",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/41",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/41",
         "kind": "reference"
@@ -13044,6 +13773,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -13278,6 +14016,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -13528,6 +14284,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13757,6 +14522,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -14007,6 +14790,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -14236,6 +15028,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -14486,6 +15296,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -14715,6 +15534,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/11",
         "kind": "reference"
@@ -14965,6 +15802,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15194,6 +16040,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -15444,6 +16308,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15673,6 +16546,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -15842,6 +16733,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -15855,6 +16755,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -16017,6 +16926,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -16251,6 +17169,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -16537,6 +17473,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -16766,6 +17711,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/12",
         "kind": "reference"
@@ -17016,6 +17979,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -17245,6 +18217,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
@@ -17495,6 +18485,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/39",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -17724,6 +18723,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/39",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/39",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/39",
         "kind": "reference"
@@ -17974,6 +18991,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -18203,6 +19229,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -18363,6 +19407,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/40",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -18394,6 +19447,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/40",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/40",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/40",
         "kind": "reference"
@@ -18549,6 +19620,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -18783,6 +19863,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -19033,6 +20131,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -19262,6 +20369,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
@@ -19512,6 +20637,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -19741,6 +20875,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -19991,6 +21143,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -20220,6 +21381,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/8",
         "kind": "reference"
@@ -20470,6 +21649,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -20699,6 +21887,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -20949,6 +22155,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -21178,6 +22393,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -32575,6 +33808,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -32606,6 +33848,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -32750,6 +34001,15 @@
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -33349,6 +34609,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -33578,6 +34847,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -33982,6 +35269,35 @@
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      }
+    ],
+    "software-development.skill-domain-package-authoring:5": [
+      {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -34439,6 +35755,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -34470,6 +35795,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -34614,6 +35948,15 @@
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -35420,6 +36763,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -35649,6 +37001,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -36353,6 +37723,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -36582,6 +37961,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/5",
         "kind": "reference"
@@ -37169,6 +38566,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/6",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:10",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -37200,6 +38606,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/6",
         "kind": "reference"
@@ -37985,6 +39409,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -38214,6 +39647,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -38601,6 +40052,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -38632,6 +40092,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -38776,6 +40245,15 @@
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -38951,6 +40429,15 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -39190,6 +40677,24 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:6",
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -39399,6 +40904,35 @@
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 12,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      }
+    ],
+    "software-development.skill-workflow-orchestration:17": [
+      {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/skills/4",
         "kind": "reference"
@@ -40517,6 +42051,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:7",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-minimax-m3:4",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -40548,6 +42091,15 @@
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:7",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -40692,6 +42244,15 @@
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:8",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -42158,6 +43719,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:13",
+        "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 13,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-mcode-minimax-m3-1-flash:5",
         "name": "Team Orchestration Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -42387,6 +43957,24 @@
         "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:14",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-pi-glm-5-3-flash:15",
+        "name": "Team Orchestration Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 15,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

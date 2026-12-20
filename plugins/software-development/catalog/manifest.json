@@ -41,7 +41,9 @@
       "skills/builtin-skill-domain-package-authoring-v2.json",
       "skills/builtin-skill-domain-package-authoring-v3.json",
       "skills/builtin-skill-domain-package-authoring-v4.json",
-      "skills/builtin-skill-product-acceptance-v1.json"
+      "skills/builtin-skill-product-acceptance-v1.json",
+      "skills/builtin-skill-domain-package-authoring-v5.json",
+      "skills/builtin-skill-workflow-orchestration-v17.json"
     ],
     "spec": [
       "specs/builtin-spec-test-method-improvement-v1.json",
@@ -336,6 +338,7 @@
       "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v11.json",
       "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v12.json",
       "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v13.json",
+      "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v14.json",
       "capabilities/builtin-capability-team-manager-pi-minimax-m3-1-flash-v6.json",
       "capabilities/builtin-capability-team-manager-pi-minimax-m3-v6.json",
       "capabilities/builtin-capability-team-manager-pi-deepseek-pro-v6.json",
@@ -347,7 +350,12 @@
       "capabilities/builtin-capability-team-manager-dsh-glm-5-3-flash-v7.json",
       "capabilities/builtin-capability-team-manager-dsh-minimax-m3-v7.json",
       "capabilities/builtin-capability-team-manager-dsh-deepseek-pro-v7.json",
-      "capabilities/builtin-capability-team-manager-dsh-deepseek-flash-v7.json"
+      "capabilities/builtin-capability-team-manager-dsh-deepseek-flash-v7.json",
+      "capabilities/builtin-capability-developer-pi-glm-5-3-flash-v8.json",
+      "capabilities/builtin-capability-developer-dsh-glm-5-3-flash-v7.json",
+      "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v7.json",
+      "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v15.json",
+      "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v13.json"
     ],
     "agent": [
       "agents/builtin-agent-test-method-improvement-gpt-6-2-sol-codex-v2.json",
@@ -538,6 +546,7 @@
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v11.json",
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v12.json",
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v13.json",
+      "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v14.json",
       "agents/builtin-agent-team-manager-pi-minimax-m3-1-flash-v6.json",
       "agents/builtin-agent-team-manager-pi-minimax-m3-v6.json",
       "agents/builtin-agent-team-manager-pi-deepseek-pro-v6.json",
@@ -549,7 +558,11 @@
       "agents/builtin-agent-team-manager-dsh-glm-5-3-flash-v8.json",
       "agents/builtin-agent-team-manager-dsh-minimax-m3-v8.json",
       "agents/builtin-agent-team-manager-dsh-deepseek-pro-v8.json",
-      "agents/builtin-agent-team-manager-dsh-deepseek-flash-v8.json"
+      "agents/builtin-agent-team-manager-dsh-deepseek-flash-v8.json",
+      "agents/builtin-agent-developer-pi-glm-5-3-flash-v8.json",
+      "agents/builtin-agent-developer-dsh-glm-5-3-flash-v8.json",
+      "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v15.json",
+      "agents/builtin-agent-gpt-6-2-sol-team-manager-v16.json"
     ],
     "tool": [
       "tools/software-development.detect-test-entry-v1.json",
