@@ -249,17 +249,32 @@ impl Package {
                     .map_err(|_| invalid("领域对象 Schema 不可用"))?;
             }
         }
-        if let Some(runtime) = &manifest.runtime
-            && (!runtime.entry.starts_with("runtime/")
+        if let Some(runtime) = &manifest.runtime {
+            // Name the cause: the Agent that wrote the package has to correct it.
+            if !runtime.entry.starts_with("runtime/")
                 || !(runtime.entry.ends_with(".mjs") || runtime.entry.ends_with(".wasm"))
-                || !files.contains_key(&runtime.entry)
-                || runtime.handlers.is_empty()
-                || runtime
-                    .handlers
-                    .keys()
-                    .any(|name| !is_identifier(name) || !name.starts_with(&prefix)))
-        {
-            return Err(invalid("领域运行入口或处理器无效"));
+            {
+                return Err(invalid(format!(
+                    "领域运行入口 {} 必须位于 runtime/ 下，且是 .mjs 或 .wasm 文件",
+                    runtime.entry
+                )));
+            }
+            if !files.contains_key(&runtime.entry) {
+                return Err(invalid(format!("领域运行入口 {} 不在包内", runtime.entry)));
+            }
+            if runtime.handlers.is_empty() {
+                return Err(invalid("领域运行入口没有声明任何处理器"));
+            }
+            if let Some(name) = runtime
+                .handlers
+                .keys()
+                .find(|name| !is_identifier(name) || !name.starts_with(&prefix))
+            {
+                return Err(invalid(format!(
+                    "领域处理器 {name} 必须是有效标识符，并以领域标识加点开头（{prefix}）；领域标识取自 domain.json 顶层 id（{}），不是业务标识",
+                    manifest.id
+                )));
+            }
         }
         if let Some(runtime) = &manifest.runtime {
             if let Some(handler) = &runtime.project_connection {

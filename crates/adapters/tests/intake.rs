@@ -377,6 +377,19 @@ fn intake_package_installs_with_zero_extensions_and_rejects_missing_capabilities
         "expected missing handler name in error: {err}"
     );
 
+    // A handler outside the package's own domain id is refused by name, so the
+    // Agent that wrote it can correct the exact handler.
+    let foreign_handler_zip = mutate_archive_manifest(archive(), |manifest| {
+        manifest["version"] = json!("0.1.3");
+        manifest["runtime"]["handlers"]["other-domain.report.process"] = json!({});
+    });
+    let err = packages.install(&foreign_handler_zip).unwrap_err();
+    assert!(
+        err.message.contains("other-domain.report.process")
+            && err.message.contains("domain.json 顶层 id"),
+        "expected the offending handler and the rule in the error: {err}"
+    );
+
     // 4. Negotiation rejection: requiring a missing extension group must fail naming it.
     let missing_ext_zip = mutate_archive_manifest(archive(), |manifest| {
         manifest["version"] = json!("0.1.2");
