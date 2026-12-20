@@ -2,6 +2,10 @@
 
 **状态：2026-12-21 待评审，未实施。** 本文是方案，不代表已实现。依据 `restore/cleanup-regressions`（`b33f2197`）的源码盘点编写，行号以该提交为准。
 
+**评审决定（2026-12-21）**：
+- **本期范围是 T0–T5。** T2（实现注册表重构）保留在本期：它的主要收益是代码整洁，去掉手写名单和按名称的 `match` 分发，这一点同样重要。
+- **T6（运行时目录覆盖）本期不做。** 改描述或 schema 时，用 RPC 写入新修订即可。
+
 ## 0. 目标
 
 **目标。** L0/L1 暴露的每一个工具，其"定义"都来自外部 JSON 文件，Rust 只保留"实现"。
@@ -142,14 +146,14 @@ register_handler!(id = "workflow.start", contract = HandlerContract::project_wri
 | T5.2 描述符生成 | `engineering/src/lib.rs:85-226` 与 `core_workspace.rs:201-236` 的描述符改为"读取嵌入的清单 + 按扩展 id 过滤注册表"，不再手写处理器列表 |
 | T5.3 与外部扩展同构 | 内置扩展清单使用与 `extensions/material-document` 签名扩展相同的清单 schema（不要求签名），内置与外部两条加载路径共用一个校验器 |
 
-### T6（可选）运行时目录覆盖
+### T6 运行时目录覆盖（本期不做）
 
 | 工作项 | 内容 |
 |---|---|
 | T6.1 覆盖目录 | 新增 `devdesk-host --catalog-overlay <dir>`：启动时读取目录中的 identity JSON，走标准的新修订写入路径（`source_definitions` 只增）和 T1.2 的校验，不替换嵌入内容 |
 | T6.2 权限 | 只允许运营者在启动参数中指定；记录审计事件；目录中的工具只能绑定已注册的实现 |
 
-这一项让"改描述或 schema"不再需要重新构建 Host。若认为当前用 RPC 写新修订已经够用，可以不做。
+这一项能让"改描述或 schema"不必重新构建 Host。但现在用 RPC 写入新修订已经能达到同样效果，所以本期不做。
 
 ## 4. 测试与验收
 
@@ -175,4 +179,5 @@ register_handler!(id = "workflow.start", contract = HandlerContract::project_wri
 
 ## 6. 工作量粗估
 
-T0–T1 约 1 周；T2 约 2 周；T3 约 1 周；T4 约 1.5 周；T5 约 1 周；T6 约 0.5 周（可选）。
+本期：T0–T1 约 1 周；T2 约 2 周；T3 约 1 周；T4 约 1.5 周；T5 约 1 周。
+不在本期：T6 约 0.5 周。
