@@ -101,6 +101,36 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     Some(out)
 }
 
+/// The signed `service_schema.materials` names platform material operations
+/// (for example `recognize` for OCR); a file type or an unknown name there
+/// signs a service that can never call the platform's material processing.
+pub(in crate::domains) fn material_issues(h1: &Value) -> Vec<String> {
+    let catalog = crate::material_processor::catalog(false);
+    let known: std::collections::BTreeSet<&str> = catalog["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|service| service["operations"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    let unknown: Vec<&str> = h1["contract"]["service_schema"]["materials"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|name| !known.contains(name))
+        .collect();
+    if unknown.is_empty() {
+        return Vec::new();
+    }
+    vec![format!(
+        "service_schema.materials 只能写平台材料处理操作（{}），用于授权服务调用平台能力（例如 OCR 用 recognize）；\
+         接收的文件类型不写在这里，写在服务页面提示 ui.files.accept。不认识：{}",
+        known.into_iter().collect::<Vec<_>>().join("、"),
+        unknown.join("、")
+    )]
+}
+
 /// Why the manifest a delivery must carry could not exist: the parts the
 /// criteria fix (package id, business, service block, RPC) checked against
 /// the manifest schema itself, with the SDK-required fields the criteria
@@ -207,5 +237,23 @@ mod tests {
         assert!(issues.contains("/id"), "{issues}");
         assert!(issues.contains("/requires/rpc/0"), "{issues}");
         assert!(issues.contains("/services/0/dependencies/0"), "{issues}");
+    }
+
+    #[test]
+    fn materials_name_platform_operations_not_file_types() {
+        // Round 7 signed materials: ["image/png"], so the service could never
+        // call the platform's OCR and every value came back empty.
+        let with = |materials: Value| {
+            signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+                "frontend":"headless","delivery_modes":["none"],
+                "service_schema":{"materials":materials}}))
+        };
+        let issues = material_issues(&with(json!(["image/png"])));
+        assert!(
+            issues[0].contains("image/png") && issues[0].contains("recognize"),
+            "{issues:?}"
+        );
+        assert!(material_issues(&with(json!(["recognize"]))).is_empty());
+        assert!(material_issues(&with(json!([]))).is_empty());
     }
 }

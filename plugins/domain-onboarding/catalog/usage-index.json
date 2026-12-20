@@ -318,6 +318,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -532,6 +541,15 @@
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
       }
     ],
     "builtin-tool-material-process:4": [
@@ -707,6 +725,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3:1",
         "name": "Domain Business Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -774,6 +801,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -950,6 +986,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:4",
+        "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:1",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -1017,6 +1062,15 @@
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect:5",
+        "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1382,6 +1436,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -1526,6 +1589,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1557,6 +1629,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1598,6 +1679,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -1629,6 +1719,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1670,6 +1769,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1701,6 +1809,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1742,6 +1859,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1773,6 +1899,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1814,6 +1949,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1845,6 +1989,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1886,6 +2039,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -1917,6 +2079,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1958,6 +2129,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -1989,6 +2169,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2030,6 +2219,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -2061,6 +2259,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2102,6 +2309,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2133,6 +2349,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2174,6 +2399,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -2205,6 +2439,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2246,6 +2489,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -2282,6 +2534,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -2313,6 +2574,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2898,6 +3168,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -3114,6 +3393,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:1",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -3285,6 +3573,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3:1",
         "name": "Domain Business Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -3352,6 +3649,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -3528,6 +3834,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:4",
+        "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:1",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -3595,6 +3910,15 @@
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect:5",
+        "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -3960,6 +4284,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -4311,6 +4644,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4342,6 +4684,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4383,6 +4734,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -4414,6 +4774,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4455,6 +4824,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4486,6 +4864,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4527,6 +4914,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4558,6 +4954,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4599,6 +5004,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4630,6 +5044,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4671,6 +5094,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -4702,6 +5134,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4743,6 +5184,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -4774,6 +5224,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4815,6 +5274,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -4846,6 +5314,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4887,6 +5364,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4918,6 +5404,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4959,6 +5454,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -4990,6 +5494,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -5031,6 +5544,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -5067,6 +5589,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -5098,6 +5629,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -5645,6 +6185,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -5856,6 +6405,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/11",
         "kind": "reference"
@@ -6178,6 +6736,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -6389,6 +6956,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -6711,6 +7287,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -6922,6 +7507,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/12",
         "kind": "reference"
@@ -7244,6 +7838,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -7455,6 +8058,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -7777,6 +8389,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -7988,6 +8609,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
@@ -8310,6 +8940,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -8521,6 +9160,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/16",
         "kind": "reference"
@@ -8843,6 +9491,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -9059,6 +9716,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:1",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9230,6 +9896,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3:1",
         "name": "Domain Business Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -9297,6 +9972,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -9662,6 +10346,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -9806,6 +10499,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9837,6 +10539,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9878,6 +10589,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -9909,6 +10629,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9950,6 +10679,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9981,6 +10719,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10022,6 +10769,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10053,6 +10809,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10094,6 +10859,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -10125,6 +10899,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10166,6 +10949,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -10197,6 +10989,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10238,6 +11039,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -10269,6 +11079,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10310,6 +11129,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -10341,6 +11169,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10382,6 +11219,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10413,6 +11259,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10454,6 +11309,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -10485,6 +11349,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10526,6 +11399,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -10562,6 +11444,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -10593,6 +11484,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -10955,6 +11855,15 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11385,6 +12294,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -11596,6 +12514,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/18",
         "kind": "reference"
@@ -11918,6 +12845,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -12129,6 +13065,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12451,6 +13396,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -12662,6 +13616,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -12984,6 +13947,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -13195,6 +14167,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -13517,6 +14498,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -13728,6 +14718,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -14050,6 +15049,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -14266,6 +15274,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:1",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -14437,6 +15454,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3:1",
         "name": "Domain Business Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -14504,6 +15530,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -14680,6 +15715,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:4",
+        "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:1",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -14747,6 +15791,15 @@
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect:5",
+        "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15112,6 +16165,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -15463,6 +16525,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -15494,6 +16565,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15535,6 +16615,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:1",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -15566,6 +16655,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15607,6 +16705,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15638,6 +16745,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15679,6 +16795,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -15710,6 +16835,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15751,6 +16885,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:1",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -15782,6 +16925,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15823,6 +16975,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -15854,6 +17015,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15895,6 +17065,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:1",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -15926,6 +17105,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -15967,6 +17155,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:1",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -15998,6 +17195,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -16039,6 +17245,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:1",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -16070,6 +17285,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -16111,6 +17335,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:1",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -16142,6 +17375,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -16183,6 +17425,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:1",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -16219,6 +17470,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:3",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -16250,6 +17510,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -16797,6 +18066,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -17008,6 +18286,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -17330,6 +18617,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -17541,6 +18837,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -17863,6 +19168,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -18074,6 +19388,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -18396,6 +19719,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -18607,6 +19939,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -18929,6 +20270,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -19140,6 +20490,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/8",
         "kind": "reference"
@@ -19462,6 +20821,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -19673,6 +21041,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -19995,6 +21372,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:2",
         "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -20206,6 +21592,15 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -21376,6 +22771,26 @@
         "kind": "reference"
       }
     ],
+    "domain-onboarding.skill.analyst:5": [
+      {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "domain-onboarding.skill.architect:2": [
       {
         "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:1",
@@ -21625,6 +23040,26 @@
         "kind": "reference"
       }
     ],
+    "domain-onboarding.skill.architect:5": [
+      {
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:4",
+        "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect:5",
+        "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "domain-onboarding.skill.coordinator:10": [
       {
         "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:6",
@@ -21704,6 +23139,26 @@
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "domain-onboarding.skill.coordinator:16": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.pi-glm-5-3-flash:12",
+        "name": "Onboarding Coordination Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator:8",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -22209,6 +23664,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:2",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -22231,6 +23695,15 @@
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22263,6 +23736,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:2",
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -22285,6 +23767,15 @@
         "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22317,6 +23808,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
@@ -22339,6 +23839,15 @@
         "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22371,6 +23880,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -22393,6 +23911,15 @@
         "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22425,6 +23952,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:2",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -22447,6 +23983,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22479,6 +24024,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:2",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -22501,6 +24055,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22533,6 +24096,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:2",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
@@ -22555,6 +24127,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22587,6 +24168,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:2",
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -22609,6 +24199,15 @@
         "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22641,6 +24240,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:2",
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -22663,6 +24271,15 @@
         "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22695,6 +24312,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.pi:2",
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -22717,6 +24343,15 @@
         "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -22749,6 +24384,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:2",
         "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -22776,6 +24420,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:4",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -22798,6 +24451,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -23530,6 +25192,17 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "domain-onboarding.skill.engineer:8": [
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -24578,6 +26251,215 @@
         "kind": "reference"
       }
     ],
+    "domain-onboarding.skill.reviewer:5": [
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:5",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.dsh-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-deepseek-pro:5",
+        "name": "Independent Requirements Review Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi-minimax-m3:5",
+        "name": "Independent Requirements Review Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.pi:5",
+        "name": "Independent Requirements Review Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3-flash:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3:5",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer:7",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "domain-onboarding.skill.tester:2": [
       {
         "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-2-sol-high:1",
@@ -24991,6 +26873,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:4",
+        "name": "Domain Business Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.pi-glm-5-3:1",
         "name": "Domain Business Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -25058,6 +26949,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:5",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 5,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -25913,6 +27813,15 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:7",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"

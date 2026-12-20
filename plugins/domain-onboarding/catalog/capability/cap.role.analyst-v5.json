@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.analyst",
+  "revision": 5,
+  "scope": "global",
+  "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+  "role_refs": [
+    "domain-onboarding.role.analyst:1"
+  ],
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": [
+    "domain-onboarding.skill.analyst:5"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.analysis:1"
+  ]
+}
