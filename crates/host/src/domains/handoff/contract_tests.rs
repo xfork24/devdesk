@@ -1,6 +1,27 @@
 use super::*;
 
+/// The criteria stored in the delegation contract, written out as the
+/// delegating side stores them.
+fn criteria(service_schema: Value) -> Value {
+    let field = |k: &str| service_schema.get(k).cloned().unwrap_or(Value::Null);
+    let list = |k: &str| service_schema.get(k).cloned().unwrap_or_else(|| json!([]));
+    let count = |k: &str| service_schema.get(k).cloned().unwrap_or_else(|| json!(0));
+    json!({"package_id":"demo","business":{"id":"x","entry":"none"},
+        "service":{"id":"demo.delivery","version":1,"handler":"string","internal":false,"modes":["none"],
+            "input_schema":field("input_schema"),"output_schema":field("output_schema"),
+            "materials":list("materials"),"dependencies":list("dependencies"),
+            "operations":field("operations"),"resources":field("resources"),
+            "min_files":count("min_files"),"max_files":count("max_files")},
+        "requires_rpc":[],"first_package":{"businesses":1,"has_ui":false}})
+}
+
 fn ticket() -> Value {
+    let mut ticket = ticket_without_criteria();
+    ticket["source_basis"]["acceptance_criteria"] = criteria(json!({}));
+    ticket
+}
+
+fn ticket_without_criteria() -> Value {
     json!({"request":{"entry":SERVICE_ENTRY,"request_key":"demo","destination":"engineering",
         "data":{"service":"software-development.package-delivery","title":"example","acceptance":"acceptance","materials":[]}},
         "source_basis":{"authorization_digest":"a".repeat(64),"digest":"b".repeat(64),"output_id":"result","confirmation_id":"h1",
@@ -99,8 +120,9 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
             .contains("demo.delivery")
     );
     assert!(projected.get("service").is_none());
-    let manifest = json!({"id":"demo","version":"1.2.3","services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"]}],
-       "businesses":[{"id":"x","services":[{"id":"demo.delivery","version":1}]}]});
+    let manifest = json!({"id":"demo","version":"1.2.3","has_ui":false,"requires":{"rpc":[]},
+       "services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"]}],
+       "businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
     let mut proof = json!({"commit":"abc"});
     candidate(&t, &manifest, &mut proof).unwrap();
     assert_eq!(proof["candidate"]["confirmation_id"], "h1");
@@ -117,14 +139,12 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
 }
 
 #[test]
-fn extension_metadata_does_not_copy_customer_evidence() {
-    let source = json!({"domain":"test","revision":1,"mode":"light","items":[
-        {"id":"D01.a","method":"domain","title":"private title","owner":"private person","evidence":"private source","acceptance":"private case","links":["D02.a"],"refs":["test.flow:2","/private/document.pdf"]},
-        {"id":"D04.b","method":"workflow","title":"private flow","owner":"private person","evidence":"private source","acceptance":"private case","links":[],"refs":["builtin-tool-material-process:4"]}
+fn the_contract_blueprint_reaches_the_developer_without_customer_evidence() {
+    // The public blueprint as the delegating side writes it into the contract.
+    let public = json!({"domain":"test","revision":1,"mode":"light","items":[
+        {"id":"D01.a","title":"D01.a","method":"domain","owner":"业务负责人","evidence":"原签署定义","acceptance":"按已签服务契约验收","links":["D02.a"],"refs":["test.flow:2"]},
+        {"id":"D04.b","title":"D04.b","method":"workflow","owner":"业务负责人","evidence":"原签署定义","acceptance":"按已签服务契约验收","links":[],"refs":["builtin-tool-material-process:4"]}
     ]});
-    let public = public_blueprint(&source);
-    assert_eq!(public["items"][0]["refs"], json!(["test.flow:2"]));
-    assert!(!public.to_string().contains("private"));
 
     let mut t = ticket();
     t["source_basis"]["public_blueprint"] = public;
@@ -148,4 +168,74 @@ fn extension_metadata_does_not_copy_customer_evidence() {
         facts["blueprint_scope"]["reused"],
         json!(["D04.b(builtin-tool-material-process:4)"])
     );
+}
+
+/// The failure of the fifth acceptance run: the signed contract lists the
+/// materials and file counts of the service, the developer left them out, and
+/// only the delegating side noticed.
+#[test]
+fn a_candidate_without_the_signed_materials_is_refused_before_delivery_and_the_developer_is_told() {
+    let mut t = ticket_without_criteria();
+    t["source_basis"]["contract"]["service_schema"] = json!({
+        "input_schema":{"type":"object"},"output_schema":{"type":"object"},
+        "materials":["image/png"],"min_files":1,"max_files":200});
+    t["source_basis"]["acceptance_criteria"] =
+        criteria(t["source_basis"]["contract"]["service_schema"].clone());
+
+    let mut projected = t["request"]["data"].clone();
+    feature(&t, &mut projected).unwrap();
+    let told = projected["implementation_context"]["instructions"]
+        .as_str()
+        .unwrap();
+    for needed in ["acceptance_criteria", "image/png", "max_files", "200"] {
+        assert!(told.contains(needed), "the developer is not told {needed}");
+    }
+
+    let service = json!({"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"],
+        "input_schema":{"type":"object"},"output_schema":{"type":"object"}});
+    let mut manifest = json!({"id":"demo","version":"1.2.3","has_ui":false,"requires":{"rpc":[]},
+        "services":[service],"businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
+    let refused = candidate(&t, &manifest, &mut json!({"commit":"abc"}))
+        .unwrap_err()
+        .message;
+    for field in [
+        "service.materials",
+        "service.min_files",
+        "service.max_files",
+    ] {
+        assert!(refused.contains(field), "{refused}");
+    }
+    manifest["services"][0]["materials"] = json!(["image/png"]);
+    manifest["services"][0]["min_files"] = json!(1);
+    manifest["services"][0]["max_files"] = json!(200);
+    candidate(&t, &manifest, &mut json!({"commit":"abc"})).unwrap();
+}
+
+#[test]
+fn a_request_stored_without_criteria_cannot_be_accepted() {
+    let t = ticket_without_criteria();
+    assert!(validate(&t).unwrap_err().message.contains("验收标准"));
+}
+
+/// Each modification delegation carries its own acceptance criteria: a later
+/// change of requirements is accepted against the later contract only.
+#[test]
+fn successive_modification_delegations_are_each_accepted_against_their_own_contract() {
+    let mut first = ticket();
+    first["request"]["data"]["service"] = json!("software-development.package-repair");
+    first["request"]["data"]["repair_of"] = json!({"delegation_id":"a".repeat(64),"report_digest":"b".repeat(64),"defect":"service block lacks the file counts"});
+    first["source_basis"]["acceptance_criteria"] = criteria(json!({"max_files":200}));
+    let mut second = first.clone();
+    second["request"]["data"]["repair_of"]["defect"] =
+        json!("requirements changed: up to 300 images");
+    second["source_basis"]["acceptance_criteria"] = criteria(json!({"max_files":300}));
+    validate(&first).unwrap();
+    validate(&second).unwrap();
+    let mut manifest = json!({"id":"demo","version":"1.0.1","has_ui":false,"requires":{"rpc":[]},
+        "services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"],"max_files":200}],
+        "businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
+    candidate(&first, &manifest, &mut json!({"commit":"c1"})).unwrap();
+    assert!(candidate(&second, &manifest, &mut json!({"commit":"c1"})).is_err());
+    manifest["services"][0]["max_files"] = json!(300);
+    candidate(&second, &manifest, &mut json!({"commit":"c2"})).unwrap();
 }

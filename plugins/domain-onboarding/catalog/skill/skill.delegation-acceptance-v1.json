@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "domain-onboarding.skill.delegation-acceptance",
+  "revision": 1,
+  "scope": "global",
+  "name": "Delegation Acceptance Review",
+  "data": {
+    "body": "# 委托交付按契约验收（verify_delivery）\n\n复核委托研发的交付时：\n\n- **只按委托契约的验收标准判断交付是否合格**：委托里存有验收标准（`source_basis.acceptance_criteria`，含包结构与公开验收用例），实施方候选核验已按它通过、委托方 build 也只按它验收。不得以验收标准之外的要求（个人偏好、标准里没有的字段或用例）判定不合格或退回实现；留验结果不决定本次交付是否合格。发现需求本身需要改变（例如留验暴露的新场景），在 `outputs.result.summary` 写明并报告主管，由主管发修改委托，不要把它当作本次交付的缺陷。\n"
+  }
+}

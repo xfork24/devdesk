@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const skill = readFileSync(new URL("../catalog/skills/domain-package-authoring-v3.md", import.meta.url), "utf8");
+const skill = readFileSync(new URL("../catalog/skills/domain-package-authoring-v4.md", import.meta.url), "utf8");
 const script = skill.match(/```js\n(\/\/ 用法: node selfcheck\.mjs[\s\S]*?)```/)[1];
 const dir = mkdtempSync(join(tmpdir(), "selfcheck-"));
 const scriptPath = join(dir, "selfcheck.mjs");
@@ -38,7 +38,7 @@ test("a legacy handler outside the domain id is refused, as the Host refuses it"
   assert.match(r.stdout, /pile-daily-report\.generate\.process 必须以 pile-daily\. 开头/);
 });
 
-// The Host compares the delivered service block with the signed service_schema after the build
+// The Host compares the delivered service block with the acceptance criteria after the build
 // and refuses any difference. This is the case round 5 failed on: materials and file counts missing.
 function pkgWithService(service) {
   const root = mkdtempSync(join(tmpdir(), "pkg-"));
@@ -66,7 +66,7 @@ const delivered = {
   materials: ["打桩记录图片（media_type=image/png）"], min_files: 1, max_files: 200,
 };
 
-test("a service block equal to the signed service_schema passes, ignoring descriptions and required order", () => {
+test("a service block equal to the acceptance criteria passes, ignoring descriptions and required order", () => {
   assert.match(checkSigned(pkgWithService(delivered)).stdout, /SELFCHECK OK/);
 });
 
@@ -74,7 +74,7 @@ test("a service block without the signed materials and file counts is refused, a
   const { materials, min_files, max_files, ...bare } = delivered;
   const r = checkSigned(pkgWithService(bare));
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout, /materials 必须等于已签 service_schema\.materials/);
+  assert.match(r.stdout, /materials 必须等于验收标准 service\.materials/);
   assert.match(r.stdout, /min_files/);
   assert.match(r.stdout, /max_files/);
 });

@@ -1019,3 +1019,30 @@ fn t03_diagnosis_cannot_preload_a_route_code_or_editable_candidate() {
     ordinary.as_object_mut().unwrap().remove("diagnosis");
     assert!(!policy.is_valid(&ordinary));
 }
+
+/// The criteria both sides accept a delegation against are described by the
+/// published contract, including every case in the two sides' shared table.
+#[test]
+fn delegation_acceptance_criteria_follow_the_published_contract() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../host/src/domains/package_acceptance_cases.json"
+    ))
+    .unwrap();
+    for case in cases {
+        SCHEMAS.assert_valid(
+            "delegation-acceptance-criteria.schema.json",
+            &case["criteria"],
+        );
+    }
+    let mut extra = json!({"package_id":"demo","business":{"id":"b","entry":"none"},"requires_rpc":[],
+        "service":{"id":"demo.s","version":1,"handler":"string","internal":false,"modes":["none"],
+            "input_schema":null,"output_schema":null,"materials":[],"dependencies":[],
+            "operations":null,"resources":null,"min_files":0,"max_files":0}});
+    SCHEMAS.assert_valid("delegation-acceptance-criteria.schema.json", &extra);
+    extra["unsigned_rule"] = json!(true);
+    assert!(
+        !SCHEMAS
+            .validator("delegation-acceptance-criteria.schema.json")
+            .is_valid(&extra)
+    );
+}

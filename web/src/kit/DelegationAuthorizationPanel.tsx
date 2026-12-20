@@ -16,6 +16,11 @@ export type DelegationCandidate = {
 export type ServiceDependencySpec = {
   service: string;
   version: number;
+  /** `bound`, `missing`, or `stale` when a package was reinstalled since the binding was approved. */
+  status?: "bound" | "missing" | "stale";
+  /** The approved binding that a re-authorization replaces. */
+  binding_id?: string | null;
+  target_project_id?: string | null;
 };
 
 export type ServiceBindingSpec = {
@@ -46,6 +51,8 @@ export type DelegationBlockDetails = {
   locked_destination?: string | null;
   candidate_projects?: DelegationCandidate[];
   service_bindings?: ServiceBindingSpec[];
+  /** Some approved binding names a package that was since reinstalled. */
+  bindings_stale?: boolean;
 };
 
 type Props = {
@@ -74,8 +81,16 @@ export function DelegationAuthorizationPanel({
   const authorizationExists = details.authorization_exists === true;
   const entryName = details.entry_name?.trim() || "sdk.domain-package.v2";
   const locked = details.locked_destination?.trim() || "";
+  const boundDestination =
+    bindings
+      .flatMap((spec) => spec.dependencies)
+      .find((dep) => dep.target_project_id)?.target_project_id ?? "";
   const defaultDestination =
-    locked || details.suggested_destination?.trim() || candidates[0]?.id || "";
+    locked ||
+    details.suggested_destination?.trim() ||
+    boundDestination ||
+    candidates[0]?.id ||
+    "";
 
   const inSandbox = typeof window !== "undefined" && window.self !== window.top;
   const [destination, setDestination] = useState(defaultDestination);
@@ -153,6 +168,10 @@ export function DelegationAuthorizationPanel({
               target_project_id: dest,
               target_service: dep.service,
               target_version: dep.version,
+              // Re-authorizing replaces the approved binding by its id.
+              ...(dep.binding_id
+                ? { expected_binding_id: dep.binding_id }
+                : {}),
             });
           }
         }
@@ -215,17 +234,20 @@ export function DelegationAuthorizationPanel({
   }
 
   const actionsNeeded: string[] = [];
+  const bindingsStale = details.bindings_stale === true;
   if (!inSandbox && autoBind && bindings.length > 0)
-    actionsNeeded.push("绑定服务");
+    actionsNeeded.push(bindingsStale ? "重新授权服务绑定" : "绑定服务");
   if (!selectedEntryReady) actionsNeeded.push("发布接单入口");
   if (!authorizationExists) actionsNeeded.push("登记授权");
   const actionPrefix =
     actionsNeeded.length > 0 ? `一键${actionsNeeded.join("、")}` : "完成配置";
   const actionLabel = canRetry ? `${actionPrefix}并重试此步骤` : actionPrefix;
 
-  const heading = authorizationExists
-    ? "需要目标研发项目发布委托接单入口"
-    : "需要项目负责人完成研发委托授权";
+  const heading = bindingsStale
+    ? "软件开发包或领域接入包已重装，需要重新授权服务绑定"
+    : authorizationExists
+      ? "需要目标研发项目发布委托接单入口"
+      : "需要项目负责人完成研发委托授权";
 
   return (
     <div

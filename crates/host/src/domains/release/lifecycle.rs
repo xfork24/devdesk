@@ -661,6 +661,26 @@ fn check_delegation_entry_status(
     }
 }
 
+/// Every dependency binding of the project's services with its status
+/// (`bound`, `missing`, `stale`), keyed by consumer service and version.
+fn dependency_bindings(workspace: &Workspace, project: &str) -> Vec<(String, u64, Vec<Value>)> {
+    let Ok(packages) = workspace.domain_packages() else {
+        return Vec::new();
+    };
+    let Ok((_, _, services)) = packages.service_catalog(project) else {
+        return Vec::new();
+    };
+    services
+        .iter()
+        .filter_map(|svc| {
+            let id = svc["id"].as_str()?;
+            let version = svc["version"].as_u64()?;
+            let deps = crate::services::binding_status(workspace, project, id, version).ok()?;
+            (!deps.is_empty()).then(|| (id.to_owned(), version, deps))
+        })
+        .collect()
+}
+
 pub(super) fn delegation_authorization_block_reason(
     workspace: &Workspace,
     engine: &Engine,
@@ -700,6 +720,17 @@ pub(super) fn delegation_authorization_block_reason(
     };
     if !needs_delegation {
         return None;
+    }
+    // A reinstalled package leaves the approved bindings naming the old
+    // package; the delegation cannot go out until they are authorized again.
+    if dependency_bindings(workspace, &h.instance.project_id)
+        .iter()
+        .any(|(_, _, deps)| deps.iter().any(|d| d["status"] == "stale"))
+    {
+        return Some(
+            "软件开发包或领域接入包已重装，原服务绑定已失效，请在研发委托授权面板一键重新授权后继续"
+                .into(),
+        );
     }
     let entry_name = if definition["contract"].is_object() {
         super::super::handoff::SERVICE_ENTRY
@@ -860,38 +891,17 @@ pub(super) fn delegation_authorization_block_details(
             entry_name,
         )
     });
-    let mut service_bindings = Vec::new();
-    if let Ok((_, _, services)) = packages.service_catalog(&h.instance.project_id) {
-        for svc in services {
-            let Some(service_id) = svc.get("id").and_then(Value::as_str) else {
-                continue;
-            };
-            let Some(version) = svc.get("version").and_then(Value::as_u64) else {
-                continue;
-            };
-            let deps: Vec<Value> = svc
-                .get("dependencies")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|dep| {
-                    let target_service = dep.get("service").and_then(Value::as_str)?;
-                    let target_version = dep.get("version").and_then(Value::as_u64)?;
-                    Some(json!({
-                        "service": target_service,
-                        "version": target_version,
-                    }))
-                })
-                .collect();
-            if !deps.is_empty() {
-                service_bindings.push(json!({
-                    "service": service_id,
-                    "version": version,
-                    "dependencies": deps,
-                }));
-            }
-        }
-    }
+    let service_bindings: Vec<Value> = dependency_bindings(workspace, &h.instance.project_id)
+        .into_iter()
+        .map(|(service, version, deps)| {
+            json!({"service": service, "version": version, "dependencies": deps})
+        })
+        .collect();
+    let bindings_stale = service_bindings.iter().any(|s| {
+        s["dependencies"]
+            .as_array()
+            .is_some_and(|deps| deps.iter().any(|d| d["status"] == "stale"))
+    });
     Some(json!({
         "root": h.record.id,
         "confirmation_id": confirmation_id,
@@ -913,6 +923,7 @@ pub(super) fn delegation_authorization_block_details(
         "locked_destination": locked_destination,
         "candidate_projects": candidate_projects,
         "service_bindings": service_bindings,
+        "bindings_stale": bindings_stale,
     }))
 }
 
@@ -1058,8 +1069,8 @@ pub(super) fn check_decision(tag: &str, decision: &Value, candidate: &Value) -> 
 }
 pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value) -> Result<()> {
     let trial = &candidate["trial"];
-    let (effective, refs) =
-        retests::effective(engine, text(candidate, "requirements")?, definition)?;
+    let (signed, refs) = retests::effective(engine, text(candidate, "requirements")?, definition)?;
+    let effective = deciding_cases(&signed, candidate.get("acceptance_criteria"));
     require(
         trial.get("retests").cloned().unwrap_or_else(|| json!([])) == refs,
         "复测清单已变化，请按原签条款和新增反例重新试装",
@@ -1210,6 +1221,41 @@ fn compile(model: &Value, root: &std::path::Path, archive: &std::path::Path) -> 
     )
 }
 
+/// The cases that decide whether a delegated delivery is accepted: exactly the
+/// tests stored in its delegation contract. Without a delegation, every signed
+/// case decides.
+fn deciding_cases(signed: &Value, criteria: Option<&Value>) -> Value {
+    let mut out = signed.clone();
+    if let Some(tests) = criteria
+        .map(|c| &c["verification"])
+        .filter(|t| t.is_object())
+    {
+        out["verification"] = tests.clone();
+    }
+    out
+}
+
+/// Runs only the hold-out cases and reports the outcome without refusing.
+fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
+    let mut only = signed.clone();
+    if let Some(cases) = only["verification"]["cases"].as_array_mut() {
+        cases.retain(|case| case["kind"] == "holdout");
+    }
+    if only["verification"]["cases"]
+        .as_array()
+        .is_none_or(Vec::is_empty)
+    {
+        return json!({"passed": true, "cases": 0});
+    }
+    if let Some(object) = only["verification"].as_object_mut() {
+        object.remove("first");
+    }
+    match trial(archive, &only) {
+        Ok(_) => json!({"passed": true}),
+        Err(error) => json!({"passed": false, "reason": error.message}),
+    }
+}
+
 fn trial(archive: &std::path::Path, definition: &Value) -> Result<Value> {
     let sdk = sdk_root()?;
     let root = archive
@@ -1225,9 +1271,7 @@ fn trial(archive: &std::path::Path, definition: &Value) -> Result<Value> {
         .args(["-E", "-B"])
         .arg(sdk.join("lib/materials/domain_trial.py"))
         .current_dir(root);
-    if let Ok(endpoint) = std::env::var("DOCKER_HOST")
-        && endpoint.starts_with("unix:///")
-    {
+    if let Some(endpoint) = crate::material_processor::docker_endpoint() {
         cmd.env("DOCKER_HOST", endpoint);
     }
     let request = json!({"archive":archive,"capture":true,"host":std::env::current_exe().map_err(storage)?,
@@ -1316,10 +1360,16 @@ pub(super) fn prepare(
     }
     let plan = &definition["verification"];
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
+    let mut delegated_criteria: Option<Value> = None;
     if plan["kind"] == "service" {
         crate::services::release::preflight(&baseline, plan)?;
         let contract = packages.service_manifest(&bytes)?;
-        super::service_trial::contract(&contract, &definition, &baseline)?;
+        let criteria = super::acceptance_for(engine, request, &definition)?
+            .ok_or_else(|| err("blocked", "已签定义没有可验收的服务契约"))?;
+        super::service_trial::contract(&contract, &criteria)?;
+        if artifact.is_some() {
+            delegated_criteria = Some(criteria);
+        }
         if restoring_pilot {
             require(
                 impact::restored_pilot(
@@ -1338,8 +1388,26 @@ pub(super) fn prepare(
             packages.check_business_successor(change, &bytes)?;
         }
     }
-    let (effective, retests) = retests::effective(engine, &proof, &definition)?;
-    let mut build = trial(&archive, &effective)?;
+    let (signed, retests) = retests::effective(engine, &proof, &definition)?;
+    let effective = deciding_cases(&signed, delegated_criteria.as_ref());
+    // A delegated delivery that fails its contract's tests was refused before any
+    // effect; the implementing side has to change it.
+    let mut build = trial(&archive, &effective).map_err(|error| {
+        if delegated_criteria.is_some() {
+            let mut refused = err(devdesk_core::UPSTREAM_DEFECT_CODE, error.message.clone())
+                .technical_not_applied();
+            refused.context = error.context;
+            refused
+        } else {
+            error
+        }
+    })?;
+    // Hold-out cases stay with the delegating side and never refuse a delivery
+    // that meets its contract. Their outcome is kept for the delegating side,
+    // which sends a change delegation when one fails.
+    let holdout = delegated_criteria
+        .as_ref()
+        .map(|_| holdout_outcome(&archive, &signed));
     require(
         build["archive_sha256"] == MaterialRef::digest(&bytes) && build["domain"]["id"] == domain,
         "实际试装归档与候选不符",
@@ -1419,9 +1487,15 @@ pub(super) fn prepare(
         build["source"].get("archive").map(|_| &build["source"]),
         &bytes,
     )?;
-    let prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":title,"archive":package,
+    let mut prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":title,"archive":package,
         "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
         "baseline":baseline,"trial":result,"sample":sample,"plan":definition["verification"],"implementation":p["implementation"]});
+    if let Some(criteria) = delegated_criteria {
+        prepared["acceptance_criteria"] = criteria;
+    }
+    if let Some(outcome) = holdout {
+        prepared["holdout_cases"] = outcome;
+    }
     check_baseline(workspace, &definition, &prepared)?;
     let _guard = decisions::guard(run)?;
     check_trial(engine, &prepared, &definition)?;
@@ -1769,5 +1843,32 @@ mod tests {
         check_decision("release", &approval, &candidate).unwrap();
         approval["requirements_confirmation"] = json!("withdrawn");
         assert!(check_decision("release", &approval, &candidate).is_err());
+    }
+}
+
+#[cfg(test)]
+mod acceptance_tests {
+    use super::*;
+
+    #[test]
+    fn a_delegated_delivery_is_decided_by_its_contract_tests_only() {
+        let signed = json!({"verification":{"kind":"service","cases":[
+            {"kind":"positive"},{"kind":"holdout"}]}});
+        let criteria = json!({"verification":{"kind":"service","cases":[{"kind":"positive"}]}});
+        assert_eq!(
+            deciding_cases(&signed, Some(&criteria))["verification"],
+            criteria["verification"]
+        );
+        // Without a delegation every signed case still decides.
+        assert_eq!(deciding_cases(&signed, None), signed);
+    }
+
+    #[test]
+    fn a_contract_without_hold_out_cases_reports_nothing_to_hold_out() {
+        let signed = json!({"verification":{"kind":"service","cases":[{"kind":"positive"}]}});
+        assert_eq!(
+            holdout_outcome(std::path::Path::new("/nonexistent/c.zip"), &signed)["passed"],
+            true
+        );
     }
 }

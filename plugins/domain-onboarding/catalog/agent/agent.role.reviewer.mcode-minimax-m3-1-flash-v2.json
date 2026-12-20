@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.mcode-minimax-m3-1-flash",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · MCode · MiniMax M3.1 Flash",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.mcode-minimax-m3-1-flash:2",
+  "data": {}
+}

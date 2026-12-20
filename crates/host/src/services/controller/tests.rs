@@ -191,3 +191,52 @@ fn neutral_controller_call_recovers_question_result_and_stop() -> Result<()> {
     );
     Ok(())
 }
+
+/// Reinstalling the provider's package leaves the approved binding naming the
+/// old package. Its status says so, and re-authorizing it by its id restores it.
+#[test]
+fn a_binding_goes_stale_when_the_provider_is_reinstalled_and_is_authorized_again_by_its_id()
+-> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let (target, _) = install(&w, "beta", None)?;
+    let dep = json!({"service":"beta.check","version":1});
+    let (project, _) = install(&w, "alpha", Some(dep))?;
+    let status = |w: &Workspace| -> Result<Value> {
+        Ok(binding_status(w, &project, "alpha.check", 1)?[0].clone())
+    };
+    assert_eq!(status(&w)?["status"], "missing");
+    let spec = json!({"service":"alpha.check","version":1,"project_id":project,"enabled":true,
+        "target_project_id":target,"target_service":"beta.check","target_version":1});
+    let bind = |w: &Workspace, spec: &Value| -> Result<Value> {
+        Ledger::open(w)?.write(|tx| {
+            let op = Access::authorize(tx, &Credential::Local("op".into(), true), spec)?;
+            registry::admin(tx, w, &op, "service.bind", spec)
+        })
+    };
+    let first = bind(&w, &spec)?;
+    assert_eq!(status(&w)?["status"], "bound");
+
+    // The provider's package is reinstalled with other content.
+    let packages = w.domain_packages()?;
+    let service = json!({"id":"beta.check","version":1,"title":"Check v2","handler":"beta.check",
+        "internal":true,"input_schema":{"type":"object"},"modes":["interactive"]});
+    let installed = packages.install(&test_archive("beta", "1.0.1", Some(service)))?;
+    packages.activate(
+        text(&installed, "digest")?,
+        packages.epoch()?,
+        |_| Ok(()),
+        |_| Ok(()),
+    )?;
+
+    let stale = status(&w)?;
+    assert_eq!(stale["status"], "stale", "{stale}");
+    assert_eq!(stale["binding_id"], first["binding_id"]);
+    // Binding again without naming the approved binding is refused, as before.
+    assert!(bind(&w, &spec).is_err());
+    let mut again = spec.clone();
+    again["expected_binding_id"] = first["binding_id"].clone();
+    bind(&w, &again)?;
+    assert_eq!(status(&w)?["status"], "bound");
+    Ok(())
+}

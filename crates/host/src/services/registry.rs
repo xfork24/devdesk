@@ -80,6 +80,47 @@ pub(super) fn admin(
     tx.put("binding", &key, &b)?;
     Ok(b)
 }
+/// The operator bindings a consumer service needs, one per declared dependency:
+/// `bound`, `missing`, or `stale` when either package was reinstalled or changed
+/// version since the binding was approved (the binding then names the old
+/// package digests and has to be authorized again with its `binding_id`).
+pub(super) fn status(tx: &Tx<'_>, w: &Workspace, consumer: &Value) -> Result<Vec<Value>> {
+    let scope = super::scope(consumer)?;
+    let (digest, def) = definition(w, consumer)?;
+    let mut out = Vec::new();
+    for dep in def["dependencies"].as_array().into_iter().flatten() {
+        let found = tx
+            .get(
+                "binding",
+                &key(
+                    &scope,
+                    &dep["service"],
+                    &dep["version"],
+                    &Value::Null,
+                    &Value::Null,
+                ),
+            )?
+            .filter(|b| !b.is_null());
+        let (state, binding_id, project) = match &found {
+            None => ("missing", Value::Null, Value::Null),
+            Some(b) => {
+                let current = definition(w, &b["target"]).map(|(d, _)| d).ok();
+                let fresh = b["consumer"] == digest && current.is_some_and(|d| b["digest"] == d);
+                (
+                    if fresh { "bound" } else { "stale" },
+                    b["binding_id"].clone(),
+                    b["target"]["project_id"].clone(),
+                )
+            }
+        };
+        out.push(
+            json!({"service":dep["service"],"version":dep["version"],"status":state,
+            "binding_id":binding_id,"target_project_id":project}),
+        );
+    }
+    Ok(out)
+}
+
 fn permits(def: &Value, e: &Value) -> bool {
     def["dependencies"].as_array().is_some_and(|deps| {
         deps.iter()

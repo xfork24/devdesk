@@ -176,6 +176,17 @@ fn grantable_role(role: &str) -> Result<()> {
     )?;
     require(matches!(role, "requester" | "reviewer"), "角色无效")
 }
+/// Operator bindings of a consumer service's dependencies and whether each one
+/// is still valid for the installed packages. See `registry::status`.
+pub(crate) fn binding_status(
+    w: &Workspace,
+    project_id: &str,
+    service: &str,
+    version: u64,
+) -> Result<Vec<Value>> {
+    let consumer = json!({"project_id":project_id,"service":service,"version":version});
+    registry::status(&Ledger::open(w)?.read(), w, &consumer)
+}
 fn definition(w: &Workspace, p: &Value) -> Result<(String, Value)> {
     let (digest, _, services) = w
         .domain_packages()?

@@ -110,6 +110,7 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
     Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
 }
 
+mod acceptance_criteria;
 mod batches;
 mod candidates;
 mod coverage;
@@ -651,8 +652,12 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
     if managed {
         if let Some(contract) = h1.get("contract") {
             value["contract"] = contract.clone();
-            value["public_blueprint"] =
-                super::handoff::contract::public_blueprint(&h1["blueprint"]);
+            value["public_blueprint"] = public_blueprint(&h1["blueprint"]);
+            if let Some(criteria) =
+                acceptance_criteria::state(&retests::effective(engine, &confirmation_id, &h1)?.0)
+            {
+                value["acceptance_criteria"] = criteria;
+            }
         }
         if let Some(extension) = h1.get("extension") {
             value["extension"] = extension.clone();
@@ -662,6 +667,31 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
         }
     }
     Ok(value)
+}
+
+/// Only public identifiers and dependencies belong in a redistributable ZIP.
+/// H1 evidence, input text and acceptance examples stay in the source project.
+fn public_blueprint(plan: &Value) -> Value {
+    let items=plan["items"].as_array().into_iter().flatten().map(|item|{
+        let safe_refs = |list:&Value| list.as_array().into_iter().flatten().filter_map(Value::as_str)
+            .filter(|id|id.len()<=180 && id.bytes().all(|c|c.is_ascii_alphanumeric()||b"-._:".contains(&c)))
+            .map(str::to_owned).collect::<Vec<_>>();
+        let id=&item["id"];
+        json!({"id":id,"title":id,"method":item["method"],"owner":"业务负责人",
+               "evidence":"原签署定义","acceptance":"按已签服务契约验收","links":safe_refs(&item["links"]),"refs":safe_refs(&item["refs"])})
+    }).collect::<Vec<Value>>();
+    json!({"domain":plan["domain"],"revision":plan["revision"],"mode":plan["mode"],"items":items})
+}
+
+#[test]
+fn the_public_blueprint_carries_no_customer_evidence() {
+    let source = json!({"domain":"test","revision":1,"mode":"light","items":[
+        {"id":"D01.a","method":"domain","title":"private title","owner":"private person","evidence":"private source","acceptance":"private case","links":["D02.a"],"refs":["test.flow:2","/private/document.pdf"]},
+        {"id":"D04.b","method":"workflow","title":"private flow","owner":"private person","evidence":"private source","acceptance":"private case","links":[],"refs":["builtin-tool-material-process:4"]}
+    ]});
+    let public = public_blueprint(&source);
+    assert_eq!(public["items"][0]["refs"], json!(["test.flow:2"]));
+    assert!(!public.to_string().contains("private"));
 }
 
 // Agent inputs store the materialized digest. Tool arguments refer directly
@@ -748,6 +778,25 @@ fn implementation(engine: &Engine, request: &PlatformToolRequest) -> Result<Opti
     }
 }
 
+/// The acceptance criteria this build is held to: the ones stored with the
+/// delegation when it was requested, or, with no delegation, the Host states
+/// them from the same signed definition.
+fn acceptance_for(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    definition: &Value,
+) -> Result<Option<Value>> {
+    use devdesk_core::workflow_delegation as ledger;
+    let route = &request.arguments["implementation"];
+    if route["route"] == "delegated" {
+        let ticket = ledger::item(engine, &format!("out:{}", text(route, "delegation_id")?))?;
+        let stored = &ticket.value["source_basis"]["acceptance_criteria"];
+        require(stored.is_object(), "委托缺少验收标准，请重新发起委托")?;
+        return Ok(Some(stored.clone()));
+    }
+    Ok(acceptance_criteria::state(definition))
+}
+
 fn isolated_trial(
     engine: &Engine,
     project: &str,
@@ -791,9 +840,7 @@ fn isolated_trial(
         .current_dir(root);
     // Managed workers may require the same local Docker daemon as this Host.
     // Do not inherit remote endpoints, contexts or registry credentials.
-    if let Ok(endpoint) = std::env::var("DOCKER_HOST")
-        && endpoint.starts_with("unix:///")
-    {
+    if let Some(endpoint) = crate::material_processor::docker_endpoint() {
         trial.env("DOCKER_HOST", endpoint);
     }
     let host = std::env::current_exe().map_err(storage)?;

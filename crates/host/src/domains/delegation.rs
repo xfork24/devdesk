@@ -10,6 +10,9 @@ use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_has
 use uuid::Uuid;
 
 #[cfg(test)]
+#[path = "delegation/cancel_tests.rs"]
+mod cancel_tests;
+#[cfg(test)]
 #[path = "delegation/chain_tests.rs"]
 mod chain_tests;
 #[cfg(test)]
@@ -1095,15 +1098,36 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         // Revoking admission must not prevent stopping an existing child.
         // Never create a new receiver or grant access while cancelling.
         let Some(local) = ledger::get(&target, &format!("in:{id}"))? else {
-            require(
-                o["target_root"].is_null() && o["target_owner"].is_null(),
-                "已送达的委托缺少收件记录",
-            )?;
+            if o["target_root"].is_null() && o["target_owner"].is_null() {
+                ledger::update(
+                    source,
+                    &out,
+                    "cancelled",
+                    json!({"delivery":"not_received"}),
+                )?;
+                return Ok(());
+            }
+            // The receiving project removed its record together with the work
+            // it started (an operator purged it). Nothing is left to stop, so
+            // the cancellation is complete. A receiver whose work still exists
+            // without its record is inconsistent and is not settled here.
+            if let Some(root) = o["target_root"].as_str() {
+                match WorkflowHeaderFacts::read(&target, root) {
+                    Err(error) if error.code == "not_found" => {}
+                    Err(error) => return Err(error),
+                    Ok(_) => {
+                        return Err(err(
+                            "needs_reconciliation",
+                            "已送达的委托缺少收件记录，但受托流程仍在",
+                        ));
+                    }
+                }
+            }
             ledger::update(
                 source,
                 &out,
                 "cancelled",
-                json!({"delivery":"not_received"}),
+                json!({"delivery":"receiver_removed","target_root":o["target_root"]}),
             )?;
             return Ok(());
         };

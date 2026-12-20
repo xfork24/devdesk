@@ -16,6 +16,7 @@
 | `manifest.schema.json` | 真实材料、会话 Snapshot 与 Artifact，不再描述旧业务 Delivery 清单。 |
 | `role.schema.json` / `capability.schema.json` / `agent-input.schema.json` / `agent-composition.schema.json` | 自由 Role、能力及 Agent 组合；Role 不推导工作类型或写权限。 |
 | `tool.schema.json` / `integration*.schema.json` / `tool-call.schema.json` / `skill-package.schema.json` | 平台工具、HTTP/MCP 接入、授权绑定、实际调用和 Skill 包。 |
+| `delegation-acceptance-criteria.schema.json` | 软件开发委托的验收标准：委托方发起委托时写进委托契约，两侧只按它验收（包结构与公开验收用例）。 |
 | `permission*.schema.json` / `sandbox.schema.json` | 完整权限 profile、确切绑定、冻结权限闭包及执行后端。 |
 
 Schema 校验数据形状。跨修订引用、作用域、依赖 DAG、Role→Agent 兼容、真实来源、权限落实与人工确认摘要由领域层和执行器核验。通过 Schema 不等于业务内容通过。

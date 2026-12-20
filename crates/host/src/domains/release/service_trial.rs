@@ -72,51 +72,34 @@ fn normalize_schema(value: &Value, schema_node: bool) -> Value {
     }
 }
 
-fn schema_mismatch(spec: &Value, approved: &Value) -> Option<&'static str> {
-    let fields = &approved["service_schema"];
-    if spec["catalog"] == true {
-        return Some("catalog");
-    }
-    if !spec["delegation_entry"].is_null() {
-        return Some("delegation_entry");
-    }
-    if !same_set(&spec["modes"], &approved["delivery_modes"]) {
+/// The service block against the service the acceptance criteria state.
+fn schema_mismatch(spec: &Value, want: &Value) -> Option<&'static str> {
+    if !same_set(&spec["modes"], &want["modes"]) {
         return Some("modes");
     }
-    if !spec["input_schema"].is_object() {
-        return Some("input_schema");
-    }
-    if !spec["output_schema"].is_object() {
-        return Some("output_schema");
-    }
-    if fields.is_object() {
-        if normalize_schema(&fields["input_schema"], true)
-            != normalize_schema(&spec["input_schema"], true)
+    for field in ["input_schema", "output_schema"] {
+        if want[field].is_object()
+            && normalize_schema(&want[field], true) != normalize_schema(&spec[field], true)
         {
-            return Some("input_schema");
-        }
-        if normalize_schema(&fields["output_schema"], true)
-            != normalize_schema(&spec["output_schema"], true)
-        {
-            return Some("output_schema");
+            return Some(field);
         }
     }
-    if !same_set(&fields["materials"], &spec["materials"]) {
+    if !same_set(&want["materials"], &spec["materials"]) {
         return Some("materials");
     }
-    if !same_set(&fields["dependencies"], &spec["dependencies"]) {
+    if !same_set(&want["dependencies"], &spec["dependencies"]) {
         return Some("dependencies");
     }
-    if fields["operations"] != spec["operations"] {
+    if want["operations"] != spec["operations"] {
         return Some("operations");
     }
-    if fields["resources"] != spec["resources"] {
+    if want["resources"] != spec["resources"] {
         return Some("resources");
     }
-    if fields["min_files"].as_u64().unwrap_or(0) != spec["min_files"].as_u64().unwrap_or(0) {
+    if want["min_files"].as_u64().unwrap_or(0) != spec["min_files"].as_u64().unwrap_or(0) {
         return Some("min_files");
     }
-    if fields["max_files"].as_u64().unwrap_or(0) != spec["max_files"].as_u64().unwrap_or(0) {
+    if want["max_files"].as_u64().unwrap_or(0) != spec["max_files"].as_u64().unwrap_or(0) {
         return Some("max_files");
     }
     None
@@ -154,50 +137,48 @@ pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value)
     Ok(())
 }
 
-pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -> Result<()> {
-    let plan = &definition["verification"];
-    let id = text(plan, "service")?;
-    let identity = |s: &Value| s["id"] == id && s["version"] == plan["version"];
-    let signed = &definition["contract"];
-    let page = matches!(signed["frontend"].as_str(), Some("internal" | "workbench"));
-    let first_package = definition.get("extension").is_none();
-    let old = baseline["impacts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|project| project["services"].as_array().into_iter().flatten())
-        .collect::<Vec<_>>();
-    require(
-        same_set(&manifest["requires"]["rpc"], &signed["requires_rpc"])
-            && manifest["services"].as_array().is_some_and(|items| {
-                items.iter().all(|s| {
-                    identity(s)
-                        || old.iter().any(|prior| {
-                            prior["service"] == s["id"] && prior["version"] == s["version"]
-                        })
-                })
-            })
-            && (!first_package
-                || (manifest["has_ui"] == page
-                    && manifest["businesses"]
-                        .as_array()
-                        .is_some_and(|items| items.len() == 1))),
-        "候选增加了未授权的业务、页面或平台权限",
-    )?;
+/// Checks the built package against the acceptance criteria stored with the
+/// delivery, and against nothing else.
+pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
+    let service_want = &want["service"];
+    let identity =
+        |s: &Value| s["id"] == service_want["id"] && s["version"] == service_want["version"];
+    let entry_required = want["business"]["entry"] == "required";
     let mut mismatches: Vec<String> = Vec::new();
-    if manifest["id"] != definition["blueprint"]["domain"] {
+    if manifest["id"] != want["package_id"] {
         mismatches.push("domain_id".into());
+    }
+    if !same_set(&manifest["requires"]["rpc"], &want["requires_rpc"]) {
+        mismatches.push("requires_rpc".into());
     }
     if !manifest["businesses"].as_array().is_some_and(|items| {
         items.iter().any(|b| {
-            b["id"] == plan["business_id"]
-                && b["entry"].is_string() == page
+            b["id"] == want["business"]["id"]
+                && b["entry"].is_string() == entry_required
                 && b["services"]
                     .as_array()
                     .is_some_and(|refs| refs.iter().any(identity))
         })
     }) {
         mismatches.push("businesses".into());
+    }
+    if let Some(first) = want.get("first_package") {
+        if manifest["has_ui"] != first["has_ui"] {
+            mismatches.push("has_ui".into());
+        }
+        if manifest["businesses"]
+            .as_array()
+            .map(|items| items.len() as u64)
+            != first["businesses"].as_u64()
+        {
+            mismatches.push("business_count".into());
+        }
+        if manifest["services"]
+            .as_array()
+            .is_none_or(|items| !items.iter().all(identity))
+        {
+            mismatches.push("unauthorized_services".into());
+        }
     }
     match manifest["services"]
         .as_array()
@@ -211,50 +192,19 @@ pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -
             if s["internal"] == true {
                 mismatches.push("internal".into());
             }
-            if let Some(field) = schema_mismatch(s, signed) {
+            if let Some(field) = schema_mismatch(s, service_want) {
                 mismatches.push(format!("service.{field}"));
             }
         }
     }
-    let upgrade_ok = if definition.get("extension").is_some() {
-        manifest["upgrade"]["digest"] == baseline["active"]["digest"]
-            && manifest["upgrade"]["intent"] == definition["extension"]["intent"]
-            && manifest["upgrade"]["business"] == plan["business_id"]
-    } else {
-        manifest["upgrade"].is_null()
-    };
-    if !upgrade_ok {
-        mismatches.push("upgrade".into());
-    }
     // Nothing was assembled and the refusal is deterministic: the delivered
-    // package contradicts the signed plan, so the producing step must change.
+    // package contradicts its acceptance criteria, so the producing step must change.
     if !mismatches.is_empty() {
         return Err(err(
             devdesk_core::UPSTREAM_DEFECT_CODE,
-            format!(
-                "业务、服务版本、处理器、权限或输入输出与签署计划不符（差异项：{}）",
-                mismatches.join("、")
-            ),
+            format!("交付包与验收标准不符（差异项：{}）", mismatches.join("、")),
         )
         .technical_not_applied());
-    }
-    for project in baseline["impacts"].as_array().into_iter().flatten() {
-        for old in project["services"].as_array().into_iter().flatten() {
-            if old["external"] == false {
-                continue;
-            }
-            require(
-                plan["cases"].as_array().is_some_and(|cases| {
-                    cases.iter().any(|case| {
-                        let entry = case.get("entry").unwrap_or(plan);
-                        case["kind"] == "regression"
-                            && entry["service"] == old["service"]
-                            && entry["version"] == old["version"]
-                    })
-                }),
-                "缺少既有服务的真实回归入口",
-            )?;
-        }
     }
     Ok(())
 }
@@ -410,6 +360,38 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
 mod tests {
     use super::*;
 
+    /// What the Host states from the signed definition when the delivery is requested.
+    fn stated(definition: &Value) -> Value {
+        super::super::acceptance_criteria::state(definition).expect("signed contract")
+    }
+
+    /// The implementing side runs the same table in `handoff/acceptance.rs`.
+    #[test]
+    fn the_shared_acceptance_cases_get_the_same_verdict() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../package_acceptance_cases.json")).unwrap();
+        for case in cases {
+            let verdict = contract(&case["manifest"], &case["criteria"]);
+            assert_eq!(
+                verdict.is_ok(),
+                case["accept"] == true,
+                "{}: {verdict:?}",
+                case["name"]
+            );
+        }
+    }
+
+    /// What the delegating side stores is exactly the criteria in the table.
+    #[test]
+    fn the_criteria_written_from_the_signed_contract_are_the_stored_ones() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../package_acceptance_cases.json")).unwrap();
+        for case in cases {
+            let h1 = json!({"contract": case["signed_contract"], "blueprint": {"domain": "demo"}});
+            assert_eq!(stated(&h1), case["criteria"], "{}", case["name"]);
+        }
+    }
+
     #[test]
     fn pilot_and_public_sample_share_the_download_contract() -> Result<()> {
         let mut case = json!({"kind":"positive","input":{"batch":7},"expected":{"n":1}});
@@ -475,7 +457,7 @@ mod tests {
         let approved = json!({"id":"records","has_ui":false,"businesses":[{"id":"record","services":[{"id":"records.register","version":1}]}],
             "services":[{"id":"records.register","version":1,"modes":["none"],"handler":"records.run",
                 "input_schema":schema["input_schema"],"output_schema":schema["output_schema"]}],"requires":{"rpc":[]}});
-        contract(&approved, &definition, &Value::Null)?;
+        contract(&approved, &stated(&definition))?;
         // Non-behavioral JSON Schema annotations (description/title) must not block semantically identical schemas,
         // while fields literally named "title"/"description" inside properties remain strictly enforced.
         let mut annotated = approved.clone();
@@ -489,11 +471,11 @@ mod tests {
             "type": "array",
             "items": { "type": "string" }
         });
-        contract(&annotated, &annotated_def, &Value::Null)?;
+        contract(&annotated, &stated(&annotated_def))?;
         let mut extra_title_prop = annotated.clone();
         extra_title_prop["services"][0]["output_schema"]["properties"]["title"] =
             json!({ "type": "string" });
-        assert!(contract(&extra_title_prop, &annotated_def, &Value::Null).is_err());
+        assert!(contract(&extra_title_prop, &stated(&annotated_def)).is_err());
         for (pointer, patch) in [
             ("/services/0/input_schema", json!({"type":"string"})),
             ("/services/0/modes", json!(["none", "interactive"])),
@@ -505,14 +487,13 @@ mod tests {
             let mut candidate = approved.clone();
             *candidate.pointer_mut(pointer).unwrap() = patch;
             assert!(
-                contract(&candidate, &definition, &Value::Null).is_err(),
+                contract(&candidate, &stated(&definition)).is_err(),
                 "{pointer}"
             );
         }
         for (key, extra) in [
             ("max_files", json!(20)),
             ("materials", json!(["recognize"])),
-            ("catalog", json!(true)),
             ("resources", json!({"private":{}})),
             (
                 "dependencies",
@@ -521,10 +502,7 @@ mod tests {
         ] {
             let mut candidate = approved.clone();
             candidate["services"][0][key] = extra;
-            assert!(
-                contract(&candidate, &definition, &Value::Null).is_err(),
-                "{key}"
-            );
+            assert!(contract(&candidate, &stated(&definition)).is_err(), "{key}");
         }
         Ok(())
     }

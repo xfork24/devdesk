@@ -4,6 +4,7 @@ use super::*;
 use devdesk_core::{Engine, workflow_delegation as ledger};
 use devdesk_domain::{Result, configuration_hash, require};
 
+mod acceptance;
 pub(super) mod contract;
 pub(super) mod plan;
 pub(super) mod repair;
@@ -350,6 +351,35 @@ mod build {
 
     // Preview and final packaging execute the same SDK against separately
     // exported immutable trees. Only the synchronized result may be signed.
+    /// Runs the SDK trial runner on a candidate and returns its raw reply.
+    fn run_trial(request: &Value) -> Result<Value> {
+        let sdk = sdk_root()?;
+        let root = request["archive"]
+            .as_str()
+            .and_then(|a| Path::new(a).parent())
+            .ok_or_else(|| err("storage", "缺少试装目录"))?;
+        let mut cmd = Command::new(python(&sdk));
+        cmd.env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("LANG", "en_US.UTF-8")
+            .env("HOME", root)
+            .env("DEVDESK_SDK", &sdk)
+            .env("DEVDESK_PYTHON", python(&sdk))
+            .args(["-E", "-B"])
+            .arg(sdk.join("lib/materials/domain_trial.py"))
+            .current_dir(root);
+        if let Some(endpoint) = crate::material_processor::docker_endpoint() {
+            cmd.env("DOCKER_HOST", endpoint);
+        }
+        let reply = crate::material_processor::execute_with_timeout(
+            cmd,
+            serde_json::to_vec(request).map_err(storage)?,
+            4 * 1024 * 1024,
+            std::time::Duration::from_secs(300),
+        )?;
+        serde_json::from_slice(&reply).map_err(storage)
+    }
+
     fn build_tree(
         w: &Workspace,
         target: &Engine,
@@ -453,8 +483,27 @@ mod build {
             .map_err(|e| e.with_context("candidate", json!({"revision":revision,"check":"sdk"})))?;
         let key = format!("candidate:{id}:{}", configuration_hash(&proof));
         if let Some(old) = ledger::get(engine, &key)? {
-            require(old.value == proof, "原候选核验凭据不匹配")?;
+            require(
+                old.value["commit"] == proof["commit"]
+                    && old.value["candidate"] == proof["candidate"],
+                "原候选核验凭据不匹配",
+            )?;
         } else {
+            // The same acceptance tests the delegating side runs on its build.
+            let host = std::env::current_exe().map_err(storage)?;
+            if let Some(request) = super::acceptance::tests_request(
+                ticket,
+                &scratch.path().join("package.zip"),
+                &host,
+            )? {
+                proof["acceptance_tests"] = super::acceptance::tests_verdict(&run_trial(&request)?)
+                    .map_err(|e| {
+                        e.with_context(
+                            "candidate",
+                            json!({"revision":revision,"check":"acceptance_tests"}),
+                        )
+                    })?;
+            }
             engine
                 .store
                 .extension_state_put(ledger::NAMESPACE, &key, Some(0), &proof)?;

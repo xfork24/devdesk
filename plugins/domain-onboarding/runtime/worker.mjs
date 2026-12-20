@@ -658,13 +658,18 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         if (s.declined === h1.proof)
           return wait("授权已退回，等待负责人核对当前定义", 30);
         if (!s.bindings.includes(prefix + formalName))
-          return wait("等待运营方配置正式研发授权范围", 15, {
-            waiting_for:
-              "需要由管理员将依赖服务 " +
-              prefix +
-              formalName +
-              " (v1) 绑定到目标软件开发项目",
-          });
+          return (receipt.stale_bindings ?? []).includes(prefix + formalName)
+            ? wait("软件开发包已重装，等待重新授权服务绑定", 15, {
+                waiting_for:
+                  "在工作流 implement 步骤的「研发委托授权」面板点击一键重新授权（原绑定指向重装前的包）",
+              })
+            : wait("等待运营方配置正式研发授权范围", 15, {
+                waiting_for:
+                  "需要由管理员将依赖服务 " +
+                  prefix +
+                  formalName +
+                  " (v1) 绑定到目标软件开发项目",
+              });
         return gate(h1, true);
       }
       // The workflow supervisor can reopen a failed agent step under the
@@ -1039,7 +1044,12 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         );
       const { service, request_key, request_revision, delegation_id } = latest;
       if (!s.bindings.includes(service))
-        return wait("等待运营方配置本次正式研发授权范围", 15);
+        return (receipt.stale_bindings ?? []).includes(service)
+          ? wait("软件开发包已重装，等待重新授权服务绑定", 15, {
+              waiting_for:
+                "在工作流 implement 步骤的「研发委托授权」面板点击一键重新授权（原绑定指向重装前的包）",
+            })
+          : wait("等待运营方配置本次正式研发授权范围", 15);
       s.latestRevision = request_revision;
       const next = begin(
         service.slice(prefix.length),

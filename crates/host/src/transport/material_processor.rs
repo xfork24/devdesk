@@ -159,6 +159,48 @@ pub(crate) fn python(root: &std::path::Path) -> PathBuf {
         .unwrap_or_else(|| "python3".into())
 }
 
+/// The local Docker daemon this Host uses, as a `unix:///` endpoint, so that an
+/// isolated child (a trial Host with its own `HOME`) reaches the same daemon.
+/// `DOCKER_HOST` wins; otherwise the current Docker context is asked (Docker
+/// Desktop keeps its socket under the user's home, not `/var/run`). Remote
+/// endpoints are never handed on.
+pub(crate) fn docker_endpoint() -> Option<String> {
+    let endpoint = std::env::var("DOCKER_HOST").ok().or_else(|| {
+        let output = std::process::Command::new("docker")
+            .args([
+                "context",
+                "inspect",
+                "--format",
+                "{{.Endpoints.docker.Host}}",
+            ])
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    })?;
+    local_docker_endpoint(endpoint)
+}
+
+/// Only a local Unix socket is handed to a child process.
+fn local_docker_endpoint(endpoint: String) -> Option<String> {
+    endpoint.starts_with("unix:///").then_some(endpoint)
+}
+
+#[cfg(test)]
+mod docker_endpoint_tests {
+    use super::local_docker_endpoint;
+
+    #[test]
+    fn only_a_local_socket_is_handed_to_a_trial_host() {
+        let desktop = "unix:///Users/someone/.docker/run/docker.sock".to_owned();
+        assert_eq!(local_docker_endpoint(desktop.clone()), Some(desktop));
+        assert_eq!(local_docker_endpoint("tcp://10.0.0.2:2376".into()), None);
+        assert_eq!(local_docker_endpoint("ssh://builder".into()), None);
+    }
+}
+
 pub(crate) fn execute(command: Command, input: Vec<u8>, limit: u64) -> Result<Vec<u8>> {
     execute_with_timeout(command, input, limit, Duration::from_secs(90))
 }

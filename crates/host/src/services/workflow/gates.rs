@@ -397,8 +397,22 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
                 .map(|_| svc)
         })
         .collect::<Vec<_>>();
+    // Bindings that exist but name a package that was since reinstalled.
+    let stale = super::super::binding_status(
+        w,
+        text(r, "project_id")?,
+        text(r, "service")?,
+        r["version"].as_u64().ok_or_else(invalid)?,
+    )
+    .map(|deps| {
+        deps.into_iter()
+            .filter(|d| d["status"] == "stale")
+            .filter_map(|d| d["service"].as_str().map(str::to_owned))
+            .collect::<Vec<_>>()
+    })
+    .unwrap_or_default();
     Ok(
-        json!({"bindings":bindings,"progress":v["progress"],"questions":questions,"decisions":decisions,"jobs":jobs}),
+        json!({"bindings":bindings,"stale_bindings":stale,"progress":v["progress"],"questions":questions,"decisions":decisions,"jobs":jobs}),
     )
 }
 /// A private consultation may return only an explicitly exported, completed

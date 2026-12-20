@@ -33,6 +33,7 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
             "修复委托须用 package-repair，data.repair_of 必须含已交付原票 delegation_id、原回报 report_digest 和非空缺陷说明 defect。请先用 query.workflow_delegation 核对原票和最新修订，勿盲目重发或改用 package-change",
         )?;
     }
+    super::acceptance::criteria(ticket)?;
     let expected = if data.get("repair_of").is_some() {
         "package-repair"
     } else if change["intent"] == "modify" {
@@ -51,7 +52,9 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
                 .any(|k| data.get(k).is_some()),
         "服务委托须传 data.materials=[]，不得传 origin、repository_ref 或 target_branch",
     )?;
-    let service_id = text(contract, "service")?;
+    let service_id = super::acceptance::criteria(ticket)?["service"]["id"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "验收标准缺少服务"))?;
     require(
         service_id.starts_with(&format!("{key}.")),
         format!(
@@ -121,7 +124,7 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
     // revisions. The Host projects the signed contract and live L0/L1 platform
     // capabilities into its frozen inputs so delegated L2 development reuses
     // platform primitives instead of reimplementing them.
-    let mut facts = json!({"service":data["service"],"contract":basis["contract"],"confirmation_id":basis["confirmation_id"],
+    let mut facts = json!({"service":data["service"],"contract":basis["contract"],"acceptance_criteria":super::acceptance::criteria(ticket)?,"confirmation_id":basis["confirmation_id"],
         "definition_digest":basis["digest"],"source_digest":basis["extension"]["digest"],
         "source_version":basis["extension"]["version"],"intent":basis["extension"]["intent"],
         "platform":platform_reuse_summary()});
@@ -133,7 +136,7 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
     if let Some(scope) = blueprint_reuse_scope(&basis["public_blueprint"]) {
         facts["blueprint_scope"] = scope;
     }
-    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并在 catalog 能力的 skills 字段里绑定、输出走版本化 Delivery+Spec 并在能力或步骤的 spec_refs 里绑定；domain.json 的顶层 id 必须等于 facts.manifest_domain_id（已有清单的 id 不同时，改成该 id，不要沿用旧 id；runtime.handlers 的每个键也必须以该 id 加点开头，旧包遗留的处理器改名或删除）；domain.json 的 services 只允许 id、version、title、handler、modes、input_schema 等 SDK 清单字段，不得写入 required_skill_refs 之类的自定义字段、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
+    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并在 catalog 能力的 skills 字段里绑定、输出走版本化 Delivery+Spec 并在能力或步骤的 spec_refs 里绑定；domain.json 的顶层 id 必须等于 facts.manifest_domain_id（已有清单的 id 不同时，改成该 id，不要沿用旧 id；runtime.handlers 的每个键也必须以该 id 加点开头，旧包遗留的处理器改名或删除）；domain.json 的 services 只写 SDK 清单字段，并且必须逐项写出 facts.acceptance_criteria.service 里的字段（含 output_schema、materials、min_files、max_files，取值与它完全相同；这就是委托方构建时的验收标准，候选核验也按它），不得写入 required_skill_refs 之类的自定义字段、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归与合入后受管构建列作验收条件，勿另建开发任务。facts.acceptance_criteria.verification 的用例就是验收测试：交付前的候选核验和委托方构建都在隔离 Host 中逐条运行，正例 expected 字段逐字相等、反例错误信息包含 reason 原文，任一不过候选被拒；请把每条用例写成测试并在本地通过。验收标准之外没有其他验收，接入方留验不决定本次交付是否合格。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
     let questions = r#"补问通过 needs_input，summary 只写 @question {"question":"单个公开问题"}。已签事实逐字使用 facts.question。不要夹带历史、编号、路径、答复或下一问。"#;
     let repair = if data.get("repair_of").is_some() {
         let commit = text(ticket, "service_baseline")?;
@@ -147,13 +150,7 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
         ""
     };
     let frozen = format!("{instructions}\n{guidance}\n{questions}\n{repair}{facts}");
-    let chars = frozen.chars().count();
-    require(
-        chars <= 12288,
-        format!(
-            "工程说明与签署契约合计 {chars} 字，超过 12288 字上限，请缩短工程说明并保留完整签署契约"
-        ),
-    )?;
+
     data["implementation_context"] = json!({"package_path":directory,"instructions":frozen});
     for key in ["service", "contract"] {
         data.as_object_mut()
@@ -163,46 +160,30 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
     Ok(())
 }
 
+/// Accepts a candidate exactly when it meets the acceptance criteria stored in
+/// the delegation contract; nothing else decides.
 pub(super) fn candidate(ticket: &Value, manifest: &Value, proof: &mut Value) -> Result<()> {
     let basis = &ticket["source_basis"];
-    let contract = &basis["contract"];
-    let id = &contract["service"];
-    let version = &contract["version"];
-    let declared = |s: &Value| s["id"] == *id && s["version"] == *version;
-    let service = manifest["services"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|s| declared(s))
-        .ok_or_else(|| err("invalid_params", "候选缺少已签服务或版本"))?;
-    let business = manifest["businesses"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|b| b["id"] == contract["business_id"])
-        .ok_or_else(|| err("invalid_params", "候选缺少已签业务"))?;
-    let modes = contract["delivery_modes"]
-        .as_array()
-        .ok_or_else(|| err("invalid_params", "缺少交付模式"))?;
+    let want = super::acceptance::criteria(ticket)?;
+    let refused = super::acceptance::refusals(ticket, manifest)?;
     require(
-        manifest["id"] == ticket["request"]["request_key"]
-            && text(manifest, "version").is_ok()
-            && service["internal"] != true
-            && service["handler"].is_string()
-            && service["modes"].as_array().is_some_and(|actual| {
-                actual.len() == modes.len() && modes.iter().all(|mode| actual.contains(mode))
-            })
-            && business["services"]
-                .as_array()
-                .is_some_and(|items| items.iter().any(declared))
-            && (!matches!(contract["frontend"].as_str(), Some("headless" | "external"))
-                || business["entry"].is_null()),
-        "候选业务归属、交付模式或前端超出已签范围",
+        refused.is_empty(),
+        format!(
+            "候选与委托契约的验收标准不符（差异项：{}）。按 facts.acceptance_criteria 逐项修正",
+            refused.join("、")
+        ),
     )?;
-    proof["candidate"] = json!({"business_id":contract["business_id"],"service":id,"service_version":version,
-        "version":manifest["version"],"commit":proof["commit"],"baseline_commit":contract["baseline_commit"],
+    let service = &want["service"];
+    let delivered = manifest["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["id"] == service["id"] && s["version"] == service["version"]);
+    proof["candidate"] = json!({"business_id":want["business"]["id"],"service":service["id"],"service_version":service["version"],
+        "version":manifest["version"],"commit":proof["commit"],"baseline_commit":basis["contract"]["baseline_commit"],
         "permissions_digest":configuration_hash(&manifest["requires"]),
-        "contract_digest":configuration_hash(contract),"service_digest":configuration_hash(service),
+        "contract_digest":configuration_hash(&basis["contract"]),"criteria_digest":configuration_hash(want),
+        "service_digest":delivered.map(configuration_hash),
         "confirmation_id":basis["confirmation_id"],"definition_digest":basis["digest"]});
     Ok(())
 }
@@ -210,20 +191,6 @@ pub(super) fn candidate(ticket: &Value, manifest: &Value, proof: &mut Value) -> 
 #[cfg(test)]
 #[path = "contract_tests.rs"]
 mod tests;
-
-/// Only public identifiers and dependencies belong in a redistributable ZIP.
-/// H1 evidence, input text and acceptance examples stay in the source project.
-pub(in crate::domains) fn public_blueprint(plan: &Value) -> Value {
-    let items=plan["items"].as_array().into_iter().flatten().map(|item|{
-        let safe_refs = |list:&Value| list.as_array().into_iter().flatten().filter_map(Value::as_str)
-            .filter(|id|id.len()<=180 && id.bytes().all(|c|c.is_ascii_alphanumeric()||b"-._:".contains(&c)))
-            .map(str::to_owned).collect::<Vec<_>>();
-        let id=&item["id"];
-        json!({"id":id,"title":id,"method":item["method"],"owner":"业务负责人",
-               "evidence":"原签署定义","acceptance":"按已签服务契约验收","links":safe_refs(&item["links"]),"refs":safe_refs(&item["refs"])})
-    }).collect::<Vec<Value>>();
-    json!({"domain":plan["domain"],"revision":plan["revision"],"mode":plan["mode"],"items":items})
-}
 
 fn platform_reuse_summary() -> Value {
     let caps = devdesk_core::domain_protocol::Capabilities::current();

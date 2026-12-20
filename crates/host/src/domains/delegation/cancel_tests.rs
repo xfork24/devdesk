@@ -1,0 +1,60 @@
+//! A cancelled delegation settles even when the receiving project has already
+//! removed its record and the work it started (an operator purge). Before, the
+//! sending side stayed in "cancelling" for ever because it required the
+//! receiver's record.
+use super::*;
+
+const ID: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
+
+fn project(w: &Workspace, title: &str) -> String {
+    w.dispatch(
+        "project.create",
+        json!({"project_id":null,"command_id":devdesk_core::id(),"target":null,"payload":{"title":title}}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn cancelling(source: &str, destination: &str, target_root: Value) -> Value {
+    json!({"id":ID,"source":source,"root":"source-root","status":"cancelling","execution":"x",
+        "request":{"destination":destination,"entry":"sdk.domain-package.v2","request_key":"demo","revision":1,"data":{}},
+        "target_root":target_root,"target_owner":"receiver-owner","operator":"operator",
+        "deadline":now() + 86_400_000,"events":[{"status":"cancelling","at":0}]})
+}
+
+fn scene(target_root: Value) -> (tempfile::TempDir, Arc<Workspace>, Arc<Engine>) {
+    let root = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let source = project(&w, "onboarding");
+    let destination = project(&w, "engineering");
+    let engine = w.project_engine(Some(&source)).unwrap();
+    engine
+        .store
+        .extension_state_put(
+            ledger::NAMESPACE,
+            &format!("out:{ID}"),
+            Some(0),
+            &cancelling(&source, &destination, target_root),
+        )
+        .unwrap();
+    (root, w, engine)
+}
+
+#[test]
+fn a_cancellation_settles_once_the_receiver_removed_its_record_and_its_work() {
+    let (_root, w, engine) = scene(json!("a-root-the-receiver-purged"));
+    advance(&w, &engine, ID).unwrap();
+    let out = ledger::item(&engine, &format!("out:{ID}")).unwrap();
+    assert_eq!(out.value["status"], "cancelled");
+    assert_eq!(out.value["delivery"], "receiver_removed");
+}
+
+#[test]
+fn a_cancellation_of_work_that_was_never_started_settles_too() {
+    let (_root, w, engine) = scene(Value::Null);
+    advance(&w, &engine, ID).unwrap();
+    let out = ledger::item(&engine, &format!("out:{ID}")).unwrap();
+    assert_eq!(out.value["status"], "cancelled");
+}
