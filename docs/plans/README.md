@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [devdesk-host 多机多进程水平扩展](multi-host-scale-out/PLAN.md) | 计划正文 §1 列出了单进程耦合点的盘点 | 2026-12-21 待评审，未实施。按项目分片：项目租约与 epoch fencing、Postgres 控制面、对象存储承载大对象和项目库复制、边缘路由；单机模式仍为默认 |
+| [devdesk-host 多机多进程水平扩展](multi-host-scale-out/PLAN.md) | 计划正文 §1 列出了单进程耦合点的盘点 | 2026-12-21 保留方案，暂不实施。按项目分片：项目租约与 epoch fencing、Postgres 控制面、对象存储承载大对象和项目库复制、边缘路由；单机模式仍为默认 |
 | [L0/L1 工具定义全部外置](tool-definition-externalization/PLAN.md) | 计划正文 §1.2 列出了写死项 H1–H13 | 2026-12-21 待评审，未实施，本期做 T0–T5，T6 不做。工具定义放在 JSON，实现留在 Rust；显式 `handler` 绑定与注册宏；实现契约规定副作用上限，JSON 只能声明更严格的语义；修订号不再写死 |
 | [领域包内服务隔离与基础模板](domain-service-isolation-template/PLAN.md) | 接续 [领域服务生命周期](domain-service-lifecycle/PLAN.md) §8.8 | 2026-12-21 待评审，未实施，本期先做代码层面（S0–S3）。包结构 v3：服务目录、版本化 `shared/`、构建时打包与导入边界；逻辑放在 SDK，模板最薄，托管文件整份覆盖；服务级回滚转入储备 |
 | [长期架构改进储备](arch-upgrade/README.md) | 每项一个文件 | 有价值但不排期的架构改进。目前一项：服务级发布回滚 |

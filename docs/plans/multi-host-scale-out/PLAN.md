@@ -1,6 +1,6 @@
 # devdesk-host 多机多进程水平扩展改造计划
 
-**状态：2026-12-21 待评审，未实施。** 本文是方案，不代表已实现的 API、表结构或已通过的验收。依据 `restore/cleanup-regressions`（`b33f2197`）的源码盘点编写，行号以该提交为准。
+**状态：2026-12-21 保留方案，暂不实施。** 本文是方案，不代表已实现的 API、表结构或已通过的验收。依据 `restore/cleanup-regressions`（`b33f2197`）的源码盘点编写，行号以该提交为准。
 
 ## 0. 目标与非目标
 
@@ -120,6 +120,7 @@
 | P1.3 双实现开关 | `devdesk-host --control-plane sqlite`（默认，即现状）或 `postgres://...`。单机模式不引入新依赖 |
 | P1.4 凭据 | `CredentialStore` 增加"控制面加密存储"实现：信封加密，主密钥来自 KMS 或环境注入。Keychain 实现保留给单机。Codex OAuth 文件迁入同一存储 |
 | P1.5 通知总线 | 新增 `ChangeFeed` 端口：单机沿用进程内的 `subscribe_changes`，集群用 Postgres `LISTEN/NOTIFY`，只通知"scope X 有新游标"，不带数据。SSE 保持"持久游标回放 + 唤醒"的模型 |
+| P1.6 集群初始化与状态命令 | `devdesk-host cluster init`：写入 `sql/cluster/schema.sql`，把内核的 global 配置源写进控制面的 `source_definitions`。`devdesk-host cluster status`：列出各节点在线状态、二进制版本、持有的项目数、租约分布和复制滞后。用法见 §9 |
 
 **验收。** 同一套集成测试分别用 SQLite 和 Postgres 控制面运行（CI 矩阵）；`schema_contracts` 测试覆盖 cluster schema。
 
@@ -135,6 +136,8 @@
 | P2.6 全局并发与配额 | `global.concurrency()` 和模型提供方的并发改为控制面 `quotas` 上带租期的令牌：节点批量预取，到期归还。替代进程内的 `reserve_count` |
 | P2.7 跨项目调用 | `workflow.delegation.*` 和领域服务的 `call` 效果：目标项目不在本节点时，经内部 RPC 投递给目标属主。沿用现有的持久 outbox 和 `command_id` 幂等，保证至少一次投递且幂等 |
 | P2.8 布局契约 | 新增 `dataset_layout.contract = 'cluster-project-v1'`。单机数据可以一次性纳管（写入 ownership 行），不改数据格式 |
+| P2.9 纳管单机数据 | `devdesk-host cluster adopt --from <单机数据目录> --node <节点>`，包括以下几步：<br>- 全局库并入控制面，`domain-services.sqlite3` 并入服务账本；<br>- 每个项目目录复制到目标节点，并写入 ownership 行；<br>- 浏览器会话丢弃，用户重新登录；<br>- 凭据从 Keychain 迁到控制面加密存储。Keychain 与机器和路径绑定，所以这一步必须在原机器上、由运营者授权执行。<br>整个过程可重入：中断后重跑时跳过已完成的项目 |
+| P2.10 放置命令 | `devdesk-host cluster place <project> --node <节点>` 手动指定属主；`--label exclusive` 为热点项目打"独占节点"标签。不手动指定时由放置器按容量自动分配 |
 
 **验收。** 在 `tests/cluster/` 下用 docker compose 搭 3 个节点 + Postgres + MinIO，覆盖以下场景：
 - 项目在节点间均匀分布；
@@ -152,6 +155,7 @@
 | P3.3 项目库连续复制 | 属主把 `project.sqlite3` 的 WAL 帧和定期快照推到对象存储（Litestream 方式），并记录复制位点。新属主获取租约后，先从对象存储恢复到本地再打开 |
 | P3.4 发布锁 | 单属主下保留 `connection_pool.rs` 里的进程内锁 `archive_publication/payload_publication`。先上传对象，再发布指针，保证读者不会看到悬空引用 |
 | P3.5 迁移与再平衡 | `project_placement` 支持主动迁移，步骤：源节点停顿（复用 `preview -> quiesce -> apply` 的停顿机制）→ 刷完复制 → 释放租约 → 目标节点获取租约并恢复 → 核对。放置器按节点容量和项目负载打分 |
+| P3.6 排空与再平衡命令 | `devdesk-host cluster drain <节点>`：节点不再接收新项目，把持有的项目逐个迁走；在途 turn 要么走完，要么停到可核对的状态。全部迁走后命令才返回，节点随后可以安全停机。`devdesk-host cluster rebalance`：新节点加入后按放置器打分逐个迁移，并限制同时迁移的数量 |
 
 **验收。**
 - 某节点整盘丢失后，它的项目在另一节点恢复。RPO 等于复制滞后，目标 ≤ 5 s；已发布的载荷和制品零丢失。
@@ -167,6 +171,7 @@
 | P4.4 领域页面沙箱 | `query.domain.sandbox` 租约和 `asset_token` 存入控制面；静态资源按包 digest 从对象存储或任意节点提供 |
 | P4.5 领域服务外部接入 | `/v1/...` 和 `/service/*` 先在边缘按 `project_id` 路由；`ds_…` 令牌校验和失败节流计数移入控制面 |
 | P4.6 Host/Origin 校验 | `main.rs:127-136` 的单一 authority 改为集群对外域名；内部节点地址不对外暴露 |
+| P4.7 滚动升级与版本门禁 | 按 §9.4 的规则实现：<br>- 控制面 schema 只增不删；<br>- 项目库在获取租约时逐个升级；<br>- 内部 RPC 带协议版本，并兼容相邻两个版本；<br>- 控制面记录"集群最低版本"，低于该版本的节点不能获取租约 |
 
 **验收。** 按 [单 Host 并发](../single-host-concurrency/PLAN.md) 的浏览器容量矩阵测试，3 个节点下吞吐接近线性增长；任意一个边缘实例重启不影响会话。
 
@@ -224,6 +229,9 @@
 | C7 | 迁移 | 主动迁移期间前端只出现一次可恢复的中断，SSE 游标连续 |
 | C8 | 整盘丢失 | 从对象存储恢复，已发布载荷零丢失，RPO 达标 |
 | C9 | 容量 | 同一负载模型下，3 节点吞吐 ≥ 单节点的 2.5 倍 |
+| C10 | 纳管 | 一份带在途工作流、领域服务请求和凭据的单机数据，经 `cluster adopt` 迁入后工作流继续，凭据可用；中途中断后重跑结果相同 |
+| C11 | 排空 | 对承载负载的节点执行 `cluster drain`，返回后停机，没有任何项目丢失租约超过一次迁移的时长 |
+| C12 | 滚动升级 | 3 节点从版本 N 逐台升级到 N+1，期间服务不中断；N+1 节点升级过的项目库不会被 N 节点打开；升级完成后"集群最低版本"上调 |
 
 ## 8. 工作量粗估
 
@@ -231,12 +239,112 @@
 |---|---|---|
 | P0 | 中，约 2–3 周，以重构为主 | `root()` 的调用方很分散 |
 | P1 | 中，约 3 周 | 服务账本的 SQL 方言迁移 |
-| P2 | 大，约 4–6 周 | 核对收窄；fencing 要覆盖所有提交路径 |
+| P2 | 大，约 5–7 周（含纳管与放置命令） | 核对收窄；fencing 要覆盖所有提交路径；纳管时凭据迁移 |
 | P3 | 大，约 4 周 | 载荷包按 range 读取的性能；复制位点 |
-| P4 | 中，约 3 周 | RPC 路由键要全覆盖 |
+| P4 | 中，约 3–4 周（含滚动升级与版本门禁） | RPC 路由键要全覆盖；混合版本测试 |
 | P5 | 大，按需 | 协议的重新附着 |
 
-## 9. 后续可选方向
+## 9. 部署与运维
+
+本节描述 P0–P4 完成后的目标部署方式。命令和参数都是方案，对应的工作项写在各行末尾。
+
+### 9.1 部署拓扑与组件
+
+```
+                 负载均衡（TLS 终止，对外域名）
+                          │
+            ┌─────────────┴─────────────┐
+       edge-1 … edge-N（无状态，可放 K8s 或任意 VM）
+            │ 内部 mTLS
+  ┌─────────┼──────────────┐
+host-1    host-2   …   host-M     ← 有状态，每台需要本地 SSD 和本地 Docker
+  │         │              │
+  └────┬────┴──────┬───────┘
+   Postgres（主备）   对象存储（S3 / MinIO）
+```
+
+| 组件 | 数量建议 | 要求 |
+|---|---|---|
+| Postgres | 1 主 1 备起步 | 承载控制面：节点、租约、放置、全局配置、服务账本、会话、配额、凭据密文；同时作为通知总线（LISTEN/NOTIFY）。开启 PITR |
+| 对象存储 | 1 套 | 存放载荷包、制品、历史归档和项目库的连续复制；开启版本化，支持条件写 |
+| edge | ≥ 2 | 无状态，随意扩缩 |
+| host 节点 | ≥ 3 | 本地 SSD 存放项目库和仓库；本机 Docker 走 unix socket（P5 之前 `require_local_daemon` 不放开）；能拉取 harness 镜像 |
+| KMS 或密钥注入 | 1 套 | 提供凭据信封加密的主密钥 |
+| 内部 CA | 1 套 | 签发 edge、host 之间 mTLS 用的证书 |
+
+**host 节点优先部署在 VM 或物理机上。** 它独占本机 Docker、使用本地盘，并且要 bind mount 工作区。放进 K8s 需要 hostPath、Docker socket 和本地 PV，复杂度高而收益小。edge 部署在哪里都可以。
+
+### 9.2 首次部署
+
+1. **准备基础设施。** 创建 Postgres 库和账号、对象存储桶、KMS 主密钥，并给每个节点签发证书。
+2. **初始化控制面（P1.6）。**
+   ```bash
+   devdesk-host cluster init --control-plane postgres://devdesk@pg/devdesk --blob s3://devdesk-blobs
+   ```
+3. **启动 host 节点（P0.1、P1.3、P2.1、P3.1）。** 节点注册到 `nodes` 表并开始心跳，此时还不持有任何项目。
+   ```bash
+   devdesk-host \
+     --control-plane postgres://devdesk@pg/devdesk \
+     --blob s3://devdesk-blobs \
+     --node-id host-1 \
+     --advertise https://host-1.internal:4318 \
+     --data /srv/devdesk \
+     --cluster-cert /etc/devdesk/host-1.pem
+   ```
+4. **启动 edge（P4.1）。** 负载均衡指向所有 edge。对外只暴露 edge，host 节点只在内网可达。
+   ```bash
+   devdesk-host --role edge --control-plane postgres://devdesk@pg/devdesk --public-authority devdesk.example.com
+   ```
+5. **纳管已有的单机数据（P2.9，可选）。**
+   ```bash
+   devdesk-host cluster adopt --from /old/data --node host-1
+   ```
+6. **分配项目（P2.10）。** 默认由放置器自动分配；需要时可以手动指定：
+   ```bash
+   devdesk-host cluster place <project> --node host-2
+   ```
+7. **部署后验收。** 依次确认：
+   - `cluster status` 显示全部节点在线，租约已分配；
+   - 浏览器能登录，领域页面能打开，SSE 推送正常；
+   - 跑通一个领域服务请求；
+   - 手动停掉一个 host 节点，确认项目被接管（C3）。
+
+### 9.3 日常运维
+
+| 操作 | 做法 |
+|---|---|
+| 扩容 | 新机器按 §9.2 第 3 步启动，然后执行 `cluster rebalance`（P3.6）。迁移期间前端只看到一次 `project_moving`，SSE 自动续上 |
+| 下线或维护节点 | `cluster drain <节点>`（P3.6）返回后再停机 |
+| 节点宕机 | 不需要人工介入。租约在约 2×TTL（TTL 为 30 s 时约 1 分钟）后过期，其他节点从对象存储恢复项目库；在途 turn 进入 `needs_reconciliation`，按现有流程收敛。只有核对后结果仍未知的外部副作用需要人工处理 |
+| 整机磁盘损坏 | 处理方式与宕机相同。最多丢失复制滞后时间内的数据（目标 RPO ≤ 5 s）。需要零丢失时，打开"复制追上后才返回回执"的选项（§6） |
+| 热点项目 | `cluster place <project> --label exclusive`，然后纵向扩容所在节点 |
+| 备份 | Postgres 用 PITR；对象存储开版本化。项目库的复制流本身就是备份，另外定期做全量快照 |
+| 凭据轮换 | 在控制面更新密文；KMS 主密钥轮换时重新加密，节点不需要重启 |
+
+### 9.4 升级策略
+
+**现有规则在集群里不能直接沿用。** 现在的规则是"旧数据直接拒绝、不做迁移"（项目库基线 v66）。单机可以停机后替换二进制，多机滚动升级时却会有新旧二进制同时在线。集群模式按以下规则执行（P4.7）：
+
+1. **控制面 schema 只增不删。** 新版本只加列、加表，旧版本忽略新增的部分；删除推迟到下一个版本，并且要等"集群最低版本"已经越过旧版本之后。
+2. **项目库逐个升级。** 新版本节点获取租约时升级该项目库；旧版本节点拒绝打开新版本的库，并释放租约。因此升级顺序固定为：先加入一台新版本节点，再逐台 `drain` 旧节点并替换。
+3. **内部 RPC 带协议版本。** edge 与 host 之间、host 与 host 之间至少兼容相邻两个版本。edge 先升级还是后升级都可以。
+4. **版本门禁。** `cluster status` 显示各节点版本。控制面记录"集群最低版本"，全部节点升级完成后上调；低于这个版本的节点不能获取租约。
+5. **回退。** 只有在"集群最低版本"上调之前才能回退：drain 新版本节点，把它们换回旧二进制。已经被新版本升级过的项目库不能被旧版本打开，需要从升级前的快照恢复。所以在上调最低版本之前，保留每个项目升级前的快照。
+
+### 9.5 监控指标
+
+| 范围 | 指标 |
+|---|---|
+| 节点 | 心跳延迟；持有的项目数；租约续约失败次数；Docker 与磁盘余量 |
+| 项目 | 复制滞后（RPO）；迁移耗时；`needs_reconciliation` 积压 |
+| 控制面 | Postgres 连接数与延迟；`LISTEN/NOTIFY` 积压；服务请求认领超时次数；全局配额令牌使用率 |
+| SSE | 断线重连率；`Last-Event-ID` 续传失败率 |
+
+### 9.6 什么时候不必用多机
+
+DevDesk 是本地优先的产品。单用户或小团队继续使用单机模式：同一个二进制，不带 `--control-plane` 时行为与今天一致。多机部署适用于两类场景：同一运营方有大量并发项目；需要节点级的故障自动转移。
+
+## 10. 后续可选方向
 
 - **单项目多写者。** 需要把 `operations`/`resource_versions` 迁到共享库，并给 `turns/executions/extension_operations` 加认领列。代价最高，只有出现单个项目负载超出一台机器的实际情况时才评估。
 - **与组织联邦合流。** 整个集群对外作为一个"组织 Host"，对接 `PeerTransport`。
