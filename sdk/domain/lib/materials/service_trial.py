@@ -54,7 +54,13 @@ class ServiceClient:
                 },
             )
         )
-        require("error" not in reply, "试装服务调用未通过", name)
+        # Name the refusal itself, so whoever must fix the package knows why.
+        require(
+            "error" not in reply,
+            "试装服务调用未通过："
+            + str((reply.get("error") or {}).get("message") or "未知原因"),
+            name,
+        )
         return reply["result"]
 
     def upload(self, sample):
@@ -138,14 +144,18 @@ class ServiceClient:
 
     def exercise(self, admin, sample, capture, first=None):
         self.operations = []
-        require(
-            self.call("describe")["id"] == self.scope["service"], "隔离服务目录不匹配"
-        )
+        described = self.call("describe")
+        require(described["id"] == self.scope["service"], "隔离服务目录不匹配")
+        # A case runs in its own mode when it names one; otherwise in a mode the
+        # service actually offers ("none" when it does), never in one it refuses.
+        modes = described.get("modes") or ["none"]
         args = {
             "request_key": uuid4().hex,
             "input": sample["input"],
             "files": [self.upload(f) for f in sample.get("files", [])],
-            "interaction_mode": sample.get("interaction_mode", "none"),
+            "interaction_mode": sample.get(
+                "interaction_mode", "none" if "none" in modes else modes[0]
+            ),
         }
         created = self.call("submit", **args)
         require(
@@ -168,6 +178,13 @@ class ServiceClient:
                     "缺少约定的试装答复",
                 )
                 response = replies.pop(0)
+                require(
+                    response["action"] in task.get("actions", []),
+                    "试装答复的动作不在服务交互允许的动作中："
+                    + str(response["action"])
+                    + " 不属于 "
+                    + str(task.get("actions", [])),
+                )
                 responder = ServiceClient(admin, self.target, self.scope, task["role"])
                 responder.call(
                     "respond",

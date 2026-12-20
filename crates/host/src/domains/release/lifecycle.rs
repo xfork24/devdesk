@@ -38,6 +38,9 @@ pub(in crate::domains) fn lint_delivery(
     if let Err(error) = check_public_rejection_reasons(value) {
         issues.push(error.message);
     }
+    if let Err(error) = super::case_files::check(value) {
+        issues.push(error.message);
+    }
     if let Err(error) = check_service_namespace(value) {
         issues.push(error.message);
     }
@@ -485,6 +488,7 @@ pub(super) fn validate_definition(
         check_service_draft(&step.inputs["draft"], definition)?;
         check_service_route(definition)?;
         check_public_rejection_reasons(definition)?;
+        super::case_files::check(definition)?;
         check_service_namespace(definition)?;
         require(
             ["business_id", "service", "version"]
@@ -1389,7 +1393,12 @@ pub(super) fn prepare(
         }
     }
     let (signed, retests) = retests::effective(engine, &proof, &definition)?;
-    let effective = deciding_cases(&signed, delegated_criteria.as_ref());
+    let mut effective = deciding_cases(&signed, delegated_criteria.as_ref());
+    // The trial submits each case's files: read them from the sealed materials.
+    effective["verification"] =
+        super::case_files::resolve(engine, project, &effective["verification"])?;
+    let mut signed = signed;
+    signed["verification"] = super::case_files::resolve(engine, project, &signed["verification"])?;
     // A delegated delivery that fails its contract's tests was refused before any
     // effect; the implementing side has to change it.
     let mut build = trial(&archive, &effective).map_err(|error| {

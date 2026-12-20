@@ -84,6 +84,26 @@ pub(super) fn criteria(ticket: &Value) -> Result<&Value> {
     Ok(stored)
 }
 
+/// The criteria as the developer reads them: a case's files are named by
+/// `name` and `sha256`; their content stays with the contract for the trial.
+pub(super) fn stated(ticket: &Value) -> Result<Value> {
+    let mut stated = criteria(ticket)?.clone();
+    let strip = |files: &mut Value| {
+        for file in files.as_array_mut().into_iter().flatten() {
+            if let Some(object) = file.as_object_mut() {
+                object.remove("content_base64");
+            }
+        }
+    };
+    if let Some(cases) = stated["verification"]["cases"].as_array_mut() {
+        for case in cases {
+            strip(&mut case["files"]);
+        }
+    }
+    strip(&mut stated["verification"]["first"]["files"]);
+    Ok(stated)
+}
+
 /// Where the candidate differs from the criteria, by field. Empty means it
 /// meets them.
 pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> {

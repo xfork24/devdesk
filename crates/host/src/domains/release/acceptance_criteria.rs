@@ -25,6 +25,14 @@ fn service_block(id: Value, version: Value, modes: &Value, schema: &Value) -> Va
             block[list] = schema[list].clone();
         }
     }
+    // The interaction protocol: who is asked, with which actions, and what an
+    // answer looks like. Test cases answer through it, so it is signed too.
+    if schema["interactions"]
+        .as_array()
+        .is_some_and(|items| !items.is_empty())
+    {
+        block["interactions"] = schema["interactions"].clone();
+    }
     for object in ["operations", "resources"] {
         if !schema[object].is_null() {
             block[object] = schema[object].clone();

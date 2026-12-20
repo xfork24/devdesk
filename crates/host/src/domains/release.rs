@@ -113,6 +113,7 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
 mod acceptance_criteria;
 mod batches;
 mod candidates;
+mod case_files;
 mod coverage;
 pub(crate) mod decisions;
 pub(super) mod extension;
@@ -681,9 +682,18 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
         if let Some(contract) = h1.get("contract") {
             value["contract"] = contract.clone();
             value["public_blueprint"] = public_blueprint(&h1["blueprint"]);
-            if let Some(criteria) =
+            if let Some(mut criteria) =
                 acceptance_criteria::state(&retests::effective(engine, &confirmation_id, &h1)?.0)
             {
+                // The implementer runs the same cases: the files they submit
+                // travel with the contract, read once from the sealed materials.
+                if criteria["verification"].is_object() {
+                    criteria["verification"] = case_files::resolve(
+                        engine,
+                        &h.instance.project_id,
+                        &criteria["verification"],
+                    )?;
+                }
                 value["acceptance_criteria"] = criteria;
             }
         }
