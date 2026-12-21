@@ -599,7 +599,7 @@ fn dispatch_inner(
             )
         }
         "query.domain.installed" => packages.installed(),
-        "query.domain.services" => services_overview(&workspace, &packages),
+        "query.domain.services" => services_overview(&workspace, packages),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {
             let expected = params["expected_revision"]
@@ -1650,7 +1650,10 @@ fn services_overview(
     let mut overview = packages.services_overview()?;
     for domain in overview["domains"].as_array_mut().into_iter().flatten() {
         for project in domain["projects"].as_array_mut().into_iter().flatten() {
-            let id = project["project_id"].as_str().unwrap_or_default().to_owned();
+            let id = project["project_id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
             let title = workspace
                 .global
                 .project(&id)

@@ -540,7 +540,7 @@ fn the_services_overview_lists_internal_services_dependencies_and_bound_projects
         )
         .unwrap();
     let project = created["id"].as_str().unwrap();
-    let overview = super::services_overview(&workspace, &packages).unwrap();
+    let overview = super::services_overview(&workspace, packages).unwrap();
     let domain = overview["domains"]
         .as_array()
         .unwrap()
@@ -560,9 +560,11 @@ fn the_services_overview_lists_internal_services_dependencies_and_bound_projects
     let delivery = service("software-development.package-delivery");
     assert_eq!(delivery["internal"], true);
     assert_eq!(delivery["delegation_entry"], "sdk.domain-package.v2");
-    assert!(service("software-development.intake")["dependencies"]
-        .as_array()
-        .is_some_and(|deps| !deps.is_empty()));
+    assert!(
+        service("software-development.intake")["dependencies"]
+            .as_array()
+            .is_some_and(|deps| !deps.is_empty())
+    );
     let bound = &domain["projects"][0];
     assert_eq!(bound["project_id"], project);
     assert_eq!(bound["title"], "交付工程");
