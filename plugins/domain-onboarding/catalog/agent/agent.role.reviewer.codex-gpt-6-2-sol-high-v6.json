@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.codex-gpt-6-2-sol-high",
+  "revision": 6,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · Codex · GPT-6.2 Sol High",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:6",
+  "data": {}
+}

@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "domain-onboarding.clarification",
-  "revision": 5,
+  "revision": 6,
   "scope": "global",
   "name": "Business Clarification",
   "data": {
@@ -58,7 +58,7 @@
           }
         },
         "required_skill_refs": [
-          "domain-onboarding.skill.analyst:5"
+          "domain-onboarding.skill.analyst:6"
         ],
         "spec_refs": [
           "domain-onboarding.spec.clarification_result:1"

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect",
+  "revision": 7,
+  "scope": "global",
+  "name": "Domain Architect · Codex · GPT-6.2 Sol High",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect:7",
+  "data": {}
+}

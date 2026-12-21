@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash",
+  "revision": 5,
+  "scope": "global",
+  "name": "Domain Business Analyst · Pi · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.analyst:1",
+  "capability_ref": "domain-onboarding.cap.role.analyst.pi-glm-5-3-flash:5",
+  "data": {}
+}
