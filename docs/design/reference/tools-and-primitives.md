@@ -6,7 +6,7 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 57 个 `builtin-` 工具定义，其中 **51 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 61 个 `builtin-` 工具定义，其中 **55 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **13 个** `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
 - **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -14,7 +14,7 @@
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（51 个）
+## 1. 内核平台工具（55 个）
 
 ### 同一 Host 内的 Agent 讨论（1 个）
 
@@ -153,10 +153,11 @@
 | `workflow.delegation.offer` | [Offer Project Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
 | `query.workflow_delegation` | [Inspect Workflow Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
 | `workflow.delegation.adopt` | [Adopt Delegation Report](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
+| `workflow.delegation.withdraw` | [Withdraw a Stuck Work Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-withdraw-v1.json) | `delegation_id`、`reason`。只撤回本根工作发出、尚在 offered/received/blocked/waiting_input 的委托 |
 | `package.prepare` | [Build and Verify Domain Package](../../../kernel/core/tools/builtin-tool-package-prepare-v2.json) | 生命周期：`definition`、`implementation`、`review`、`title`；或旧制表：`plan`、`day`、`materials`、`title`、`implementation` |
 | `package.release` | [Submit Package Release](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
 
-工作流委托与上文的讨论消息分别登记。目标项目通过 `workflow.delegation.publish` 发布可用入口和授权源项目，使用当前项目保存的配置创建和启动工作。委托可从嵌套流程发起，源根工作保留待签收记录。对方需要澄清时，按确切问题和步骤修订答复。源方用 `workflow.delegation.review` 核对报告版本和摘要后签收。传输目前只在同一 Host 内执行。
+工作流委托与上文的讨论消息分别登记。目标项目通过 `workflow.delegation.publish` 发布可用入口和授权源项目，并声明证据信任 `trust`（`internal` 本运营方内部直接引用对方证据，默认 `external` 只认 Host 签发且绑定平台的证据）；入口上的服务类型 `service_kinds` 由 Host 从受托包 `service.json` 的 `delegation_kind` 派生，使用当前项目保存的配置创建和启动工作。委托可从嵌套流程发起，源根工作保留待签收记录。对方需要澄清时，按确切问题和步骤修订答复。源方用 `workflow.delegation.review` 核对报告版本和摘要后签收。传输目前只在同一 Host 内执行。
 
 受管构建和发布须由工作流具名步骤执行。构建核对完整需求签署并在临时 Host 试装。发布复核需求、业务验收和上线三份不可覆盖的人审记录，核对可信候选和影响范围。可用 `query.workflow_release` 查安装、激活、目标项目选择和首单状态。收到客户端回执并独立复算首单后完成交接。
 

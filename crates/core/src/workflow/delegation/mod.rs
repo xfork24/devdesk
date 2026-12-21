@@ -60,6 +60,24 @@ pub struct Entry {
     pub origin_field: Option<String>,
     #[serde(default)]
     pub result_ports: Vec<String>,
+    /// How far the receiving side trusts the other side's evidence. The
+    /// operator declares it when publishing; anything not `internal` is external.
+    #[serde(default)]
+    pub trust: EntryTrust,
+    /// Service id to the kind of work it asks for through this entry, as the
+    /// destination package declares it (`delegation_kind`). Host-filled at
+    /// publish; the entry's protocol interprets the kinds.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub service_kinds: std::collections::BTreeMap<String, String>,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryTrust {
+    /// Packages of the same operator: evidence either side produced is referenced as is.
+    Internal,
+    /// Another organization: only Host-issued evidence bound to its platform counts.
+    #[default]
+    External,
 }
 fn identifier(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 128 && !value.chars().any(char::is_control)

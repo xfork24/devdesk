@@ -14,7 +14,9 @@
 | [src/agents/agents.rs](../../../crates/domain/src/agents/agents.rs) | Agent identity/revisions are independent of runtime installation and model preferences. |
 | [src/agents/conversation.rs](../../../crates/domain/src/agents/conversation.rs) | Discussion is a persistent domain workflow, independent of engineering Attempts and Runs. |
 | [src/agents/experience.rs](../../../crates/domain/src/agents/experience.rs) | Portable observations have a closed vocabulary. Free text, locators and source ids stay local. |
+| [src/agents/lesson.rs](../../../crates/domain/src/agents/lesson.rs) | Distilled personal lessons: small, many, retrieved per task. A lesson is not a personal method: it is never inlined into the Skill, only offered as read-only context. |
 | [src/agents/messages.rs](../../../crates/domain/src/agents/messages.rs) | Peer addresses, message budgets and delegation transitions for same-Host Agent discussions. |
+| [src/agents/observations.json](../../../crates/domain/src/agents/observations.json) | src/agents/observations.json |
 | [src/configuration/agent_rsi.rs](../../../crates/domain/src/configuration/agent_rsi.rs) | Agent-level choice of personal improvement protocol. Asset grants remain project-owned. |
 | [src/configuration/configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | Independent configuration resources and explicit workflow specifications. |
 | [src/configuration/configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | Typed source edges. Free text, literal inputs and example JSON never create dependencies. |
@@ -39,6 +41,8 @@
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
 | [src/workflow/auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs) | A planner proposes a graph. Only the trusted compiler supplies executors and authority. |
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
+| [src/workflow/improvement_data.rs](../../../crates/domain/src/workflow/improvement_data.rs) | The typed view of an improvement request's stored facts. |
+| [src/workflow/improvement_meta.rs](../../../crates/domain/src/workflow/improvement_meta.rs) | Recursion rules for improving the improvement machinery itself. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/obligations.rs](../../../crates/domain/src/workflow/obligations.rs) | Obligations a base workflow places on a free-form agent_auto plan, judged by outcome. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |

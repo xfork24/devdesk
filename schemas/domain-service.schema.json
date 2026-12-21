@@ -53,6 +53,10 @@
     "delegation_entry": {
       "$ref": "#/$defs/identifier"
     },
+    "delegation_kind": {
+      "$ref": "#/$defs/identifier",
+      "description": "The kind of work this service asks for through its delegation entry. Required with delegation_entry; the entry's protocol interprets it (the domain-package protocol knows delivery, change and repair)."
+    },
     "dependencies": {
       "type": "array",
       "minItems": 1,

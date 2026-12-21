@@ -227,6 +227,8 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
     if (!service.id?.startsWith(declared.id + ".") || published.has(key))
       throw new Failure("领域服务必须在本包命名空间中，服务与版本不能重复");
     published.add(key);
+    if (!service.delegation_entry !== !service.delegation_kind)
+      throw new Failure("受托服务须同时声明 delegation_entry 和 delegation_kind（委托类型由入口协议解释）");
     if ((service.delegation_entry && service.internal !== true) ||
         (!service.handler && (service.internal === true || service.dependencies || service.catalog === true)))
       throw new Failure("受托服务必须限定内部访问，声明内部调用需要执行处理器");

@@ -37,6 +37,8 @@ type Entry = {
   automatic: boolean;
   origin_field?: string | null;
   result_ports: string[];
+  /** internal: both teams belong to this operator; external: another organization. */
+  trust?: "internal" | "external";
 };
 function words(input: string) {
   return [...new Set(input.split(/[,，\s]+/).filter(Boolean))];
@@ -89,6 +91,7 @@ function Register({
             automatic: data.has("automatic"),
             result_ports: words(text("ports")),
             origin_field: text("origin_field") || null,
+            trust: text("trust") === "internal" ? "internal" : "external",
           };
           const form = event.currentTarget;
           void submit("publish", {
@@ -147,6 +150,15 @@ function Register({
               name="origin_field"
               defaultValue={initial?.origin_field ?? ""}
             />
+          </label>
+          <label>
+            证据信任
+            <select name="trust" defaultValue={initial?.trust ?? "external"}>
+              <option value="external">
+                外部组织：只认 Host 签发并绑定平台的证据
+              </option>
+              <option value="internal">本运营方内部：直接引用对方证据</option>
+            </select>
           </label>
           <label>
             <input

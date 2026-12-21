@@ -8,7 +8,12 @@
 //! (SDK, trial runner, Host) this side would run the trial on. Anything else
 //! means a full trial here, with the reason recorded. Hold-out cases are never
 //! in a receipt; this side always runs them itself.
+//!
+//! Through an `internal` entry (both sides belong to one operator) a receipt
+//! is trusted across a platform upgrade: the toolchain it names is recorded,
+//! not re-verified. An `external` entry keeps the full binding.
 use super::*;
+use crate::domains::protocol::Trust;
 use std::path::Path;
 
 const VERSION: u64 = 1;
@@ -32,6 +37,7 @@ fn mismatch(
     criteria: &Value,
     delivered: &str,
     toolchain: &Value,
+    trust: Trust,
 ) -> Option<&'static str> {
     if receipt["version"] != VERSION {
         Some("验收回执版本不受支持")
@@ -47,7 +53,7 @@ fn mismatch(
             .is_some_and(is_digest)
     {
         Some("验收回执的源码树与交付证明不符")
-    } else if receipt["toolchain"] != *toolchain {
+    } else if receipt["toolchain"] != *toolchain && trust == Trust::External {
         Some("SDK、试装器或 Host 已与出具回执时不同")
     } else {
         None
@@ -61,6 +67,7 @@ pub(in crate::domains) fn adopt(
     criteria: &Value,
     delivered: &str,
     toolchain: &Value,
+    trust: Trust,
 ) -> std::result::Result<Value, String> {
     let receipt = &package["acceptance_receipt"];
     if receipt["status"] != "issued" {
@@ -69,7 +76,7 @@ pub(in crate::domains) fn adopt(
             .unwrap_or("交付未附验收回执")
             .to_owned());
     }
-    if let Some(reason) = mismatch(receipt, package, criteria, delivered, toolchain) {
+    if let Some(reason) = mismatch(receipt, package, criteria, delivered, toolchain, trust) {
         return Err(reason.to_owned());
     }
     let result = &receipt["result"];
@@ -145,12 +152,19 @@ mod tests {
     }
 
     fn reason(package: Value, criteria: Value, delivered: &str, toolchain: Value) -> String {
-        adopt(&package, &criteria, delivered, &toolchain).unwrap_err()
+        adopt(&package, &criteria, delivered, &toolchain, Trust::External).unwrap_err()
     }
 
     #[test]
     fn a_bound_receipt_is_adopted_and_speaks_for_the_delivered_archive() {
-        let build = adopt(&package(), &criteria(), DELIVERED, &toolchain()).unwrap();
+        let build = adopt(
+            &package(),
+            &criteria(),
+            DELIVERED,
+            &toolchain(),
+            Trust::External,
+        )
+        .unwrap();
         assert_eq!(build["archive_sha256"], DELIVERED);
         assert_eq!(build["trial"]["archive_sha256"], DELIVERED);
         assert_eq!(build["trial"]["digest"], DELIVERED);
@@ -187,6 +201,19 @@ mod tests {
         let mut host = toolchain();
         host["host_sha256"] = json!("rebuilt");
         assert!(reason(package(), criteria(), DELIVERED, host).contains("Host"));
+    }
+
+    #[test]
+    fn an_internal_entry_trusts_a_receipt_across_a_platform_upgrade_but_not_another_subject() {
+        let mut host = toolchain();
+        host["host_sha256"] = json!("rebuilt");
+        let build = adopt(&package(), &criteria(), DELIVERED, &host, Trust::Internal).unwrap();
+        assert_eq!(build["archive_sha256"], DELIVERED);
+        // Trust covers who produced the evidence, not what it is about.
+        assert!(adopt(&package(), &criteria(), CANDIDATE, &host, Trust::Internal).is_err());
+        let mut tree = package();
+        tree["source_manifest_digest"] = json!(DELIVERED);
+        assert!(adopt(&tree, &criteria(), DELIVERED, &host, Trust::Internal).is_err());
     }
 
     #[test]

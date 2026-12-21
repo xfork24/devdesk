@@ -21,6 +21,7 @@
 | [src/configuration/adoption/standards.rs](../../../crates/core/src/configuration/adoption/standards.rs) | Standard publication and consumer selections. No independent quality policy lives here. |
 | [src/configuration/adoption/template_reset_jobs.rs](../../../crates/core/src/configuration/adoption/template_reset_jobs.rs) | Durable progress for a committed full template reset. |
 | [src/configuration/adoption/templates.rs](../../../crates/core/src/configuration/adoption/templates.rs) | Embedded factory definitions, database copies, and append-only catalog generations. |
+| [src/configuration/adoption/tool_selections.rs](../../../crates/core/src/configuration/adoption/tool_selections.rs) | Tool revisions a kernel behavior accepts, by purpose. |
 | [src/configuration/catalog/builtin_defaults.rs](../../../crates/core/src/configuration/catalog/builtin_defaults.rs) | Template defaults are resolved from the active database catalog. |
 | [src/configuration/catalog/catalog_sync.rs](../../../crates/core/src/configuration/catalog/catalog_sync.rs) | Explicit background publication; ordinary reads only compose disposable catalogs. |
 | [src/configuration/catalog/configuration_catalog.rs](../../../crates/core/src/configuration/catalog/configuration_catalog.rs) | A disposable, configuration-only read model. Execution facts remain in ProjectStore. |
@@ -37,6 +38,7 @@
 | [src/entity/experience_directory.rs](../../../crates/core/src/entity/experience_directory.rs) | Eventual, version-monotone metadata projection. It never admits execution or replaces authoritative snapshot contents/history at the source namespace. |
 | [src/entity/governance.rs](../../../crates/core/src/entity/governance.rs) | Configuration commands, immutable publication and workflow runtime coordination. |
 | [src/entity/human_governance.rs](../../../crates/core/src/entity/human_governance.rs) | Business decisions remain human-owned regardless of the selected driver policy. |
+| [src/entity/lesson_records.rs](../../../crates/core/src/entity/lesson_records.rs) | Authoritative records for personal lessons. A lesson is one revisioned governance record; its uses and outcomes are immutable facts keyed by the dispatch, so hot lessons never cause revision conflicts. Retrieval and aggregation read these rows (see the adapters' experience reader); nothing here ranks. |
 | [src/entity/material_commands.rs](../../../crates/core/src/entity/material_commands.rs) | Human material and manual context edits use explicit ownership facts. File sealing is outside SQL and retains the original finite admission plan. |
 | [src/entity/materials.rs](../../../crates/core/src/entity/materials.rs) | Only a committed pin grants access. The blob and its project-scoped provenance are published together, using a deterministic artifact identity. |
 | [src/entity/project_creation.rs](../../../crates/core/src/entity/project_creation.rs) | Creation after the Host has durably reserved this project's identity. The registration/provisioning lifecycle is separate from this atomic metadata. |
@@ -48,6 +50,7 @@
 | [src/entity/workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs) | Workspace metadata edits admitted from explicit native facts. |
 | [src/extension_spi/extension_spi.rs](../../../crates/core/src/extension_spi/extension_spi.rs) | Executable L1 Platform Extension SPI. |
 | [src/extension_spi/extensions.rs](../../../crates/core/src/extension_spi/extensions.rs) | Extension groups are kernel-provided capabilities that only some domains need. A domain package binds its own handlers to the hooks a group declares. |
+| [src/extension_spi/kernel_handlers.rs](../../../crates/core/src/extension_spi/kernel_handlers.rs) | The kernel's handler registry, assembled from the modules that implement the handlers. |
 | [src/integration/effect_reconciliation.rs](../../../crates/core/src/integration/effect_reconciliation.rs) | Unified Intent-First effect reconciliation engine shared by L1 platform extensions (`platform_runtime`) and L2 external integration calls (`tool_calls`). |
 | [src/integration/integration_operations.rs](../../../crates/core/src/integration/integration_operations.rs) | Only a newly applied intent authorizes its discovery/import attempt; observations are immutable and completion never refreshes its original guards. |
 | [src/integration/integrations.rs](../../../crates/core/src/integration/integrations.rs) | Integration resource commands and durable tool invocation coordination. |
@@ -112,6 +115,8 @@
 | [src/workflow/delegation/observed.rs](../../../crates/core/src/workflow/delegation/observed.rs) | A wait must compare against what the manager was actually told. If the ledger changes after inspection but before registration, storing the new state as already seen would lose the only cancellation or completion wakeup. |
 | [src/workflow/delegation/prior_basis.rs](../../../crates/core/src/workflow/delegation/prior_basis.rs) | A returning analyst can inspect the specific approved basis they helped prepare, only while its change request is still pending. This never grants access to a target workflow, a signed decision itself or hidden materials. |
 | [src/workflow/delegation/retry.rs](../../../crates/core/src/workflow/delegation/retry.rs) | Bind retries to the last actual outbox revision, including a stopped delivery that no longer appears in the pending set. |
+| [src/workflow/delegation/reuse/tests.rs](../../../crates/core/src/workflow/delegation/reuse/tests.rs) | `COMMIT`、`spec`、`report` |
+| [src/workflow/delegation/reuse.rs](../../../crates/core/src/workflow/delegation/reuse.rs) | 跨根复用：新根把早先已完整交付的委托成果作为自己的已回报票接过来，不再向接收方发件。 设计见 docs/plans/domain-onboarding-orchestration/DELEGATION-REUSE.md。 |
 | [src/workflow/delegation/service.rs](../../../crates/core/src/workflow/delegation/service.rs) | A controller commits the very same durable outbox and completion barrier as a step. Only the host can resolve a logical service to a destination. |
 | [src/workflow/delegation/thread.rs](../../../crates/core/src/workflow/delegation/thread.rs) | The message thread of a delegation: every question the recipient asked and every answer the requester gave, in order, derived from the ticket's own fields. |
 | [src/workflow/evidence/operation_evidence.rs](../../../crates/core/src/workflow/evidence/operation_evidence.rs) | Domain-agnostic operation evidence collection, witnessing, and verification. |

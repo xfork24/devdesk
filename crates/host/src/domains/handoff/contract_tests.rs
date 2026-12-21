@@ -22,6 +22,14 @@ fn criteria(service_schema: Value) -> Value {
         "requires_rpc":[],"first_package":{"businesses":1,"has_ui":false}})
 }
 
+/// The entry as the Host publishes it: each service's kind comes from its package.
+fn entry() -> Value {
+    json!({"name":SERVICE_ENTRY,"service_kinds":{
+        "software-development.package-delivery":"delivery",
+        "software-development.package-change":"change",
+        "software-development.package-repair":"repair"}})
+}
+
 fn ticket() -> Value {
     let mut ticket = ticket_without_criteria();
     ticket["source_basis"]["acceptance_criteria"] = criteria(json!({}));
@@ -39,19 +47,19 @@ fn ticket_without_criteria() -> Value {
 #[test]
 fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
     let original = ticket();
-    validate(&original).unwrap();
+    validate(&original, &entry()).unwrap();
     let mut repair = original.clone();
     repair["request"]["data"]["service"] = json!("software-development.package-repair");
-    let reason = validate(&repair).unwrap_err().message;
+    let reason = validate(&repair, &entry()).unwrap_err().message;
     for field in ["data.repair_of", "delegation_id", "report_digest", "defect"] {
         assert!(reason.contains(field));
     }
     repair["request"]["data"]["repair_of"] = json!({"delegation_id":"a".repeat(64),"report_digest":"b".repeat(64),"defect":"missing field"});
-    validate(&repair).unwrap();
+    validate(&repair, &entry()).unwrap();
     let mut projected = repair["request"]["data"].clone();
-    assert!(feature(&repair, &mut projected).is_err());
+    assert!(feature(&repair, &entry(), &mut projected).is_err());
     repair["service_baseline"] = json!("8".repeat(40));
-    feature(&repair, &mut projected).unwrap();
+    feature(&repair, &entry(), &mut projected).unwrap();
     let instructions = projected["implementation_context"]["instructions"]
         .as_str()
         .unwrap();
@@ -65,7 +73,7 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
     );
     let mut wrong_type = original.clone();
     wrong_type["request"]["data"]["acceptance"] = json!(["private-case"]);
-    let diagnostic = validate(&wrong_type).unwrap_err().message;
+    let diagnostic = validate(&wrong_type, &entry()).unwrap_err().message;
     assert!(diagnostic.contains("data.acceptance") && !diagnostic.contains("private-case"));
     for (path, bad) in [
         ("/source_basis/authorization_digest", Value::Null),
@@ -89,37 +97,37 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
     ] {
         let mut changed = original.clone();
         *changed.pointer_mut(path).unwrap() = bad;
-        assert!(validate(&changed).is_err(), "{path}");
+        assert!(validate(&changed, &entry()).is_err(), "{path}");
     }
     let mut changed = original.clone();
     changed["source_basis"]["extension"] = json!({"domain":"demo","business":"x","intent":"modify","package_path":".",
         "engineering":"engineering","digest":"d".repeat(64),"commit":"7".repeat(40)});
-    assert!(validate(&changed).is_err());
+    assert!(validate(&changed, &entry()).is_err());
     changed["request"]["data"]["service"] = json!("software-development.package-change");
-    validate(&changed).unwrap();
+    validate(&changed, &entry()).unwrap();
     let mut missing_change_baseline = changed.clone();
     missing_change_baseline["source_basis"]["contract"]
         .as_object_mut()
         .unwrap()
         .remove("baseline_commit");
-    assert!(validate(&missing_change_baseline).is_err());
+    assert!(validate(&missing_change_baseline, &entry()).is_err());
     let mut create_without_baseline = original.clone();
     create_without_baseline["source_basis"]["contract"]
         .as_object_mut()
         .unwrap()
         .remove("baseline_commit");
-    validate(&create_without_baseline).unwrap();
+    validate(&create_without_baseline, &entry()).unwrap();
     let mut create_projected = create_without_baseline["request"]["data"].clone();
-    feature(&create_without_baseline, &mut create_projected).unwrap();
+    feature(&create_without_baseline, &entry(), &mut create_projected).unwrap();
     changed["request"]["data"]["contract"] = json!({"version":2});
-    assert!(validate(&changed).is_err());
+    assert!(validate(&changed, &entry()).is_err());
 }
 
 #[test]
 fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
     let t = ticket();
     let mut projected = t["request"]["data"].clone();
-    feature(&t, &mut projected).unwrap();
+    feature(&t, &entry(), &mut projected).unwrap();
     assert!(
         projected["implementation_context"]["instructions"]
             .as_str()
@@ -156,7 +164,7 @@ fn the_contract_blueprint_reaches_the_developer_without_customer_evidence() {
     let mut t = ticket();
     t["source_basis"]["public_blueprint"] = public;
     let mut projected = t["request"]["data"].clone();
-    feature(&t, &mut projected).unwrap();
+    feature(&t, &entry(), &mut projected).unwrap();
     let instructions = projected["implementation_context"]["instructions"]
         .as_str()
         .unwrap();
@@ -190,7 +198,7 @@ fn a_candidate_without_the_signed_materials_is_refused_before_delivery_and_the_d
         criteria(t["source_basis"]["contract"]["service_schema"].clone());
 
     let mut projected = t["request"]["data"].clone();
-    feature(&t, &mut projected).unwrap();
+    feature(&t, &entry(), &mut projected).unwrap();
     let told = projected["implementation_context"]["instructions"]
         .as_str()
         .unwrap();
@@ -221,7 +229,12 @@ fn a_candidate_without_the_signed_materials_is_refused_before_delivery_and_the_d
 #[test]
 fn a_request_stored_without_criteria_cannot_be_accepted() {
     let t = ticket_without_criteria();
-    assert!(validate(&t).unwrap_err().message.contains("验收标准"));
+    assert!(
+        validate(&t, &entry())
+            .unwrap_err()
+            .message
+            .contains("验收标准")
+    );
 }
 
 /// Each modification delegation carries its own acceptance criteria: a later
@@ -236,8 +249,8 @@ fn successive_modification_delegations_are_each_accepted_against_their_own_contr
     second["request"]["data"]["repair_of"]["defect"] =
         json!("requirements changed: up to 300 images");
     second["source_basis"]["acceptance_criteria"] = criteria(json!({"max_files":300}));
-    validate(&first).unwrap();
-    validate(&second).unwrap();
+    validate(&first, &entry()).unwrap();
+    validate(&second, &entry()).unwrap();
     let mut manifest = json!({"id":"demo","version":"1.0.1","has_ui":false,"requires":{"rpc":[]},
         "services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"],"max_files":200}],
         "businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
@@ -255,11 +268,26 @@ fn a_reissued_request_tells_the_developer_why_the_last_attempt_stopped_and_how_t
     let mut data = t["request"]["data"].clone();
     data["previous_attempt"] = json!({"stopped_because":"候选缺少服务 title",
         "how_to_fix":"domain.json 服务块补上 title"});
-    feature(&t, &mut data).unwrap();
+    feature(&t, &entry(), &mut data).unwrap();
     let told = data["implementation_context"]["instructions"]
         .as_str()
         .unwrap();
     assert!(told.contains("候选缺少服务 title"));
     assert!(told.contains("domain.json 服务块补上 title"));
     assert!(told.contains("不是新增需求"));
+}
+
+#[test]
+fn the_service_kind_comes_from_the_package_not_the_service_name() {
+    let mut t = ticket();
+    t["request"]["data"]["service"] = json!("software-development.fix-up");
+    let undeclared = validate(&t, &entry()).unwrap_err().message;
+    assert!(undeclared.contains("delegation_kind"), "{undeclared}");
+    let mut named = entry();
+    named["service_kinds"]["software-development.fix-up"] = json!("delivery");
+    validate(&t, &named).unwrap();
+    named["service_kinds"]["software-development.fix-up"] = json!("repair");
+    // Declared as a repair, the same name now needs the repaired delivery.
+    let wrong = validate(&t, &named).unwrap_err().message;
+    assert!(wrong.contains("data.defect"), "{wrong}");
 }

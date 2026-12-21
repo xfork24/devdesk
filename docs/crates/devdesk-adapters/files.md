@@ -40,6 +40,7 @@
 | [src/domain_packages/lifecycle.rs](../../../crates/adapters/src/domain_packages/lifecycle.rs) | `slot`、`slot_if_present`、`snapshot_slots` |
 | [src/domain_packages/manifest.rs](../../../crates/adapters/src/domain_packages/manifest.rs) | `Manifest`、`Runtime`、`Extension` |
 | [src/domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
+| [src/domain_packages/overview.rs](../../../crates/adapters/src/domain_packages/overview.rs) | A read-only operator view of every enabled domain's services: which package version offers them, whether each is internal, what it depends on and which projects are bound to that package. Public contracts stay as `service.list` returns them; this view adds the fields an operator needs to audit them. |
 | [src/domain_packages/package/model_entry.rs](../../../crates/adapters/src/domain_packages/package/model_entry.rs) | The SDK's explicit workflow entry is a linked Standard, entity and workflow. A plain catalog, a goal and a package from another authoring format need not supply that entry. |
 | [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`execution_sources`、`retains_active_contract` |
 | [src/domain_packages/project_scope.rs](../../../crates/adapters/src/domain_packages/project_scope.rs) | `projects`、`project_visibility`、`configuration_scope` |
@@ -55,6 +56,7 @@
 | [src/experience/experience.rs](../../../crates/adapters/src/experience/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
 | [src/experience/experience_directory.rs](../../../crates/adapters/src/experience/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
 | [src/experience/experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
+| [src/experience/lessons.rs](../../../crates/adapters/src/experience/lessons.rs) | Read side of personal lessons: indexed lookup by subject plus aggregation of the immutable use/outcome facts. Ranking itself is the pure `devdesk_domain::rank_lessons`. |
 | [src/experience/observations.rs](../../../crates/adapters/src/experience/observations.rs) | Re-read both project grants and the source for each delivery. No shared snapshot cache. |
 | [src/extensions/core_workspace.rs](../../../crates/adapters/src/extensions/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
 | [src/extensions/extension_ledger.rs](../../../crates/adapters/src/extensions/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
@@ -65,6 +67,7 @@
 | [src/extensions/external_extensions/providers.rs](../../../crates/adapters/src/extensions/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
 | [src/extensions/external_extensions/registry.rs](../../../crates/adapters/src/extensions/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
 | [src/extensions/external_extensions/tool_records.rs](../../../crates/adapters/src/extensions/external_extensions/tool_records.rs) | What a signed manifest may declare about its handlers: tool semantics and the tool records that let a domain package and its Agents call them. |
+| [src/extensions/local_ocr.rs](../../../crates/adapters/src/extensions/local_ocr.rs) | Built-in local text-recognition extension (`ocr.local/1`). |
 | [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
 | [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
@@ -86,12 +89,14 @@
 | [src/harness/startup.rs](../../../crates/adapters/src/harness/startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/stop_fence.rs](../../../crates/adapters/src/harness/stop_fence.rs) | Durable ordering between cold provider startup and a stop already authorized by the kernel. A fence forbids another open. It is never a stop receipt. |
 | [src/harness/tests.rs](../../../crates/adapters/src/harness/tests.rs) | `a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool`、`managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_assets`、`prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history` |
+| [src/harness/toolchain.rs](../../../crates/adapters/src/harness/toolchain.rs) | The domain SDK the Host itself uses, offered read-only to Agent containers so an implementer runs exactly the checks the candidate check will run. It holds public definitions only: no keys, no credentials, no project data. |
 | [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `receipt`、`dispatch`、`poll` |
 | [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
 | [src/integrations/argument_schema.rs](../../../crates/adapters/src/integrations/argument_schema.rs) | Validation feedback for tool arguments, without echoing business data. |
 | [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
 | [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
 | [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/integrations/outbound_http.rs](../../../crates/adapters/src/integrations/outbound_http.rs) | Outbound HTTPS for webhooks. The Host has no general HTTP client on purpose: this one can only POST, only to a public address, and never follows a redirect. |
 | [src/integrations/peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs) | Optional two-Host loopback transport. Authenticate the listener before sending any payload. Both signatures cover the protocol and fresh handshake. No user login, shared datastore or remote project handle is used. |
 | [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION = 64`、`FileArtifacts`） |
 | [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
@@ -184,6 +189,8 @@
 | [tests/governance.rs](../../../crates/adapters/tests/governance.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（配置治理集成测试） |
 | [tests/intake.rs](../../../crates/adapters/tests/intake.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`intake-register` 非工程领域端到端验证） |
 | [tests/integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
+| [tests/lessons.rs](../../../crates/adapters/tests/lessons.rs) | Personal lessons on a real project database: authoritative records, immutable use and outcome facts, indexed retrieval, ranking and the rejection of pre-v66 databases. |
+| [tests/lint_reference.rs](../../../crates/adapters/tests/lint_reference.rs) | A long step result can be submitted by reference to a value the same step execution validated with spec.lint; nothing else resolves. |
 | [tests/manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（经理工作台与脚本化编排测试） |
 | [tests/materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [tests/model_providers.rs](../../../crates/adapters/tests/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
@@ -214,6 +221,7 @@
 | [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
 | [tests/support/feature_intake.rs](../../../crates/adapters/tests/support/feature_intake.rs) | A09. The model asks for evidence and echoes only the files actually supplied in its continuation. The policy, published proposal, registration tool, Feature schema, storage and delivery launch are the production paths. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
+| [tests/support/join_amendment.rs](../../../crates/adapters/tests/support/join_amendment.rs) | A root whose delegations are all signed off may re-plan its join step in place: the blocked call takes one more argument reference, everything finished before it stays, and the amended step and what follows it run again. The ledger, root store and plan-change path are the production ones; only the tool call itself is the generic capture tool. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/native_context_recovery.rs](../../../crates/adapters/tests/support/native_context_recovery.rs) | Real context admission and SQLite, with only reader/provider I/O substituted. |
 | [tests/support/peer_learning.rs](../../../crates/adapters/tests/support/peer_learning.rs) | Cross-project approval and paired-evaluation policy admission against two real stores. |

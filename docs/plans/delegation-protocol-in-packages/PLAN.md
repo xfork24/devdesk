@@ -1,6 +1,6 @@
 # 委托协议下沉到领域包
 
-状态：2026-12-21 第二版，待评审，未实施。等第 9 轮端到端验收通过后开始，期间不改正在验收的回执链路。
+状态：2026-12-21 第二版；同日实施 D0、D1（信任级别）、D3（服务类型由包声明）、D2/D4 的协议边界、D5 守卫与 D3b 的自检部分，见 §8。搬进独立 L1 crate 未做。
 
 ## 1. 问题
 
@@ -146,3 +146,17 @@ docker run --network=none --read-only --cap-drop=ALL --security-opt=no-new-privi
 
 - 不放开领域 worker 的网络、文件系统和进程能力（§2 第 3 点）。Agent 容器权限按 §2.1 的两项配置管理，不在本计划范围。
 - 不改变单 Host 部署形态；多 Host 拆分见 [多机多进程水平扩展](../multi-host-scale-out/PLAN.md)。
+
+## 8. 实施状态（2026-12-21）
+
+| 步骤 | 状态 | 落点 |
+|---|---|---|
+| D0 | 完成 | [INVENTORY.md](INVENTORY.md) |
+| D1 信任级别 | 完成 | 入口 `trust`（运营者发布时声明，默认 external）；接收时写入来源票 `entry_trust`；`internal` 入口跨平台升级仍采纳对方验收回执，`external` 要求工具链逐项一致（`release/receipt.rs`） |
+| D1 检查钩子 | 部分 | 未做"入口声明 admission_checks/report_checks 引用工具"；检查仍由协议模块的 `admit`/`attach` 执行 |
+| D2/D4 协议边界 | 完成 | `domains/protocol.rs` 的 `DeliveryProtocol`；通用委托代码不再按入口名分支，`handoff/protocol.rs` 实现领域包协议（v1 构建、v2 服务两种形态） |
+| D2 独立 L1 crate | 未做 | 导出、构建、试装同时访问来源和受托两个项目，现有 `PlatformExtension` SPI 只面向单项目；需先设计跨项目扩展 SPI |
+| D3 服务类型 | 完成 | `service.json` 的 `delegation_kind`（与 `delegation_entry` 同时出现，Host 与 SDK 都校验）；发布入口时 Host 从包派生 `service_kinds`；H1 合同按类型而非服务名后缀判断；修复以 `data.defect`/`repair_of` 识别 |
+| D3 协议搬进包 | 未做 | 合同字段和验收标准仍由 Host 内协议模块解释 |
+| D3b | 部分 | 开发容器内可运行 `devdesk-domain check`（SDK 只读挂载、镜像带校验依赖）；候选核验原始报错原样交给返工（`platform_refusals`）。未做独立 `domain_package.check` 工具 |
+| D5 | 完成 | `check-architecture.py` 的 `delegation_protocol_errors` |

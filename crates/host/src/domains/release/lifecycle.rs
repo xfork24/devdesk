@@ -1291,6 +1291,7 @@ fn delivery_trial(
     effective: &Value,
     delegated: Option<(&Value, &Value)>,
     bytes: &[u8],
+    trust: crate::domains::protocol::Trust,
 ) -> Result<(Value, Option<Value>)> {
     let adopted = match delegated {
         Some((package, criteria)) => Some(super::receipt::adopt(
@@ -1298,6 +1299,7 @@ fn delivery_trial(
             criteria,
             &MaterialRef::digest(bytes),
             &crate::domains::trial_toolchain::current()?,
+            trust,
         )),
         None => None,
     };
@@ -1308,7 +1310,9 @@ fn delivery_trial(
             .join("products");
         super::receipt::materialize(engine, project, package, &products)?;
         let record = json!({"mode": "adopted",
-            "receipt": configuration_hash(&package["acceptance_receipt"])});
+            "receipt": configuration_hash(&package["acceptance_receipt"]),
+            "trust": if trust == crate::domains::protocol::Trust::Internal { "internal" } else { "external" },
+            "toolchain": package["acceptance_receipt"]["toolchain"]});
         return Ok((build.clone(), Some(record)));
     }
     // A delegated delivery that fails its contract's tests was refused before any
@@ -1511,6 +1515,7 @@ pub(super) fn prepare(
         &effective,
         artifact.as_ref().zip(delegated_criteria.as_ref()),
         &bytes,
+        super::delegated_trust(engine, request)?,
     )?;
     // Hold-out cases stay with the delegating side and never refuse a delivery
     // that meets its contract. Their outcome is kept for the delegating side,

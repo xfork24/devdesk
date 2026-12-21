@@ -58,12 +58,11 @@ pub(in crate::domains) fn resolve(
 ) -> Result<PlatformToolRequest> {
     let mut request = request.clone();
     let args = &mut request.arguments;
+    // A repair names the defect it fixes; the contract then requires a
+    // service the destination package declares as a repair.
+    let data = &args["data"];
     if args["entry"] != SERVICE_ENTRY
-        || args["data"]["service"]
-            .as_str()
-            .and_then(|s| s.rsplit_once('.'))
-            .map(|(_, operation)| operation)
-            != Some("package-repair")
+        || (data.get("defect").is_none() && data.get("repair_of").is_none())
     {
         return Ok(request);
     }

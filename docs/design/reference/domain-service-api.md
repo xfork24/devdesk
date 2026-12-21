@@ -174,7 +174,7 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 
 ### 从独立工作流发起服务调用
 
-已启动工作流的主管可以使用原生工具 `workflow.service`。消费包须在服务依赖的 `workflows` 中列出允许发起调用的工作流版本，操作员再为来源项目绑定内部提供方。Host 根据根工作流或其冻结的基础流程匹配，按来源 `workflow` 解析目标。普通页面和外部调用方没有这个工具的执行权限。需要原有委托票的 `delegation_entry` 仍走签署后的正式委托。已有上级请求或委托的工作转回原链提问。
+已启动工作流的主管可以使用原生工具 `workflow.service`。消费包须在服务依赖的 `workflows` 中列出允许发起调用的工作流版本，操作员再为来源项目绑定内部提供方。Host 根据根工作流或其冻结的基础流程匹配，按来源 `workflow` 解析目标。普通页面和外部调用方没有这个工具的执行权限。需要原有委托票的 `delegation_entry` 仍走签署后的正式委托；这类服务同时声明 `delegation_kind`（本服务通过该入口要求的工作类型，由入口协议解释，领域包协议识别 `delivery`、`change`、`repair`），Host 发布入口时据此写入入口的 `service_kinds`，不再按服务名推断。已有上级请求或委托的工作转回原链提问。
 
 独立研发可从 `software-development.intake` v1 绑定 `domain-onboarding.business-clarification` 或 `domain-onboarding.model-review` v1。两者只执行一个岗位，分别产出业务澄清或独立复核结论。以下为业务澄清的 `service.bind` 参数。
 

@@ -9,7 +9,20 @@ fn text<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| err("invalid_params", format!("委托依据缺少 {key}")))
 }
 
-pub(super) fn validate(ticket: &Value) -> Result<()> {
+/// The kind of work a service asks for, as the destination package declares
+/// it (`delegation_kind` in its service.json, copied onto the entry at publish).
+fn service_kind<'a>(entry: &'a Value, service: &str) -> Result<&'a str> {
+    entry["service_kinds"][service]
+        .as_str()
+        .ok_or_else(|| {
+            err(
+                "invalid_params",
+                format!("受托包未声明服务 {service} 的委托类型（service.json 的 delegation_kind），请受托方重新发布入口"),
+            )
+        })
+}
+
+pub(super) fn validate(ticket: &Value, entry: &Value) -> Result<()> {
     let req = &ticket["request"];
     let data = &req["data"];
     let basis = &ticket["source_basis"];
@@ -20,30 +33,30 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
         Some(_) => Some(text(contract, "baseline_commit")?),
     };
     let key = text(req, "request_key")?;
-    let method = text(data, "service")?
-        .rsplit_once('.')
-        .map(|(_, name)| name);
-    if method == Some("package-repair") || data.get("repair_of").is_some() {
+    let kind = service_kind(entry, text(data, "service")?)?;
+    if kind == "repair" || data.get("repair_of").is_some() {
         let prior = &data["repair_of"];
         require(
-            method == Some("package-repair")
+            kind == "repair"
                 && text(prior, "delegation_id").is_ok_and(is_digest)
                 && text(prior, "report_digest").is_ok_and(is_digest)
                 && text(prior, "defect").is_ok(),
-            "修复委托须用 package-repair，data.repair_of 必须含已交付原票 delegation_id、原回报 report_digest 和非空缺陷说明 defect。请先用 query.workflow_delegation 核对原票和最新修订，勿盲目重发或改用 package-change",
+            "修复委托须用受托包声明为 repair 的服务，并填写 data.defect（系统从已签收回报补齐 data.repair_of 的 delegation_id 和 report_digest）。请先用 query.workflow_delegation 核对原票和最新修订，勿盲目重发或改用变更服务",
         )?;
     }
     super::acceptance::criteria(ticket)?;
     let expected = if data.get("repair_of").is_some() {
-        "package-repair"
+        "repair"
     } else if change["intent"] == "modify" {
-        "package-change"
+        "change"
     } else {
-        "package-delivery"
+        "delivery"
     };
     require(
-        method == Some(expected),
-        "data.service 与本次签署的业务意图不符，修复时须同时传 data.repair_of",
+        kind == expected,
+        format!(
+            "data.service 的委托类型是 {kind}，本次签署的业务意图需要 {expected} 类服务；修复时须同时填写 data.defect"
+        ),
     )?;
     require(
         data["materials"] == json!([])
@@ -111,8 +124,8 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()> {
-    validate(ticket)?;
+pub(in crate::domains) fn feature(ticket: &Value, entry: &Value, data: &mut Value) -> Result<()> {
+    validate(ticket, entry)?;
     let basis = &ticket["source_basis"];
     let directory = path(data)?.to_owned();
     let context = &data["implementation_context"];

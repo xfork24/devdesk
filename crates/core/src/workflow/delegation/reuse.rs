@@ -230,6 +230,7 @@ pub(crate) fn reused_ticket(
         "target_root",
         "target_owner",
         "entry_version",
+        "entry_trust",
     ] {
         ticket[field] = old[field].clone();
     }

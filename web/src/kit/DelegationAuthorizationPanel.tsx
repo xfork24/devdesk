@@ -197,6 +197,9 @@ export function DelegationAuthorizationPanel({
             automatic: true,
             origin_field: "origin",
             result_ports: ["result"],
+            // Both projects live on this Host, so both teams belong to this
+            // operator: they reference each other's evidence as is.
+            trust: "internal",
           },
         });
       }

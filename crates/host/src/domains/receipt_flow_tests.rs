@@ -7,6 +7,7 @@ use super::*;
 use crate::workspace::Workspace;
 use devdesk_core::workflow_delegation as ledger;
 use devdesk_domain::MaterialRef;
+use protocol::Trust;
 
 const CANDIDATE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const DELIVERED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -69,7 +70,9 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
 
     // The delegating side adopts it and gets the product without a trial.
     let toolchain = trial_toolchain::current().unwrap();
-    let build = release::receipt::adopt(&package, &criteria, DELIVERED, &toolchain).unwrap();
+    let build =
+        release::receipt::adopt(&package, &criteria, DELIVERED, &toolchain, Trust::External)
+            .unwrap();
     assert_eq!(build["trial"]["digest"], DELIVERED);
     let local = tempfile::tempdir().unwrap();
     let products = local.path().join("products");
@@ -83,7 +86,7 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     let mut other = merged.clone();
     other["acceptance_receipt"] = absent;
     assert!(
-        release::receipt::adopt(&other, &criteria, DELIVERED, &toolchain)
+        release::receipt::adopt(&other, &criteria, DELIVERED, &toolchain, Trust::External)
             .unwrap_err()
             .contains("源码树")
     );

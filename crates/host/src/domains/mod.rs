@@ -3,6 +3,7 @@ use super::*;
 pub(crate) mod delegation;
 mod handoff;
 mod l1;
+mod protocol;
 pub(crate) mod release;
 mod trial_toolchain;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1602,32 +1603,34 @@ fn service_delegation_offer(
     engine: &devdesk_core::Engine,
     request: &devdesk_core::PlatformToolRequest,
 ) -> devdesk_domain::Result<Value> {
-    if handoff::reuse::requested(request) {
-        let workspace = reader
+    let workspace = || {
+        reader
             .workspace
             .upgrade()
-            .ok_or_else(|| err("storage", "项目已关闭"))?;
-        return handoff::reuse::offer(&workspace, engine, request);
+            .ok_or_else(|| err("storage", "项目已关闭"))
+    };
+    let mut resolved = request.clone();
+    for p in protocol::registered() {
+        if let Some(answer) = p.answer_offer(&workspace, engine, request) {
+            return answer;
+        }
+        resolved = p.resolve_offer(engine, &resolved)?;
     }
-    let request = &handoff::repair::resolve(engine, request)?;
+    let request = &resolved;
     devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
-        if !handoff::managed(&ticket["request"]["entry"]) {
-            release::check_other_entry(engine, request)?;
+        let Some(p) = protocol::of_ticket(ticket) else {
+            for p in protocol::registered() {
+                p.guard_plain_offer(engine, request)?;
+            }
             return Ok(None);
-        }
-        let approval = release::require_implementation_approval(engine, request)?;
-        let workspace = reader
-            .workspace
-            .upgrade()
-            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        };
+        let workspace = workspace()?;
+        let approval = p.offer_basis(&workspace, engine, request, ticket)?;
+        let mut signed = ticket.clone();
         if let Some(proof) = approval.as_ref() {
-            let mut signed = ticket.clone();
             signed["source_basis"] = proof.value.clone();
-            release::extension::recheck(&workspace, &signed)?;
-            delegation::validate_package_request(&workspace, engine, &signed)?;
-        } else {
-            delegation::validate_package_request(&workspace, engine, ticket)?;
         }
+        delegation::validate_offer(&workspace, engine, &signed)?;
         Ok(approval)
     })
 }

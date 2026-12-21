@@ -7,6 +7,8 @@ use devdesk_domain::{Result, configuration_hash, require};
 mod acceptance;
 pub(super) mod contract;
 pub(super) mod plan;
+mod protocol;
+pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
 pub(super) mod repair;
 pub(super) mod reuse;
@@ -24,7 +26,7 @@ pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result
     let data = &req["data"];
     provider(&entry["name"])?;
     if entry["name"] == SERVICE_ENTRY {
-        contract::validate(ticket)?;
+        contract::validate(ticket, entry)?;
         let root = ticket["root"]
             .as_str()
             .ok_or_else(|| err("invalid_params", "缺少委托根"))?;

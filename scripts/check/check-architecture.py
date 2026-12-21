@@ -280,6 +280,10 @@ WIDE_BENIGN_USES: dict = {
         '"rebase" as an ordinary verb about callback receipts',
         re.compile(r'rebase the callback'),
     ),
+    'kernel/core/sandboxes/builtin-sandbox-docker-v3.json': (
+        'the git system package the domain SDK calls (project-files.mjs: ls-files, rev-parse)',
+        re.compile(r'^\s*"git",?$'),
+    ),
     'crates/core/src/integration/integration_operations.rs': (
         '"rebasing" as an ordinary verb about callback receipts',
         re.compile(r'rebasing the callback'),
@@ -332,9 +336,11 @@ def wide_engineering_counts(root: Path, production) -> dict[str, int]:
         for path in paths:
             if not path.is_file():
                 continue
-            hits = len(WIDE_ENGINEERING_VOCABULARY.findall(path.read_text(encoding='utf-8')))
+            location = path.relative_to(root).as_posix()
+            benign = WIDE_BENIGN_USES.get(location, (None, None))[1]
+            hits = wide_hits(path.read_text(encoding='utf-8'), benign)[0]
             if hits:
-                counts[path.relative_to(root).as_posix()] = hits
+                counts[location] = hits
     return counts
 
 
@@ -429,6 +435,30 @@ def composition_root_errors(root: Path, production) -> list[str]:
         errors.extend(
             f'{location}:{source.count(chr(10), 0, hit.start()) + 1} names an L1 crate outside {COMPOSITION_ROOT}'
             for hit in L1_CRATE_REFERENCE.finditer(source))
+    return errors
+
+
+# Generic delegation code (D5 of docs/plans/delegation-protocol-in-packages):
+# it reaches one kind of delegation only through domains/protocol.rs hooks.
+GENERIC_DELEGATION = (
+    'crates/host/src/domains/delegation.rs',
+    'crates/host/src/domains/delegation/service.rs',
+    'crates/host/src/domains/protocol.rs',
+)
+PROTOCOL_DETAIL = re.compile(
+    r'sdk\.domain-package|\bSERVICE_ENTRY\b|\bhandoff::(?!PROTOCOLS\b)|\brelease::'
+    r'|package-(?:delivery|change|repair)|service_kinds\['
+)
+
+
+def delegation_protocol_errors(root: Path, production) -> list[str]:
+    errors = []
+    for location in GENERIC_DELEGATION:
+        source = production.text(root / location)
+        errors.extend(
+            f'{location}:{source.count(chr(10), 0, hit.start()) + 1} names a delivery protocol detail '
+            f'({hit.group(0)}); add a hook to domains/protocol.rs instead'
+            for hit in PROTOCOL_DETAIL.finditer(source))
     return errors
 
 
@@ -528,6 +558,7 @@ def main() -> None:
         + engineering_vocabulary_errors(ROOT, production)
         + extension_coupling_errors(ROOT, production)
         + composition_root_errors(ROOT, production)
+        + delegation_protocol_errors(ROOT, production)
         + wide_benign_errors(ROOT, production)
         + extension_storage_errors(ROOT, production)
         + lock_unpack_errors(ROOT, production)

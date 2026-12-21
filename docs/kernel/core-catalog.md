@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 113 条）
+## 2. 分类总览（15 类 / 118 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -33,7 +33,7 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 57 | 6 条 `harness.native` 原生工具 + 51 条通用 `platform` 平台工具 |
+| `tool` | 61 | 6 条 `harness.native` 原生工具 + 55 条通用 `platform` 平台工具 |
 | **合计** | **113** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
@@ -144,7 +144,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，57 条）
+## 9. 工具定义（`tool`，61 条）
 
 `kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 51 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
@@ -208,6 +208,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
 | `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
+| `workflow.delegation.withdraw` | `builtin-tool-workflow-delegation-withdraw:1` | 撤回本根工作发出、尚在受理/等待中的委托；重复调用按原撤回幂等 |
 | `package.prepare` | `builtin-tool-package-prepare:1` | 兼容双表项目，根据确认过的需求构建与试装 |
 | `package.prepare` | `builtin-tool-package-prepare:2` | 在同一接入事项中核实签署、候选来源和实际隔离试装结果，支持记录及文件交付 |
 | `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |

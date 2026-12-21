@@ -10,6 +10,7 @@
   ],
   "max_files": 0,
   "delegation_entry": "sdk.domain-package.v2",
+  "delegation_kind": "repair",
   "input_schema": {
     "type": "object",
     "required": [

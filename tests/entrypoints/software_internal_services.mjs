@@ -59,6 +59,13 @@ test("each operation has a separate permission and no technical worker can start
       service.delegation_entry,
       service.id.includes(".package-") ? "sdk.domain-package.v2" : undefined,
     );
+    // The package, not the Host, says what kind of work each entry service asks for.
+    assert.equal(
+      service.delegation_kind,
+      { "package-delivery": "delivery", "package-change": "change", "package-repair": "repair" }[
+        service.id.split(".").pop()
+      ],
+    );
   }
   assert.equal(manifest.services[0].id, id("intake"));
   assert(!manifest.services[0].internal);

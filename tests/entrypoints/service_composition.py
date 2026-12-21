@@ -139,6 +139,7 @@ def package(folder):
         }
         if index in (1, 2):
             service["delegation_entry"] = ENTRY
+            service["delegation_kind"] = "delivery"
         if index < 2:
             provider = {"service": DOMAIN + "." + ROLES[index + 1], "version": 1}
             service["dependencies"] = [provider]

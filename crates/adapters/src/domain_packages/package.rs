@@ -155,6 +155,10 @@ impl Package {
                 "服务需要唯一的本包名称、版本及有效的文件限额",
             )?;
             require(
+                service["delegation_entry"].is_null() == service["delegation_kind"].is_null(),
+                "受托服务须同时声明 delegation_entry 和 delegation_kind（委托类型由入口协议解释）",
+            )?;
+            require(
                 (service["delegation_entry"].is_null() || service["internal"] == true)
                     && (service["handler"].is_string()
                         || (service["internal"] != true
@@ -231,8 +235,7 @@ impl Package {
                     "领域对象关系引用了无效类型或基数",
                 )?;
                 require(
-                    entity.indexes.iter().collect::<BTreeSet<_>>().len()
-                            == entity.indexes.len()
+                    entity.indexes.iter().collect::<BTreeSet<_>>().len() == entity.indexes.len()
                         && entity
                             .indexes
                             .iter()
@@ -241,7 +244,7 @@ impl Package {
                 )?;
                 require(
                     entity.artifact_fields.iter().collect::<BTreeSet<_>>().len()
-                            == entity.artifact_fields.len()
+                        == entity.artifact_fields.len()
                         && entity
                             .artifact_fields
                             .iter()

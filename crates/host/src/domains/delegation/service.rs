@@ -1,7 +1,7 @@
 //! A service can only observe or control the ticket created by its own source
 //! workflow. Starting a second work item from a service callback is forbidden.
 use super::*;
-use crate::domains::handoff;
+use crate::domains::protocol;
 
 fn ticket(source: &Engine, root: &str, id: &str) -> Result<ExtensionRecord> {
     require(is_digest(id) && !root.is_empty(), "无效的原委托引用")?;
@@ -16,77 +16,13 @@ fn ticket(source: &Engine, root: &str, id: &str) -> Result<ExtensionRecord> {
     Ok(row)
 }
 
-// Preflight and binding must resolve the same immutable commit. H1 remains
-// the original signed scope, even after a later package has been delivered.
-pub(super) fn baseline(source: &Engine, t: &Value) -> Result<Value> {
-    if let Some(old) = t["request"]["data"]["repair_of"]["delegation_id"].as_str() {
-        Ok(ticket(source, field(t, "root")?, old)?.value["report"]["package"]["commit"].clone())
-    } else {
-        Ok(t["source_basis"]["contract"]["baseline_commit"].clone())
-    }
-}
-
-// A workflow summary is an internal record. Only publish an explicitly
-// addressed question or the exact wording of a unique, already signed fact.
+// A workflow summary is an internal record. The entry's protocol decides
+// which question a service caller may see.
 fn service_question(t: &Value) -> Option<Value> {
-    let q = &t["question"];
-    let raw = q["text"].as_str()?;
-    if t["request"]["entry"] != handoff::SERVICE_ENTRY {
-        return Some(json!({"id":q["id"], "text":raw}));
+    match protocol::of_ticket(t) {
+        Some(p) => p.public_question(t),
+        None => protocol::plain_question(t),
     }
-    let public = raw.strip_prefix("@question ");
-    let question = match public {
-        Some(body) => {
-            #[derive(serde::Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct PublicQuestion {
-                question: String,
-            }
-            serde_json::from_str::<PublicQuestion>(body).ok()?.question
-        }
-        None => raw.to_owned(),
-    };
-    let question = question.trim();
-    let lower = question.to_ascii_lowercase();
-    if question.is_empty()
-        || question.chars().any(char::is_control)
-        || question.matches(['?', '？']).count() > 1
-        || question
-            .split(|ch: char| !ch.is_ascii_hexdigit() && ch != '-')
-            .any(|word| word.bytes().filter(u8::is_ascii_hexdigit).count() >= 32)
-        || [
-            "bearer ",
-            "file://",
-            "/users/",
-            "/home/",
-            "/tmp/",
-            "://localhost",
-            "://127.0.0.1",
-            "decision_ref",
-            "execution_id",
-            "workflow_id",
-            "delegation_id",
-            "question_id",
-            "request_id",
-            "session_id",
-            "turn_id",
-        ]
-        .iter()
-        .any(|key| lower.contains(key))
-    {
-        return None;
-    }
-    let mut matching = t["source_basis"]["contract"]["facts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|f| f["question"] == question);
-    let signed = matching
-        .next()
-        .is_some_and(|f| field(f, "answer").is_ok() && field(f, "reference").is_ok())
-        && matching.next().is_none();
-    (signed || public.is_some())
-        .then(|| json!({"id":q["id"],"text":question,"allow_supervisor":signed}))
 }
 
 fn validate(t: &Value, destination: &str, entry: &str, service: &str, input: &Value) -> Result<()> {
@@ -102,15 +38,10 @@ fn validate(t: &Value, destination: &str, entry: &str, service: &str, input: &Va
                 .is_none_or(|v| v == &req["revision"]),
         "委托入口、目的项目或需求修订与调用不符",
     )?;
-    if entry == handoff::SERVICE_ENTRY {
-        require(
-            req["data"]["service"] == service
-                && input
-                    == &json!({"request_key":req["request_key"],"request_revision":req["revision"]}),
-            "正式服务必须匹配原已签需求、服务和版本",
-        )?;
+    match protocol::of(&req["entry"]) {
+        Some(p) => p.check_service_call(req, service, input),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 pub(crate) fn check_service_ticket(
@@ -168,26 +99,9 @@ pub(crate) fn service_binding(
                 .is_none_or(|v| v == published.revision),
         "委托入口已更换或撤权",
     )?;
-    if entry == handoff::SERVICE_ENTRY {
+    if let Some(p) = protocol::of(&json!(entry)) {
         let key = configuration_hash(&(id, entry, destination, service, input));
-        require(
-            t["service_binding"].is_null() || t["service_binding"] == key,
-            "原票已绑定其他服务调用",
-        )?;
-        handoff::validate(source, t, &published.value)?;
-        if t["service_binding"].is_null() {
-            require(
-                t["status"] == "offered" && t["deadline"].as_u64().is_some_and(|d| d > now()),
-                "委托已失效",
-            )?;
-            let baseline = baseline(source, t)?;
-            ledger::update(
-                source,
-                &row,
-                "offered",
-                json!({"service_binding":key,"entry_version":published.revision,"service_baseline":baseline}),
-            )?;
-        }
+        p.bind_service_call(source, &row, &published, key)?;
     }
     let mut snapshot = json!({
         "delegation_id":id,"status":t["status"],"revision":row.revision,"request_key":req["request_key"],
@@ -247,7 +161,9 @@ pub(crate) fn service_stop(
     let row = ticket(source, root, id)?;
     match field(&row.value, "status")? {
         "accepted" | "rejected" | "cancelled" => return Ok(true),
-        "reported" if row.value["request"]["entry"] != handoff::SERVICE_ENTRY => return Ok(true),
+        "reported" if !protocol::of_ticket(&row.value).is_some_and(|p| p.keeps_reported_open()) => {
+            return Ok(true);
+        }
         "failed" if row.value["report"]["status"] == "cancelled" => return Ok(true),
         "cancelling" => {}
         _ => {
@@ -307,7 +223,7 @@ pub(crate) fn service_answer(
     if intent == "change_requirements" {
         require(
             t["source_basis"]["confirmation_id"].is_string()
-                && t["request"]["entry"] == handoff::SERVICE_ENTRY,
+                && protocol::of_ticket(t).is_some_and(|p| p.allows_requirement_change()),
             "口径修改必须绑定当前正式服务及原 H1",
         )?;
         if t["status"] == "waiting_input" {

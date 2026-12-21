@@ -578,7 +578,7 @@ pub(super) fn signed_requirements_input(
     signed_input(engine, &h, execution)
 }
 
-pub(super) const SOURCE_RECOVERY: &str = "delegation_source_recovery";
+pub(super) use super::protocol::SOURCE_RECOVERY;
 
 // A step may fail to deliver its own output after issuing an offer. Only the
 // scheduler can wait for recovery, never a new offer, signature or release.
@@ -843,6 +843,21 @@ fn implementation(engine: &Engine, request: &PlatformToolRequest) -> Result<Opti
         }
         _ => Err(err("invalid_params", "未知实现路径")),
     }
+}
+
+/// The trust the delegation entry declared, as recorded on this side's ticket
+/// when the recipient received it. Without a delegation there is nothing to trust.
+fn delegated_trust(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+) -> Result<super::protocol::Trust> {
+    use devdesk_core::workflow_delegation as ledger;
+    let route = &request.arguments["implementation"];
+    if route["route"] != "delegated" {
+        return Ok(super::protocol::Trust::External);
+    }
+    let ticket = ledger::item(engine, &format!("out:{}", text(route, "delegation_id")?))?;
+    Ok(super::protocol::Trust::of(&ticket.value["entry_trust"]))
 }
 
 /// The acceptance criteria this build is held to: the ones stored with the

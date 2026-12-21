@@ -22,7 +22,9 @@ if not cand["entry_ready"]:
     srcs = sorted(set(cand["entry_existing_sources"]) | {p})
     print("publish", c.call("workflow.delegation.publish", {"project_id": dest, "expected_revision": cand["entry_expected_revision"],
           "entry": {"name": det["entry_name"], "type_ref": cand["entry_type_ref"], "workflow_ref": cand["entry_workflow_ref"], "sources": srcs,
-                    "automatic": True, "origin_field": "origin", "result_ports": ["result"]}}))
+                    "automatic": True, "origin_field": "origin", "result_ports": ["result"],
+                    # Both projects are on this Host: one operator, internal trust.
+                    "trust": "internal"}}))
 if not det["authorization_exists"]:
     print("grant", c.call("domain.entity.put", {"project_id": p, "epoch": det["domain_epoch"], "entity_id": det["confirmation_id"], "expected_revision": 0,
           "command_id": "authorize-" + det["confirmation_id"], "type_ref": det["grant_type"],

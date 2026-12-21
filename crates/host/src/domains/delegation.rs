@@ -162,11 +162,8 @@ pub(super) fn inspect(
         &request.arguments,
     )?;
     if request.arguments.get("delegation_id").is_none() {
-        super::release::lifecycle::inspect(engine, request, &mut result)?;
-        // Earlier finished deliveries this root may reuse (summary only, never their requests).
-        let reusable = super::handoff::reuse::candidates(engine, request).unwrap_or_default();
-        if !reusable.is_empty() {
-            result["reusable"] = json!(reusable);
+        for p in protocol::registered() {
+            p.decorate_inspect(engine, request, &mut result)?;
         }
     } else {
         // Read only the link to a previously signed candidate. Do not grant the
@@ -176,11 +173,8 @@ pub(super) fn inspect(
             result["revision"] == row.revision,
             "原委托已有进展，请按原票刷新，勿重发",
         )?;
-        if row.value["request"]["entry"] == super::handoff::SERVICE_ENTRY {
-            let prior = &row.value["request"]["data"]["repair_of"];
-            if prior.is_object() {
-                result["repair_of"] = json!({"delegation_id":prior["delegation_id"],"report_digest":prior["report_digest"]});
-            }
+        if let Some(link) = protocol::of_ticket(&row.value).and_then(|p| p.link(&row.value)) {
+            result["repair_of"] = link;
         }
     }
     Ok(result)
@@ -251,9 +245,10 @@ pub(super) fn dispatch(
     let project = field(p, "project_id")?;
     let engine = workspace.project_engine(Some(project))?;
     if method == "query.workflow_delegation" {
-        if p["view"] == "reusable" {
-            let items = super::handoff::reuse::candidates_for_root(&engine, field(p, "root")?)?;
-            return Ok(json!({"items":items}));
+        for protocol in protocol::registered() {
+            if let Some(view) = protocol.query_view(&engine, p) {
+                return view;
+            }
         }
         let prefix = match p["view"].as_str() {
             Some("entries") => "entry:",
@@ -282,7 +277,7 @@ pub(super) fn dispatch(
         .as_u64()
         .ok_or_else(|| err("invalid_params", "需要当前委托记录修订"))?;
     if method == "workflow.delegation.publish" {
-        let entry: ledger::Entry = serde_json::from_value(p["entry"].clone())
+        let mut entry: ledger::Entry = serde_json::from_value(p["entry"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let packages = workspace.domain_packages()?;
         require(
@@ -291,6 +286,19 @@ pub(super) fn dispatch(
                 .is_some(),
             "工作类型与入口没有绑定",
         )?;
+        // The package, not the caller, says what kind of work each of its
+        // services asks for through this entry.
+        let (_, _, services) = packages.service_catalog(project)?;
+        entry.service_kinds = services
+            .iter()
+            .filter(|service| service["delegation_entry"] == entry.name.as_str())
+            .filter_map(|service| {
+                Some((
+                    service["id"].as_str()?.to_owned(),
+                    service["delegation_kind"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
         let entry_name = entry.name.clone();
         let sources = entry.sources.clone();
         let published = ledger::publish(&engine, entry, expected)?;
@@ -486,18 +494,8 @@ fn handoff(
 }
 fn request_data(o: &Value, entry: &Value) -> Result<Value> {
     let mut data = o["request"]["data"].clone();
-    if entry["name"] == super::handoff::SERVICE_ENTRY {
-        super::handoff::contract::feature(o, &mut data)?;
-    } else if let Some(change) = o["source_basis"].get("extension") {
-        let context = &data["implementation_context"];
-        let instructions = context
-            .as_str()
-            .or_else(|| context["instructions"].as_str())
-            .unwrap_or_default();
-        data["implementation_context"] = json!({
-            "package_path":change["package_path"],
-            "instructions":format!("{instructions}\n已签署的新增业务范围（保留全部旧业务和原入口，同领域版本递增，workbench.upgrade 填入 digest 和 business，workbench.businesses 包含全部入口及流程）\n{change}")
-        });
+    if let Some(p) = protocol::of(&entry["name"]) {
+        p.shape_request(o, entry, &mut data)?;
     }
     if let Some(key) = entry["origin_field"].as_str() {
         require(data.get(key).is_none(), "不能指定委托签发来源")?;
@@ -508,11 +506,7 @@ fn request_data(o: &Value, entry: &Value) -> Result<Value> {
 
 /// Validate the destination's active contract before consuming a revision,
 /// copying any files or reserving a Feature. Admission validates it again.
-pub(super) fn validate_package_request(
-    w: &Workspace,
-    source: &Engine,
-    ticket: &Value,
-) -> Result<()> {
+pub(super) fn validate_offer(w: &Workspace, source: &Engine, ticket: &Value) -> Result<()> {
     let project = field(&ticket["request"], "destination")?;
     w.require_listed_project(project)?;
     let target = w.project_engine(Some(project))?;
@@ -527,40 +521,19 @@ pub(super) fn validate_package_request(
             .is_some_and(|s| s.contains(&ticket["source"])),
         "当前来源未获接单入口授权",
     )?;
-    super::handoff::validate(source, ticket, &entry)?;
+    let protocol = protocol::of(&entry["name"]);
+    if let Some(p) = protocol {
+        p.validate(source, ticket, &entry)?;
+    }
     let packages = w.domain_packages()?;
     let (_, epoch) = packages
         .project_binding(project)?
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
-    if entry["name"] == super::handoff::SERVICE_ENTRY {
-        let (_, _, services) = packages.service_catalog(project)?;
-        // New work starts from the recorded head of the delivered source. A baseline signed
-        // against another revision fails hours later at the final check; refuse it now.
-        // A repair starts from the delivered revision it repairs, not from the signed baseline.
-        if ticket["request"]["data"].get("repair_of").is_none()
-            && let Some(baseline) = ticket["source_basis"]["contract"]["baseline_commit"]
-                .as_str()
-                .filter(|b| !b.is_empty())
-        {
-            super::handoff::provider(&json!(super::handoff::SERVICE_ENTRY))?
-                .verify_start_head(&target, project, baseline)?;
-        }
-        require(
-            services.iter().any(|service| {
-                service["internal"] == true
-                    && service["version"] == 1
-                    && service["delegation_entry"] == entry["name"]
-                    && service["id"] == ticket["request"]["data"]["service"]
-            }),
-            "受托项目未注册本次工程服务与入口",
-        )?;
-    }
     // Include the Host-selected revision in the schema and size checks
     // before the offer consumes a revision or binds the actual ticket.
-    let data = if entry["name"] == super::handoff::SERVICE_ENTRY {
-        let mut preview = ticket.clone();
-        preview["service_baseline"] = service::baseline(source, ticket)?;
-        request_data(&preview, &entry)?
+    let data = if let Some(p) = protocol {
+        p.admit(w, &target, ticket, &entry)?;
+        request_data(&p.preview(source, ticket)?, &entry)?
     } else {
         request_data(ticket, &entry)?
     };
@@ -603,8 +576,10 @@ fn begin(
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
     let kind = field(entry, "type_ref")?;
     let workflow = field(entry, "workflow_ref")?;
-    super::release::extension::recheck(workspace, o)?;
-    super::handoff::validate(source, o, entry)?;
+    let protocol = protocol::of(&entry["name"]);
+    if let Some(p) = protocol {
+        p.before_start(workspace, source, o, entry)?;
+    }
     let mut data = request_data(o, entry)?;
     if data.get("materials").is_some() {
         let grants = crate::services::ticket_inputs(workspace, o)?;
@@ -629,7 +604,9 @@ fn begin(
             || config["data"]["base_workflow_ref"] == workflow,
         "目标项目当前选择与委托入口不匹配",
     )?;
-    super::handoff::preflight(entry, config)?;
+    if let Some(p) = protocol {
+        p.preflight(entry, config)?;
+    }
     // The start command freezes a different configuration ID. Persist the
     // original selection first, so a crash after commit replays the exact receipt.
     let selected = field(config, "id")?;
@@ -1314,17 +1291,17 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         &target,
         &format!("entry:{}", field(&o["request"], "entry")?),
     )?;
-    if o["request"]["entry"] == super::handoff::SERVICE_ENTRY {
-        if o["service_binding"].is_null() {
-            return Ok(());
-        }
-        require(o["entry_version"] == entry.revision, "受理后委托权限已变化")?;
-        super::handoff::validate(source, o, &entry.value)?;
+    let protocol = protocol::of(&entry.value["name"]);
+    if let Some(p) = protocol
+        && !p.before_receive(source, o, &entry)?
+    {
+        return Ok(());
     }
     let local = ledger::receive(&target, o, &entry, &Uuid::new_v4().to_string())?;
     let value = &local.value;
-    let patch =
-        json!({"target_owner":value["target_owner"],"entry_version":value["entry_version"]});
+    // The source side reads the entry's declared trust from its own ticket.
+    let patch = json!({"target_owner":value["target_owner"],"entry_version":value["entry_version"],
+        "entry_trust":entry.value["trust"]});
     match field(value, "status")? {
         "received" | "rejected" | "cancelled" => {
             ledger::update(source, &out, field(value, "status")?, patch)?;
@@ -1388,8 +1365,10 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
                 }
                 other => other?,
             };
-            if report["status"] == "completed" && super::handoff::managed(&entry.value["name"]) {
-                super::handoff::attach(w, source, &target, value, &mut report)?;
+            if report["status"] == "completed"
+                && let Some(p) = protocol
+            {
+                p.attach(w, source, &target, value, &mut report)?;
             }
             let status = match report["status"].as_str() {
                 Some("completed") => "reported",
@@ -1413,7 +1392,7 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
 // "blocked" error may indicate an actual withdrawal or cancellation.
 pub(crate) fn when_source_ready<T>(result: Result<T>) -> Result<Option<T>> {
     match result {
-        Err(e) if e.code == super::release::SOURCE_RECOVERY => Ok(None),
+        Err(e) if e.code == protocol::SOURCE_RECOVERY => Ok(None),
         other => other.map(Some),
     }
 }
