@@ -231,24 +231,22 @@ impl Package {
                     "领域对象关系引用了无效类型或基数",
                 )?;
                 require(
-                    entity.indexes.len() <= 8
-                        && entity.indexes.iter().collect::<BTreeSet<_>>().len()
+                    entity.indexes.iter().collect::<BTreeSet<_>>().len()
                             == entity.indexes.len()
                         && entity
                             .indexes
                             .iter()
                             .all(|field| is_identifier(field) && field.len() <= 64),
-                    "领域对象索引字段最多声明 8 个不重复的有效字段名",
+                    "领域对象索引字段必须是不重复的有效字段名",
                 )?;
                 require(
-                    entity.artifact_fields.len() <= 8
-                        && entity.artifact_fields.iter().collect::<BTreeSet<_>>().len()
+                    entity.artifact_fields.iter().collect::<BTreeSet<_>>().len()
                             == entity.artifact_fields.len()
                         && entity
                             .artifact_fields
                             .iter()
                             .all(|field| is_identifier(field) && field.len() <= 64),
-                    "领域对象文件字段最多声明 8 个不重复的有效字段名",
+                    "领域对象文件字段必须是不重复的有效字段名",
                 )?;
                 jsonschema::options()
                     .offline()

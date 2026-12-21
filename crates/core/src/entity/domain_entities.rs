@@ -237,7 +237,6 @@ fn require_params(ok: bool, message: &str) -> Result<()> {
 /// The scalar values of a package's declared index fields, as the kernel stores them with
 /// the entity. A field the entity lacks is simply not indexed.
 pub fn index_entries(indexes: &[String], data: &Value) -> Result<Value> {
-    require(indexes.len() <= 8, "领域对象最多声明 8 个索引字段")?;
     let mut entries = serde_json::Map::new();
     for field in indexes {
         match data.get(field) {
