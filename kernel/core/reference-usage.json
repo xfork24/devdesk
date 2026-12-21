@@ -258,6 +258,7 @@
     "builtin-tool-workflow-delegation-adopt:1": [],
     "builtin-tool-workflow-delegation-inspect:1": [],
     "builtin-tool-workflow-delegation-offer:1": [],
+    "builtin-tool-workflow-delegation-withdraw:1": [],
     "builtin-tool-workflow-events-read:2": [],
     "builtin-tool-workflow-execution-inspect:2": [],
     "builtin-tool-workflow-execution-reconcile:3": [],

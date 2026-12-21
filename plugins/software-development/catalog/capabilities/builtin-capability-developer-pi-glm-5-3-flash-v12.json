@@ -14,7 +14,6 @@
   ],
   "tools": [
     "builtin-tool-pi-native:2",
-    "builtin-tool-material-inspect:1",
     "builtin-tool-workflow-outputs-read:3",
     "builtin-tool-spec-lint:2",
     "builtin-tool-material-process:4"

@@ -6116,15 +6116,6 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:11",
-        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
-        "type": "capability",
-        "version": 11,
-        "scope": "global",
-        "path": "/tools/1",
-        "kind": "reference"
-      },
-      {
         "reference": "software-development.capability-developer-dsh-glm-5-3-flash:5",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -6165,15 +6156,6 @@
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 9,
-        "scope": "global",
-        "path": "/tools/1",
-        "kind": "reference"
-      },
-      {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:12",
-        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
-        "type": "capability",
-        "version": 12,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -6222,7 +6204,7 @@
         "type": "capability",
         "version": 11,
         "scope": "global",
-        "path": "/tools/4",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -6240,7 +6222,7 @@
         "type": "capability",
         "version": 12,
         "scope": "global",
-        "path": "/tools/4",
+        "path": "/tools/3",
         "kind": "reference"
       }
     ],
@@ -10593,7 +10575,7 @@
         "type": "capability",
         "version": 11,
         "scope": "global",
-        "path": "/tools/3",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -10710,7 +10692,7 @@
         "type": "capability",
         "version": 12,
         "scope": "global",
-        "path": "/tools/3",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -19292,7 +19274,7 @@
         "type": "capability",
         "version": 11,
         "scope": "global",
-        "path": "/tools/2",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -19409,7 +19391,7 @@
         "type": "capability",
         "version": 12,
         "scope": "global",
-        "path": "/tools/2",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
