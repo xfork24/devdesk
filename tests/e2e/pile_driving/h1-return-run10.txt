@@ -1,0 +1,7 @@
+H1 退回（运营者核对后）。方向正确（method=reference、九列与真值、>0.9 阈值、批次持久化、撤销规则均符合需求），以下 4 处须修正后重签：
+1. 交互答复 schema 须改为文本映射，平台统一服务页面才显示原图画框、逐格原地确认的复核网格：answer_schema 为 {values: {type: object, additionalProperties: {type: string}}}，键为「行号:字段」，只填需更正的格，空字符串表示留空并标「待人工复核」；交互数据 rows/keys/cells/prefill 不变，prefill 也用 {values:{...}}（见 docs/design/reference/service-page.md「记录复核」）。
+2. 图片序号 file 须从 0 起（第 1 张图为 0），与平台页面一致；合同、output_schema 描述与交互数据同步改。
+3. output_schema 中 confidence 类型须为 ["number","null"]，与「识别不出为 null」一致。
+4. max_files 改为 999（需求为每次 1–999 张；平台无 500 的限制）。
+建议（同步处理）：反例「外部指定归属日期」会被 input_schema 的 additionalProperties:false 在调用处理器前拒绝，返回的不是签署原文；请改用处理器自身拒绝的情形作反例（例如上传无法读取或已损坏的图片，reason 逐字取自 exceptions「图片无法读取或已损坏」）。
+其余设计保持不变。
