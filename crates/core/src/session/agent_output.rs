@@ -73,9 +73,18 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     let assistant = without_delivery_assets(trimmed).trim_end();
     let allow_missing_outer_close = assistant.len() == trimmed.len();
     let mut offset = 0;
-    for line in assistant.split_inclusive('\n') {
+    while offset < assistant.len() {
+        let line_end = assistant[offset..]
+            .find('\n')
+            .map_or(assistant.len(), |index| offset + index + 1);
+        let line = &assistant[offset..line_end];
         let content = line.trim();
         let prefix = &assistant[..offset];
+        // A log or command quoted in a code block is prose, not a result.
+        if let Some(quoted) = quoted_text_block(&assistant[offset..]) {
+            offset += quoted;
+            continue;
+        }
         if content.starts_with('{') {
             require_single_result(prefix)?;
             let body = &assistant[offset..];
@@ -249,18 +258,65 @@ fn invalid(error: impl fmt::Display) -> Error {
 }
 
 fn require_single_result(prose: &str) -> Result<()> {
-    let looks_like_result = prose.lines().any(|line| {
+    if looks_like_result(&without_quoted_text(prose)) {
+        return Err(invalid("封套之外还有其他结构化结果或围栏"));
+    }
+    Ok(())
+}
+
+fn looks_like_result(prose: &str) -> bool {
+    prose.lines().any(|line| {
         let line = line.trim_start();
         line.starts_with(['{', '['])
             || line.starts_with("```")
             || line.starts_with("<deliver-assets")
     }) || prose
         .match_indices('{')
-        .any(|(index, _)| prose[index + 1..].trim_ascii_start().starts_with('"'));
-    if looks_like_result {
-        return Err(invalid("封套之外还有其他结构化结果或围栏"));
+        .any(|(index, _)| prose[index + 1..].trim_ascii_start().starts_with('"'))
+}
+
+/// The length of a closed code block at the start of `text` that quotes plain
+/// text: a log line, a command or code that holds no JSON value. It is not
+/// tagged `json` and its body would itself pass as prose, so it can never be
+/// read as a second result.
+fn quoted_text_block(text: &str) -> Option<usize> {
+    let (opener, rest) = text.split_once('\n')?;
+    let tag = opener.trim().strip_prefix("```")?.trim();
+    if tag.eq_ignore_ascii_case("json") || tag.contains('`') {
+        return None;
     }
-    Ok(())
+    let mut body = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim() == "```" {
+            let quoted = &rest[..body];
+            return (!quoted.trim().is_empty() && !looks_like_result(quoted))
+                .then_some(opener.len() + 1 + body + line.len());
+        }
+        body += line.len();
+    }
+    None
+}
+
+fn without_quoted_text(prose: &str) -> Cow<'_, str> {
+    let mut kept = String::new();
+    let (mut offset, mut removed) = (0, false);
+    while offset < prose.len() {
+        if let Some(quoted) = quoted_text_block(&prose[offset..]) {
+            offset += quoted;
+            removed = true;
+            continue;
+        }
+        let end = prose[offset..]
+            .find('\n')
+            .map_or(prose.len(), |index| offset + index + 1);
+        kept.push_str(&prose[offset..end]);
+        offset = end;
+    }
+    if removed {
+        Cow::Owned(kept)
+    } else {
+        Cow::Borrowed(prose)
+    }
 }
 
 // Arbitrary prose after a bare envelope can contain another verdict. Accept
@@ -470,6 +526,38 @@ fn an_envelope_after_one_line_of_prose_on_the_same_line_is_still_found() {
     // A second structured result in the prose is still refused.
     let two = "先给 {\"status\":\"failed\"} 再给：{\"status\":\"completed\",\"summary\":\"d\",\"outputs\":{\"result\":1}}";
     assert!(agent_output_envelope(two).is_err());
+}
+
+#[test]
+fn a_log_quoted_in_a_plain_code_block_before_the_envelope_is_prose() {
+    // The shape of a real needs_input reply that was refused before.
+    let envelope = "{\"status\":\"needs_input\",\"input_kind\":\"human_fact\",\"summary\":\"@question {\\\"question\\\":\\\"q\\\"}\",\"outputs\":{}}";
+    let raw = format!(
+        "自检结果只有一个失败：\n\n```\nFAIL workbench/internal 的 entry 须指向已存在的 ui/ 文件   (exit=1)\n```\n\n诊断如下。\n\n```text\nTypeError: Cannot read properties of undefined\n```\n\n```json\n{envelope}\n```"
+    );
+    let parsed = agent_output_envelope(&raw).unwrap();
+    assert_eq!(parsed.value["status"], "needs_input");
+    // The same without a json tag on the envelope fence.
+    let bare = raw.replace("```json\n", "```\n");
+    assert_eq!(
+        agent_output_envelope(&bare).unwrap().value["status"],
+        "needs_input"
+    );
+    // Quoted code after the envelope is prose too.
+    let after = format!("```json\n{envelope}\n```\n\n```\nnpm test: 45/45\n```");
+    assert_eq!(
+        agent_output_envelope(&after).unwrap().value["status"],
+        "needs_input"
+    );
+    // A code block that holds a JSON value is still a second result.
+    for rejected in [
+        format!("```\n{{\"status\":\"failed\"}}\n```\n\n```json\n{envelope}\n```"),
+        format!("```js\n[1, 2]\n```\n\n```json\n{envelope}\n```"),
+        format!("```json\nnot an object\n```\n\n```json\n{envelope}\n```"),
+        format!("```\nlog line with {{\"status\":\"failed\"}}\n```\n{envelope}"),
+    ] {
+        assert!(agent_output_envelope(&rejected).is_err(), "{rejected}");
+    }
 }
 
 #[test]
