@@ -62,7 +62,7 @@ impl Engine {
                 p.keys()
                     .all(|k| ["delivery_ref", "value"].contains(&k.as_str()))
             }),
-            crate::workflow_lint::guidance(&step.outputs),
+            crate::workflow_lint::guidance(&step.outputs)?,
         )?;
         let reference = text(&request.arguments, "delivery_ref")?;
         let mut reads = resources.reads.clone();
@@ -113,7 +113,7 @@ impl Engine {
                 "blocked",
                 format!(
                     "只能检查当前步骤声明的输入或输出 Delivery。{}",
-                    crate::workflow_lint::guidance(&step.outputs)
+                    crate::workflow_lint::guidance(&step.outputs)?
                 ),
             ));
         }

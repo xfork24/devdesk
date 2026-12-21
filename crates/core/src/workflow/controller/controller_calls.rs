@@ -2,7 +2,7 @@
 //! versions. Results and reply acknowledgements have immutable journals.
 use crate::{
     concurrency::*,
-    controllers::{CONTROL_TOOLS, control_query, native_reply_value, operation},
+    controllers::{control_query, is_control_tool, native_reply_value, operation},
     governance::{record, update_record},
     platform_facts::{one, restored},
     workflow_commits::WorkflowHeaderFacts,
@@ -885,7 +885,7 @@ impl Engine {
                 "规划期间只能核对目标、请求澄清或提交计划",
             )?;
         }
-        if MANAGER_TOOLS.contains(&method.as_str()) {
+        if crate::handler_in_category(&method, ToolCategory::Manager) {
             return self.manager_tool(&controller, call, &method, args);
         }
         // A read-only platform tool shared with step agents. It alone must
@@ -904,7 +904,7 @@ impl Engine {
             );
         }
         require(
-            !controller.workspace_only && CONTROL_TOOLS.contains(&method.as_str()),
+            !controller.workspace_only && is_control_tool(&method),
             "经理未声明此编排工具",
         )?;
         controller.policy.permits(operation(&method))?;

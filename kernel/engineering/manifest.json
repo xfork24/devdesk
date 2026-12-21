@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "engineering-v2",
+  "bundle_version": "engineering-v3",
   "types": {
     "role": [],
     "skill": [],
@@ -25,7 +25,10 @@
       "tools/engineering-tool-delivery-open-v3.json",
       "tools/engineering-tool-delivery-merge-v2.json",
       "tools/engineering-tool-target-v2.json",
-      "tools/engineering-tool-repository-prepare-v1.json"
+      "tools/engineering-tool-repository-prepare-v1.json",
+      "tools/engineering-tool-git-candidate-v1.json",
+      "tools/engineering-tool-git-advance-v1.json",
+      "tools/engineering-tool-git-publish-v1.json"
     ],
     "permission_profile": []
   },

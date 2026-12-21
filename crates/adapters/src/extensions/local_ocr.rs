@@ -10,11 +10,13 @@
 //! `glm-ocr:latest`) and optionally `DEVDESK_LOCAL_OCR_ENDPOINT` (default
 //! `http://127.0.0.1:11434/api/chat`). Only loopback endpoints are accepted, so
 //! crops of sealed materials never leave the machine through this extension.
-use devdesk_core::{ExtensionDescriptor, PlatformExtension};
+use devdesk_core::{BuiltinExtensionManifest, ExtensionDescriptor, PlatformExtension};
 use devdesk_domain::{Result, err};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+/// Identity, settings and capabilities; the extension offers no tools, so it registers none.
+pub const MANIFEST: &str = include_str!("../../../../kernel/local-ocr/extension.json");
 pub const EXTENSION_ID: &str = "ocr.local";
 pub const EXTENSION_REF: &str = "ocr.local/1";
 pub const MODEL_ENV: &str = "DEVDESK_LOCAL_OCR_MODEL";
@@ -109,19 +111,7 @@ impl PlatformExtension for LocalOcrExtension {
     }
 
     fn descriptors(&self) -> Vec<ExtensionDescriptor> {
-        vec![ExtensionDescriptor {
-            id: EXTENSION_ID.into(),
-            version: 1,
-            handlers: Vec::new(),
-            core_inputs: Vec::new(),
-            core_input_selections: Vec::new(),
-            hooks: Vec::new(),
-            resources: Vec::new(),
-            provided_inputs: Vec::new(),
-            protected_workspace_paths: Vec::new(),
-            privileged: false,
-            satisfies: Vec::new(),
-        }]
+        vec![BuiltinExtensionManifest::embedded_descriptor(MANIFEST, &[])]
     }
 
     fn text_recognition(&self) -> Option<Value> {

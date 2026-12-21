@@ -1,6 +1,7 @@
 //! Dynamic registration of kernel and extension platform handlers, capabilities,
 //! and domain-neutral tool semantics (P4 / M-1 & M-2).
 use crate::extensions::{Hook, ProvidedInput};
+pub use devdesk_domain::ToolCategory;
 use devdesk_domain::{Result, err};
 use serde_json::Value;
 use std::{
@@ -258,226 +259,192 @@ impl ExtensionDescriptor {
     }
 }
 
-/// Core kernel platform handlers (domain-neutral).
-pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
-    RegisteredHandler {
-        name: Cow::Borrowed("agent.message"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("spec.lint"),
-        semantics: ToolSemantics::read_only(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("project.overview"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("project.records.list"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("project.record.read"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("project.artifact.read"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("project.resources"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.catalog"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.read"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.usage"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.change.preview"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.change.apply"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.transfer.stage"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.transfer.apply"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.transfer.cancel"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("configuration.transfer.status"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.start"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.inspect"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.events.read"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.outputs.read"),
-        semantics: ToolSemantics::read_only(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.execution.inspect"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.step.dispatch"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.step.accept"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.step.input"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.step.retry"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.step.rework"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.rework.preview"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.execution.stop"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.pause"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.resume"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.cancel"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.change.preview"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.change.apply"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.materials.import"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.decision.request"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.execution.reconcile"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.complete"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.segment.dispatch"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.controller.wait"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.controller.notify"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("package.prepare"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("package.release"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("material.process"),
-        semantics: ToolSemantics::read_only_operations(
-            &[
-                "inspect",
-                "preview",
-                "workbook_read",
-                "ocr_options",
-                "document_capabilities",
-                "pdf_read",
-                "sheet_read",
-                "word_read",
-                "image_info",
-                "layout",
-                "extract",
-                // A selected OCR profile can invoke a billable provider.
-                "recognize",
-            ],
-            Some("ocr"),
-        ),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("query.workflow_delegation"),
-        semantics: ToolSemantics::read_only(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.delegation.adopt"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.service"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("workflow.delegation.offer"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("materials.capture"),
-        semantics: ToolSemantics::read_only(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("entities.create"),
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: Cow::Borrowed("entities.patch"),
-        semantics: ToolSemantics::standard(),
-    },
-];
+/// The most a handler's code may change. A definition can only claim `read_only` for a `Pure`
+/// implementation; the ceiling is a fact about the code and changes only with the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SideEffect {
+    /// Reads only.
+    Pure,
+    /// Writes files in a workspace the call owns.
+    WorkspaceWrite,
+    /// Writes project records under OCC.
+    ProjectWrite,
+    /// Acts outside the Host (network, external services, containers).
+    External,
+}
+
+/// The implementation contract a handler registers next to its code (§2.1 of the
+/// tool-definition plan). The definition JSON owns names, schemas, categories and behavior;
+/// these are the facts it may only tighten: the side-effect ceiling, whether the code may use
+/// the network, its receipt verifier, its recovery class and its read-only operations.
+/// `categories` and the behavior flags in `semantics` are the defaults an old revision without
+/// `categories` / `semantics` gets, which is exactly how the handler behaved before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HandlerContract {
+    pub side_effect: SideEffect,
+    pub categories: &'static [ToolCategory],
+    pub semantics: ToolSemantics,
+}
+
+impl HandlerContract {
+    /// A read-only handler; an Agent with a read-only permission may call it.
+    pub const fn pure(categories: &'static [ToolCategory]) -> Self {
+        Self {
+            side_effect: SideEffect::Pure,
+            categories,
+            semantics: ToolSemantics::read_only(),
+        }
+    }
+
+    /// A handler that commits project records.
+    pub const fn project_write(categories: &'static [ToolCategory]) -> Self {
+        Self {
+            side_effect: SideEffect::ProjectWrite,
+            categories,
+            semantics: ToolSemantics::standard(),
+        }
+    }
+
+    /// A handler that writes files in a workspace it owns.
+    pub const fn workspace_write(categories: &'static [ToolCategory]) -> Self {
+        Self {
+            side_effect: SideEffect::WorkspaceWrite,
+            categories,
+            semantics: ToolSemantics::standard(),
+        }
+    }
+
+    /// A handler that acts outside the Host.
+    pub const fn external(categories: &'static [ToolCategory]) -> Self {
+        Self {
+            side_effect: SideEffect::External,
+            categories,
+            semantics: ToolSemantics::standard(),
+        }
+    }
+
+    /// Replaces the default semantics. The read-only flag must stay consistent with the
+    /// side-effect ceiling; `contract_is_consistent` checks that for every registration.
+    pub const fn with(self, semantics: ToolSemantics) -> Self {
+        Self { semantics, ..self }
+    }
+
+    /// The contract of a handler registered only through its semantics (an extension
+    /// descriptor written before contracts existed, or a signed external manifest).
+    pub const fn from_semantics(semantics: ToolSemantics) -> Self {
+        let side_effect = if semantics.read_only_agent_call {
+            SideEffect::Pure
+        } else if semantics.requires_network {
+            SideEffect::External
+        } else {
+            SideEffect::ProjectWrite
+        };
+        Self {
+            side_effect,
+            categories: &[ToolCategory::DataPlane],
+            semantics,
+        }
+    }
+
+    /// Read-only calls are only allowed for pure code, and network use only for external code.
+    pub const fn is_consistent(&self) -> bool {
+        (!self.semantics.read_only_agent_call || matches!(self.side_effect, SideEffect::Pure))
+            && (!self.semantics.requires_network
+                || matches!(self.side_effect, SideEffect::External))
+    }
+}
+
+/// One implementation registered next to its code: its id (what a definition's `handler`
+/// names) and its contract. Collected per module with [`handler_registrations!`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HandlerRegistration {
+    pub id: &'static str,
+    pub contract: HandlerContract,
+}
+
+impl HandlerRegistration {
+    pub fn registered(&self) -> RegisteredHandler {
+        RegisteredHandler {
+            name: Cow::Borrowed(self.id),
+            semantics: self.contract.semantics,
+        }
+    }
+}
+
+/// Declares the handlers a module implements, next to their code:
+///
+/// ```ignore
+/// handler_registrations! {
+///     pub(crate) const HANDLERS = [
+///         "spec.lint" => HandlerContract::pure(&[ToolCategory::Manager, ToolCategory::DataPlane]),
+///     ];
+/// }
+/// ```
+///
+/// The kernel and each built-in extension assemble their registry from these constants; no
+/// hand-written list of handler names exists anywhere else.
+#[macro_export]
+macro_rules! handler_registrations {
+    ($(#[$meta:meta])* $vis:vis const $name:ident = [
+        $( $id:literal => $contract:expr ),* $(,)?
+    ];) => {
+        $(#[$meta])*
+        $vis const $name: &[$crate::handler_registry::HandlerRegistration] = &[
+            $( $crate::handler_registry::HandlerRegistration { id: $id, contract: $contract } ),*
+        ];
+    };
+}
+
+static KERNEL_HANDLERS: OnceLock<Vec<HandlerRegistration>> = OnceLock::new();
+
+/// Installs the kernel's handler registrations, assembled by `devdesk-core` from the modules
+/// that implement them. Idempotent for the same set; a different set is rejected.
+pub fn install_kernel_handlers(groups: &[&'static [HandlerRegistration]]) -> Result<()> {
+    let flat: Vec<HandlerRegistration> = groups.iter().flat_map(|g| g.iter().copied()).collect();
+    let mut seen = BTreeSet::new();
+    for registration in &flat {
+        if !seen.insert(registration.id) {
+            return Err(err(
+                "duplicate_handler",
+                format!("内核处理器 {} 重复注册", registration.id),
+            ));
+        }
+        if !registration.contract.is_consistent() {
+            return Err(err(
+                "invalid_handler_contract",
+                format!("内核处理器 {} 的实现契约自相矛盾", registration.id),
+            ));
+        }
+    }
+    if let Some(current) = KERNEL_HANDLERS.get() {
+        return if current == &flat {
+            Ok(())
+        } else {
+            Err(err("duplicate_handler", "内核处理器已按另一组实现注册"))
+        };
+    }
+    if KERNEL_HANDLERS.set(flat).is_err() {
+        return Ok(());
+    }
+    // A registry created before the kernel was installed is rebuilt with the kernel in it.
+    if let Some(global) = GLOBAL_REGISTRY.get() {
+        let mut current = global.write().map_err(lock_poisoned)?;
+        let mut next = PlatformRegistry::kernel_only();
+        for descriptor in current.extensions.clone() {
+            next.register_extension(descriptor)?;
+        }
+        next.dynamic_rpcs = current.dynamic_rpcs.clone();
+        next.generation = current.generation.saturating_add(1);
+        *current = next;
+    }
+    Ok(())
+}
+
+/// The installed kernel handler registrations (empty until `devdesk-core` installs them).
+pub fn kernel_handler_registrations() -> &'static [HandlerRegistration] {
+    KERNEL_HANDLERS.get().map(Vec::as_slice).unwrap_or(&[])
+}
 
 /// In-memory registry of kernel handlers and dynamically registered extension modules.
 #[derive(Clone, Debug, Default)]
@@ -501,12 +468,12 @@ impl PlatformRegistry {
             dynamic_rpcs: BTreeMap::new(),
             generation: 0,
         };
-        for handler in KERNEL_HANDLERS {
+        for registration in kernel_handler_registrations() {
             let idx = registry.handlers.len();
-            registry.handlers.push(handler.clone());
+            registry.handlers.push(registration.registered());
             registry
                 .handler_index
-                .insert(handler.name.clone(), (idx, None));
+                .insert(Cow::Borrowed(registration.id), (idx, None));
         }
         registry
     }
@@ -603,6 +570,22 @@ impl PlatformRegistry {
         self.handler_index
             .get(name)
             .map(|(idx, _)| self.handlers[*idx].semantics)
+    }
+
+    /// The implementation contract of a registered handler. A kernel handler has the one it
+    /// registered; an extension handler's is derived from the semantics its descriptor declares.
+    pub fn handler_contract(&self, name: &str) -> Option<HandlerContract> {
+        let (idx, ext) = self.handler_index.get(name)?;
+        if ext.is_none()
+            && let Some(registration) = kernel_handler_registrations()
+                .iter()
+                .find(|registration| registration.id == name)
+        {
+            return Some(registration.contract);
+        }
+        Some(HandlerContract::from_semantics(
+            self.handlers[*idx].semantics,
+        ))
     }
 
     pub fn extensions(&self) -> &[ExtensionDescriptor] {
@@ -801,6 +784,11 @@ pub fn handler_semantics(name: &str) -> Option<ToolSemantics> {
     read_global().handler_semantics(name)
 }
 
+/// The implementation contract of a registered platform handler.
+pub fn handler_contract(name: &str) -> Option<HandlerContract> {
+    read_global().handler_contract(name)
+}
+
 /// All registered extension descriptors on this Host.
 pub fn registered_extensions() -> Vec<ExtensionDescriptor> {
     read_global().extensions().to_vec()
@@ -915,11 +903,54 @@ pub fn extension_is_privileged(reference: &str) -> bool {
 }
 
 #[cfg(test)]
+crate::handler_registrations! {
+    pub(crate) const SAMPLE_KERNEL = [
+        "spec.lint" => HandlerContract::pure(&[ToolCategory::Manager, ToolCategory::DataPlane]),
+        "workflow.outputs.read" => HandlerContract::pure(&[ToolCategory::Control]),
+    ];
+}
+
+/// Installs the sample kernel the SPI's own tests share (the set is process-wide).
+#[cfg(test)]
+pub(crate) fn install_test_kernel() {
+    install_kernel_handlers(&[SAMPLE_KERNEL]).unwrap();
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn kernel_registrations_carry_their_contracts() {
+        install_test_kernel();
+        // The same set again is idempotent; another set is rejected.
+        install_kernel_handlers(&[SAMPLE_KERNEL]).unwrap();
+        assert!(install_kernel_handlers(&[]).is_err());
+        let registry = PlatformRegistry::kernel_only();
+        let contract = registry.handler_contract("spec.lint").unwrap();
+        assert_eq!(contract.side_effect, SideEffect::Pure);
+        assert_eq!(
+            contract.categories,
+            &[ToolCategory::Manager, ToolCategory::DataPlane]
+        );
+        assert!(
+            registry
+                .handler_semantics("spec.lint")
+                .unwrap()
+                .read_only_agent_call
+        );
+    }
+
+    #[test]
+    fn a_contract_cannot_be_read_only_and_writing() {
+        let contradictory = HandlerContract::project_write(&[]).with(ToolSemantics::read_only());
+        assert!(!contradictory.is_consistent());
+        assert!(HandlerContract::pure(&[]).is_consistent());
+    }
+
+    #[test]
     fn kernel_only_registry_has_no_extensions_and_accepts_dynamic_registration() {
+        install_test_kernel();
         let mut registry = PlatformRegistry::kernel_only();
         assert!(registry.extensions().is_empty());
         assert!(registry.handler_known("spec.lint"));

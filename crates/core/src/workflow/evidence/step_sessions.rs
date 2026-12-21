@@ -468,8 +468,7 @@ pub(crate) fn guard_tool_retry(
             .plan
             .definitions
             .get(tool_ref)
-            .and_then(|tool| tool.data["qualified_name"].as_str())
-            .and_then(crate::handler_semantics)
+            .and_then(|tool| crate::handler_registry::stored_definition_semantics(&tool.data))
             .is_some_and(|semantics| {
                 semantics.read_only_agent_call || semantics.reports_external_verification_failure
             });

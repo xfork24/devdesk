@@ -152,9 +152,7 @@ fn validate_checkpoint_inputs(
         if source.step != producer.key
             || !plan.definitions.get(tool_ref).is_some_and(|tool| {
                 tool.data["implementation"] == "platform"
-                    && tool.data["qualified_name"]
-                        .as_str()
-                        .and_then(crate::handler_registry::handler_semantics)
+                    && crate::handler_registry::stored_definition_semantics(&tool.data)
                         .is_some_and(|s| s.preserves_workspace_continuation)
             })
         {

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "core.workspace",
+  "version": 1,
+  "description": "按项目隔离的本地文件工作区，供不使用 Git 的领域（文档、表格、设计资产、外发清单）准备、写入、快照和导出文件。",
+  "core_inputs": [
+    "core.workspace.snapshot"
+  ],
+  "core_input_selections": [
+    "core.workspace.snapshot"
+  ]
+}

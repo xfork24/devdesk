@@ -275,7 +275,7 @@ impl Engine {
             )?
         };
         let optional_unconfigured =
-            crate::handler_registry::handler_semantics(&request.definition.qualified_name)
+            crate::handler_registry::definition_semantics(&request.definition)
                 .and_then(|s| s.optional_when_input_field_null)
                 .is_some_and(|(port, field)| {
                     resources
@@ -458,7 +458,7 @@ impl Engine {
             "status": "prepared",
             "preflight": preflight,
             "request": request,
-            "handler": request.definition.qualified_name,
+            "handler": request.definition.handler_id(),
             "root_instance_id": prepared.grant.data["root_instance_id"],
             "workflow_authority": authority,
             "preparation_id": prepared.grant.id,

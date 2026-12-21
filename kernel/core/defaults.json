@@ -10,5 +10,27 @@
       "timeout_seconds": 300,
       "retry_limit": 5
     }
+  },
+  "tool_selections": {
+    "material.process.local_render": [
+      "builtin-tool-material-process:1"
+    ],
+    "material.process.plan_render": [
+      "builtin-tool-material-process:4"
+    ],
+    "package.prepare.managed": [
+      "builtin-tool-package-prepare:2"
+    ],
+    "package.prepare.holdout": [
+      "builtin-tool-package-prepare:1",
+      "builtin-tool-package-prepare:2"
+    ],
+    "agent_context.v1": [
+      "builtin-tool-agent-experience-list:1",
+      "builtin-tool-agent-experience-read:1"
+    ],
+    "spec.lint.workflow_step": [
+      "builtin-tool-workflow-spec-lint:1"
+    ]
   }
 }

@@ -1,1 +1,7 @@
-{}
+{
+  "tool_selections": {
+    "engineering.trial_snapshot": [
+      "engineering-tool-trial-snapshot:1"
+    ]
+  }
+}

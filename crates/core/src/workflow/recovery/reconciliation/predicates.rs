@@ -40,9 +40,7 @@ pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_externa
                 (allow_external || lock.tools.is_empty())
                     && lock.domain_tools.is_empty()
                     && lock.platform_tools.iter().all(|tool| {
-                        tool.data["qualified_name"]
-                            .as_str()
-                            .and_then(crate::handler_registry::handler_semantics)
+                        crate::handler_registry::stored_definition_semantics(&tool.data)
                             .is_some_and(|semantics| semantics.read_only_agent_call)
                             || crate::platform_tools::inspection_only_tool(&tool.data)
                     })

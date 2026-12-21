@@ -19,7 +19,29 @@ pub(crate) use delegation::check_allocation;
 mod relay;
 pub(crate) const CLIENT_PREFIX: &str = "agent-mail:";
 const KIND: &str = "agent_channel";
-pub(crate) const TOOL: &str = "builtin-tool-agent-message:1";
+/// The messaging handler. A channel accepts any published revision of a tool bound to it, so
+/// a new revision of the tool definition needs no code change.
+const HANDLER: &str = "agent.message";
+
+/// Whether a stored tool definition is the kernel messaging tool.
+pub fn is_agent_message_tool(definition: &Value) -> bool {
+    serde_json::from_value::<ToolDefinition>(definition.clone())
+        .is_ok_and(|d| d.implementation == "platform" && d.handler_id() == HANDLER)
+}
+
+/// Whether `reference` names a tool revision bound to the messaging handler.
+pub(crate) fn is_agent_message_reference(state: &ProjectState, reference: &str) -> bool {
+    state
+        .configuration(reference)
+        .is_ok_and(|record| record.r#type == "tool" && is_agent_message_tool(&record.data))
+}
+
+crate::handler_registrations! {
+    /// `agent.message` writes the caller's own message on a channel it holds.
+    pub(crate) const HANDLERS = [
+        "agent.message" => crate::HandlerContract::project_write(&[crate::ToolCategory::Agent]),
+    ];
+}
 const CONFIGURE: &str = "agent.channel.configure";
 
 #[derive(Deserialize)]
@@ -63,7 +85,7 @@ fn endpoint(session: &Session, project: &str) -> Result<PeerAddress> {
             && binding.integration_lock.as_ref().is_some_and(|lock| {
                 lock.tools.is_empty()
                     && lock.domain_tools.is_empty()
-                    && matches!(lock.platform_tools.as_slice(),[tool] if tool.id==TOOL)
+                    && matches!(lock.platform_tools.as_slice(),[tool] if is_agent_message_tool(&tool.data))
             }),
         "通信仅允许同项目中仅配备通信工具的普通讨论会话",
     )?;
@@ -718,7 +740,7 @@ impl Engine {
         session: &Session,
     ) -> Result<Option<Value>> {
         let invocation = &call.data["invocation"];
-        if invocation["tool"]["revision_id"] != TOOL {
+        if !is_agent_message_tool(&invocation["tool"]["definition"]) {
             return Ok(None);
         }
         let Ok(ToolInput {
@@ -763,7 +785,7 @@ impl Engine {
                 && !facts.suspended
                 && restored(self, &facts.row)?.data == call.data
                 && call.data["status"] == "running"
-                && invocation["tool"]["revision_id"] == TOOL
+                && is_agent_message_tool(&invocation["tool"]["definition"])
                 && invocation["session_id"] == session.id
                 && invocation["agent_instance_id"] == caller.agent_instance_id,
             "消息必须来自仍有效的实际 Agent 会话和轮次",

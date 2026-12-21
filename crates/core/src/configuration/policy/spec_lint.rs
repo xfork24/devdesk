@@ -1,6 +1,13 @@
 //! A single structural checker for authoring previews and accepted immutable values.
 use crate::*;
 
+crate::handler_registrations! {
+    /// `spec.lint` checks a value against a specification and changes nothing.
+    pub(crate) const HANDLERS = [
+        "spec.lint" => HandlerContract::pure(&[ToolCategory::Manager, ToolCategory::DataPlane]),
+    ];
+}
+
 const INVALID_DELIVERY: &str = "规范结构检查未通过: ";
 
 // Keep the original checker report on the execution. Its checks array can

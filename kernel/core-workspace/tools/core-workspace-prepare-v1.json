@@ -1,0 +1,36 @@
+{
+  "type": "tool",
+  "identity": "core-workspace-prepare",
+  "revision": 1,
+  "name": "Prepare File Workspace",
+  "scope": "global",
+  "data": {
+    "qualified_name": "core.workspace.prepare",
+    "description": "创建或复用一个按项目隔离的文件工作区，可同时写入初始文件，返回工作区路径、修订和文件清单。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "files": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "workspace_id",
+        "path",
+        "revision",
+        "files"
+      ]
+    },
+    "capabilities": []
+  }
+}

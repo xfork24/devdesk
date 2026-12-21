@@ -44,6 +44,11 @@ fn read_catalog(root: &Path) -> std::collections::BTreeMap<String, String> {
             let source: serde_json::Value = serde_json::from_str(&contents).unwrap();
             schemas::SCHEMAS.assert_valid("source-definition.schema.json", &source);
             assert_eq!(source["type"], kind.as_str(), "source type mismatch");
+            if kind == "tool" {
+                // A tool's definition (handler, categories, semantics, schemas) is checked
+                // against the published contract before it is compiled into the Host.
+                schemas::SCHEMAS.assert_valid("tool.schema.json", &source["data"]);
+            }
             files.insert(path.to_owned(), contents);
             for (field, value) in source["data"].as_object().unwrap() {
                 if field.ends_with("_file") {

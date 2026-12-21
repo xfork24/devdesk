@@ -495,7 +495,7 @@ impl Engine {
         let operation = text(&c.payload, "operation")?;
         text(&c.payload, "reason")?;
         require(
-            crate::controllers::CONTROL_TOOLS.contains(&operation.as_str())
+            crate::controllers::is_control_tool(&operation)
                 || matches!(
                     operation.as_str(),
                     "workflow.step.confirm" | "workflow.step.approve"

@@ -63,7 +63,7 @@ fn freeze_agent_integrations(
         .map(|r| r.data.clone())
         .unwrap_or(json!({}));
     let mut lock = IntegrationLock::default();
-    let mut names: BTreeSet<_> = agent_context_tools()
+    let mut names: BTreeSet<_> = crate::agent_context_tools()?
         .iter()
         .map(ToolDefinition::call_name)
         .collect();

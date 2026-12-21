@@ -308,7 +308,7 @@ impl Engine {
                 && request.project_id == call.scope.project_id().unwrap_or("")
                 && request.definition_ref.as_deref() == Some(caller.tool_ref.as_str())
                 && (request.read_only_call()
-                    || request.definition.qualified_name == "workflow.delegation.offer"),
+                    || request.definition.handler_id() == "workflow.delegation.offer"),
             "仅可检查原只读调用或原子发件登记",
         )?;
         let effect_snapshot = one(
@@ -417,7 +417,7 @@ impl Engine {
             version(&session),
             version(&turn),
         ])?;
-        let is_offer = request.definition.qualified_name == "workflow.delegation.offer";
+        let is_offer = request.definition.handler_id() == "workflow.delegation.offer";
         let (reads, result) = if is_offer {
             require(
                 matches!(&plan.action,PlatformAction::ProjectService{request:frozen} if configuration_hash(frozen)==configuration_hash(&request))

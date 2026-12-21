@@ -68,9 +68,7 @@ impl Engine {
         if step.confirmation == ConfirmationPolicy::Human
             || !instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
                 tool.data["implementation"] == "platform"
-                    && tool.data["qualified_name"]
-                        .as_str()
-                        .and_then(crate::handler_registry::handler_semantics)
+                    && crate::handler_registry::stored_definition_semantics(&tool.data)
                         .is_some_and(|s| s.emits_verification_report)
             })
         {
@@ -130,9 +128,7 @@ impl Engine {
                 };
                 if snapshot.dependencies.len() != 1
                     || !instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
-                        tool.data["qualified_name"]
-                            .as_str()
-                            .and_then(crate::handler_registry::handler_semantics)
+                        crate::handler_registry::stored_definition_semantics(&tool.data)
                             .is_some_and(|s| s.produces_workspace_snapshot)
                     })
                 {
@@ -310,8 +306,7 @@ impl Engine {
                 .plan
                 .definitions
                 .get(tool_ref)
-                .and_then(|tool| tool.data["qualified_name"].as_str())
-                .and_then(crate::handler_registry::handler_semantics)
+                .and_then(|tool| crate::handler_registry::stored_definition_semantics(&tool.data))
                 .is_some_and(|s| s.emits_verification_report)
                 || !matches!(arguments.get("recipe"), Some(InputBinding::Source{source}) if source.step==recipe.step && source.port==recipe.port && source.pointer==recipe.pointer)
                 || !document

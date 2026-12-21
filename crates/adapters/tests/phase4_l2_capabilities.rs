@@ -966,6 +966,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
             input_schema: json!({"type": "object"}),
             output_schema: json!({"type": "object"}),
             capabilities: vec![],
+            ..Default::default()
         },
         arguments: args,
         runtime: None,

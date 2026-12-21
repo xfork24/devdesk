@@ -1,0 +1,24 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-git-candidate",
+  "revision": 1,
+  "name": "Freeze Delivery Candidate",
+  "scope": "global",
+  "data": {
+    "qualified_name": "git.candidate",
+    "description": "内部处理器：把已审阅的工作区状态冻结为交付候选修订。只由工程扩展在发布流程中调用，不提供给 Agent 或工作流步骤。",
+    "implementation": "platform",
+    "handler": "git.candidate",
+    "categories": [
+      "internal"
+    ],
+    "semantics": {},
+    "input_schema": {
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

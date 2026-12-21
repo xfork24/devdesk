@@ -52,10 +52,10 @@ impl ConfiguredWorkflowPlan {
                             tool.r#type == "tool"
                                 && (tool.data["implementation"] == "harness.native"
                                     || (tool.data["implementation"] == "platform"
-                                        && tool.data["qualified_name"]
-                                            .as_str()
-                                            .and_then(crate::handler_registry::handler_semantics)
-                                            .is_some_and(|handler| handler.read_only_agent_call))
+                                        && crate::handler_registry::stored_definition_semantics(
+                                            &tool.data,
+                                        )
+                                        .is_some_and(|handler| handler.read_only_agent_call))
                                     || crate::platform_tools::inspection_only_tool(&tool.data))
                         })
                     })
@@ -471,9 +471,8 @@ impl Engine {
                         require(
                             composition.tools.iter().any(|id| {
                                 state.configuration(id).is_ok_and(|r| {
-                                    r.data["qualified_name"].as_str().is_some_and(|n| {
-                                        crate::controllers::CONTROL_TOOLS.contains(&n)
-                                    })
+                                    crate::handler_registry::stored_definition_categories(&r.data)
+                                        .contains(&ToolCategory::Control)
                                 })
                             }),
                             "编排能力缺少控制工具",
@@ -1173,7 +1172,7 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                             validator.validate_schema(&definition.input_schema)?;
                             validator.validate_schema(&definition.output_schema)?;
                         }
-                        if let Some(runtime) = definition.runtime {
+                        if let Some(runtime) = definition.runtime.clone() {
                             let harness = reference(state, &runtime.harness_ref, "harness", scope)?;
                             plan.definitions.insert(harness.id.clone(), harness.clone());
                             plan.permission_locks.insert(
@@ -1190,10 +1189,8 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                             );
                         } else {
                             require(
-                                !crate::handler_registry::handler_semantics(
-                                    &definition.qualified_name,
-                                )
-                                .is_some_and(|s| s.requires_runtime_lease),
+                                !crate::handler_registry::definition_semantics(&definition)
+                                    .is_some_and(|s| s.requires_runtime_lease),
                                 "测试工具必须选择冻结运行环境",
                             )?;
                         }
@@ -1324,9 +1321,14 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                     plan.definitions.insert(tool.id.clone(), tool.clone());
                     if kernel_executed {
                         let definition: ToolDefinition = tool.decode()?;
+                        require(
+                            !crate::definition_categories(&definition)
+                                .contains(&ToolCategory::Internal),
+                            "内部工具只由内核或扩展调用，不能作为工作流步骤",
+                        )?;
                         if definition.implementation == "platform" {
                             require(
-                                crate::handler_registry::handler_known(&definition.qualified_name),
+                                crate::handler_registry::handler_known(definition.handler_id()),
                                 "平台工具处理器不受支持",
                             )?;
                         } else {
@@ -1342,7 +1344,7 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                             validator.validate_schema(&definition.input_schema)?;
                             validator.validate_schema(&definition.output_schema)?;
                         }
-                        if let Some(runtime) = definition.runtime {
+                        if let Some(runtime) = definition.runtime.clone() {
                             let harness = reference(state, &runtime.harness_ref, "harness", scope)?;
                             plan.definitions.insert(harness.id.clone(), harness.clone());
                             let lock = resolve_permission_lock(
@@ -1357,7 +1359,7 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                             plan.permission_locks.insert(tool.id.clone(), lock);
                         }
                         require(
-                            !crate::handler_registry::handler_semantics(&definition.qualified_name)
+                            !crate::handler_registry::definition_semantics(&definition)
                                 .is_some_and(|s| s.requires_runtime_lease)
                                 || tool.data["runtime"].is_object(),
                             "测试工具必须选择冻结运行环境",

@@ -202,8 +202,7 @@ impl Engine {
                 .plan
                 .definitions
                 .get(tool_ref)
-                .and_then(|r| r.data["qualified_name"].as_str())
-                .and_then(crate::handler_registry::handler_semantics)
+                .and_then(|r| crate::handler_registry::stored_definition_semantics(&r.data))
                 .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::DeliveryStart),
             "刷新不能改变发布合同",
         )?;

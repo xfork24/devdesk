@@ -22,8 +22,8 @@ pub(crate) mod ocr_policy;
 
 /// Only the managed, deterministic report writer can resume an interrupted
 /// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
-fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
-    if request.definition.qualified_name != "material.process"
+fn local_render(request: &devdesk_core::PlatformToolRequest) -> Result<bool> {
+    if request.definition.handler_id() != "material.process"
         || request.definition.implementation != "platform"
         || request.definition.handler.is_some()
         || request.caller.is_some()
@@ -32,34 +32,35 @@ fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
         || !request.arguments["day"].is_string()
         || !request.arguments["plan"].is_object()
     {
-        return false;
+        return Ok(false);
     }
     let Ok(pins) =
         serde_json::from_value::<Vec<MaterialRef>>(request.arguments["materials"].clone())
     else {
-        return false;
+        return Ok(false);
     };
-    let eligible = match request.definition_ref.as_deref() {
-        Some("builtin-tool-material-process:1") => {
-            (2..=3).contains(&pins.len()) && !material_v4::needed(&request.arguments)
+    let reference = request.definition_ref.as_deref();
+    let eligible = if devdesk_core::tool_selected("material.process.local_render", reference)? {
+        (2..=3).contains(&pins.len()) && !material_v4::needed(&request.arguments)
+    } else if devdesk_core::tool_selected("material.process.plan_render", reference)? {
+        if material_v4::needed(&request.arguments) {
+            material_v4::render_pins(&request.arguments["plan"], &pins)
+        } else {
+            (2..=3).contains(&pins.len())
         }
-        Some("builtin-tool-material-process:4") => {
-            if material_v4::needed(&request.arguments) {
-                material_v4::render_pins(&request.arguments["plan"], &pins)
-            } else {
-                (2..=3).contains(&pins.len())
-            }
-        }
-        _ => false,
+    } else {
+        false
     };
-    eligible
+    Ok(eligible
         && pins
             .iter()
-            .all(|m| m.project_id == request.project_id && !m.purpose.starts_with("holdout:"))
+            .all(|m| m.project_id == request.project_id && !m.purpose.starts_with("holdout:")))
 }
 
 pub(crate) fn recovery_fingerprint(request: &devdesk_core::PlatformToolRequest) -> Option<String> {
-    if !local_render(request) {
+    // Without the factory catalog (never the case once a store is open) no revision is known
+    // to render locally, so there is nothing to resume: the call is not recoverable here.
+    if !local_render(request).ok()? {
         return None;
     }
     let root = sdk_root().ok()?;
@@ -513,8 +514,8 @@ pub(crate) fn workflow_process(
             .map(|c| c.tool_ref.as_str())
             .or(request.definition_ref.as_deref());
         require(
-            reference == Some("builtin-tool-material-process:4"),
-            "此材料能力需要工具修订 4",
+            devdesk_core::tool_selected("material.process.plan_render", reference)?,
+            "此材料能力需要支持渲染计划的工具修订",
         )?;
     }
     input["command_id"] = json!(configuration_hash(&(
@@ -532,12 +533,13 @@ pub(crate) fn workflow_process(
     if matches!(
         input["operation"].as_str(),
         Some("layout" | "recognize" | "pdf_render")
-    ) && (request.definition_ref.as_deref() == Some("builtin-tool-material-process:4")
-        || request
-            .caller
-            .as_ref()
-            .is_some_and(|c| c.tool_ref == "builtin-tool-material-process:4"))
-    {
+    ) && (devdesk_core::tool_selected(
+        "material.process.plan_render",
+        request.definition_ref.as_deref(),
+    )? || devdesk_core::tool_selected(
+        "material.process.plan_render",
+        request.caller.as_ref().map(|c| c.tool_ref.as_str()),
+    )?) {
         result["command_id"] = input["command_id"].clone();
     }
     Ok(result)

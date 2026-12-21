@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "bundle_version": "core-workspace-v1",
+  "types": {
+    "role": [],
+    "skill": [],
+    "spec": [],
+    "standard": [],
+    "workflow": [],
+    "delivery_type": [],
+    "capability": [],
+    "agent": [],
+    "model": [],
+    "model_provider": [],
+    "model_catalog": [],
+    "harness": [],
+    "sandbox": [],
+    "tool": [
+      "tools/core-workspace-prepare-v1.json",
+      "tools/core-workspace-write-v1.json",
+      "tools/core-workspace-snapshot-v1.json",
+      "tools/core-workspace-export-v1.json"
+    ],
+    "permission_profile": []
+  },
+  "defaults": "defaults.json",
+  "usage_index": "reference-usage.json"
+}

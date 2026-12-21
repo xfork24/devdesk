@@ -2,6 +2,23 @@
 use crate::governance::record;
 use crate::*;
 
+/// The factory catalog's selection of the tools Agent context protocol v1 offers. The protocol
+/// version pins these revisions: a later revision of either tool needs a new protocol version.
+const PROTOCOL_V1: &str = "agent_context.v1";
+
+/// The tool definitions of [`AGENT_CONTEXT_PROTOCOL`], from the installed factory catalog.
+pub fn agent_context_tools() -> Result<Vec<ToolDefinition>> {
+    crate::selected_tools(PROTOCOL_V1)
+}
+
+crate::handler_registrations! {
+    /// The context protocol's reads; dispatched by [`Engine`]'s Agent context calls below.
+    pub(crate) const HANDLERS = [
+        "agent.experience.list" => HandlerContract::pure(&[ToolCategory::Agent]),
+        "agent.experience.read" => HandlerContract::pure(&[ToolCategory::Agent]),
+    ];
+}
+
 /// Rebuild an exact configuration reference or the declared kernel protocol.
 /// A denied unbound tool retains its original source schema without publishing
 /// a second mutable configuration body inside its runtime call.
@@ -13,7 +30,7 @@ pub fn context_tool_definition(
 ) -> Result<ToolDefinition> {
     if reference == AGENT_CONTEXT_PROTOCOL {
         require(!unbound, "内核上下文协议不能伪装为未绑定接入")?;
-        return agent_context_tools()
+        return agent_context_tools()?
             .into_iter()
             .find(|d| d.qualified_name == name)
             .ok_or_else(|| err("invalid_configuration", "上下文工具不属于原内核协议"));
@@ -34,6 +51,7 @@ pub fn context_tool_definition(
             input_schema: source.data["input_schema"].clone(),
             output_schema: json!({"type":"object"}),
             capabilities: vec![],
+            ..Default::default()
         });
     }
     let definition: ToolDefinition = source.decode()?;
@@ -66,7 +84,7 @@ impl Engine {
             .and_then(|b| b.agent_configuration.as_ref())
             .ok_or_else(|| err("blocked", "缺少原 Agent 工具锁"))?;
         if configuration.context_protocol.as_deref() == Some(AGENT_CONTEXT_PROTOCOL)
-            && let Some(definition) = agent_context_tools()
+            && let Some(definition) = agent_context_tools()?
                 .into_iter()
                 .find(|d| d.call_name() == *tool)
         {
@@ -107,6 +125,7 @@ impl Engine {
                 input_schema: record.data["input_schema"].clone(),
                 output_schema: json!({"type":"object"}),
                 capabilities: vec![],
+                ..Default::default()
             };
             return Ok(Some(ProviderContextDefinition {
                 reference: record.id.clone(),
@@ -264,89 +283,19 @@ impl Engine {
         }
         let instance = invocation["agent_instance_id"].as_str().unwrap_or("");
         let origin = call.data["origin_project"].as_str();
-        let result = match definition.qualified_name.as_str() {
-            "agent.message" => self.agent_message(call, session, arguments),
-            "agent.experience.list" | "agent.experience.read" => {
-                let (owner, _) = self.session_work_owner(session)?;
-                let mut scoped = arguments.clone();
-                if session.scope != Some(SessionScope::Global) {
-                    scoped["source_project_id"] = json!(session.project_id);
-                    scoped["project_id"] = json!(session.project_id);
-                }
-                if owner != session.owner_id {
-                    scoped["entity_id"] = json!(owner);
-                } else {
-                    scoped["exclude_entity_scope"] = json!(true);
-                }
-                self.context_reader
-                    .as_ref()
-                    .ok_or_else(|| err("unsupported", "未装配 Agent 经验读取服务"))?
-                    .experience(instance, session.project_id.as_deref().or(origin), &scoped)
-            }
-            "workflow.outputs.read" => self
-                .context_reader
-                .as_ref()
-                .ok_or_else(|| err("unsupported", "未装配历史产物读取服务"))?
-                .workflow_outputs(
-                    instance,
-                    session.project_id.as_deref().or(origin),
-                    arguments,
-                ),
-            "spec.lint" => {
-                let scope = invocation["project_id"]
-                    .as_str()
-                    .filter(|id| *id != GLOBAL_DISCUSSION_NAMESPACE)
-                    .or(origin)
-                    .map(Scope::project)
-                    .unwrap_or_default();
-                let delivery = if let Some(reference) = arguments["delivery_ref"].as_str() {
-                    let record = state.configuration(reference)?.clone();
-                    require(
-                        record.scope.visible_from(&scope),
-                        "规范检查目标不在当前 Agent 可见范围",
-                    )?;
-                    Some(record)
-                } else {
-                    arguments
-                        .get("delivery")
-                        .map(|source| {
-                            serde_json::from_value::<SourceDefinition>(source.clone())
-                                .map_err(|e| err("invalid_params", e.to_string()))?
-                                .into_record()
-                        })
-                        .transpose()?
-                };
-                if let Some(delivery) = delivery {
-                    for reference in reference_list(&delivery.refs, "spec_refs")? {
-                        require(
-                            state.configuration(&reference)?.scope.visible_from(&scope),
-                            "规范不在当前 Agent 可见范围",
-                        )?;
-                    }
-                }
-                self.specification_lint(arguments)
-            }
-            method @ ("project.overview"
-            | "project.records.list"
-            | "project.record.read"
-            | "project.artifact.read"
-            | "project.resources"
-            | "configuration.catalog"
-            | "configuration.read"
-            | "configuration.usage") => self
-                .context_reader
-                .as_ref()
-                .ok_or_else(|| err("unsupported", "未装配项目资料读取服务"))?
-                .project_knowledge(
-                    instance,
-                    origin,
-                    invocation["project_id"]
-                        .as_str()
-                        .filter(|id| *id != GLOBAL_DISCUSSION_NAMESPACE),
-                    method,
-                    arguments,
-                ),
-            _ => Err(err(
+        let context = ContextCall {
+            state,
+            call,
+            session,
+            invocation,
+            arguments,
+            instance,
+            origin,
+            handler: definition.handler_id(),
+        };
+        let result = match context_handler(context.handler) {
+            Some(handler) => handler(self, &context),
+            None => Err(err(
                 "context_required",
                 format!(
                     "{} 需要明确的工作目标与相应权限 Profile；Agent 能力保持可用",
@@ -359,5 +308,172 @@ impl Engine {
             .unwrap()
             .validate_arguments(&definition.output_schema, &result)?;
         Ok(result)
+    }
+}
+
+/// One recorded Agent context call, as its handler sees it.
+struct ContextCall<'a> {
+    state: &'a ProjectState,
+    call: &'a ConfigurationRecord,
+    session: &'a Session,
+    invocation: &'a Value,
+    arguments: &'a Value,
+    instance: &'a str,
+    origin: Option<&'a str>,
+    handler: &'a str,
+}
+
+type ContextHandler = fn(&Engine, &ContextCall<'_>) -> Result<Value>;
+
+/// The handlers an Agent may call outside a workflow step, by handler id.
+const CONTEXT_HANDLERS: &[(&str, ContextHandler)] = &[
+    ("agent.message", context_agent_message),
+    ("agent.experience.list", context_experience),
+    ("agent.experience.read", context_experience),
+    ("workflow.outputs.read", context_workflow_outputs),
+    ("spec.lint", context_spec_lint),
+    ("project.overview", context_project_knowledge),
+    ("project.records.list", context_project_knowledge),
+    ("project.record.read", context_project_knowledge),
+    ("project.artifact.read", context_project_knowledge),
+    ("project.resources", context_project_knowledge),
+    ("configuration.catalog", context_project_knowledge),
+    ("configuration.read", context_project_knowledge),
+    ("configuration.usage", context_project_knowledge),
+];
+
+fn context_handler(handler: &str) -> Option<ContextHandler> {
+    CONTEXT_HANDLERS
+        .iter()
+        .find(|(id, _)| *id == handler)
+        .map(|(_, run)| *run)
+}
+
+fn context_agent_message(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    engine.agent_message(c.call, c.session, c.arguments)
+}
+
+fn context_experience(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    let session = c.session;
+    let (owner, _) = engine.session_work_owner(session)?;
+    let mut scoped = c.arguments.clone();
+    if session.scope != Some(SessionScope::Global) {
+        scoped["source_project_id"] = json!(session.project_id);
+        scoped["project_id"] = json!(session.project_id);
+    }
+    if owner != session.owner_id {
+        scoped["entity_id"] = json!(owner);
+    } else {
+        scoped["exclude_entity_scope"] = json!(true);
+    }
+    engine
+        .context_reader
+        .as_ref()
+        .ok_or_else(|| err("unsupported", "未装配 Agent 经验读取服务"))?
+        .experience(
+            c.instance,
+            session.project_id.as_deref().or(c.origin),
+            &scoped,
+        )
+}
+
+fn context_workflow_outputs(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    engine
+        .context_reader
+        .as_ref()
+        .ok_or_else(|| err("unsupported", "未装配历史产物读取服务"))?
+        .workflow_outputs(
+            c.instance,
+            c.session.project_id.as_deref().or(c.origin),
+            c.arguments,
+        )
+}
+
+fn context_spec_lint(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    let (state, arguments) = (c.state, c.arguments);
+    let scope = c.invocation["project_id"]
+        .as_str()
+        .filter(|id| *id != GLOBAL_DISCUSSION_NAMESPACE)
+        .or(c.origin)
+        .map(Scope::project)
+        .unwrap_or_default();
+    let delivery = if let Some(reference) = arguments["delivery_ref"].as_str() {
+        let record = state.configuration(reference)?.clone();
+        require(
+            record.scope.visible_from(&scope),
+            "规范检查目标不在当前 Agent 可见范围",
+        )?;
+        Some(record)
+    } else {
+        arguments
+            .get("delivery")
+            .map(|source| {
+                serde_json::from_value::<SourceDefinition>(source.clone())
+                    .map_err(|e| err("invalid_params", e.to_string()))?
+                    .into_record()
+            })
+            .transpose()?
+    };
+    if let Some(delivery) = delivery {
+        for reference in reference_list(&delivery.refs, "spec_refs")? {
+            require(
+                state.configuration(&reference)?.scope.visible_from(&scope),
+                "规范不在当前 Agent 可见范围",
+            )?;
+        }
+    }
+    engine.specification_lint(arguments)
+}
+
+fn context_project_knowledge(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    engine
+        .context_reader
+        .as_ref()
+        .ok_or_else(|| err("unsupported", "未装配项目资料读取服务"))?
+        .project_knowledge(
+            c.instance,
+            c.origin,
+            c.invocation["project_id"]
+                .as_str()
+                .filter(|id| *id != GLOBAL_DISCUSSION_NAMESPACE),
+            c.handler,
+            c.arguments,
+        )
+}
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::*;
+
+    /// The catalog's protocol v1 selection names the two experience tools, each bound to the
+    /// handler of the same name and described for the provider.
+    #[test]
+    fn protocol_v1_selects_the_published_experience_tools() {
+        let defaults: Value =
+            serde_json::from_str(include_str!("../../../../kernel/core/defaults.json")).unwrap();
+        assert_eq!(
+            defaults["tool_selections"][PROTOCOL_V1],
+            json!([
+                "builtin-tool-agent-experience-list:1",
+                "builtin-tool-agent-experience-read:1"
+            ])
+        );
+        for source in [
+            include_str!(
+                "../../../../kernel/core/tools/builtin-tool-agent-experience-list-v1.json"
+            ),
+            include_str!(
+                "../../../../kernel/core/tools/builtin-tool-agent-experience-read-v1.json"
+            ),
+        ] {
+            let source: Value = serde_json::from_str(source).unwrap();
+            let tool: ToolDefinition = serde_json::from_value(source["data"].clone()).unwrap();
+            assert_eq!(tool.handler_id(), tool.qualified_name);
+            assert!(crate::handler_known(tool.handler_id()));
+            assert_eq!(
+                tool.input_schema["description"].as_str(),
+                tool.description.as_deref()
+            );
+        }
     }
 }

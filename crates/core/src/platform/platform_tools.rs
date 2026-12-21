@@ -39,9 +39,7 @@ pub struct AgentPlatformCaller {
 /// tool allows is a declared read, and it cannot select the argument that makes one effectful.
 pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
     let schema = &tool["input_schema"];
-    let Some(semantics) = tool["qualified_name"]
-        .as_str()
-        .and_then(handler_semantics)
+    let Some(semantics) = crate::handler_registry::stored_definition_semantics(tool)
         .filter(|semantics| !semantics.read_only_operations.is_empty())
     else {
         return false;
@@ -66,8 +64,7 @@ pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
 
 impl PlatformToolRequest {
     pub(crate) fn read_only_call(&self) -> bool {
-        let name = &self.definition.qualified_name;
-        handler_semantics(name).is_some_and(|semantics| {
+        crate::handler_registry::definition_semantics(&self.definition).is_some_and(|semantics| {
             semantics.read_only_agent_call
                 || (self.definition.implementation == "platform"
                     && self.arguments["operation"]

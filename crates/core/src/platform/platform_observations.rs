@@ -4,7 +4,7 @@ use crate::{
     concurrency::*,
     conversation_observations::checkpoint,
     governance::record,
-    handler_registry::{handler_known, handler_semantics},
+    handler_registry::handler_known,
     provider_tools::ProviderPoll,
     workflow_resources::{WorkflowResources, live_workflow_chain, version},
     *,
@@ -155,6 +155,7 @@ impl Engine {
                 serde_json::from_value(self.store.restore_runtime_record(&row.to_storage())?)
                     .map_err(|e| err("storage", e.to_string()))?;
             let controller: WorkflowController = row.decode()?;
+            let categories = crate::definition_categories(&parsed);
             let rejection = permission_result
                 .and_then(|_| {
                     require(
@@ -177,11 +178,11 @@ impl Engine {
                     require(facts[1].revision == 1, "原 Controller 租约已过期")?;
                     require(
                         if controller.workspace_only {
-                            MANAGER_TOOLS.contains(&parsed.qualified_name.as_str())
+                            categories.contains(&ToolCategory::Manager)
                         } else {
-                            CONTROL_TOOLS.contains(&parsed.qualified_name.as_str())
+                            categories.contains(&ToolCategory::Control)
                                 || parsed.qualified_name == "query.workflow_delegation"
-                                || MANAGER_TOOLS.contains(&parsed.qualified_name.as_str())
+                                || categories.contains(&ToolCategory::Manager)
                         },
                         "原 Controller 未声明此工具",
                     )?;
@@ -331,8 +332,7 @@ impl Engine {
                     .and_then(|_| {
                         // A domain tool is run by the handler of the active package.
                         require(
-                            handler_known(&parsed.qualified_name)
-                                || parsed.implementation == "domain",
+                            handler_known(parsed.handler_id()) || parsed.implementation == "domain",
                             "平台处理器不可用",
                         )?;
                         require(
@@ -346,8 +346,7 @@ impl Engine {
                             }),
                             "平台工具不属于原步骤权限",
                         )?;
-                        let semantics =
-                            handler_semantics(&parsed.qualified_name).unwrap_or_default();
+                        let semantics = crate::definition_semantics(&parsed).unwrap_or_default();
                         for policy in [&permissions.harness.policy, &permissions.sandbox.policy] {
                             if !platform.read_only_call() {
                                 require(

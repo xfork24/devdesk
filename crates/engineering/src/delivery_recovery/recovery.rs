@@ -355,7 +355,7 @@ impl Eng<'_> {
             || call.data["status"] != "failed"
             || call.data["remote_effect"] != "not_applied"
             || failure.code != DELIVERY_CONFLICT
-            || request.definition.qualified_name != "git.delivery.open"
+            || request.definition.handler_id() != "git.delivery.open"
             || request.caller.is_some()
             || request.execution_id != execution.id
             || request.instance_id != resources.record.id
@@ -1071,10 +1071,10 @@ impl Eng<'_> {
         let selected = one(self.store.as_ref(), "governance", call_id)?;
         let call = restored(self.0, &selected)?;
         if call.r#type != "platform_call"
-            || !call.data["request"]["definition"]["qualified_name"]
-                .as_str()
-                .and_then(handler_semantics)
-                .is_some_and(|s| s.reconciliation == ReconciliationKind::StatePublication)
+            || !devdesk_core::handler_registry::stored_definition_semantics(
+                &call.data["request"]["definition"],
+            )
+            .is_some_and(|s| s.reconciliation == ReconciliationKind::StatePublication)
             || call.data["status"] != "needs_reconciliation"
             || call.data["remote_effect"] != "unknown"
         {
@@ -1446,7 +1446,7 @@ impl Eng<'_> {
                 version(&selected),
                 self.platform_receipt_proof(
                     &resources.instance.root_instance_id,
-                    &request.definition.qualified_name,
+                    request.definition.handler_id(),
                     receipt,
                 )?,
             ])?;

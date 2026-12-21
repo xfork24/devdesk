@@ -93,7 +93,7 @@ pub(super) fn dynamic_tools(binding: &RuntimeBinding) -> Result<Vec<Value>> {
                 continue;
             }
             let definition: ToolDefinition = tool.decode()?;
-            let scoped = devdesk_core::workflow_lint_schema(&definition, binding.work_type);
+            let scoped = devdesk_core::workflow_lint_schema(&definition, binding.work_type)?;
             let schema = scoped.as_ref().unwrap_or(&definition.input_schema);
             let description = scoped
                 .as_ref()
@@ -107,7 +107,7 @@ pub(super) fn dynamic_tools(binding: &RuntimeBinding) -> Result<Vec<Value>> {
         .as_ref()
         .is_some_and(|a| a.context_protocol.as_deref() == Some(AGENT_CONTEXT_PROTOCOL))
     {
-        dynamic.extend(agent_context_tools().into_iter().map(|t|json!({"type":"function","name":t.call_name(),"description":t.input_schema["description"].as_str().unwrap_or(&t.qualified_name),"inputSchema":t.input_schema})));
+        dynamic.extend(devdesk_core::agent_context_tools()?.into_iter().map(|t|json!({"type":"function","name":t.call_name(),"description":t.description.as_deref().unwrap_or(&t.qualified_name),"inputSchema":t.input_schema})));
     }
     Ok(dynamic)
 }

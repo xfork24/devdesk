@@ -1,0 +1,62 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-agent-experience-list",
+  "revision": 1,
+  "name": "List Agent Experience",
+  "scope": "global",
+  "data": {
+    "qualified_name": "agent.experience.list",
+    "description": "List this Agent instance's own historical experience, including project, Workflow and entity sources. No current project is required. Read individual snapshots with agent.experience.read using each row's project_id as source_project_id. Follow next_offset for additional pages.",
+    "implementation": "platform",
+    "handler": "agent.experience.list",
+    "categories": [
+      "agent"
+    ],
+    "semantics": {
+      "read_only": true
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "List this Agent instance's own historical experience, including project, Workflow and entity sources. No current project is required. Read individual snapshots with agent.experience.read using each row's project_id as source_project_id. Follow next_offset for additional pages.",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": "string"
+        },
+        "project_name": {
+          "type": "string"
+        },
+        "workflow_instance_id": {
+          "type": "string"
+        },
+        "owner_id": {
+          "type": "string"
+        },
+        "keyword": {
+          "type": "string"
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

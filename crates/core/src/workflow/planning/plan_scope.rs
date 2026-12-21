@@ -55,6 +55,21 @@ pub(crate) fn plan_tool_allowed(
         })
 }
 
+/// A kernel-executed tool a plan node may reference, judged by its definition: a tool with
+/// categories is reachable when it is data-plane; one without (an old revision, or a domain
+/// tool) falls back to the management namespaces.
+pub(crate) fn plan_tool_definition_allowed(
+    tool_id: &str,
+    definition: &Value,
+    base: &BaseExecutors,
+) -> bool {
+    let categories = crate::handler_registry::stored_definition_categories(definition);
+    if categories.is_empty() || base.tools.contains(tool_id) {
+        return plan_tool_allowed(tool_id, definition["qualified_name"].as_str(), base);
+    }
+    categories.contains(&ToolCategory::DataPlane)
+}
+
 /// A child workflow a plan node may reference: only those the base workflow already delegates to.
 pub(crate) fn plan_workflow_allowed(workflow_id: &str, base: &BaseExecutors) -> bool {
     base.workflows.contains(workflow_id)
@@ -134,38 +149,13 @@ mod tests {
         assert_eq!(base_executors(None), BaseExecutors::default());
     }
 
-    /// Kernel platform tools a plan node may run without the base workflow naming them.
-    /// Everything else a kernel ships must sit under a management prefix. A new tool that is
-    /// in neither place fails here, so it is never opened to plan nodes by default.
-    const DATA_PLANE_TOOLS: [&str; 20] = [
-        "entities.create",
-        "entities.patch",
-        "git.delivery.merge",
-        "git.delivery.open",
-        "git.source.publish",
-        "github.repository.prepare",
-        "material.process",
-        "materials.capture",
-        "project.artifact.read",
-        "project.overview",
-        "project.record.read",
-        "project.records.list",
-        "project.resources",
-        "spec.lint",
-        "tests.project",
-        "tests.run",
-        "workspace.checkpoint",
-        "workspace.current",
-        "workspace.snapshot",
-        "workspace.target",
-    ];
-
-    fn kernel_platform_tools() -> BTreeSet<String> {
+    /// Every kernel platform tool definition, across the kernel layers.
+    fn kernel_platform_tools() -> Vec<ToolDefinition> {
         let kernel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel");
-        let mut names = BTreeSet::new();
+        let mut tools = Vec::new();
         for layer in std::fs::read_dir(&kernel).expect("kernel dir") {
-            let tools = layer.expect("layer entry").path().join("tools");
-            let Ok(files) = std::fs::read_dir(&tools) else {
+            let dir = layer.expect("layer entry").path().join("tools");
+            let Ok(files) = std::fs::read_dir(&dir) else {
                 continue;
             };
             for file in files {
@@ -173,41 +163,44 @@ mod tests {
                 let doc: serde_json::Value =
                     serde_json::from_slice(&std::fs::read(&path).expect("read tool"))
                         .expect("tool json");
-                let data = doc.get("data").unwrap_or(&doc);
-                if data["implementation"] == "platform" {
-                    names.insert(
-                        data["qualified_name"]
-                            .as_str()
-                            .unwrap_or_else(|| panic!("{path:?} has no qualified_name"))
-                            .to_owned(),
-                    );
+                let definition: ToolDefinition = serde_json::from_value(doc["data"].clone())
+                    .unwrap_or_else(|e| panic!("{path:?}: {e}"));
+                if definition.implementation == "platform" {
+                    tools.push(definition);
                 }
             }
         }
-        names
+        tools
     }
 
+    /// A tool is reachable from a free plan node exactly when it is categorized as data-plane,
+    /// and every kernel tool has a primary category: its own, or its implementation's default.
+    /// Handlers of the built-in extensions are not registered in this crate's tests; their
+    /// definitions are checked here when they declare categories, and the cross-crate
+    /// consistency test checks the rest against the full registry.
     #[test]
-    fn every_kernel_platform_tool_is_classified_as_data_or_management() {
-        let management = |name: &str| {
-            MANAGEMENT_TOOL_PREFIXES
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
-        };
+    fn every_kernel_platform_tool_has_one_primary_category_matching_plan_reach() {
         let tools = kernel_platform_tools();
-        assert!(tools.len() > 30, "kernel tools not found: {tools:?}");
-        let unclassified: Vec<_> = tools
-            .iter()
-            .filter(|name| !management(name) && !DATA_PLANE_TOOLS.contains(&name.as_str()))
-            .collect();
-        assert!(
-            unclassified.is_empty(),
-            "classify as data-plane (DATA_PLANE_TOOLS) or give it a management prefix: {unclassified:?}"
-        );
-        let stale: Vec<_> = DATA_PLANE_TOOLS
-            .iter()
-            .filter(|name| !tools.contains(**name))
-            .collect();
-        assert!(stale.is_empty(), "no such kernel tool: {stale:?}");
+        assert!(tools.len() > 30, "kernel tools not found");
+        let base = BaseExecutors::default();
+        for tool in &tools {
+            let categories = crate::definition_categories(tool);
+            if categories.is_empty() {
+                assert!(
+                    !crate::handler_known(tool.handler_id()),
+                    "{} is registered but has no category",
+                    tool.qualified_name
+                );
+                continue;
+            }
+            let reachable =
+                plan_tool_definition_allowed("any:1", &serde_json::to_value(tool).unwrap(), &base);
+            let data_plane = categories.contains(&ToolCategory::DataPlane);
+            assert_eq!(
+                reachable, data_plane,
+                "{}: plan reach and data_plane category disagree ({categories:?})",
+                tool.qualified_name
+            );
+        }
     }
 }

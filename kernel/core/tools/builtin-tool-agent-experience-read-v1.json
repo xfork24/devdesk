@@ -1,0 +1,59 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-agent-experience-read",
+  "revision": 1,
+  "name": "Read Agent Experience",
+  "scope": "global",
+  "data": {
+    "qualified_name": "agent.experience.read",
+    "description": "Read an experience returned by agent.experience.list. Use its project_id as source_project_id and snapshot_id. content_chunk is a fragment of the JSON snapshot, documents and evidence index; follow next_offset until null and verify content_digest. Set document_id or artifact_id to read an indexed document or original evidence.",
+    "implementation": "platform",
+    "handler": "agent.experience.read",
+    "categories": [
+      "agent"
+    ],
+    "semantics": {
+      "read_only": true
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "Read an experience returned by agent.experience.list. Use its project_id as source_project_id and snapshot_id. content_chunk is a fragment of the JSON snapshot, documents and evidence index; follow next_offset until null and verify content_digest. Set document_id or artifact_id to read an indexed document or original evidence.",
+      "additionalProperties": false,
+      "required": [
+        "snapshot_id",
+        "source_project_id"
+      ],
+      "properties": {
+        "snapshot_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_project_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65536
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

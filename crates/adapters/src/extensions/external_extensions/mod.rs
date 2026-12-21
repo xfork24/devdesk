@@ -971,12 +971,12 @@ impl PlatformExtension for ExternalProcessExtension {
             "extension.prepare_tool",
             json!({
                 "project_id": ctx.project_id,
-                "handler": request.definition.qualified_name,
+                "handler": request.definition.handler_id(),
                 "execution_id": request.execution_id,
                 "owner_id": request.owner_id,
                 "arguments": request.arguments,
             }),
-            self.timeout_for(&request.definition.qualified_name),
+            self.timeout_for(request.definition.handler_id()),
             Some((ctx, StateAccess::ReadOnly)),
             &MaterialScope {
                 grants: material_grants(&request.arguments),
@@ -997,7 +997,7 @@ impl PlatformExtension for ExternalProcessExtension {
         plan: &Value,
     ) -> Result<ExtensionToolResult> {
         let access = if self.descriptor.handlers.iter().any(|handler| {
-            handler.name == request.definition.qualified_name
+            handler.name == request.definition.handler_id()
                 && handler.semantics.read_only_agent_call
         }) {
             StateAccess::ReadOnly
@@ -1008,18 +1008,18 @@ impl PlatformExtension for ExternalProcessExtension {
             "extension.execute_tool",
             json!({
                 "project_id": ctx.project_id,
-                "handler": request.definition.qualified_name,
+                "handler": request.definition.handler_id(),
                 "execution_id": request.execution_id,
                 "owner_id": request.owner_id,
                 "arguments": request.arguments,
                 "plan": plan,
             }),
-            self.timeout_for(&request.definition.qualified_name),
+            self.timeout_for(request.definition.handler_id()),
             Some((ctx, access)),
             &MaterialScope {
                 grants: material_grants(&request.arguments),
                 may_write: matches!(access, StateAccess::ReadWrite)
-                    && self.writers.contains(&request.definition.qualified_name),
+                    && self.writers.contains(request.definition.handler_id()),
             },
         )?;
         match out["status"].as_str().unwrap_or("completed") {
@@ -1048,11 +1048,11 @@ impl PlatformExtension for ExternalProcessExtension {
             "extension.reconcile_tool",
             json!({
                 "project_id": ctx.project_id,
-                "handler": request.definition.qualified_name,
+                "handler": request.definition.handler_id(),
                 "execution_id": request.execution_id,
                 "plan": plan,
             }),
-            self.timeout_for(&request.definition.qualified_name),
+            self.timeout_for(request.definition.handler_id()),
             Some((ctx, StateAccess::ReadOnly)),
         )?;
         match out["verdict"].as_str().unwrap_or("unknown") {

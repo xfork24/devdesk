@@ -1,23 +1,40 @@
 //! Project-bound manager tools. No tool accepts an arbitrary RPC method or database path.
 use crate::*;
 use std::sync::Arc;
-pub const MANAGER_TOOLS: &[&str] = &[
-    "spec.lint",
-    "project.overview",
-    "project.records.list",
-    "project.record.read",
-    "project.artifact.read",
-    "project.resources",
-    "configuration.catalog",
-    "configuration.read",
-    "configuration.usage",
-    "configuration.change.preview",
-    "configuration.change.apply",
-    "configuration.transfer.stage",
-    "configuration.transfer.apply",
-    "configuration.transfer.cancel",
-    "configuration.transfer.status",
-];
+/// Reads that change nothing, though old revisions never advertised them as read-only calls.
+const READS: HandlerContract =
+    HandlerContract::pure(&[ToolCategory::Manager, ToolCategory::DataPlane])
+        .with(ToolSemantics::standard());
+const CONFIGURATION_READS: HandlerContract =
+    HandlerContract::pure(&[ToolCategory::Manager]).with(ToolSemantics::standard());
+const CONFIGURATION_WRITES: HandlerContract =
+    HandlerContract::project_write(&[ToolCategory::Manager]);
+
+crate::handler_registrations! {
+    /// Manager tools served by [`read_project_knowledge`] and the configuration commands.
+    pub(crate) const HANDLERS = [
+        "project.overview" => READS,
+        "project.records.list" => READS,
+        "project.record.read" => READS,
+        "project.artifact.read" => READS,
+        "project.resources" => READS,
+        "configuration.catalog" => CONFIGURATION_READS,
+        "configuration.read" => CONFIGURATION_READS,
+        "configuration.usage" => CONFIGURATION_READS,
+        "configuration.change.preview" => CONFIGURATION_WRITES,
+        "configuration.change.apply" => CONFIGURATION_WRITES,
+        "configuration.transfer.stage" => CONFIGURATION_WRITES,
+        "configuration.transfer.apply" => CONFIGURATION_WRITES,
+        "configuration.transfer.cancel" => CONFIGURATION_WRITES,
+        "configuration.transfer.status" => CONFIGURATION_READS,
+    ];
+}
+
+/// Tools offered to a project manager: the handlers whose category is `manager`, in
+/// registration order.
+pub fn manager_tools() -> Vec<&'static str> {
+    crate::handler_registry::handlers_in_category(ToolCategory::Manager)
+}
 #[derive(Clone)]
 pub struct ManagerServices {
     pub shared: Arc<Engine>,

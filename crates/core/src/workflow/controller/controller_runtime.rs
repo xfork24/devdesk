@@ -958,7 +958,7 @@ impl Engine {
                                     checkpoint.remove("delegation_observed");
                                 }
                                 snapshot["instances"] = json!(instances);
-                                snapshot["project_tools"] = json!(MANAGER_TOOLS);
+                                snapshot["project_tools"] = json!(crate::manager_tools());
 
                                 snapshot["decisions"] = decisions;
                                 snapshot["event_hint"] = hint;

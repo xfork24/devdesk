@@ -10,6 +10,8 @@ pub mod concurrency;
 pub mod domain_protocol;
 #[path = "extensions/driver_capabilities.rs"]
 pub mod driver_capabilities;
+#[path = "extensions/extension_manifest.rs"]
+pub mod extension_manifest;
 #[path = "extensions/extensions.rs"]
 pub mod extensions;
 #[path = "extensions/handler_registry.rs"]
@@ -18,6 +20,8 @@ pub mod handler_registry;
 pub mod peer_transport;
 #[path = "protocol/rpc_contracts.rs"]
 pub mod rpc_contracts;
+#[path = "extensions/tool_binding.rs"]
+pub mod tool_binding;
 
 pub use concurrency::{
     CommitReceipt, PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceSnapshot,
@@ -27,8 +31,9 @@ pub use driver_capabilities::{
     DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
 };
 pub use handler_registry::{
-    CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, core_input_requires_selection, extension_is_privileged,
-    handler_known, handler_semantics, protected_workspace_paths, provide_core_input,
-    register_core_input_provider, register_extension, validate_core_input_selection,
+    CoreInputProvider, ExtensionDescriptor, HandlerContract, HandlerRegistration, PlatformRegistry,
+    ReconciliationKind, RegisteredHandler, SideEffect, ToolCategory, ToolSemantics,
+    core_input_requires_selection, extension_is_privileged, handler_known, handler_semantics,
+    protected_workspace_paths, provide_core_input, register_core_input_provider,
+    register_extension, validate_core_input_selection,
 };

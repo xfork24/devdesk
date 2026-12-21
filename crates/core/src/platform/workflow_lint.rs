@@ -3,53 +3,58 @@
 use crate::*;
 use std::collections::BTreeMap;
 
-const USAGE: &str = "spec.lint 仅传 delivery_ref 和 value。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传草稿，JSON 对象不要转成字符串。";
+/// Purpose under which the factory catalog selects the step variant of `spec.lint`: the same
+/// handler with the narrower schema and usage a workflow step needs. The variant is a
+/// published tool revision of the installed factory catalog, so the provider view never
+/// depends on what a project happens to have installed.
+const WORKFLOW_VARIANT: &str = "spec.lint.workflow_step";
 
-/// Project the provider view without modifying the frozen capability or
-/// replacing the original schema and authority checks in the Host.
-pub fn workflow_lint_schema(definition: &ToolDefinition, work: WorkType) -> Option<Value> {
-    if work != WorkType::Workflow || !is_lint(definition) {
-        return None;
+fn workflow_variant() -> Result<ToolDefinition> {
+    crate::selected_tools(WORKFLOW_VARIANT)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| err("invalid_template", "出厂目录未选定 spec.lint 的工作流变体"))
+}
+
+fn usage(variant: &ToolDefinition) -> &str {
+    variant.description.as_deref().unwrap_or_default()
+}
+
+/// In a workflow step, a tool bound to the variant's handler is offered as the published step
+/// variant. The frozen capability and the Host's original schema and authority checks stay as
+/// they are; only the provider view is selected here, never rewritten.
+pub fn workflow_lint_schema(definition: &ToolDefinition, work: WorkType) -> Result<Option<Value>> {
+    if work != WorkType::Workflow || definition.implementation != "platform" {
+        return Ok(None);
     }
-    let mut schema = definition.input_schema.clone();
-    let root = schema.as_object_mut()?;
-    let fields = root.get_mut("properties")?.as_object_mut()?;
-    fields.get_mut("delivery_ref")?.as_object_mut()?.insert(
-        "description".into(),
-        json!("完整的冻结 Delivery 类型修订，含冒号和版本号"),
-    );
-    fields.get_mut("value")?.as_object_mut()?.insert(
-        "description".into(),
-        json!(
-            "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。"
-        ),
-    );
-    fields.retain(|k, _| matches!(k.as_str(), "delivery_ref" | "value"));
-    root.remove("oneOf");
-    root.insert("required".into(), json!(["delivery_ref", "value"]));
-    root.insert("description".into(), json!(USAGE));
-    Some(schema)
+    let variant = workflow_variant()?;
+    Ok((definition.handler_id() == variant.handler_id()).then(|| variant.input_schema.clone()))
 }
 
-fn is_lint(definition: &ToolDefinition) -> bool {
-    definition.implementation == "platform" && definition.qualified_name == "spec.lint"
-}
-
-pub(crate) fn guidance(outputs: &BTreeMap<String, PortDefinition>) -> String {
+pub(crate) fn guidance(outputs: &BTreeMap<String, PortDefinition>) -> Result<String> {
+    let variant = workflow_variant()?;
     let examples = outputs
         .iter()
         .take(8)
         .map(|(port, decl)| format!("{port} → {}", decl.delivery_ref))
         .collect::<Vec<_>>()
         .join("，");
-    if examples.is_empty() {
-        USAGE.into()
+    Ok(if examples.is_empty() {
+        usage(&variant).into()
     } else {
         format!(
-            "{USAGE} 当前输出 {}",
+            "{} 当前输出 {}",
+            usage(&variant),
             examples.chars().take(512).collect::<String>()
         )
-    }
+    })
+}
+
+/// Whether the call runs the variant's handler. Without the factory catalog nothing is
+/// collapsed early; the shared checker still sees the call.
+fn is_lint(definition: &ToolDefinition) -> bool {
+    definition.implementation == "platform"
+        && workflow_variant().is_ok_and(|variant| variant.handler_id() == definition.handler_id())
 }
 
 /// Only collapse deterministic failures *before* a draft can be inspected.
@@ -90,7 +95,7 @@ pub(crate) fn invalid_call(
         key,
         err(
             "schema_validation",
-            format!("{mismatch}。{}", guidance(outputs)),
+            format!("{mismatch}。{}", guidance(outputs).ok()?),
         ),
     ))
 }
@@ -130,4 +135,53 @@ fn shape_error(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool(source: &str) -> ToolDefinition {
+        let source: Value = serde_json::from_str(source).unwrap();
+        serde_json::from_value(source["data"].clone()).unwrap()
+    }
+
+    /// The schema the step view used to be rewritten into at runtime, from `spec.lint:2`.
+    fn rewritten_from_v2(v2: &ToolDefinition, usage: &str) -> Value {
+        let mut schema = v2.input_schema.clone();
+        let root = schema.as_object_mut().unwrap();
+        let fields = root.get_mut("properties").unwrap().as_object_mut().unwrap();
+        fields["delivery_ref"]["description"] =
+            json!("完整的冻结 Delivery 类型修订，含冒号和版本号");
+        fields["value"]["description"] = json!(
+            "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。"
+        );
+        fields.retain(|k, _| matches!(k.as_str(), "delivery_ref" | "value"));
+        root.remove("oneOf");
+        root.insert("required".into(), json!(["delivery_ref", "value"]));
+        root.insert("description".into(), json!(usage));
+        schema
+    }
+
+    /// The published variant is exactly what the step view used to be rewritten into.
+    #[test]
+    fn the_published_step_variant_equals_the_former_runtime_rewrite() {
+        let v2 = tool(include_str!(
+            "../../../../kernel/core/tools/builtin-tool-spec-lint-v2.json"
+        ));
+        let variant = tool(include_str!(
+            "../../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v1.json"
+        ));
+        assert_eq!(variant.handler_id(), v2.handler_id());
+        assert_eq!(variant.qualified_name, v2.qualified_name);
+        assert_eq!(
+            variant.input_schema,
+            rewritten_from_v2(&v2, usage(&variant))
+        );
+        assert!(
+            workflow_lint_schema(&v2, WorkType::Discussion)
+                .unwrap()
+                .is_none()
+        );
+    }
 }

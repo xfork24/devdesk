@@ -65,9 +65,19 @@ pub(crate) fn validate_source_payload(
         "harness" => crate::configuration::validate_harness(s, refs, data, scope)?,
         "tool" => {
             let t: ToolDefinition = decode(data)?;
+            if t.implementation == "platform" {
+                // Binds to `handler` (or, for an old revision, `qualified_name`) and may only
+                // declare semantics equal to or stricter than the implementation contract.
+                crate::handler_registry::validate_platform_definition(&t)?;
+            } else {
+                require(
+                    t.semantics.is_none(),
+                    "只有平台工具可以声明 semantics；领域工具的语义由领域包处理器决定",
+                )?;
+            }
             require(
                 match t.implementation.as_str() {
-                    "platform" => crate::handler_registry::handler_known(&t.qualified_name),
+                    "platform" => crate::handler_registry::handler_known(t.handler_id()),
                     // It names a handler of the active domain package, which checks that.
                     "domain" => t.handler.as_deref().is_some_and(|h| !h.trim().is_empty()),
                     "harness.native" => true,

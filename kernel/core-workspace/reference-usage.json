@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "references": {
+    "core-workspace-export:1": [],
+    "core-workspace-prepare:1": [],
+    "core-workspace-snapshot:1": [],
+    "core-workspace-write:1": []
+  }
+}

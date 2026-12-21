@@ -85,7 +85,7 @@ fn call(
     )?;
     record.data = source_views::restore(&catalog.state, &record.data)?;
     if record.r#type == "agent_context_call"
-        && record.data["invocation"]["tool"]["revision_id"] == "builtin-tool-agent-message:1"
+        && devdesk_core::is_agent_message_tool(&record.data["invocation"]["tool"]["definition"])
     {
         return call(conn, catalog, id, true, engineering);
     }

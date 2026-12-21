@@ -115,7 +115,7 @@ pub fn install_configuration_bundle(bundle: ConfigurationBundle) -> Result<()> {
     let _ = BUNDLE.set(bundle);
     Ok(())
 }
-fn bundle() -> Result<&'static ConfigurationBundle> {
+pub(crate) fn bundle() -> Result<&'static ConfigurationBundle> {
     BUNDLE
         .get()
         .ok_or_else(|| err("configuration_required", "外层尚未提供出厂配置资源"))

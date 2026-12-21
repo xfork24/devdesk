@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "engineering.git",
+  "version": 1,
+  "description": "Git 仓库、工作树、检查点、源发布与交付（合并请求）。需要本机 Git，发布和准备远端仓库时访问网络。",
+  "privileged": true,
+  "requires_network": true,
+  "core_inputs": [
+    "engineering.git.head",
+    "engineering.git.snapshot"
+  ],
+  "core_input_selections": [
+    "engineering.git.snapshot"
+  ],
+  "hooks": [
+    {
+      "name": "worktree_branch"
+    },
+    {
+      "name": "pull_request_creation"
+    }
+  ],
+  "protected_workspace_paths": [
+    ".git"
+  ]
+}

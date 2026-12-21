@@ -523,9 +523,7 @@ fn has_independent_check_consumer(
                 return false;
             };
             plan.definitions.get(tool_ref).is_some_and(|tool| {
-                tool.data["qualified_name"]
-                    .as_str()
-                    .and_then(crate::handler_semantics)
+                crate::handler_registry::stored_definition_semantics(&tool.data)
                     .is_some_and(|s| s.supports_independent_check_authoring)
             })
                 && matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant { value }) if value == &json!(true))

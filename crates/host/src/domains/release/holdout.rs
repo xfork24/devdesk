@@ -20,12 +20,17 @@ pub(super) fn managed(h: &WorkflowHeaderFacts) -> bool {
             && !s.allow_completion_override
             && selected.next().is_none()
     });
-    valid && steps.iter().any(|s| matches!(
-        &s.executor,
-        devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
-        if (tool_ref == "builtin-tool-package-prepare:1" || tool_ref == "builtin-tool-package-prepare:2")
-            && arguments.contains_key("plan")
-    ))
+    valid
+        && steps.iter().any(|s| {
+            matches!(
+                &s.executor,
+                devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
+                // A store installs the factory catalog when it opens; without it nothing is selected.
+                if devdesk_core::tool_selected("package.prepare.holdout", Some(tool_ref.as_str()))
+                    .unwrap_or(false)
+                    && arguments.contains_key("plan")
+            )
+        })
 }
 // Both direct confirmation and approval via the controller write the same
 // immutable result. Witness it even if the manager has not yet accepted it.

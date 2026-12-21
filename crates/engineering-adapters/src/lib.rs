@@ -464,3 +464,135 @@ pub fn execution_adapters(root: &Path) -> Result<devdesk_core::ports::ExecutionA
     );
     Ok(adapters)
 }
+
+/// T0.1 of the tool-definition plan: the Rust implementation registry, the kernel tool
+/// definitions (`kernel/*/tools`, as each catalog's manifest ships them) and the built-in
+/// extension manifests agree in both directions, with no allow-list.
+#[cfg(test)]
+mod tool_definition_consistency {
+    use devdesk_core::{PlatformExtension, PlatformRegistry};
+    use devdesk_domain::{ToolCategory, ToolDefinition};
+    use serde_json::Value;
+    use std::{collections::BTreeMap, path::Path};
+
+    /// Kernel + every built-in extension, the way a Host with all features registers them.
+    fn full_registry() -> PlatformRegistry {
+        let mut registry = devdesk_core::kernel_registry();
+        let mut descriptors = devdesk_engineering::descriptors();
+        descriptors.extend(devdesk_adapters::core_workspace::CoreWorkspaceExtension.descriptors());
+        for descriptor in descriptors {
+            registry.register_extension(descriptor).unwrap();
+        }
+        registry
+    }
+
+    /// Every shipped tool definition, keyed by `identity:revision`.
+    fn shipped_definitions() -> BTreeMap<String, ToolDefinition> {
+        let kernel = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel");
+        let mut found = BTreeMap::new();
+        for catalog in ["core", "engineering", "core-workspace"] {
+            let root = kernel.join(catalog);
+            let manifest: Value =
+                serde_json::from_slice(&std::fs::read(root.join("manifest.json")).unwrap())
+                    .unwrap();
+            for path in manifest["types"]["tool"].as_array().unwrap() {
+                let path = root.join(path.as_str().unwrap());
+                let source: Value = serde_json::from_slice(&std::fs::read(&path).unwrap())
+                    .unwrap_or_else(|e| panic!("{path:?}: {e}"));
+                let definition: ToolDefinition = serde_json::from_value(source["data"].clone())
+                    .unwrap_or_else(|e| panic!("{path:?}: {e}"));
+                found.insert(
+                    format!(
+                        "{}:{}",
+                        source["identity"].as_str().unwrap(),
+                        source["revision"]
+                    ),
+                    definition,
+                );
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_definition_binds_a_registered_implementation_within_its_contract() {
+        let registry = full_registry();
+        let definitions = shipped_definitions();
+        assert!(definitions.len() > 60, "{}", definitions.len());
+        for (reference, definition) in &definitions {
+            if definition.implementation != "platform" {
+                continue;
+            }
+            let handler = definition.handler_id();
+            let contract = registry
+                .handler_contract(handler)
+                .unwrap_or_else(|| panic!("{reference}: handler {handler} is not registered"));
+            if let Some(declared) = &definition.semantics {
+                devdesk_core::handler_registry::check_declared(handler, &contract, declared)
+                    .unwrap_or_else(|e| panic!("{reference}: {}", e.message));
+                // Publishing declared semantics must not change how a tool runs today.
+                assert_eq!(
+                    devdesk_core::handler_registry::resolve(&contract, definition),
+                    contract.semantics,
+                    "{reference}: declared semantics differ from the implementation's default"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_registered_implementation_has_a_definition_and_a_category() {
+        let registry = full_registry();
+        let definitions = shipped_definitions();
+        let bound: Vec<&str> = definitions
+            .values()
+            .filter(|d| d.implementation == "platform")
+            .map(ToolDefinition::handler_id)
+            .collect();
+        let missing: Vec<_> = registry
+            .handler_names()
+            .into_iter()
+            .filter(|name| !bound.contains(&name.as_ref()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "handlers without a definition: {missing:?}"
+        );
+        for name in registry.handler_names() {
+            let contract = registry.handler_contract(&name).unwrap();
+            assert!(contract.is_consistent(), "{name}");
+            assert!(!contract.categories.is_empty(), "{name} has no category");
+        }
+        // Internal handlers are never data-plane, and their definitions say so.
+        for definition in definitions.values() {
+            if definition.categories.contains(&ToolCategory::Internal) {
+                assert_eq!(definition.categories, [ToolCategory::Internal]);
+            }
+        }
+    }
+
+    #[test]
+    fn built_in_extension_manifests_describe_the_registered_groups() {
+        let registry = full_registry();
+        for reference in [
+            "engineering.git/1",
+            "engineering.tests/1",
+            "core.workspace/1",
+        ] {
+            let group = registry.extension_group(reference).unwrap();
+            assert!(!group.handlers.is_empty(), "{reference}");
+        }
+        let ocr =
+            devdesk_core::BuiltinExtensionManifest::parse(devdesk_adapters::local_ocr::MANIFEST)
+                .unwrap();
+        assert_eq!(ocr.reference(), devdesk_adapters::local_ocr::EXTENSION_REF);
+        let settings: Vec<_> = ocr.environment.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            settings,
+            [
+                devdesk_adapters::local_ocr::MODEL_ENV,
+                devdesk_adapters::local_ocr::ENDPOINT_ENV
+            ]
+        );
+    }
+}

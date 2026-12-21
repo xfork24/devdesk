@@ -1,0 +1,27 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-git-publish",
+  "revision": 1,
+  "name": "Publish Delivery Remotely",
+  "scope": "global",
+  "data": {
+    "qualified_name": "git.publish",
+    "description": "内部处理器：把已接受的候选修订发布到远端仓库，并按远端发布记录核对与重试。只由工程扩展在发布流程中调用，不提供给 Agent 或工作流步骤。",
+    "implementation": "platform",
+    "handler": "git.publish",
+    "categories": [
+      "internal"
+    ],
+    "semantics": {
+      "requires_network": true,
+      "reconciliation": "remote_publish"
+    },
+    "input_schema": {
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

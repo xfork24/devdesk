@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "engineering.tests",
+  "version": 1,
+  "description": "在冻结的 Docker 运行环境中执行测试并产出结构化报告，供独立检查和恢复判断。",
+  "privileged": true,
+  "requires_docker": true,
+  "hooks": [
+    {
+      "name": "test_discovery",
+      "core": "engineering.git.snapshot"
+    }
+  ],
+  "resources": [
+    "reporters",
+    "authoring_guidance"
+  ],
+  "provided_inputs": [
+    {
+      "name": "test_configuration",
+      "source": "verification_configuration"
+    }
+  ]
+}

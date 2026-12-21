@@ -1,0 +1,43 @@
+{
+  "type": "tool",
+  "identity": "core-workspace-snapshot",
+  "revision": 1,
+  "name": "Snapshot File Workspace",
+  "scope": "global",
+  "data": {
+    "qualified_name": "core.workspace.snapshot",
+    "description": "读取文件工作区的当前修订、文件清单和文本内容（可只取指定文件），不修改工作区。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspace_id"
+      ],
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "workspace_id",
+        "path",
+        "revision",
+        "files",
+        "contents"
+      ]
+    },
+    "capabilities": []
+  }
+}

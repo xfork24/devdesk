@@ -7,6 +7,137 @@ use crate::{
     *,
 };
 
+crate::handler_registrations! {
+    /// Kernel handlers planned here; the Host's project service runs the first five.
+    pub(crate) const HANDLERS = [
+        "material.process" => HandlerContract::project_write(&[ToolCategory::DataPlane]).with(
+            ToolSemantics::read_only_operations(
+                &[
+                    "inspect",
+                    "preview",
+                    "workbook_read",
+                    "ocr_options",
+                    "document_capabilities",
+                    "pdf_read",
+                    "sheet_read",
+                    "word_read",
+                    "image_info",
+                    "layout",
+                    "extract",
+                    // A selected OCR profile can invoke a billable provider.
+                    "recognize",
+                ],
+                Some("ocr"),
+            ),
+        ),
+        "workflow.delegation.offer" => HandlerContract::project_write(&[ToolCategory::WorkflowStep]),
+        "query.workflow_delegation" => HandlerContract::pure(&[ToolCategory::WorkflowStep]),
+        "package.prepare" => HandlerContract::project_write(&[ToolCategory::WorkflowStep]),
+        "package.release" => HandlerContract::project_write(&[ToolCategory::WorkflowStep]),
+        "materials.capture" => HandlerContract::pure(&[ToolCategory::DataPlane]),
+        "entities.create" => HandlerContract::project_write(&[ToolCategory::DataPlane]),
+        "entities.patch" => HandlerContract::project_write(&[ToolCategory::DataPlane]),
+    ];
+}
+
+/// Plans one kernel handler inside a workflow step.
+type KernelPlanner = fn(
+    &Engine,
+    &PlatformToolRequest,
+    &WorkflowResources,
+    &mut PlatformPlan,
+) -> Result<PlatformAction>;
+
+/// The kernel handlers a workflow step plans itself, by handler id. Any other handler belongs
+/// to a registered extension.
+const KERNEL_PLANNERS: &[(&str, KernelPlanner)] = &[
+    ("material.process", plan_project_service),
+    ("workflow.delegation.offer", plan_project_service),
+    ("query.workflow_delegation", plan_project_service),
+    ("package.prepare", plan_project_service),
+    ("package.release", plan_project_service),
+    ("materials.capture", plan_capture),
+    ("entities.create", plan_entities_create),
+    ("entities.patch", plan_entities_patch),
+    ("spec.lint", plan_lint),
+    ("workflow.outputs.read", plan_outputs),
+];
+
+fn kernel_planner(handler: &str) -> Option<KernelPlanner> {
+    KERNEL_PLANNERS
+        .iter()
+        .find(|(id, _)| *id == handler)
+        .map(|(_, planner)| *planner)
+}
+
+fn plan_project_service(
+    _: &Engine,
+    request: &PlatformToolRequest,
+    _: &WorkflowResources,
+    _: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    Ok(PlatformAction::ProjectService {
+        request: Box::new(request.clone()),
+    })
+}
+
+fn plan_capture(
+    _: &Engine,
+    request: &PlatformToolRequest,
+    _: &WorkflowResources,
+    _: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    Ok(PlatformAction::Value(
+        json!({"inputs":request.arguments,"captured_at":now(),"operation_id":request.execution_id}),
+    ))
+}
+
+fn plan_entities_create(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    resources: &WorkflowResources,
+    plan: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    let (value, reads, changes) = engine.native_platform_entities_create(request, resources)?;
+    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+    plan.changes = changes;
+    Ok(PlatformAction::Value(value))
+}
+
+fn plan_entities_patch(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    _: &WorkflowResources,
+    plan: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    let (value, reads, changes) = engine.native_platform_entities_patch(request)?;
+    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+    plan.changes = changes;
+    Ok(PlatformAction::Value(value))
+}
+
+fn plan_lint(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    resources: &WorkflowResources,
+    plan: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    let (value, reads) = engine.native_platform_lint(request, resources)?;
+    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+    Ok(PlatformAction::Value(value))
+}
+
+fn plan_outputs(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    resources: &WorkflowResources,
+    plan: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    let (value, reads) = engine.native_platform_outputs(request, resources)?;
+    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+    Ok(PlatformAction::Value(value))
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub enum PlatformAction {
     /// A registered Host operation receives only the already-authorized, frozen request.
@@ -133,7 +264,7 @@ impl Engine {
     ) -> Result<PlatformPlan> {
         if request.definition.implementation == "platform"
             && let Some(domain) = &self.domain_reader
-            && let Some(group) = extensions::group_of_handler(&request.definition.qualified_name)
+            && let Some(group) = extensions::group_of_handler(request.definition.handler_id())
         {
             let mut enabled = false;
             for reference in group.references() {
@@ -190,78 +321,46 @@ impl Engine {
                 input: p.clone(),
             };
         } else {
-            plan.action = match request.definition.qualified_name.as_str() {
-                "material.process"
-                | "workflow.delegation.offer"
-                | "query.workflow_delegation"
-                | "package.prepare"
-                | "package.release" => PlatformAction::ProjectService {
-                    request: Box::new(request.clone()),
-                },
-                "materials.capture" => PlatformAction::Value(
-                    json!({"inputs":p,"captured_at":now(),"operation_id":request.execution_id}),
-                ),
-                "entities.create" => {
-                    let (value, reads, changes) =
-                        self.native_platform_entities_create(request, &resources)?;
-                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                    plan.changes = changes;
-                    PlatformAction::Value(value)
-                }
-                "entities.patch" => {
-                    let (value, reads, changes) = self.native_platform_entities_patch(request)?;
-                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                    plan.changes = changes;
-                    PlatformAction::Value(value)
-                }
-                "spec.lint" => {
-                    let (value, reads) = self.native_platform_lint(request, &resources)?;
-                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                    PlatformAction::Value(value)
-                }
-                "workflow.outputs.read" => {
-                    let (value, reads) = self.native_platform_outputs(request, &resources)?;
-                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                    PlatformAction::Value(value)
-                }
-                handler => {
-                    let mut prepared_action = None;
-                    for ext in crate::registered_engine_extensions() {
-                        if let Some(action) = ext.prepare_platform_plan(
-                            self, request, &resources, &operation, &mut plan,
-                        )? {
-                            prepared_action = Some(action);
-                            break;
-                        }
+            let handler = request.definition.handler_id();
+            plan.action = if let Some(planner) = kernel_planner(handler) {
+                planner(self, request, &resources, &mut plan)?
+            } else {
+                let mut prepared_action = None;
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(action) =
+                        ext.prepare_platform_plan(self, request, &resources, &operation, &mut plan)?
+                    {
+                        prepared_action = Some(action);
+                        break;
                     }
-                    if let Some(action) = prepared_action {
-                        action
-                    } else if let Some(ext) = crate::extension_for_handler(handler) {
-                        let ctx = crate::ExtensionContext {
-                            materials: Some(self),
-                            store: self.store.as_ref(),
-                            artifacts: self.artifacts.as_ref(),
-                            domain_reader: self.domain_reader.as_deref(),
-                            project_id: Some(&request.project_id),
-                            host_root: None,
-                        };
-                        let prepared = ext.prepare_tool(&ctx, request)?;
-                        if !prepared.read_set.versions().is_empty() {
-                            plan.basis = plan
-                                .basis
-                                .merge(prepared.read_set.versions().iter().cloned())?;
-                        }
-                        plan.changes.extend(prepared.changes);
-                        PlatformAction::Extension {
-                            extension_id: ext.id().to_owned(),
-                            handler: handler.to_owned(),
-                            request: Box::new(request.clone()),
-                            extension_revision: ext.execution_revision().map(str::to_owned),
-                            plan: prepared.plan,
-                        }
-                    } else {
-                        return Err(err("unsupported", "平台执行工具未声明该处理器"));
+                }
+                if let Some(action) = prepared_action {
+                    action
+                } else if let Some(ext) = crate::extension_for_handler(handler) {
+                    let ctx = crate::ExtensionContext {
+                        materials: Some(self),
+                        store: self.store.as_ref(),
+                        artifacts: self.artifacts.as_ref(),
+                        domain_reader: self.domain_reader.as_deref(),
+                        project_id: Some(&request.project_id),
+                        host_root: None,
+                    };
+                    let prepared = ext.prepare_tool(&ctx, request)?;
+                    if !prepared.read_set.versions().is_empty() {
+                        plan.basis = plan
+                            .basis
+                            .merge(prepared.read_set.versions().iter().cloned())?;
                     }
+                    plan.changes.extend(prepared.changes);
+                    PlatformAction::Extension {
+                        extension_id: ext.id().to_owned(),
+                        handler: handler.to_owned(),
+                        request: Box::new(request.clone()),
+                        extension_revision: ext.execution_revision().map(str::to_owned),
+                        plan: prepared.plan,
+                    }
+                } else {
+                    return Err(err("unsupported", "平台执行工具未声明该处理器"));
                 }
             };
         }

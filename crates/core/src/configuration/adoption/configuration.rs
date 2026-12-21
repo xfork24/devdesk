@@ -200,8 +200,12 @@ pub(crate) fn validate_capability(
                 "此 Harness 尚不支持平台工具桥",
             )?;
             require(
-                crate::handler_registry::handler_known(&t.qualified_name),
+                crate::handler_registry::handler_known(t.handler_id()),
                 "平台工具处理器不可用",
+            )?;
+            require(
+                !crate::definition_categories(&t).contains(&ToolCategory::Internal),
+                "内部工具只由内核或扩展调用，不能提供给 Agent",
             )?;
             continue;
         }

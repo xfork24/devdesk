@@ -246,7 +246,7 @@ impl Eng<'_> {
             &request.execution_id,
             "delivery-operation",
         )?;
-        let action = match request.definition.qualified_name.as_str() {
+        let action = match request.definition.handler_id() {
             "workspace.target" => {
                 let target = read_workspace_owner(
                     self.store.as_ref(),
@@ -467,7 +467,7 @@ impl Eng<'_> {
             _ => return Err(err("unsupported", "未知精简交付动作")),
         };
         EngineeringPlatformAction::Delivery(Box::new(action))
-            .into_platform_action(&request.definition.qualified_name)
+            .into_platform_action(request.definition.handler_id())
     }
     pub(crate) fn delivery_admission_change(
         &self,

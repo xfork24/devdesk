@@ -33,9 +33,9 @@ impl Workspace {
                         && lock.sandbox.binding.target.revision_id == runtime.sandbox_ref,
                     "平台工具运行环境与冻结权限目标不符",
                 )?;
-                if devdesk_core::handler_semantics(&request.definition.qualified_name).is_some_and(
-                    |s| s.emits_verification_report || s.optional_when_input_field_null.is_some(),
-                ) {
+                if devdesk_core::definition_semantics(&request.definition).is_some_and(|s| {
+                    s.emits_verification_report || s.optional_when_input_field_null.is_some()
+                }) {
                     permission_profiles::validate_platform_test_permissions(&state, lock)
                         .map_err(Error::technical_not_applied)?;
                 } else {

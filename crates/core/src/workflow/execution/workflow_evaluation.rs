@@ -32,9 +32,7 @@ fn awaiting_project_regression_check(
             step.key == execution.step
                 && matches!(&step.executor, StepExecutor::Tool { tool_ref, .. }
                 if root.instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
-                    tool.data["qualified_name"]
-                        .as_str()
-                        .and_then(crate::handler_semantics)
+                    crate::handler_registry::stored_definition_semantics(&tool.data)
                         .is_some_and(|s| s.reports_external_verification_failure)
                 }))
         })

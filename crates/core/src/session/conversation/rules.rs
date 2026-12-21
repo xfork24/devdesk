@@ -367,7 +367,7 @@ pub fn discussion_permission_lock(
     if analyst_role(state, agent.role_ref.as_deref()) {
         require(
             agent.tools.is_empty()
-                || matches!(agent.tools.as_slice(),[t] if t==crate::agent_messages::TOOL),
+                || matches!(agent.tools.as_slice(),[t] if crate::agent_messages::is_agent_message_reference(state, t)),
             "分析师只能绑定经授权的问答通信",
         )?;
         selection.harness = PermissionSelection::Profile {
@@ -426,7 +426,16 @@ impl Engine {
                 && (binding["agent_configuration"]["tool_revisions"] == json!([])
                     || (project.is_some()
                         && binding["agent_configuration"]["tool_revisions"]
-                            == json!([crate::agent_messages::TOOL])))
+                            .as_array()
+                            .is_some_and(|tools| {
+                                matches!(tools.as_slice(), [tool]
+                                if tool.as_str().is_some_and(|id| {
+                                    crate::agent_messages::is_agent_message_reference(
+                                        &catalog.state,
+                                        id,
+                                    )
+                                }))
+                            })))
                 && detail["formal_execution"] == false
                 && detail["controller"].is_null()
                 && (session["scope"] == "global") == project.is_none()

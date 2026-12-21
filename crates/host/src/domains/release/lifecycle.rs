@@ -9,7 +9,10 @@ fn managed_steps(steps: &[devdesk_domain::StepDefinition]) -> bool {
         matches!(
             &s.executor,
             devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
-            if tool_ref == "builtin-tool-package-prepare:2" && arguments.contains_key("definition")
+            // A store installs the factory catalog when it opens; without it nothing is selected.
+            if devdesk_core::tool_selected("package.prepare.managed", Some(tool_ref.as_str()))
+                .unwrap_or(false)
+                && arguments.contains_key("definition")
         )
     })
 }
@@ -1392,7 +1395,7 @@ pub(super) fn prepare(
     let (proof, definition) = approved(engine, run, decision_tag(true))?;
     let basis = signed_requirements_input(engine, run, request.step_execution_id())?;
     require(
-        request.definition_ref.as_deref() == Some("builtin-tool-package-prepare:2")
+        devdesk_core::tool_selected("package.prepare.managed", request.definition_ref.as_deref())?
             && p["definition"] == definition
             && proof == basis["confirmation_id"]
             && p["review"]["passed"] == true

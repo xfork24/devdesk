@@ -42,7 +42,7 @@ impl Engine {
         req: &PlatformToolRequest,
         expected: Option<&Value>,
     ) -> Result<Value> {
-        let name = &req.definition.qualified_name;
+        let name = req.definition.handler_id();
         let project = &req.project_id;
         let group =
             crate::handler_registry::registered_group_of_handler(name).map(|g| g.reference());

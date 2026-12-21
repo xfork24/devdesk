@@ -242,7 +242,7 @@ pub struct HarnessDefinition {
     #[serde(default)]
     pub capabilities: Vec<String>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,18 +255,110 @@ pub struct ToolDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub implementation: String,
-    /// The handler a tool with implementation `domain` runs; it belongs to the active package.
+    /// The handler the tool runs. For `domain` it names a handler of the active package; for
+    /// `platform` it names a registered implementation. A `platform` revision without it binds
+    /// by `qualified_name`, which is how every revision before handlers were explicit reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handler: Option<String>,
     pub input_schema: Value,
     pub output_schema: Value,
     #[serde(default)]
     pub capabilities: Vec<String>,
+    /// Who may call the tool. The first entry is its primary category. Empty means the
+    /// revision predates the field; the implementation contract's default applies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<ToolCategory>,
+    /// Behavior the definition declares. Absent means the revision predates the field and the
+    /// implementation contract's default semantics apply. Present, it may only be equal to or
+    /// stricter than the implementation contract; installation rejects anything looser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semantics: Option<DeclaredToolSemantics>,
 }
+
+/// Who may call a tool. A tool lists one or more; the first is its primary category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolCategory {
+    /// Drives workflow execution; offered to workflow controllers.
+    Control,
+    /// Reads or changes project knowledge and configuration; offered to project managers.
+    Manager,
+    /// Works on business data; a free-form plan node may run it without the base workflow.
+    DataPlane,
+    /// Offered to an Agent for its own collaboration and context (messages, experience).
+    Agent,
+    /// A management-plane step: runs only where a workflow step names it explicitly; it is
+    /// offered neither to controllers nor managers, nor reachable from a free-form plan node.
+    WorkflowStep,
+    /// Run by the kernel or an extension itself; never offered to an Agent.
+    Internal,
+}
+
+/// An input field whose explicit `null` makes the step unconfigured and skipped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputFieldRef {
+    pub input: String,
+    pub field: String,
+}
+
+/// Behavior a tool definition declares (§2.1 of the tool-definition plan). Safety facts here
+/// (`read_only`, `read_only_operations`, `requires_network`, `verifier`, `reconciliation`)
+/// are checked against the implementation contract; the definition may only be stricter.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclaredToolSemantics {
+    /// The tool changes nothing, so an Agent with a read-only permission may call it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub read_only: bool,
+    /// The tool needs network access in the effective permission profile.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub requires_network: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub requires_runtime_lease: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub produces_workspace_snapshot: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub preserves_workspace_continuation: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub emits_verification_report: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reports_external_verification_failure: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub supports_independent_check_authoring: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optional_when_input_field_null: Option<InputFieldRef>,
+    /// Operations (selected by an `operation` argument) that never change anything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only_operations: Vec<String>,
+    /// An argument whose presence makes a read-only operation effectful.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effectful_when_argument: Option<String>,
+    /// The receipt verifier's contract (the extension group reference), equal to the code's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verifier: Option<String>,
+    /// The recovery class, by its wire name; equal to the code's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconciliation: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 impl ToolDefinition {
     /// The kernel runs this tool itself, through a platform handler or a package's handler.
     pub fn kernel_executed(&self) -> bool {
         matches!(self.implementation.as_str(), "platform" | "domain")
+    }
+    /// The implementation this tool binds to. A `platform` revision without an explicit
+    /// `handler` binds by `qualified_name`; that is the only compatibility rule for old ones.
+    pub fn handler_id(&self) -> &str {
+        self.handler.as_deref().unwrap_or(&self.qualified_name)
+    }
+    /// The primary category, if the definition declares one.
+    pub fn primary_category(&self) -> Option<ToolCategory> {
+        self.categories.first().copied()
     }
     /// Provider function names use portable identifier characters; handler IDs remain unchanged.
     pub fn call_name(&self) -> String {

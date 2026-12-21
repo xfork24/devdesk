@@ -111,8 +111,7 @@ impl SkillTarget {
             state
                 .configuration(id)
                 .ok()
-                .and_then(|tool| tool.data["qualified_name"].as_str())
-                .and_then(crate::handler_semantics)
+                .and_then(|tool| crate::handler_registry::stored_definition_semantics(&tool.data))
         };
         let evidence = |doc: &WorkflowDefinition| {
             doc.steps

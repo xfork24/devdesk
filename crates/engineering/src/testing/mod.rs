@@ -1,6 +1,28 @@
 //! Frozen test commands are explicit engineering input, independent of a model's success claim.
 pub(crate) mod report;
-use devdesk_domain::{Id, Origin, Result, err, require};
+use devdesk_core::{HandlerContract, ToolSemantics};
+use devdesk_domain::{Id, Origin, Result, ToolCategory, err, require};
+
+devdesk_core::handler_registrations! {
+    /// `engineering.tests/1`. The group's identity, hook and resources are in
+    /// `kernel/engineering-tests/extension.json`.
+    pub(crate) const HANDLERS = [
+        "tests.run" => HandlerContract::pure(&[ToolCategory::DataPlane]).with(ToolSemantics {
+            read_only_agent_call: true,
+            requires_runtime_lease: true,
+            verifier: Some(&report::REPORT),
+            emits_verification_report: true,
+            supports_independent_check_authoring: true,
+            ..ToolSemantics::standard()
+        }),
+        "tests.project" => HandlerContract::external(&[ToolCategory::DataPlane]).with(ToolSemantics {
+            verifier: Some(&report::REPORT),
+            reports_external_verification_failure: true,
+            optional_when_input_field_null: Some(("test_configuration", "regression")),
+            ..ToolSemantics::standard()
+        }),
+    ];
+}
 pub use report::parse_test_report;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

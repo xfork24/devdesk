@@ -50,13 +50,37 @@ flowchart LR
 | `./scripts/check/check-permissions.sh` | 校验 `permissions/backends/manifest.json` 全部 12 个资产的 SHA-256 摘要，并用 Draft 2020-12 JSON Schema 校验全部内置权限预设与后端清单 |
 | `python3 scripts/check/configuration_usage.py` | 调用 SDK 统一的 `usage-index.mjs` 核对 `kernel/core/reference-usage.json` 与 `kernel/engineering/reference-usage.json` 是否最新（传 `--write` 可刷新） |
 | `cargo test -p devdesk-adapters --test schema_contracts --locked` | 在 Rust 侧回归验证所有内嵌配置、工具、权限与 Schema 契约 |
+| `python3 scripts/check/check-tool-definitions.py` | 工具定义守卫：生产代码中写死的工具修订字面量与按 `qualified_name` 的 `match` 分发只减不增（基线 `scripts/check/tool-definition-ratchet.json`）；`categories` 格式、`tool_selections` 指向的工具身份存在 |
+| `cargo test -p devdesk-engineering-adapters --lib tool_definition_consistency --locked` | 实现注册表、内核工具定义与内置扩展清单三方双向一致，无白名单 |
 
-## 4. 文档导航
+## 4. 工具定义与实现的分界
+
+L0/L1 的每个平台工具分两半：**定义**在 `kernel/` 的 JSON 里，**实现**在 Rust 里，各管各的。
+
+| 归 JSON（定义，发布新修订演进） | 归 Rust（实现契约，与代码同改） |
+|---|---|
+| `qualified_name`、`description`、输入输出 schema | 处理函数 |
+| `handler`：绑定的实现 id。旧修订没有该字段时按 `qualified_name` 绑定 | 副作用上限 `SideEffect`：`pure` / `workspace_write` / `project_write` / `external` |
+| `categories`：`control` / `manager` / `data_plane` / `agent` / `workflow_step` / `internal`，第一个为主分类 | 是否**可能**联网 |
+| `semantics`：只读、联网、运行时租约、快照、核验报告、按输入字段跳过、只读操作等 | 回执核对器（`verifier`，按扩展组引用）与恢复类别（`reconciliation`） |
+| 扩展身份、所需能力与环境变量：`kernel/<扩展>/extension.json` | 处理器在实现旁用 `handler_registrations!` 登记（`HandlerContract`） |
+
+**JSON 只能比实现契约更严格。** 安装时（`governance.rs` 的 `validate_platform_definition`）和测试中都会拒绝：给 `pure` 以外的实现声明 `read_only`；实现可能联网却没有声明 `requires_network`；`verifier`、`reconciliation` 与实现不相等；`read_only_operations` 既不为空也不等于实现允许的集合。错误信息指出字段与实现契约。即使绕过校验，运行时也取两者中更严格的一方（`tool_binding::resolve`）。
+
+**旧修订照常可读。** 没有 `handler` 的修订按 `qualified_name` 绑定；没有 `categories` / `semantics` 的修订使用实现契约中的默认值，即改造前的行为。只有行为确实变化时才发布新修订。
+
+**按用途接受的修订。** 少数行为只属于某些已发布修订（如 `material.process:4` 的渲染计划、托管的 `package.prepare:2`）。这些修订写在 `kernel/core/defaults.json` 与 `kernel/engineering/defaults.json` 的 `tool_selections` 中，代码按用途名查询（`devdesk_core::tool_selected`），不再写死修订号。
+
+**一个实现，多个定义。** 同一 `handler` 可以由多个定义绑定，例如 `builtin-tool-workflow-spec-lint:1` 是 `spec.lint` 在工作流步骤中的变体：工作流场景下选择它的 schema 与说明，不再在运行时改写 `spec.lint` 的 schema。
+
+内核处理器在各自实现模块中登记，由 `devdesk-core` 汇总后装入 SPI 注册表（`extension_spi/kernel_handlers.rs`）；控制器、经理工具集合由 `categories` 派生（`control_tools()`、`manager_tools()`），不再有手写名单。
+
+## 5. 文档导航
 
 ### 本目录
 
-- [通用内核目录清单（`core-catalog.md`）](core-catalog.md) 收录 `kernel/core/`（`core-v18`）全部 15 类、129 条源定义及默认设置。
-- [工程扩展目录清单（`engineering-catalog.md`）](engineering-catalog.md)：`kernel/engineering/`（`engineering-v2`）全部 8 条工程工具、扩展组描述符、钩子与门控机制。
+- [通用内核目录清单（`core-catalog.md`）](core-catalog.md) 收录 `kernel/core/`（`core-v19`）全部 15 类、129 条源定义及默认设置。
+- [工程扩展目录清单（`engineering-catalog.md`）](engineering-catalog.md)：`kernel/engineering/`（`engineering-v3`）全部工程工具（含 3 条 `internal` 定义）、扩展组描述符、钩子与门控机制。
 - [权限预设与执行后端（`permissions-and-backends.md`）](permissions-and-backends.md)：`kernel/core/permissions/profiles/` 与 `permissions/backends/` 的职责划分、8 个执行后端及 Linux AppArmor 策略安装。
 
 ### 相关设计及源码文档

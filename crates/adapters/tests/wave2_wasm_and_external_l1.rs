@@ -715,6 +715,7 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
             input_schema: json!({"type": "object"}),
             output_schema: json!({"type": "object"}),
             capabilities: Vec::new(),
+            ..Default::default()
         },
         arguments: json!({"key": "release-token"}),
         runtime: None,

@@ -277,6 +277,7 @@ mod tests {
 
     #[test]
     fn negotiation_names_what_the_host_lacks() {
+        crate::handler_registry::install_test_kernel();
         let capabilities = Capabilities::current();
         capabilities.admit(PACKAGE_FORMAT, DOMAIN_PROTOCOL).unwrap();
         assert_eq!(

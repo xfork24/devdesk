@@ -154,48 +154,13 @@ impl DomainReader for ProjectReader {
         engine: &devdesk_core::Engine,
         request: &devdesk_core::PlatformToolRequest,
     ) -> devdesk_domain::Result<Value> {
-        match request.definition.qualified_name.as_str() {
-            "package.prepare" | "package.release" => {
-                let workspace = self
-                    .workspace
-                    .upgrade()
-                    .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
-                release::service(&workspace, engine, request)
-            }
-            "material.process" => crate::material_processor::workflow_process(engine, request),
-            "workflow.delegation.offer" if handoff::reuse::requested(request) => {
-                let workspace = self
-                    .workspace
-                    .upgrade()
-                    .ok_or_else(|| err("storage", "项目已关闭"))?;
-                handoff::reuse::offer(&workspace, engine, request)
-            }
-            "workflow.delegation.offer" => {
-                let request = &handoff::repair::resolve(engine, request)?;
-                devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
-                    if !handoff::managed(&ticket["request"]["entry"]) {
-                        release::check_other_entry(engine, request)?;
-                        return Ok(None);
-                    }
-                    let approval = release::require_implementation_approval(engine, request)?;
-                    let workspace = self
-                        .workspace
-                        .upgrade()
-                        .ok_or_else(|| err("storage", "项目已关闭"))?;
-                    if let Some(proof) = approval.as_ref() {
-                        let mut signed = ticket.clone();
-                        signed["source_basis"] = proof.value.clone();
-                        release::extension::recheck(&workspace, &signed)?;
-                        delegation::validate_package_request(&workspace, engine, &signed)?;
-                    } else {
-                        delegation::validate_package_request(&workspace, engine, ticket)?;
-                    }
-                    Ok(approval)
-                })
-            }
-            "query.workflow_delegation" => delegation::inspect(engine, request),
-            _ => Err(err("unsupported", "项目服务未注册")),
-        }
+        let handler = request.definition.handler_id();
+        let run = PROJECT_SERVICES
+            .iter()
+            .find(|(id, _)| *id == handler)
+            .map(|(_, run)| *run)
+            .ok_or_else(|| err("unsupported", "项目服务未注册"))?;
+        run(self, engine, request)
     }
     fn read(&self, project: &str, handler: &str, input: Value) -> devdesk_domain::Result<Value> {
         self.packages
@@ -1575,6 +1540,86 @@ pub(super) async fn asset(
             .into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// Runs one kernel handler the core routes to the Host's project service.
+type ProjectService = fn(
+    &ProjectReader,
+    &devdesk_core::Engine,
+    &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value>;
+
+/// The kernel handlers the Host serves as project services, by handler id. Their contracts are
+/// registered with the core's platform planning, which routes exactly these here.
+const PROJECT_SERVICES: &[(&str, ProjectService)] = &[
+    ("package.prepare", service_package),
+    ("package.release", service_package),
+    ("material.process", service_material_process),
+    ("workflow.delegation.offer", service_delegation_offer),
+    ("query.workflow_delegation", service_delegation_inspect),
+];
+
+fn service_package(
+    reader: &ProjectReader,
+    engine: &devdesk_core::Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value> {
+    let workspace = reader
+        .workspace
+        .upgrade()
+        .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
+    release::service(&workspace, engine, request)
+}
+
+fn service_material_process(
+    _: &ProjectReader,
+    engine: &devdesk_core::Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value> {
+    crate::material_processor::workflow_process(engine, request)
+}
+
+fn service_delegation_inspect(
+    _: &ProjectReader,
+    engine: &devdesk_core::Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value> {
+    delegation::inspect(engine, request)
+}
+
+fn service_delegation_offer(
+    reader: &ProjectReader,
+    engine: &devdesk_core::Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value> {
+    if handoff::reuse::requested(request) {
+        let workspace = reader
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        return handoff::reuse::offer(&workspace, engine, request);
+    }
+    let request = &handoff::repair::resolve(engine, request)?;
+    devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
+        if !handoff::managed(&ticket["request"]["entry"]) {
+            release::check_other_entry(engine, request)?;
+            return Ok(None);
+        }
+        let approval = release::require_implementation_approval(engine, request)?;
+        let workspace = reader
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        if let Some(proof) = approval.as_ref() {
+            let mut signed = ticket.clone();
+            signed["source_basis"] = proof.value.clone();
+            release::extension::recheck(&workspace, &signed)?;
+            delegation::validate_package_request(&workspace, engine, &signed)?;
+        } else {
+            delegation::validate_package_request(&workspace, engine, ticket)?;
+        }
+        Ok(approval)
+    })
 }
 
 #[cfg(all(test, feature = "builtin-engineering"))]

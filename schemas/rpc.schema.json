@@ -4268,6 +4268,55 @@
       ],
       "additionalProperties": false
     },
+    "ToolCategories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Who may call the tool; the first entry is its primary category. Absent on revisions that predate it: the implementation contract's default applies.",
+      "items": {
+        "enum": ["control", "manager", "data_plane", "agent", "workflow_step", "internal"]
+      }
+    },
+    "DeclaredToolSemantics": {
+      "type": "object",
+      "description": "Behavior a platform tool declares. Safety facts (read_only, read_only_operations, requires_network, verifier, reconciliation) may only be equal to or stricter than the registered implementation contract; installation rejects anything looser. Absent: the contract's default semantics apply.",
+      "properties": {
+        "read_only": { "type": "boolean" },
+        "requires_network": { "type": "boolean" },
+        "requires_runtime_lease": { "type": "boolean" },
+        "produces_workspace_snapshot": { "type": "boolean" },
+        "preserves_workspace_continuation": { "type": "boolean" },
+        "emits_verification_report": { "type": "boolean" },
+        "reports_external_verification_failure": { "type": "boolean" },
+        "supports_independent_check_authoring": { "type": "boolean" },
+        "optional_when_input_field_null": {
+          "type": "object",
+          "properties": {
+            "input": { "type": "string", "minLength": 1 },
+            "field": { "type": "string", "minLength": 1 }
+          },
+          "required": ["input", "field"],
+          "additionalProperties": false
+        },
+        "read_only_operations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "effectful_when_argument": { "type": "string", "minLength": 1 },
+        "verifier": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The receipt verifier's contract (an extension group reference); must equal the implementation's."
+        },
+        "reconciliation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The wire name of the implementation's recovery class; must equal it."
+        }
+      },
+      "additionalProperties": false
+    },
     "NativeToolDefinition": {
       "type": "object",
       "description": "Native tools are selected explicitly from the Harness tool group.",
@@ -4286,6 +4335,11 @@
             "platform"
           ]
         },
+        "handler": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registered implementation a platform tool runs. Absent on older revisions, which bind by qualified_name."
+        },
         "input_schema": {
           "type": "object"
         },
@@ -4297,6 +4351,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "categories": {
+          "$ref": "#/$defs/ToolCategories"
+        },
+        "semantics": {
+          "$ref": "#/$defs/DeclaredToolSemantics"
         },
         "harness_provider": {
           "enum": [
@@ -4357,6 +4417,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "categories": {
+          "$ref": "#/$defs/ToolCategories"
         }
       },
       "required": [

@@ -17,6 +17,7 @@ fn resource(path: &str) -> Result<&'static str> {
 }
 pub fn initialize() -> Result<()> {
     let _span = performance::Span::new("factory.initialize");
+    devdesk_core::handler_registry::ensure_kernel();
     devdesk_core::install_driver_capabilities(harness::driver_capability_registry())?;
     static READY: std::sync::OnceLock<Result<()>> = std::sync::OnceLock::new();
     READY

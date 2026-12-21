@@ -1128,3 +1128,26 @@ fn delegation_acceptance_criteria_follow_the_published_contract() {
             .is_valid(&extra)
     );
 }
+
+/// A platform tool definition may name its handler, categories and declared semantics; the
+/// published contract rejects unknown categories, unknown semantics fields and empty names.
+#[test]
+fn tool_definition_schema_accepts_explicit_binding_and_rejects_unknown_semantics() {
+    let tool = SCHEMAS.validator("tool.schema.json");
+    let mut definition = json!({
+        "qualified_name": "spec.lint", "implementation": "platform", "handler": "spec.lint",
+        "categories": ["data_plane"], "semantics": {"read_only": true},
+        "input_schema": {"type": "object"}, "output_schema": {"type": "object"}
+    });
+    assert!(tool.is_valid(&definition));
+    let decoded: ToolDefinition = serde_json::from_value(definition.clone()).unwrap();
+    assert_eq!(decoded.handler_id(), "spec.lint");
+    assert_eq!(decoded.primary_category(), Some(ToolCategory::DataPlane));
+    definition["categories"] = json!(["everything"]);
+    assert!(!tool.is_valid(&definition));
+    definition["categories"] = json!(["data_plane"]);
+    definition["semantics"] = json!({"read_only": true, "superuser": true});
+    assert!(!tool.is_valid(&definition));
+    definition["semantics"] = json!({"reconciliation": ""});
+    assert!(!tool.is_valid(&definition));
+}

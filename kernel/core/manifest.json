@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v18",
+  "bundle_version": "core-v19",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -114,7 +114,10 @@
       "tools/builtin-tool-zcode-native-v2.json",
       "tools/builtin-tool-package-prepare-v2.json",
       "tools/builtin-tool-package-release-v1.json",
-      "tools/builtin-tool-material-process-v4.json"
+      "tools/builtin-tool-material-process-v4.json",
+      "tools/builtin-tool-agent-experience-list-v1.json",
+      "tools/builtin-tool-agent-experience-read-v1.json",
+      "tools/builtin-tool-workflow-spec-lint-v1.json"
     ],
     "permission_profile": [
       "permissions/profiles/builtin-permission-harness-full-access-v2.json",

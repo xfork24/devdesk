@@ -882,9 +882,8 @@ pub fn validate_domain_configuration(
             require(
                 composition.tools.iter().any(|tool| {
                     catalog.configuration(tool).is_ok_and(|tool| {
-                        tool.data["qualified_name"]
-                            .as_str()
-                            .is_some_and(|name| crate::controllers::CONTROL_TOOLS.contains(&name))
+                        crate::handler_registry::stored_definition_categories(&tool.data)
+                            .contains(&ToolCategory::Control)
                     })
                 }),
                 "领域 Workflow 的编排 Agent 需要明确选择编排工具",

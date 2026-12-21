@@ -1,0 +1,41 @@
+{
+  "type": "tool",
+  "identity": "core-workspace-write",
+  "revision": 1,
+  "name": "Write Workspace Files",
+  "scope": "global",
+  "data": {
+    "qualified_name": "core.workspace.write",
+    "description": "向已有文件工作区写入、覆盖或删除（值为 null）文件，返回新的修订和文件清单。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspace_id",
+        "files"
+      ],
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 1
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "workspace_id",
+        "path",
+        "revision",
+        "files"
+      ]
+    },
+    "capabilities": []
+  }
+}

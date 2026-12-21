@@ -46,7 +46,7 @@ pub(crate) fn completed_publication(
     }
     require(
         store.project_id().as_deref() == Some(request.project_id.as_str())
-            && handler_semantics(&request.definition.qualified_name)
+            && devdesk_core::definition_semantics(&request.definition)
                 .is_some_and(|s| s.reconciliation == ReconciliationKind::RemotePublish)
             && request.execution_id == execution.id
             && request.instance_id == execution.workflow_instance_id

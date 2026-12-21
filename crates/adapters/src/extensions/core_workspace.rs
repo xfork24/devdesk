@@ -8,8 +8,7 @@ use super::*;
 use devdesk_core::{
     ConfigurationBundle, CoreInputProvider, ExtensionContext, ExtensionDescriptor,
     ExtensionReconcileOutcome, ExtensionToolPlan, ExtensionToolResult, PlatformExtension,
-    PlatformToolRequest, RegisteredHandler, ToolSemantics, WorkspaceLeaseProvider,
-    ports::FrozenResourceLease,
+    PlatformToolRequest, ToolSemantics, WorkspaceLeaseProvider, ports::FrozenResourceLease,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -170,30 +169,55 @@ fn workspace_summary(workspace_id: &str, dir: &Path) -> Result<(String, Value)> 
     ))
 }
 
-fn tool_record(
-    identity: &str,
-    qualified_name: &str,
-    name: &str,
-    input_schema: Value,
-    output_schema: Value,
-) -> ConfigurationRecord {
-    SourceDefinition {
-        r#type: "tool".into(),
-        identity: identity.into(),
-        revision: 1,
-        name: name.into(),
-        scope: Scope::global(),
-        refs: References::new(),
-        data: json!({
-            "qualified_name": qualified_name,
-            "implementation": "platform",
-            "input_schema": input_schema,
-            "output_schema": output_schema,
-            "capabilities": [],
+include!(concat!(env!("OUT_DIR"), "/core_workspace_files.rs"));
+
+/// `core.workspace/1`: identity and kernel input from its manifest, handlers from their code.
+pub const MANIFEST: &str = include_str!("../../../../kernel/core-workspace/extension.json");
+
+devdesk_core::handler_registrations! {
+    /// The handlers [`CoreWorkspaceExtension::execute_tool`] runs. Their definitions are the
+    /// `kernel/core-workspace/tools` revisions.
+    pub const HANDLERS = [
+        "core.workspace.prepare" => HandlerContract::workspace_write(DATA),
+        "core.workspace.write" => HandlerContract::workspace_write(DATA),
+        "core.workspace.snapshot" => HandlerContract::pure(DATA).with(ToolSemantics {
+            read_only_agent_call: true,
+            produces_workspace_snapshot: true,
+            ..ToolSemantics::standard()
         }),
-    }
-    .into_record()
-    .expect("valid core.workspace tool definition")
+        "core.workspace.export" => HandlerContract::pure(DATA),
+    ];
+}
+
+const DATA: &[ToolCategory] = &[ToolCategory::DataPlane];
+
+/// Runs one `core.workspace` handler in the workspace directory `dir`.
+type WorkspaceRun = fn(
+    &ExtensionContext<'_>,
+    &PlatformToolRequest,
+    &Value,
+    &str,
+    &Path,
+) -> Result<ExtensionToolResult>;
+
+const RUNNERS: &[(&str, WorkspaceRun)] = &[
+    ("core.workspace.prepare", run_prepare),
+    ("core.workspace.write", run_write),
+    ("core.workspace.snapshot", run_snapshot),
+    ("core.workspace.export", run_export),
+];
+
+fn embedded_file(path: &str) -> Result<&'static str> {
+    CORE_WORKSPACE_FILES
+        .iter()
+        .find(|(name, _)| *name == path)
+        .map(|(_, body)| *body)
+        .ok_or_else(|| {
+            err(
+                "invalid_template",
+                format!("缺少 core.workspace 目录文件 {path}"),
+            )
+        })
 }
 
 impl PlatformExtension for CoreWorkspaceExtension {
@@ -202,127 +226,13 @@ impl PlatformExtension for CoreWorkspaceExtension {
     }
 
     fn descriptors(&self) -> Vec<ExtensionDescriptor> {
-        vec![ExtensionDescriptor {
-            id: EXTENSION_ID.into(),
-            version: 1,
-            handlers: vec![
-                RegisteredHandler {
-                    name: "core.workspace.prepare".into(),
-                    semantics: ToolSemantics::standard(),
-                },
-                RegisteredHandler {
-                    name: "core.workspace.write".into(),
-                    semantics: ToolSemantics::standard(),
-                },
-                RegisteredHandler {
-                    name: "core.workspace.snapshot".into(),
-                    semantics: ToolSemantics {
-                        read_only_agent_call: true,
-                        produces_workspace_snapshot: true,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "core.workspace.export".into(),
-                    semantics: ToolSemantics::read_only(),
-                },
-            ],
-            core_inputs: vec![SNAPSHOT_INPUT.into()],
-            core_input_selections: vec![SNAPSHOT_INPUT.into()],
-            hooks: Vec::new(),
-            resources: Vec::new(),
-            provided_inputs: Vec::new(),
-            protected_workspace_paths: Vec::new(),
-            privileged: false,
-            satisfies: Vec::new(),
-        }]
+        vec![BuiltinExtensionManifest::embedded_descriptor(
+            MANIFEST, HANDLERS,
+        )]
     }
 
     fn configuration_bundle(&self) -> Option<ConfigurationBundle> {
-        let entries = vec![
-            tool_record(
-                "core-workspace-prepare",
-                "core.workspace.prepare",
-                "Prepare File Workspace",
-                json!({
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                        "workspace_id": { "type": "string", "minLength": 1, "maxLength": 96 },
-                        "files": { "type": "object" }
-                    }
-                }),
-                json!({
-                    "type": "object",
-                    "required": ["workspace_id", "path", "revision", "files"]
-                }),
-            ),
-            tool_record(
-                "core-workspace-write",
-                "core.workspace.write",
-                "Write Workspace Files",
-                json!({
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["workspace_id", "files"],
-                    "properties": {
-                        "workspace_id": { "type": "string", "minLength": 1, "maxLength": 96 },
-                        "files": { "type": "object", "minProperties": 1 }
-                    }
-                }),
-                json!({
-                    "type": "object",
-                    "required": ["workspace_id", "path", "revision", "files"]
-                }),
-            ),
-            tool_record(
-                "core-workspace-snapshot",
-                "core.workspace.snapshot",
-                "Snapshot File Workspace",
-                json!({
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["workspace_id"],
-                    "properties": {
-                        "workspace_id": { "type": "string", "minLength": 1, "maxLength": 96 },
-                        "files": { "type": "array", "items": { "type": "string" } }
-                    }
-                }),
-                json!({
-                    "type": "object",
-                    "required": ["workspace_id", "path", "revision", "files", "contents"]
-                }),
-            ),
-            tool_record(
-                "core-workspace-export",
-                "core.workspace.export",
-                "Export Workspace File Artifact",
-                json!({
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["workspace_id", "path"],
-                    "properties": {
-                        "workspace_id": { "type": "string", "minLength": 1, "maxLength": 96 },
-                        "path": { "type": "string", "minLength": 1, "maxLength": 256 },
-                        "category": { "type": "string", "minLength": 1, "maxLength": 64 }
-                    }
-                }),
-                json!({
-                    "type": "object",
-                    "required": ["artifact_id", "sha256", "media_type", "size"]
-                }),
-            ),
-        ];
-        let usage_index = configuration_usage_index(&entries).ok()?;
-        Some(ConfigurationBundle {
-            bundle_version: "core-workspace-v1".into(),
-            types: BTreeMap::new(),
-            usage_index,
-            entries,
-            archived_sources: Default::default(),
-            defaults: json!({}),
-            hash: String::new(),
-        })
+        devdesk_core::read_configuration_bundle(embedded_file).ok()
     }
 
     fn prepare_tool(
@@ -355,92 +265,18 @@ impl PlatformExtension for CoreWorkspaceExtension {
         let project_root = PathBuf::from(ctx.store.root());
         let workspace_id = plan["workspace_id"].as_str().unwrap_or(&request.owner_id);
         let dir = workspace_root(&project_root, workspace_id)?;
-        match request.definition.qualified_name.as_str() {
-            "core.workspace.prepare" => {
-                fs::create_dir_all(&dir).map_err(storage)?;
-                if let Some(files) = plan.get("files").and_then(Value::as_object) {
-                    apply_file_writes(&dir, files)?;
-                }
-                let (_, summary) = workspace_summary(workspace_id, &dir)?;
-                Ok(ExtensionToolResult::Completed(summary))
-            }
-            "core.workspace.write" => {
-                let files = plan
-                    .get("files")
-                    .and_then(Value::as_object)
-                    .ok_or_else(|| err("invalid_params", "files 需要是 JSON 对象"))?;
-                apply_file_writes(&dir, files)?;
-                let (_, summary) = workspace_summary(workspace_id, &dir)?;
-                Ok(ExtensionToolResult::Completed(summary))
-            }
-            "core.workspace.snapshot" => {
-                require(dir.is_dir(), "工作区尚未初始化")?;
-                let all_files = collect_files(&dir)?;
-                let revision = tree_revision(&all_files);
-                let requested: Option<Vec<&str>> = plan
-                    .get("files")
-                    .and_then(Value::as_array)
-                    .map(|arr| arr.iter().filter_map(Value::as_str).collect());
-                let mut contents = serde_json::Map::new();
-                for (path, bytes) in &all_files {
-                    if let Some(filter) = &requested
-                        && !filter.contains(&path.as_str())
-                    {
-                        continue;
-                    }
-                    if let Ok(text) = std::str::from_utf8(bytes) {
-                        contents.insert(path.clone(), json!(text));
-                    }
-                }
-                let listing: Vec<Value> = all_files
-                    .iter()
-                    .map(|(path, body)| {
-                        json!({
-                            "path": path,
-                            "size": body.len(),
-                            "sha256": format!("{:x}", Sha256::digest(body)),
-                        })
-                    })
-                    .collect();
-                Ok(ExtensionToolResult::Completed(json!({
-                    "workspace_id": workspace_id,
-                    "path": dir.to_string_lossy(),
-                    "revision": revision,
-                    "files": listing,
-                    "contents": contents,
-                })))
-            }
-            "core.workspace.export" => {
-                let rel = plan["path"]
-                    .as_str()
-                    .ok_or_else(|| err("invalid_params", "缺少要导出的工作区文件路径"))?;
-                let rel_path = validate_relative_path(rel)?;
-                let full = dir.join(rel_path);
-                reject_symlink(&full)?;
-                require(full.is_file(), "要导出的工作区文件不存在")?;
-                let bytes = fs::read(&full).map_err(storage)?;
-                let text = std::str::from_utf8(&bytes)
-                    .map_err(|_| err("invalid_params", "导出文件需要有效 UTF-8 文本"))?;
-                let category = plan["category"].as_str().unwrap_or("core-workspace");
-                let artifact = ctx.artifacts.seal_scoped(
-                    &MaterialOwner::Project {
-                        id: request.project_id.clone(),
-                    },
-                    category,
-                    text,
-                )?;
-                Ok(ExtensionToolResult::Completed(json!({
-                    "artifact_id": artifact.id,
-                    "sha256": artifact.sha256,
-                    "media_type": artifact.media_type,
-                    "size": bytes.len(),
-                })))
-            }
-            other => Err(err(
-                "unsupported",
-                format!("core.workspace 未知处理器 {other}"),
-            )),
-        }
+        let handler = request.definition.handler_id();
+        let run = RUNNERS
+            .iter()
+            .find(|(id, _)| *id == handler)
+            .map(|(_, run)| *run)
+            .ok_or_else(|| {
+                err(
+                    "unsupported",
+                    format!("core.workspace 未知处理器 {handler}"),
+                )
+            })?;
+        run(ctx, request, plan, workspace_id, &dir)
     }
 
     fn reconcile_tool(
@@ -577,4 +413,112 @@ impl CoreInputProvider for CoreWorkspaceSnapshotProvider {
             "contents": contents,
         }))
     }
+}
+
+fn run_prepare(
+    _ctx: &ExtensionContext<'_>,
+    _request: &PlatformToolRequest,
+    plan: &Value,
+    workspace_id: &str,
+    dir: &Path,
+) -> Result<ExtensionToolResult> {
+    fs::create_dir_all(dir).map_err(storage)?;
+    if let Some(files) = plan.get("files").and_then(Value::as_object) {
+        apply_file_writes(dir, files)?;
+    }
+    let (_, summary) = workspace_summary(workspace_id, dir)?;
+    Ok(ExtensionToolResult::Completed(summary))
+}
+
+fn run_write(
+    _ctx: &ExtensionContext<'_>,
+    _request: &PlatformToolRequest,
+    plan: &Value,
+    workspace_id: &str,
+    dir: &Path,
+) -> Result<ExtensionToolResult> {
+    let files = plan
+        .get("files")
+        .and_then(Value::as_object)
+        .ok_or_else(|| err("invalid_params", "files 需要是 JSON 对象"))?;
+    apply_file_writes(dir, files)?;
+    let (_, summary) = workspace_summary(workspace_id, dir)?;
+    Ok(ExtensionToolResult::Completed(summary))
+}
+
+fn run_snapshot(
+    _ctx: &ExtensionContext<'_>,
+    _request: &PlatformToolRequest,
+    plan: &Value,
+    workspace_id: &str,
+    dir: &Path,
+) -> Result<ExtensionToolResult> {
+    require(dir.is_dir(), "工作区尚未初始化")?;
+    let all_files = collect_files(dir)?;
+    let revision = tree_revision(&all_files);
+    let requested: Option<Vec<&str>> = plan
+        .get("files")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_str).collect());
+    let mut contents = serde_json::Map::new();
+    for (path, bytes) in &all_files {
+        if let Some(filter) = &requested
+            && !filter.contains(&path.as_str())
+        {
+            continue;
+        }
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            contents.insert(path.clone(), json!(text));
+        }
+    }
+    let listing: Vec<Value> = all_files
+        .iter()
+        .map(|(path, body)| {
+            json!({
+                "path": path,
+                "size": body.len(),
+                "sha256": format!("{:x}", Sha256::digest(body)),
+            })
+        })
+        .collect();
+    Ok(ExtensionToolResult::Completed(json!({
+        "workspace_id": workspace_id,
+        "path": dir.to_string_lossy(),
+        "revision": revision,
+        "files": listing,
+        "contents": contents,
+    })))
+}
+
+fn run_export(
+    ctx: &ExtensionContext<'_>,
+    request: &PlatformToolRequest,
+    plan: &Value,
+    _workspace_id: &str,
+    dir: &Path,
+) -> Result<ExtensionToolResult> {
+    let rel = plan["path"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "缺少要导出的工作区文件路径"))?;
+    let rel_path = validate_relative_path(rel)?;
+    let full = dir.join(rel_path);
+    reject_symlink(&full)?;
+    require(full.is_file(), "要导出的工作区文件不存在")?;
+    let bytes = fs::read(&full).map_err(storage)?;
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| err("invalid_params", "导出文件需要有效 UTF-8 文本"))?;
+    let category = plan["category"].as_str().unwrap_or("core-workspace");
+    let artifact = ctx.artifacts.seal_scoped(
+        &MaterialOwner::Project {
+            id: request.project_id.clone(),
+        },
+        category,
+        text,
+    )?;
+    Ok(ExtensionToolResult::Completed(json!({
+        "artifact_id": artifact.id,
+        "sha256": artifact.sha256,
+        "media_type": artifact.media_type,
+        "size": bytes.len(),
+    })))
 }

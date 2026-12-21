@@ -26,6 +26,9 @@ fn request(project: &str, materials: &[MaterialRef]) -> PlatformToolRequest {
 
 #[test]
 fn only_local_workflow_render_can_request_reentry() {
+    // Which revisions render locally is factory catalog configuration; a store installs it.
+    let data = tempfile::tempdir().unwrap();
+    let _store = devdesk_adapters::SqliteStore::open(data.path()).unwrap();
     let project = id();
     let material: MaterialRef = serde_json::from_value(json!({
         "name":"first.xlsx", "size":2, "sha256":MaterialRef::digest(b"PK"), "revision":1,
@@ -36,19 +39,19 @@ fn only_local_workflow_render_can_request_reentry() {
     let mut second = material.clone();
     second.material_id = id();
     let r = request(&project, &[material, second]);
-    assert!(local_render(&r));
+    assert!(local_render(&r).unwrap());
     let mut v4 = r.clone();
     v4.definition_ref = Some("builtin-tool-material-process:4".into());
     v4.arguments["plan"] =
         json!({"version":2,"sources":[{"name":"first.xlsx"},{"name":"second.xlsx"}]});
-    assert!(!local_render(&v4)); // duplicate file names
+    assert!(!local_render(&v4).unwrap()); // duplicate file names
     v4.arguments["materials"][1]["name"] = json!("second.xlsx");
-    assert!(local_render(&v4));
+    assert!(local_render(&v4).unwrap());
     v4.arguments["plan"]["output"] = json!({"template_sha256":"a".repeat(64)});
-    assert!(!local_render(&v4));
+    assert!(!local_render(&v4).unwrap());
     v4.arguments["plan"]["output"] = json!({});
     v4.definition_ref = Some("builtin-tool-material-process:1".into());
-    assert!(!local_render(&v4));
+    assert!(!local_render(&v4).unwrap());
     let caller = json!({"execution_id":id(), "session_id":id(), "turn_id":id(),
         "operation_id":id(), "request_id":null, "call_id":id(), "tool_ref":"builtin-tool-material-process:4"});
     for (pointer, value) in [
@@ -66,7 +69,7 @@ fn only_local_workflow_render_can_request_reentry() {
         let mut change = serde_json::to_value(&r).unwrap();
         *change.pointer_mut(pointer).unwrap() = value;
         let other = serde_json::from_value(change).unwrap();
-        assert!(!local_render(&other), "{pointer}");
+        assert!(!local_render(&other).unwrap(), "{pointer}");
         assert!(recovery_fingerprint(&other).is_none());
     }
 }

@@ -133,8 +133,10 @@ impl Eng<'_> {
             .skill_trial_witness(resources, false)?
             .ok_or_else(|| err("scope_violation", "需要当前岗位对照授权"))?;
         require(
-            request.definition_ref.as_deref() == Some("engineering-tool-trial-snapshot:1")
-                && request.caller.is_none()
+            crate::tool_selected(
+                "engineering.trial_snapshot",
+                request.definition_ref.as_deref(),
+            ) && request.caller.is_none()
                 && request.owner_id == request.project_id,
             "仅允许当前项目的对照步骤建立试验副本",
         )?;
@@ -215,7 +217,7 @@ impl Eng<'_> {
         let id = text(grant, "trial_id")?;
         let owner = text(grant, "owner_id")?;
         let (task, repo, reads) = self.trial_task(&request.project_id, &owner)?;
-        let checkpoint = match request.definition.qualified_name.as_str() {
+        let checkpoint = match request.definition.handler_id() {
             "workspace.checkpoint" => false,
             "tests.run" => true,
             _ => return Err(err("scope_violation", "对照副本仅支持封存和独立核验")),

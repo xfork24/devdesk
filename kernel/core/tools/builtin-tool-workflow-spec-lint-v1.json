@@ -1,0 +1,41 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-spec-lint",
+  "revision": 1,
+  "name": "Validate Step Delivery",
+  "scope": "global",
+  "data": {
+    "qualified_name": "spec.lint",
+    "description": "spec.lint 仅传 delivery_ref 和 value。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传草稿，JSON 对象不要转成字符串。",
+    "implementation": "platform",
+    "handler": "spec.lint",
+    "categories": [
+      "data_plane"
+    ],
+    "semantics": {
+      "read_only": true
+    },
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。"
+        },
+        "delivery_ref": {
+          "type": "string",
+          "description": "完整的冻结 Delivery 类型修订，含冒号和版本号"
+        }
+      },
+      "required": [
+        "delivery_ref",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "spec.lint 仅传 delivery_ref 和 value。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传草稿，JSON 对象不要转成字符串。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

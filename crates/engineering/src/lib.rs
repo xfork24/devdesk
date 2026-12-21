@@ -35,13 +35,12 @@ mod workspace_views;
 use devdesk_core::{
     Command, ConfiguredWorkflowInstance, Engine, EngineExtension, EnginePlatformOutcome,
     ExtensionDescriptor, InvocationContext, PlatformToolRequest, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, WorkspaceRecoveryAuthority,
+    WorkspaceRecoveryAuthority,
     concurrency::{ReadSet, ResourceChange, ResourceVersion},
     extension_runtime::{
         PlatformAction, PlatformPlan, WorkflowCommit, WorkflowHeaderFacts, WorkflowResources,
         interrupted_agent_retry_safe, one, read_chunk, stable_object_id, version,
     },
-    extensions::{Hook, ProvidedInput},
 };
 use devdesk_domain::{
     ConfigurationRecord, Error, Id, Result, Session, StepDefinition, StepExecution, err, require,
@@ -87,145 +86,22 @@ pub fn discover_project_tests(engine: &Engine) -> Result<VerificationDiscovery> 
 pub const ENGINEERING_GIT: &str = "engineering.git/1";
 pub const ENGINEERING_TESTS: &str = "engineering.tests/1";
 
+/// `engineering.git/1`: identity and contributions from its manifest, handlers from their code.
+pub const GIT_MANIFEST: &str = include_str!("../../../kernel/engineering-git/extension.json");
+/// `engineering.tests/1`: identity and contributions from its manifest, handlers from their code.
+pub const TESTS_MANIFEST: &str = include_str!("../../../kernel/engineering-tests/extension.json");
+
 /// Descriptor for the `engineering.git/1` extension group.
 pub fn git_extension() -> ExtensionDescriptor {
-    ExtensionDescriptor {
-        id: "engineering.git".into(),
-        version: 1,
-        handlers: vec![
-            RegisteredHandler {
-                name: "github.repository.prepare".into(),
-                semantics: ToolSemantics {
-                    requires_network: true,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "workspace.current".into(),
-                semantics: ToolSemantics::read_only(),
-            },
-            RegisteredHandler {
-                name: "workspace.snapshot".into(),
-                semantics: ToolSemantics {
-                    produces_workspace_snapshot: true,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "workspace.checkpoint".into(),
-                semantics: ToolSemantics {
-                    produces_workspace_snapshot: true,
-                    preserves_workspace_continuation: true,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "workspace.target".into(),
-                semantics: ToolSemantics::standard(),
-            },
-            RegisteredHandler {
-                name: "git.source.publish".into(),
-                semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::StatePublication,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "git.delivery.open".into(),
-                semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryStart,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "git.delivery.merge".into(),
-                semantics: ToolSemantics {
-                    reconciliation: ReconciliationKind::DeliveryFinalize,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "git.candidate".into(),
-                semantics: ToolSemantics::standard(),
-            },
-            RegisteredHandler {
-                name: "git.advance".into(),
-                semantics: ToolSemantics::standard(),
-            },
-            RegisteredHandler {
-                name: "git.publish".into(),
-                semantics: ToolSemantics {
-                    requires_network: true,
-                    reconciliation: ReconciliationKind::RemotePublish,
-                    ..ToolSemantics::standard()
-                },
-            },
-        ],
-        core_inputs: vec![
-            "engineering.git.head".into(),
-            "engineering.git.snapshot".into(),
-        ],
-        core_input_selections: vec!["engineering.git.snapshot".into()],
-        hooks: vec![
-            Hook {
-                name: "worktree_branch".into(),
-                core: None,
-            },
-            Hook {
-                name: "pull_request_creation".into(),
-                core: None,
-            },
-        ],
-        resources: vec![],
-        provided_inputs: vec![],
-        protected_workspace_paths: vec![".git".into()],
-        privileged: true,
-        satisfies: Vec::new(),
-    }
+    devdesk_core::BuiltinExtensionManifest::embedded_descriptor(
+        GIT_MANIFEST,
+        platform_plan::HANDLERS,
+    )
 }
 
 /// Descriptor for the `engineering.tests/1` extension group.
 pub fn tests_extension() -> ExtensionDescriptor {
-    ExtensionDescriptor {
-        id: "engineering.tests".into(),
-        version: 1,
-        handlers: vec![
-            RegisteredHandler {
-                name: "tests.run".into(),
-                semantics: ToolSemantics {
-                    read_only_agent_call: true,
-                    requires_runtime_lease: true,
-                    verifier: Some(&testing::report::REPORT),
-                    emits_verification_report: true,
-                    supports_independent_check_authoring: true,
-                    ..ToolSemantics::standard()
-                },
-            },
-            RegisteredHandler {
-                name: "tests.project".into(),
-                semantics: ToolSemantics {
-                    verifier: Some(&testing::report::REPORT),
-                    reports_external_verification_failure: true,
-                    optional_when_input_field_null: Some(("test_configuration", "regression")),
-                    ..ToolSemantics::standard()
-                },
-            },
-        ],
-        core_inputs: vec![],
-        core_input_selections: vec![],
-        hooks: vec![Hook {
-            name: "test_discovery".into(),
-            core: Some("engineering.git.snapshot".into()),
-        }],
-        resources: vec!["reporters".into(), "authoring_guidance".into()],
-        provided_inputs: vec![ProvidedInput {
-            name: "test_configuration".into(),
-            source: "verification_configuration".into(),
-        }],
-        protected_workspace_paths: vec![],
-        privileged: true,
-        satisfies: Vec::new(),
-    }
+    devdesk_core::BuiltinExtensionManifest::embedded_descriptor(TESTS_MANIFEST, testing::HANDLERS)
 }
 
 /// All built-in engineering extension descriptors.
@@ -234,6 +110,20 @@ pub fn descriptors() -> Vec<ExtensionDescriptor> {
 }
 
 include!(concat!(env!("OUT_DIR"), "/engineering_files.rs"));
+
+/// Whether `reference` is a tool revision the engineering catalog's defaults select for
+/// `purpose` under `tool_selections` (see `devdesk_core::tool_selected` for the kernel's own).
+/// The catalog is compiled into this crate, so it is always available.
+pub fn tool_selected(purpose: &str, reference: Option<&str>) -> bool {
+    let Some(reference) = reference else {
+        return false;
+    };
+    configuration_bundle().is_ok_and(|bundle| {
+        bundle.defaults["tool_selections"][purpose]
+            .as_array()
+            .is_some_and(|revisions| revisions.iter().any(|r| r == reference))
+    })
+}
 
 /// Embedded `kernel/engineering` configuration bundle owned by the engineering extension.
 pub fn configuration_bundle() -> Result<&'static devdesk_core::ConfigurationBundle> {
@@ -1383,7 +1273,7 @@ mod tests {
 
     #[test]
     fn engineering_descriptors_register_and_protect_git_only_when_enabled() {
-        let mut registry = devdesk_core::PlatformRegistry::kernel_only();
+        let mut registry = devdesk_core::kernel_registry();
         assert!(!registry.handler_known("github.repository.prepare"));
         assert!(!registry.handler_known("git.publish"));
         assert!(!registry.handler_known("tests.run"));

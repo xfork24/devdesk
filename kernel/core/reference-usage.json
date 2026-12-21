@@ -122,6 +122,8 @@
         "kind": "reference"
       }
     ],
+    "builtin-tool-agent-experience-list:1": [],
+    "builtin-tool-agent-experience-read:1": [],
     "builtin-tool-agent-message:1": [],
     "builtin-tool-codex-native:2": [
       {
@@ -297,6 +299,7 @@
     "builtin-tool-workflow-rework-preview:2": [],
     "builtin-tool-workflow-segment-dispatch:5": [],
     "builtin-tool-workflow-service:1": [],
+    "builtin-tool-workflow-spec-lint:1": [],
     "builtin-tool-workflow-start:4": [],
     "builtin-tool-workflow-step-accept:3": [],
     "builtin-tool-workflow-step-dispatch:3": [],

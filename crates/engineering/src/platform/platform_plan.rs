@@ -8,6 +8,54 @@ use crate::{
     runtime_support::*,
 };
 
+use devdesk_core::{HandlerContract, ReconciliationKind, ToolSemantics};
+use devdesk_domain::ToolCategory;
+
+const DATA: &[ToolCategory] = &[ToolCategory::DataPlane];
+const INTERNAL: &[ToolCategory] = &[ToolCategory::Internal];
+const NETWORK: ToolSemantics = ToolSemantics {
+    requires_network: true,
+    ..ToolSemantics::standard()
+};
+
+devdesk_core::handler_registrations! {
+    /// `engineering.git/1`: the handlers planned below. The group's identity, kernel inputs and
+    /// hooks are in `kernel/engineering-git/extension.json`.
+    pub(crate) const HANDLERS = [
+        "github.repository.prepare" => HandlerContract::external(DATA).with(NETWORK),
+        "workspace.current" => HandlerContract::pure(DATA),
+        "workspace.snapshot" => HandlerContract::workspace_write(DATA).with(ToolSemantics {
+            produces_workspace_snapshot: true,
+            ..ToolSemantics::standard()
+        }),
+        "workspace.checkpoint" => HandlerContract::workspace_write(DATA).with(ToolSemantics {
+            produces_workspace_snapshot: true,
+            preserves_workspace_continuation: true,
+            ..ToolSemantics::standard()
+        }),
+        "workspace.target" => HandlerContract::workspace_write(DATA),
+        "git.source.publish" => HandlerContract::external(DATA).with(ToolSemantics {
+            reconciliation: ReconciliationKind::StatePublication,
+            ..ToolSemantics::standard()
+        }),
+        "git.delivery.open" => HandlerContract::external(DATA).with(ToolSemantics {
+            reconciliation: ReconciliationKind::DeliveryStart,
+            ..ToolSemantics::standard()
+        }),
+        "git.delivery.merge" => HandlerContract::external(DATA).with(ToolSemantics {
+            reconciliation: ReconciliationKind::DeliveryFinalize,
+            ..ToolSemantics::standard()
+        }),
+        "git.candidate" => HandlerContract::external(INTERNAL),
+        "git.advance" => HandlerContract::external(INTERNAL),
+        "git.publish" => HandlerContract::external(INTERNAL).with(ToolSemantics {
+            requires_network: true,
+            reconciliation: ReconciliationKind::RemotePublish,
+            ..ToolSemantics::standard()
+        }),
+    ];
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum EngineeringPlatformAction {
     Delivery(Box<DeliveryAction>),
@@ -148,7 +196,7 @@ impl Eng<'_> {
         let within = owner == request.owner_id
             || owner == request.project_id
             || relates_to(&selected, &request.owner_id)
-            || (request.definition.qualified_name == "workspace.current"
+            || (request.definition.handler_id() == "workspace.current"
                 && relates_to(&original, owner));
         require(within, "工作空间不属于实际执行范围")?;
         let project = one(self.store.as_ref(), "project", &request.project_id)?;
@@ -213,7 +261,7 @@ impl Eng<'_> {
         resources: &WorkflowResources,
     ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let grant = &request.arguments["workspace"];
-        let evidence = request.definition.qualified_name == "tests.run";
+        let evidence = request.definition.handler_id() == "tests.run";
         if let Some(witness) = self.skill_trial_witness(resources, evidence)? {
             return self.trial_grant(request, resources, witness);
         }
@@ -245,14 +293,14 @@ impl Eng<'_> {
         .into_iter()
         .chain(
             matches!(
-                request.definition.qualified_name.as_str(),
+                request.definition.handler_id(),
                 "tests.run" | "tests.project"
             )
             .then_some("git.candidate"),
         )
         .chain(
             matches!(
-                request.definition.qualified_name.as_str(),
+                request.definition.handler_id(),
                 "tests.run" | "tests.project"
             )
             .then_some("git.delivery.open"),
@@ -414,7 +462,7 @@ impl Eng<'_> {
         plan: &mut PlatformPlan,
     ) -> Result<Option<PlatformAction>> {
         let p = &request.arguments;
-        let handler = request.definition.qualified_name.as_str();
+        let handler = request.definition.handler_id();
         let action = match handler {
             "github.repository.prepare" => {
                 // A step without its own binding uses the frozen root intake.

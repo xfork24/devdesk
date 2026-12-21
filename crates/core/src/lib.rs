@@ -17,6 +17,8 @@ pub use configuration_publication::{
 };
 #[path = "configuration/runtime/credential_updates.rs"]
 pub mod credential_updates;
+/// Domain Protocol negotiation. `Capabilities::current()` reads the SPI registry directly, so
+/// call [`handler_registry::ensure_kernel`] (an `Engine` or the factory bundle does) first.
 pub use devdesk_spi::domain_protocol;
 #[path = "integration/effect_reconciliation.rs"]
 pub mod effect_reconciliation;
@@ -145,7 +147,7 @@ mod manager_workspace;
 pub use manager_workspace::{render_project_artifact, render_project_record};
 #[path = "configuration/policy/spec_lint.rs"]
 mod spec_lint;
-pub use manager_workspace::{MANAGER_TOOLS, ManagerServices, read_project_knowledge};
+pub use manager_workspace::{ManagerServices, manager_tools, read_project_knowledge};
 #[path = "workflow/controller/controller_calls.rs"]
 mod controller_calls;
 #[path = "workflow/controller/controller_lifecycle.rs"]
@@ -186,7 +188,9 @@ mod standards;
 mod workflow_driving;
 #[path = "workflow/execution/workflow_segments.rs"]
 mod workflow_segments;
-pub use controllers::CONTROL_TOOLS;
+pub use agent_context::agent_context_tools;
+pub use agent_messages::is_agent_message_tool;
+pub use controllers::{control_tools, is_control_tool};
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};
 pub use workflow_readiness::{WorkflowActionEligibility, WorkflowStepActions};
 #[path = "workflow/planning/workflow_change_commit.rs"]
@@ -245,12 +249,18 @@ pub mod extension_runtime {
     pub use crate::workflow_recovery::interrupted_agent_retry_safe;
     pub use crate::workflow_resources::{WorkflowResources, live_workflow_chain, version};
 }
-pub use devdesk_spi::handler_registry;
+#[path = "extension_spi/kernel_handlers.rs"]
+pub mod handler_registry;
+pub use devdesk_spi::extension_manifest::{self, BuiltinExtensionManifest};
+pub use devdesk_spi::handler_registrations;
 pub use handler_registry::{
-    CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, core_input_requires_selection, extension_is_privileged,
-    handler_known, handler_semantics, protected_workspace_paths, provide_core_input,
+    CoreInputProvider, ExtensionDescriptor, HandlerContract, HandlerRegistration, PlatformRegistry,
+    ReconciliationKind, RegisteredHandler, SideEffect, ToolSemantics,
+    core_input_requires_selection, definition_categories, definition_semantics,
+    extension_is_privileged, handler_contract, handler_in_category, handler_known,
+    handler_semantics, kernel_registry, protected_workspace_paths, provide_core_input,
     register_core_input_provider, register_extension, validate_core_input_selection,
+    validate_platform_definition,
 };
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
@@ -263,8 +273,11 @@ pub mod frozen_views;
 pub mod template_reset_jobs;
 #[path = "configuration/adoption/templates.rs"]
 mod templates;
+#[path = "configuration/adoption/tool_selections.rs"]
+mod tool_selections;
 pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle, read_configuration_bundle};
+pub use tool_selections::{selected_tools, tool_selected, tool_selection};
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
 pub use devdesk_spi::driver_capabilities::{
@@ -510,6 +523,9 @@ impl Engine {
         artifacts: Arc<dyn ArtifactStore>,
         adapters: ports::ExecutionAdapters,
     ) -> Self {
+        // SPI readers that bypass the core accessors (protocol negotiation, for one) must
+        // already see the kernel handlers.
+        handler_registry::ensure_kernel();
         Self {
             configuration_reset: std::sync::Mutex::new(()),
             runtime_callback_cursors: Default::default(),

@@ -368,9 +368,9 @@ fn build_compose_contract(
             let bound_external = record.data["integration_ref"].is_string()
                 && bound_external_tools.contains(&record.id);
             let in_scope = (kernel_executed
-                && crate::plan_scope::plan_tool_allowed(
+                && crate::plan_scope::plan_tool_definition_allowed(
                     &record.id,
-                    record.data["qualified_name"].as_str(),
+                    &record.data,
                     &base_executors,
                 ))
                 || bound_external;

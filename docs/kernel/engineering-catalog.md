@@ -1,6 +1,6 @@
 # 工程扩展目录清单（`kernel/engineering/`）
 
-`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v2"`，`defaults.json` 为空对象 `{}`，配套引用索引 `reference-usage.json`。全目录仅发布 **10 条 `tool` 源定义**（其余 14 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
+`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v3"`，`defaults.json` 只含 `tool_selections`，配套引用索引 `reference-usage.json`。全目录仅发布 **13 条 `tool` 源定义**（其中 `git.candidate` / `git.advance` / `git.publish` 三条为 `categories: ["internal"]` 的内部定义；其余 14 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
 
 与 `kernel/core/` 不同，`kernel/engineering/` 不会自动对所有项目生效，而是通过扩展组按需门控；只有声明依赖相应扩展组的领域包（例如 `software-development`）才会获得这些工具与内核能力。
 

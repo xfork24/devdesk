@@ -1,0 +1,47 @@
+{
+  "type": "tool",
+  "identity": "core-workspace-export",
+  "revision": 1,
+  "name": "Export Workspace File Artifact",
+  "scope": "global",
+  "data": {
+    "qualified_name": "core.workspace.export",
+    "description": "把工作区中的一个文本文件封存为项目产物，返回产物编号、摘要、媒体类型和大小，不修改工作区。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspace_id",
+        "path"
+      ],
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "artifact_id",
+        "sha256",
+        "media_type",
+        "size"
+      ]
+    },
+    "capabilities": []
+  }
+}

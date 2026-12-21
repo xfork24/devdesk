@@ -1,45 +1,62 @@
 //! Durable manager sessions and native workflow tool calls.
 use crate::*;
 
-pub const CONTROL_TOOLS: &[&str] = &[
-    "workflow.start",
-    "workflow.inspect",
-    "workflow.events.read",
-    "workflow.outputs.read",
-    "workflow.execution.inspect",
-    "workflow.step.dispatch",
-    "workflow.step.accept",
-    "workflow.delegation.adopt",
-    "workflow.service",
-    "workflow.step.input",
-    "workflow.step.retry",
-    "workflow.step.rework",
-    "workflow.rework.preview",
-    "workflow.execution.stop",
-    "workflow.pause",
-    "workflow.resume",
-    "workflow.cancel",
-    "workflow.change.preview",
-    "workflow.change.apply",
-    "workflow.materials.import",
-    "workflow.decision.request",
-    "workflow.execution.reconcile",
-    "workflow.complete",
-    "workflow.segment.dispatch",
-    "workflow.controller.wait",
-    "workflow.controller.notify",
-];
+const CONTROL: &[ToolCategory] = &[ToolCategory::Control];
+/// Queries a controller answers from recorded facts; old revisions never advertised them as
+/// read-only calls, so the default keeps the standard semantics.
+const CONTROL_READ: HandlerContract =
+    HandlerContract::pure(CONTROL).with(ToolSemantics::standard());
+const CONTROL_WRITE: HandlerContract = HandlerContract::project_write(CONTROL);
 
+crate::handler_registrations! {
+    /// Native workflow tools a controller calls; dispatched by the controller calls below.
+    pub(crate) const HANDLERS = [
+        "workflow.start" => CONTROL_WRITE,
+        "workflow.inspect" => CONTROL_READ,
+        "workflow.events.read" => CONTROL_READ,
+        "workflow.outputs.read" => HandlerContract::pure(CONTROL),
+        "workflow.execution.inspect" => CONTROL_READ,
+        "workflow.step.dispatch" => CONTROL_WRITE,
+        "workflow.step.accept" => CONTROL_WRITE,
+        "workflow.delegation.adopt" => CONTROL_WRITE,
+        "workflow.service" => CONTROL_WRITE,
+        "workflow.step.input" => CONTROL_WRITE,
+        "workflow.step.retry" => CONTROL_WRITE,
+        "workflow.step.rework" => CONTROL_WRITE,
+        "workflow.rework.preview" => CONTROL_READ,
+        "workflow.execution.stop" => CONTROL_WRITE,
+        "workflow.pause" => CONTROL_WRITE,
+        "workflow.resume" => CONTROL_WRITE,
+        "workflow.cancel" => CONTROL_WRITE,
+        "workflow.change.preview" => CONTROL_READ,
+        "workflow.change.apply" => CONTROL_WRITE,
+        "workflow.materials.import" => CONTROL_WRITE,
+        "workflow.decision.request" => CONTROL_WRITE,
+        "workflow.execution.reconcile" => CONTROL_WRITE,
+        "workflow.complete" => CONTROL_WRITE,
+        "workflow.segment.dispatch" => CONTROL_WRITE,
+        "workflow.controller.wait" => CONTROL_WRITE,
+        "workflow.controller.notify" => CONTROL_WRITE,
+    ];
+}
+
+/// Tools offered to a workflow controller: the handlers whose category is `control`, in
+/// registration order.
+pub fn control_tools() -> Vec<&'static str> {
+    crate::handler_registry::handlers_in_category(ToolCategory::Control)
+}
+
+/// Whether `method` is a controller tool.
+pub fn is_control_tool(method: &str) -> bool {
+    crate::handler_registry::handler_in_category(method, ToolCategory::Control)
+}
+
+/// A controller query: a control tool whose code changes nothing.
 pub(crate) fn control_query(method: &str) -> bool {
-    matches!(
-        method,
-        "workflow.inspect"
-            | "workflow.events.read"
-            | "workflow.outputs.read"
-            | "workflow.execution.inspect"
-            | "workflow.change.preview"
-            | "workflow.rework.preview"
-    )
+    crate::handler_registry::handler_contract(method).is_some_and(|contract| {
+        contract.categories.contains(&ToolCategory::Control)
+            && contract.side_effect == SideEffect::Pure
+    })
 }
 
 pub(crate) fn native_reply_value(method: &str, call_id: &str, mut value: Value) -> Value {
