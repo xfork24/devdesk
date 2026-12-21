@@ -1,0 +1,265 @@
+{
+  "description": "SDK 的 serviceDigests 与 Host 的 service_digests 共用的用例表：两边对每个用例都必须算出 expected。",
+  "cases": [
+    {
+      "name": "v3: each service has its own linked module",
+      "manifest": {
+        "format": 2,
+        "id": "sample",
+        "version": "1.0.0",
+        "domain_protocol": 3,
+        "businesses": [
+          {
+            "id": "daily",
+            "title": "Daily",
+            "services": [
+              {
+                "id": "sample.report",
+                "version": 1
+              },
+              {
+                "id": "sample.query",
+                "version": 1
+              }
+            ]
+          }
+        ],
+        "services": [
+          {
+            "id": "sample.report",
+            "version": 1,
+            "title": "服务 sample.report",
+            "handler": "sample.report.process",
+            "modes": [
+              "none"
+            ],
+            "input_schema": {
+              "type": "object",
+              "required": [
+                "b",
+                "a"
+              ],
+              "properties": {
+                "名称": {
+                  "type": "string",
+                  "description": "中文键与转义 \"\\\n\t"
+                },
+                "a": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "B": {
+                  "type": "number"
+                }
+              }
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "max_files": 3
+          },
+          {
+            "id": "sample.query",
+            "version": 1,
+            "title": "服务 sample.query",
+            "handler": "sample.query.process",
+            "modes": [
+              "none"
+            ],
+            "input_schema": {
+              "type": "object",
+              "required": [
+                "b",
+                "a"
+              ],
+              "properties": {
+                "名称": {
+                  "type": "string",
+                  "description": "中文键与转义 \"\\\n\t"
+                },
+                "a": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "B": {
+                  "type": "number"
+                }
+              }
+            },
+            "output_schema": {
+              "type": "object"
+            }
+          }
+        ],
+        "runtime": {
+          "entry": "runtime/worker.mjs",
+          "handlers": {
+            "sample.report.process": {
+              "input_schema": {
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "entry": "services/report/handler.mjs"
+            },
+            "sample.query.process": {
+              "input_schema": {
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "entry": "services/query/handler.mjs"
+            }
+          }
+        }
+      },
+      "files": {
+        "runtime/worker.mjs": "// v3 stub\nexport const handlers = {};\n",
+        "services/report/handler.mjs": "// devdesk-domain bundle 1: services/report/src/handler.mjs + text@1.2.0\nexport const handlers = { \"sample.report.process\": () => ({}) };\n",
+        "services/query/handler.mjs": "export const handlers = { \"sample.query.process\": () => ({ q: \"中文\" }) };\n"
+      },
+      "expected": {
+        "sample.report:1": {
+          "entry": "services/report/handler.mjs",
+          "contract_sha256": "486cf0803d46de3786b950f87533dbfdc0d9c07e0572a5a3f809fd455aa7487e",
+          "code_sha256": "f307699a8bd334880c90b2614ab523df5983d4aa5f244dc6e38adf288799adb3"
+        },
+        "sample.query:1": {
+          "entry": "services/query/handler.mjs",
+          "contract_sha256": "5d0a9a043b1ad4b4bfb6e84636c69ecedf3fbcc2435344ba1206608c24e1e51d",
+          "code_sha256": "6d44cb58a7d7b8a887696c4a01bc67be4f67657777d0df12b76f6c338e80ad6f"
+        }
+      }
+    },
+    {
+      "name": "v2: services sharing runtime.entry share its code digest",
+      "manifest": {
+        "format": 2,
+        "id": "sample",
+        "version": "1.0.0",
+        "domain_protocol": 3,
+        "businesses": [
+          {
+            "id": "daily",
+            "title": "Daily",
+            "services": [
+              {
+                "id": "sample.report",
+                "version": 1
+              },
+              {
+                "id": "sample.query",
+                "version": 1
+              }
+            ]
+          }
+        ],
+        "services": [
+          {
+            "id": "sample.report",
+            "version": 1,
+            "title": "服务 sample.report",
+            "handler": "sample.report.process",
+            "modes": [
+              "none"
+            ],
+            "input_schema": {
+              "type": "object",
+              "required": [
+                "b",
+                "a"
+              ],
+              "properties": {
+                "名称": {
+                  "type": "string",
+                  "description": "中文键与转义 \"\\\n\t"
+                },
+                "a": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "B": {
+                  "type": "number"
+                }
+              }
+            },
+            "output_schema": {
+              "type": "object"
+            }
+          },
+          {
+            "id": "sample.query",
+            "version": 1,
+            "title": "服务 sample.query",
+            "handler": "sample.query.process",
+            "modes": [
+              "none"
+            ],
+            "input_schema": {
+              "type": "object",
+              "required": [
+                "b",
+                "a"
+              ],
+              "properties": {
+                "名称": {
+                  "type": "string",
+                  "description": "中文键与转义 \"\\\n\t"
+                },
+                "a": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "B": {
+                  "type": "number"
+                }
+              }
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "min_files": 0
+          }
+        ],
+        "runtime": {
+          "entry": "runtime/worker.mjs",
+          "handlers": {
+            "sample.report.process": {
+              "input_schema": {
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              }
+            },
+            "sample.query.process": {
+              "input_schema": {
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "files": {
+        "runtime/worker.mjs": "export const handlers = { \"sample.report.process\": () => ({}), \"sample.query.process\": () => ({}) };\n"
+      },
+      "expected": {
+        "sample.report:1": {
+          "entry": "runtime/worker.mjs",
+          "contract_sha256": "683409f6979ffc0a11360d371bde20ae0472ef6b2aa356c1649a6ade50bf47cc",
+          "code_sha256": "010c95310a6db336d2d7bc612941b058809999472e5b0a6be2856b48d545de58"
+        },
+        "sample.query:1": {
+          "entry": "runtime/worker.mjs",
+          "contract_sha256": "1dec466346bdf56fc75a4959cb451c38b33797dd66b38907c4568eb638bfeab6",
+          "code_sha256": "010c95310a6db336d2d7bc612941b058809999472e5b0a6be2856b48d545de58"
+        }
+      }
+    }
+  ]
+}

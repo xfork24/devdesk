@@ -1349,3 +1349,33 @@ fn services_in_their_own_directories_have_their_own_modules_and_digests() {
     assert!(missing.is_err_and(|e| e.message.contains("不在包内")));
     assert!(read(manifest("runtime/query.mjs"), b"").is_err());
 }
+
+/// The SDK computes the same two digests per service as the Host
+/// (`sdk/domain/lib/service-digests.mjs`), so its R10 report and the Host's
+/// `unchanged_services` check agree. Both sides run the shared case table.
+#[test]
+fn service_digests_agree_with_the_sdk_case_table() {
+    let table: Value = serde_json::from_str(include_str!(
+        "../../../../sdk/domain/tests/fixtures/service-digests.json"
+    ))
+    .unwrap();
+    for case in table["cases"].as_array().unwrap() {
+        let files: Vec<(String, Vec<u8>)> = case["files"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, body)| (name.clone(), body.as_str().unwrap().as_bytes().to_vec()))
+            .collect();
+        let extra: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(name, body)| (name.as_str(), body.as_slice()))
+            .collect();
+        let package = Package::read(&archive(case["manifest"].clone(), &extra), None).unwrap();
+        assert_eq!(
+            super::service_upgrade::service_digests(&package),
+            case["expected"],
+            "{}",
+            case["name"]
+        );
+    }
+}

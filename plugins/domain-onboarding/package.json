@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "源码工具配置：让未链接的服务源码和测试能用 #shared/<库> 导入共享库。不进 ZIP。",
+  "imports": {
+    "#shared/*": "./shared/*/src/index.mjs"
+  }
+}

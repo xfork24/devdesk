@@ -12,9 +12,16 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 
 | 子命令 | 语法 | 作用 |
 |---|---|---|
-| `init` | `devdesk-domain init <id> [DIR] [--runtime mjs\|wasm]` | 生成可运行的领域包，默认使用 ESM |
+| `init` | `devdesk-domain init <id> [DIR] [--layout v2\|v3] [--runtime mjs\|wasm]` | 从基础模板生成包结构 v3 的领域包；`--layout v2` 或 `--runtime wasm` 生成单文件 worker 的旧结构 |
+| `add-service` | `devdesk-domain add-service <服务短名> [DIR] [--business B] [--title T] [--shared a,b]` | 生成 `services/<服务短名>/` 骨架并登记处理器和业务 |
+| `add-shared` | `devdesk-domain add-shared <库名> [DIR]` | 生成 `shared/<库名>/` 骨架 |
+| `template upgrade` | `devdesk-domain template upgrade [DIR]` | 整份覆盖托管文件并显示差异，不合并本地改动 |
+| `rules` | `devdesk-domain rules [--check FILE \| --write FILE]` | 输出编写规则（SDK 是唯一来源）；`--write` 刷新文件里的规则区块 |
+| `ci` | `devdesk-domain ci [DIR] [--baseline ZIP\|DIR] [--changed a,b] [--out FILE]` | 依次 check、test、build，打印每个服务的两个摘要；给基线时做 R10 对比 |
+| `digests` | `devdesk-domain digests [DIR\|ZIP] [--baseline ZIP\|DIR]` | 只打印每个服务的契约摘要、代码摘要和与基线的对比 |
+| `migrate` | `devdesk-domain migrate --to v3 [DIR]` | 把单文件 worker 的旧包拆成包结构 v3，并写迁移报告 |
 | `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 装配并校验领域包。`--write` 可刷新引用索引 |
-| `test` | `devdesk-domain test [DIR] [--sdk DIR]` | 验证 Worker 的 `describe` 响应并运行 `tests/*.test.mjs` |
+| `test` | `devdesk-domain test [DIR] [--sdk DIR]` | 逐个模块（v3 为链接后的单文件）验证 Worker 的 `describe` 响应，并运行 `tests/`、`services/*/tests/`、`shared/*/tests/` 下的 `*.test.mjs` |
 | `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行完整 `check` 后写出确定性 ZIP 归档 |
 | `keygen` | `devdesk-domain keygen [--out-private FILE] [--out-public FILE]` | 生成 Ed25519 发布者密钥对 |
 | `sign` | `devdesk-domain sign ZIP --key PEM [--out FILE]` | 签名已有领域 ZIP |
@@ -83,7 +90,37 @@ node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-model
 
 ## 2. 子命令详解
 
-### 2.1 `init <id> [DIR] [--runtime mjs|wasm]`
+### 2.0 包结构 v3、基础模板与托管文件
+
+`init` 默认从 SDK 内置模板 `sdk/domain/templates/package-v3/` 生成仓库。模板只放必须存在于仓库里的东西，构建、边界检查、R10 摘要和测试夹具的逻辑都在 SDK：
+
+| 文件 | 性质 | 作用 |
+|---|---|---|
+| `domain.json` | 骨架，只写一次 | 包 id、version 和 `template`（`{ id, version }`，只在源码里，不进清单） |
+| `package.json` | 托管 | 固定 SDK 版本；`scripts` 只调用 `devdesk-domain`；`imports` 把 `#shared/<库>` 映射到 `shared/<库>/src/index.mjs` |
+| `build.sh` | 托管 | `./build.sh [build\|ci\|check\|test]`，找到 SDK 后调用同名子命令，结束时调用可选的 `build.local.sh` |
+| `.github/workflows/devdesk.yml` | 托管 | CI 只运行 `./build.sh ci` |
+| `tests/package.test.mjs` | 托管 | 包级测试入口：用 `@devdesk/domain-sdk/testing` 回放每个服务的 `fixtures/*.json`，源码和链接后的单文件各跑一遍 |
+| `AGENTS.md` | 托管 | 由 SDK 规则生成的编写规则区块；本地补充写在 `AGENTS.local.md` |
+| `.devdesk/template.json` | 记录 | 模板 id、版本、SDK 版本和每个托管文件的 SHA-256 |
+
+- `check` 发现托管文件被本地改过或缺失就失败，并指出扩展点（`build.local.sh`、`AGENTS.local.md`）。
+- `template upgrade` 整份覆盖托管文件并显示 `diff -u` 差异，同时更新记录和 `domain.json` 的 `template`。不做三方合并。
+- 示例服务、共享库不放进模板，用 `add-service`、`add-shared` 按需生成。`add-service` 生成 `service.json`、`src/handler.mjs`、`fixtures/ok.json` 与 `fixtures/empty.json`、`tests/handler.test.mjs` 和 `CHANGELOG.md`，并在 `domain.json` 登记 `runtime.handlers.<id>.process.entry` 和业务。
+- 模板的托管文件与包 id 无关，所以哈希固定。领域接入新建 GitHub 仓库时，Host 把同一份模板作为首个提交写入（`engineering-adapters` 内嵌 `sdk/domain/templates/package-v3/`，仓库名作为临时包 id）。改了模板或规则后，维护者运行 `devdesk-domain template refresh-sdk` 刷新模板目录里的 `AGENTS.md` 和 `.devdesk/template.json`；SDK 测试和 Rust 测试会核对两边一致。
+
+v3 的构建：
+
+- `services/<服务短名>/service.json` 合并进清单 `services[]`；`uses`、`owns`、`limits` 只在源码里，不写进清单。
+- `services/<服务短名>/src/handler.mjs` 连同私有模块和 `uses.shared` 声明的共享库链接成 `services/<服务短名>/handler.mjs`（ZIP 内）。链接器零依赖，逐字保留模块源码；支持的写法和边界规则见 `devdesk-domain rules` 第 2 节，违规时报 `文件:行号`。链接结果第三行记录各模块的源码摘要，R10 报告据此列出“共享库变更 → 受影响的服务”。
+- 只在源码里的路径不进 ZIP：`shared/`、顶层 `tests/`、`package.json`、`AGENTS*.md`、`build.local.sh`，以及服务目录里的 `src/`、`tests/`、`fixtures/`、`service.json`、`CHANGELOG.md`。
+- 每个处理器都有自己的 `entry` 且 `runtime.entry` 文件不存在时，SDK 写一个空的占位模块（Host 仍要求 `runtime.entry` 存在）。
+
+`migrate --to v3` 按 `runtime.handlers` 拆分单文件 worker：只被一个服务用到的顶层声明搬进该服务的 `src/handler.mjs`，被多个服务用到的提取到 `shared/common/`，没有服务契约的处理器（扩展钩子）连同其依赖留在 `runtime.entry`。看不懂的写法（顶层有声明以外的语句等）把原 worker 原样放进 `shared/legacy/`，每个服务从中取自己的处理器，并在 `.devdesk/migration-v3.json` 记待拆。迁移后契约摘要不变，代码摘要按打包口径重算一次。
+
+### 2.1 `init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm]`
+
+默认（v3）见 2.0。下面是 `--layout v2` 与 `--runtime wasm` 的旧结构。
 
 新建工程后，在 `domain.json` 所在目录运行 `./build.sh`。工程自带 [构建说明](../../sdk/domain/lib/project/BUILD.md) 和忽略 `dist/` 的 `.gitignore`。初始化会保留已有脚本、说明和忽略规则。`compile-model`、`compile-rules` 和 `build-report --source-dir` 导出的源码也包含这些文件。
 

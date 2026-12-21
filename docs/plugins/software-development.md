@@ -14,7 +14,7 @@
 
 ## 服务受理和设计交付
 
-在项目上发布 `software-development.intake` 版本 1。服务定义在 [domain.json](../../plugins/software-development/domain.json)，后台处理器在 [runtime/worker.mjs](../../plugins/software-development/runtime/worker.mjs)。项目需先保存工作流、岗位绑定、仓库和测试配置。外部调用方只持有该项目与服务版本的授权。
+在项目上发布 `software-development.intake` 版本 1。包按结构 v3 组织：每个服务的契约和处理器在 [services/<服务短名>/](../../plugins/software-development/services/)（`service.json`、`src/handler.mjs`），四个技术任务共用共享库 [technical-task](../../plugins/software-development/shared/technical-task/)，三个受托交付服务共用 [delivery-observer](../../plugins/software-development/shared/delivery-observer/)；没有服务契约的扩展钩子在 [runtime/worker.mjs](../../plugins/software-development/runtime/worker.mjs)。项目需先保存工作流、岗位绑定、仓库和测试配置。外部调用方只持有该项目与服务版本的授权。
 
 1. 提交 `interaction_mode=interactive`、业务键、`input.title`、`input.request`，可附最多 16 份已封存的输入。发送前可用 `service.command` 保存 `resource=draft`，按调用方、目标键及原修订隔离。草稿保存和正式受理相互独立。
 2. 在网站或项目总览「服务请求与交付」核实范围。复核人以 `confirm` 和 `answer.clarification` 受理后，服务以请求编号创建一个 Feature，保留原文、补充说明和输入文件，使用已保存配置启动。重复提交沿用原受理回执。
@@ -57,7 +57,7 @@
   - `engineering.tests/1.resources`：
     - `authoring_guidance.independent_red`: `runtime/test-design-self-check.md`
     - `reporters`: `node_test` → `runtime/node-reporter.mjs`，`python_unittest` / `command` → `runtime/project-tests.py`
-- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，`runtime.project_connection = "software-development.project.connect"`，共注册 14 个处理器，含 7 个内部服务处理器。
+- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`（6 个扩展钩子），`runtime.project_connection = "software-development.project.connect"`，共注册 14 个处理器；8 个服务处理器各自的 `entry` 是 `services/<服务短名>/handler.mjs`，由 SDK 把 `src/` 和声明的共享库链接成单文件，每个服务一个 worker。
 - **Web 呈现目标**：`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "sd-"`，样式 `ui/web/workbench.css`，打包排除 `web/` 源码目录与 `build.py`。
 
 ---
@@ -278,7 +278,7 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 
 ## Worker 运行时处理器一览
 
-`plugins/software-development/runtime/worker.mjs` 是零外部依赖的纯函数 ES 模块（不做任何文件系统或网络 I/O，拒绝时抛出带 `code` 属性的 `Error`），共导出 6 个处理器：
+`plugins/software-development/runtime/worker.mjs` 是零外部依赖的纯函数 ES 模块（不做任何文件系统或网络 I/O，拒绝时抛出带 `code` 属性的 `Error`），只放没有服务契约的 6 个扩展钩子（服务处理器在 `services/` 下）：
 
 | 处理器名称 | 声明的核心快照（`core`） | 职责与拒绝码 |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ L2 领域服务负责业务定义、接入流程和交付条件。L3 接入工�
 
 打开接入包后，可在左侧查看「基础组件」「角色与代理」「流程与规范」。从「领域接入」创建项目和事项。默认流程允许文字起步或添加多批混合材料，由分析师、架构师和独立评审协作产出供人确认的定义。如需工作簿试算、试装和上线，在「接入目标」选择「双表制表 · 试装与上线」。
 
-- [包清单](domain.json) · [声明式目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [运行处理器](runtime/worker.mjs)
+- [包清单](domain.json) · [声明式目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [领域服务](services/)（每个服务一个目录，[共享库](shared/)由 SDK 构建时链接）
 - [包内导航与配置](../../sdk/domain/lib/workbench.mjs) · [原始材料和分页清单](attachments.mjs)
 - [业务分析师](ANALYSIS.md) · [接入主管](COORDINATION.md) · [软件委托](DELEGATION.md)
 - [接入工作台](web.mjs) · [部署说明与阶段记录](../../docs/plugins/domain-onboarding.md)

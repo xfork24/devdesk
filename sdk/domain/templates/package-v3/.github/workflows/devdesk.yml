@@ -1,0 +1,19 @@
+# 托管文件：由 devdesk-domain template upgrade 整份覆盖，不要手改。CI 的步骤都在 SDK 的 ci 子命令里。
+# 运行环境需要提供 SDK：仓库变量 DEVDESK_SDK 指向已解压的 SDK 目录，或用 npm 安装 @devdesk/domain-sdk。
+name: devdesk
+on: [push, pull_request]
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    env:
+      DEVDESK_SDK: ${{ vars.DEVDESK_SDK }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema
+      - run: ./build.sh ci

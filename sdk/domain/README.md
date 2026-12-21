@@ -7,6 +7,12 @@
 | `cli/devdesk-domain.mjs` | 包开发、校验和签名命令，以及 `discover` 与 `compile-model` |
 | `cli/usage-index.mjs` | 配置目录的引用索引；内核的检查脚本与领域包的构建共用这一份实现 |
 | `lib/` | 包装配（读取 `domain.json` 与 `catalog/`）、引用索引、无依赖的 ZIP 读写 |
+| `lib/layout.mjs`、`lib/bundle.mjs` | 包结构 v3：读取 `services/<服务>/service.json` 与 `shared/<库>/`，把每个服务链接成单文件并检查导入边界 |
+| `lib/service-digests.mjs` | 每个服务的契约摘要和代码摘要（与 Host 同一算法）及 R10 对比 |
+| `templates/package-v3/` | 基础模板；`lib/template.mjs` 负责 init、add-service、add-shared 和 template upgrade |
+| `rules/authoring.md` | 领域包编写规则的唯一来源（`devdesk-domain rules`） |
+| `testing.mjs` | `@devdesk/domain-sdk/testing`：按 Host 的 service_step 协议运行服务并校验 effect |
+| `tests/` | SDK 自身的单元测试（`node --test sdk/domain/tests/*.test.mjs`） |
 | `worker/bootstrap.mjs` | 处理器引导模块，与 Host 内置的是同一份 |
 | `schemas/` | 包格式、贡献、对象类型与配置源 Schema |
 | `kernel/` | 内核目录与工程扩展目录（构建工具从中读取处理器工具定义） |
@@ -14,7 +20,8 @@
 
 ```bash
 ./scripts/release/package.sh sdk          # 产出 devdesk-domain-sdk-<版本>.tar.gz
-node sdk/domain/cli/devdesk-domain.mjs init <id>
+node sdk/domain/cli/devdesk-domain.mjs init <id>            # 包结构 v3，随后 add-service / add-shared
+node sdk/domain/cli/devdesk-domain.mjs ci <DIR>              # check、test、build 和每个服务的摘要
 node sdk/domain/cli/devdesk-domain.mjs check plugins/software-development --write
 node sdk/domain/cli/devdesk-domain.mjs build plugins/software-development \
   --asset target/web/software:ui/web --out dist/software-development.zip

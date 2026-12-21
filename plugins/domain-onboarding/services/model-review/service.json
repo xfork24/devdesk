@@ -1,0 +1,178 @@
+{
+  "id": "domain-onboarding.model-review",
+  "version": 1,
+  "title": "业务模型复核",
+  "handler": "domain-onboarding.model-review",
+  "internal": true,
+  "modes": [
+    "interactive"
+  ],
+  "max_files": 16,
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 200
+      },
+      "request": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 16000
+      },
+      "acceptance": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "title",
+      "request",
+      "acceptance"
+    ],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 4096
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 4096
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "examples": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 4096
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "delivery": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "execution_id": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "output_id": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "input_digest": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          },
+          "delivery_ref": {
+            "const": "domain-onboarding.model_review_result:1"
+          },
+          "spec_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4096
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "value_digest": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "workflow_id",
+          "execution_id",
+          "output_id",
+          "input_digest",
+          "delivery_ref",
+          "spec_refs",
+          "value_digest"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "summary",
+      "evidence",
+      "examples",
+      "delivery"
+    ],
+    "additionalProperties": false
+  },
+  "operations": {
+    "receive": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "intake",
+      "fixed": {
+        "type_ref": "domain-onboarding.model_review:1"
+      }
+    },
+    "launch": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "effect": "start",
+      "fixed": {
+        "workflow_ref": "domain-onboarding.model_review:4",
+        "standard_ref": "domain-onboarding.consultation:5"
+      }
+    },
+    "snapshot": {
+      "target": "query.workflow_release",
+      "kind": "query",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "snapshot"
+      }
+    },
+    "answerStep": {
+      "target": "workflow.step.input",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "respond",
+        "internal_question_prefix": null
+      }
+    },
+    "result": {
+      "target": "query.workflow_instance",
+      "kind": "query",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "result",
+        "port": "result",
+        "delivery_ref": "domain-onboarding.model_review_result:1"
+      }
+    }
+  },
+  "uses": {
+    "shared": {
+      "consultation": "^1.0.0"
+    }
+  }
+}

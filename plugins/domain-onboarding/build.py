@@ -2,7 +2,8 @@
 """Package the declarative domain-onboarding domain ZIP through the devdesk-domain CLI.
 
 The package is declarative: domain.json, catalog/, configurations/entity-types/, ui/contributions.json,
-and runtime/worker.mjs hold what the ZIP carries; this script stages the Web assets (injecting defaults
+services/<service>/ (service.json and src/, linked by the SDK into one handler module per service) and
+shared/<lib>/ hold what the ZIP carries; this script stages the Web assets (injecting defaults
 from catalog/defaults.json) and hands the rest to the SDK artifact's command line tool.
 """
 

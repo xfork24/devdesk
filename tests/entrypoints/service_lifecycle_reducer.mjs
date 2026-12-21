@@ -2,8 +2,20 @@
 // executed without a Host. These checks do not sign or deploy a candidate.
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { handlers as engineering } from "../../plugins/software-development/runtime/worker.mjs";
-import { handlers } from "../../plugins/domain-onboarding/runtime/worker.mjs";
+import { readdirSync } from "node:fs";
+
+// 包结构 v3：每个服务的处理器在 services/<服务>/src/handler.mjs。
+async function serviceHandlers(plugin) {
+  const root = new URL(`../../plugins/${plugin}/services/`, import.meta.url);
+  const modules = await Promise.all(
+    readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => import(new URL(`${entry.name}/src/handler.mjs`, root))),
+  );
+  return Object.assign({}, ...modules.map((module) => module.handlers));
+}
+const engineering = await serviceHandlers("software-development");
+const handlers = await serviceHandlers("domain-onboarding");
 const service = handlers["domain-onboarding.lifecycle"];
 const args = {
   request_id: "unit",

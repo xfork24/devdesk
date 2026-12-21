@@ -1,0 +1,100 @@
+{
+  "id": "software-development.package-change",
+  "version": 1,
+  "title": "领域包变更",
+  "internal": true,
+  "handler": "software-development.package-change",
+  "modes": [
+    "none",
+    "interactive"
+  ],
+  "max_files": 0,
+  "delegation_entry": "sdk.domain-package.v2",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "request_key",
+      "request_revision"
+    ],
+    "properties": {
+      "request_key": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "request_revision": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "service",
+      "request_key",
+      "request_revision",
+      "delegation_id",
+      "report_digest",
+      "feature_id",
+      "workflow_id",
+      "status",
+      "candidate"
+    ],
+    "properties": {
+      "service": {
+        "const": "software-development.package-change"
+      },
+      "request_key": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "request_revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "delegation_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "report_digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "feature_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "workflow_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "status": {
+        "enum": [
+          "reported",
+          "accepted"
+        ]
+      },
+      "candidate": {
+        "type": "object",
+        "required": [
+          "service",
+          "service_version",
+          "business_id",
+          "version",
+          "commit",
+          "archive_sha256"
+        ]
+      }
+    }
+  },
+  "uses": {
+    "shared": {
+      "delivery-observer": "^1.0.0"
+    }
+  }
+}

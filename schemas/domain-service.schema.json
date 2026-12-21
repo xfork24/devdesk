@@ -362,6 +362,95 @@
           }
         }
       }
+    },
+    "uses": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Build-time use of shared code and other services. The SDK links services/<id>/src with the shared/ libraries named here and refuses imports of anything else. Source-only in this phase: the SDK does not write it into the package manifest.",
+      "properties": {
+        "shared": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?:\\*|[\\^~]?[0-9]+\\.[0-9]+\\.[0-9]+)$"
+          }
+        },
+        "services": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "service",
+              "version"
+            ],
+            "properties": {
+              "service": {
+                "$ref": "#/$defs/identifier"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "owns": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Entity types and resources this service owns. Declared now; the Host enforces ownership in a later phase (S4) and the SDK does not write it into the manifest until then.",
+      "properties": {
+        "entity_types": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          }
+        },
+        "resources": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-service worker limits within the Host's caps. Declared now; enforced by the Host in a later phase (S4), source-only until then.",
+      "properties": {
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 4096
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      }
     }
   },
   "anyOf": [

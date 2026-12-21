@@ -1,0 +1,460 @@
+{
+  "id": "software-development.intake",
+  "version": 1,
+  "title": "研发需求与设计交付",
+  "handler": "software-development.intake",
+  "dependencies": [
+    {
+      "service": "domain-onboarding.business-clarification",
+      "version": 1,
+      "workflows": [
+        "software-development.workflow-feature-development:24",
+        "software-development.workflow-task-development:20"
+      ]
+    },
+    {
+      "service": "domain-onboarding.model-review",
+      "version": 1,
+      "workflows": [
+        "software-development.workflow-feature-development:24",
+        "software-development.workflow-task-development:20"
+      ]
+    }
+  ],
+  "modes": [
+    "interactive"
+  ],
+  "max_files": 16,
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "title",
+      "request"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 200
+      },
+      "request": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 6000
+      }
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "stage",
+      "file_id",
+      "sha256",
+      "approval_digest"
+    ]
+  },
+  "operations": {
+    "feature.updateContext": {
+      "kind": "command",
+      "target": "context.update"
+    },
+    "feature.stopReply": {
+      "kind": "command",
+      "target": "conversation.cancel"
+    },
+    "feature.deleteReply": {
+      "kind": "command",
+      "target": "conversation.delete_turn"
+    },
+    "feature.reply": {
+      "kind": "command",
+      "target": "conversation.send"
+    },
+    "feature.reviseDocument": {
+      "kind": "command",
+      "target": "document.revise"
+    },
+    "feature.purge": {
+      "kind": "command",
+      "target": "domain.entity.purge"
+    },
+    "repository.capture": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "software-development.repository:1"
+      }
+    },
+    "feature.save": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "software-development.feature:1"
+      }
+    },
+    "verification.run": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "fixed": {
+        "workflow_ref": "software-development.project-test-preflight:2",
+        "mode": "rust"
+      }
+    },
+    "feature.start": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "entity_id",
+          "project_id",
+          "command_id",
+          "expected_revision"
+        ],
+        "not": {
+          "required": [
+            "workflow_ref"
+          ]
+        }
+      }
+    },
+    "feature.bindRepository": {
+      "kind": "command",
+      "target": "integration.project.bind"
+    },
+    "feature.answer": {
+      "kind": "command",
+      "target": "interaction.answer"
+    },
+    "feature.manager": {
+      "kind": "command",
+      "target": "manager.open"
+    },
+    "feature.orchestration.input": {
+      "kind": "command",
+      "target": "orchestration.input"
+    },
+    "feature.orchestration.open": {
+      "kind": "command",
+      "target": "orchestration.open"
+    },
+    "feature.orchestration.resume": {
+      "kind": "command",
+      "target": "orchestration.resume"
+    },
+    "feature.orchestration.takeover": {
+      "kind": "command",
+      "target": "orchestration.takeover"
+    },
+    "feature.configure": {
+      "kind": "command",
+      "target": "project.configuration.update"
+    },
+    "feature.archived": {
+      "kind": "query",
+      "target": "query.archived_work_cache"
+    },
+    "feature.list": {
+      "kind": "query",
+      "target": "query.domain.entities"
+    },
+    "feature.task": {
+      "kind": "query",
+      "target": "query.execution_task"
+    },
+    "feature.workbench": {
+      "kind": "query",
+      "target": "query.execution_workspace"
+    },
+    "feature.history": {
+      "kind": "query",
+      "target": "query.history"
+    },
+    "feature.repositorySettings": {
+      "kind": "query",
+      "target": "query.integration_bindings"
+    },
+    "feature.planning": {
+      "kind": "query",
+      "target": "query.orchestration"
+    },
+    "feature.settings": {
+      "kind": "query",
+      "target": "query.project_configuration"
+    },
+    "feature.standardPreview": {
+      "kind": "query",
+      "target": "query.project_standard_preview"
+    },
+    "feature.verification": {
+      "kind": "query",
+      "target": "query.project_test_configuration"
+    },
+    "feature.repository": {
+      "kind": "query",
+      "target": "query.repository"
+    },
+    "feature.experience": {
+      "kind": "query",
+      "target": "query.role_experience"
+    },
+    "feature.discussion": {
+      "kind": "query",
+      "target": "query.session"
+    },
+    "feature.discussions": {
+      "kind": "query",
+      "target": "query.sessions"
+    },
+    "feature.configuration": {
+      "kind": "query",
+      "target": "query.work_configuration"
+    },
+    "feature.execution.change_preview": {
+      "kind": "query",
+      "target": "query.workflow_change_preview"
+    },
+    "feature.execution.contexts": {
+      "kind": "query",
+      "target": "query.workflow_contexts"
+    },
+    "feature.execution.delegation": {
+      "kind": "query",
+      "target": "query.workflow_delegation"
+    },
+    "feature.execution.driver": {
+      "kind": "query",
+      "target": "query.workflow_driver"
+    },
+    "feature.execution.executions": {
+      "kind": "query",
+      "target": "query.workflow_executions"
+    },
+    "feature.execution.improvement": {
+      "kind": "query",
+      "target": "query.workflow_improvement"
+    },
+    "feature.execution.instance": {
+      "kind": "query",
+      "target": "query.workflow_instance"
+    },
+    "feature.execution.materials": {
+      "kind": "query",
+      "target": "query.workflow_materials"
+    },
+    "feature.execution.progress": {
+      "kind": "query",
+      "target": "query.workflow_progress"
+    },
+    "feature.execution.record": {
+      "kind": "query",
+      "target": "query.workflow_record"
+    },
+    "feature.workspace": {
+      "kind": "query",
+      "target": "query.workspace"
+    },
+    "feature.reconcile": {
+      "kind": "command",
+      "target": "repository.reconcile"
+    },
+    "feature.refresh": {
+      "kind": "command",
+      "target": "repository.refresh"
+    },
+    "feature.deleteDiscussion": {
+      "kind": "command",
+      "target": "session.delete"
+    },
+    "feature.discuss": {
+      "kind": "command",
+      "target": "session.open"
+    },
+    "feature.tool.call.approve": {
+      "kind": "command",
+      "target": "tool.call.approve"
+    },
+    "feature.tool.call.artifact": {
+      "kind": "query",
+      "target": "tool.call.artifact"
+    },
+    "feature.tool.call.cancel": {
+      "kind": "command",
+      "target": "tool.call.cancel"
+    },
+    "feature.tool.call.reconcile": {
+      "kind": "command",
+      "target": "tool.call.reconcile"
+    },
+    "feature.override": {
+      "kind": "command",
+      "target": "work.configuration.update"
+    },
+    "feature.execution.cancel": {
+      "kind": "command",
+      "target": "workflow.cancel"
+    },
+    "feature.execution.change.apply": {
+      "kind": "command",
+      "target": "workflow.change.apply"
+    },
+    "feature.execution.complete": {
+      "kind": "command",
+      "target": "workflow.complete"
+    },
+    "feature.execution.decision.request": {
+      "kind": "command",
+      "target": "workflow.decision.request"
+    },
+    "feature.execution.decision.resolve": {
+      "kind": "command",
+      "target": "workflow.decision.resolve"
+    },
+    "feature.execution.delegation.accept": {
+      "kind": "command",
+      "target": "workflow.delegation.accept"
+    },
+    "feature.execution.delegation.answer": {
+      "kind": "command",
+      "target": "workflow.delegation.answer"
+    },
+    "feature.execution.delegation.cancel": {
+      "kind": "command",
+      "target": "workflow.delegation.cancel"
+    },
+    "feature.execution.delegation.publish": {
+      "kind": "command",
+      "target": "workflow.delegation.publish"
+    },
+    "feature.execution.delegation.reject": {
+      "kind": "command",
+      "target": "workflow.delegation.reject"
+    },
+    "feature.execution.delegation.resume": {
+      "kind": "command",
+      "target": "workflow.delegation.resume"
+    },
+    "feature.execution.delegation.review": {
+      "kind": "command",
+      "target": "workflow.delegation.review"
+    },
+    "feature.execution.events.read": {
+      "kind": "query",
+      "target": "workflow.events.read"
+    },
+    "feature.execution.execution.inspect": {
+      "kind": "query",
+      "target": "workflow.execution.inspect"
+    },
+    "feature.execution.improvement.configure": {
+      "kind": "command",
+      "target": "workflow.improvement.configure"
+    },
+    "feature.execution.improvement.decide": {
+      "kind": "command",
+      "target": "workflow.improvement.decide"
+    },
+    "feature.execution.improvement.experience": {
+      "kind": "command",
+      "target": "workflow.improvement.experience"
+    },
+    "feature.execution.improvement.rollback": {
+      "kind": "command",
+      "target": "workflow.improvement.rollback"
+    },
+    "feature.execution.inspect": {
+      "kind": "query",
+      "target": "workflow.inspect"
+    },
+    "feature.execution.outputs.read": {
+      "kind": "query",
+      "target": "workflow.outputs.read"
+    },
+    "feature.execution.pause": {
+      "kind": "command",
+      "target": "workflow.pause"
+    },
+    "feature.execution.resume": {
+      "kind": "command",
+      "target": "workflow.resume"
+    },
+    "feature.execution.segment.dispatch": {
+      "kind": "command",
+      "target": "workflow.segment.dispatch"
+    },
+    "feature.execution.step.accept": {
+      "kind": "command",
+      "target": "workflow.step.accept"
+    },
+    "feature.execution.step.approve": {
+      "kind": "command",
+      "target": "workflow.step.approve"
+    },
+    "feature.execution.step.confirm": {
+      "kind": "command",
+      "target": "workflow.step.confirm"
+    },
+    "feature.execution.step.dispatch": {
+      "kind": "command",
+      "target": "workflow.step.dispatch"
+    },
+    "feature.execution.step.input": {
+      "kind": "command",
+      "target": "workflow.step.input"
+    },
+    "feature.execution.step.retry": {
+      "kind": "command",
+      "target": "workflow.step.retry"
+    },
+    "feature.execution.step.rework": {
+      "kind": "command",
+      "target": "workflow.step.rework"
+    },
+    "receive": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "intake",
+      "fixed": {
+        "type_ref": "software-development.feature:1"
+      }
+    },
+    "launch": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "effect": "start"
+    },
+    "evidence": {
+      "kind": "query",
+      "target": "query.workflow_instance",
+      "effect": "status",
+      "fixed": {
+        "step": "design",
+        "approval": "design_review",
+        "port": "result"
+      }
+    }
+  },
+  "resources": {
+    "draft": {
+      "type": "object",
+      "required": [
+        "title",
+        "request"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 200
+        },
+        "request": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 6000
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

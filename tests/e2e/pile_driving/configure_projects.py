@@ -34,10 +34,10 @@ sb = s["role_agent_bindings"]
 sb["software-development.role-analyst:2"] = "software-development.agent-analyst-pi-glm-5-3-flash:4"
 sb["software-development.role-architect:2"] = "software-development.agent-architect-pi-glm-5-3-flash:6"
 sb["software-development.role-product-project-manager:1"] = "software-development.agent-product-project-manager-pi-glm-5-3-flash:1"
-sb["software-development.role-developer:2"] = "software-development.agent-developer-pi-glm-5-3-flash:10"
-sb["software-development.role-team-manager:2"] = "software-development.agent-team-manager-pi-glm-5-3-flash:17"
+sb["software-development.role-developer:2"] = "software-development.agent-developer-pi-glm-5-3-flash:11"
+sb["software-development.role-team-manager:2"] = "software-development.agent-team-manager-pi-glm-5-3-flash:18"
 s.setdefault("extension_configurations", {})["test_configuration"] = {"independent_runner": "node_test", "language": "JavaScript / Node.js", "regression": {"runner": "node_test", "files": ["tests/service.test.mjs"], "timeout_seconds": 120}}
 s["model_ref"] = "builtin-model-glm-5-3-flash:1"
 s["harness_ref"] = "builtin-harness-pi-managed:2"
-s["capability_ref"] = "software-development.capability-developer-pi-glm-5-3-flash:10"
+s["capability_ref"] = "software-development.capability-developer-pi-glm-5-3-flash:11"
 save(p["software"], s)

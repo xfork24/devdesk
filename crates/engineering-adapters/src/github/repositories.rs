@@ -54,6 +54,140 @@ impl RepositoryApi for GitHubPullRequests {
     }
 }
 
+/// The DevDesk domain-package template (`sdk/domain/templates/package-v3`, what
+/// `devdesk-domain init` writes): repository path, Git file mode and bytes.
+/// Only `domain.json` depends on the package id; the managed files and their
+/// hashes in `.devdesk/template.json` do not, so they are written as they are.
+macro_rules! template_file {
+    ($path:literal, $source:literal, $mode:literal) => {
+        (
+            $path,
+            $mode,
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../sdk/domain/templates/package-v3/",
+                $source
+            ))
+            .as_slice(),
+        )
+    };
+}
+const PACKAGE_TEMPLATE: [(&str, &str, &[u8]); 10] = [
+    template_file!(".devdesk/template.json", ".devdesk/template.json", "100644"),
+    template_file!(
+        ".github/workflows/devdesk.yml",
+        ".github/workflows/devdesk.yml",
+        "100644"
+    ),
+    template_file!(".gitignore", "_gitignore", "100644"),
+    template_file!("AGENTS.md", "AGENTS.md", "100644"),
+    template_file!("build.sh", "build.sh", "100755"),
+    template_file!("domain.json", "domain.json", "100644"),
+    template_file!("package.json", "package.json", "100644"),
+    template_file!("services/.gitkeep", "services/.gitkeep", "100644"),
+    template_file!("shared/.gitkeep", "shared/.gitkeep", "100644"),
+    template_file!("tests/package.test.mjs", "tests/package.test.mjs", "100644"),
+];
+
+/// A provisional package id from the repository name; the developer sets the
+/// signed id later, `domain.json` is not a managed file.
+fn package_id(repository: &str) -> String {
+    let name = repository.rsplit('/').next().unwrap_or_default();
+    let valid = name.len() <= 140
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if valid {
+        name.to_owned()
+    } else {
+        "domain-package".to_owned()
+    }
+}
+
+/// The first commit of a new repository is the package template, not GitHub's
+/// README. GitHub's Git data API needs a non-empty repository, so the repository
+/// is created with `auto_init` and the template commit, which has no parent,
+/// replaces that README commit on the default branch. Author, committer and
+/// dates are fixed, so a retry recreates the same commit and the same update.
+fn seed_template(
+    api: &impl RepositoryApi,
+    endpoint: &str,
+    branch: &str,
+    repository: &str,
+) -> Result<String> {
+    let failed = |error: devdesk_domain::Error| {
+        err(
+            "repository_seed_failed",
+            format!(
+                "仓库已创建，但写入模板首个提交失败：{}。可重试当前步骤，不会重复建仓",
+                error.message
+            ),
+        )
+    };
+    let id = package_id(repository);
+    let tree: Vec<Value> = PACKAGE_TEMPLATE
+        .iter()
+        .map(|(path, mode, body)| {
+            let text = String::from_utf8_lossy(body);
+            let content = if *path == "domain.json" {
+                text.replace("{{id}}", &id)
+            } else {
+                text.into_owned()
+            };
+            json!({"path": path, "mode": mode, "type": "blob", "content": content})
+        })
+        .collect();
+    let sha = |value: Option<Value>| {
+        value
+            .and_then(|value| value["sha"].as_str().map(str::to_owned))
+            .ok_or_else(|| {
+                err(
+                    "repository_seed_failed",
+                    "GitHub 没有返回模板提交的对象编号",
+                )
+            })
+    };
+    let tree = sha(api
+        .call(
+            "POST",
+            &format!("{endpoint}/git/trees"),
+            Some(json!({"tree": tree})),
+        )
+        .map_err(failed)?)?;
+    let signature = json!({"name": "DevDesk", "email": "devdesk@users.noreply.github.com",
+        "date": "2026-01-01T00:00:00Z"});
+    let commit = sha(api
+        .call(
+            "POST",
+            &format!("{endpoint}/git/commits"),
+            Some(
+                json!({"message": "chore: 从 DevDesk 领域包模板初始化", "tree": tree,
+                "parents": [], "author": signature, "committer": signature}),
+            ),
+        )
+        .map_err(failed)?)?;
+    api.call(
+        "PATCH",
+        &format!(
+            "{endpoint}/git/refs/heads/{}",
+            crate::github_delivery::segment(branch)
+        ),
+        Some(json!({"sha": commit, "force": true})),
+    )
+    .map_err(failed)?
+    .ok_or_else(|| {
+        err(
+            "repository_seed_failed",
+            "GitHub 没有确认默认分支已指向模板提交",
+        )
+    })?;
+    Ok(commit)
+}
+
 fn persist(path: &Path, value: &Value) -> Result<()> {
     reject_symlink(path)?;
     let temporary = path.with_extension("tmp");
@@ -221,6 +355,12 @@ pub(super) fn prepare(
                     "所选仓库还没有默认分支。请由工程岗位完成仓库初始化后重试查询",
                 )
             })?;
+        // A repository this operation created starts from the package template.
+        if request.mode == RepositoryMode::Create && journal["seed_commit"].is_null() {
+            let commit = seed_template(api, &endpoint, branch, &request.repository)?;
+            journal["seed_commit"] = json!(commit);
+            persist(&path, &journal)?;
+        }
         let commit = api
             .call(
                 "GET",
@@ -292,6 +432,9 @@ mod tests {
                 }
                 ("POST", "user/repos") => Ok(Some(row())),
                 ("GET", "repos/owner/new/commits/trunk") => Ok(Some(json!({"sha":"a".repeat(40)}))),
+                ("POST", "repos/owner/new/git/trees") => Ok(Some(json!({"sha":"t".repeat(40)}))),
+                ("POST", "repos/owner/new/git/commits") => Ok(Some(json!({"sha":"a".repeat(40)}))),
+                ("PATCH", "repos/owner/new/git/refs/heads/trunk") => Ok(Some(json!({"object":{}}))),
                 _ => panic!("unexpected request: {method} {endpoint}"),
             }
         }
@@ -339,11 +482,20 @@ mod tests {
             api.calls
                 .borrow()
                 .iter()
-                .filter(|call| call.starts_with("POST"))
+                .filter(|call| *call == "POST user/repos")
                 .count(),
             1
         );
-        assert_eq!(api.calls.borrow().len(), 4);
+        // Create, then the template commit replaces GitHub's README commit once.
+        assert_eq!(
+            api.calls
+                .borrow()
+                .iter()
+                .filter(|call| call.contains("/git/"))
+                .count(),
+            3
+        );
+        assert_eq!(api.calls.borrow().len(), 7);
         assert!(
             prepare(
                 &api,
@@ -355,6 +507,41 @@ mod tests {
             .is_err()
         );
         fs::remove_dir_all(root).unwrap();
+    }
+    /// The embedded template is the SDK's template directory, file for file.
+    #[test]
+    fn the_seeded_template_is_the_sdk_template() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/domain/templates/package-v3");
+        let mut on_disk = Vec::new();
+        let mut stack = vec![root.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else {
+                    let relative = path
+                        .strip_prefix(&root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    on_disk.push(if relative == "_gitignore" {
+                        ".gitignore".to_owned()
+                    } else {
+                        relative
+                    });
+                }
+            }
+        }
+        on_disk.sort();
+        let embedded: Vec<String> = PACKAGE_TEMPLATE
+            .iter()
+            .map(|(path, ..)| (*path).to_owned())
+            .collect();
+        assert_eq!(embedded, on_disk);
+        assert_eq!(package_id("owner/acme.report"), "acme.report");
+        assert_eq!(package_id("owner/-x"), "domain-package");
     }
     #[test]
     fn reuse_never_creates_and_existing_name_is_not_adopted() {
@@ -421,7 +608,7 @@ mod tests {
             api.calls
                 .borrow()
                 .iter()
-                .filter(|call| call.starts_with("POST"))
+                .filter(|call| *call == "POST user/repos")
                 .count(),
             1
         );

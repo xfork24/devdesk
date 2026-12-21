@@ -1,0 +1,392 @@
+{
+  "id": "domain-onboarding.lifecycle",
+  "title": "领域接入与交接",
+  "version": 1,
+  "handler": "domain-onboarding.lifecycle",
+  "catalog": true,
+  "max_files": 24,
+  "modes": [
+    "interactive"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "intent": {
+        "enum": [
+          "create",
+          "add",
+          "modify"
+        ],
+        "type": "string"
+      },
+      "title": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 200
+      },
+      "request": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 6000
+      },
+      "frontend": {
+        "enum": [
+          "external",
+          "internal",
+          "workbench",
+          "headless"
+        ]
+      },
+      "delivery_modes": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "enum": [
+            "none",
+            "interactive"
+          ]
+        },
+        "uniqueItems": true
+      },
+      "naming": {
+        "description": "工作台显示的名称：新建领域包的包名、本次业务的服务页签名。写入委托的验收标准。",
+        "type": "object",
+        "properties": {
+          "package_title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 64
+          },
+          "service_title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false
+      },
+      "previous_request_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "feedback_ids": {
+        "description": "Reports on this business's service requests (service.feedback) that this adjustment answers.",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 32,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "target": {
+        "type": "object",
+        "properties": {
+          "business_id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+          },
+          "baseline_ref": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "business_id",
+          "baseline_ref"
+        ],
+        "additionalProperties": false
+      },
+      "repository_request": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "create",
+              "reuse"
+            ]
+          },
+          "repository": {
+            "type": "string",
+            "maxLength": 140,
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          },
+          "private": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "repository",
+          "private"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "intent",
+      "title",
+      "request",
+      "frontend",
+      "delivery_modes"
+    ],
+    "additionalProperties": false,
+    "if": {
+      "properties": {
+        "intent": {
+          "const": "create"
+        }
+      }
+    },
+    "then": {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "target"
+            ]
+          },
+          {
+            "required": [
+              "previous_request_id"
+            ]
+          },
+          {
+            "required": [
+              "feedback_ids"
+            ]
+          }
+        ]
+      }
+    },
+    "else": {
+      "required": [
+        "target"
+      ]
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "business_id": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+      },
+      "package_version": {
+        "type": "string",
+        "minLength": 1
+      },
+      "package_digest": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "services": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "deployment_ref": {
+        "type": "string",
+        "minLength": 1
+      },
+      "first_use_ref": {
+        "type": "string",
+        "minLength": 1
+      },
+      "evidence_files": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "instructions": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "business_id",
+      "package_version",
+      "package_digest",
+      "services",
+      "deployment_ref",
+      "first_use_ref",
+      "evidence_files",
+      "instructions"
+    ],
+    "additionalProperties": false
+  },
+  "dependencies": [
+    {
+      "service": "software-development.feasibility",
+      "version": 1
+    },
+    {
+      "service": "software-development.solution-design",
+      "version": 1
+    },
+    {
+      "service": "software-development.prototype",
+      "version": 1
+    },
+    {
+      "service": "software-development.verification",
+      "version": 1
+    },
+    {
+      "service": "software-development.package-delivery",
+      "version": 1
+    },
+    {
+      "service": "software-development.package-change",
+      "version": 1
+    },
+    {
+      "service": "software-development.package-repair",
+      "version": 1
+    }
+  ],
+  "operations": {
+    "receive": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "intake",
+      "fixed": {
+        "type_ref": "domain-onboarding.onboarding:10"
+      }
+    },
+    "launch": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "effect": "start",
+      "fixed": {
+        "workflow_ref": "domain-onboarding.onboarding:10",
+        "standard_ref": "domain-onboarding.standard:16"
+      }
+    },
+    "link": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "track",
+      "fixed": {
+        "type_ref": "domain-onboarding.tracking:1"
+      }
+    },
+    "inspectBaseline": {
+      "kind": "query",
+      "target": "query.domain.extension_targets",
+      "effect": "status"
+    },
+    "snapshot": {
+      "target": "query.workflow_release",
+      "kind": "query",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "snapshot"
+      }
+    },
+    "tickets": {
+      "target": "query.workflow_delegation",
+      "kind": "query",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "tickets"
+      }
+    },
+    "answerStep": {
+      "target": "workflow.step.input",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "respond",
+        "internal_question_prefix": "@study"
+      }
+    },
+    "returnStep": {
+      "target": "workflow.step.rework",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "rework",
+        "return_inputs": {
+          "definition": "draft",
+          "acceptance:model": "draft"
+        }
+      }
+    },
+    "approveDefinition": {
+      "target": "workflow.step.confirm",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "decide",
+        "decision": "definition",
+        "role": "approver",
+        "include_resolutions": true
+      }
+    },
+    "approveAcceptance": {
+      "target": "workflow.step.confirm",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "decide",
+        "decision": "acceptance",
+        "role": "approver"
+      }
+    },
+    "approveRelease": {
+      "target": "workflow.step.confirm",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "decide",
+        "decision": "release",
+        "role": "release_approver"
+      }
+    },
+    "authorize": {
+      "target": "domain.entity.put",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "authorize",
+        "decision": "definition",
+        "role": "developer_authorizer",
+        "type_ref": "domain-onboarding.authorization:1",
+        "services": {
+          "create": "software-development.package-delivery",
+          "add": "software-development.package-delivery",
+          "modify": "software-development.package-change"
+        }
+      }
+    }
+  }
+}

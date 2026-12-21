@@ -1,0 +1,139 @@
+{
+  "id": "software-development.solution-design",
+  "version": 1,
+  "title": "方案设计",
+  "internal": true,
+  "handler": "software-development.solution-design",
+  "modes": [
+    "none",
+    "interactive"
+  ],
+  "max_files": 0,
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "question_id",
+      "model_revision",
+      "clauses",
+      "question",
+      "constraints",
+      "alternatives"
+    ],
+    "properties": {
+      "question_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "model_revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "clauses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "question": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "constraints": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "alternatives": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 2,
+        "maxItems": 8
+      },
+      "examples": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "minItems": 1,
+        "maxItems": 64
+      }
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "service",
+      "question_id",
+      "model_revision",
+      "clauses",
+      "conclusion",
+      "evidence",
+      "limitations",
+      "unknowns"
+    ],
+    "properties": {
+      "service": {
+        "const": "software-development.solution-design"
+      },
+      "question_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "model_revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "clauses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "conclusion": {
+        "enum": [
+          "supported",
+          "conditional",
+          "refuted",
+          "insufficient"
+        ]
+      },
+      "evidence": {
+        "type": "array",
+        "minItems": 1
+      },
+      "limitations": {
+        "type": "array"
+      },
+      "unknowns": {
+        "type": "array"
+      }
+    }
+  },
+  "uses": {
+    "shared": {
+      "technical-task": "^1.0.0"
+    }
+  }
+}

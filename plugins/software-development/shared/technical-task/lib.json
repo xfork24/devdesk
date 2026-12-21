@@ -1,0 +1,5 @@
+{
+  "name": "technical-task",
+  "version": "1.0.0",
+  "exports": ["technicalTask"]
+}

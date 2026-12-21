@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Failure } from "./sdk.mjs";
+import { isV3, mergeServices } from "./layout.mjs";
+import { TEMPLATE_ID, TEMPLATE_VERSION } from "./template.mjs";
 
 /** The platform's standard service page for one service: the fixed template
  * followed by one line naming the service. Both acceptance checks compare a
@@ -27,7 +29,11 @@ export function servicePageModule(service) {
 export function writeServicePage(directory, serviceId) {
   const manifestPath = path.join(directory, "domain.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const offered = (manifest.services ?? []).filter((s) =>
+  // 包结构 v3 的服务契约在 services/<服务>/service.json。
+  const services = isV3(directory)
+    ? (mergeServices(directory, manifest).declared.services ?? [])
+    : (manifest.services ?? []);
+  const offered = services.filter((s) =>
     serviceId
       ? s.id === serviceId
       : typeof s.handler === "string" && s.internal !== true,
@@ -241,20 +247,31 @@ export function compileService(model) {
   );
   const context = { mapping, nonempty, file: model.file };
   const handler = service.id + ".process";
+  // 包结构 v3：服务契约、处理器源码、测试和变更记录都在 services/<服务短名>/。
+  const short = service.id.slice(domain.id.length + 1);
+  check(/^[a-z0-9][a-z0-9-]{0,63}$/.test(short), "服务短名只能用小写字母、数字和 -");
+  const directory = `services/${short}`;
   const declaration = {
     id: domain.id,
     version: domain.version,
-    exclude: ["tests"],
+    template: { id: TEMPLATE_ID, version: TEMPLATE_VERSION },
     workbench: false,
     businesses: [
       { ...business, services: [{ id: service.id, version: service.version }] },
     ],
-    services: [{ ...service, handler }],
-    runtime: { entry: "runtime/worker.mjs", handlers: { [handler]: {} } },
+    runtime: {
+      entry: "runtime/worker.mjs",
+      handlers: { [handler]: { entry: `${directory}/handler.mjs` } },
+    },
   };
   const files = new Map([["domain.json", declaration]]);
+  files.set(`${directory}/service.json`, { ...service, handler });
   files.set(
-    declaration.runtime.entry,
+    `${directory}/CHANGELOG.md`,
+    `# ${service.id}\n\n## v${service.version}\n\n- 由声明模型生成。\n`,
+  );
+  files.set(
+    `${directory}/src/handler.mjs`,
     [
       "const spec = " + JSON.stringify(context) + ";",
       "function process({input, state, receipt}) {",
@@ -268,11 +285,11 @@ export function compileService(model) {
     ].join("\n"),
   );
   files.set(
-    "tests/service.test.mjs",
+    `${directory}/tests/service.test.mjs`,
     [
       'import assert from "node:assert/strict";',
       'import test from "node:test";',
-      'import { handlers } from "../runtime/worker.mjs";',
+      'import { handlers } from "../src/handler.mjs";',
       'test("declared service mapping",()=>{',
       "  const run=handlers[" + JSON.stringify(handler) + "];",
       "  const input=" + JSON.stringify(example) + ";",

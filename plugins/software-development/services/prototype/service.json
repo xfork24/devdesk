@@ -1,0 +1,167 @@
+{
+  "id": "software-development.prototype",
+  "version": 1,
+  "title": "隔离原型试验",
+  "internal": true,
+  "handler": "software-development.prototype",
+  "modes": [
+    "none",
+    "interactive"
+  ],
+  "max_files": 0,
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "question_id",
+      "model_revision",
+      "clauses",
+      "question",
+      "hypothesis",
+      "cases",
+      "stop_after"
+    ],
+    "properties": {
+      "question_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "model_revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "clauses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "question": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "hypothesis": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "transform": {
+        "enum": [
+          "identity",
+          "trim",
+          "sum",
+          "group_sum"
+        ]
+      },
+      "cases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "input",
+            "expected"
+          ],
+          "properties": {
+            "input": {},
+            "expected": {}
+          },
+          "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 32
+      },
+      "stop_after": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 32
+      }
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "service",
+      "question_id",
+      "model_revision",
+      "clauses",
+      "conclusion",
+      "evidence",
+      "limitations",
+      "unknowns",
+      "cases",
+      "findings",
+      "candidate_sha256",
+      "cleanup"
+    ],
+    "properties": {
+      "service": {
+        "const": "software-development.prototype"
+      },
+      "question_id": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 512
+      },
+      "model_revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "clauses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 512
+        },
+        "minItems": 1,
+        "maxItems": 16
+      },
+      "conclusion": {
+        "enum": [
+          "supported",
+          "conditional",
+          "refuted",
+          "insufficient"
+        ]
+      },
+      "evidence": {
+        "type": "array",
+        "minItems": 1
+      },
+      "limitations": {
+        "type": "array"
+      },
+      "unknowns": {
+        "type": "array"
+      },
+      "cases": {
+        "type": "array"
+      },
+      "findings": {
+        "type": "array"
+      },
+      "candidate_sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "cleanup": {
+        "type": "object",
+        "required": [
+          "status",
+          "retained_files"
+        ]
+      }
+    }
+  },
+  "uses": {
+    "shared": {
+      "technical-task": "^1.0.0"
+    }
+  }
+}

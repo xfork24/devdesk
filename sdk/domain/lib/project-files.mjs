@@ -9,6 +9,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { Failure } from "./sdk.mjs";
+import { isV3 } from "./layout.mjs";
+import { writeTemplateFiles } from "./template.mjs";
 
 function ignoreDist(directory) {
   const file = path.join(directory, ".gitignore");
@@ -37,7 +39,13 @@ export function defaultArchive(directory, { id, version }) {
   return path.join(dist, `${id}-${version}.zip`);
 }
 
+// v2 包写 build.sh/BUILD.md；v3 包（生成器产出 services/ 时）写模板的托管文件和记录。
 export function writeBuildFiles(directory) {
+  if (isV3(directory)) {
+    writeTemplateFiles(directory);
+    ignoreDist(directory);
+    return;
+  }
   for (const name of ["build.sh", "BUILD.md"]) {
     const dest = path.join(directory, name);
     if (lstatSync(dest, { throwIfNoEntry: false })) continue;

@@ -160,13 +160,15 @@ package_target() {
       name="devdesk-domain-sdk-$version"
       mkdir -p "$stage/$name/schemas" "$stage/$name/kernel" "$stage/$name/web"
       cp -R sdk/domain/cli sdk/domain/lib sdk/domain/worker sdk/domain/package.json \
-         sdk/domain/vite.mjs sdk/domain/eslint.mjs sdk/domain/tsconfig.web.json "$stage/$name/"
+         sdk/domain/vite.mjs sdk/domain/eslint.mjs sdk/domain/tsconfig.web.json \
+         sdk/domain/testing.mjs sdk/domain/templates sdk/domain/rules "$stage/$name/"
       web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
       # @devdesk/service-client: the bearer client for external platforms.
       mkdir -p "$stage/$name/service-client"
       cp sdk/service-client/package.json sdk/service-client/index.mjs sdk/service-client/index.d.ts \
          sdk/service-client/types.d.ts "$stage/$name/service-client/"
-      cp schemas/domain-package.schema.json schemas/domain-contributions.schema.json \
+      cp schemas/domain-package.schema.json schemas/domain-service.schema.json \
+         schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
          schemas/workflow.schema.json schemas/rpc.schema.json schemas/service-api.schema.json \

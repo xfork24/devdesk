@@ -14,7 +14,8 @@
     "./worker": "./worker/bootstrap.mjs",
     "./wasm": "./lib/wasm.mjs",
     "./wasm-runner": "./worker/wasm-runner.mjs",
-    "./schemas/*": "./schemas/*"
+    "./schemas/*": "./schemas/*",
+    "./testing": "./testing.mjs"
   },
   "engines": {
     "node": ">=24"
@@ -30,6 +31,9 @@
     "eslint.mjs",
     "tsconfig.web.json",
     "catalog.json",
-    "requirements.txt"
+    "requirements.txt",
+    "testing.mjs",
+    "templates",
+    "rules"
   ]
 }

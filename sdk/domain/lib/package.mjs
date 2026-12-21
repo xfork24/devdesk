@@ -7,6 +7,7 @@ import { Failure, readJson } from "./sdk.mjs";
 import { usageIndex } from "./usage-index.mjs";
 import { assembleWorkbench } from "./workbench.mjs";
 import { lowerPhases } from "./phase-workflow.mjs";
+import { RUNTIME_STUB, bundleServices, isSourceOnly, isV3, mergeServices } from "./layout.mjs";
 
 // Where a source keeps its references to other sources.
 export const REFERENCE_FIELDS = [
@@ -163,12 +164,33 @@ export function readCatalog(directory, types) {
 // `assets` bring in what was built elsewhere under a fixed prefix; `strip` removes a top
 // level block and the files under it, for a runtime-only package.
 export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
-  const declared = readJson(path.join(directory, "domain.json"));
+  let declared = readJson(path.join(directory, "domain.json"));
+  checkTemplateField(declared);
   const files = new Map(
     [...collectFiles(directory, [...(declared.assets ?? []), ...assets], declared.exclude)].map(
       ([name, file]) => [name, readFileSync(file)],
     ),
   );
+  // 包结构 v3：服务契约来自 services/<目录>/service.json，处理器源码链接成单文件，
+  // 源码目录不进 ZIP。清单形状与 v2 相同。
+  let layout = { version: 2, bundles: [] };
+  if (isV3(directory)) {
+    const merged = mergeServices(directory, declared);
+    declared = merged.declared;
+    for (const name of [...files.keys()]) if (isSourceOnly(name, merged.dirs)) files.delete(name);
+    const built = bundleServices(directory, merged.dirs, merged.libs);
+    for (const [name, body] of built.files) files.set(name, body);
+    const entry = declared.runtime?.entry;
+    const handlers = Object.values(declared.runtime?.handlers ?? {});
+    if (entry && !files.has(entry) && handlers.length && handlers.every((handler) => handler?.entry))
+      files.set(entry, Buffer.from(RUNTIME_STUB));
+    layout = {
+      version: 3,
+      bundles: built.report,
+      shared: [...merged.libs.values()].map(({ name, version }) => ({ name, version })),
+      contracts: merged.sourceContracts,
+    };
+  }
   let catalog = { sources: [], usage: null, declaredUsage: null };
   if (existsSync(path.join(directory, "catalog", "manifest.json"))) {
     const types = readJson(path.join(sdk.schemas, "template-manifest.schema.json"))
@@ -212,7 +234,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       throw new Failure("领域服务处理器未注册");
     // One directory per service: the handler's own module must be in the package.
     const own = service.handler && described.runtime.handlers[service.handler].entry;
-    if (own && !existsSync(path.join(directory, own)))
+    if (own && !files.has(own))
       throw new Failure(`领域服务 ${service.id} 的处理器入口 ${own} 不在包内`);
     if ((service.min_files ?? 0) > (service.max_files ?? 0))
       throw new Failure("领域服务的最小文件数超过最大文件数");
@@ -281,7 +303,18 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
     ]),
   );
   files.set("manifest.json", json(manifest));
-  return { manifest, files, sources: catalog.sources, usage: catalog.usage, declaredUsage: catalog.declaredUsage };
+  return { manifest, files, sources: catalog.sources, usage: catalog.usage, declaredUsage: catalog.declaredUsage, layout };
+}
+
+// domain.json 的 template 字段（只在源码里，不进清单）：生成本仓库的模板。
+function checkTemplateField(declared) {
+  const template = declared.template;
+  if (template === undefined) return;
+  if (!template || typeof template !== "object" || Array.isArray(template) ||
+      Object.keys(template).some((key) => !["id", "version"].includes(key)) ||
+      !/^[a-z0-9][a-z0-9.-]{0,63}$/.test(template.id ?? "") ||
+      !/^\d+\.\d+\.\d+$/.test(template.version ?? ""))
+    throw new Failure("domain.json 的 template 只能是 { id, version }，version 为 semver");
 }
 
 // The platform handlers the package reaches through the tools it publishes or adopts.

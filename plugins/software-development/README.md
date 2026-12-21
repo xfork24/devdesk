@@ -15,7 +15,7 @@
 Capability 的 Spec 按实际交付选择。Software Architect 同时引用设计文档和任务计划规范。通用工程 Capability 引用平台证据规范，供核对 Git、测试和审核证据。
 
 - L2 的 `catalog/` 保存软件开发源定义及正文。包不发布内核处理器的工具定义，也不发布工程扩展的（`tests.*`、`git.*`、`workspace.*`）：前者在 `kernel/core`，后者在 `kernel/engineering`，包通过 `requires.extensions` 取得工程扩展的工具，再在 Capability 与工作流里采用。Feature 和 Task 通过 `operation_evidence` 绑定已接纳的源发布、评审、测试、批准和同步结果。
-- L2 的 `runtime/worker.mjs` 提供仓库接入、Git 快照上的测试入口识别、分支命名、PR 文案及交付证据判断。它是纯模块，只导出处理器表 `handlers`，由内核的 worker 引导模块加载和调用；拒绝时抛出带代码的 Error。测试报告器也随包发布。
+- L2 的领域服务按包结构 v3 放在 `services/<服务短名>/`（契约 `service.json`、入口 `src/handler.mjs`），共用代码在 `shared/`（`technical-task`、`delivery-observer`），由 SDK 构建时链接成每个服务一个文件。`runtime/worker.mjs` 只放扩展钩子：仓库接入、Git 快照上的测试入口识别、分支命名、PR 文案及交付证据判断。它是纯模块，只导出处理器表 `handlers`，由内核的 worker 引导模块加载和调用；拒绝时抛出带代码的 Error。测试报告器也随包发布。
 - L3 的 `web/` 声明分支队列、交付工作台和工程设置，呈现目标为 `web.react`、Web SDK 主版本 1，使用 Web Core 的组件套件。
 
 ```bash

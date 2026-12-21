@@ -8,21 +8,30 @@
 - 契约写明：`id`、`version`（整数）、`title`、调用方式 `modes`（`none` 静默、`interactive` 交互）、`input_schema`、`output_schema`、交互协议 `interactions`（角色、动作、`answer_schema`）、文件范围 `min_files`/`max_files`/`materials`、查询和命令 `operations`/`resources`、对其他服务的调用 `dependencies`。
 - 下面这些都从这一份契约读，不另写一份：JSON-RPC 和 REST 两种绑定的参数校验、`service.describe` 的输出、按服务版本生成的 OpenAPI、委托的验收标准（R2–R7 就是"交付的契约等于已签契约"）、Host 运行时对输入输出的校验。
 
-## 2. 代码：一个服务一个目录
+## 2. 代码：一个服务一个目录（包结构 v3）
 
 ```
-domain.json
-services/<服务短名>/handler.mjs      该服务的处理器模块，单文件、零依赖
-services/<服务短名>/tests/*.test.mjs  该服务的测试（SDK test 运行，不进 ZIP）
-runtime/worker.mjs                    没有独立目录的处理器（可以为空）
-tests/                                包级测试
+domain.json                           包元数据：id、version、businesses、requires、runtime、template
+services/<服务短名>/service.json       服务契约（domain-service.schema.json），id 为 <包 id>.<服务短名>
+services/<服务短名>/src/handler.mjs    该服务的入口，可以 import 本目录 src/ 下的私有模块和声明过的共享库
+services/<服务短名>/tests/*.test.mjs   该服务的测试（SDK test 运行，不进 ZIP）
+services/<服务短名>/fixtures/*.json    按 Host 协议回放的样例（模板的包级测试入口运行，不进 ZIP）
+services/<服务短名>/CHANGELOG.md       该服务的变更记录
+shared/<库名>/lib.json                 { name, version（semver）, exports（公开名称） }
+shared/<库名>/src/index.mjs            共享库的唯一公开入口
+runtime/worker.mjs                    没有服务契约的扩展钩子；全部处理器都在 services/ 下时由 SDK 写占位
+.devdesk/template.json                模板版本和托管文件哈希
 ui/                                   业务页面
 ```
 
-- `domain.json` 的 `runtime.handlers.<处理器>.entry` 指向该服务的模块。没有 `entry` 的处理器在 `runtime.entry` 里运行，这是旧包的单文件写法，仍然有效。
-- 每个模块在自己的 worker 里运行（worker 按包摘要和模块路径区分）。一个服务的模块加载失败或卡死，不影响同包的其他服务；模块之间不能 import，也不共享内存状态。
-- Host 和 SDK 都要求模块是 `services/` 下的 `.mjs` 文件且在包内；SDK `test` 逐个模块握手，核对它导出的处理器正好是清单里归它的那些。
-- 每个服务有两个摘要（`service_manifest` 的 `service_digests`，键为 `id:version`）：契约摘要是它在 `services[]` 里的条目，代码摘要是它的模块字节。有独立模块的服务，改别的服务不会改变它的摘要；共用 `runtime/worker.mjs` 的服务共用一个代码摘要。
+- 契约写在 `services/<服务短名>/service.json`，SDK 的 `check/test/build` 把它合并进清单的 `services[]`。ZIP 里的清单与 v2 形状相同，Host 不需要知道源码是哪种结构。`domain.json` 里内联的 `services[]` 仍然有效，但一个服务只能写在一处。
+- `service.json` 可以多写三项只在源码里的字段：`uses`（`shared` 用到的共享库及 semver 约束，`services` 调用的服务）、`owns`（拥有的实体类型和资源）、`limits`（内存、超时、并发）。本期 SDK 只用 `uses` 做构建，三项都不写进清单，所以不影响契约摘要；`owns`、`limits` 由后续 Host 阶段（隔离计划 S4）启用。
+- `domain.json` 的 `runtime.handlers.<处理器>.entry` 写 `services/<服务短名>/handler.mjs`。这个文件由 SDK 构建生成：入口连同它的私有模块和声明过的共享库链接成**一个文件**，Host 的 worker 仍只挂载一个文件，协议不变。链接器逐字保留各模块源码（只去掉 import 语句和 export 关键字），所以函数源码、行为都不变。
+- 导入边界在构建时检查：服务只能 import 自己的 `src/` 和 `uses.shared` 声明过的库（`#shared/<库名>`）；不能 import 其他服务、未声明的库、库的内部文件、包外文件、`node:` 模块或 npm 包。违规构建失败，并指出文件和行号。
+- 每个模块在自己的 worker 里运行（worker 按包摘要和模块路径区分）。一个服务的模块加载失败或卡死，不影响同包的其他服务；模块之间不共享内存状态。
+- Host 和 SDK 都要求模块是 `services/` 下的 `.mjs` 文件且在包内；SDK `test` 逐个模块握手（用链接后的单文件，与 Host 运行的字节相同），核对它导出的处理器正好是清单里归它的那些。
+- 每个服务有两个摘要（`service_manifest` 的 `service_digests`，键为 `id:version`）：契约摘要是它在 `services[]` 里的条目（按键排序的紧凑 JSON 的 SHA-256），代码摘要是它的模块字节，v3 即链接后的单文件。SDK 的 `devdesk-domain digests`/`ci` 用同一算法，两边共用 `sdk/domain/tests/fixtures/service-digests.json` 用例表。改一个服务不会改变别的服务的摘要；改共享库会改变所有用到它的服务的代码摘要，`ci --baseline` 的报告按库列出受影响的服务。共用 `runtime/worker.mjs` 的旧包服务共用一个代码摘要。
+- 旧包用 `devdesk-domain migrate --to v3` 迁移。迁移会把代码摘要按打包口径重新计算一次（基线切换），契约摘要不变。
 
 ## 3. 外部应用怎么调用
 
@@ -36,7 +45,7 @@ ui/                                   业务页面
 ## 4. 改动：只改被委托的服务
 
 - 修改已有业务时，委托的验收标准带 `unchanged_services`（R10）：基线包里除被修改服务以外的每个服务，契约摘要不变；有独立模块的，模块路径和代码摘要也不变；不得删除。两侧各自从基线归档读出摘要比对。
-- 软件开发的编写技能（domain-package-authoring v6）要求按服务分目录，只改被委托服务的目录；提交前用 `git diff --stat` 自查。
+- 软件开发的编写技能（domain-package-authoring v8）要求按包结构 v3 分目录，改动不得超出委托列出的服务目录，以及显式升级的共享库；提交前用 `devdesk-domain ci . --baseline <基线> --changed <服务短名,…>` 自查，未列出的服务两个摘要必须逐字节不变。编写规则以 SDK 为唯一来源（`devdesk-domain rules`）。
 - 公开验收用例由 Host 在实施方候选核验时跑一次，委托方采信 Host 出具的验收回执（见验收标准文档的"验收回执"一节）。
 
 ## 5. 上线：只等被替换的服务排空

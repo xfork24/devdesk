@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // devdesk-domain: full standalone third-party domain package CLI.
 //
-//   devdesk-domain init <id> [DIR] [--runtime mjs|wasm] scaffold a runnable domain package + tests
+//   devdesk-domain init <id> [DIR] [--layout v2] [--runtime mjs|wasm]  package from the v3 template (v2: single worker)
+//   devdesk-domain add-service <name> [DIR] [--business B] [--title T] [--shared a,b]  new services/<name>/
+//   devdesk-domain add-shared <lib> [DIR]              new shared/<lib>/
+//   devdesk-domain template upgrade [DIR]              overwrite the managed template files and show the diff
+//   devdesk-domain rules [--check FILE | --write FILE] print the authoring rules (the SDK is their only source)
+//   devdesk-domain ci [DIR] [--baseline ZIP|DIR] [--changed a,b] [--out FILE]  check, test, build, digest report (R10)
+//   devdesk-domain digests [DIR|ZIP] [--baseline ZIP|DIR]  each service's contract and code digests
+//   devdesk-domain migrate --to v3 [DIR]               split a v2 single-file worker into services/ and shared/
 //   devdesk-domain check [DIR] [--write]              schema, namespace, closure, handlers, styles
 //   devdesk-domain test [DIR]                         run worker handshake + handler/unit tests
 //   devdesk-domain build [DIR] [--out FILE]           check and write deterministic ZIP (optional --sign-key)
@@ -38,6 +45,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import {auditExecution,auditTeam,definitionOf,previewTeam,teamArchive,implementedTeam,changeDraft} from "../lib/team-audit.mjs";
 import { assemble } from "../lib/package.mjs";
@@ -57,6 +65,9 @@ import { inspectWasmModule, wasmNodeArgs } from "../lib/wasm.mjs";
 import { writeWasmScaffold } from "../lib/wasm-scaffold.mjs";
 import { writeServicePage } from "../lib/service-model.mjs";
 import { zip } from "../lib/zip.mjs";
+import { addService, addShared, initPackage, managedProblems, refreshSdkRecord, upgradeTemplate } from "../lib/template.mjs";
+import { blockIsCurrent, readRules, syncBlock } from "../lib/rules.mjs";
+import { digestReport, packageOf, runCi } from "../lib/ci.mjs";
 
 const fail = (message) => {
   console.error(`devdesk-domain: ${message}`);
@@ -296,6 +307,13 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
       label: "manifest",
     },
   ];
+  // v3 的服务契约连同只在源码里的 uses/owns/limits 按服务契约 schema 校验。
+  for (const contract of assembled.layout?.contracts ?? [])
+    asked.push({
+      schema: "domain-service.schema.json",
+      instance: contract,
+      label: `service ${contract.id}`,
+    });
   for (const source of assembled.sources)
     if (source.type === "workflow")
       asked.push({
@@ -344,6 +362,7 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
     }
   }
   problems.push(
+    ...managedProblems(directory),
     ...negotiate(sdk.catalog, assembled.manifest.requires),
     ...toolProblems(assembled, sdk),
     ...styleProblems(assembled),
@@ -369,6 +388,7 @@ function describeWorker({
   directory,
   entry,
   wasmBytes,
+  moduleBytes,
   bootstrap,
   wasmRunner,
 }) {
@@ -394,6 +414,17 @@ function describeWorker({
         [...wasmNodeArgs, wasmRunner, module],
         options,
       );
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  }
+  // 和 Host 一样只给 worker 这一个文件：v3 的服务模块是链接后的单文件，不在源码目录里。
+  if (moduleBytes) {
+    const temporary = mkdtempSync(path.join(os.tmpdir(), "devdesk-module-describe-"));
+    try {
+      const module = path.join(temporary, "entry.mjs");
+      writeFileSync(module, moduleBytes);
+      return spawnSync(process.execPath, [bootstrap, module], options);
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }
@@ -425,6 +456,7 @@ function testPackage(directory, sdk) {
         wasmBytes: entry.endsWith(".wasm")
           ? assembled.files.get(entry)
           : undefined,
+        moduleBytes: entry.endsWith(".mjs") ? assembled.files.get(entry) : undefined,
         bootstrap,
         wasmRunner,
       });
@@ -454,13 +486,15 @@ function testPackage(directory, sdk) {
   // The package's tests: tests/ (and the older test/) at the top, and each
   // service's own services/<id>/tests/.
   const testDirs = ["tests", "test"].map((name) => path.join(directory, name));
-  const servicesDir = path.join(directory, "services");
-  if (existsSync(servicesDir))
-    for (const service of readdirSync(servicesDir, { withFileTypes: true }).sort((a, b) =>
-      byText(a.name, b.name),
-    ))
-      if (service.isDirectory())
-        testDirs.push(path.join(servicesDir, service.name, "tests"));
+  // 每个服务和每个共享库各自的 tests/。
+  for (const area of ["services", "shared"]) {
+    const root = path.join(directory, area);
+    if (existsSync(root))
+      for (const item of readdirSync(root, { withFileTypes: true }).sort((a, b) =>
+        byText(a.name, b.name),
+      ))
+        if (item.isDirectory()) testDirs.push(path.join(root, item.name, "tests"));
+  }
   {
     const files = testDirs
       .filter((dir) => existsSync(dir))
@@ -476,6 +510,8 @@ function testPackage(directory, sdk) {
         DEVDESK_WORKER_BOOTSTRAP: bootstrap,
         DEVDESK_WASM_RUNNER: wasmRunner,
         DEVDESK_PACKAGE_DIR: directory,
+        // 模板的测试入口经它找到 SDK 测试夹具，不依赖 node_modules。
+        DEVDESK_SDK_TESTING: pathToFileURL(path.join(sdk.root, "testing.mjs")).href,
       };
       const run = spawnSync(process.execPath, ["--test", ...files], {
         cwd: directory,
@@ -610,8 +646,17 @@ try {
     const runtime = flag("--runtime") ? option("--runtime") : "mjs";
     if (!["mjs", "wasm"].includes(runtime))
       throw new Failure("init --runtime 需要 mjs 或 wasm");
+    const layout = option("--layout") ?? (runtime === "wasm" ? "v2" : "v3");
+    if (!["v2", "v3"].includes(layout)) throw new Failure("init --layout 需要 v2 或 v3");
+    if (layout === "v3" && runtime === "wasm")
+      throw new Failure("WASM 运行端只有一个入口，不能按服务分目录；请用 --layout v2");
     if (existsSync(path.join(directory, "domain.json")))
       throw new Failure(`${directory} 已经是一个领域包`);
+    if (layout === "v3") {
+      const written = initPackage(directory, id);
+      console.log(`devdesk-domain: 已从模板生成 ${directory}（${written.length} 个文件）；用 add-service 添加服务`);
+      process.exit(0);
+    }
     mkdirSync(path.join(directory, "runtime"), { recursive: true });
     mkdirSync(path.join(directory, "tests"), { recursive: true });
     const handler = `${id}.ping`;
@@ -753,6 +798,58 @@ try {
         }, 200);
       });
     }
+  } else if (command === "add-service") {
+    if (!positional()) throw new Failure("add-service 需要服务短名");
+    const result = addService(path.resolve(positional(1) ?? "."), positional(), {
+      business: option("--business"),
+      title: option("--title"),
+      shared: option("--shared") ? option("--shared").split(",").filter(Boolean) : [],
+    });
+    console.log(`devdesk-domain: 已生成 ${result.directory}（${result.id}，业务 ${result.business}）`);
+  } else if (command === "add-shared") {
+    if (!positional()) throw new Failure("add-shared 需要库名");
+    const result = addShared(path.resolve(positional(1) ?? "."), positional());
+    console.log(`devdesk-domain: 已生成 ${result.directory}；在服务的 service.json 里声明 uses.shared 后使用`);
+  } else if (command === "template") {
+    if (positional() === "upgrade") {
+      const { record, diff } = upgradeTemplate(path.resolve(positional(1) ?? "."));
+      process.stdout.write(diff || "托管文件已是最新。\n");
+      console.log(`devdesk-domain: 模板 ${record.id}@${record.version}（SDK ${record.sdk}）`);
+    } else if (positional() === "refresh-sdk") {
+      console.log(`devdesk-domain: 已重写 ${refreshSdkRecord()}`);
+    } else throw new Failure("用法：devdesk-domain template upgrade [DIR]");
+  } else if (command === "rules") {
+    const file = option("--check") ?? option("--write");
+    if (!file) {
+      process.stdout.write(readRules().text);
+    } else {
+      const text = readFileSync(file, "utf8");
+      if (flag("--write")) {
+        writeFileSync(file, syncBlock(text));
+        console.log(`devdesk-domain: 已刷新 ${file} 的规则区块（sha256=${readRules().digest}）`);
+      } else if (!blockIsCurrent(text))
+        throw new Failure(`${file} 的规则区块与 SDK 不一致；运行 devdesk-domain rules --write ${file}`);
+      else console.log(`devdesk-domain: ${file} 的规则区块与 SDK 一致（sha256=${readRules().digest}）`);
+    }
+  } else if (command === "ci") {
+    const sdk = targetSdk();
+    const report = runCi(path.resolve(positional() ?? "."), sdk, {
+      checkPackage, testPackage, buildArchive,
+      baseline: option("--baseline") && path.resolve(option("--baseline")),
+      changed: option("--changed")?.split(",").filter(Boolean),
+      outFile: option("--out"),
+    });
+    console.log(JSON.stringify(report, null, 2));
+  } else if (command === "digests") {
+    const sdk = targetSdk();
+    const current = packageOf(path.resolve(positional() ?? "."), sdk);
+    const baseline = option("--baseline") ? packageOf(path.resolve(option("--baseline")), sdk) : undefined;
+    console.log(JSON.stringify(digestReport(current, baseline), null, 2));
+  } else if (command === "migrate") {
+    if (option("--to") !== "v3") throw new Failure("用法：devdesk-domain migrate --to v3 [DIR]");
+    const { migrateToV3 } = await import("../lib/migrate.mjs");
+    const report = migrateToV3(path.resolve(positional() ?? "."));
+    console.log(JSON.stringify(report, null, 2));
   } else if (command === "joint-compare") {
     if (!positional(1)) throw new Failure("joint-compare 需要两份独立汇总");
     console.log(JSON.stringify(compareJoint(readJson(positional()), readJson(positional(1))), null, 2));
@@ -1116,7 +1213,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
+      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
     );
   }
 } catch (error) {

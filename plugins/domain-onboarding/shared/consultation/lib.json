@@ -1,0 +1,7 @@
+{
+  "name": "consultation",
+  "version": "1.0.0",
+  "exports": [
+    "consultation"
+  ]
+}

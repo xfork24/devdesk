@@ -1,0 +1,78 @@
+# AGENTS.md
+
+托管文件：由 `devdesk-domain template upgrade` 整份覆盖，不要手改。本仓库自己的补充说明写在 `AGENTS.local.md`。
+
+下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
+
+<!-- devdesk-rules sha256=4797e1ddd8b7 -->
+# 领域包编写规则
+
+本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
+
+## 1. 包结构（v3）
+
+```
+domain.json                     包元数据：id、version、businesses、requires、runtime、template
+services/<服务短名>/
+  service.json                  服务契约；id 必须是 <包 id>.<服务短名>
+  src/handler.mjs               本服务的入口，只导出 handlers
+  src/*.mjs                     本服务的私有模块，可以任意拆分
+  tests/*.test.mjs              本服务的测试（不进 ZIP）
+  fixtures/*.json               按 Host 协议回放的样例（不进 ZIP）
+  CHANGELOG.md                  本服务的变更记录
+shared/<库名>/
+  lib.json                      { "name", "version"（semver）, "exports"（公开名称列表） }
+  src/index.mjs                 库的唯一公开入口
+  tests/*.test.mjs
+runtime/worker.mjs              可选：没有服务契约的扩展钩子；所有处理器都在 services/ 下时由 SDK 生成占位
+.devdesk/template.json          模板版本和托管文件哈希（不要手改）
+```
+
+- 新包用 `devdesk-domain init <包 id>` 生成；服务用 `devdesk-domain add-service <服务短名>`，共享库用 `devdesk-domain add-shared <库名>`。不要手工搭目录。
+- 服务契约写在 `services/<服务短名>/service.json`，不要再内联到 `domain.json` 的 `services[]`。同一个服务不能两处都写。
+- `domain.json` 的 `runtime.handlers.<处理器>` 必须写 `"entry": "services/<服务短名>/handler.mjs"`。这个 `handler.mjs` 由构建生成，源码在 `src/handler.mjs`，不要提交生成的文件。
+- 不要写 `manifest.json`、`format`、`domain_protocol`、`files`、`source`、`requires.handlers`；它们由 SDK 和 Host 写入。
+
+## 2. 代码边界
+
+- 一个服务只能 import 自己目录 `src/` 下的模块，以及在 `service.json` 的 `uses.shared` 里声明过的共享库（`import { x } from "#shared/<库名>"`）。
+- 不能 import 其他服务的目录、未声明的共享库、共享库的内部文件、包外文件、`node:` 内置模块或 npm 包。构建时检查，违规会指出文件和行号。
+- 链接器只支持这些写法：
+  - `import { a, b as c } from "…"`、`import * as ns from "…"`；不支持默认导入和只 import 不取名。
+  - `export function`、`export async function`、`export class`、`export const 名称`（每条只声明一个名称）、`export { a, b as c }`。
+  - 不支持 `export default`、`export let/var`、`export *`、动态 `import()`、`import.meta`；模块之间不能循环导入；标识符不能以 `__devdesk$` 开头。
+- 共享库只放稳定的通用逻辑。改共享库会改变所有使用它的服务的代码摘要：提升 `lib.json` 的 `version`，在用到它的服务的 `CHANGELOG.md` 里记一笔。
+- worker 没有文件系统和网络。不要联网，不要读写文件，不要 `console.log`，不要把跨请求的状态放在模块级变量里（进程会被回收）。
+
+## 3. 处理器协议
+
+- Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
+- `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
+- 交付文件分两步：先返回 `file` effect，Host 保存后下一步的 `receipt.file_id` 才是文件 id；`complete.files` 只能写这样得到的 file_id。
+- 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
+
+## 4. 测试
+
+- 每个服务至少有 `fixtures/` 里的一个正例和一个反例。`tests/package.test.mjs`（托管文件）会用 SDK 的测试夹具逐个回放，源码和链接后的单文件各跑一遍。
+- 需要更细的断言时，在 `services/<服务短名>/tests/` 里写 `node:test` 测试，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`，不要自己写一个“假 Host”。
+- 交付前运行 `devdesk-domain ci .`：依次 check、test、build，并打印每个服务的契约摘要和代码摘要。
+
+## 5. 修改已有包（R10）
+
+- 只改委托列出的服务的目录（`services/<服务短名>/`），以及显式升级的共享库。其他服务的 `service.json`、源码和测试一律不动。
+- 用 `devdesk-domain ci . --baseline <基线 ZIP 或目录> --changed <服务短名,…>` 自查：未列出的服务契约摘要和代码摘要必须逐字节不变；共享库变化会列出受影响的服务，受影响却未列出的服务会让 `ci` 失败。
+- 契约或代码摘要变了的服务：提升 `service.json` 的 `version`，或在它的 `CHANGELOG.md` 里写明这是兼容变更。
+
+## 6. 模板与托管文件
+
+- `package.json`、`build.sh`、`AGENTS.md`、`tests/package.test.mjs`、`.github/workflows/devdesk.yml` 是托管文件，内容由 SDK 模板决定，哈希记在 `.devdesk/template.json`。`check` 发现它们被改过就失败。
+- 本地定制写在扩展点：`build.local.sh`（`build.sh` 结束时调用）、`AGENTS.local.md`（补充说明）。
+- 升级模板：`devdesk-domain template upgrade`。它整份覆盖托管文件并显示差异，不合并本地改动。
+
+## 7. 禁止事项
+
+- 不要改已签契约里的服务 `id`、`version`、`modes`、业务 `id`；要改就退回定义阶段。
+- 不要提交 `dist/`、`node_modules/`、`.env`、密钥或令牌。
+- 不要用手工 ZIP、预构建的 `handler.mjs` 或原型代替源码；构建由 SDK 执行。
+- 不要把测试数据、内部评审或留验答案写进包。
+<!-- /devdesk-rules -->

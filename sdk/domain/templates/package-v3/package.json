@@ -1,0 +1,18 @@
+{
+  "name": "devdesk-domain-package",
+  "private": true,
+  "description": "托管文件：由 devdesk-domain template upgrade 整份覆盖，不要手改。",
+  "imports": {
+    "#shared/*": "./shared/*/src/index.mjs"
+  },
+  "scripts": {
+    "check": "devdesk-domain check .",
+    "test": "devdesk-domain test .",
+    "build": "devdesk-domain build .",
+    "ci": "devdesk-domain ci .",
+    "rules": "devdesk-domain rules"
+  },
+  "devDependencies": {
+    "@devdesk/domain-sdk": "0.6.0"
+  }
+}
