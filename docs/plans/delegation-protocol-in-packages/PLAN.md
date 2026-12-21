@@ -1,6 +1,6 @@
 # 委托协议下沉到领域包
 
-状态：2026-12-21 待评审，未实施。等第 9 轮端到端验收通过后开始，期间不改正在验收的回执链路。
+状态：2026-12-21 第二版，待评审，未实施。等第 9 轮端到端验收通过后开始，期间不改正在验收的回执链路。
 
 ## 1. 问题
 
@@ -37,6 +37,18 @@ docker run --network=none --read-only --cap-drop=ALL --security-opt=no-new-privi
 3. **副作用必须经过 Host 才能恢复。** 处理器被设计成"状态 + 输入 → 下一步状态 + 一个效果"的单步函数，所有对外动作（写文件、调用材料处理、发起交互、调用其他服务、写实体）都以 `effect` 返回，由 Host 按"意图先行"执行：先持久化意图，再执行，再核对回执；进程崩溃或超时后，Host 能判断每个副作用做没做、要不要重试。如果处理器自己 `git push`、自己写磁盘、自己联网，这些动作 Host 看不见，崩溃后既不能安全重试也不能核对，同一个请求可能执行两次。
 
 所以第 3 点对内部包同样成立：即使完全信任内部包，也不应让 worker 自己执行源码导出、构建和签名，而是让它**决定做什么**，由平台扩展**按意图先行执行**。
+
+### 2.1 worker 限制与 Agent 容器权限是两套东西
+
+上面的 `docker run` 参数只用于 **L2 领域处理器 worker**（领域包的业务代码），对所有包固定不变。Agent 所在的容器是另一套，由 `crates/adapters/src/harness/docker.rs` 启动，权限来自步骤上冻结的两项配置：
+
+| 配置 | 作用对象 | 现有预设 |
+|---|---|---|
+| `harness_permission_ref` | Agent 能用哪些工具、能否改文件、能调用哪些平台操作（`platform.allowed_operations`） | `harness-read-only`（评审、设计）、`harness-full-access`（开发者、主管） |
+| `sandbox_permission_ref` | Agent 容器的文件系统（只读 / 可写工作区）和网络 | `sandbox-read-only`、`sandbox-full-access`（两者网络都开启） |
+
+此外，工程测试、外部工具各在独立的执行容器里运行。所以"worker 无网络无写权限"不影响开发者 Agent 改代码和跑测试；它只约束领域包在运行时自己能做什么。
+
 
 ## 3. 信任分级（采纳评审意见）
 
@@ -97,8 +109,19 @@ docker run --network=none --read-only --cap-drop=ALL --security-opt=no-new-privi
 2. **领域接入包**：H1 合同字段变成接入包的实体 schema；验收标准由接入工作流的步骤生成（调用 L2 处理器 + L1 工具），不再由 Host 从 H1 写出；`verify_delivery → build → acceptance` 由接入工作流按信任级别调用 L1 工具或直接引用软件侧证据。
 3. 两个包都在 `requires.extensions` 声明 `engineering.domain-package/1`。
 4. 生产者和检查者规则同源：入口合同和验收标准的规则写进两包的技能和 SDK 规则。
+5. **服务定义位置规范化。** 唯一位置是 `<包根目录>/services/<服务短名>/service.json`（包结构 v3；包根目录即 `domain.json` 所在目录，委托里的 `implementation_context.package_path`）。现状：两个内置包已是 v3，打桩日报包仍是 v2（服务内联在 `domain.json` 的 `services[]`）。做法：SDK `check` 对新交付和改动服务的交付要求 v3，v2 只在"未改动服务原样保留"时允许；首次修改 v2 包时由 `devdesk-domain migrate --to v3` 迁移；技能写明这一位置。
 
 验收：两包在新路径上跑通第 9 轮同样的需求，H1/H2/H3、候选核验一次、受管构建采纳回执、只排空被替换服务等现有改进全部保持。
+
+### D3b 开发者用同一套检查自检
+
+第 9 轮候选核验连续失败三次（`entity_types` 内联、定义字段名、封套格式），共同根源是开发者看不到、也跑不了平台的检查：开发容器里没有 SDK，`devdesk-domain check` 无法运行，只能等合并后的候选核验报错，每次往返要走完实现→评审→回归→发布一整轮。另一个原因是经理转述候选核验报错时丢失了准确信息。
+
+1. D2 的 L1 工具同时开放给开发者 Agent：`domain_package.check`（生成标准页 + SDK check + build，不签名）和 `domain_package.trial`（在隔离 Host 跑公开用例），与候选核验同一实现、同一工具链。开发者交付前必须调用一次，结果作为证据附在交付里；内部入口下，候选核验可直接引用这份证据（§3）。
+2. 候选核验失败时，平台把检查器的原始报错（字段路径、违规键、期望形状）作为结构化证据原样交给返工步骤，经理只能附加说明，不能替换。
+3. 技能和 SDK 规则写明：协议形状以检查器为准，交付前必须通过 `domain_package.check`。
+
+验收：用第 9 轮三次失败的输入重放，开发者在本地检查即发现问题，候选核验一次通过。
 
 ### D4 迁移与删除
 
@@ -121,5 +144,5 @@ docker run --network=none --read-only --cap-drop=ALL --security-opt=no-new-privi
 
 ## 7. 不做
 
-- 不放开领域 worker 的网络、文件系统和进程能力（§2 第 3 点）。
+- 不放开领域 worker 的网络、文件系统和进程能力（§2 第 3 点）。Agent 容器权限按 §2.1 的两项配置管理，不在本计划范围。
 - 不改变单 Host 部署形态；多 Host 拆分见 [多机多进程水平扩展](../multi-host-scale-out/PLAN.md)。
