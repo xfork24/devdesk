@@ -1558,6 +1558,7 @@ const PROJECT_SERVICES: &[(&str, ProjectService)] = &[
     ("material.process", service_material_process),
     ("workflow.delegation.offer", service_delegation_offer),
     ("query.workflow_delegation", service_delegation_inspect),
+    ("workflow.delegation.withdraw", service_delegation_withdraw),
 ];
 
 fn service_package(
@@ -1578,6 +1579,14 @@ fn service_material_process(
     request: &devdesk_core::PlatformToolRequest,
 ) -> devdesk_domain::Result<Value> {
     crate::material_processor::workflow_process(engine, request)
+}
+
+fn service_delegation_withdraw(
+    _: &ProjectReader,
+    engine: &devdesk_core::Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> devdesk_domain::Result<Value> {
+    delegation::withdraw(engine, request)
 }
 
 fn service_delegation_inspect(

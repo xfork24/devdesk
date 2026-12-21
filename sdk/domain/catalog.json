@@ -4,6 +4,22 @@
   ],
   "discovery": {
     "handlers": {
+      "agent.experience.list": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "agent.experience.read": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
       "agent.message": {
         "extension": null,
         "layer": "L0",
@@ -357,6 +373,14 @@
         "requires_runtime_lease": false
       },
       "workflow.delegation.offer": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": false,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "workflow.delegation.withdraw": {
         "extension": null,
         "layer": "L0",
         "read_only_agent_call": false,
@@ -1767,6 +1791,13 @@
         "precondition": "active_domain_digest_and_contribution",
         "scope": "explicit"
       },
+      "query.domain.services": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
       "query.domain.storage": {
         "access": "read",
         "extension": null,
@@ -2377,6 +2408,20 @@
         "scope": "explicit"
       },
       "service.describe": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "explicit"
+      },
+      "service.feedback": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
+      "service.feedback_list": {
         "access": "read",
         "extension": null,
         "layer": "L0",
@@ -3195,6 +3240,22 @@
   "extensions": [
     {
       "core_inputs": [
+        "core.workspace.snapshot"
+      ],
+      "handlers": [
+        "core.workspace.prepare",
+        "core.workspace.write",
+        "core.workspace.snapshot",
+        "core.workspace.export"
+      ],
+      "hooks": [],
+      "id": "core.workspace",
+      "provided_inputs": [],
+      "satisfies": [],
+      "version": 1
+    },
+    {
+      "core_inputs": [
         "engineering.git.head",
         "engineering.git.snapshot"
       ],
@@ -3217,6 +3278,7 @@
       ],
       "id": "engineering.git",
       "provided_inputs": [],
+      "satisfies": [],
       "version": 1
     },
     {
@@ -3232,21 +3294,7 @@
       "provided_inputs": [
         "test_configuration"
       ],
-      "version": 1
-    },
-    {
-      "core_inputs": [
-        "core.workspace.snapshot"
-      ],
-      "handlers": [
-        "core.workspace.prepare",
-        "core.workspace.write",
-        "core.workspace.snapshot",
-        "core.workspace.export"
-      ],
-      "hooks": [],
-      "id": "core.workspace",
-      "provided_inputs": [],
+      "satisfies": [],
       "version": 1
     }
   ],
@@ -3254,6 +3302,8 @@
   "package_format": 2,
   "platform_handlers": [
     "agent.message",
+    "agent.experience.list",
+    "agent.experience.read",
     "spec.lint",
     "project.overview",
     "project.records.list",
@@ -3276,6 +3326,8 @@
     "workflow.execution.inspect",
     "workflow.step.dispatch",
     "workflow.step.accept",
+    "workflow.delegation.adopt",
+    "workflow.service",
     "workflow.step.input",
     "workflow.step.retry",
     "workflow.step.rework",
@@ -3293,16 +3345,19 @@
     "workflow.segment.dispatch",
     "workflow.controller.wait",
     "workflow.controller.notify",
+    "material.process",
+    "workflow.delegation.offer",
+    "query.workflow_delegation",
+    "workflow.delegation.withdraw",
     "package.prepare",
     "package.release",
-    "material.process",
-    "query.workflow_delegation",
-    "workflow.delegation.adopt",
-    "workflow.service",
-    "workflow.delegation.offer",
     "materials.capture",
     "entities.create",
     "entities.patch",
+    "core.workspace.prepare",
+    "core.workspace.write",
+    "core.workspace.snapshot",
+    "core.workspace.export",
     "github.repository.prepare",
     "workspace.current",
     "workspace.snapshot",
@@ -3315,11 +3370,7 @@
     "git.advance",
     "git.publish",
     "tests.run",
-    "tests.project",
-    "core.workspace.prepare",
-    "core.workspace.write",
-    "core.workspace.snapshot",
-    "core.workspace.export"
+    "tests.project"
   ],
   "rpc": [
     "agent.channel.configure",
@@ -3497,6 +3548,7 @@
     "query.domain.invoke",
     "query.domain.l1_catalog",
     "query.domain.sandbox",
+    "query.domain.services",
     "query.domain.storage",
     "query.domain.workflow",
     "query.events",
@@ -3585,6 +3637,8 @@
     "service.cancel",
     "service.command",
     "service.describe",
+    "service.feedback",
+    "service.feedback_list",
     "service.files",
     "service.get",
     "service.grant",

@@ -3,7 +3,7 @@
     "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:9",
     "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst:5",
     "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:6",
-    "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:7",
+    "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:8",
     "domain-onboarding.role.operations:1": "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
     "domain-onboarding.role.reviewer:1": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:5",
     "domain-onboarding.role.tester:1": "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:2"

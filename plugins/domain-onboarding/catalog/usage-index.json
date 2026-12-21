@@ -1130,6 +1130,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1143,6 +1152,15 @@
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1166,6 +1184,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -1179,6 +1206,15 @@
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1202,6 +1238,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -1215,6 +1260,15 @@
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1238,6 +1292,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1251,6 +1314,15 @@
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1274,6 +1346,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1287,6 +1368,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1310,6 +1400,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -1323,6 +1422,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1346,6 +1454,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1359,6 +1476,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1382,6 +1508,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -1400,6 +1535,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -1413,6 +1557,15 @@
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1481,6 +1634,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -1494,6 +1656,15 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1517,6 +1688,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
@@ -1530,6 +1710,15 @@
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1553,6 +1742,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -1571,6 +1769,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -1584,6 +1791,15 @@
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -4048,6 +4264,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4063,6 +4288,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4084,6 +4318,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -4099,6 +4342,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4120,6 +4372,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -4135,6 +4396,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4156,6 +4426,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4171,6 +4450,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4192,6 +4480,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4207,6 +4504,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4228,6 +4534,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -4243,6 +4558,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4264,6 +4588,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4279,6 +4612,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4300,6 +4642,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -4318,6 +4669,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -4333,6 +4693,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4399,6 +4768,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -4414,6 +4792,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4435,6 +4822,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
@@ -4450,6 +4846,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -4471,6 +4876,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -4489,6 +4903,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -4504,6 +4927,15 @@
         "version": 3,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -10236,6 +10668,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -10251,6 +10692,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10272,6 +10722,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -10287,6 +10746,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10308,6 +10776,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -10323,6 +10800,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10344,6 +10830,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10359,6 +10854,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10380,6 +10884,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -10395,6 +10908,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10416,6 +10938,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -10431,6 +10962,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10452,6 +10992,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10467,6 +11016,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10488,6 +11046,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -10506,6 +11073,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -10521,6 +11097,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10587,6 +11172,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -10602,6 +11196,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10623,6 +11226,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
@@ -10638,6 +11250,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -10659,6 +11280,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -10677,6 +11307,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -10692,6 +11331,15 @@
         "version": 3,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -11750,6 +12398,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11763,6 +12420,15 @@
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11786,6 +12452,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -11799,6 +12474,15 @@
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11822,6 +12506,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -11835,6 +12528,15 @@
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11858,6 +12560,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -11871,6 +12582,15 @@
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11894,6 +12614,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -11907,6 +12636,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11930,6 +12668,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -11943,6 +12690,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11966,6 +12722,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -11979,6 +12744,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12002,6 +12776,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -12020,6 +12803,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -12033,6 +12825,15 @@
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12101,6 +12902,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -12114,6 +12924,15 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12137,6 +12956,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
@@ -12150,6 +12978,15 @@
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12173,6 +13010,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -12186,6 +13032,15 @@
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12206,6 +13061,233 @@
         "version": 3,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-delegation-withdraw:1": [
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       }
     ],
@@ -16181,6 +17263,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -16196,6 +17287,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16217,6 +17317,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -16232,6 +17341,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16253,6 +17371,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -16268,6 +17395,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16289,6 +17425,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -16304,6 +17449,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16325,6 +17479,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -16340,6 +17503,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16361,6 +17533,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -16376,6 +17557,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16397,6 +17587,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -16412,6 +17611,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16433,6 +17641,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -16451,6 +17668,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -16466,6 +17692,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16532,6 +17767,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:1",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -16547,6 +17791,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16568,6 +17821,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
@@ -16583,6 +17845,15 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -16604,6 +17875,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -16622,6 +17902,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -16637,6 +17926,15 @@
         "version": 3,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -25870,6 +27168,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -25883,6 +27190,15 @@
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -25906,6 +27222,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:1",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
@@ -25919,6 +27244,15 @@
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -25942,6 +27276,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:1",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
@@ -25955,6 +27298,15 @@
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -25978,6 +27330,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -25991,6 +27352,15 @@
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26014,6 +27384,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -26027,6 +27406,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26050,6 +27438,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -26063,6 +27460,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26086,6 +27492,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -26099,6 +27514,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26122,6 +27546,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -26140,6 +27573,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:1",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
@@ -26153,6 +27595,15 @@
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26212,6 +27663,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:1",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
@@ -26225,6 +27685,15 @@
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26248,6 +27717,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:1",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
@@ -26261,6 +27739,15 @@
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -26284,6 +27771,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -26300,6 +27796,15 @@
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
       }
     ],
     "domain-onboarding.skill.engineer:3": [
@@ -26308,6 +27813,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26322,10 +27836,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:2",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26340,10 +27872,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:2",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26358,10 +27908,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26376,10 +27944,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:2",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26394,10 +27980,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:2",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26412,10 +28016,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:2",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26430,10 +28052,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:2",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26448,10 +28088,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:2",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26493,10 +28151,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:2",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26511,10 +28187,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:2",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26529,10 +28223,28 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:3",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -26588,6 +28300,17 @@
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "domain-onboarding.skill.engineer:9": [
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -29254,12 +30977,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:3",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:2",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29272,12 +31013,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:2",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29290,12 +31049,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:2",
         "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.dsh-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29308,12 +31085,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.dsh:3",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:2",
         "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29326,12 +31121,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:2",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29344,12 +31157,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:2",
         "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29362,12 +31193,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:2",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29380,6 +31229,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:2",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
@@ -29389,12 +31247,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:2",
         "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-deepseek-pro:3",
+        "name": "Domain Package Engineering Capability · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29452,12 +31328,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash:8",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 8,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:2",
         "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29470,12 +31364,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3-1-flash:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:2",
         "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
         "version": 2,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.pi-minimax-m3:3",
+        "name": "Domain Package Engineering Capability · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -29488,6 +31400,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3-flash:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:2",
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
@@ -29497,12 +31418,30 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-3:3",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:3",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 3,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer:4",
+        "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       }
     ]

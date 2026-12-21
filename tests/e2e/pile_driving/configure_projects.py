@@ -22,7 +22,7 @@ def save(project, payload):
 d = json.load(open(f"{ROOT}/domain-onboarding/catalog/defaults.json"))
 b = copy.deepcopy(d["role_agent_bindings"])
 b["domain-onboarding.plan.coordinator:1"] = "domain-onboarding.agent.plan.coordinator.pi-glm-5-3-flash:13"
-b["domain-onboarding.role.engineer:1"] = "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:7"
+b["domain-onboarding.role.engineer:1"] = "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:8"
 b["domain-onboarding.role.analyst:1"] = "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash:4"
 b["domain-onboarding.role.architect:1"] = "domain-onboarding.agent.role.architect.pi-glm-5-3-flash:5"
 d["role_agent_bindings"] = b

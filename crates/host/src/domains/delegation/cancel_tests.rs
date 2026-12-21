@@ -80,3 +80,23 @@ fn a_service_stop_carries_the_concrete_reason_to_the_delegating_side() {
     );
     assert!(!out.value["reason"].as_str().unwrap().contains("上游已撤销"));
 }
+
+#[test]
+fn the_issuing_workflow_withdraws_only_its_own_stuck_ticket_once() {
+    let ticket =
+        |status: &str| json!({"id":ID,"source":"onboarding","root":"source-root","status":status});
+    let allowed = |t: &Value, root: &str| withdraw_allowed(t, root, "onboarding", "exec-1");
+    for status in ["offered", "received", "blocked", "waiting_input"] {
+        assert!(allowed(&ticket(status), "source-root").unwrap(), "{status}");
+    }
+    for status in ["running", "reported", "accepted", "failed"] {
+        assert!(allowed(&ticket(status), "source-root").is_err(), "{status}");
+    }
+    assert!(allowed(&ticket("blocked"), "another-root").is_err());
+    assert!(withdraw_allowed(&ticket("blocked"), "source-root", "elsewhere", "exec-1").is_err());
+    // The same call again sees its own withdrawal and changes nothing.
+    let mut withdrawn = ticket("cancelling");
+    withdrawn["withdrawn_by"] = json!({"execution_id":"exec-1"});
+    assert!(!allowed(&withdrawn, "source-root").unwrap());
+    assert!(withdraw_allowed(&withdrawn, "source-root", "onboarding", "exec-2").is_err());
+}

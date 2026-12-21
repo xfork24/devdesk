@@ -95,6 +95,7 @@
       "tools/builtin-tool-workflow-service-v1.json",
       "tools/builtin-tool-workflow-delegation-inspect-v1.json",
       "tools/builtin-tool-workflow-delegation-offer-v1.json",
+      "tools/builtin-tool-workflow-delegation-withdraw-v1.json",
       "tools/builtin-tool-workflow-events-read-v2.json",
       "tools/builtin-tool-workflow-execution-inspect-v2.json",
       "tools/builtin-tool-workflow-execution-reconcile-v3.json",

@@ -186,6 +186,62 @@ pub(super) fn inspect(
     Ok(result)
 }
 
+/// Whether `execution` of `root` may withdraw this ticket now. `Ok(false)` means
+/// it already did (a repeated tool call); an error names why it may not.
+fn withdraw_allowed(ticket: &Value, root: &str, project: &str, execution: &str) -> Result<bool> {
+    require(
+        ticket["root"] == root && ticket["source"].as_str() == Some(project),
+        "只能撤回本工作发出的委托",
+    )?;
+    let state = field(ticket, "status")?;
+    if matches!(state, "cancelling" | "cancelled")
+        && ticket["withdrawn_by"]["execution_id"] == execution
+    {
+        return Ok(false);
+    }
+    require(
+        matches!(state, "offered" | "received" | "blocked" | "waiting_input"),
+        "只能撤回尚未开始或已阻塞、没有结果的委托；正在执行或已有结果的委托请交运营者处理",
+    )?;
+    Ok(true)
+}
+
+/// The issuing workflow withdraws a delegation of its own that has no result
+/// yet. It cannot withdraw another root's ticket or work already running there.
+pub(super) fn withdraw(
+    engine: &Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> Result<Value> {
+    let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
+    require(
+        member.instance.project_id == request.project_id
+            && member.instance.owner_id == request.owner_id,
+        "委托撤回超出工作范围",
+    )?;
+    let id = id(&request.arguments)?;
+    let reason = field(&request.arguments, "reason")?;
+    let row = ledger::item(engine, &format!("out:{id}"))?;
+    let project = engine.store.project_id().unwrap_or_default();
+    if !withdraw_allowed(
+        &row.value,
+        &member.instance.root_instance_id,
+        &project,
+        &request.execution_id,
+    )? {
+        return Ok(
+            json!({"delegation_id":id,"status":row.value["status"],"revision":row.revision}),
+        );
+    }
+    let next = ledger::update(
+        engine,
+        &row,
+        "cancelling",
+        json!({"withdrawn_by":{"execution_id":request.execution_id,
+            "instance_id":request.instance_id},"reason":reason}),
+    )?;
+    Ok(json!({"delegation_id":id,"status":next.value["status"],"revision":next.revision}))
+}
+
 pub(super) fn dispatch(
     workspace: &Workspace,
     method: &str,
