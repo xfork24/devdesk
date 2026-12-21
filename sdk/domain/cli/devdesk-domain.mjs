@@ -321,22 +321,44 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
         instance: source.data,
         label: `workflow ${source.identity}:${source.revision}`,
       });
-  if (assembled.manifest.entity_types)
+  // entity_types / integration_templates name a JSON file in the package. A wrong
+  // value is reported like any other problem instead of failing the whole check.
+  const packaged = (field, folder) => {
+    const value = assembled.manifest[field];
+    if (!value) return undefined;
+    if (typeof value !== "string") {
+      problems.push(
+        `domain.json 的 ${field} 必须是包内文件路径（${folder}/<名称>.json），定义写在该文件里，不能直接内联在 domain.json 中`,
+      );
+      return undefined;
+    }
+    const bytes = assembled.files.get(value);
+    if (!bytes) {
+      problems.push(`domain.json 的 ${field} 指向的文件不在包内：${value}`);
+      return undefined;
+    }
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch (error) {
+      problems.push(`${value} 不是有效 JSON：${error.message}`);
+      return undefined;
+    }
+  };
+  const entityTypes = packaged("entity_types", "configurations/entity-types");
+  if (entityTypes !== undefined)
     asked.push({
       schema: "domain-entity-types.schema.json",
-      instance: JSON.parse(
-        assembled.files.get(assembled.manifest.entity_types).toString("utf8"),
-      ),
+      instance: entityTypes,
       label: "entity_types",
     });
-  if (assembled.manifest.integration_templates)
+  const templates = packaged(
+    "integration_templates",
+    "configurations/integration-templates",
+  );
+  if (templates !== undefined)
     asked.push({
       schema: "domain-integration-templates.schema.json",
-      instance: JSON.parse(
-        assembled.files
-          .get(assembled.manifest.integration_templates)
-          .toString("utf8"),
-      ),
+      instance: templates,
       label: "integration_templates",
     });
   if (
