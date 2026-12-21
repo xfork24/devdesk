@@ -22,6 +22,7 @@
 | 2.1 | OCR 服务不可用时静默返回空文本 | `sdk/domain/lib/materials/ocr_engines.py` 对连接失败只记 `reason=connection_failed`，所有区域都失败时识别仍"成功"、文本全空。第 9 轮试装时本机 Ollama 没在运行，9 个字段全为空，被判为代码错误，经理随即让开发者返工。 | 所有区域都因连接或服务错误失败时，整次识别返回 `provider_unavailable`（技术失败、未生效）；部分失败保留现有降级。 |
 | 2.2 | 本地 OCR 服务没有健康检查和保活 | Ollama 进程停止后，Host、候选核验、试装都不知道。 | Host 启动和每次试装前探测 `ocr.local`；不可用时拒绝运行试装并给出明确原因；运维文档写明保活方式。 |
 | 2.3 | 环境故障修复后，运营者不能重跑候选核验 | 重试次数用尽后 `workflow.step.retry` 返回"此执行不能技术重试"，只能走返工，浪费一轮并误导经理改代码。 | 失败为 `technical / not_applied` 且原因被运营者确认是环境问题时，允许运营者追加一次技术重试，并记录理由。 |
+| 2.3b | 环境故障消耗业务返工额度 | 第 9 轮 OCR 服务停机导致的候选核验失败无法技术重试，只能走 `implementation` 返工，`feature_delivery` 返工额度从 3/5 用到 4/5；额度用完后整个委托只能交还委托方。 | 候选核验失败按原因分流：环境与平台原因计入技术重试，不计业务返工；返工额度只统计交付内容确有缺陷的失败。 |
 | 2.4 | 调度器空转导致 Host 高 CPU、写锁常驻 | 重启后 Host 约 230% CPU；采样显示 `workflow_evaluation::evaluate_native_workflows → pending_runtime_records → runtime_record_page_at` 反复对运行中实例做 `json_extract`/`json_each`。写锁几乎常驻，运维写入（`orchestration.resume`）在 30 秒重试内仍 `storage_busy`。 | 就绪判定结果按实例修订号缓存，没有变化不再重算；"看起来就绪但无法推进"的实例退避；为热路径字段建投影列，避免解析整份 JSON。 |
 | 2.5 | 模型流没有卡死检测 | 模型流长时间无输出时，只能等步骤超时。 | 设无输出阈值，超时即中止本轮并按技术失败处理。 |
 | 2.6 | 工程师（Agent）不能取消已阻塞的委托 | 只能由运营者取消。 | 给委托方工程角色开放取消自己发起的、已阻塞的委托。 |
