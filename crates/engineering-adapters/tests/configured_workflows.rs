@@ -10676,15 +10676,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:21"
+        "software-development.workflow-feature-development:25"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:17"
+        "software-development.workflow-task-development:21"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:21"
+        "software-development.standard-engineering-delivery:25"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -10865,26 +10865,17 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         json!([{"argv":["python3","-V"]}]);
     let error = command(&e, "project.configuration.update", Some(pid), unsupported).unwrap_err();
     assert!(error.message.contains("preparation"), "{error}");
-    let missing = try_start_feature_entity_workflow(
+    // delivery-project-test-configuration:4: a project without a regression
+    // recipe starts; the regression step is skipped instead of blocking delivery.
+    let (_, planning) = try_start_feature_entity_workflow(
         &e,
         pid,
         "Unconfigured formal project",
         None,
         launch.clone(),
     )
-    .unwrap_err();
-    assert!(
-        missing.message.contains("project-test-configuration:3"),
-        "{missing}"
-    );
-    assert!(
-        !e.store
-            .snapshot()
-            .unwrap()
-            .governance
-            .iter()
-            .any(|r| r.r#type == "workflow_instance")
-    );
+    .unwrap();
+    assert_eq!(planning["data"]["status"], "planning", "{planning}");
     // The exploration regression waiver (signed project configuration) was removed.
     let tests = fixture_test_configuration();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"},"test_configuration":tests})).unwrap();
@@ -10928,7 +10919,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:17" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:21" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),

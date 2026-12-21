@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 const FEATURE: &str = "software-development.feature:1";
 const PROPOSAL: &str = "software-development.workflow-platform-improvement-proposal:4";
-const DELIVERY: &str = "software-development.workflow-feature-development:21";
+const DELIVERY: &str = "software-development.workflow-feature-development:25";
 const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
 
 struct Catalog;
@@ -361,7 +361,7 @@ fn platform_proposal_preserves_feature_attachments() {
     assert_eq!(shipment["inputs"]["feature"], feature(&files));
     assert_eq!(
         shipment["plan"]["document"]["inputs"]["feature"]["delivery_ref"],
-        "software-development.delivery-feature-request:2"
+        "software-development.delivery-feature-request:3"
     );
     let jobs = intake.dispatches.lock().unwrap();
     assert_eq!(jobs.len(), 3);

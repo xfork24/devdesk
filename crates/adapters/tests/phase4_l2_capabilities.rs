@@ -531,7 +531,8 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
         oauth: None,
     };
     const HARNESS_REF: &str = "builtin-harness-codex-managed:2";
-    const SANDBOX_REF: &str = "builtin-sandbox-docker:2";
+    // The sandbox the default permissions bind, so the frozen lock matches at execution.
+    const SANDBOX_REF: &str = runtime::DEFAULT_PERMISSION_SANDBOX;
     let binding_def = IntegrationBinding {
         integration_ref: "integration-wms:1".into(),
         auth: IntegrationAuth::None,

@@ -505,11 +505,36 @@ pub fn update_factory_catalog(s: &mut ProjectState, command_id: &str) -> Result<
         })
         .cloned()
         .collect();
+    let mut added: Vec<Id> = Vec::new();
     for source in next.governance {
         if let Some(saved) = s.governance.iter_mut().find(|r| r.id == source.id) {
+            // An existing revision keeps the lineage it was read with.
+            let lineage = saved.supersedes.clone();
             *saved = source;
+            saved.supersedes = lineage;
         } else {
+            added.push(source.id.clone());
             s.governance.push(source);
+        }
+    }
+    // A new revision gets the rule the source store applies when it reads:
+    // it supersedes the highest earlier revision of the same definition.
+    for id in &added {
+        let Some(row) = s.governance.iter().find(|r| &r.id == id) else {
+            continue;
+        };
+        let previous = s
+            .governance
+            .iter()
+            .filter(|r| {
+                r.r#type == row.r#type
+                    && r.definition_id == row.definition_id
+                    && r.version < row.version
+            })
+            .max_by_key(|r| r.version)
+            .map(|r| r.id.clone());
+        if let Some(row) = s.governance.iter_mut().find(|r| &r.id == id) {
+            row.supersedes = previous;
         }
     }
     s.refresh_configuration_views()?;

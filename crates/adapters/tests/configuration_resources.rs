@@ -704,12 +704,8 @@ fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
     .unwrap();
     let core: Value =
         serde_json::from_str(include_str!("../../../kernel/core/manifest.json")).unwrap();
-    // The fixture archive predates `delivery-project-test-configuration:4` and
-    // `delivery-feature-request:3`; regenerate it (see tests/fixtures/README.md) and drop
-    // this allowance when the factory matrix tests are updated for the current revisions.
-    let fixture_lag = 2;
     assert_eq!(
-        deliveries.len() + fixture_lag,
+        deliveries.len(),
         manifest["types"]["delivery_type"].as_array().unwrap().len()
             + core["types"]["delivery_type"].as_array().unwrap().len()
     );
@@ -950,13 +946,14 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 }
             }
             if role == "team-manager" {
+                // Each manager variant carries its own revision of these skills.
                 for skill in [
-                    "software-development.skill-project-operations:1",
-                    "software-development.skill-workflow-coordination:1",
-                    "software-development.skill-workflow-orchestration:8",
+                    "software-development.skill-project-operations:",
+                    "software-development.skill-workflow-coordination:",
+                    "software-development.skill-workflow-orchestration:",
                 ] {
                     assert!(
-                        composition.skills.iter().any(|id| id == skill),
+                        composition.skills.iter().any(|id| id.starts_with(skill)),
                         "{vendor}/{role} lacks {skill}"
                     );
                 }
@@ -1059,10 +1056,22 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "deepseek-pro",
         "deepseek-flash",
     ];
-    let (specialists, catalog_agents): (Vec<_>, Vec<_>) = state
-        .governance
-        .iter()
-        .filter(|r| r.r#type == "agent" && r.definition_id.starts_with("software-development."))
+    // The current revision of each agent: older revisions stay readable but are not offered.
+    let mut latest = std::collections::BTreeMap::<&str, &ConfigurationRecord>::new();
+    // `agent-product-project-manager` predates the harness x model matrix; it stays
+    // readable for older bindings but is not part of the matrix.
+    for r in state.governance.iter().filter(|r| {
+        r.r#type == "agent"
+            && r.definition_id.starts_with("software-development.")
+            && r.definition_id != "software-development.agent-product-project-manager"
+    }) {
+        let slot = latest.entry(r.definition_id.as_str()).or_insert(r);
+        if r.version > slot.version {
+            *slot = r;
+        }
+    }
+    let (specialists, catalog_agents): (Vec<_>, Vec<_>) = latest
+        .values()
         .map(|r| state.resolve_agent(&r.id).unwrap())
         .partition(|agent| {
             agent
@@ -1200,7 +1209,8 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         selected.skills,
         [
             "software-development.skill-engineering-context:4",
-            "software-development.skill-deliverable-validation:1"
+            "software-development.skill-deliverable-validation:1",
+            "software-development.skill-product-acceptance:1"
         ]
     );
     assert_eq!(

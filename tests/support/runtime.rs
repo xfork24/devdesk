@@ -6,7 +6,7 @@ use devdesk_core::id;
 #[path = "defaults.rs"]
 #[allow(clippy::duplicate_mod)]
 mod defaults;
-pub use defaults::fixture_test_configuration;
+pub use defaults::{DEFAULT_PERMISSION_SANDBOX, fixture_test_configuration};
 #[path = "retired_configuration.rs"]
 #[allow(clippy::duplicate_mod)]
 pub mod retired_configuration;

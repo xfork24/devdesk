@@ -406,7 +406,21 @@ fn native_configuration_has_no_prototype_provider_or_execution_controls() {
             .iter()
             .all(|s| s.origin == Origin::External && s.provider == "docker")
     );
-    assert!(!state.definitions.iter().any(|d| d.body.contains("模拟")));
+    // The removed prototype advertised simulated execution in definitions. Rules
+    // that mention simulating a host in a test, or forbid a simulator, are fine.
+    let prototype = [
+        "模拟执行",
+        "模拟实现",
+        "外部执行为模拟",
+        "模拟建议",
+        "模拟评审",
+    ];
+    assert!(
+        !state
+            .definitions
+            .iter()
+            .any(|d| prototype.iter().any(|marker| d.body.contains(marker)))
+    );
     let fid = new_feature(&e);
     assert!(
         cmd(

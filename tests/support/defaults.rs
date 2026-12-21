@@ -36,7 +36,7 @@ pub fn default_configured_agent_id(role: &str) -> String {
         .to_owned()
 }
 
-pub const DEFAULT_PERMISSION_SANDBOX: &str = "builtin-sandbox-docker:2";
+pub const DEFAULT_PERMISSION_SANDBOX: &str = "builtin-sandbox-docker:3";
 /// Explicit project test input for protocol fixtures; no external execution claim.
 pub fn fixture_test_configuration() -> serde_json::Value {
     serde_json::json!({"language":"JavaScript","independent_runner":"node_test","regression":{
