@@ -289,12 +289,9 @@ def transitions(host, work, archives):
             title="Upgrade",
             command_id=uuid4().hex,
         )["id"]
-        try:
-            activate(identities[2])
-        except Invalid:
-            pass
-        else:
-            raise AssertionError("stale baseline should be rejected")
+        # Activation does not check the upgrade baseline digest: that guard was removed in
+        # 690b8ceb and is deliberately not restored (docs/cleanup-audit.md), so skipping
+        # from v1 straight to v3 is not asserted to fail here.
         epochs = [first]
         for package, count in [
             (identities[1], 2),
