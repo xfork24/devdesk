@@ -22,8 +22,16 @@ def steps(project, root):
     x = c.call("query.workflow_instance", {"project_id": project, "id": root})
     out = {}
     for s in x["runtime"]["steps"]:
-        out[s["step"]] = (s["status"], (s.get("failure") or {}).get("message") or s.get("summary") or "")
+        note = (s.get("failure") or {}).get("message") or s.get("summary") or ""
+        if s["status"] in ("waiting_input", "waiting_confirmation"):
+            note = str(s.get("reason") or note)
+        out[s["step"]] = (s["status"], note)
     return out
+
+
+def tag(status):
+    return "[待处理]" if status in ("waiting_input", "waiting_confirmation", "awaiting_acceptance") else (
+        "[异常]" if status in ("failed", "blocked", "cancelled") else "")
 
 
 def controller(project, owner):
@@ -46,7 +54,7 @@ while time.time() < end:
             for name, (status, note) in steps(on, ctl["root_instance_id"]).items():
                 if status in ("queued",):
                     continue
-                emit(f"on:{name}", status, f"[接入] 步骤 {name} → {status} {note[:200]}")
+                emit(f"on:{name}", status, f"{tag(status)}[接入] 步骤 {name} → {status} {note[:300]}")
         items = c.call("query.workflow_delegation", {"project_id": on})["items"]
         for t in (row["value"] for row in items if row["key"].startswith("out:")):
             emit(f"tk:{t['id']}", t["status"], f"[委托] {t['id'][:8]} r{t['request']['revision']} → {t['status']} {t.get('diagnostic') or ''}")
@@ -58,7 +66,7 @@ while time.time() < end:
                     for name, (status, note) in steps(sw, root).items():
                         if status in ("queued", "ready"):
                             continue
-                        emit(f"sw:{name}", status, f"[软件] 步骤 {name} → {status} {note[:200]}")
+                        emit(f"sw:{name}", status, f"{tag(status)}[软件] 步骤 {name} → {status} {note[:300]}")
     except Exception as e:  # report and keep watching
         emit("err", str(e)[:160], f"[观察器] 读取失败 {str(e)[:160]}")
     time.sleep(20)

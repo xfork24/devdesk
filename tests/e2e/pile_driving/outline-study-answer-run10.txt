@@ -1,0 +1,6 @@
+平台核对结果（运营者按 material.process:4 的实际契约答复，替代本次 @study 实验）：区域方案成立，可按区域逐个返回识别结果，但有两处与假设不同。
+1. recognize 支持 png/jpg 图片，参数 regions:[{key, rect:[x,y,w,h]}]，rect 为相对图片宽高的 0–1 坐标且须落在图片内；每张图 1–12 个区域，key 唯一、1–48 字符。
+2. 每个区域的回执含 key、text、confidence 与 candidates；confidence 是 0–1 的小数（不是 0–100），识别不出时 text 为空、confidence 为 null。90% 自动接纳阈值应写成 confidence > 0.9，null 一律走提交人复核。
+3. 识别配置用 ocr:{profile, policy_revision} 固定；profile=local 与上述 policy_revision 取自 ocr_options 的当前结果，按原样写入定义即可。
+4. 数量上限：领域服务处理器以 material 效果调用时每次最多 32 张图（图多时分批）；Agent 直接调用工具时每次最多 8 个材料。定义里按处理器口径写"每次≤32张，超出分批"。
+请按以上事实继续 outline，不需要再发起实验。
