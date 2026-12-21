@@ -227,7 +227,7 @@ node sdk/domain/cli/devdesk-domain.mjs check-team "$definition" --package "$out/
 先在接入包选择目标，核对基线和业务边界。只有已签名且受 Host 信任的来源才能作为委托依据。在原包的 `domain.json.workbench.source` 中公开 `repository`（组织/仓库）、`commit`（完整提交号）、`package_path`（相对包路径）和 `engineering`（原软件开发项目编号）。如有已签署的完整公开定义，配对提供 `blueprint` 与 `confirmation`。这些内容随 ZIP 分发，请勿放入内部材料、访问凭据或私有项目覆盖。缺失可信来源时仍可访谈。
 
 1. 按稳定编号合并定义。增量文件含 `domain`、`base_revision`、`items` 和允许修改的原条目编号数组 `change`。省略的条目保留。遇到双方修改同一项或丢失原引用时，输出 `conflicts` 并返回非零状态。把解决后的完整定义、共享范围和新旧业务反例交给接入团队独立复核和签署。
-2. 按原包源码和基线 ZIP 装配候选副本。增量中的 `files` 相对于增量 JSON 所在目录，只允许新增 `ui/web/` 页面文件。可选的 `catalog` 是内联配置源数组，`entities`、`role_agent_bindings` 用于新增对象和默认绑定，`standard_ref` 可选择包含全部旧根流程的新标准。变更生成目录时旧模型授权失效。发布新版本前，另行提供新提交对应的 `source` 并签名。
+2. 按原包源码和基线 ZIP 装配候选副本。增量中的 `files` 相对于增量 JSON 所在目录，只允许新增 `ui/web/` 页面文件。v3 包的服务源码用 `modules` 提交（`services/<短名>/src/*.mjs`，只限本次增量所列服务的目录），不接受整块替换 worker 的 `runtime`。可选的 `catalog` 是内联配置源数组，`entities`、`role_agent_bindings` 用于新增对象和默认绑定，`standard_ref` 可选择包含全部旧根流程的新标准。变更生成目录时旧模型授权失效。发布新版本前，另行提供新提交对应的 `source` 并签名。
 3. 复核升级。以下命令在原仓库旁创建副本，保留人工文件并跳过 Git 元数据、构建目录、本地环境文件和依赖。原源码须与基线 ZIP 对应。仅需配置的变更可直接构建。新处理器、权限变化或数据迁移需另行开发和试装。
 
 ```sh

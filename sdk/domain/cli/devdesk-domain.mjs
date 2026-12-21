@@ -653,8 +653,10 @@ try {
     if (existsSync(path.join(directory, "domain.json")))
       throw new Failure(`${directory} 已经是一个领域包`);
     if (layout === "v3") {
-      const written = initPackage(directory, id);
+      const { written, kept } = initPackage(directory, id);
       console.log(`devdesk-domain: 已从模板生成 ${directory}（${written.length} 个文件）；用 add-service 添加服务`);
+      if (kept.length)
+        console.log(`devdesk-domain: 保留了已有文件 ${kept.join("、")}；其中的托管文件与模板不同时 check 会失败，用 template upgrade 换成模板版本`);
       process.exit(0);
     }
     mkdirSync(path.join(directory, "runtime"), { recursive: true });

@@ -95,7 +95,8 @@ test("scoped reads must use a declared entity and index or relation", async () =
   const root = mkdtempSync(path.join(os.tmpdir(), "devdesk-scope-test-"));
   try {
     const pack = path.join(root, "example");
-    await cli(["init", "sample", pack]);
+    // The rule is on domain.json runtime.handlers, which only a v2 package declares.
+    await cli(["init", "sample", pack, "--layout", "v2"]);
     const file = path.join(pack, "domain.json");
     const manifest = JSON.parse(readFileSync(file, "utf8"));
     manifest.entity_types = "configurations/entity-types/items.json";
@@ -131,6 +132,9 @@ test("init, check and build produce a package the catalog negotiates", async () 
   try {
     const pack = path.join(directory, "try-shop");
     await cli(["init", "try-shop", pack]);
+    // The v3 template has no service; add-service gives the package its first handler.
+    assert.match((await cli(["check", pack, "--sdk", sdk])).stdout, /L2 领域处理器 0 个，L3 自带前端目标 0 个/);
+    await cli(["add-service", "ping", pack]);
     const { stdout } = await cli(["check", pack, "--sdk", sdk]);
     assert.match(stdout, /L2 领域处理器 1 个，L3 自带前端目标 0 个/);
     const out = path.join(directory, "try-shop.zip");
@@ -144,8 +148,8 @@ test("init, check and build produce a package the catalog negotiates", async () 
     assert.deepEqual(manifest.requires.handlers, []);
     assert.equal(manifest.requires.host, undefined,
       "building with a newer SDK must not add a Host minor-version requirement");
-    for (const name of ["build.sh", "BUILD.md", ".gitignore"])
-      assert.equal(manifest.files[name], undefined);
+    // Only the service's bundled module and the generated worker ship; template files do not.
+    assert.deepEqual(Object.keys(manifest.files).sort(), ["runtime/worker.mjs", "services/ping/handler.mjs"]);
     // A second build is byte-for-byte the same archive.
     const again = path.join(directory, "again.zip");
     await cli(["build", pack, "--sdk", sdk, "--out", again]);
@@ -166,10 +170,11 @@ test("source checkout builds into ignored dist without repacking previous ZIPs",
   const ignore = path.join(pack, ".gitignore");
   writeFileSync(ignore, "notes/");
   await cli(["init", "daily", pack]);
-  assert.equal(readFileSync(ignore, "utf8"), "notes/\n/dist/\n");
-  const guide = readFileSync(path.join(pack, "BUILD.md"), "utf8");
-  assert.match(guide, /\.\/build\.sh/);
-  assert.match(guide, /L2 领域服务与 L3 领域前端/);
+  assert.equal(readFileSync(ignore, "utf8"), "notes/\n/dist/\nnode_modules/\n");
+  // The v3 guide is AGENTS.md; it names the managed build script and its extension point.
+  const guide = readFileSync(path.join(pack, "AGENTS.md"), "utf8");
+  assert.match(guide, /build\.sh/);
+  assert.match(guide, /build\.local\.sh/);
   if (process.platform === "win32") return;
   await run("git", ["init", "-q", pack]);
   await run("git", ["-C", pack, "add", "."]);
@@ -198,9 +203,14 @@ test("init preserves an existing script, build guide and ignore rule", async (t)
   const originals = { "build.sh": "custom", "BUILD.md": "docs", ".gitignore": "dist/\n" };
   for (const [name, content] of Object.entries(originals))
     writeFileSync(path.join(pack, name), content);
-  await cli(["init", "sample", pack]);
-  for (const [name, content] of Object.entries(originals))
-    assert.equal(readFileSync(path.join(pack, name), "utf8"), content);
+  const { stdout } = await cli(["init", "sample", pack]);
+  assert.match(stdout, /保留了已有文件 build\.sh/);
+  assert.equal(readFileSync(path.join(pack, "build.sh"), "utf8"), "custom");
+  assert.equal(readFileSync(path.join(pack, "BUILD.md"), "utf8"), "docs");
+  // The existing dist rule counts as /dist/; only the missing template rule is appended.
+  assert.equal(readFileSync(path.join(pack, ".gitignore"), "utf8"), "dist/\nnode_modules/\n");
+  // A kept managed file that differs from the template is reported, not silently accepted.
+  await assert.rejects(cli(["check", pack, "--sdk", sdk]), /build\.sh/);
 });
 
 test("a tracked nested domain uses the repository dist and preserves root ignores", async (t) => {
@@ -224,6 +234,7 @@ test("check refuses a domain tool that names a handler the package does not regi
   try {
     const pack = path.join(directory, "try-shop");
     await cli(["init", "try-shop", pack]);
+    await cli(["add-service", "ping", pack]);
     mkdirSync(path.join(pack, "catalog", "tools"), { recursive: true });
     const manifest = path.join(pack, "catalog", "manifest.json");
     writeFileSync(
@@ -240,8 +251,8 @@ test("check refuses a domain tool that names a handler the package does not regi
       )}\n`,
     );
     writeFileSync(path.join(pack, "catalog", "defaults.json"), "{}\n");
-    // The tool names the package's namespace but a handler its worker does not register.
-    writeFileSync(
+    // The tool names the package's namespace but a handler no service registers.
+    const tool = (handler) => writeFileSync(
       path.join(pack, "catalog", "tools", "try-shop.validate-v1.json"),
       `${JSON.stringify(
         {
@@ -253,7 +264,7 @@ test("check refuses a domain tool that names a handler the package does not regi
           data: {
             qualified_name: "try-shop.validate",
             implementation: "domain",
-            handler: "try-shop.missing",
+            handler,
             input_schema: { type: "object" },
             output_schema: { type: "object" },
           },
@@ -262,22 +273,14 @@ test("check refuses a domain tool that names a handler the package does not regi
         2,
       )}\n`,
     );
+    tool("try-shop.missing");
     await assert.rejects(
       cli(["check", pack, "--sdk", sdk]),
       /try-shop\.validate:1 需要本包命名空间下的名称和本包注册的处理器/,
     );
-    // Registering the handler makes the package pass.
-    const domain = path.join(pack, "domain.json");
-    const declared = JSON.parse(readFileSync(domain, "utf8"));
-    declared.runtime.handlers["try-shop.missing"] = {
-      input_schema: { type: "object" },
-      output_schema: { type: "object" },
-    };
-    writeFileSync(domain, `${JSON.stringify(declared, null, 2)}\n`);
-    writeFileSync(
-      path.join(pack, "runtime", "worker.mjs"),
-      `export const handlers = {\n  "try-shop.ping": () => ({ pong: 1 }),\n  "try-shop.missing": () => ({ allowed: true }),\n};\n`,
-    );
+    // Naming the handler the ping service registers makes the package pass.
+    const service = JSON.parse(readFileSync(path.join(pack, "services", "ping", "service.json"), "utf8"));
+    tool(service.handler);
     await cli(["check", pack, "--sdk", sdk]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -356,9 +359,9 @@ test("check requires every selector of a package's styles to carry its declared 
     write(styled);
     writeFileSync(stylesheet, ".panel .shop-counter { gap: 0; }\n");
     const check = ["check", pack, "--sdk", sdk];
-    assert.match((await cli(check)).stdout, /L2 领域处理器 1 个，L3 自带前端目标 1 个/);
+    assert.match((await cli(check)).stdout, /L2 领域处理器 0 个，L3 自带前端目标 1 个/);
     const headless = await cli([...check, "--no-ui"]);
-    assert.match(headless.stdout, /L2 领域处理器 1 个，L3 自带前端目标 0 个/);
+    assert.match(headless.stdout, /L2 领域处理器 0 个，L3 自带前端目标 0 个/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

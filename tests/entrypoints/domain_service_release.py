@@ -175,6 +175,7 @@ def build(work):
         if version > 1:
             previous = archives[-1]
             target = EXTRA if version == 2 else MAIN
+            short = target.split(".")[1]
             patch = {
                 "domain": DOMAIN,
                 "version": "1.0.0",  # Distinct builds are identified by digest, even within one release.
@@ -186,27 +187,27 @@ def build(work):
                     "services": [{"id": target, "version": 1}],
                 },
                 "services": [{**spec(target), "handler": target + ".process"}],
-                "runtime": {
-                    "entry": "runtime/worker.mjs",
-                    "handlers": {target + ".process": {}},
-                },
+                # A v3 package takes each service's source from its own directory.
+                "modules": [f"services/{short}/src/handler.mjs"],
             }
-            runtime = work / "runtime"
-            runtime.mkdir(exist_ok=True)
-            program = (source / "runtime/worker.mjs").read_text()
+            module = work / "services" / short / "src" / "handler.mjs"
+            module.parent.mkdir(parents=True, exist_ok=True)
             if version == 2:
-                program = program.replace(
-                    "export const handlers = {",
-                    'export const handlers = {"'
-                    + EXTRA
-                    + '.process":({input})=>({state:null,effect:input.name.trim()?'
-                    '{kind:"complete",files:[],result:{length:input.name.length}}:{kind:"fail",code:"empty",message:"不能为空"}}),',
+                program = (
+                    "function process({input}) {\n"
+                    "  return {state:null,effect:input.name.trim()?"
+                    "{kind:'complete',files:[],result:{length:input.name.length}}:"
+                    "{kind:'fail',code:'empty',message:'不能为空'}};\n"
+                    "}\n"
+                    f'export const handlers = {{"{EXTRA}.process": process}};\n'
                 )
             else:
-                program = program.replace(
+                original = (source / f"services/{short}/src/handler.mjs").read_text()
+                program = original.replace(
                     "[out,input[key]]", "[out,input[key].toUpperCase()]"
                 )
-            (runtime / "worker.mjs").write_text(program)
+                assert program != original, "the echo handler no longer maps input[key]"
+            module.write_text(program)
             output = work / f"source-{version}"
 
             def extend(delta, reject, source=source, previous=previous, output=output):
@@ -224,6 +225,11 @@ def build(work):
 
             extend({**patch, "digest": "0" * 64}, True)
             extend({**patch, "intent": "modify" if version == 2 else "extend"}, True)
+            # A delta may write only the directories of the services it lists.
+            other = "echo" if version == 2 else "length"
+            extend({**patch, "modules": [f"services/{other}/src/handler.mjs"]}, True)
+            # v3 packages no longer take a whole replacement worker.
+            extend({**patch, "runtime": {"entry": "runtime/worker.mjs", "handlers": {}}}, True)
             if version == 3:
                 bad = {**patch["services"][0], "modes": ["interactive"]}
                 extend({**patch, "services": [bad]}, True)

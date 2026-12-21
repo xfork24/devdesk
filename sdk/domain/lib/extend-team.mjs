@@ -17,6 +17,7 @@ import { Failure, readJson } from "./sdk.mjs";
 import { teamArchive } from "./team-audit.mjs";
 import { auditSuccessor } from "./team-extension.mjs";
 import { digest } from "./model-revision.mjs";
+import { isV3 } from "./layout.mjs";
 
 const requireThat = (ok, msg) => {
   if (!ok) throw new Failure(msg);
@@ -25,6 +26,45 @@ const safe = (part) =>
   typeof part === "string" && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part);
 const inside = (root, file) =>
   file === root || file.startsWith(root + path.sep);
+// v3 包：服务契约在 services/<短名>/service.json，源码在 services/<短名>/src/。
+// 增量只能写本次业务所列服务的目录，不能碰其他服务或 shared/；整块替换 worker 的 runtime 写法不再接受。
+function applyServiceDirectories(root, dir, manifest, business, delta, write) {
+  requireThat(!delta.runtime, "v3 包按服务提交源码：用 modules 列出 services/<服务>/src/ 下的文件，不用 runtime");
+  const prefix = manifest.id + ".";
+  const owned = new Set();
+  for (const item of delta.services ?? []) {
+    requireThat(
+      business.services.some((ref) => ref.id === item.id && ref.version === item.version),
+      "不得通过当前增量修改无关服务",
+    );
+    const name = item.id?.startsWith(prefix) ? item.id.slice(prefix.length) : "";
+    requireThat(safe(name) && !name.includes("."), "服务标识需要是 " + prefix + "<短名>：" + item.id);
+    owned.add(name);
+    write(`services/${name}/service.json`, item);
+    if (item.handler) {
+      manifest.runtime ??= { entry: "runtime/worker.mjs", handlers: {} };
+      manifest.runtime.handlers ??= {};
+      manifest.runtime.handlers[item.handler] = {
+        ...manifest.runtime.handlers[item.handler],
+        entry: `services/${name}/handler.mjs`,
+      };
+    }
+  }
+  // Copied as data only. Never execute patch code in this process.
+  for (const file of delta.modules ?? []) {
+    const parts = typeof file === "string" ? file.split("/") : [];
+    requireThat(
+      parts.length >= 4 && parts[0] === "services" && parts[2] === "src" &&
+        file.endsWith(".mjs") && parts.every(safe),
+      "modules 只接受 services/<服务>/src/ 下的 MJS：" + file,
+    );
+    requireThat(owned.has(parts[1]), "modules 只能写本次增量所列服务的目录：" + file);
+    const origin = realpathSync(path.join(dir, file));
+    requireThat(inside(dir, origin), "源码文件越界 " + file);
+    write(file, readFileSync(origin));
+  }
+}
+
 export function extendTeam(source, patch, zip, out, sdk, check) {
   const base = realpathSync(source),
     output = path.resolve(out),
@@ -119,7 +159,8 @@ export function extendTeam(source, patch, zip, out, sdk, check) {
       };
       if (delta.source) manifest.source = delta.source;
       else delete manifest.source;
-      for (const item of delta.services ?? []) {
+      if (isV3(root)) applyServiceDirectories(root, dir, manifest, business, delta, write);
+      else for (const item of delta.services ?? []) {
         requireThat(
           business.services.some(
             (ref) => ref.id === item.id && ref.version === item.version,

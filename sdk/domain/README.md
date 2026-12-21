@@ -85,7 +85,7 @@ node sdk/domain/cli/devdesk-domain.mjs extend-team records \
   --baseline-package records-1.0.0.zip --patch change.json --out records-next
 ```
 
-增量声明提供 `domain`、原 ZIP 的 `digest`、递增的三段 `version`、`business` 和修改范围内的 `services`。`intent` 为 `extend` 时业务标识必须全新，`modify` 时必须命中原业务。提供 `runtime` 时，`entry` 相对增量声明所在目录，指向完整的沙箱 MJS 模块，`handlers` 仅需补充新增处理器。SDK 在新目录装配。旧处理器、其他业务、授权、原实体和目录修订必须保留。同一服务版本不能改变输入输出或扩大权限。受管升级保留旧 ZIP，重新提交时按新包执行，在途工作须先排空。
+增量声明提供 `domain`、原 ZIP 的 `digest`、递增的三段 `version`、`business` 和修改范围内的 `services`。`intent` 为 `extend` 时业务标识必须全新，`modify` 时必须命中原业务。v2 包提供 `runtime` 时，`entry` 相对增量声明所在目录，指向完整的沙箱 MJS 模块，`handlers` 仅需补充新增处理器。v3 包不接受 `runtime`：`services` 中的契约写入 `services/<短名>/service.json` 并登记处理器，源码用 `modules` 列出，每项是相对增量声明所在目录的 `services/<短名>/src/*.mjs`，只能属于本次 `services` 所列的服务，不能改其他服务或 `shared/`。SDK 在新目录装配。旧处理器、其他业务、授权、原实体和目录修订必须保留。同一服务版本不能改变输入输出或扩大权限。受管升级保留旧 ZIP，重新提交时按新包执行，在途工作须先排空。
 
 研发合入后，Host 在隔离导出中将仓库、工程项目、合入提交、相对目录和公开定义写入顶层 `source`，再用受管 SDK 构建、签名和核验。源码比对只允许这项受管来源信息存在差异。签名可信的来源才可以作为后续受管变更依据。
 

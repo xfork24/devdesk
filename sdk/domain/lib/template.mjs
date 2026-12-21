@@ -87,23 +87,51 @@ const write = (directory, name, bytes, mode = 0o644) => {
   chmodSync(file, mode);
 };
 
+// 忽略规则按行比较，`dist/` 与 `/dist/` 算同一条。
+const ignoreKey = (line) => line.trim().replace(/^\//, "").replace(/\/$/, "");
+
+// 已有 .gitignore 时只追加模板里缺的规则，不改用户原有的行。
+function mergeIgnore(directory, bytes) {
+  const file = path.join(directory, ".gitignore");
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return write(directory, ".gitignore", bytes);
+  if (!stat.isFile()) throw new Failure(".gitignore 必须是普通文件");
+  const old = readFileSync(file, "utf8");
+  const present = new Set(old.split(/\r?\n/).map(ignoreKey).filter(Boolean));
+  const missing = bytes.toString("utf8").split("\n").filter((line) => line.trim() && !present.has(ignoreKey(line)));
+  if (!missing.length) return;
+  const separator = old && !old.endsWith("\n") ? "\n" : "";
+  writeFileSync(file, `${old}${separator}${missing.join("\n")}\n`);
+}
+
 // init：从模板生成一个新包。目录可以已存在（例如刚克隆的空仓库），但不能已经是领域包。
+// 已存在的文件一律保留：托管文件被保留时 check 会报出来，由用户决定是否 template upgrade。
 export function initPackage(directory, id) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(id)) throw new Failure("init 需要一个包 ID（字母数字与 . _ -）");
   if (existsSync(path.join(directory, "domain.json"))) throw new Failure(`${directory} 已经是一个领域包`);
   const files = templateFiles(id);
+  const written = [];
+  const kept = [];
   for (const [name, file] of files) {
-    if (!file.managed && existsSync(path.join(directory, name))) continue;
-    write(directory, name, file.bytes, file.mode);
+    if (name === ".gitignore") {
+      mergeIgnore(directory, file.bytes);
+      written.push(name);
+    } else if (existsSync(path.join(directory, name))) {
+      kept.push(name);
+    } else {
+      write(directory, name, file.bytes, file.mode);
+      written.push(name);
+    }
   }
   write(directory, RECORD, `${JSON.stringify(templateRecord(files), null, 2)}\n`);
-  return [...files.keys(), RECORD];
+  return { written: [...written, RECORD], kept };
 }
 
 // 生成器用：给已有 domain.json 的目录补上模板文件（托管文件覆盖，骨架文件已存在则跳过）。
 export function writeTemplateFiles(directory) {
   const files = templateFiles();
   for (const [name, file] of files) {
+    if (name === ".gitignore") mergeIgnore(directory, file.bytes);
     if (name === "domain.json" || (!file.managed && existsSync(path.join(directory, name)))) continue;
     write(directory, name, file.bytes, file.mode);
   }
