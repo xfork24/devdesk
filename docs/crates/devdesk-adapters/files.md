@@ -67,7 +67,7 @@
 | [src/extensions/external_extensions/providers.rs](../../../crates/adapters/src/extensions/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
 | [src/extensions/external_extensions/registry.rs](../../../crates/adapters/src/extensions/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
 | [src/extensions/external_extensions/tool_records.rs](../../../crates/adapters/src/extensions/external_extensions/tool_records.rs) | What a signed manifest may declare about its handlers: tool semantics and the tool records that let a domain package and its Agents call them. |
-| [src/extensions/local_ocr.rs](../../../crates/adapters/src/extensions/local_ocr.rs) | Built-in local text-recognition extension (`ocr.local/1`). |
+| [src/extensions/local_ocr.rs](../../../crates/adapters/src/extensions/local_ocr.rs) | Built-in local text-recognition extensions (`ocr.local/1`, `ocr.lighton/1`). |
 | [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
 | [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |

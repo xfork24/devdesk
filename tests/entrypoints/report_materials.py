@@ -115,6 +115,117 @@ class OfficeMaterials(unittest.TestCase):
             with self.assertRaises(Invalid):
                 ocr_engines.post_local_model(engine, "AA==", 5)
 
+    def test_lighton_reads_without_thinking_and_its_latex_becomes_page_text(self):
+        import ocr_engines
+
+        engine = {
+            "kind": "local_model",
+            "model": "maternion/LightOnOCR-3:4b",
+            "endpoint": "http://127.0.0.1:11434/api/chat",
+            "prompt": "Transcribe the text in this image.",
+            "think": False,
+        }
+        sent = []
+
+        def reply(content):
+            class Response(io.BytesIO):
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_):
+                    return False
+
+            def open_(_self, request, *_args, **_kw):
+                sent.append(json.loads(request.data))
+                body = {"model": engine["model"], "done": True, "done_reason": "stop",
+                        "message": {"content": content},
+                        "logprobs": [{"token": "3", "logprob": -0.2}]}
+                return Response(json.dumps(body).encode())
+
+            return open_
+
+        cases = (
+            ("```latex\n300 \\times 300\n```", "300×300"),
+            ("```latex\n\\mathrm{TT} \\mathrm{F} 3-21940(\\mathrm{KL})\n```", "TTF3-21940(KL)"),
+            ("$$\n\\frac { 3 0 0 \\times 3 0 0 } { }\n$$", "300×300"),
+            ("\\( 33.5 \\mathrm{~m} \\)", "33.5 m"),
+            ("$\\phi 20$", "φ20"),
+            ("<figure>\n### Figure\nThe text reads \"2300 KN\".\n</figure>", ""),
+            ("<table>\n  <tr>\n    <td>120</td>\n  </tr>\n</table>", "120"),
+            ("<table><tr><td>A &amp; B</td><td>7</td></tr><tr><td>x</td></tr></table>",
+             "A & B 7\nx"),
+            ("$$\\overline{\\mathrm{TTF3-23316(CL)}_{n}}$$", "TTF3-23316(CL)n"),
+            (
+                "$$\n\\overline { { \\mathrm { T T F 3 - 2 3 3 1 6 ( c l ) } } }"
+                " _ { \\mathrm { n } }\n$$",
+                "TTF3-23316(cl)n",
+            ),
+            ("$\\frac { 1 } { 2 } \\mathrm { ~ k N }$", "1/2 kN"),
+            ("$12 m^{2}$", "12m²"),
+            ("SB 07 - 19", "SB 07 - 19"),
+            ("C:\\path", "C:\\path"),
+        )
+        for content, expected in cases:
+            with patch("urllib.request.OpenerDirector.open", reply(content)):
+                row, _ = ocr_engines.post_local_model(engine, "AA==", 5)
+            self.assertEqual(row["text"], expected, content)
+            self.assertEqual(row["confidence"] is None, not expected)
+        self.assertIs(sent[0]["think"], False)
+        self.assertEqual(sent[0]["messages"][0]["content"], engine["prompt"])
+        glm = {**engine, "model": "glm-ocr:latest"}
+        glm.pop("think")
+        # The reply names the other model, so it is refused.
+        with (
+            patch("urllib.request.OpenerDirector.open", reply("x")),
+            self.assertRaises(Invalid),
+        ):
+            ocr_engines.post_local_model(glm, "AA==", 5)
+        self.assertNotIn("think", sent[-1])
+
+    def test_each_local_model_extension_offers_its_own_profile(self):
+        import ocr_engines
+
+        rows = [
+            {"model": "glm-ocr:latest", "profile": "ocr.local"},
+            {"model": "maternion/LightOnOCR-3:4b", "profile": "ocr.lighton", "think": False},
+            {"model": "duplicate", "profile": "ocr.lighton"},
+        ]
+        models = ocr_engines.offered_models(rows)
+        self.assertEqual(list(models), ["ocr.local", "ocr.lighton"])
+        self.assertEqual(models["ocr.lighton"]["model"], "maternion/LightOnOCR-3:4b")
+        # A Host from before per-extension profiles sent one model, no profile id.
+        self.assertEqual(list(ocr_engines.offered_models([{"model": "m"}])), ["ocr.local"])
+        with patch.object(ocr_engines, "_MODELS", models):
+            listed = {p["id"]: p["engines"] for p in ocr_engines.profiles()}
+        self.assertEqual(
+            [ocr_engines.engine_key(e) for e in listed["local"]],
+            ["ocr.local", "ocr.lighton", "apple_vision", "tesseract"],
+        )
+        self.assertEqual(
+            [ocr_engines.engine_key(e) for e in listed["ocr.lighton"]], ["ocr.lighton"]
+        )
+
+    def test_a_local_model_that_cannot_load_in_time_is_skipped(self):
+        import time as clock
+
+        import ocr_engines
+
+        engine = {"model": "m", "endpoint": "http://127.0.0.1:9/api/chat", "available": True}
+
+        def refuse(*_args, **_kw):
+            raise OSError("connection refused")
+
+        with patch("urllib.request.OpenerDirector.open", refuse):
+            loaded = ocr_engines.load_local_model(engine, clock.monotonic() + 60)
+        self.assertFalse(loaded["available"])
+        # No time left for loading and the fallbacks: no request is sent.
+        with patch("urllib.request.OpenerDirector.open", side_effect=AssertionError):
+            late = ocr_engines.load_local_model(engine, clock.monotonic() + 5)
+        self.assertFalse(late["available"])
+        self.assertTrue(engine["available"])
+
     def test_workbook_creation_and_range_read_use_typed_cells(self):
         request = {
             "operation": "workbook",

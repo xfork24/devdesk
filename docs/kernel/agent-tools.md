@@ -20,6 +20,7 @@
 | L1 | `engineering.git/1` | 清单 [`kernel/engineering-git/extension.json`](../../kernel/engineering-git/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/platform/platform_plan.rs`](../../crates/engineering/src/platform/platform_plan.rs)，端口实现在 `crates/engineering-adapters` |
 | L1 | `engineering.tests/1` | 清单 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/testing/mod.rs`](../../crates/engineering/src/testing/mod.rs) |
 | L1 | `ocr.local/1` | 清单 [`kernel/local-ocr/extension.json`](../../kernel/local-ocr/extension.json)，**不提供工具** | [`crates/adapters/src/extensions/local_ocr.rs`](../../crates/adapters/src/extensions/local_ocr.rs)，只作为 `material.process` 的 `recognize` 后端（见 [OCR 说明](../sdk/ocr.md)） |
+| L1 | `ocr.lighton/1` | 清单 [`kernel/lighton-ocr/extension.json`](../../kernel/lighton-ocr/extension.json)，**不提供工具** | 同上，LightOnOCR-3 模型，只作为 `material.process` 的 `recognize` 后端（见 [OCR 说明](../sdk/ocr.md)） |
 | L1 | 外部扩展 | 签名清单中的 `tools[]` | 独立进程，见[外部 L1 扩展](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展) |
 
 ### L1 工具清单
@@ -63,7 +64,7 @@ flowchart LR
 
 1. **定义进入配置目录。** [`crates/adapters/build.rs`](../../crates/adapters/build.rs) 内嵌 `kernel/core` 和 `kernel/core-workspace`，[`crates/engineering/build.rs`](../../crates/engineering/build.rs) 内嵌 `kernel/engineering`。启动后它们成为按 `identity:revision` 引用的配置源。L1 的定义还会登记为扩展配置包（`register_extension_bundle`）。
 2. **处理器进入注册表。** 每个实现模块在代码旁用 `handler_registrations!` 声明处理器名和 `HandlerContract`。L0 的模块由 `KERNEL_HANDLER_GROUPS` 汇总，经 `install_kernel_handlers` 装入 SPI 的 [`PlatformRegistry`](../../crates/spi/src/extensions/handler_registry.rs)。L1 把 `extension.json` 和模块的 `HANDLERS` 组成 `ExtensionDescriptor`，调用 `register_extension`。处理器名重复或契约自相矛盾时，注册失败。
-3. **执行者登记。** `core.workspace` 和 `ocr.local` 登记为 `PlatformExtension`；工程扩展登记为 `EngineExtension`（[`devdesk_engineering::register()`](../../crates/engineering/src/lib.rs)）。Host 在 [`composition.rs`](../../crates/host/src/composition.rs) 里调用各扩展的 `register()`，工程扩展受默认 feature `builtin-engineering` 控制。
+3. **执行者登记。** `core.workspace`、`ocr.local` 和 `ocr.lighton` 登记为 `PlatformExtension`；工程扩展登记为 `EngineExtension`（[`devdesk_engineering::register()`](../../crates/engineering/src/lib.rs)）。Host 在 [`composition.rs`](../../crates/host/src/composition.rs) 里调用各扩展的 `register()`，工程扩展受默认 feature `builtin-engineering` 控制。
 
 L1 的引用格式是 `id/version`，例如 `engineering.git/1`。`version` 是扩展接口的大版本。不兼容的新版本使用新的处理器名，可以和旧版本同时注册；兼容的新版本在 `satisfies` 中列出它能替代的旧版本。L0 没有总版本号：领域包用 `requires.rpc` 逐个声明所需的 RPC，工具和其他配置各自带 `revision`。
 

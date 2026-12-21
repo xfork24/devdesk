@@ -1,9 +1,11 @@
 """Project-scoped image transcription. Never infer or approve business fields."""
 
 import base64
+import html
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -21,9 +23,32 @@ from PIL import ImageOps
 _CONTEXT = json.loads(os.environ.pop("DEVDESK_OCR_CONTEXT", "{}"))
 _SWIFT = str(Path(__file__).with_name("recognize.swift"))
 _LOCAL = ("apple_vision", "tesseract")
-# A local OCR model offered by the Host's `ocr.local/1` extension (loopback).
-_MODELS = _CONTEXT.get("local_models", [])[:1]
 _MODEL_KIND = "local_model"
+# A cold multi-GB model can take longer to load than one crop may take to read.
+# Loading is bounded on its own, leaving time for the fallback engines.
+_LOAD_TIMEOUT = 40
+_FALLBACK_RESERVE = 15
+
+
+def offered_models(rows):
+    """Local OCR models offered by the Host's L1 extensions (`ocr.local/1`,
+    `ocr.lighton/1`) on loopback, keyed by the profile id each offers, in the
+    order the `local` chain tries them. A Host that predates per-extension
+    profiles sends one model without a profile id: that is `ocr.local`."""
+    models = {}
+    for row in rows[:4]:
+        models.setdefault(row.get("profile") or "ocr.local", row)
+    return models
+
+
+_MODELS = offered_models(_CONTEXT.get("local_models", []))
+
+
+def engine_key(row):
+    """Local engines are kept by kind; each local model by its profile id."""
+    if row["kind"] == _MODEL_KIND:
+        return row.get("profile") or "ocr.local"
+    return row["kind"]
 
 
 def local_engine(kind):
@@ -70,8 +95,11 @@ def model_engine(row):
         "endpoint": row["endpoint"],
         "prompt": row.get("prompt", "Text Recognition:"),
         "extension": row.get("extension"),
+        "profile": row.get("profile") or "ocr.local",
         "available": False,
     }
+    if isinstance(row.get("think"), bool):
+        info["think"] = row["think"]
     tags = row["endpoint"].rsplit("/api/", 1)[0] + "/api/tags"
     try:
         opener = urllib.request.build_opener(
@@ -92,14 +120,14 @@ def model_engine(row):
 
 def profiles():
     apple, tess = ({"kind": kind} for kind in _LOCAL)
-    models = [{"kind": _MODEL_KIND} for _ in _MODELS]
+    models = [{"kind": _MODEL_KIND, "profile": key} for key in _MODELS]
     extension = [
         {
-            "id": "ocr.local",
+            "id": key,
             "label": "本地 OCR 模型 " + row["model"],
-            "engines": [{"kind": _MODEL_KIND}],
+            "engines": [{"kind": _MODEL_KIND, "profile": key}],
         }
-        for row in _MODELS
+        for key, row in _MODELS.items()
     ]
     return [
         {"id": "local", "label": "本地自动选择", "engines": [*models, apple, tess]},
@@ -112,9 +140,41 @@ def profiles():
 
 def local_engines():
     local = {k: local_engine(k) for k in _LOCAL}
-    for row in _MODELS:
-        local[_MODEL_KIND] = model_engine(row)
+    for key, row in _MODELS.items():
+        local[key] = model_engine(row)
     return local
+
+
+def load_local_model(engine, deadline):
+    """Load the model into the service before its first crop; no image is sent.
+    A model that cannot load in time is unavailable for this call, so its crops
+    go to the next engine instead of each timing out."""
+    if not engine["available"]:
+        return engine
+    budget = min(_LOAD_TIMEOUT, deadline - time.monotonic() - _FALLBACK_RESERVE)
+    try:
+        require(budget > 0, "没有时间加载本地 OCR 模型")
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), NoRedirect()
+        )
+        request = urllib.request.Request(
+            engine["endpoint"],
+            data=json.dumps(
+                {"model": engine["model"], "messages": [], "stream": False}
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with opener.open(request, timeout=budget) as response:
+            loaded = json.loads(response.read(64 * 1024))
+        require(
+            isinstance(loaded, dict)
+            and loaded.get("model") == engine["model"]
+            and loaded.get("done") is True,
+            "本地 OCR 模型未能加载",
+        )
+    except (Invalid, OSError, ValueError):
+        return {**engine, "available": False}
+    return engine
 
 
 def describe_options():
@@ -124,8 +184,8 @@ def describe_options():
     for profile in profiles():
         engines = []
         for row in profile["engines"]:
-            if row["kind"] in local:
-                engines.append(local[row["kind"]])
+            if engine_key(row) in local:
+                engines.append(local[engine_key(row)])
             else:
                 engines.append(
                     {
@@ -143,7 +203,7 @@ def describe_options():
                         )
                     }
                 )
-        untested = any(e["kind"] not in local for e in engines)
+        untested = any(engine_key(e) not in local for e in engines)
         available = any(e.get("available", True) for e in engines)
         reason = profile.get("reason", "")
         if not available and not reason:
@@ -183,12 +243,108 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def unfence(content):
     """GLM-OCR may wrap a reading in a Markdown code fence; a blank region
     comes back as an empty fence. Keep only the text inside."""
+    return fenced(content)[0]
+
+
+def fenced(content):
+    """The text inside a Markdown code fence and the fence's language label."""
     text = content.strip()
+    label = ""
     if text.startswith("```") and text.endswith("```") and len(text) >= 6:
         inner = text[3:-3]
         first, _, rest = inner.partition("\n")
-        text = (rest if first.strip().isalnum() or not first.strip() else inner).strip()
-    return text
+        if first.strip().isalnum() or not first.strip():
+            text, label = rest.strip(), first.strip().lower()
+        else:
+            text = inner.strip()
+    return text, label
+
+
+_MATH_DELIMITERS = re.compile(r"^(\$\$?|\\\(|\\\[)(.*?)(\$\$?|\\\)|\\\])$", re.DOTALL)
+_WRAPPER_NAMES = (
+    r"(?:mathrm|text|textrm|textbf|mathbf|mathit|mathsf|mathtt|operatorname"
+    r"|overline|underline|boxed)"
+)
+_MATH_WRAPPERS = re.compile(r"\\" + _WRAPPER_NAMES + r"\s*\{([^{}]*)\}")
+# A wrapper left without its group once nested braces were unwrapped.
+_BARE_WRAPPERS = re.compile(r"\\" + _WRAPPER_NAMES + r"(?![A-Za-z])")
+# A plain group: braces that follow no command name.
+_MATH_GROUP = re.compile(r"(?<![\\A-Za-z])\{([^{}]*)\}")
+_MATH_SPACES = re.compile(r"\\(?:quad|qquad|[ ,;:!])|(?<!\\)~")
+_MATH_SYMBOLS = {
+    r"\times": "×",
+    r"\cdot": "·",
+    r"\div": "÷",
+    r"\pm": "±",
+    r"\leq": "≤",
+    r"\geq": "≥",
+    r"\le": "≤",
+    r"\ge": "≥",
+    r"\degree": "°",
+    r"\circ": "°",
+    r"\phi": "φ",
+    r"\varphi": "φ",
+    r"\Phi": "Φ",
+    r"\%": "%",
+    r"\&": "&",
+    r"\#": "#",
+    r"\_": "_",
+    r"\$": "$",
+}
+_SUPERSCRIPTS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def table_text(markup):
+    """The cell text of an HTML table, cells joined by spaces and rows by lines."""
+    text = re.sub(r"</t[dh]\s*>", " ", markup, flags=re.IGNORECASE)
+    text = re.sub(r"</tr\s*>|<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = html.unescape(re.sub(r"<[^>]*>", "", text))
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
+def plain_text(content):
+    """LightOnOCR (and GLM-OCR at times) writes a math-like reading as LaTeX,
+    e.g. `300 \\times 300` or `\\mathrm{TT} \\mathrm{F} 3-21940`. A form field
+    needs the characters on the page, so simple math markup is unwrapped and
+    math-mode spacing dropped. A reading that is not LaTeX is kept as read."""
+    text, label = fenced(content)
+    # A model's description of an image is not a reading of it.
+    if re.match(r"<figure\b", text, re.IGNORECASE):
+        return ""
+    # A crop inside ruled cells may come back as an HTML table: keep its cells.
+    if re.match(r"<table\b", text, re.IGNORECASE):
+        text = table_text(text)
+    delimited = _MATH_DELIMITERS.match(text)
+    if delimited:
+        text = delimited.group(2).strip()
+    if not (delimited or label in ("latex", "tex", "math") or "\\" in text):
+        return text
+    # Innermost markup first, so wrappers around scripts and fractions unwrap too.
+    for _ in range(4):
+        text = re.sub(
+            r"\^\s*\{\s*(\d+)\s*\}|\^\s*(\d)",
+            lambda m: (m[1] or m[2]).translate(_SUPERSCRIPTS),
+            text,
+        )
+        text = re.sub(r"[_^]\s*\{([^{}]*)\}|[_^]\s*(\w)", lambda m: m[1] or m[2], text)
+        text = _MATH_WRAPPERS.sub(r"\1", text)
+        text = re.sub(
+            r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}",
+            lambda m: f"{m[1]}/{m[2]}" if m[2].strip() else m[1],
+            text,
+        )
+        text = _MATH_GROUP.sub(r"\1", text)
+    text = _BARE_WRAPPERS.sub("", text)
+    # In math mode a typed space means nothing; spacing commands are spaces.
+    text = re.sub(r"\s+", "", text)
+    text = _MATH_SPACES.sub(" ", text)
+    for command in sorted(_MATH_SYMBOLS, key=len, reverse=True):
+        text = re.sub(
+            re.escape(command) + r"(?![A-Za-z])", _MATH_SYMBOLS[command], text
+        )
+    text = re.sub(r"(?<!\\)[{}]", "", text)
+    return re.sub(r" {2,}", " ", text).strip()
 
 
 def post_local_model(engine, content, timeout):
@@ -204,6 +360,9 @@ def post_local_model(engine, content, timeout):
             {"role": "user", "content": engine["prompt"], "images": [content]}
         ],
     }
+    # A reasoning model (LightOnOCR-3) transcribes without thinking.
+    if isinstance(engine.get("think"), bool):
+        payload["think"] = engine["think"]
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     request = urllib.request.Request(
         engine["endpoint"],
@@ -221,7 +380,7 @@ def post_local_model(engine, content, timeout):
         "本地 OCR 模型与请求不符",
     )
     require(result.get("done_reason", "stop") == "stop", "本地 OCR 输出不完整")
-    text = unfence(result["message"]["content"])
+    text = plain_text(result["message"]["content"])
     tokens = [
         t["logprob"]
         for t in result.get("logprobs") or []
@@ -442,11 +601,12 @@ def recognize_page(page, paths, profile, usage, local, deadline, batch, index):
         if not pending:
             break
         kind = provider["kind"]
-        if kind in _LOCAL and kind not in local:
-            local[kind] = local_engine(kind)
-        elif kind == _MODEL_KIND and kind not in local:
-            local[kind] = model_engine(_MODELS[0])
-        engine = local.get(kind, provider)
+        key = engine_key(provider)
+        if kind in _LOCAL and key not in local:
+            local[key] = local_engine(kind)
+        elif kind == _MODEL_KIND and key not in local:
+            local[key] = load_local_model(model_engine(_MODELS[key]), deadline)
+        engine = local.get(key, provider)
         source = {
             k: engine.get(k)
             for k in (

@@ -582,17 +582,11 @@ mod tool_definition_consistency {
             let group = registry.extension_group(reference).unwrap();
             assert!(!group.handlers.is_empty(), "{reference}");
         }
-        let ocr =
-            devdesk_core::BuiltinExtensionManifest::parse(devdesk_adapters::local_ocr::MANIFEST)
-                .unwrap();
-        assert_eq!(ocr.reference(), devdesk_adapters::local_ocr::EXTENSION_REF);
-        let settings: Vec<_> = ocr.environment.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(
-            settings,
-            [
-                devdesk_adapters::local_ocr::MODEL_ENV,
-                devdesk_adapters::local_ocr::ENDPOINT_ENV
-            ]
-        );
+        for spec in devdesk_adapters::local_ocr::MODELS {
+            let ocr = devdesk_core::BuiltinExtensionManifest::parse(spec.manifest).unwrap();
+            assert_eq!(ocr.reference(), spec.reference);
+            let settings: Vec<_> = ocr.environment.iter().map(|s| s.name.as_str()).collect();
+            assert_eq!(settings, [spec.model_env, spec.endpoint_env]);
+        }
     }
 }

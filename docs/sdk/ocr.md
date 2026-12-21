@@ -30,22 +30,31 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 未传 `ocr` 的已有包始终使用 `local`。Host 启用本地 OCR 模型扩展时先用该模型，否则先尝试本机 Apple Vision，需要时再使用 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。每次最多 8 张图，每图 1 至 12 个互异区域。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
 
-## 本地 OCR 模型（L1 扩展 `ocr.local/1`）
+## 本地 OCR 模型（L1 扩展 `ocr.local/1`、`ocr.lighton/1`）
 
-内置 L1 扩展 `ocr.local/1` 把本机的 OCR 模型服务提供给平台材料处理，默认对接 Ollama 上的 GLM-OCR（0.9B）。部署与启用：
+两个内置 L1 扩展各把一个本机 OCR 模型服务提供给平台材料处理，都对接回环地址上的 Ollama `/api/chat`：
+
+| 扩展 | 模型 | 启用变量 | 地址变量（可选） | 提示词 |
+|---|---|---|---|---|
+| `ocr.local/1` | GLM-OCR 0.9B，`glm-ocr:latest` | `DEVDESK_LOCAL_OCR_MODEL` | `DEVDESK_LOCAL_OCR_ENDPOINT` | `Text Recognition:` |
+| `ocr.lighton/1` | LightOnOCR-3 4B，`maternion/LightOnOCR-3:4b` | `DEVDESK_LIGHTON_OCR_MODEL` | `DEVDESK_LIGHTON_OCR_ENDPOINT` | `Transcribe the text in this image.`，关闭思考（`think: false`） |
 
 ```bash
 ollama pull glm-ocr:latest
+ollama pull maternion/LightOnOCR-3:4b
 export DEVDESK_LOCAL_OCR_MODEL=glm-ocr:latest
+export DEVDESK_LIGHTON_OCR_MODEL=maternion/LightOnOCR-3:4b
 # 可选，默认 http://127.0.0.1:11434/api/chat，只接受回环地址
 export DEVDESK_LOCAL_OCR_ENDPOINT=http://127.0.0.1:11434/api/chat
 ```
 
-- Host 启动时读取上述变量注册扩展，未设置则不注册。`local` 依次使用本地模型、Apple Vision 和 Tesseract，另有只用本地模型的 `ocr.local` 选项。`ocr_options` 实时探测模型服务，并以模型摘要作为 `revision`。
-- 每个区域单独请求，提示词为 `Text Recognition:`，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑，避免错读的字段凭较高的平均值被自动接受。空白区域会返回空文本，交给下一个引擎。
-- 回执记录 `engine: "local_model"`、`extension: "ocr.local/1"`、模型名与摘要，以及提示和生成的 token 数。不产生费用，裁剪图不离开本机。
-- 必须使用本地模型的自建领域包可声明 `requires.extensions: ["ocr.local/1"]`，Host 未启用时拒绝激活。受管服务候选（领域接入委托开发的包）不能声明扩展，直接调用 `recognize` 即可，`local` 会先用本地模型。
-- 在 Apple M1 上，单个字段区域约 1 秒，整页约 40 秒。
+- Host 启动时读取上述变量，分别注册设置了模型的扩展；某个设置无效只影响它自己。`local` 先依次使用已启用的本地模型（GLM-OCR 在前），再用 Apple Vision 和 Tesseract。每个扩展另提供一个同名、只用它的选项（`ocr.local`、`ocr.lighton`），可在 `recognize` 的 `ocr.profile` 中显式选择。`ocr_options` 实时探测模型服务，并以模型摘要作为 `revision`。
+- 每次调用首次用到某个模型时，先发一次不带图片的加载请求（最长 40 秒，并为后续引擎留出 15 秒），再逐区域识别。冷启动的 3.4 GB 模型加载需要十几到二十几秒，超过单区域 15 秒的上限，因此不能让第一个区域去承担加载。加载失败时，该模型在本次调用中视为不可用，区域交给下一个引擎。
+- 每个区域单独请求，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑，避免错读的字段凭较高的平均值被自动接受。空白区域返回空文本，交给下一个引擎。
+- 输出会规整成页面上的字符：去掉 Markdown 代码围栏；数学排版的读数（LightOnOCR 常见，如 `300 \times 300`、`\mathrm{TT} \mathrm{F} 3-21940`）会去掉 `$…$`、`\mathrm{}`、`\frac{}{}` 等标记，并删除数学模式里的空格，得到 `300×300`、`TTF3-21940`。模型返回的 `<figure>` 图片描述不算读数，按空结果处理。LightOnOCR 用空提示词（整页模式）时，常把“横线上一个手写数值”描述成插图，所以这里用显式的转写提示词。
+- 回执记录 `engine: "local_model"`、扩展引用（`ocr.local/1` 或 `ocr.lighton/1`）、模型名与摘要，以及提示和生成的 token 数。不产生费用，裁剪图不离开本机。
+- 必须使用某个本地模型的自建领域包可声明 `requires.extensions: ["ocr.local/1"]` 或 `["ocr.lighton/1"]`，Host 未启用时拒绝激活。受管服务候选（领域接入委托开发的包）不能声明扩展，直接调用 `recognize` 即可，`local` 会先用本地模型。
+- 实机验收与三引擎对比：`python tests/entrypoints/ocr_local_models.py --host <devdesk-host>`。它启动一次性 Host，经 `material.process` 分别用 `ocr.local`、`ocr.lighton`、`tesseract` 识别打桩记录上标注好的字段，输出准确率、字符错误率与耗时。
 
 ## Host 私有配置
 

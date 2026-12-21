@@ -225,11 +225,11 @@ pub fn core_adapters(root: &Path) -> Result<CoreExecutionAdapters> {
 
 /// Pure L0 Host execution adapters without built-in engineering extensions.
 /// Registers all built-in domain-agnostic core L1 extensions (`core.workspace/1`,
-/// and `ocr.local/1` when the Host names a local OCR model).
+/// and `ocr.local/1` / `ocr.lighton/1` when the Host names their local OCR model).
 pub fn register_core_extensions() {
     core_workspace::register();
-    if let Err(error) = local_ocr::register_from_env() {
-        eprintln!("本地 OCR 扩展未启用：{}", error.message);
+    for (reference, error) in local_ocr::register_from_env() {
+        eprintln!("本地 OCR 扩展 {reference} 未启用：{}", error.message);
     }
 }
 
