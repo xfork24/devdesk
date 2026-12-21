@@ -77,7 +77,8 @@
       "standards/builtin-standard-engineering-delivery-v21.json",
       "standards/builtin-standard-engineering-delivery-v22.json",
       "standards/builtin-standard-engineering-delivery-v23.json",
-      "standards/builtin-standard-engineering-delivery-v24.json"
+      "standards/builtin-standard-engineering-delivery-v24.json",
+      "standards/builtin-standard-engineering-delivery-v25.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -94,9 +95,11 @@
       "workflows/builtin-workflow-feature-development-v22.json",
       "workflows/builtin-workflow-feature-development-v23.json",
       "workflows/builtin-workflow-feature-development-v24.json",
+      "workflows/builtin-workflow-feature-development-v25.json",
       "workflows/builtin-workflow-task-development-v18.json",
       "workflows/builtin-workflow-task-development-v19.json",
       "workflows/builtin-workflow-task-development-v20.json",
+      "workflows/builtin-workflow-task-development-v21.json",
       "workflows/software-development.project-test-preflight-v2.json"
     ],
     "delivery_type": [

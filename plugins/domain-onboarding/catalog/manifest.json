@@ -815,12 +815,17 @@
     ],
     "workflow": [
       "workflow/clarification-v4.json",
+      "workflow/clarification-v5.json",
       "workflow/model_review-v4.json",
-      "workflow/onboarding-v10.json"
+      "workflow/model_review-v5.json",
+      "workflow/onboarding-v10.json",
+      "workflow/onboarding-v11.json"
     ],
     "standard": [
       "standard/consultation-v5.json",
-      "standard/standard-v16.json"
+      "standard/consultation-v6.json",
+      "standard/standard-v16.json",
+      "standard/standard-v17.json"
     ]
   },
   "defaults": "defaults.json",
