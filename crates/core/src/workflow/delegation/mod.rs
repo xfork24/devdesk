@@ -464,7 +464,9 @@ fn prepare_intent(
         let previous_ticket = value(&previous_row);
         // Re-issuing after the receiver stopped must not turn the stop into new
         // requirements: the receiver's planner treats request text as work to do.
-        if is_stopped(&previous_ticket) {
+        // A newly signed definition is a new basis, not a re-issue: its request
+        // carries the corrected content.
+        if is_stopped(&previous_ticket) && same_signed_basis(&previous_ticket, &ticket) {
             require(
                 same_signed_request(&previous_ticket["request"]["data"], &spec.data),
                 "重新委托须沿用原已签请求内容，只有 request_revision 可以变化；停止原因留在原委托回执，不要写进请求",
@@ -638,6 +640,11 @@ fn a_delegation_query_names_case_files_without_their_content() {
         seen["acceptance_criteria"]["verification"]["cases"][0]["files"][0],
         json!({"name":"a.png","sha256":"s"})
     );
+}
+
+/// Whether two tickets delegate the same signed definition (or neither names one).
+fn same_signed_basis(previous: &Value, next: &Value) -> bool {
+    previous["source_basis"]["confirmation_id"] == next["source_basis"]["confirmation_id"]
 }
 
 fn same_signed_request(previous: &Value, next: &Value) -> bool {
@@ -1531,6 +1538,19 @@ mod tests {
             &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],
                 "previous_attempt":{"stopped_because":"x","new_scope":"y"}})
         ));
+    }
+    #[test]
+    fn a_newly_signed_definition_is_a_new_basis_not_a_reissue() {
+        let stopped = json!({"source_basis":{"confirmation_id":"h1-a"}});
+        assert!(same_signed_basis(
+            &stopped,
+            &json!({"source_basis":{"confirmation_id":"h1-a"}})
+        ));
+        assert!(!same_signed_basis(
+            &stopped,
+            &json!({"source_basis":{"confirmation_id":"h1-b"}})
+        ));
+        assert!(same_signed_basis(&json!({}), &json!({})));
     }
     #[test]
     fn only_a_stopped_request_within_the_revision_cap_can_be_reissued() {
