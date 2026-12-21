@@ -59,6 +59,7 @@ pub(super) fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result
             .or_else(|| r["decisions"].as_array()?.last()?["subject"].as_str())
             .ok_or_else(denied)?;
         principal = sessions::Principal {
+            channel: None,
             subject: actor.to_owned(),
             source: "domain_service",
             operator: true,
@@ -84,6 +85,7 @@ pub(super) fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result
             return Err(denied());
         }
         principal = sessions::Principal {
+            channel: None,
             subject: text(d, "subject")?.into(),
             source: "domain_service",
             operator: true,

@@ -31,6 +31,8 @@ pub(crate) struct Principal {
     pub(crate) grant: Option<devdesk_core::ProjectGrant>,
     pub(crate) membership: Option<devdesk_core::Membership>,
     pub(crate) reviewers: Option<Vec<serde_json::Value>>,
+    /// The client of the current request (per request, not per session).
+    pub(crate) channel: Option<String>,
 }
 
 #[derive(Clone)]
@@ -197,6 +199,7 @@ impl Sessions {
                 grant: None,
                 membership: None,
                 reviewers: None,
+                channel: None,
             },
             client_key,
             directory: None,
@@ -290,6 +293,7 @@ impl Sessions {
                             grant: None,
                             membership: None,
                             reviewers: None,
+                            channel: None,
                         },
                         expires: now_instant + Duration::from_millis(remaining_ms),
                         revoked,
@@ -426,6 +430,7 @@ impl Sessions {
                     grant: None,
                     membership: None,
                     reviewers: None,
+                    channel: None,
                 })
                 .or_else(|| policy.as_ref()?.authenticate(presented))
         };

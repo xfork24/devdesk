@@ -114,7 +114,10 @@ async function bridgeRpc(
     throw new RpcError("permission_denied", "领域页面未声明此 RPC 权限");
   const response = await fetch("/rpc", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-devdesk-client": "workbench",
+    },
     signal,
     body: JSON.stringify({
       jsonrpc: "2.0",

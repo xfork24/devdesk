@@ -20,6 +20,18 @@ import {
   ReadState,
 } from "./reading";
 import { useReading } from "./reading-state";
+
+const CHANNELS: Record<string, string> = {
+  workbench: "工作台",
+  script: "运维脚本",
+  api: "接口",
+};
+
+/** Which client a person signed through; older records do not say. */
+function signedVia(channel: unknown): string | undefined {
+  if (typeof channel !== "string") return undefined;
+  return CHANNELS[channel] ?? channel;
+}
 import { workflowReceiptSummary } from "./workflow-material";
 import {
   WorkflowReaderContext,
@@ -96,6 +108,7 @@ function Facts({ request, projectId, target, first }: { first: Row } & Detail) {
               value={{
                 operation: fact.data.operation,
                 actor: fact.data.actor,
+                signed_via: signedVia(fact.data.operator?.channel),
                 reason: fact.data.reason,
                 override_completion: fact.data.override_completion,
               }}

@@ -265,6 +265,7 @@ pub(super) fn adopt(
         .ok_or_else(|| err("storage", "缺少上线签署凭证"))?;
     let approval = restored(engine, &one(engine.store.as_ref(), "governance", h3)?)?;
     let signer = crate::sessions::Principal {
+        channel: None,
         subject: text(&approval.data["operator"], "subject_id")?.to_owned(),
         source: "approved_release",
         operator: true,

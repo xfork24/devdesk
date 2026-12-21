@@ -508,6 +508,7 @@ async fn rpc(
         method
     };
     let operator_confirmed = request["operator_confirmed"] == true;
+    let channel = client_channel(&headers);
     let cancelled = Arc::new(AtomicBool::new(false));
     let _lifetime = ReadLifetime(cancelled.clone());
     let read = method.starts_with("query.")
@@ -523,7 +524,8 @@ async fn rpc(
         let result = (|| {
             let _span = devdesk_adapters::performance::Span::new("rpc.dispatch");
             let admission = app.sessions.admit(&lease,&method,&params,bridge_token.is_some())?;
-            let principal = admission.principal(&lease,&method,&params)?;
+            let mut principal = admission.principal(&lease,&method,&params)?;
+            principal.channel = Some(channel.clone());
             if matches!(method.as_str(),"workflow.decision.request" | "workflow.decision.resolve") &&
                ["operator","subject_id","actor","signer","grant"].iter().any(|k|request.get(*k).is_some() || params.get(*k).is_some()) {
                 return Err(err("permission_denied","请求不能指定认证主体"));
@@ -629,6 +631,23 @@ async fn rpc(
         Err(e) => Json(json!({"jsonrpc":"2.0","id":fallback_id,"error":failure(err("internal",e.to_string()))})).into_response(),
     }
 }
+/// The client that sent a request, as it names itself (workbench, script). It
+/// labels signatures for people reading them; it never grants anything.
+fn client_channel(headers: &HeaderMap) -> String {
+    headers
+        .get("x-devdesk-client")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            (1..=24).contains(&value.len())
+                && value.starts_with(|c: char| c.is_ascii_lowercase())
+                && value
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        })
+        .unwrap_or("api")
+        .to_owned()
+}
+
 /// How long an operator's write waits for the scheduler's short transactions.
 const OPERATOR_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// How long one attempt of an operator's write queues for the SQLite write lock.
@@ -1679,6 +1698,21 @@ fn an_idempotent_write_that_lost_a_storage_race_waits_instead_of_failing() {
         "storage_busy"
     );
     assert!(started.elapsed() < wait * 3);
+}
+
+#[test]
+fn a_request_names_its_client_or_counts_as_api() {
+    let with = |value: &str| {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-devdesk-client", HeaderValue::from_str(value).unwrap());
+        client_channel(&headers)
+    };
+    assert_eq!(client_channel(&HeaderMap::new()), "api");
+    assert_eq!(with("workbench"), "workbench");
+    assert_eq!(with("script"), "script");
+    for odd in ["Workbench", "a b", "-x", "x".repeat(25).as_str()] {
+        assert_eq!(with(odd), "api", "{odd}");
+    }
 }
 
 #[test]

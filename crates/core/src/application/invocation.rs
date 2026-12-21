@@ -119,6 +119,9 @@ pub struct OperatorIdentity {
     pub grant: Option<ProjectGrant>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub membership: Option<Membership>,
+    /// Which client sent the request (workbench, script, api). Attribution only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -322,6 +325,7 @@ impl InvocationContext {
             source: "local_principal".into(),
             grant: Some(grant),
             membership,
+            channel: None,
         });
         Ok(context)
     }
@@ -332,6 +336,7 @@ impl InvocationContext {
             source: source.to_owned(),
             grant: None,
             membership: None,
+            channel: None,
         });
         context
     }
@@ -339,6 +344,13 @@ impl InvocationContext {
         let mut context = Self::human(project_id);
         context.domain_frame = Some(domain_id);
         context
+    }
+    /// Records which client sent an operator's request. Attribution only, never authority.
+    pub fn with_channel(mut self, channel: Option<String>) -> Self {
+        if let Some(operator) = self.operator.as_mut() {
+            operator.channel = channel;
+        }
+        self
     }
     /// Host-only snapshot of currently eligible project signers. Never loaded from a command.
     pub fn with_reviewers(mut self, reviewers: Option<Vec<Value>>) -> Self {

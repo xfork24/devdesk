@@ -100,6 +100,7 @@ export function createRequest(
                     method: "POST",
                     headers: {
                       "Content-Type": "application/json",
+                      "X-DevDesk-Client": "workbench",
                       ...(traceId ? { "X-DevDesk-Trace-Id": traceId } : {}),
                     },
                     body: JSON.stringify({

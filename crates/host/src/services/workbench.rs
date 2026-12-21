@@ -201,6 +201,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                         return Err(denied());
                     }
                     let principal = crate::sessions::Principal {
+                        channel: None,
                         subject: format!("service:{}", text(request, "service")?),
                         source: "domain_service",
                         operator: true,

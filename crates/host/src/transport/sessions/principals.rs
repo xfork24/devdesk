@@ -124,6 +124,7 @@ impl Policy {
             grant: Some(entry.grant.clone()),
             membership: entry.membership.clone(),
             reviewers: None,
+            channel: None,
         })
     }
     fn permits(&self, principal: &Principal) -> bool {

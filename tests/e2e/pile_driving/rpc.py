@@ -21,7 +21,7 @@ class Client:
         req = urllib.request.Request(
             self.base + path,
             data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "Origin": self.base},
+            headers={"Content-Type": "application/json", "Origin": self.base, "X-DevDesk-Client": "script"},
         )
         try:
             with self.opener.open(req, timeout=300) as r:

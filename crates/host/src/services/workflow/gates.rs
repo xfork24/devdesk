@@ -481,6 +481,7 @@ fn principal(app: &App, r: &Value, subject: &str) -> Result<sessions::Principal>
         return Err(denied());
     }
     Ok(sessions::Principal {
+        channel: None,
         subject: subject.into(),
         source: "domain_service",
         operator: true,

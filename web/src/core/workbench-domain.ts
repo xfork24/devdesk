@@ -120,7 +120,10 @@ export async function rpc<T>(
   const response = await fetch("/rpc", {
     method: "POST",
     signal,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-devdesk-client": "workbench",
+    },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: crypto.randomUUID(),
