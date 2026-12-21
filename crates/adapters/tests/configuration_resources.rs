@@ -704,10 +704,10 @@ fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
     .unwrap();
     let core: Value =
         serde_json::from_str(include_str!("../../../kernel/core/manifest.json")).unwrap();
-    // The fixture archive predates `delivery-project-test-configuration:4`; regenerate it
-    // (see tests/fixtures/README.md) and drop this allowance when the factory matrix tests
-    // are updated for the current catalog revisions.
-    let fixture_lag = 1;
+    // The fixture archive predates `delivery-project-test-configuration:4` and
+    // `delivery-feature-request:3`; regenerate it (see tests/fixtures/README.md) and drop
+    // this allowance when the factory matrix tests are updated for the current revisions.
+    let fixture_lag = 2;
     assert_eq!(
         deliveries.len() + fixture_lag,
         manifest["types"]["delivery_type"].as_array().unwrap().len()

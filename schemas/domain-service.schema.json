@@ -357,7 +357,9 @@
               "start",
               "track",
               "status",
-              "workflow"
+              "workflow",
+              "state_get",
+              "state_put"
             ]
           }
         }
