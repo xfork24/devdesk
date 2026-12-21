@@ -247,18 +247,7 @@ pub(super) fn project(
                     output.push(assistant(activity, text, MessageMode::Full));
                 }
                 activity.assistant_item += 1;
-                activity.terminal = Some(match message["stopReason"].as_str() {
-                    // The provider refused before any inference (quota or rate
-                    // limit): name it and keep the provider's own words, which
-                    // usually say when the limit resets.
-                    Some("error") if rejected_before_inference(message) => {
-                        (ProviderTerminal::Failed, rate_limited_reason(message))
-                    }
-                    Some("error") => (ProviderTerminal::Failed, "provider_error".into()),
-                    Some("length") => (ProviderTerminal::Failed, "max_tokens".into()),
-                    Some("aborted") => (ProviderTerminal::Cancelled, "aborted".into()),
-                    _ => (ProviderTerminal::Completed, "completed".into()),
-                });
+                activity.terminal = Some(terminal_of(message));
             }
             "tool_execution_start" | "tool_execution_end" => {
                 let item = format!(
@@ -305,6 +294,14 @@ pub(super) fn project(
 // Keep its failed terminal state until a later message actually succeeds. Only
 // omit this exact rejection from the usage ledger, never an ambiguous call.
 fn rate_limited_reason(message: &Value) -> String {
+    provider_detail(message).map_or_else(
+        || "rate_limited".into(),
+        |detail| format!("rate_limited：模型服务拒绝了本轮请求（{detail}）"),
+    )
+}
+
+/// The provider's own words, bounded and only when they carry no credential.
+fn provider_detail(message: &Value) -> Option<String> {
     let detail: String = message["errorMessage"]
         .as_str()
         .unwrap_or_default()
@@ -313,10 +310,28 @@ fn rate_limited_reason(message: &Value) -> String {
         .take(300)
         .collect();
     let lower = detail.to_ascii_lowercase();
-    if detail.is_empty() || detail.contains("sk-") || lower.contains("bearer ") {
-        "rate_limited".into()
-    } else {
-        format!("rate_limited：模型服务拒绝了本轮请求（{detail}）")
+    (!detail.is_empty() && !detail.contains("sk-") && !lower.contains("bearer ")).then_some(detail)
+}
+
+fn terminal_of(message: &Value) -> (ProviderTerminal, String) {
+    match message["stopReason"].as_str() {
+        // The provider refused before any inference (quota or rate limit):
+        // name it and keep its own words, which usually say when it resets.
+        Some("error") if rejected_before_inference(message) => {
+            (ProviderTerminal::Failed, rate_limited_reason(message))
+        }
+        // Any other provider failure keeps its words too, so an operator can
+        // tell an outage from a bad request without opening the protocol log.
+        Some("error") => (
+            ProviderTerminal::Failed,
+            provider_detail(message).map_or_else(
+                || "provider_error".into(),
+                |detail| format!("provider_error：模型服务返回错误（{detail}）"),
+            ),
+        ),
+        Some("length") => (ProviderTerminal::Failed, "max_tokens".into()),
+        Some("aborted") => (ProviderTerminal::Cancelled, "aborted".into()),
+        _ => (ProviderTerminal::Completed, "completed".into()),
     }
 }
 
@@ -339,7 +354,9 @@ fn rejected_before_inference(message: &Value) -> bool {
             cost.as_object()
                 .is_some_and(|c| c.values().all(|n| n.as_f64() == Some(0.0)))
         })
-        && serde_json::from_str::<Value>(detail).is_ok_and(|error| error["code"] == "1302")
+        // Z.AI: 1302 rate limit, 1308 rolling usage cap, 1310 periodic usage cap.
+        && serde_json::from_str::<Value>(detail)
+            .is_ok_and(|error| matches!(error["code"].as_str(), Some("1302" | "1308" | "1310")))
 }
 
 fn pi_usage(message: &Value) -> Option<ModelUsage> {
@@ -577,6 +594,36 @@ mod tests {
         assert!(reason.contains("21:33:09"), "{reason}");
         message["errorMessage"] = json!("429: Bearer sk-secret");
         assert_eq!(rate_limited_reason(&message), "rate_limited");
+    }
+
+    #[test]
+    fn a_usage_cap_refusal_ends_the_turn_as_rate_limited_with_its_reset_time() {
+        let mut frame = rate_limit_frame();
+        frame["message"]["errorMessage"] = json!(
+            r#"429: {"code":"1308","message":"已达到 5 小时的使用上限。您的限额将在 2026-12-21 18:00:26 重置。"}"#
+        );
+        assert!(rejected_before_inference(&frame["message"]));
+        let (outcome, reason) = terminal_of(&frame["message"]);
+        assert_eq!(outcome, ProviderTerminal::Failed);
+        assert!(
+            reason.starts_with("rate_limited") && reason.contains("18:00:26"),
+            "{reason}"
+        );
+    }
+
+    #[test]
+    fn any_other_provider_error_keeps_the_providers_redacted_words() {
+        let mut message = rate_limit_frame()["message"].clone();
+        message["errorMessage"] = json!(r#"500: {"code":"1234","message":"upstream overloaded"}"#);
+        let (_, reason) = terminal_of(&message);
+        assert!(
+            reason.starts_with("provider_error") && reason.contains("upstream overloaded"),
+            "{reason}"
+        );
+        message["errorMessage"] = json!("401: Bearer sk-secret");
+        assert_eq!(terminal_of(&message).1, "provider_error");
+        message["errorMessage"] = Value::Null;
+        assert_eq!(terminal_of(&message).1, "provider_error");
     }
 
     #[test]

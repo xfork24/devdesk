@@ -187,7 +187,7 @@ fn rejection_code(failure: &Value) -> Option<&'static str> {
     if !fields(&body, &["code", "message"]) {
         return None;
     }
-    ["1302", "1308"]
+    ["1302", "1308", "1310"]
         .into_iter()
         .find(|code| body["code"] == *code)
 }
