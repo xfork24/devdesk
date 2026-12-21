@@ -1,14 +1,14 @@
 # 工程扩展目录清单（`kernel/engineering/`）
 
-`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v3"`，`defaults.json` 只含 `tool_selections`，配套引用索引 `reference-usage.json`。全目录仅发布 **13 条 `tool` 源定义**（其中 `git.candidate` / `git.advance` / `git.publish` 三条为 `categories: ["internal"]` 的内部定义；其余 14 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
+`kernel/engineering/` 是内置软件工程扩展模块的配置目录，当前清单为 `schema_version: 1`、`bundle_version: "engineering-v3"`，`defaults.json` 只含 `tool_selections`，配套引用索引 `reference-usage.json`。全目录仅发布 **13 条 `tool` 源定义**（其中 `git.candidate` / `git.advance` / `git.publish` 三条为 `categories: ["internal"]` 的内部定义；其余 10 个源分类均为空列表），统一使用 `engineering-` 标识前缀。
 
 与 `kernel/core/` 不同，`kernel/engineering/` 不会自动对所有项目生效，而是通过扩展组按需门控；只有声明依赖相应扩展组的领域包（例如 `software-development`）才会获得这些工具与内核能力。
 
-## 1. 已发布工具与归属扩展组（8 条）
+## 1. 已发布工具与归属扩展组（10 条）
 
-### 1.1 `engineering.git/1`（6 条发布工具 + 4 个内部处理器）
+### 1.1 `engineering.git/1`（8 条发布工具 + 3 条内部定义）
 
-`engineering.git/1` 提供 Git 仓库工作树、检查点、分支发布与拉取请求合并能力。其公开发布在 `kernel/engineering/tools/` 的 6 条 `platform` 工具如下：
+`engineering.git/1` 提供 Git 仓库工作树、检查点、分支发布与拉取请求合并能力。其公开发布在 `kernel/engineering/tools/` 的 8 条 `platform` 工具如下：
 
 | 源标识与修订 | `qualified_name` | 名称 | 核心语义（`ToolSemantics`） |
 |---|---|---|---|
@@ -18,11 +18,12 @@
 | `engineering-tool-source-publish:2` | `git.source.publish` | Publish Source Branch | 对账类型 `SourcePublication` |
 | `engineering-tool-delivery-open:3` | `git.delivery.open` | Open or Update Pull Request | 对账类型 `DeliveryOpen` |
 | `engineering-tool-delivery-merge:2` | `git.delivery.merge` | Merge Pull Request and Sync Workspace | 对账类型 `DeliveryMerge` |
+| `engineering-tool-trial-snapshot:1` | `workspace.snapshot` | Fork an Isolated Evaluation Snapshot | 产出工作区快照（`produces_workspace_snapshot`） |
+| `engineering-tool-repository-prepare:1` | `github.repository.prepare` | Prepare Selected GitHub Repository | 需要联网（`requires_network`） |
 
-除以上 6 条发布工具外，`crates/engineering/src/lib.rs` 在 `engineering.git/1` 中还注册了以下能力面：
+除以上 8 条发布工具外，`crates/engineering/src/lib.rs` 在 `engineering.git/1` 中还注册了以下能力面：
 
-- **4 个内部/未独立发布工具定义的处理器**：
-  - `workspace.snapshot`（`produces_workspace_snapshot: true`）
+- **3 个内部处理器**（各有一条 `categories: ["internal"]` 的定义，只由引擎使用，不并入领域包）：
   - `git.candidate`（标准）
   - `git.advance`（标准）
   - `git.publish`（`requires_network: true`、`reconciliation: RemotePublish`）

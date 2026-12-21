@@ -1,11 +1,13 @@
 # Agent 工具与 Host 调度原语
 
+工具定义和处理器的位置、注册方式、Agent 如何看到工具和一次调用的执行过程，见 [L0/L1 Agent 工具](../../kernel/agent-tools.md)。
+
 本页区分两类能力：**Agent 在授权范围内可调用的业务与上下文工具**，以及 **Host 与 Engine 内部使用的 Rust 端口和 Docker 调度原语**。前者需要工具定义、Capability 采纳与每轮会话授权；后者属于宿主内部实现，永不直接暴露给模型任意调用。
 
 ## 发布目录与授权层次
 
 - **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 57 个 `builtin-` 工具定义，其中 **51 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
-- **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **9 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
+- **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **13 个** `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
 - **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
 - **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v1.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)）。
@@ -158,7 +160,7 @@
 
 受管构建和发布须由工作流具名步骤执行。构建核对完整需求签署并在临时 Host 试装。发布复核需求、业务验收和上线三份不可覆盖的人审记录，核对可信候选和影响范围。可用 `query.workflow_release` 查安装、激活、目标项目选择和首单状态。收到客户端回执并独立复算首单后完成交接。
 
-## 2. 工程扩展工具（9 个）
+## 2. 工程扩展工具（10 个）
 
 由 `engineering.git/1` 与 `engineering.tests/1` 扩展组提供。领域包须在 `requires.extensions` 声明依赖，且步骤需具备相应授权与证据门禁。
 
@@ -173,6 +175,7 @@
 | `git.delivery.open` | [Open or Update Pull Request](../../../kernel/engineering/tools/engineering-tool-delivery-open-v3.json) | `workspace`、`target` |
 | `git.delivery.merge` | [Merge Pull Request and Sync Workspace](../../../kernel/engineering/tools/engineering-tool-delivery-merge-v2.json) | `workspace`、`publication` |
 | `workspace.target` | [Inspect and Sync Target Branch](../../../kernel/engineering/tools/engineering-tool-target-v2.json) | `workspace` |
+| `github.repository.prepare` | [Prepare Selected GitHub Repository](../../../kernel/engineering/tools/engineering-tool-repository-prepare-v1.json) | 无 |
 
 ## 授权分组与其余工具类别
 

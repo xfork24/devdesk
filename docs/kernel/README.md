@@ -79,6 +79,7 @@ L0/L1 的每个平台工具分两半：**定义**在 `kernel/` 的 JSON 里，**
 
 ### 本目录
 
+- [L0/L1 Agent 工具（`agent-tools.md`）](agent-tools.md)：工具定义与处理器的位置、注册、Agent 如何看到工具、一次调用如何执行，以及新增工具的步骤。
 - [通用内核目录清单（`core-catalog.md`）](core-catalog.md) 收录 `kernel/core/`（`core-v19`）全部 15 类、129 条源定义及默认设置。
 - [工程扩展目录清单（`engineering-catalog.md`）](engineering-catalog.md)：`kernel/engineering/`（`engineering-v3`）全部工程工具（含 3 条 `internal` 定义）、扩展组描述符、钩子与门控机制。
 - [权限预设与执行后端（`permissions-and-backends.md`）](permissions-and-backends.md)：`kernel/core/permissions/profiles/` 与 `permissions/backends/` 的职责划分、8 个执行后端及 Linux AppArmor 策略安装。
