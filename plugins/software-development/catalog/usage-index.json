@@ -6170,6 +6170,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:12",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-zcode-glm-5-3-flash:2",
         "name": "Product Project Management · ZCode · GLM 5.3 Flash",
         "type": "capability",
@@ -6203,6 +6212,35 @@
         "version": 4,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-material-process:4": [
+      {
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:11",
+        "name": "Software Development Capability · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 11,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:11",
+        "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 11,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:12",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       }
     ],
@@ -10664,6 +10702,15 @@
         "version": 9,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:12",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -19354,6 +19401,15 @@
         "version": 9,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:12",
+        "name": "Software Development Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 12,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {

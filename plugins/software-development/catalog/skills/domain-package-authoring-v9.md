@@ -90,9 +90,10 @@
 
 ## 3. 离线自检（交付前必须跑）
 
-1. 找 SDK：环境变量 `DEVDESK_SDK` 指向 SDK 目录时用 `node "$DEVDESK_SDK/cli/devdesk-domain.mjs"`；`devdesk-domain` 在 PATH 上时直接用它。`check` 需要装有 `jsonschema` 的 python3（`DEVDESK_PYTHON`）。
+1. 找 SDK：平台把 Host 正在用的同一份 SDK 只读挂进开发容器，`devdesk-domain` 就在 PATH 上（`DEVDESK_SDK`、`DEVDESK_PYTHON` 已设好），直接运行即可；它和候选核验用的是同一份 SDK、同一套规则。格式拿不准时，读 `$DEVDESK_SDK` 旁边的 `schemas/`（例如 `domain-package.schema.json`、`domain-entity-types.schema.json`、`domain-service.schema.json`），以 schema 为准，不要猜。
 2. 在包根目录运行 `devdesk-domain ci .`，必须 exit 0。它依次做 check（含导入边界和托管文件检查）、test（握手、样例回放和全部 `node:test` 测试）、build，并打印每个服务的契约摘要和代码摘要。修改已有包时加 `--baseline <基线> --changed <服务短名,…>`（见第 2 节 R10）。
-3. 两者都没有时，明确说明“SDK 不可用，未运行 ci/check/build”，并按第 2 节逐项手工核对；这不能代替 SDK 的 `ci`，候选核验仍会用 SDK 构建。
+3. 找不到 `devdesk-domain` 时，明确说明"SDK 不可用，未运行 ci/check/build"，并按第 2 节逐项手工核对；这不能代替 SDK 的 `ci`，候选核验仍会用 SDK 构建。
+4. 服务要调用 OCR 等材料处理时，交付前用平台工具 `material.process`（如 `operation: "recognize"`，传项目里的样图和 `regions`）对真实样图试一次，核对区域坐标、字段映射和置信度。它走的是与试装和生产相同的识别路径，由平台转发，不要在包里或容器里自带识别引擎。
 
 `check` 通过不等于候选通过：它不核对 `modes`、业务归属、`entry` 是否为空，也不核对服务块与验收标准是否一致，这些由第 2 节的表保证。两者不一致时以 Host 为准，并把差异写进交付说明。
 

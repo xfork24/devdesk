@@ -15,7 +15,8 @@
   "tools": [
     "builtin-tool-codex-native:2",
     "builtin-tool-workflow-outputs-read:3",
-    "builtin-tool-spec-lint:2"
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-material-process:4"
   ],
   "spec_refs": [
     "software-development.spec-implementation-report:3"
