@@ -3,7 +3,7 @@
 pub use agent_context::context_tool_definition;
 #[path = "application/invocation.rs"]
 mod invocation;
-pub use invocation::{InvocationContext, Membership, ProjectGrant, ProjectRole};
+pub use invocation::{InvocationContext, Membership, ProjectGrant, ProjectRole, same_operator};
 #[path = "configuration/catalog/catalog_sync.rs"]
 mod catalog_sync;
 pub use devdesk_spi::concurrency;

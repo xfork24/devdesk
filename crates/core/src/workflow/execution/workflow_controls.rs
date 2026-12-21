@@ -292,7 +292,10 @@ impl Engine {
                 StepExecutionStatus::WaitingConfirmation | StepExecutionStatus::AwaitingAcceptance
             )
             && let Some(existing) = self.existing_confirmation(commit, &resources)?
-            && existing["data"]["operator"] == json!(commit.context.operator_identity())
+            && same_operator(
+                &existing["data"]["operator"],
+                &json!(commit.context.operator_identity()),
+            )
             && existing["data"]["manual_approval"] == false
             && existing["data"]["override_completion"] == false
             && existing["data"]["request_id"].is_null()

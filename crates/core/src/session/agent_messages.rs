@@ -223,7 +223,7 @@ impl Engine {
         let (row, basis) = self.peer_record(&project, sid)?;
         let ch = channel(&row, &project)?;
         require(
-            row.data["operator"] == json!(actor)
+            same_operator(&row.data["operator"], &json!(actor))
                 && ch
                     .peers
                     .iter()
@@ -291,7 +291,7 @@ impl Engine {
                 || member.data["session_id"] != sid
                 || !context
                     .operator_identity()
-                    .is_some_and(|who| member.data["operator"] == json!(who))
+                    .is_some_and(|who| same_operator(&member.data["operator"], &json!(who)))
             {
                 return Err(err(
                     "permission_denied",
@@ -321,7 +321,7 @@ impl Engine {
             Err(e) if e.code == "not_found" => return Ok(json!({"revision":0})),
             other => other?,
         };
-        if row.data["operator"] != json!(who)
+        if !same_operator(&row.data["operator"], &json!(who))
             && !who
                 .grant
                 .as_ref()
@@ -384,7 +384,7 @@ impl Engine {
                 return Err(err("revision_conflict", "通信记录已变化，请重新核对"));
             }
             require(
-                row.data["operator"] == json!(who),
+                same_operator(&row.data["operator"], &json!(who)),
                 "仅原授权人可撤销通信或核验结果",
             )?;
             let mut current = channel(&row, &project)?;
@@ -658,7 +658,7 @@ impl Engine {
         self.current_peer_grant(&row)?;
         require(
             ledger.rules.as_ref() == Some(reference)
-                && operator.is_none_or(|who| row.data["operator"] == *who),
+                && operator.is_none_or(|who| same_operator(&row.data["operator"], who)),
             "沟通渠道与本次确认的规则或操作员不符",
         )?;
         let answer = ledger

@@ -222,7 +222,12 @@ impl InvocationContext {
         let actor = json!(self.operator_identity());
         let subject = &actor["subject_id"];
         let time = now();
-        let active = |op: &Value| self.reviewers.iter().flatten().any(|r| r == op);
+        let active = |op: &Value| {
+            self.reviewers
+                .iter()
+                .flatten()
+                .any(|r| same_operator(r, op))
+        };
         let independent = self.can_sign_human_decision()
             && (self.reviewers.is_none() || active(&actor))
             && (subject != requester || actor["grant"].is_null());

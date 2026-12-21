@@ -111,6 +111,20 @@ impl ProjectGrant {
             })
     }
 }
+/// Whether two recorded operator identities name the same signer. The client
+/// channel only says how a request arrived (workbench, script), so the same
+/// person keeps ownership, idempotency and reviewer seats across clients.
+pub fn same_operator(left: &Value, right: &Value) -> bool {
+    let without_channel = |identity: &Value| {
+        let mut identity = identity.clone();
+        if let Some(fields) = identity.as_object_mut() {
+            fields.remove("channel");
+        }
+        identity
+    };
+    without_channel(left) == without_channel(right)
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct OperatorIdentity {
     pub subject_id: Id,
@@ -542,5 +556,23 @@ impl InvocationContext {
             resource: crate::concurrency::ResourceKey::new("governance", &row.id),
             value: row.to_storage(),
         }
+    }
+}
+
+#[cfg(test)]
+mod same_operator_tests {
+    use super::same_operator;
+    use serde_json::json;
+
+    #[test]
+    fn the_same_person_through_another_client_is_the_same_operator() {
+        let workbench =
+            json!({"subject_id":"bob","source":"local_principal","channel":"workbench"});
+        let script = json!({"subject_id":"bob","source":"local_principal","channel":"script"});
+        let older = json!({"subject_id":"bob","source":"local_principal"});
+        assert!(same_operator(&workbench, &script));
+        assert!(same_operator(&workbench, &older));
+        let other = json!({"subject_id":"alice","source":"local_principal","channel":"workbench"});
+        assert!(!same_operator(&workbench, &other));
     }
 }

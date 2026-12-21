@@ -204,7 +204,7 @@ impl Engine {
         self.current_peer_grant(&row)?;
         require(
             (ledger.peers[1].host == "local" || ledger.peers[0].session_id == sid)
-                && operator.is_none_or(|op| row.data["operator"] == *op),
+                && operator.is_none_or(|op| same_operator(&row.data["operator"], op)),
             "需要本地通信授权人选择跨端记录",
         )?;
         let local = ledger.peers[1].host == "local";

@@ -303,7 +303,10 @@ impl Engine {
             intent.r#type == "permission_switch"
                 && intent.data["command"] == json!(c)
                 && intent.data["fingerprint"] == fingerprint
-                && intent.data["origin"]["operator"] == json!(context.operator_identity())
+                && same_operator(
+                    &intent.data["origin"]["operator"],
+                    &json!(context.operator_identity()),
+                )
                 && intent.data["binding"] == json!(binding)
                 && matches!(
                     intent.data["status"].as_str(),

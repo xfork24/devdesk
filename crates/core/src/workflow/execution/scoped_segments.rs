@@ -326,7 +326,7 @@ pub(super) fn assign(
         .schedule_channel(&root.instance.project_id, &grant.session_id)?;
     let peer = channel.peer(&grant.session_id)?;
     require(
-        row.data["operator"] == json!(issuer)
+        same_operator(&row.data["operator"], &json!(issuer))
             && grant.expires_at > now()
             && grant.expires_at <= channel.expires_at
             && grant.max_operations > data["operations"].as_u64().unwrap_or_default()
@@ -364,7 +364,7 @@ fn observe(
     require(
         row.id == scope["channel_id"]
             && json!(recipient) == scope["recipient"]
-            && row.data["operator"] == scope["issuer"],
+            && same_operator(&row.data["operator"], &scope["issuer"]),
         "调度参与者已变化",
     )?;
     let mut next = segment.data.clone();
