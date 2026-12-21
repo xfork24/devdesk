@@ -32,6 +32,15 @@ def outcome(row, sample):
         parts.append("result 不是对象")
     return "；".join(parts)
 
+
+def mismatch(key, expected, actual):
+    """Say which public field differs and how. Public cases are part of the
+    signed criteria the implementer already holds, so both values are shown."""
+    shown = lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True)[:300]
+    if key not in actual:
+        return f"试装返回值与预期不符：结果缺少字段 {key}，期望 {shown(expected)}"
+    return f"试装返回值与预期不符：字段 {key} 期望 {shown(expected)}，实际 {shown(actual[key])}"
+
 class ServiceClient:
     def __init__(self, host, target, scope, role="requester"):
         self.origin, self.scope = host.origin, scope
@@ -159,7 +168,7 @@ class ServiceClient:
                     key in actual
                     and json.dumps(actual[key], sort_keys=True)
                     == json.dumps(value, sort_keys=True),
-                    "试装返回值与预期不符",
+                    mismatch(key, value, actual),
                     key,
                 )
         return actual
@@ -346,9 +355,18 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
             and not sample.get("files")
             and not first.get("file_sha256")
         )
-        cases.append(
-            services[key].exercise(admin, sample, capture, first if same else None)
-        )
+        try:
+            cases.append(
+                services[key].exercise(admin, sample, capture, first if same else None)
+            )
+        except Invalid as error:
+            # Name the public case, so the implementer can find it in the signed criteria.
+            label = sample.get("name") or f'第 {len(cases) + 1} 条用例'
+            raise Invalid(
+                f'{label}（{sample.get("kind", "")}）：{error.details["message"]}',
+                error.details.get("location", ""),
+                error.details.get("code", "invalid_material"),
+            ) from None
     require(primary in services, "没有实际调用签署服务")
     return {
         "domain": {"id": domain, "version": manifest["version"]},
