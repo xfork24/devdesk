@@ -564,7 +564,10 @@ async fn rpc(
             } else if domains::method(&method) {
                 domains::dispatch(&app, &method, params, invocation).map(|value| workspace::RpcOutcome { value, commit: None })
             } else {
-                app.workspace().and_then(|w| w.dispatch_http_rpc(&method, params, invocation))
+                let idempotent = !read && command_id.is_some();
+                retry_busy_write(idempotent, OPERATOR_BUSY_WAIT, || {
+                    app.workspace().and_then(|w| w.dispatch_http_rpc(&method, params.clone(), invocation))
+                })
             }?;
             if let Some(claims) = claims {
                 claims.scope_response(&method, &mut outcome.value);
@@ -626,6 +629,38 @@ async fn rpc(
         Err(e) => Json(json!({"jsonrpc":"2.0","id":fallback_id,"error":failure(err("internal",e.to_string()))})).into_response(),
     }
 }
+/// How long an operator's write waits for the scheduler's short transactions.
+const OPERATOR_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A write that lost a short storage race did not commit. When it carries a
+/// command id a replay is idempotent, so it waits and tries again instead of
+/// being refused while the scheduler is busy. A conflict, or a failure whose
+/// effect may have happened, is returned as is.
+fn retry_busy_write<T>(
+    idempotent: bool,
+    wait: std::time::Duration,
+    mut attempt: impl FnMut() -> std::result::Result<T, Error>,
+) -> std::result::Result<T, Error> {
+    let deadline = std::time::Instant::now() + wait;
+    let mut pause = std::time::Duration::from_millis(50);
+    loop {
+        match attempt() {
+            Err(error)
+                if idempotent
+                    && error.code == "storage_busy"
+                    && error.execution_failure.as_ref().is_none_or(|failure| {
+                        failure.effect == devdesk_domain::ExecutionFailureEffect::NotApplied
+                    })
+                    && std::time::Instant::now() + pause < deadline =>
+            {
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(std::time::Duration::from_secs(1));
+            }
+            result => return result,
+        }
+    }
+}
+
 fn should_log_rpc_diagnostic(error_code: Option<&str>, milliseconds: f64) -> bool {
     match error_code {
         Some(
@@ -1585,6 +1620,56 @@ mod workflow_snapshot;
 fn performance_logging() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var("DEVDESK_PERF_LOG").is_ok_and(|value| value == "1"))
+}
+
+#[test]
+fn an_idempotent_write_that_lost_a_storage_race_waits_instead_of_failing() {
+    let wait = std::time::Duration::from_millis(400);
+    let mut calls = 0;
+    let busy = || err("storage_busy", "short transaction");
+    let result = retry_busy_write(true, wait, || {
+        calls += 1;
+        if calls < 3 { Err(busy()) } else { Ok(calls) }
+    });
+    assert_eq!(result.unwrap(), 3);
+    // Without a command id the write is not known to be idempotent.
+    calls = 0;
+    assert!(
+        retry_busy_write(false, wait, || {
+            calls += 1;
+            Err::<(), _>(busy())
+        })
+        .is_err()
+    );
+    assert_eq!(calls, 1);
+    // A conflict or an effect that may have happened is returned at once.
+    calls = 0;
+    assert!(
+        retry_busy_write(true, wait, || {
+            calls += 1;
+            Err::<(), _>(err("revision_conflict", "stale"))
+        })
+        .is_err()
+    );
+    assert_eq!(calls, 1);
+    calls = 0;
+    assert!(
+        retry_busy_write(true, wait, || {
+            calls += 1;
+            Err::<(), _>(busy().technical_unknown())
+        })
+        .is_err()
+    );
+    assert_eq!(calls, 1);
+    // It gives up when the wait is spent.
+    let started = std::time::Instant::now();
+    assert_eq!(
+        retry_busy_write(true, wait, || Err::<(), _>(busy()))
+            .unwrap_err()
+            .code,
+        "storage_busy"
+    );
+    assert!(started.elapsed() < wait * 3);
 }
 
 #[test]
