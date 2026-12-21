@@ -11,6 +11,8 @@
 | # | 问题 | 根因与证据 | 建议修法 |
 |---|---|---|---|
 | 1.1 | 开发者无法在交付前运行与候选核验相同的检查 | 开发者镜像 `devdesk/managed-pi`（2026-12-13 构建）有 Node 24、npm、Python 3.11，但没有领域 SDK、没有 Python `jsonschema`、没有 pip、没有 git；网络经出口代理（`devdesk-egress-*`），npm 也装不了。开发者在回复里多次说明"SDK 不可用，未运行 check"。 | 短期：开发者镜像预装领域 SDK（与 Host 同版本，只读挂载或打进镜像）和 `jsonschema`，并设置 `DEVDESK_SDK` / `DEVDESK_PYTHON`。长期：把候选核验做成开发者也能调用的 L1 工具（[委托协议下沉计划](../delegation-protocol-in-packages/PLAN.md) D3b），保证"同一实现、同一工具链"。 |
+| 1.1b | 开发者用不到 L1 能力（OCR 等） | 开发者能力只有 `builtin-tool-pi-native:2`，没有 `material.process` 等平台工具；容器出口中继只放行登记的模型地址，本机 OCR 不可达。开发者无法用真实样图验证区域坐标和字段映射，只能等候选核验。 | 给开发者能力授予 `material.process`（`recognize` 等），走与试装、生产相同的识别路径并记审计；整套验收试装做成 L1 工具 `domain_package.trial` 供开发者调用。不直接放开网络。 |
+| 1.1c | SDK 挂载方式 | SDK 运行需要完整目录（`cli/`、`lib/`、`catalog.json`、`schemas/`、`kernel/`、`worker/bootstrap.mjs`）和带 `jsonschema` 的 Python；回执绑定 SDK 版本和目录摘要。 | 镜像只补稳定依赖（`jsonschema`、`defusedxml`、git）；SDK 由 Host 在会话启动时只读挂载自己正在用的那份，设置 `DEVDESK_SDK`、`DEVDESK_PYTHON`；由"领域包编写"技能声明 `domain-sdk` 工具链才挂载。 |
 | 1.2 | 平台规则只在检查器里，没有写给生产者 | `entity_types` 必须是文件路径、每个定义是 `{name, schema}`、标准页由平台生成——这三条在开发者冻结使用的技能 v8 和 SDK 规则里都没有。 | 已补进 SDK 规则和技能 v9（`ca320eeb`、`490dc868`），**待安装**软件包 0.6.79 后生效。建议加一条守卫测试：检查器新增的每条规则必须在 SDK 规则文本里出现。 |
 | 1.3 | 候选核验报错不说明哪条用例、哪个字段 | Host `handoff/acceptance.rs` 的 `tests_verdict` 只取试装回复的 `error.message`，丢掉了 `error.location`；SDK 试装比对也只写"试装返回值与预期不符"。 | SDK 侧已补（见 §5）。Host 侧仍应把 `location` 和用例名作为结构化证据带给返工步骤。 |
 | 1.4 | 经理转述时丢失准确信息 | 运营者给出"`title`→`name`、`data_schema`→`schema`"，经理改写成"按 `domain-service-api.md` 的形状重写"（开发容器里没有该文档），开发者猜错方向，多耗一轮。 | 候选核验报错和运营者修正作为结构化证据原样附在返工上下文，经理只能追加说明；经理技能写明"不得改写检查器原文"。 |
