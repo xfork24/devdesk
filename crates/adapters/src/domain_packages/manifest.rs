@@ -271,6 +271,17 @@ pub(super) fn embedded_schema(text: &str) -> jsonschema::Validator {
 /// `services`, `requires`), checked against the same manifest schema the SDK
 /// and the Host apply to the delivered package. A contract whose fixed parts
 /// this refuses could never be delivered, so it is refused when it is signed.
+/// The (effect, target) pairs a service worker's `business` effect can run.
+pub const SERVICE_OPERATIONS: [(&str, &str); 7] = [
+    ("intake", "domain.entity.put"),
+    ("start", "domain.workflow.start"),
+    ("status", "query.domain.extension_targets"),
+    ("status", "query.workflow_instance"),
+    ("track", "domain.entity.put"),
+    ("state_get", "query.domain.entity"),
+    ("state_put", "domain.entity.put"),
+];
+
 pub fn manifest_part_issues(part: &Value) -> Vec<String> {
     static PART: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
         let root: Value = serde_json::from_str(include_str!(
@@ -301,6 +312,20 @@ pub fn manifest_part_issues(part: &Value) -> Vec<String> {
     for service in part["services"].as_array().into_iter().flatten() {
         for (name, op) in service["operations"].as_object().into_iter().flatten() {
             let target = op["target"].as_str().unwrap_or_default();
+            // What a service worker's business effect can run: the Host
+            // executes exactly these (effect, target) pairs and refuses others.
+            let effect = op["effect"].as_str().unwrap_or_default();
+            if declared.contains(&target) && !SERVICE_OPERATIONS.contains(&(effect, target)) {
+                issues.push(format!(
+                    "/services/operations/{name} 的 effect {effect:?} 与 target {target} 不是平台可执行的服务操作。可用组合：{}。\
+                     跨请求状态的读取写 \"effect\":\"state_get\"（target query.domain.entity），写入写 \"effect\":\"state_put\"（target domain.entity.put）",
+                    SERVICE_OPERATIONS
+                        .iter()
+                        .map(|(e, t)| format!("{e}/{t}"))
+                        .collect::<Vec<_>>()
+                        .join("、")
+                ));
+            }
             if target.starts_with("service.") || !declared.contains(&target) {
                 issues.push(format!(
                     "/services/operations/{name} 的 target {target} 不是 requires.rpc 中声明的平台能力。\
@@ -510,6 +535,18 @@ mod tests {
             manifest_part_issues(&state).is_empty(),
             "{:?}",
             manifest_part_issues(&state)
+        );
+        // A declared RPC without the effect the Host runs it under is refused too.
+        let bare = part(
+            json!({"seq_get":{"kind":"query","target":"query.domain.entity","fixed":{"type_ref":"pkg.seq:1"}}}),
+            json!(["query.domain.entity"]),
+        );
+        let issues = manifest_part_issues(&bare);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("seq_get") && i.contains("state_get")),
+            "{issues:?}"
         );
     }
 
