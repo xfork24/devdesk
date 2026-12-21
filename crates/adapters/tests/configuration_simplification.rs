@@ -217,6 +217,40 @@ fn installation_version_and_sandbox_inputs_both_determine_composed_content() {
 }
 
 #[test]
+fn a_sandbox_can_pin_python_packages_for_agent_tools() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = engine(directory.path(), false);
+    let state = engine.store.snapshot().unwrap();
+    let harness = state
+        .configuration("builtin-harness-pi-managed:2")
+        .unwrap()
+        .clone();
+    let mut sandbox = state
+        .configuration("builtin-sandbox-docker:2")
+        .unwrap()
+        .clone();
+    let plain = compose_execution_recipe(&harness, &sandbox).unwrap();
+    assert!(!plain.files[0].content.contains("pip"));
+    sandbox.data["build"]["python_packages"] = json!(["jsonschema==4.23.0"]);
+    let pinned = compose_execution_recipe(&harness, &sandbox).unwrap();
+    let dockerfile = &pinned.files[0].content;
+    assert!(dockerfile.contains("python3-pip"), "{dockerfile}");
+    assert!(
+        dockerfile
+            .contains("pip install --no-cache-dir --break-system-packages jsonschema==4.23.0"),
+        "{dockerfile}"
+    );
+    assert_ne!(plain.recipe_digest(), pinned.recipe_digest());
+    for invalid in ["jsonschema", "jsonschema>=4", "--index-url=x", "a==1 b==2"] {
+        sandbox.data["build"]["python_packages"] = json!([invalid]);
+        assert!(
+            compose_execution_recipe(&harness, &sandbox).is_err(),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
 fn new_harness_install_inputs_preserve_factory_recipe_digests() {
     let directory = tempfile::tempdir().unwrap();
     let engine = engine(directory.path(), false);

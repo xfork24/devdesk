@@ -11,6 +11,10 @@ use std::path::Path;
 /// Registers every built-in L1 extension compiled into this Host. Safe to call repeatedly.
 pub(crate) fn register_builtin_extensions() {
     devdesk_adapters::register_core_extensions();
+    // Agent containers get the same domain SDK the Host checks candidates with.
+    if let Ok(sdk) = crate::material_processor::sdk_root() {
+        devdesk_adapters::register_domain_sdk(sdk);
+    }
     #[cfg(feature = "builtin-engineering")]
     devdesk_engineering_adapters::register();
 }

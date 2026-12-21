@@ -15,6 +15,7 @@ fn reject_outside_mounts_before_touching_docker() {
     let outside = tempfile::tempdir().unwrap();
     let sandbox = DockerSandbox::new(root.path()).unwrap();
     let spec = ContainerSpec {
+        domain_sdk: None,
         host_gateway: false,
         permissions: None,
         purpose: ContainerPurpose::Tests,
@@ -89,6 +90,7 @@ fn runtime_cache_separates_projects_images_and_test_runs() {
         );
         let started = Instant::now();
         let spec = ContainerSpec {
+            domain_sdk: None,
             host_gateway: false,
             permissions: None,
             purpose,
@@ -184,7 +186,7 @@ fn real_container_ownership_idempotence_stop_and_cleanup() {
     fs::write(work.join(".git"), "gitdir: /private/host-secret\n").unwrap();
     let sandbox = DockerSandbox::new(root.path()).unwrap();
     let operation = id();
-    let spec=ContainerSpec { host_gateway:false, permissions: None,
+    let spec=ContainerSpec { domain_sdk: None, host_gateway:false, permissions: None,
         purpose:ContainerPurpose::Tests,nested_sandbox:false,credential_env_file:None,profile_file:None,bridge_file:None,runner_file:None,skill_directory:None,command_output_directory:None,sensitive_output:false,profile_target:None,project_id:id(),session_id:id(),operation_id:operation.clone(),image_id:support::image("codex"),workspace_dir:work.clone(),state,writable:true,writable_subdirectories:vec![],read_only_subdirectories:vec![],network:false,command:vec!["sh".into(),"-c".into(),"test ! -s /work/.git && test ! -e /var/run/docker.sock && (! touch /outside 2>/dev/null) && printf real-container > /work/proof && sleep 30".into()]};
     let first = thread::scope(|threads| {
         let retry = threads.spawn(|| sandbox.create(&spec).unwrap());
@@ -202,6 +204,7 @@ fn real_container_ownership_idempotence_stop_and_cleanup() {
         )
     );
     let collision = ContainerSpec {
+        domain_sdk: None,
         operation_id: format!("{}-0000-4000-8000-000000000001", &operation[..8]),
         ..spec.clone()
     };
@@ -290,6 +293,7 @@ fn nested_sandbox_cannot_broaden_the_outer_test_directory_write_grant() {
         .with_runtime_cache(root.path().canonicalize().unwrap().join("runtime-cache"));
     let script = "set -eu; printf scope-ok > /work/tests/allowed/proof; cp /bin/true \"$DEVDESK_RUNTIME_CACHE/native-tool\"; \"$DEVDESK_RUNTIME_CACHE/native-tool\"; printf runtime-ok > \"$DEVDESK_RUNTIME_DIR/native-proof\"; (! touch /work/src/forbidden 2>/dev/null); (! touch /work/forbidden 2>/dev/null)";
     let spec = ContainerSpec {
+        domain_sdk: None,
         host_gateway: false,
         command: devdesk_adapters::permissions::codex_command(
             &plan,
@@ -395,6 +399,7 @@ fn dsh_runner_masks_private_state_and_proc_without_expanding_docker_privileges()
         "test ! -e /state/canary && test ! -e /proc/1/environ && test ! -e /run/devdesk/runner && printf dsh-ok > /work/tests/allowed/proof && (! touch /work/forbidden 2>/dev/null)",
     ];
     let spec = ContainerSpec {
+        domain_sdk: None,
         host_gateway: false,
         permissions: None,
         purpose: ContainerPurpose::Harness,
@@ -463,7 +468,7 @@ fn original_command_outputs_are_a_separate_read_only_worker_mount() {
     fs::write(output.join("original.json"), "original full output").unwrap();
     let sandbox = DockerSandbox::new(root.path()).unwrap();
     let operation = id();
-    let spec=ContainerSpec{host_gateway:false,permissions:None,purpose:ContainerPurpose::Tests,nested_sandbox:false,credential_env_file:None,profile_file:None,bridge_file:None,runner_file:None,skill_directory:None,command_output_directory:Some(output.clone()),sensitive_output:false,profile_target:None,project_id:id(),session_id:id(),operation_id:operation.clone(),image_id:support::image("codex"),workspace_dir:work,state,writable:false,writable_subdirectories:vec![],read_only_subdirectories:vec![],network:false,command:vec!["sh".into(),"-c".into(),"cat /run/devdesk/command-output/original.json; if printf corrupted > /run/devdesk/command-output/original.json 2>/dev/null; then exit 3; fi; test ! -e /run/devdesk/coordinator".into()]};
+    let spec=ContainerSpec{domain_sdk:None,host_gateway:false,permissions:None,purpose:ContainerPurpose::Tests,nested_sandbox:false,credential_env_file:None,profile_file:None,bridge_file:None,runner_file:None,skill_directory:None,command_output_directory:Some(output.clone()),sensitive_output:false,profile_target:None,project_id:id(),session_id:id(),operation_id:operation.clone(),image_id:support::image("codex"),workspace_dir:work,state,writable:false,writable_subdirectories:vec![],read_only_subdirectories:vec![],network:false,command:vec!["sh".into(),"-c".into(),"cat /run/devdesk/command-output/original.json; if printf corrupted > /run/devdesk/command-output/original.json 2>/dev/null; then exit 3; fi; test ! -e /run/devdesk/coordinator".into()]};
     sandbox.create(&spec).unwrap();
     sandbox.start(&operation).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);

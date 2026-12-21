@@ -1308,6 +1308,7 @@ fn v2_binding_compiles_into_real_codex_and_dsh_file_and_network_boundaries() {
             ]
         };
         let spec = ContainerSpec {
+            domain_sdk: None,
             host_gateway: false,
             permissions: Some(plan),
             purpose: ContainerPurpose::Harness,

@@ -351,6 +351,7 @@ impl NativeTools {
             require(network, "Permission 禁止远程工具网络")?;
         }
         let spec = ContainerSpec {
+            domain_sdk: None,
             host_gateway: false,
             permissions: Some(p.clone()),
             purpose: ContainerPurpose::Harness,

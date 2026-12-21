@@ -158,6 +158,10 @@ pub struct SandboxBuild {
     pub prebuilt_images: BTreeMap<String, String>,
     pub base_image: String,
     pub packages: Vec<String>,
+    /// Pinned Python packages (`name==version`) installed with pip after the
+    /// system packages, for tools agents run (the domain SDK's validator).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_packages: Vec<String>,
     #[serde(default)]
     pub files: Vec<BuildInputFile>,
 }

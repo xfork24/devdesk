@@ -206,6 +206,22 @@ pub fn compose_execution_recipe(
         }),
         "无效系统包",
     )?;
+    // Only an exact pin: no ranges, options or several packages in one entry.
+    require(
+        build.python_packages.iter().all(|v| {
+            v.split_once("==").is_some_and(|(name, version)| {
+                !name.is_empty()
+                    && !version.is_empty()
+                    && name
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                    && version
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'.')
+            })
+        }),
+        "Python 包必须写成固定版本 名称==版本",
+    )?;
     require(!i.entrypoint.is_empty(), "Harness 缺少启动入口")?;
     let provider: HarnessProvider = serde_json::from_value(json!(h.provider))
         .map_err(|e| err("invalid_configuration", e.to_string()))?;
@@ -279,10 +295,14 @@ pub fn compose_execution_recipe(
         image: None,
         native_releases: i.native_releases,
     };
+    let mut system = build.packages.clone();
+    if !build.python_packages.is_empty() && !system.iter().any(|p| p == "python3-pip") {
+        system.push("python3-pip".into());
+    }
     let mut dockerfile = format!(
         "FROM {}\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends {}{} && rm -rf /var/lib/apt/lists/*\n",
         build.base_image,
-        build.packages.join(" "),
+        system.join(" "),
         if i.zcode_cli_source.is_some() {
             " curl"
         } else {
@@ -290,6 +310,12 @@ pub fn compose_execution_recipe(
         },
     );
     recipe.validate_version()?;
+    if !build.python_packages.is_empty() {
+        dockerfile.push_str(&format!(
+            "RUN python3 -m pip install --no-cache-dir --break-system-packages {}\n",
+            build.python_packages.join(" ")
+        ));
+    }
     dockerfile.push_str(&install);
     for file in &files {
         dockerfile.push_str(&format!(

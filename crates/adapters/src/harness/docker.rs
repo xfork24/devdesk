@@ -333,6 +333,9 @@ pub struct ContainerSpec {
     pub command_output_directory: Option<PathBuf>,
     #[serde(default)]
     pub sensitive_output: bool,
+    /// The Host's domain SDK, mounted read-only for Agent containers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain_sdk: Option<crate::harness::DomainSdkMount>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -1519,6 +1522,45 @@ done"#;
                     "type=bind,source={},target=/run/devdesk/command-output,readonly",
                     path.display()
                 ),
+            ]);
+        }
+        if let Some(sdk) = &spec.domain_sdk {
+            require(
+                spec.purpose == ContainerPurpose::Harness,
+                "领域 SDK 只挂载到 Agent 容器",
+            )?;
+            for (source, target) in &sdk.mounts {
+                let source = fs::canonicalize(source).map_err(storage)?;
+                require(
+                    source.is_dir()
+                        && target.starts_with(crate::harness::toolchain::TOOLCHAIN_ROOT),
+                    "领域 SDK 挂载无效",
+                )?;
+                args.extend([
+                    "--mount".into(),
+                    format!(
+                        "type=bind,source={},target={target},readonly",
+                        source.display()
+                    ),
+                ]);
+            }
+            reject_symlink(&sdk.launcher)?;
+            let launcher = fs::canonicalize(&sdk.launcher).map_err(storage)?;
+            require(
+                launcher.starts_with(&self.root) && launcher.is_file(),
+                "领域 SDK 启动脚本必须属于当前执行根",
+            )?;
+            args.extend([
+                "--mount".into(),
+                format!(
+                    "type=bind,source={},target={},readonly",
+                    launcher.display(),
+                    crate::harness::toolchain::LAUNCHER
+                ),
+                "--env".into(),
+                format!("DEVDESK_SDK={}", sdk.sdk_target),
+                "--env".into(),
+                "DEVDESK_PYTHON=python3".into(),
             ]);
         }
         if let Some(path) = &spec.skill_directory {

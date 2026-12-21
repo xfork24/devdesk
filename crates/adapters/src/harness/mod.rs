@@ -13,6 +13,8 @@ use std::{collections::HashMap, sync::Arc};
 
 pub(crate) mod acp;
 pub(crate) mod acp_setup;
+pub(crate) mod toolchain;
+pub use toolchain::{DomainSdkMount, register_domain_sdk};
 mod acp_usage;
 mod bridge;
 mod contract;

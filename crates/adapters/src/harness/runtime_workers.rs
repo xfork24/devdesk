@@ -451,6 +451,8 @@ impl RuntimeWorkers {
         };
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
         let specification = ContainerSpec {
+            // The Host's own domain SDK, read-only, for the same checks the candidate check runs.
+            domain_sdk: toolchain::domain_sdk(&meta)?,
             host_gateway: false,
             permissions: binding.permissions.clone(),
             purpose: ContainerPurpose::Harness,

@@ -3,7 +3,7 @@
   "task_workflow_ref": "software-development.workflow-task-development:21",
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
-  "sandbox_ref": "builtin-sandbox-docker:2",
+  "sandbox_ref": "builtin-sandbox-docker:3",
   "capability_ref": "software-development.capability-developer-gpt-6-2-sol-codex:11",
   "standard_ref": "software-development.standard-engineering-delivery:25",
   "role_agent_bindings": {

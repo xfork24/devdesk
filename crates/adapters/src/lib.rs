@@ -142,7 +142,9 @@ mod native_command_output;
 pub mod permission_profiles;
 #[path = "security/permissions.rs"]
 pub mod permissions;
-pub use harness::{CodexHarness, DshHarness, RoutingHarness, RuntimeWorkers};
+pub use harness::{
+    CodexHarness, DomainSdkMount, DshHarness, RoutingHarness, RuntimeWorkers, register_domain_sdk,
+};
 #[path = "runtime/process.rs"]
 pub mod process;
 #[path = "runtime/runtime_images.rs"]
