@@ -33,6 +33,20 @@ export function r10Problems(report, manifest, changed) {
   return problems;
 }
 
+// 改动的服务必须在自己的 services/<短名>/ 目录里（包结构 v3）；内联在 domain.json 的
+// services[] 里的旧写法只允许原样保留，不再接受改动。
+export function layoutProblems(layout, manifest, changed) {
+  const dirs = new Set((layout?.bundles ?? []).map((bundle) => bundle.directory));
+  const prefix = `${manifest.id}.`;
+  return changed
+    .map((item) => (item.startsWith(prefix) ? item.slice(prefix.length) : item))
+    .filter((short) => !dirs.has(`services/${short}`))
+    .map(
+      (short) =>
+        `服务 ${short} 仍写在 domain.json 的 services[] 里（包结构 v2）。改动前把它搬到 services/${short}/（service.json + src/handler.mjs）：允许整体迁移时运行 devdesk-domain migrate --to v3；只改部分服务时只搬这一个，其他服务原样保留`,
+    );
+}
+
 export function digestReport(current, baseline) {
   const report = { services: serviceDigests(current.manifest, current.files) };
   if (current.layout?.version === 3)
@@ -48,6 +62,10 @@ export function runCi(directory, sdk, { checkPackage, testPackage, buildArchive,
   const current = { manifest: built.assembled.manifest, files: built.assembled.files, layout: built.assembled.layout };
   const report = digestReport(current, baseline ? packageOf(baseline, sdk) : undefined);
   if (changed && !baseline) throw new Failure("--changed 需要 --baseline 基线包");
+  if (changed) {
+    const misplaced = layoutProblems(current.layout, current.manifest, changed);
+    if (misplaced.length) throw new Failure(`改动的服务不是 v3 目录：\n  - ${misplaced.join("\n  - ")}`);
+  }
   if (changed && report.comparison) {
     const problems = r10Problems(report.comparison, current.manifest, changed);
     if (problems.length) {

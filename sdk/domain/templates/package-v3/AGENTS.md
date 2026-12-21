@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=f4a2c55b5afb -->
+<!-- devdesk-rules sha256=f52822aa6009 -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -62,6 +62,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 ## 5. 修改已有包（R10）
 
 - 只改委托列出的服务的目录（`services/<服务短名>/`），以及显式升级的共享库。其他服务的 `service.json`、源码和测试一律不动。
+- 改动的服务必须在自己的 `services/<服务短名>/` 目录里（包结构 v3）。它还内联在 `domain.json` 的 `services[]` 里时，先把它搬进 `services/<服务短名>/`（`service.json` + `src/handler.mjs`），其他服务原样保留；`devdesk-domain ci --changed` 会拒绝改动仍内联的服务。
 - 用 `devdesk-domain ci . --baseline <基线 ZIP 或目录> --changed <服务短名,…>` 自查：未列出的服务契约摘要和代码摘要必须逐字节不变；共享库变化会列出受影响的服务，受影响却未列出的服务会让 `ci` 失败。
 - 契约或代码摘要变了的服务：提升 `service.json` 的 `version`，或在它的 `CHANGELOG.md` 里写明这是兼容变更。
 
