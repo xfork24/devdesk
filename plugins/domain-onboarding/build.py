@@ -9,6 +9,7 @@ from catalog/defaults.json) and hands the rest to the SDK artifact's command lin
 
 import argparse
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -28,6 +29,28 @@ DEFAULT_KEYS = (
 )
 
 
+def check_page_entry(web_source: str, defaults: dict) -> None:
+    """The page lists and creates matters by entity type and starts them by workflow.
+
+    The two are versioned apart (a workflow bump keeps the type), so the page's
+    unifiedType must be a declared type bound to unifiedFlow, the default workflow.
+    """
+    def constant(name: str) -> str:
+        match = re.search(rf'^const {name} = "([^"]+)";', web_source, re.M)
+        if not match:
+            raise SystemExit(f"web.mjs: missing const {name}")
+        return match.group(1)
+
+    kind, flow = constant("unifiedType"), constant("unifiedFlow")
+    declared = json.loads((ROOT / "configurations/entity-types/model.json").read_text())
+    if kind not in declared:
+        raise SystemExit(f"web.mjs: unifiedType {kind} is not a declared entity type")
+    if flow not in declared[kind].get("workflows", {}):
+        raise SystemExit(f"web.mjs: entity type {kind} does not start {flow}")
+    if defaults.get("workflow_ref") != flow:
+        raise SystemExit(f"web.mjs: unifiedFlow {flow} is not the default workflow {defaults.get('workflow_ref')}")
+
+
 def stage_ui(web_dir: Path, sdk_root: Path = SDK) -> None:
     """Stage ui/web assets into web_dir with defaults from catalog/defaults.json."""
     web_dir.mkdir(parents=True, exist_ok=True)
@@ -37,6 +60,7 @@ def stage_ui(web_dir: Path, sdk_root: Path = SDK) -> None:
     defaults = json.loads((ROOT / "catalog/defaults.json").read_text())
     embedded = json.dumps({k: defaults[k] for k in DEFAULT_KEYS if k in defaults})
     web_source = (ROOT / "web.mjs").read_text()
+    check_page_entry(web_source, defaults)
     (web_dir / "workbench.mjs").write_text(
         web_source.replace("/*DEFAULTS*/null", embedded, 1)
     )

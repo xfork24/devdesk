@@ -216,15 +216,20 @@ function Inspection({ result }) {
 
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
+// A matter's entity type and the workflow it starts are versioned apart: the
+// onboarding:10 type (its schema) starts the onboarding:11 workflow.
+const unifiedType = "domain-onboarding.onboarding:10";
 const unifiedFlow = "domain-onboarding.onboarding:11";
 // Older matters keep running on their frozen workflow and stay listed.
-const unifiedFlows = [
-  unifiedFlow,
+const unifiedTypes = [
+  unifiedType,
   "domain-onboarding.onboarding:6",
   "domain-onboarding.onboarding:5",
   "domain-onboarding.onboarding:4",
 ];
-const serviceEntries = unifiedFlows;
+// The workflow each type starts; older types started the workflow of their own name.
+const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
+const serviceEntries = [unifiedFlow, ...unifiedTypes];
 const handoffType = "domain-onboarding.handoff:1";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
@@ -516,7 +521,7 @@ function NewMatter({
           type_ref: report
             ? "domain-onboarding.matter:1"
             : unified
-              ? unifiedFlow
+              ? unifiedType
               : expanding
                 ? expansionType
                 : generalType,
@@ -1582,7 +1587,7 @@ async function listCases(request, scope, live) {
       {
         ...scope,
         types: [
-          ...unifiedFlows,
+          ...unifiedTypes,
           ...serviceFlows,
           generalType,
           expansionType,
@@ -1917,8 +1922,8 @@ function Case({ request, scope, matter, refreshWork }) {
               fresh,
             )
           ).configuration;
-        const entry = unifiedFlows.includes(item.type_ref)
-          ? item.type_ref
+        const entry = unifiedTypes.includes(item.type_ref)
+          ? flowOf(item.type_ref)
           : null;
         if (!entry)
           throw Error("旧版接入流程已下线，请使用新版统一接入流程重新发起。");
@@ -2078,7 +2083,7 @@ function Case({ request, scope, matter, refreshWork }) {
   const job = release.items?.[0]?.value;
   const serviceItem =
     Boolean(active?.service) || serviceFlows.includes(active?.type_ref);
-  const unified = serviceItem || unifiedFlows.includes(active?.type_ref);
+  const unified = serviceItem || unifiedTypes.includes(active?.type_ref);
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
   const currentChoice = choice?.data ?? selection;
@@ -2284,10 +2289,10 @@ function Case({ request, scope, matter, refreshWork }) {
             { className: "intake-summary", key: item.id },
             item.data.title,
             " · ",
-            [...unifiedFlows, ...serviceFlows].includes(item.type_ref) &&
+            [...unifiedTypes, ...serviceFlows].includes(item.type_ref) &&
               !item.data.baseline
               ? "新建领域包"
-              : [expansionType, ...serviceEntries].includes(item.type_ref)
+              : [expansionType, ...unifiedTypes].includes(item.type_ref)
                 ? item.data.baseline.id +
                   (item.data.intent === "modify"
                     ? " · 修改业务 "
