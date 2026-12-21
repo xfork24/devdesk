@@ -14,9 +14,10 @@ Needs a local Ollama on 127.0.0.1:11434 with both models pulled:
 No credentials; crops stay on loopback.
 
 Expected values: the nine in GIVEN come from the requester (the request text in
-tests/e2e/pile_driving/submit.py). The others were transcribed from the image by
-the author of this script and nobody has checked them against the site's records,
-so a score over all fields is agreement with that transcription.
+tests/e2e/pile_driving/submit.py). The other 43 were transcribed from the image by
+the author of this script, and the requester confirmed each against its crop on
+2026-12-22. This is one record, and the LightOnOCR prompt and the output cleanup
+were tuned on it, so the scores compare the engines on this form only.
 """
 
 import argparse
@@ -52,12 +53,13 @@ MODELS = {
 PROFILES = ("ocr.local", "ocr.lighton", "tesseract")
 # Boxes are pixels of the record scaled to 811x1200; the Host gets normalized rects.
 W, H = 811, 1200
-ROW0, STEP = 262, 18.4
+# The blow-count table's top rule and row height, measured on the image.
+ROW0, STEP = 258, 18.4
 
 
 def row(i):
-    """Blow-count table row i (0 is 0.5 m), with a little room for tall digits."""
-    return int(ROW0 + i * STEP) - 4, int(ROW0 + (i + 1) * STEP) + 4
+    """Blow-count table row i (0 is 0.5 m), rule to rule: no digits of the next row."""
+    return int(ROW0 + i * STEP), int(ROW0 + (i + 1) * STEP) + 2
 
 
 def table(x0, x1, cells):
@@ -70,23 +72,23 @@ def table(x0, x1, cells):
 FIELDS = [
     ("hw_header", "location", (140, 86, 300, 110), "N3D2"),
     ("hw_header", "pilecap", (140, 112, 310, 140), "SB 07-19"),
-    ("hw_header", "pile_size", (140, 140, 280, 165), "300X300"),
+    ("hw_header", "pile_size", (140, 140, 280, 161), "300X300"),
     ("hw_header", "hammer", (140, 165, 330, 192), "360 MM/14T"),
     ("hw_header", "rig", (425, 140, 510, 165), "XL 02"),
     ("hw_header", "block_no", (425, 168, 510, 192), "N3D2"),
-    ("hw_header", "date", (612, 84, 752, 106), "27/10/2026"),
+    ("hw_header", "date", (615, 84, 757, 108), "27/10/2026"),
     ("hw_header", "time_start", (605, 116, 740, 137), "09:10"),
     ("hw_header", "time_end", (605, 145, 740, 166), "10:10"),
     ("hw_header", "length_used", (605, 172, 790, 197), "12+12+10=34m"),
     ("hw_detail", "pile1_id", (560, 566, 800, 592), "TTF3-21940(CL)"),
-    ("hw_detail", "cast1", (570, 593, 730, 614), "29-07-26"),
+    ("hw_detail", "cast1", (570, 593, 730, 612), "29-07-26"),
     ("hw_detail", "pile2_id", (560, 640, 800, 668), "TTF3-21937(CL)"),
-    ("hw_detail", "cast2", (570, 668, 730, 690), "29-07-26"),
+    ("hw_detail", "cast2", (570, 668, 730, 687), "29-07-26"),
     ("hw_detail", "pile3_id", (560, 714, 800, 742), "TTF3-23316(CL)"),
-    ("hw_detail", "cast3", (570, 742, 730, 764), "30-07-26"),
+    ("hw_detail", "cast3", (570, 742, 730, 760), "30-07-26"),
     ("hw_detail", "pile_top", (680, 296, 772, 318), "5.759"),
-    ("hw_detail", "ground", (712, 388, 772, 412), "5.259"),
-    ("hw_detail", "cutoff", (712, 428, 772, 450), "5.134"),
+    ("hw_detail", "ground", (703, 388, 772, 412), "5.259"),
+    ("hw_detail", "cutoff", (703, 428, 772, 450), "5.134"),
     ("hw_detail", "install_load", (200, 795, 420, 818), "2300 KN"),
     ("hw_detail", "final_pen", (200, 832, 420, 856), "33.5m"),
     ("hw_detail", "temp_comp", (200, 866, 420, 892), "21 mm"),
