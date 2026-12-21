@@ -703,7 +703,7 @@ impl Engine {
                 {
                     require(
                         commit.material_input.is_some(),
-                        "此问题需要转交确切存在的平台材料",
+                        "此问题需要转交确切存在的平台材料：先 workflow.outputs.read，再用返回的 input_ref 原样转交；核实后没有这份材料时，用 workflow.decision.request 请人补充",
                     )?;
                 }
                 let (wait_reads, wait_changes) =

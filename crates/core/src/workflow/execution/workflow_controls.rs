@@ -1140,14 +1140,10 @@ impl Engine {
                     "control_version":root.instance.control_version
                 }))
             })?;
-            require(
-                !resources
-                    .execution
-                    .failure
-                    .as_ref()
-                    .is_some_and(|failure| failure.code == "platform_material_needed"),
-                "已存在的平台材料应由经理原样转交",
-            )?;
+            // An Agent may claim a platform material that does not exist (round 10:
+            // an architect filed a new experiment as one). A manager that found
+            // nothing to transfer asks a person; material it has read still cannot
+            // be relayed through a person (the read-material guard below).
         }
         if matches!(commit.context.actor(), WorkflowActor::Controller { .. })
             && matches!(

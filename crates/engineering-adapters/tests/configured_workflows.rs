@@ -4459,17 +4459,25 @@ fn platform_material_forwarding_case(mode: &str) {
         json!({"instance_id":root,"ids":[material],"pointer":pointer,"max_bytes":1024}),
     );
     let request_args = json!({"instance_id":root,"plan_revision_id":before["runtime"]["active_plan_revision_id"],"expected_revision":before["record"]["revision"],"control_version":before["runtime"]["control_version"],"operation":"workflow.step.input","reason":"原样转交已封存材料","arguments":args,"interaction":{"title":"转交已有材料","background":"步骤缺少已有材料","requested_action":"转交原始材料","completed_work":"已定位原件","review_summary":"不代表人类决定或测试通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待材料的执行","purpose":"核对输入来源"}]}});
-    let write = if matches!(mode, "request" | "legacy") {
+    let write = if mode == "absent" {
+        // Nothing to transfer: the manager asks a person instead of reading.
+        let mut absent = request_args.clone();
+        absent["arguments"]["input"] = json!("平台没有可转交的此项材料，请人工补充事实后继续");
+        absent["reason"] = json!("核实后没有可原样转交的平台材料，请人工补充");
+        ("workflow.decision.request".into(), absent)
+    } else if matches!(mode, "request" | "legacy") {
         ("workflow.decision.request".into(), request_args)
     } else {
         ("workflow.step.input".into(), args.clone())
     };
     let mut steps = if mode == "legacy" {
         vec![write, read]
+    } else if mode == "absent" {
+        vec![write]
     } else {
         vec![read, write]
     };
-    if matches!(mode, "legacy" | "request") {
+    if matches!(mode, "legacy" | "request" | "absent") {
         steps.insert(
             0,
             (
@@ -4502,7 +4510,7 @@ fn platform_material_forwarding_case(mode: &str) {
     for _ in 0..12 {
         e.drive_controllers().unwrap();
         drive(&e, 1);
-        if matches!(mode, "tampered" | "foreign" | "stale" | "digest")
+        if matches!(mode, "tampered" | "foreign" | "stale" | "digest" | "absent")
             && relay
                 .native_replies
                 .lock()
@@ -4594,7 +4602,7 @@ fn platform_material_forwarding_case(mode: &str) {
         .collect::<Vec<_>>();
     let allowed = !matches!(
         mode,
-        "request" | "tampered" | "foreign" | "stale" | "digest"
+        "request" | "tampered" | "foreign" | "stale" | "digest" | "absent"
     );
     assert_eq!(!grants.is_empty(), allowed, "{mode}");
     assert!(
@@ -4619,6 +4627,18 @@ fn platform_material_forwarding_case(mode: &str) {
                 .iter()
                 .any(|(_, receipt)| !receipt.success
                     && format!("{receipt:?}").contains("已读到的原始平台材料"))
+        );
+    }
+    if mode == "absent" {
+        // A claimed platform material that does not exist must not deadlock the
+        // step: the manager's request for a human answer is accepted.
+        assert!(
+            state
+                .governance
+                .iter()
+                .any(|r| r.r#type == "workflow_pending_decision"),
+            "{:?}",
+            relay.native_replies.lock().unwrap()
         );
     }
     if mode == "raw" {
@@ -4707,6 +4727,10 @@ fn platform_material_forwarding_stale() {
 #[test]
 fn platform_material_forwarding_digest() {
     platform_material_forwarding_case("digest");
+}
+#[test]
+fn platform_material_forwarding_absent_material_goes_to_a_person() {
+    platform_material_forwarding_case("absent");
 }
 #[test]
 fn platform_material_forwarding_legacy() {
