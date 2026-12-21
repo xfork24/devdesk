@@ -25,6 +25,8 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 服务契约写在 `services/<服务短名>/service.json`，不要再内联到 `domain.json` 的 `services[]`。同一个服务不能两处都写。
 - `domain.json` 的 `runtime.handlers.<处理器>` 必须写 `"entry": "services/<服务短名>/handler.mjs"`。这个 `handler.mjs` 由构建生成，源码在 `src/handler.mjs`，不要提交生成的文件。
 - 不要写 `manifest.json`、`format`、`domain_protocol`、`files`、`source`、`requires.handlers`；它们由 SDK 和 Host 写入。
+- `domain.json` 的 `entity_types` 和 `integration_templates` 只写包内文件路径（`configurations/entity-types/<名称>.json`、`configurations/integration-templates/<名称>.json`），定义写在该文件里；实体类型文件是以 `<id>:<修订>` 为键的对象。不要把定义直接内联在 `domain.json` 里。
+- 验收标准 `verification.page` 为 `standard` 时，标准服务页面由平台在候选核验和委托方构建时用 SDK 生成：它写入 `ui/web/service.mjs`、`ui/contributions.json`、顶层 `ui` 绑定和业务的 `entry`。这些都不要写、不要提交；本地想看效果时可运行 `devdesk-domain service-page .`，看完不要提交生成的文件。
 
 ## 2. 代码边界
 
