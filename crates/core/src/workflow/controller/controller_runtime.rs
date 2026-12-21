@@ -9,6 +9,9 @@ use crate::{
     workflow_resources::version,
     *,
 };
+
+/// How long a controller stopped by a provider rate limit waits before trying again.
+const RATE_LIMIT_RETRY_MS: u64 = 10 * 60 * 1000;
 impl Engine {
     fn prepare_controller_review_feedback(
         &self,
@@ -531,6 +534,22 @@ impl Engine {
                         .and_then(|v| v["content"].as_str())
                         .unwrap_or("原经理轮次失败或结果未知，请核对后建立后继")
                         .to_owned();
+                    // A provider that refused for quota or rate: wait and try
+                    // again on its own instead of needing an operator resume.
+                    if controller.status == "failed"
+                        && controller.reason.starts_with("rate_limited")
+                        && !controller.workspace_only
+                        && controller.root_instance_id.is_some()
+                    {
+                        let at = now() + RATE_LIMIT_RETRY_MS;
+                        controller.run_state = "rate_limited".into();
+                        controller.resume_at = Some(at);
+                        controller.reason = format!(
+                            "{}；模型服务限额，经理将每 {} 分钟自动重试，直到恢复",
+                            controller.reason,
+                            RATE_LIMIT_RETRY_MS / 60_000
+                        );
+                    }
                 } else if intent
                     .value
                     .as_ref()
@@ -1039,16 +1058,21 @@ impl Engine {
         Ok(())
     }
     fn restart_stopped_timed_out_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
-        if !selected
+        let run_state = selected
             .value
             .as_ref()
-            .is_some_and(|row| row["data"]["run_state"] == "timeout_recovery")
-        {
+            .and_then(|row| row["data"]["run_state"].as_str())
+            .unwrap_or_default();
+        let rate_limited = run_state == "rate_limited";
+        if run_state != "timeout_recovery" && !rate_limited {
             return Ok(());
         }
         let row = restored(self, selected)?;
         let mut original: WorkflowController = row.decode()?;
-        if original.workspace_only || original.timeout_restarts != 0 {
+        if original.workspace_only
+            || (!rate_limited && original.timeout_restarts != 0)
+            || (rate_limited && original.resume_at.is_none_or(|at| at > now()))
+        {
             return Ok(());
         }
         let (Some(root_id), Some(session)) = (
@@ -1071,10 +1095,9 @@ impl Engine {
             || !driver.value.as_ref().is_some_and(|driver| {
                 agent_driver(&driver["data"]["mode"]) && driver["data"]["controller_id"] == row.id
             })
-            || !latest
-                .value
-                .as_ref()
-                .is_some_and(|turn| turn["status"] == "cancelled")
+            || !latest.value.as_ref().is_some_and(|turn| {
+                turn["status"] == if rate_limited { "failed" } else { "cancelled" }
+            })
             || !workers
                 .value
                 .as_ref()
@@ -1093,7 +1116,16 @@ impl Engine {
         }
         let catalog = self.store.configuration_snapshot()?;
         let c = Command {
-            command_id: format!("controller-timeout-restart:{}:{}", row.id, original.epoch),
+            command_id: format!(
+                "controller-{}-restart:{}:{}",
+                if rate_limited {
+                    "rate-limit"
+                } else {
+                    "timeout"
+                },
+                row.id,
+                original.epoch
+            ),
             target: Some(row.id.clone()),
             expected_revision: Some(selected.revision),
             payload: json!({"epoch":original.epoch,"stopped_turn":latest.value.as_ref().unwrap()["id"]}),
@@ -1125,7 +1157,11 @@ impl Engine {
             &catalog.state,
             &json!({}),
         )?;
-        next.timeout_restarts += 1;
+        if rate_limited {
+            next.resume_at = None;
+        } else {
+            next.timeout_restarts += 1;
+        }
         commit.replace_record(selected, row.clone(), json!(next))?;
         self.prepare_controller_lease(&mut commit, &row.id, &next, true)?;
         let prepared = commit.prepare(

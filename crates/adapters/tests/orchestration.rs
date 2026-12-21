@@ -1198,6 +1198,8 @@ struct NativeManager {
         std::sync::Mutex<std::collections::HashMap<String, Vec<ports::ConversationObservation>>>,
     turns: std::sync::Mutex<std::collections::HashMap<String, String>>,
     replies: std::sync::Mutex<Vec<ToolReceipt>>,
+    /// The next turn is refused by the provider for its usage cap.
+    rate_limit_once: std::sync::atomic::AtomicBool,
 }
 
 #[test]
@@ -1505,7 +1507,18 @@ impl ports::Harness for NativeManager {
             .lock()
             .unwrap()
             .insert(r.session.id.clone(), r.turn.id.clone());
-        let action = if self.wait_after_invocation && input["bootstrap"] != true {
+        let action = if self
+            .rate_limit_once
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            O::Terminal {
+                turn: r.turn.id.clone(),
+                outcome: ports::ProviderTerminal::Failed,
+                reason: "rate_limited：模型服务拒绝了本轮请求（429: 已达到 5 小时的使用上限）"
+                    .into(),
+                quiescent: true,
+            }
+        } else if self.wait_after_invocation && input["bootstrap"] != true {
             O::Terminal {
                 turn: r.turn.id.clone(),
                 outcome: ports::ProviderTerminal::Completed,
@@ -2943,6 +2956,91 @@ fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
             .iter()
             .any(|row| row.r#type == "workflow_confirmation")
     );
+}
+
+#[test]
+fn a_manager_stopped_by_a_rate_limit_waits_and_restarts_on_its_own() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let manager = Arc::new(NativeManager::default());
+    e.harness = manager.clone();
+    let root = start(&e, document());
+    let open = cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    let controller = open["id"].as_str().unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    manager
+        .rate_limit_once
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut stopped = None;
+    for _ in 0..30 {
+        drive_manager_cycle(&e, true, false);
+        let data = e
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(controller)
+            .unwrap()
+            .data
+            .clone();
+        if data["run_state"] == "rate_limited" {
+            stopped = Some(data);
+            break;
+        }
+    }
+    let stopped = stopped.expect("the refused turn puts the manager in a rate-limit wait");
+    assert_eq!(stopped["status"], "failed");
+    assert!(stopped["resume_at"].as_u64().is_some());
+    assert!(stopped["reason"].as_str().unwrap().contains("自动重试"));
+    // Before the wait has passed nothing restarts.
+    e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
+        .unwrap();
+    assert_eq!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller)
+            .unwrap()
+            .data["epoch"],
+        stopped["epoch"]
+    );
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state
+                .governance
+                .iter_mut()
+                .find(|row| row.id == controller)
+                .unwrap();
+            row.data["resume_at"] = json!(1);
+            row.content_hash = content_digest(&row.refs, &row.data);
+            row.revision += 1;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    assert!(
+        e.scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Controllers)
+    );
+    e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
+        .unwrap();
+    let next = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(controller)
+        .unwrap()
+        .data
+        .clone();
+    assert_eq!(next["epoch"], stopped["epoch"].as_u64().unwrap() + 1);
+    assert!(next.get("resume_at").is_none_or(Value::is_null));
+    assert_eq!(next["timeout_restarts"], stopped["timeout_restarts"]);
 }
 
 #[test]

@@ -114,7 +114,11 @@ impl RuntimeQueueStore for SqliteStore {
                 "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
                 match status {
                     "budget_exhausted" => runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned(),
-                    "failed" => runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY.to_owned(),
+                    "failed" => format!(
+                        "({} OR {})",
+                        runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY,
+                        runtime_queries::CONTROLLER_RATE_LIMIT_READY
+                    ),
                     "paused" => runtime_queries::REPLACED_CONTROLLER_READY.to_owned(),
                     _ => runtime_queries::controller_ready(),
                 }

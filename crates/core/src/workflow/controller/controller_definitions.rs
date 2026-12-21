@@ -185,6 +185,7 @@ pub(crate) fn controller_definition(
     let policy = profile_control_policy(catalog, &profile, budget.as_ref().or(supplied.as_ref()))?;
     policy.validate()?;
     Ok(WorkflowController {
+        resume_at: None,
         planning: None,
         plan_rejections: vec![],
         workspace_only,
