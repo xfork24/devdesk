@@ -117,6 +117,7 @@ fn blocked_method(method: &str) -> bool {
                 | "domain.uninstall"
                 | "domain.review"
                 | "query.domain.installed"
+                | "query.domain.services"
                 | "query.domain.sandbox"
                 | "domain.sandbox.release"
         )
@@ -855,6 +856,7 @@ mod tests {
             assert!(method_allowed(method, &[method.to_owned()]));
         }
         assert!(!method_allowed("query.domain.installed", &[]));
+        assert!(!method_allowed("query.domain.services", &[]));
         let administration = ["domain.trust.add", "extension.external.register"];
         let declared = administration.map(str::to_owned);
         for method in administration {

@@ -4,7 +4,7 @@
 use super::*;
 
 impl DomainPackages {
-    fn active_gate(&self, domain: &str) -> Result<Option<(String, Option<String>)>> {
+    pub(super) fn active_gate(&self, domain: &str) -> Result<Option<(String, Option<String>)>> {
         self.registry_connection()?
             .query_row(
                 "SELECT release,pilot FROM domain_release_gate WHERE domain=?",

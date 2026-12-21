@@ -511,3 +511,60 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
         );
     }
 }
+
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn the_services_overview_lists_internal_services_dependencies_and_bound_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = Workspace::open_with_adapters(
+        root.path(),
+        devdesk_adapters::noop_execution_adapters(root.path()).unwrap(),
+    )
+    .unwrap();
+    let packages = workspace.domain_packages().unwrap();
+    let (digest, _) = packages
+        .activate_for_test(include_bytes!(
+            "../../../../tests/fixtures/domain-packages/software-development-current.zip"
+        ))
+        .unwrap();
+    let created = workspace
+        .create_project(
+            crate::workspace::RequestOrigin::Fixture,
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title": "交付工程"}),
+            },
+            |pid| packages.bind_project(pid, &digest),
+        )
+        .unwrap();
+    let project = created["id"].as_str().unwrap();
+    let overview = super::services_overview(&workspace, &packages).unwrap();
+    let domain = overview["domains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["domain"] == "software-development")
+        .unwrap();
+    assert_eq!(domain["package"]["digest"], digest.as_str());
+    let service = |id: &str| {
+        domain["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let delivery = service("software-development.package-delivery");
+    assert_eq!(delivery["internal"], true);
+    assert_eq!(delivery["delegation_entry"], "sdk.domain-package.v2");
+    assert!(service("software-development.intake")["dependencies"]
+        .as_array()
+        .is_some_and(|deps| !deps.is_empty()));
+    let bound = &domain["projects"][0];
+    assert_eq!(bound["project_id"], project);
+    assert_eq!(bound["title"], "交付工程");
+    assert_eq!(bound["current"], true);
+}

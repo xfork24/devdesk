@@ -29,6 +29,7 @@ mod package;
 mod project_scope;
 mod registry;
 pub(crate) use registry::registered_archive;
+mod overview;
 mod release_gate;
 mod release_trust;
 mod service_upgrade;

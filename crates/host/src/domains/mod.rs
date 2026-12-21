@@ -599,6 +599,7 @@ fn dispatch_inner(
             )
         }
         "query.domain.installed" => packages.installed(),
+        "query.domain.services" => services_overview(&workspace, &packages),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {
             let expected = params["expected_revision"]
@@ -1638,3 +1639,26 @@ mod receipt_flow_tests;
 
 #[cfg(all(test, feature = "builtin-engineering"))]
 mod package_modes_tests;
+
+/// Every enabled domain's services with their bound projects, named by the
+/// project's title where the Host still lists it. Operator-only (frames are
+/// refused in the sandbox); `scripts/domain/list-services.py` prints it.
+fn services_overview(
+    workspace: &Workspace,
+    packages: &DomainPackages,
+) -> devdesk_domain::Result<Value> {
+    let mut overview = packages.services_overview()?;
+    for domain in overview["domains"].as_array_mut().into_iter().flatten() {
+        for project in domain["projects"].as_array_mut().into_iter().flatten() {
+            let id = project["project_id"].as_str().unwrap_or_default().to_owned();
+            let title = workspace
+                .global
+                .project(&id)
+                .ok()
+                .flatten()
+                .map(|p| p.title);
+            project["title"] = json!(title);
+        }
+    }
+    Ok(overview)
+}

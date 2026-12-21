@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [委托协议下沉到领域包](delegation-protocol-in-packages/PLAN.md) | 计划正文 §1 列出了 Host 写死的业务代码，§2 说明 worker 受限原因 | 2026-12-21 待评审，未实施，第 9 轮验收后开始。L0 只做通用委托与检查钩子，特权动作做成 L1 `engineering.domain-package/1`，协议和验收规则归领域包；内部包证据互信不重复验证，外部包证据须 L1 签发 |
 | [devdesk-host 多机多进程水平扩展](multi-host-scale-out/PLAN.md) | 计划正文 §1 列出了单进程耦合点的盘点 | 2026-12-21 保留方案，暂不实施。按项目分片：项目租约与 epoch fencing、Postgres 控制面、对象存储承载大对象和项目库复制、边缘路由；单机模式仍为默认 |
 | [L0/L1 工具定义全部外置](tool-definition-externalization/PLAN.md) | 计划正文 §1.2 列出了写死项 H1–H13 | 2026-12-21 待评审，未实施，本期做 T0–T5，T6 不做。工具定义放在 JSON，实现留在 Rust；显式 `handler` 绑定与注册宏；实现契约规定副作用上限，JSON 只能声明更严格的语义；修订号不再写死 |
 | [领域包内服务隔离与基础模板](domain-service-isolation-template/PLAN.md) | 接续 [领域服务生命周期](domain-service-lifecycle/PLAN.md) §8.8 | 2026-12-21 待评审，未实施，本期先做代码层面（S0–S3）。包结构 v3：服务目录、版本化 `shared/`、构建时打包与导入边界；逻辑放在 SDK，模板最薄，托管文件整份覆盖；服务级回滚转入储备 |

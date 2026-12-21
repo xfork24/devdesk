@@ -7,6 +7,7 @@
 | `dev/` | `build.sh` | 安装前端依赖、校验权限资产、构建 Web 和 release Host，并在 macOS 上签名 |
 | `dev/` | `dev.sh` | 构建 Web 和 debug Host、签名并启动；macOS 从独立签名副本运行，参数传给 Host |
 | `dev/` | `run-host.py` | 启动已构建的 Host。macOS 按数据目录复用固定的私有签名副本，使用锁和原子更新保护运行中的进程 |
+| `domain/` | `list-services.py` | 只读列出运行中 Host 每个已启用领域的服务：包版本、内部/外部、模式、依赖（`--deps`）、委托入口、操作和绑定项目（标出试点与仍在旧包的项目）；`--port`、`--domain`、`--internal`/`--external`、`--json` |
 | `check/` | `check.sh` | 默认回归：权限资产、Web、Rust、HTTP、运行环境准备、debug/release Chromium |
 | `check/` | `check-live.sh` | 调用 `tests/live/check_live.py`，执行专用资源上的真实验收或已有证据复核 |
 | `check/` | `check-architecture.sh` | 检查层依赖、domain 环境访问、出厂资产与业务接纳边界；内核生产代码不得引用领域包、出厂资源目录或已退役的出厂标识，已知例外须恰好覆盖剩余引用 |
