@@ -187,12 +187,13 @@ impl CliGit {
         } else {
             (None, None)
         };
+        let mut amendment = Value::Null;
         let (saved, retried_execution) = if let Some(saved) = saved {
             (Some(saved), None)
         } else {
             let execution = authority["execution_id"].as_str().unwrap_or("");
             let retry = conn.query_row(
-                "SELECT w.data,h.definition_id FROM governance_records handoff
+                "SELECT w.data,h.definition_id,json_extract(handoff.data,'$.amendment') FROM governance_records handoff
                  JOIN governance_records w ON w.id=json_extract(handoff.data,'$.checkpoint_id')
                  JOIN governance_records h ON h.definition_id=json_extract(handoff.data,'$.previous_execution_id')
                    AND h.type='workflow_execution_history' AND h.immutable=1
@@ -204,9 +205,18 @@ impl CliGit {
                    AND handoff.type='workflow_retry_workspace' AND handoff.immutable=1
                    AND w.type='workspace_continuation_checkpoint' AND w.immutable=1
                    AND w.owner_project=?2 AND h.owner_project=?2 AND handoff.owner_project=?2",
-                rusqlite::params![execution, c.project], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?)),
+                rusqlite::params![execution, c.project], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,Option<String>>(2)?)),
             ).optional().map_err(storage)?;
-            retry.map_or((None, None), |(saved, old)| (Some(saved), Some(old)))
+            match retry {
+                Some((saved, old, amended)) => {
+                    amendment = amended
+                        .map(|text| serde_json::from_str(&text).map_err(storage))
+                        .transpose()?
+                        .unwrap_or(Value::Null);
+                    (Some(saved), Some(old))
+                }
+                None => (None, None),
+            }
         };
         let Some(saved) = saved else {
             return Ok(false);
@@ -230,6 +240,21 @@ impl CliGit {
                 return Ok(false);
             };
             *execution = authority["execution_id"].clone();
+            // A timeout extension moves the kept work to exactly the amended plan and contract.
+            if !amendment.is_null() {
+                if amendment["kind"] != "timeout_extension"
+                    || checkpoint["authority"]["plan_revision_id"]
+                        != amendment["from_plan_revision_id"]
+                    || checkpoint["authority"]["contract_digest"]
+                        != amendment["from_contract_digest"]
+                {
+                    return Ok(false);
+                }
+                checkpoint["authority"]["plan_revision_id"] =
+                    amendment["to_plan_revision_id"].clone();
+                checkpoint["authority"]["contract_digest"] =
+                    amendment["to_contract_digest"].clone();
+            }
         }
         if let Some(previous) = copied_from {
             if checkpoint["session_id"] != previous

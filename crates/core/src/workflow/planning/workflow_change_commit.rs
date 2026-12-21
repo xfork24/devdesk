@@ -562,6 +562,7 @@ impl Engine {
         next.control_version += 1;
         next.status = StepExecutionStatus::Running;
         let mut steps = vec![];
+        let mut continued: Vec<(Id, StepExecution)> = vec![];
         for step in &preview.plan.document.steps {
             if preview.aggregation_updates.contains(&step.key) {
                 let original = root
@@ -676,6 +677,22 @@ impl Engine {
                         )
                     });
                 crate::step_sessions::link_successor(old, &mut e, same_role);
+                if root
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|s| s.node_id == old.node_id)
+                    .is_some_and(|prior| kept_workspace_successor(prior, step, old))
+                {
+                    // Continue the kept changes with the frozen inputs, as a retry would.
+                    e.inputs = old.inputs.clone();
+                    e.input_digest = old.input_digest.clone();
+                    e.retry_of = Some(old.id.clone());
+                    e.round = old.round;
+                    continued.push((e.id.clone(), old.clone()));
+                }
             }
             if preview.bypassed.contains(&step.key) {
                 e.status = StepExecutionStatus::Skipped;
@@ -699,6 +716,25 @@ impl Engine {
             if e.plan_revision_id == original_frozen_id {
                 e.plan_revision_id = frozen.id.clone();
             }
+        }
+        for (id, old) in &continued {
+            let successor = next
+                .steps
+                .iter()
+                .find(|e| &e.id == id)
+                .ok_or_else(|| err("storage", "延期后继执行缺失"))?;
+            let mut handoff = record(
+                "workflow_retry_workspace",
+                successor.id.clone(),
+                root.record.scope.clone(),
+                "延长时限后继续原工作区".into(),
+                1,
+                None,
+                kept_workspace_handoff(old, successor, &change.id)?,
+                true,
+            );
+            handoff.id = format!("workflow-retry-workspace:{}", successor.id);
+            commit.insert_record(&handoff)?;
         }
         frozen.data["plan"] = json!(next.plan);
         frozen.content_hash = content_digest(&frozen.refs, &frozen.data);
@@ -938,5 +974,106 @@ impl Engine {
         ));
         commit.finish(&fingerprint,json!({"id":change.id,"status":"applied","plan_revision_id":next.active_plan_revision_id}))?;
         Ok(())
+    }
+}
+
+/// A plan change that only extends a timed-out writer's limit continues the
+/// workspace that writer kept, the way a technical retry does.
+fn kept_workspace_successor(
+    prior: &StepDefinition,
+    next: &StepDefinition,
+    old: &StepExecution,
+) -> bool {
+    !next.access.writable_paths.is_empty()
+        && crate::workflow_recovery::interrupted_agent_retry_safe(old)
+        && crate::workflow_change_preview::stopped_agent_timeout(prior, next, old)
+}
+
+/// The kept checkpoint is bound to the stopped attempt's plan and contract. The
+/// amendment names exactly which successor plan and contract may continue it.
+fn kept_workspace_handoff(
+    old: &StepExecution,
+    successor: &StepExecution,
+    change_id: &str,
+) -> Result<Value> {
+    let checkpoint = old
+        .failure
+        .as_ref()
+        .map(|failure| failure.source_ref.clone())
+        .ok_or_else(|| err("storage", "原执行缺少工作区记录"))?;
+    Ok(json!({
+        "previous_execution_id": old.id,
+        "checkpoint_id": checkpoint,
+        "amendment": {
+            "kind": "timeout_extension",
+            "change_id": change_id,
+            "from_plan_revision_id": old.plan_revision_id,
+            "to_plan_revision_id": successor.plan_revision_id,
+            "from_contract_digest": old.contract_digest,
+            "to_contract_digest": successor.contract_digest,
+        },
+    }))
+}
+
+#[cfg(test)]
+mod kept_workspace_tests {
+    use super::*;
+
+    fn writer() -> (StepDefinition, StepExecution) {
+        let prior: StepDefinition = serde_json::from_value(json!({
+            "key":"implement","node_id":"implement-1","stage":"build","name":"Implement",
+            "executor":{"type":"agent","role_ref":"developer:1"},
+            "access":{"writable_paths":["."]}
+        }))
+        .unwrap();
+        let old: StepExecution = serde_json::from_value(json!({
+            "step":"implement","node_id":"implement-1","id":"old","workflow_instance_id":"w",
+            "workflow_revision_id":"v","plan_revision_id":"plan-1","contract_digest":"c1",
+            "path":"implement","round":2,"sequence":1,
+            "status":"failed","input_digest":"input","inputs":{},"outputs":{},
+            "started":10,"finished":310010,"reason":"deadline",
+            "failure":{"kind":"technical","effect":"applied","code":"agent_interrupted_retryable",
+                "message":"stopped","source_ref":"checkpoint-1"}
+        }))
+        .unwrap();
+        (prior, old)
+    }
+
+    #[test]
+    fn only_a_pure_timeout_extension_of_a_kept_writer_continues_its_workspace() {
+        let (prior, old) = writer();
+        let mut next = prior.clone();
+        next.budget.timeout_seconds = 3600;
+        assert!(kept_workspace_successor(&prior, &next, &old));
+        let mut reader = prior.clone();
+        reader.access.writable_paths.clear();
+        let mut longer_reader = reader.clone();
+        longer_reader.budget.timeout_seconds = 3600;
+        assert!(!kept_workspace_successor(&reader, &longer_reader, &old));
+        let mut restarted = old.clone();
+        restarted.failure.as_mut().unwrap().code = "agent_workspace_restart".into();
+        assert!(!kept_workspace_successor(&prior, &next, &restarted));
+        let mut role = next.clone();
+        role.executor =
+            serde_json::from_value(json!({"type":"agent","role_ref":"other:1"})).unwrap();
+        assert!(!kept_workspace_successor(&prior, &role, &old));
+    }
+
+    #[test]
+    fn the_handoff_binds_the_checkpoint_to_the_amended_plan_and_contract() {
+        let (_, old) = writer();
+        let mut successor = old.clone();
+        successor.id = "new".into();
+        successor.plan_revision_id = "plan-2".into();
+        successor.contract_digest = "c2".into();
+        let data = kept_workspace_handoff(&old, &successor, "change-1").unwrap();
+        assert_eq!(data["previous_execution_id"], "old");
+        assert_eq!(data["checkpoint_id"], "checkpoint-1");
+        assert_eq!(
+            data["amendment"],
+            json!({"kind":"timeout_extension","change_id":"change-1",
+                "from_plan_revision_id":"plan-1","to_plan_revision_id":"plan-2",
+                "from_contract_digest":"c1","to_contract_digest":"c2"})
+        );
     }
 }

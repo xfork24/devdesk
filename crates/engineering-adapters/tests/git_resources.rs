@@ -991,6 +991,31 @@ fn native_continuation_preserves_exact_pending_work_and_rejects_other_writers_or
         rusqlite::params![handoff.to_string(), project],
     ).unwrap();
     adapter.validate_view(&context, &revision).unwrap();
+    // A timeout extension runs under a new plan and contract. The kept work
+    // continues only when the handoff names exactly that amendment.
+    pending["authority"]["workflow"]["plan_revision_id"] = json!("plan-2");
+    pending["authority"]["workflow"]["contract_digest"] = json!("contract-2");
+    conn.execute(
+        "UPDATE governance_records SET data=?1 WHERE id='open'",
+        [pending.to_string()],
+    )
+    .unwrap();
+    assert!(adapter.validate_view(&context, &revision).is_err());
+    let amend = |from_plan: &str| {
+        let handoff = json!({"previous_execution_id":"execution","checkpoint_id":"checkpoint",
+            "amendment":{"kind":"timeout_extension","change_id":"change",
+                "from_plan_revision_id":from_plan,"to_plan_revision_id":"plan-2",
+                "from_contract_digest":"contract","to_contract_digest":"contract-2"}});
+        conn.execute(
+            "UPDATE governance_records SET data=?1 WHERE id='workflow-retry-workspace:retry'",
+            [handoff.to_string()],
+        )
+        .unwrap();
+    };
+    amend("other-plan");
+    assert!(adapter.validate_view(&context, &revision).is_err());
+    amend("plan");
+    adapter.validate_view(&context, &revision).unwrap();
     fs::write(path.join("tests/new.mjs"), "changed since handoff").unwrap();
     assert!(adapter.validate_view(&context, &revision).is_err());
     fs::write(path.join("tests/new.mjs"), "untracked\n").unwrap();

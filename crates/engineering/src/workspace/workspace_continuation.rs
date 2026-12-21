@@ -26,6 +26,38 @@ pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
         })
 }
 
+/// The plan revision and contract the kept checkpoint must have been taken
+/// under. Without an amendment that is the execution's own; a timeout
+/// extension names the stopped attempt's, and only for exactly this successor.
+pub(crate) fn frozen_checkpoint_contract(
+    execution: &StepExecution,
+    amendment: &Value,
+) -> Result<(String, String)> {
+    if amendment.is_null() {
+        return Ok((
+            execution.plan_revision_id.clone(),
+            execution.contract_digest.clone(),
+        ));
+    }
+    require(
+        amendment["kind"] == "timeout_extension"
+            && amendment["to_plan_revision_id"] == execution.plan_revision_id
+            && amendment["to_contract_digest"] == execution.contract_digest,
+        "原工作区延期记录与本次执行不匹配",
+    )?;
+    let field = |name: &str| {
+        amendment[name]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| err("storage", "原工作区延期记录不完整"))
+    };
+    Ok((
+        field("from_plan_revision_id")?,
+        field("from_contract_digest")?,
+    ))
+}
+
 fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
     if error.code != "blocked" || error.message != "代码视图归属不符" {
         return false;
@@ -840,5 +872,45 @@ impl Eng<'_> {
         }
         commit.new_record(record("workspace_continuation_recovery",next.id.clone(),root.record.scope.clone(),"恢复同一执行的原工作区".into(),1,None,json!({"turn_id":tid,"previous_turn_id":previous,"checkpoint_id":checkpoint.id,"unapplied_start":proof,"original_error":error,"actor":context.actor(),"reason":c.payload["reason"]}),true),"workspace-recovery")?;
         commit.finish(fingerprint,json!({"execution_id":next.id,"status":"waiting_input","checkpoint_id":checkpoint.id,"changes_preserved":true}))
+    }
+}
+
+#[cfg(test)]
+mod amendment_tests {
+    use super::*;
+
+    fn successor() -> StepExecution {
+        serde_json::from_value(json!({
+            "step":"implement","node_id":"implement-1","id":"new","workflow_instance_id":"w",
+            "workflow_revision_id":"v","plan_revision_id":"plan-2","contract_digest":"c2",
+            "path":"implement","round":1,"sequence":1,"status":"queued",
+            "input_digest":"input","inputs":{},"outputs":{},"retry_of":"old","reason":""
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_kept_checkpoint_continues_only_under_its_named_amendment() {
+        let execution = successor();
+        assert_eq!(
+            frozen_checkpoint_contract(&execution, &Value::Null).unwrap(),
+            ("plan-2".into(), "c2".into())
+        );
+        let amendment = json!({"kind":"timeout_extension","change_id":"x",
+            "from_plan_revision_id":"plan-1","to_plan_revision_id":"plan-2",
+            "from_contract_digest":"c1","to_contract_digest":"c2"});
+        assert_eq!(
+            frozen_checkpoint_contract(&execution, &amendment).unwrap(),
+            ("plan-1".into(), "c1".into())
+        );
+        let mut other = amendment.clone();
+        other["to_contract_digest"] = json!("c3");
+        assert!(frozen_checkpoint_contract(&execution, &other).is_err());
+        let mut kind = amendment.clone();
+        kind["kind"] = json!("structural");
+        assert!(frozen_checkpoint_contract(&execution, &kind).is_err());
+        let mut missing = amendment;
+        missing["from_contract_digest"] = json!("");
+        assert!(frozen_checkpoint_contract(&execution, &missing).is_err());
     }
 }

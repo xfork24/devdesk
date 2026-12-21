@@ -14,7 +14,9 @@ mod bound_operations;
 
 // A duration amendment is deliberately narrower than a structural grant.
 // In particular, tools and read permissions must match the fully compiled step.
-fn stopped_agent_timeout(
+// The stopped attempt either had no effect, or was reconciled as an interrupted
+// attempt whose kept workspace the successor continues (as a retry would).
+pub(crate) fn stopped_agent_timeout(
     prior: &StepDefinition,
     next: &StepDefinition,
     run: &StepExecution,
@@ -43,10 +45,10 @@ fn stopped_agent_timeout(
         )
         && run.outputs.is_empty()
         && run.budget_wait_started.is_none()
-        && run.failure.as_ref().is_some_and(|f| {
+        && (run.failure.as_ref().is_some_and(|f| {
             f.kind == ExecutionFailureKind::Technical
                 && f.effect == ExecutionFailureEffect::NotApplied
-        })
+        }) || crate::workflow_recovery::interrupted_agent_retry_safe(run))
         && run
             .started
             .zip(run.finished)
@@ -582,7 +584,7 @@ impl Engine {
                                 && s.started.is_none()
                                 && s.outputs.is_empty())
                     }),
-                "仅可延长已核对未生效的超时 Agent，且不能替换下游已启动的执行",
+                "仅可延长已核对未生效或已保留工作区的超时 Agent，且不能替换下游已启动的执行",
             )?;
             Some(run)
         } else {
@@ -1630,6 +1632,40 @@ mod decision_tests {
         assert!(!stopped_agent_timeout(&prior, &next, &run));
         run.outputs.clear();
         run.failure.as_mut().unwrap().effect = ExecutionFailureEffect::Unknown;
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+    }
+
+    #[test]
+    fn a_timed_out_writer_that_kept_its_workspace_may_extend_its_timeout() {
+        let prior: StepDefinition = serde_json::from_value(json!({
+            "key":"implement","node_id":"implement-1","stage":"build","name":"Implement",
+            "executor":{"type":"agent","role_ref":"developer:1"},
+            "access":{"writable_paths":["."]}
+        }))
+        .unwrap();
+        let mut run: StepExecution = serde_json::from_value(json!({
+            "step":"implement","node_id":"implement-1","id":"run","workflow_instance_id":"w",
+            "workflow_revision_id":"v","path":"implement","round":1,"sequence":1,
+            "status":"failed","input_digest":"input","inputs":{},"outputs":{},
+            "started":10,"finished":310010,"reason":"deadline",
+            "failure":{"kind":"technical","effect":"applied","code":"agent_interrupted_retryable",
+                "message":"原执行已停止，工作区改动已保留，可以重试此步骤","source_ref":"checkpoint"}
+        }))
+        .unwrap();
+        let mut next = prior.clone();
+        next.budget.timeout_seconds = 3600;
+        assert!(stopped_agent_timeout(&prior, &next, &run));
+        let mut widened = next.clone();
+        widened.access.writable_paths.push("other".into());
+        assert!(!stopped_agent_timeout(&prior, &widened, &run));
+        // Without a kept checkpoint the writer restarts; that is not an extension.
+        run.failure.as_mut().unwrap().code = "agent_workspace_restart".into();
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+        run.failure.as_mut().unwrap().code = "agent_interrupted_retryable".into();
+        run.failure.as_mut().unwrap().kind = ExecutionFailureKind::Business;
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+        run.failure.as_mut().unwrap().kind = ExecutionFailureKind::Technical;
+        run.status = StepExecutionStatus::Cancelled;
         assert!(!stopped_agent_timeout(&prior, &next, &run));
     }
 

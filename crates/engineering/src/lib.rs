@@ -622,6 +622,8 @@ impl EngineExtension for EngineeringEngineExtension {
                 )?;
                 commit.witness([trial])?;
             }
+            // A timeout extension continues the checkpoint under the amended plan and contract.
+            let mut amendment = Value::Null;
             let checkpoint_id = if rework.is_some() {
                 None
             } else if interrupted_agent_retry_safe(execution) {
@@ -645,10 +647,15 @@ impl EngineExtension for EngineeringEngineExtension {
                             && row["data"]["previous_execution_id"] == json!(execution.retry_of)
                             && row["definition_id"] == execution.id
                     })
-                    .and_then(|row| row["data"]["checkpoint_id"].as_str().map(str::to_owned))
+                    .and_then(|row| {
+                        amendment = row["data"]["amendment"].clone();
+                        row["data"]["checkpoint_id"].as_str().map(str::to_owned)
+                    })
             } else {
                 None
             };
+            let (plan, contract) =
+                workspace_continuation::frozen_checkpoint_contract(execution, &amendment)?;
             if let Some(id) = checkpoint_id {
                 let checkpoint = one(commit.engine.store.as_ref(), "governance", &id)?;
                 commit.witness([version(&checkpoint)])?;
@@ -666,10 +673,10 @@ impl EngineExtension for EngineeringEngineExtension {
                                 .as_deref()
                                 .filter(|_| !interrupted_agent_retry_safe(execution))
                                 .unwrap_or(&execution.id)
-                        && authority["plan_revision_id"] == execution.plan_revision_id
+                        && authority["plan_revision_id"] == plan
                         && authority["node_id"] == execution.node_id
                         && authority["input_digest"] == execution.input_digest
-                        && authority["contract_digest"] == execution.contract_digest
+                        && authority["contract_digest"] == contract
                         && checkpoint["data"]["view"] == json!(view)
                         && workspace_continuation::checkpoint_within_scope(&checkpoint["data"]),
                     "原工作区记录与本次重试不匹配",
