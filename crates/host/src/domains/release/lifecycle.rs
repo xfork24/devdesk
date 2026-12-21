@@ -274,10 +274,34 @@ fn same_submission(a: &Value, b: &Value, service: bool) -> bool {
         && a["responses"] == b["responses"]
         && (!service || a["entry"] == b["entry"])
 }
+/// Items in this change marked `method=platform`: a capability L0/L1 lacks.
+fn missing_platform_items(definition: &Value) -> Vec<String> {
+    definition["blueprint"]["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| {
+            item["method"] == "platform"
+                && definition.get("extension").is_none_or(|ext| {
+                    ["added", "changed"].iter().any(|k| {
+                        ext[k]
+                            .as_array()
+                            .is_some_and(|ids| ids.contains(&item["id"]))
+                    })
+                })
+        })
+        .map(|item| item["id"].as_str().unwrap_or("?").to_owned())
+        .collect()
+}
+
 fn check_service_route(definition: &Value) -> Result<()> {
+    let missing = missing_platform_items(definition);
     require(
-        !relevant(definition, "platform"),
-        "先核对本次变更依赖的平台能力，补齐后重新复核",
+        missing.is_empty(),
+        format!(
+            "先核对本次变更依赖的平台能力，补齐后重新复核：{} 标为 method=platform，表示 L0/L1 平台缺少、须新建的能力，会阻断签署。复用平台现有能力（如 OCR recognize、表格写出）请改为 method=reference，并在 refs 写出所用平台能力修订（如 builtin-tool-material-process:4）；须由领域包代码实现的改为 method=domain",
+            missing.join("、")
+        ),
     )?;
     let development = relevant(definition, "domain");
     match definition["delivery_route"].as_str() {
@@ -1806,7 +1830,12 @@ mod tests {
         definition["blueprint"]["items"][1]["method"] = json!("domain");
         check_service_route(&definition).unwrap();
         definition["blueprint"]["items"][1]["method"] = json!("platform");
-        assert!(check_service_route(&definition).is_err());
+        let refusal = check_service_route(&definition).unwrap_err().message;
+        // The refusal names the item and the marking that reuses a platform capability.
+        assert!(
+            refusal.contains("new") && refusal.contains("method=reference"),
+            "{refusal}"
+        );
     }
 
     #[test]
