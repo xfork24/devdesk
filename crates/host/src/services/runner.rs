@@ -447,6 +447,7 @@ fn advance(
     }
     let mut output = None;
     let mut receipt = Value::Null;
+    let mut business = None;
     if kind == "material" {
         let mut args = effect.clone();
         let op = text(effect, "operation")?;
@@ -490,6 +491,12 @@ fn advance(
                 Ok(())
             })?;
         }
+    } else if kind == "business" {
+        // A business effect writes the project store. Run it between the intent
+        // and the receipt, outside the service ledger's write lock, which other
+        // requests and webhook delivery share. Its command id makes a replay
+        // after a crash return the same result.
+        business = Some(workbench::execute(app, project, r, effect)?);
     } else if kind == "file" {
         let bytes = file_bytes(effect)?;
         let reference = w.project_engine(Some(project))?.seal_scoped_material(
@@ -516,7 +523,7 @@ fn advance(
             "call"|"observe"|"adopt"|"cancel_call"|"answer"|"forward"=>receipt=calls::execute(tx,w,r,effect)?,
             "workflow"=>receipt=workflow::execute(app,r,effect)?,
             "business"=>{
-                receipt=workbench::execute(app,project,r,effect)?;
+                receipt=business.take().ok_or_else(invalid)?;
                 if receipt["execution_id"].is_string() && !r["workflows"].as_array().unwrap().contains(&receipt["execution_id"]){
                     r["workflows"].as_array_mut().unwrap().push(receipt["execution_id"].clone());
                 }

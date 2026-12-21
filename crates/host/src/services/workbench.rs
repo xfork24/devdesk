@@ -286,6 +286,9 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             )?;
             params["entity_id"] = json!(execution);
             params["expected_revision"] = json!(0);
+            // One tracking record per execution: a second tracked execution of
+            // the same request is a new write, not a replay of the first.
+            params["command_id"] = json!(format!("service:{id}:{name}:{execution}"));
             params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
             params["data"] = effect["data"].clone();
             let entity = domains::dispatch(app, target, params, origin)?;
