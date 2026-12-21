@@ -338,6 +338,8 @@ fn recover_bare_envelope(body: &str, start: usize) -> Option<AgentOutput> {
                 "remove_trailing_raw_response_note"
             } else if is_closing_work_note(note) {
                 "remove_trailing_work_note"
+            } else if is_line_break_tag(note) {
+                "remove_trailing_line_break_tag"
             } else {
                 return None;
             };
@@ -364,6 +366,12 @@ fn is_parallelism_warning(note: &str) -> bool {
         return false;
     };
     matches!((calls.parse::<u64>(), maximum.parse::<u64>()), (Ok(calls), Ok(maximum)) if calls > maximum && maximum > 0)
+}
+
+/// A lone HTML line break some models append after a reply. It carries no text.
+fn is_line_break_tag(note: &str) -> bool {
+    let tag = note.trim().to_ascii_lowercase();
+    matches!(tag.as_str(), "<br>" | "<br/>" | "<br />" | "</br>")
 }
 
 fn is_raw_response_note(note: &str) -> bool {
@@ -526,6 +534,25 @@ fn an_envelope_after_one_line_of_prose_on_the_same_line_is_still_found() {
     // A second structured result in the prose is still refused.
     let two = "先给 {\"status\":\"failed\"} 再给：{\"status\":\"completed\",\"summary\":\"d\",\"outputs\":{\"result\":1}}";
     assert!(agent_output_envelope(two).is_err());
+}
+
+#[test]
+fn a_stray_line_break_tag_after_the_envelope_is_dropped() {
+    let envelope = "{\"status\":\"completed\",\"summary\":\"done\",\"outputs\":{\"result\":true}}";
+    for tag in ["</br>", "<br>", "<br/>", "<br />", "<BR>"] {
+        let raw = format!("All green. Delivering the report.\n\n{envelope}\n\n{tag}\n");
+        let parsed = agent_output_envelope(&raw).unwrap();
+        assert_eq!(parsed.value["outputs"]["result"], json!(true), "{tag}");
+        assert_eq!(parsed.repairs[0].rule, "remove_trailing_line_break_tag");
+    }
+    // Anything beyond the bare tag can carry content and is still refused.
+    for rejected in [
+        format!("{envelope}\n</br>不批准"),
+        format!("{envelope}\n<br>\n<br>"),
+        format!("{envelope}\n<b>"),
+    ] {
+        assert!(agent_output_envelope(&rejected).is_err(), "{rejected}");
+    }
 }
 
 #[test]
