@@ -121,14 +121,14 @@
 3. **自动接纳与复核**：按委托写的阈值自动接纳高置信值；只把不超过阈值或识别不出的值放进交互；全部高置信时直接 `complete`，不发起交互。
 4. **交互数据**：交互 `data` 给出 `rows`（各行当前值）、`keys`（待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`）、`cells`（全部格的置信度与框）和 `prefill`（符合 `answer_schema` 的预填答复，例如 `{"values":{"1:pile_id_1":"TTF3-21940"}}`）。
 5. **结果**：表格类结果用对象数组；置信度列表元素为 `{row, field, confidence, box, file}`；每行的待复核等标记用字段名列表；交付文件按两步文件协议（`file` 效果 `content_base64` → `receipt.file_id` → `complete.files`）。委托写了 `ui`（列名 `labels`、显示字段 `fields`、上传类型 `files.accept`）就原样写进 `service.json` 的 `ui`。
-6. **跨请求的业务状态**（序号、撤销、历史批次）：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。实体类型的定义写在 `configurations/entity-types/<名称>.json`（以 `<id>:<修订>` 为键的对象），`domain.json` 的 `entity_types` 只写这个路径，不能把定义内联进去。
+6. **跨请求的业务状态**（序号、撤销、历史批次）：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。实体类型的定义写在 `configurations/entity-types/<名称>.json`（以 `<id>:<修订>` 为键的对象，每个值是 `{"name": "<名称>", "schema": {"type": "object", …}}`），`domain.json` 的 `entity_types` 只写这个路径，不能把定义内联进去。
 7. **本地测试**：按上面的数据约定断言输出（置信度、框、待确认格只含低置信值、全部高置信时不发起交互、连续两次提交的跨请求规则）。
 
 ## 附：SDK 编写规则
 
 以下区块由 `devdesk-domain rules --write` 生成，勿手改。
 
-<!-- devdesk-rules sha256=2d2be2383aa9 -->
+<!-- devdesk-rules sha256=f4a2c55b5afb -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -156,7 +156,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 服务契约写在 `services/<服务短名>/service.json`，不要再内联到 `domain.json` 的 `services[]`。同一个服务不能两处都写。
 - `domain.json` 的 `runtime.handlers.<处理器>` 必须写 `"entry": "services/<服务短名>/handler.mjs"`。这个 `handler.mjs` 由构建生成，源码在 `src/handler.mjs`，不要提交生成的文件。
 - 不要写 `manifest.json`、`format`、`domain_protocol`、`files`、`source`、`requires.handlers`；它们由 SDK 和 Host 写入。
-- `domain.json` 的 `entity_types` 和 `integration_templates` 只写包内文件路径（`configurations/entity-types/<名称>.json`、`configurations/integration-templates/<名称>.json`），定义写在该文件里；实体类型文件是以 `<id>:<修订>` 为键的对象。不要把定义直接内联在 `domain.json` 里。
+- `domain.json` 的 `entity_types` 和 `integration_templates` 只写包内文件路径（`configurations/entity-types/<名称>.json`、`configurations/integration-templates/<名称>.json`），定义写在该文件里；实体类型文件是以 `<id>:<修订>` 为键的对象，每个值写成 `{"name": "<名称>", "schema": {"type": "object", …}}`，可选 `indexes`、`artifact_fields`、`relations`、`workflows`，不能有其他字段（例如不要写 `title`、`data_schema`）。不要把定义直接内联在 `domain.json` 里。
 - 验收标准 `verification.page` 为 `standard` 时，标准服务页面由平台在候选核验和委托方构建时用 SDK 生成：它写入 `ui/web/service.mjs`、`ui/contributions.json`、顶层 `ui` 绑定和业务的 `entry`。这些都不要写、不要提交；本地想看效果时可运行 `devdesk-domain service-page .`，看完不要提交生成的文件。
 
 ## 2. 代码边界
