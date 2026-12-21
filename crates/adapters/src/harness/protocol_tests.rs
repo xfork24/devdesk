@@ -79,6 +79,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
             requests: HashMap::new(),
         };
         let mut activity = Activity {
+            last_output: std::time::Instant::now(),
             dsh: Default::default(),
             budget: Duration::from_secs(900),
             deadline: std::time::Instant::now() + Duration::from_secs(900),
@@ -168,6 +169,7 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         requests: HashMap::new(),
     };
     let mut activity = Activity {
+        last_output: std::time::Instant::now(),
         dsh: Default::default(),
         budget: Duration::from_secs(900),
         deadline: std::time::Instant::now() + Duration::from_secs(900),
@@ -302,6 +304,7 @@ fn dsh_worker(session: String) -> Worker {
 
 fn dsh_activity(request: u64) -> Activity {
     Activity {
+        last_output: std::time::Instant::now(),
         dsh: Default::default(),
         budget: std::time::Duration::from_secs(900),
         deadline: std::time::Instant::now() + std::time::Duration::from_secs(900),
@@ -652,4 +655,28 @@ fn dsh_rate_limit_never_clears_an_earlier_effect_or_uncertain_attempt() {
         error.execution_failure.unwrap().effect,
         ExecutionFailureEffect::Unknown
     );
+}
+
+#[test]
+fn a_silent_model_stream_is_stalled_only_when_nobody_is_deciding_and_the_budget_is_longer() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let silent = now - super::STALL_LIMIT - Duration::from_secs(1);
+    let hour = Duration::from_secs(3600);
+    assert!(super::stalled(now, silent, hour, false));
+    assert!(!super::stalled(
+        now,
+        now - Duration::from_secs(60),
+        hour,
+        false
+    ));
+    // A pending human decision is not a stall.
+    assert!(!super::stalled(now, silent, hour, true));
+    // A shorter budget ends the turn first; the timeout reports it.
+    assert!(!super::stalled(
+        now,
+        silent,
+        Duration::from_secs(900),
+        false
+    ));
 }

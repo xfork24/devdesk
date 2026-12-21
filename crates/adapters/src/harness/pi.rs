@@ -668,6 +668,7 @@ mod tests {
             requests: HashMap::new(),
         };
         let mut activity = Activity {
+            last_output: std::time::Instant::now(),
             dsh: Default::default(),
             budget: Duration::from_secs(60),
             deadline: std::time::Instant::now() + Duration::from_secs(60),
@@ -845,6 +846,7 @@ mod tests {
             requests: HashMap::new(),
         };
         let mut activity = Activity {
+            last_output: std::time::Instant::now(),
             dsh: Default::default(),
             budget: Duration::from_secs(60),
             deadline: std::time::Instant::now() + Duration::from_secs(60),

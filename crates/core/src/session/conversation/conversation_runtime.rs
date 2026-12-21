@@ -244,7 +244,8 @@ impl Engine {
                 if error.is(ErrorCode::RevisionConflict) || error.code == "invalid_scope" {
                     return Err(error);
                 }
-                if ["provider_timeout", "provider_rejected"].contains(&error.code.as_str())
+                if ["provider_timeout", "provider_stalled", "provider_rejected"]
+                    .contains(&error.code.as_str())
                     || error.execution_failure.is_some_and(|f| {
                         f.kind == ExecutionFailureKind::Technical
                             && f.effect == ExecutionFailureEffect::NotApplied

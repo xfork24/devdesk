@@ -35,10 +35,28 @@ pub use contract::{managed_adapter_identity, provider_turn_text, validate_manage
 use protocol::*;
 pub use routing::*;
 pub(crate) const DSH_STARTUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// A turn whose provider sends nothing at all for this long is stalled. Longer
+/// than a quiet tool run (a test suite), shorter than the step budgets it guards.
+pub(crate) const STALL_LIMIT: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+
+/// A stalled model stream: nothing received for `STALL_LIMIT` while no human
+/// decision is pending, in a turn whose budget would otherwise wait longer.
+pub(crate) fn stalled(
+    now: std::time::Instant,
+    last_output: std::time::Instant,
+    budget: std::time::Duration,
+    waiting_on_human: bool,
+) -> bool {
+    !waiting_on_human
+        && budget > STALL_LIMIT
+        && now.saturating_duration_since(last_output) >= STALL_LIMIT
+}
 struct Activity {
     dsh: dsh::RateLimit,
     budget: std::time::Duration,
     deadline: std::time::Instant,
+    /// When the provider last sent anything for this turn.
+    last_output: std::time::Instant,
     turn: Id,
     request: u64,
     external: Option<String>,

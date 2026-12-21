@@ -64,6 +64,7 @@ impl Worker {
                 .unwrap_or(900),
         );
         self.activity = Some(Activity {
+            last_output: std::time::Instant::now(),
             dsh: Default::default(),
             budget,
             deadline: std::time::Instant::now() + budget,
@@ -124,18 +125,36 @@ impl Worker {
     }
     pub(super) fn poll(&mut self) -> Result<Vec<Obs>> {
         if let Some(a) = &mut self.activity {
-            if self.requests.values().any(|r| !r.answered) {
+            let waiting = self.requests.values().any(|r| !r.answered);
+            if waiting {
                 // Human decision time does not consume the model execution budget.
                 a.deadline = std::time::Instant::now() + a.budget;
+                a.last_output = std::time::Instant::now();
             } else if !a.done && std::time::Instant::now() >= a.deadline {
                 return Err(err(
                     "provider_timeout",
                     "原生轮次超过配置的执行预算，停止所属 worker；不会重新派发输入",
                 )
                 .technical_unknown());
+            } else if !a.done
+                && stalled(std::time::Instant::now(), a.last_output, a.budget, waiting)
+            {
+                return Err(err(
+                    "provider_stalled",
+                    format!(
+                        "模型流已 {} 分钟没有任何输出，判定为卡死并停止所属 worker；不会重新派发输入，可技术重试",
+                        STALL_LIMIT.as_secs() / 60
+                    ),
+                )
+                .technical_unknown());
             }
         }
         let frames = self.wire.drain()?;
+        if !frames.is_empty()
+            && let Some(a) = &mut self.activity
+        {
+            a.last_output = std::time::Instant::now();
+        }
         let Some(mut a) = self.activity.take() else {
             return Ok(vec![]);
         };
