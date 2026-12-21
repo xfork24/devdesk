@@ -175,6 +175,92 @@ pub(in crate::domains) fn material_issues(h1: &Value) -> Vec<String> {
     )]
 }
 
+fn allows_null(schema: &Value) -> bool {
+    let kind = &schema["type"];
+    kind == "null"
+        || kind
+            .as_array()
+            .is_some_and(|k| k.iter().any(|t| t == "null"))
+        || ["anyOf", "oneOf"].iter().any(|k| {
+            schema[*k]
+                .as_array()
+                .is_some_and(|options| options.iter().any(allows_null))
+        })
+}
+
+/// What the platform's unified service page needs to draw each value on its
+/// image and let the submitter confirm it in place (service-page.md: 记录看板,
+/// 记录复核). Checked when the contract signs the platform page and returns a
+/// confidence list; the same rules are in the onboarding skills.
+pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
+    let contract = &h1["contract"];
+    if !matches!(
+        contract["frontend"].as_str(),
+        Some("workbench" | "internal")
+    ) {
+        return Vec::new();
+    }
+    let schema = &contract["service_schema"];
+    let lists: Vec<(&String, &Value)> = schema["output_schema"]["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, property)| {
+            let items = &property["items"]["properties"];
+            (property["type"] == "array"
+                && items.get("confidence").is_some()
+                && (items.get("row").is_some() || items.get("field").is_some()))
+            .then_some((name, items))
+        })
+        .collect();
+    let mut issues = Vec::new();
+    for (name, items) in &lists {
+        if !allows_null(&items["confidence"]) {
+            issues.push(format!(
+                "output_schema.{name}[].confidence 须允许 null（类型写 [\"number\",\"null\"]）：识别不出的值置信度为 null"
+            ));
+        }
+        if let Some(file) = items.get("file")
+            && file["minimum"] != 0
+        {
+            issues.push(format!(
+                "output_schema.{name}[].file 是输入图片的序号，从 0 起（第 1 张为 0），须写 minimum: 0；平台页面按此取图"
+            ));
+        }
+        if let Some(region) = items.get("box")
+            && !(region["type"] == "object"
+                && ["x", "y", "w", "h"]
+                    .iter()
+                    .all(|k| region["properties"].get(*k).is_some()))
+        {
+            issues.push(format!(
+                "output_schema.{name}[].box 须为对象 {{x, y, w, h}}（相对图片宽高 0–1）；平台 recognize 回执的 rect 数组须转换"
+            ));
+        }
+    }
+    let interactions = schema["interactions"].as_array();
+    if !lists.is_empty()
+        && interactions.is_some_and(|list| !list.is_empty())
+        && !interactions.into_iter().flatten().any(|interaction| {
+            interaction["answer_schema"]["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .any(|(_, property)| {
+                    property["type"] == "object"
+                        && property["additionalProperties"]["type"] == "string"
+                })
+        })
+    {
+        issues.push(
+            "识别结果的人工确认须用文本映射答复，平台页面才显示原图画框、逐格原地确认的复核网格：answer_schema 含 \
+             {values: {type: object, additionalProperties: {type: string}}}，键为「行号:字段」，只填需更正的格，空字符串表示留空待核"
+                .to_owned(),
+        );
+    }
+    issues
+}
+
 /// Why the manifest a delivery must carry could not exist: the parts the
 /// criteria fix (package id, business, service block, RPC) checked against
 /// the manifest schema itself, with the SDK-required fields the criteria
@@ -323,5 +409,55 @@ mod tests {
         );
         assert!(material_issues(&with(json!(["recognize"]))).is_empty());
         assert!(material_issues(&with(json!([]))).is_empty());
+    }
+
+    /// Round 10's H1 signed a recognition service the unified page could not
+    /// show: corrections as an array (no review grid), file from 1, confidence
+    /// that could not be null.
+    #[test]
+    fn a_recognition_service_signs_what_the_unified_page_can_show_and_confirm() {
+        let with = |confidence: Value, answer: Value| {
+            signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+                "frontend":"workbench","delivery_modes":["interactive"],
+                "service_schema":{"materials":["recognize"],
+                    "output_schema":{"type":"object","properties":{"confidences":{"type":"array",
+                        "items":{"type":"object","properties":confidence}}}},
+                    "interactions":[{"role":"reviewer","actions":["confirm"],"answer_schema":answer}]}}))
+        };
+        let good_items = json!({"row":{"type":"integer","minimum":1},"field":{"type":"string"},
+            "confidence":{"type":["number","null"]},"file":{"type":"integer","minimum":0},
+            "box":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},
+                "w":{"type":"number"},"h":{"type":"number"}}}});
+        let grid = json!({"type":"object","properties":{"values":{"type":"object",
+            "additionalProperties":{"type":"string"}}}});
+        assert!(page_issues(&with(good_items.clone(), grid.clone())).is_empty());
+
+        let list = json!({"type":"object","properties":{"corrections":{"type":"array"}}});
+        let issues = page_issues(&with(good_items.clone(), list)).join("\n");
+        assert!(issues.contains("additionalProperties"), "{issues}");
+
+        let mut strict = good_items.clone();
+        strict["confidence"] = json!({"type":"number"});
+        assert!(
+            page_issues(&with(strict, grid.clone()))
+                .join("\n")
+                .contains("null")
+        );
+
+        let mut one_based = good_items.clone();
+        one_based["file"] = json!({"type":"integer","minimum":1});
+        assert!(
+            page_issues(&with(one_based, grid.clone()))
+                .join("\n")
+                .contains("0")
+        );
+
+        let mut array_box = good_items;
+        array_box["box"] = json!({"type":"array"});
+        assert!(
+            page_issues(&with(array_box, grid))
+                .join("\n")
+                .contains("box")
+        );
     }
 }

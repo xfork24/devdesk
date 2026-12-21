@@ -9,7 +9,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "sdk/domain/lib/materials")
 )
 from inputs import Invalid, digest
-from service_trial import ServiceClient
+from service_trial import ServiceClient, page_cell_problems
 
 
 class TrialFiles(unittest.TestCase):
@@ -86,6 +86,24 @@ class TrialFiles(unittest.TestCase):
         self.client.request = lambda _: b"wrong"
         with self.assertRaises(Invalid):
             self.exercise()
+
+
+
+class PageCells(unittest.TestCase):
+    """The platform page draws cell boxes on images[file]: file is 0-based."""
+
+    def test_file_is_a_zero_based_index_of_the_submitted_images(self):
+        cells = [{"row": 1, "field": "a", "confidence": 0.95, "file": 0}]
+        self.assertEqual(page_cell_problems({"confidences": cells}, 1), [])
+        one_based = [{"row": 1, "field": "a", "confidence": 0.95, "file": 1}]
+        problems = page_cell_problems({"confidences": one_based}, 1)
+        self.assertTrue(problems and "从 0 起" in problems[0], problems)
+        # Interaction data uses the same cells (keys, cells).
+        keys = [{"key": "1:a", "current": "x", "confidence": None, "file": 1}]
+        self.assertTrue(page_cell_problems({"keys": keys}, 1))
+        # Cells without a file default to row - 1; nothing to check.
+        self.assertEqual(page_cell_problems({"confidences": [{"row": 1, "confidence": 0.5}]}, 1), [])
+        self.assertEqual(page_cell_problems({"rows": [{"a": "x"}]}, 0), [])
 
 
 if __name__ == "__main__":

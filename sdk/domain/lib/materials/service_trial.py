@@ -11,6 +11,25 @@ from inputs import Invalid, digest, get_input, require
 
 
 
+def page_cell_problems(value, files):
+    """Cells the platform page draws on images[file]: every cell with a
+    confidence that names a file must name a 0-based index of the submitted
+    images (service-page.md). Lists of such cells anywhere at the top level of
+    a result or of interaction data (rows, keys, cells) are checked."""
+    problems = []
+    for key, items in (value or {}).items():
+        if not isinstance(items, list):
+            continue
+        for i, cell in enumerate(items):
+            if isinstance(cell, dict) and "confidence" in cell and "file" in cell:
+                index = cell["file"]
+                if not (isinstance(index, int) and not isinstance(index, bool) and 0 <= index < files):
+                    problems.append(
+                        f"{key}[{i}].file={index!r}：须为本次提交图片的序号，从 0 起，小于 {files}（平台页面按此取图）"
+                    )
+    return problems
+
+
 def outcome(row, sample):
     """What the trial request actually ended as, so the delivering side gets a
     concrete reason it can fix instead of a bare verdict."""
@@ -202,6 +221,8 @@ class ServiceClient:
                 break
             if row["status"] == "waiting_interaction":
                 task = row["interaction"]
+                cells = page_cell_problems(task.get("data"), len(sample.get("files", [])))
+                require(not cells, "试装交互数据的图片序号不符：" + "；".join(cells[:3]))
                 require(
                     replies
                     and replies[0]["role"] in ("reviewer", "approver")
@@ -288,6 +309,8 @@ class ServiceClient:
                             key,
                         )
                         expected[key] = value
+            cells = page_cell_problems(row["result"], len(sample.get("files", [])))
+            require(not cells, "试装结果的图片序号不符：" + "；".join(cells[:3]))
             evidence["actual"] = self.collect(request_id, row, expected, capture)
         return evidence
 
