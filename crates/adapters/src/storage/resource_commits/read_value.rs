@@ -46,6 +46,13 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (controller,epoch,method):(String,u64,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_intent' AND definition_id=?1 AND json_extract(data,'$.controller')=1 AND json_extract(data,'$.command.payload.controller_epoch')=?2 AND json_extract(data,'$.method')=?3 ORDER BY rowid DESC LIMIT 1)",&[&controller,&epoch,&method])?.into_iter().next())
         }
+        "controller_user_inputs"=>{
+            // The operator's own words to one manager after a point in time, newest last.
+            let (controller,since):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
+            let mut rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND created_at>?2 AND coalesce(json_extract(data,'$.message_source.kind'),'user')='user' ORDER BY rowid DESC LIMIT 8)",&[&controller,&(since as i64)])?;
+            rows.sort_by_key(|row|row["created_at"].as_u64().unwrap_or(0));
+            Ok(Some(json!(rows)))
+        }
         "controller_pending_inputs"=>{
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND json_extract(data,'$.consumed')=0 ORDER BY rowid LIMIT 8)",&[&key.id])?;
             Ok(Some(json!(rows)))

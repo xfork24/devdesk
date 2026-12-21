@@ -42,7 +42,85 @@ fn refused_downstream(
     })
 }
 
+/// Downstream platform checks that refused the work, word for word.
+pub(crate) fn platform_refusals(
+    steps: &[StepExecution],
+    impacted: &BTreeSet<String>,
+    step: &str,
+    names_upstream_defect: impl Fn(&str) -> bool,
+) -> Vec<(Value, u64)> {
+    steps
+        .iter()
+        .filter(|candidate| {
+            candidate.step != step
+                && impacted.contains(&candidate.step)
+                && candidate.status == StepExecutionStatus::Failed
+        })
+        .filter_map(|candidate| {
+            let failure = candidate.failure.as_ref()?;
+            (failure.effect == ExecutionFailureEffect::NotApplied
+                && names_upstream_defect(&failure.code))
+            .then(|| {
+                (
+                    json!({"step":candidate.step,"code":failure.code,
+                        "message":failure.message,"source_ref":failure.source_ref}),
+                    candidate.finished.unwrap_or(0),
+                )
+            })
+        })
+        .collect()
+}
+
 impl Engine {
+    /// What refused the work and what the operator told the manager since, word
+    /// for word, attached to a manager's rework so a paraphrase cannot drop it.
+    fn verbatim_rework_evidence(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        impacted: &BTreeSet<String>,
+        step: &str,
+    ) -> Result<Value> {
+        let WorkflowActor::Controller { controller_id, .. } = commit.context.actor() else {
+            return Ok(Value::Null);
+        };
+        let refusals = platform_refusals(
+            &root.instance.steps,
+            impacted,
+            step,
+            crate::names_upstream_defect,
+        );
+        if refusals.is_empty() {
+            return Ok(Value::Null);
+        }
+        let since = refusals.iter().map(|(_, at)| *at).max().unwrap_or(0);
+        let selected = one(
+            self.store.as_ref(),
+            "controller_user_inputs",
+            &json!([controller_id, since]).to_string(),
+        )?;
+        commit.witness([version(&selected)])?;
+        let mut operator = Vec::new();
+        for row in selected
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let input = ConfigurationRecord::from_storage(self.store.restore_runtime_record(row)?)?;
+            operator.push(json!({"input":input.data["input"],"at":input.created_at}));
+        }
+        let mut evidence = json!({
+            "platform_refusals": refusals.into_iter().map(|(refusal, _)| refusal).collect::<Vec<_>>(),
+            "precedence": "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准。",
+        });
+        if !operator.is_empty() {
+            evidence["operator_inputs"] = json!(operator);
+        }
+        Ok(evidence)
+    }
+
     pub(crate) fn rust_retry_count(
         &self,
         resources: &WorkflowResources,
@@ -641,6 +719,11 @@ impl Engine {
                 };
                 next.inputs.clear();
                 next.input_digest.clear();
+                let verbatim = if current.id == execution.id {
+                    self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?
+                } else {
+                    Value::Null
+                };
                 next.rework = (current.id == execution.id
                     || crate::workflow_rework::has_prior_attempt(current)
                     || !outputs.is_empty())
@@ -655,6 +738,11 @@ impl Engine {
                         let mut assessment = commit.command.payload["rework"].clone();
                         if let Some(history) = &commit.review_repair_history {
                             assessment["repair_history"] = history.clone();
+                        }
+                        if let (Some(target), Some(evidence)) =
+                            (assessment.as_object_mut(), verbatim.as_object())
+                        {
+                            target.extend(evidence.clone());
                         }
                         assessment
                     },
@@ -1239,6 +1327,53 @@ mod upstream_defect_tests {
 
     fn impacted(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn a_refusal_is_carried_word_for_word_with_its_step_and_time() {
+        let mut refused = step(
+            "publication",
+            StepExecutionStatus::Failed,
+            Some(("candidate_check_failed", ExecutionFailureEffect::NotApplied)),
+        );
+        refused.failure.as_mut().unwrap().message =
+            "第 1 条用例（positive）：字段 rows 期望 [..]，实际 [..]".into();
+        refused.finished = Some(42);
+        let steps = [
+            step("implementation", StepExecutionStatus::Completed, None),
+            refused,
+            step(
+                "review",
+                StepExecutionStatus::Failed,
+                Some(("candidate_check_failed", ExecutionFailureEffect::Unknown)),
+            ),
+        ];
+        let named = |code: &str| code == "candidate_check_failed";
+        let found = platform_refusals(
+            &steps,
+            &impacted(&["implementation", "publication", "review"]),
+            "implementation",
+            named,
+        );
+        assert_eq!(found.len(), 1, "only a refusal without effect counts");
+        assert_eq!(found[0].0["step"], "publication");
+        assert_eq!(found[0].0["code"], "candidate_check_failed");
+        assert!(
+            found[0].0["message"]
+                .as_str()
+                .unwrap()
+                .contains("字段 rows")
+        );
+        assert_eq!(found[0].1, 42);
+        assert!(
+            platform_refusals(
+                &steps,
+                &impacted(&["implementation"]),
+                "implementation",
+                named
+            )
+            .is_empty()
+        );
     }
 
     #[test]

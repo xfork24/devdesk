@@ -261,6 +261,8 @@ pub(super) fn tests_request(
 /// The verdict of a trial run: every stored case passed, or the reason it did not.
 pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
     if reply["ok"] != true {
+        // Keep the trial's own words and the field it names, so the rework that
+        // follows sees exactly what failed.
         return Err(err(
             "invalid_params",
             format!(
@@ -270,6 +272,10 @@ pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
                     .or_else(|| reply["error"].as_str())
                     .unwrap_or("试装失败")
             ),
+        )
+        .with_context(
+            "acceptance_case",
+            json!({"location":reply["error"]["location"],"code":reply["error"]["code"]}),
         ));
     }
     let trial = &reply["result"]["trial"];

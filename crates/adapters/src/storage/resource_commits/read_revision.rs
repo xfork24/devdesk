@@ -148,6 +148,16 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             &ResourceKey::new("collection", format!("controller-inputs:{}", key.id)),
         );
     }
+    if key.kind == "controller_user_inputs" {
+        let (controller, since): (String, u64) = serde_json::from_str(&key.id).map_err(storage)?;
+        return conn
+            .query_row(
+                "SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND created_at>?2",
+                rusqlite::params![controller, since as i64],
+                |r| r.get(0),
+            )
+            .map_err(storage);
+    }
     if matches!(
         key.kind.as_str(),
         "workflow_root_event" | "workflow_root_decisions"
