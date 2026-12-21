@@ -21,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 PORT = int(os.environ.get("E2E_PORT", "4318"))
 REPO = "xfork24/chec-integration"
 KEY_DIR = Path.home() / ".devdesk-e2e"
-HOST_BIN = ROOT / "target/debug/devdesk-host"
+# The binary restart_host.sh starts (an optimized build since round 9).
+HOST_BIN = ROOT / os.environ.get("E2E_HOST_BIN", "target/release/devdesk-host")
 SOURCES = ["crates", "sql", "schemas", "kernel", "Cargo.toml", "Cargo.lock"]
 MIN_FREE_GB = 10
 results: list[tuple[str, bool, str]] = []
@@ -36,7 +37,9 @@ def newest_source_mtime() -> float:
     newest = 0.0
     for entry in SOURCES:
         path = ROOT / entry
-        files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file() and "target" not in p.parts]
+        # Finder metadata (.DS_Store) is not a source change.
+        files = [path] if path.is_file() else [p for p in path.rglob("*")
+                                                 if p.is_file() and "target" not in p.parts and p.name != ".DS_Store"]
         for f in files:
             newest = max(newest, f.stat().st_mtime)
     return newest
@@ -58,17 +61,18 @@ def static_checks(network: bool) -> None:
     if HOST_BIN.exists():
         stale = HOST_BIN.stat().st_mtime < newest_source_mtime()
         check("Host binary is newer than the last source change", not stale,
-              "rebuild: cargo build --locked -p devdesk-host" if stale else "")
+              "rebuild: cargo build --release --locked -p devdesk-host" if stale else "")
     web = ROOT / "web/dist/core/index.html"
     check("Web Core is built", web.exists(), "npm --prefix web run build:core")
     for name in ("software-development", "domain-onboarding"):
-        zip_path = ROOT / f"target/web/{name}.zip"
+        # The signed archive install_packages.py installs.
+        zip_path = HERE / "pkg" / f"{name}.zip"
         manifest = ROOT / f"plugins/{name}/domain.json"
         if not check(f"{name} package is built", zip_path.exists(), f"python3 plugins/{name}/build.py {zip_path}"):
             continue
         check(f"{name} package is newer than its sources",
               zip_path.stat().st_mtime >= max(p.stat().st_mtime for p in (ROOT / f"plugins/{name}").rglob("*")
-                                              if p.is_file() and "__pycache__" not in p.parts),
+                                              if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store"),
               "rebuild the package")
         version = json.loads(manifest.read_text()).get("version")
         check(f"{name} manifest version", bool(version), str(version))
