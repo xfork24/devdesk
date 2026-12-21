@@ -126,7 +126,10 @@ package_target() {
       cp "$binary" "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
       if [[ "$bundled_extensions" == true ]]; then
+        # poppler's tools are packed into the bundle; DEVDESK_POPPLER_BIN picks a build other
+        # than the one on PATH (it must match the platform of the runtime).
         python3 extensions/material-document/build.py --runtime "$DEVDESK_PYTHON_RUNTIME" \
+          ${DEVDESK_POPPLER_BIN:+--poppler-bin "$DEVDESK_POPPLER_BIN"} \
           --output "$stage/$name/extensions/material-document"
         node extensions/material-document/sign.mjs "$stage/$name/extensions/material-document" \
           --key "$DEVDESK_BUILTIN_EXTENSION_KEY_FILE" --key-id "$DEVDESK_BUILTIN_EXTENSION_KEY_ID" \

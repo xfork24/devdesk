@@ -2,15 +2,18 @@
 """Builds the `material.document` extension bundle, with its own Python runtime.
 
     build.py --runtime <relocatable CPython> --output <dir> [--wheelhouse <dir>]
+             [--poppler-bin <dir>]
 
 The bundle is `extension.json`, `bin/main.sh` and one `payload.tar.gz` holding the interpreter,
-the hash-locked third-party packages, the SDK's material runner and the adapter. The manifest
-pins the payload by digest, so signing the manifest signs everything that will run. Sign the
-result with `sign.mjs`. The interpreter must be relocatable (for example a python-build-standalone
-`install_only` tree) and its platform decides the platform of the bundle.
+the hash-locked third-party packages, the SDK's material runner, poppler's command-line tools
+with the libraries they load (`native/`, see native.py) and the adapter. The manifest pins the
+payload by digest, so signing the manifest signs everything that will run. Sign the result with
+`sign.mjs`. The interpreter must be relocatable (for example a python-build-standalone
+`install_only` tree); it and the poppler build must match the platform the bundle is for.
 """
 
 import argparse
+import base64
 import gzip
 import hashlib
 import json
@@ -20,6 +23,8 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+
+import native
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -82,17 +87,76 @@ def install_packages(runtime_copy: Path, wheelhouse: Path | None, work: Path) ->
     subprocess.run(command, check=True)
 
 
+def sample_pdf(text: str = "devdesk smoke") -> bytes:
+    """A one-page PDF that says `text` in Helvetica (a standard font, not embedded)."""
+    content = b"BT /F1 24 Tf 72 700 Td (%s) Tj ET" % text.encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
+
+
+def pinned(name: str, data: bytes) -> dict:
+    return {"name": name, "sha256": sha256(data),
+            "content_base64": base64.b64encode(data).decode("ascii")}
+
+
 def smoke(runtime_copy: Path, payload_root: Path) -> None:
-    """The packed interpreter must run the runner before anything is shipped."""
-    request = json.dumps({"operation": "document_capabilities", "materials": []})
-    done = subprocess.run(
-        [str(python_of(runtime_copy)), "-E", "-B", "-s",
-         str(payload_root / "sdk/lib/materials/run.py")],
-        input=request.encode(), cwd=payload_root / "sdk", capture_output=True, timeout=60,
-    )
-    reply = json.loads(done.stdout or b"{}")
-    if reply.get("ok") is not True:
-        sys.exit(f"the packed runtime cannot run the material runner: {done.stderr.decode()[-400:]}")
+    """The packed interpreter must run the runner, and every PDF tool of the packed poppler,
+    before anything is shipped. The environment is the adapter's (main.py): only the bundle and
+    the system on the search path, fontconfig pointed at the system fonts, a private TMPDIR."""
+    with tempfile.TemporaryDirectory() as scratch:
+        fonts = Path(scratch) / "fonts.conf"
+        dirs = "/System/Library/Fonts" if sys.platform == "darwin" else "/usr/share/fonts"
+        fonts.write_text(f"<fontconfig><dir>{dirs}</dir><cachedir>{scratch}/font-cache</cachedir>"
+                         "</fontconfig>\n")
+        env = {"PATH": f"{payload_root / 'native/bin'}:/usr/bin:/bin", "LANG": "en_US.UTF-8",
+               "FONTCONFIG_FILE": str(fonts), "TMPDIR": scratch, "HOME": scratch}
+        if sys.platform.startswith("linux"):
+            env["LD_LIBRARY_PATH"] = str(payload_root / "native/lib")
+
+        def run(request: dict) -> dict:
+            done = subprocess.run(
+                [str(python_of(runtime_copy)), "-E", "-B", "-s",
+                 str(payload_root / "sdk/lib/materials/run.py")],
+                input=json.dumps(request).encode(), cwd=payload_root / "sdk", env=env,
+                capture_output=True, timeout=60,
+            )
+            reply = json.loads(done.stdout or b"{}")
+            if reply.get("ok") is not True:
+                sys.exit(f"the packed runtime cannot run {request['operation']}: "
+                         f"{reply.get('error')} {done.stderr.decode()[-400:]}")
+            return reply["result"]
+
+        text, blank = pinned("text.pdf", sample_pdf()), pinned("blank.pdf", sample_pdf(""))
+        capabilities = run({"operation": "document_capabilities", "materials": []})
+        if not all(capabilities["pdf"].values()):
+            sys.exit(f"the packed poppler is incomplete: {capabilities['pdf']}")
+        read = run({"operation": "pdf_read", "materials": [text]})
+        if "devdesk smoke" not in read["pages"][0]["text"]:
+            sys.exit(f"the packed poppler read the wrong text: {read['pages'][0]}")
+        merged = run({"operation": "pdf_merge", "materials": [text, blank]})
+        if merged["page_count"] != 2:
+            sys.exit(f"the packed poppler merged the wrong pages: {merged['page_count']}")
+        # A page whose font could not be found renders as blank as an empty page.
+        sizes = [len(run({"operation": "pdf_render", "materials": [pdf],
+                          "document": {"resolution": 1000}})["output_base64"])
+                 for pdf in (text, blank)]
+        if sizes[0] < sizes[1] + 1024:
+            sys.exit(f"the packed poppler rendered no text (PNG sizes {sizes}): check fontconfig")
 
 
 def archive(root: Path, target: Path) -> None:
@@ -130,15 +194,20 @@ def main() -> None:
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--wheelhouse", type=Path)
+    parser.add_argument("--poppler-bin", type=Path,
+                        help="directory holding pdfinfo, pdftotext, pdftoppm and pdfunite; "
+                             "default: the ones on PATH")
     args = parser.parse_args()
     if args.output.exists() and any(args.output.iterdir()):
         sys.exit(f"{args.output} is not empty")
+    poppler = native.locate(native.POPPLER, args.poppler_bin)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         payload = work / "payload"
         shutil.copytree(args.runtime, payload / "python", symlinks=True)
         install_packages(payload / "python", args.wheelhouse, work)
         prune(payload / "python")
+        native.bundle(poppler, payload / "native")
         shutil.copytree(
             REPO / "sdk/domain/lib/materials", payload / "sdk/lib/materials",
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.swift", "trial*", "*trial.py", "*.mjs"),

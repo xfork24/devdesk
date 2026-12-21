@@ -15,7 +15,13 @@ import sys
 import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "sdk"
+HOME = Path(__file__).resolve().parent.parent
+ROOT = HOME / "sdk"
+# poppler's tools and the libraries they load, packed by build.py (see native.py).
+NATIVE = HOME / "native"
+# fontconfig reads its configuration from the build machine's prefix, which the sandbox hides;
+# this one points it at the system fonts (the sandbox may read them) and a private cache.
+FONT_DIRS = {"darwin": ["/System/Library/Fonts"], "linux": ["/usr/share/fonts"]}
 READERS = [
     "inspect", "image_info", "pdf_read", "word_read", "sheet_read",
     "workbook_read", "document_capabilities", "layout", "extract",
@@ -95,15 +101,44 @@ def put_material(name, data):
             return reply["material"]
 
 
+def font_config():
+    """Writes the fontconfig file once per process and returns its path."""
+    path = HOME / "fonts.conf"
+    if not path.exists():
+        platform = "darwin" if sys.platform == "darwin" else "linux"
+        dirs = "".join(f"<dir>{d}</dir>" for d in FONT_DIRS[platform])
+        path.write_text(
+            '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">'
+            f"<fontconfig>{dirs}<cachedir>{HOME / 'font-cache'}</cachedir></fontconfig>\n"
+        )
+    return path
+
+
+def runner_env():
+    """The packed tools come first; the system's follow, as in the Host's own SDK path."""
+    env = {
+        "PATH": f"{NATIVE / 'bin'}:{os.environ.get('PATH', '')}",
+        "LANG": "en_US.UTF-8",
+        "FONTCONFIG_FILE": str(font_config()),
+        # The private scratch directory: the only place outside the bundle the sandbox lets
+        # this process write, and where the runner's temporary files must go.
+        "TMPDIR": os.environ.get("TMPDIR", str(HOME)),
+        "HOME": os.environ.get("HOME", str(HOME)),
+    }
+    if sys.platform.startswith("linux"):
+        env["LD_LIBRARY_PATH"] = str(NATIVE / "lib")
+    return env
+
+
 def run_runner(request):
-    """The same managed runner and environment the Host's own SDK path uses."""
+    """The same managed runner the Host's own SDK path uses."""
     needs_v4 = request["operation"] in ("layout", "extract") or "calibration" in request
     script = ROOT / "lib" / "materials" / ("run_v4.py" if needs_v4 else "run.py")
     done = subprocess.run(
         [sys.executable, "-E", "-B", "-s", str(script)],
         input=json.dumps(request).encode(),
         cwd=ROOT,
-        env={"PATH": os.environ.get("PATH", ""), "LANG": "en_US.UTF-8"},
+        env=runner_env(),
         capture_output=True,
         timeout=RUN_TIMEOUT,
     )

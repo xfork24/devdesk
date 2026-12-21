@@ -95,6 +95,109 @@ const PNG: &[u8] = &[
     0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
+/// A PDF with one text object per page, set in Helvetica (a standard font, not embedded).
+fn pdf(pages: &[&str]) -> Vec<u8> {
+    let font = 3 + 2 * pages.len();
+    let kids: Vec<String> = (0..pages.len())
+        .map(|i| format!("{} 0 R", 3 + 2 * i))
+        .collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            kids.join(" "),
+            pages.len()
+        ),
+    ];
+    for (i, text) in pages.iter().enumerate() {
+        let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+             /Resources << /Font << /F1 {font} 0 R >> >> /Contents {} 0 R >>",
+            4 + 2 * i
+        ));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ));
+    }
+    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned());
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (n, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{body}\nendobj\n", n + 1).bytes());
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
+    for offset in offsets {
+        out.extend(format!("{offset:010} 00000 n \n").bytes());
+    }
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .bytes(),
+    );
+    out
+}
+
+/// Every PDF operation runs on the poppler tools inside the bundle.
+fn pdf_operations(engine: &devdesk_core::Engine, project: &str) {
+    let call = |request: Value| {
+        let mut request = request;
+        request["command_id"] = json!(id());
+        process(engine, project, &request)
+            .unwrap_or_else(|error| panic!("{}: {error:?}", request["operation"]))
+    };
+    let seal =
+        |name: &str, bytes: &[u8]| engine.seal_material(project, name, "input", bytes).unwrap();
+    let document = seal("two.pdf", &pdf(&["Hello DevDesk", "Second page"]));
+    let other = seal("one.pdf", &pdf(&["Other document"]));
+
+    let inspected = call(json!({"operation": "inspect", "materials": [document]}));
+    assert_eq!(inspected["materials"][0]["page_count"], 2, "{inspected}");
+
+    let read = call(json!({"operation": "pdf_read", "materials": [document]}));
+    assert_eq!(read["page_count"], 2, "{read}");
+    assert!(
+        read["pages"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Hello DevDesk"),
+        "{read}"
+    );
+
+    // A standard font the sandboxed fontconfig cannot find renders like an empty page.
+    let render = |material: &MaterialRef| {
+        let rendered = call(json!({"operation": "pdf_render", "materials": [material],
+            "document": {"page": 1, "resolution": 1000}, "filename": "page.png"}));
+        let page: MaterialRef = serde_json::from_value(rendered["output"].clone()).unwrap();
+        let bytes = engine.read_material(&page).unwrap();
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        bytes.len()
+    };
+    let blank = seal("blank.pdf", &pdf(&[""]));
+    let (text, empty) = (render(&document), render(&blank));
+    assert!(
+        empty > 0 && text > empty + 1024,
+        "no text was drawn: {text} vs {empty} bytes"
+    );
+
+    let merged = call(
+        json!({"operation": "pdf_merge", "materials": [document, other],
+        "filename": "merged.pdf"}),
+    );
+    assert_eq!(merged["page_count"], 3, "{merged}");
+    let merged: MaterialRef = serde_json::from_value(merged["output"].clone()).unwrap();
+    assert!(engine.read_material(&merged).unwrap().starts_with(b"%PDF-"));
+
+    let extracted = call(json!({"operation": "extract", "materials": [document],
+        "document": {"table": {"columns": [{"key": "SKU"}, {"key": "Qty", "type": "number"}]}}}));
+    assert_eq!(extracted["page_count"], 2, "{extracted}");
+}
+
 #[test]
 fn the_packaged_extension_reads_and_writes_real_documents_through_material_process() {
     let Some(runtime) = std::env::var_os("DEVDESK_TEST_PYTHON_RUNTIME") else {
@@ -143,6 +246,13 @@ fn the_packaged_extension_reads_and_writes_real_documents_through_material_proce
     )
     .unwrap();
     assert_eq!(capabilities["material_version"], 4, "{capabilities}");
+    // The PDF tools come with the bundle; the sandbox cannot reach any installed on this machine.
+    assert_eq!(
+        capabilities["pdf"],
+        json!({"pdfinfo": true, "pdftoppm": true, "pdftotext": true, "pdfunite": true}),
+        "{capabilities}"
+    );
+    pdf_operations(&engine, &project);
 
     // A read of a real image: the bundled Pillow decodes it.
     let image = engine

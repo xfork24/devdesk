@@ -25,8 +25,24 @@ node extensions/material-document/sign.mjs dist/material-document --key release.
 The runtime must be relocatable (a python-build-standalone `install_only` tree). Its platform
 decides the platform of the bundle, so build once per platform. Packages come from the
 hash-locked `sdk/domain/lib/materials/requirements.txt` and `scripts/check/requirements.txt`
-(`pip --require-hashes --only-binary`; pass `--wheelhouse` to install offline). The builder runs the
-packed interpreter on the runner before it writes anything.
+(`pip --require-hashes --only-binary`; pass `--wheelhouse` to install offline).
+
+The PDF operations run poppler's `pdfinfo`, `pdftotext`, `pdftoppm` and `pdfunite`. The sandbox
+cannot reach tools installed on the machine (for example under `/opt/homebrew`), so the builder
+packs them into `native/` with every library they load beyond the operating system's own
+(`native.py`). On macOS the load commands are rewritten to `@loader_path` and the files are
+signed again ad hoc; the build stops if any file still loads a library from outside the bundle
+or the system. On Linux the adapter sets `LD_LIBRARY_PATH`. The tools come from `PATH`, or from
+`--poppler-bin <dir>` (`DEVDESK_POPPLER_BIN` in `package.sh`); they must match the runtime's
+platform. Poppler is GPL: `native/licenses/` carries each component's licence files where its
+package manager keeps them, and `MANIFEST.txt` lists every packed file and where it came from.
+
+The builder runs the packed interpreter on the runner, and reads a PDF with the packed poppler
+on a search path that holds only the bundle and the system, before it writes anything.
+
+Not packed: Tesseract, so `inspect` of an image (which also runs OCR) fails inside the
+extension; and poppler-data, whose path is compiled into libpoppler, so PDFs that rely on
+predefined CJK CMaps (rather than embedded fonts with a ToUnicode map) may read as empty text.
 
 The bundle is `extension.json`, `bin/main.sh` and one `payload.tar.gz` (interpreter, packages, runner,
 adapter), pinned by digest in the signed manifest. `main.sh` unpacks the payload into the
