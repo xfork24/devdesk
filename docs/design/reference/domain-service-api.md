@@ -78,6 +78,17 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回新状态、进度和一个效果。Host 负责授权、执行与保存回执。可用效果包括 `material`、`file`、`interaction`、`workflow`、`business`、`wait`、`continue`、`complete` 和 `fail`。新领域的字段、文档模板、质量判定、签署前置条件和呈现逻辑留在包内。通用内核不识别具体领域 ID。
 
+**跨请求的服务状态。** Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。需要跨请求保存的业务状态（例如同日批次序号、已登记的批次）存为本包自己的对象类型，在服务的 `operations` 中声明两个操作，并把对应 RPC 写进 `requires.rpc`：
+
+```json
+"operations": {
+  "sequence_get": {"kind": "query", "target": "query.domain.entity", "effect": "state_get", "fixed": {"type_ref": "<本包>.daily-sequence:1"}},
+  "sequence_put": {"kind": "command", "target": "domain.entity.put", "effect": "state_put", "fixed": {"type_ref": "<本包>.daily-sequence:1"}}
+}
+```
+
+读取时返回效果 `{"kind":"business","operation":"sequence_get","key":"2026-10-27"}`，下一步的 `receipt` 为 `{key, revision, data}`，没有记录时 `revision` 为 0、`data` 为 null。写入时返回 `{"kind":"business","operation":"sequence_put","key":"2026-10-27","expected_revision":<读到的 revision>,"data":{...}}`，回执给出新的 `revision`。修订不符时写入被拒，按新读到的值重算。对象按领域、服务和 `key` 区分，不同服务互不可见。`operations` 只能调用 `requires.rpc` 中声明的平台能力，签署契约、SDK 构建和安装都按这一条检查。
+
 请求账本位于数据集的 `core/domain-services.sqlite3`。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 
 当 `pending=receipt_unknown` 时不得重发计费操作。受管 OCR 配置可指定私有 `receipt_directory` 和各引擎的 Ed25519 公钥 `receipt_public_key`。经可信通道导入原幂等键对应的签名凭证，核对来源、模型、版本、额度与全部可能计费的尝试。凭证缺失或不匹配则继续待核对。格式及反例见[提供方模拟](../../../tests/entrypoints/service_ocr.py)。

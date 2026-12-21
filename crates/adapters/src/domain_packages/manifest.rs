@@ -286,9 +286,31 @@ pub fn manifest_part_issues(part: &Value) -> Vec<String> {
             .build(&schema)
             .expect("valid manifest part schema")
     });
-    PART.iter_errors(part)
+    let mut issues: Vec<String> = PART
+        .iter_errors(part)
         .map(|e| format!("{} {}", e.instance_path().as_str(), e))
-        .collect()
+        .collect();
+    // The SDK build and package install refuse an operation whose target is
+    // not a declared RPC; refuse it here too, where a signed contract is made.
+    let declared: Vec<&str> = part["requires"]["rpc"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    for service in part["services"].as_array().into_iter().flatten() {
+        for (name, op) in service["operations"].as_object().into_iter().flatten() {
+            let target = op["target"].as_str().unwrap_or_default();
+            if target.starts_with("service.") || !declared.contains(&target) {
+                issues.push(format!(
+                    "/services/operations/{name} 的 target {target} 不是 requires.rpc 中声明的平台能力。\
+                     operations 只能调用平台能力：跨请求状态用 {{\"kind\":\"query\",\"target\":\"query.domain.entity\",\"effect\":\"state_get\",\"fixed\":{{\"type_ref\":\"<本包对象类型>\"}}}} 读取、\
+                     {{\"kind\":\"command\",\"target\":\"domain.entity.put\",\"effect\":\"state_put\",\"fixed\":{{\"type_ref\":\"<本包对象类型>\"}}}} 写入，并把这两个 RPC 写进 requires.rpc"
+                ));
+            }
+        }
+    }
+    issues
 }
 
 pub(super) static MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
@@ -458,6 +480,37 @@ mod tests {
         );
         assert!(validate_exchange(Some(&schema), &json!({"model_ref":"合".repeat(512)})).is_ok());
         assert!(message(json!({"materials":[1,2,3]})).contains("$.materials 最多 2 项"));
+    }
+
+    #[test]
+    fn a_contract_operation_must_call_a_declared_platform_rpc() {
+        let op = |target: &str, effect: &str, kind: &str| json!({"kind":kind,"target":target,"effect":effect,"fixed":{"type_ref":"pkg.seq:1"}});
+        let part = |ops: Value, rpc: Value| {
+            json!({"id":"pkg","requires":{"rpc":rpc},"services":[{"id":"pkg.s","version":1,
+                "title":"t","handler":"pkg.h","modes":["none"],"input_schema":{"type":"object"},
+                "operations":ops}]})
+        };
+        let invented = part(
+            json!({"daily_sequence.get":{"kind":"query","target":"daily_sequence.get"}}),
+            json!(["query.workspace"]),
+        );
+        let issues = manifest_part_issues(&invented);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("daily_sequence.get") && i.contains("state_get")),
+            "{issues:?}"
+        );
+        let state = part(
+            json!({"seq_get":op("query.domain.entity","state_get","query"),
+                   "seq_put":op("domain.entity.put","state_put","command")}),
+            json!(["query.domain.entity", "domain.entity.put"]),
+        );
+        assert!(
+            manifest_part_issues(&state).is_empty(),
+            "{:?}",
+            manifest_part_issues(&state)
+        );
     }
 
     #[test]

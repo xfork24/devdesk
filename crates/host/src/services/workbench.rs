@@ -290,8 +290,57 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             let entity = domains::dispatch(app, target, params, origin)?;
             Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
         }
+        // Cross-request service state: one entity of the package's own type per
+        // service-chosen key, read and written with optimistic revisions.
+        (Some("state_get"), "query.domain.entity") => {
+            let (key, entity) = state_entity(&domain, request, effect)?;
+            let engine = w.project_engine(Some(project))?;
+            match engine.read_domain_entity(&entity) {
+                Ok(found) => {
+                    require(
+                        found["type_ref"] == op["fixed"]["type_ref"],
+                        "服务状态的对象类型与声明不符",
+                    )?;
+                    Ok(json!({"key":key,"revision":found["revision"],"data":found["data"]}))
+                }
+                Err(e) if e.code == "not_found" => Ok(json!({"key":key,"revision":0,"data":null})),
+                Err(e) => Err(e),
+            }
+        }
+        (Some("state_put"), "domain.entity.put") => {
+            let (key, entity) = state_entity(&domain, request, effect)?;
+            let expected = effect["expected_revision"].as_u64().ok_or_else(|| {
+                super::err("invalid_params", "写入服务状态需要 expected_revision")
+            })?;
+            params["entity_id"] = json!(entity);
+            params["expected_revision"] = json!(expected);
+            params["command_id"] = json!(format!("service:{id}:{name}:{key}:{expected}"));
+            params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
+            params["data"] = effect["data"].clone();
+            require(params["data"].is_object(), "服务状态需要对象内容")?;
+            let written = domains::dispatch(app, target, params, origin)?;
+            Ok(json!({"key":key,"revision":written["revision"]}))
+        }
         _ => Err(denied()),
     }
+}
+
+/// The entity that holds a service's state under `effect.key`: derived from
+/// the domain, the service and the key, so services never share state.
+fn state_entity(domain: &str, request: &Value, effect: &Value) -> Result<(String, String)> {
+    let key = effect["key"]
+        .as_str()
+        .filter(|k| !k.trim().is_empty() && k.chars().count() <= 128)
+        .ok_or_else(|| super::err("invalid_params", "服务状态需要 1 至 128 个字符的 key"))?;
+    let digest = super::hash(&("service-state", domain, &request["service"], key));
+    let bytes: Vec<u8> = (0..16)
+        .map(|i| u8::from_str_radix(&digest[2 * i..2 * i + 2], 16).unwrap_or(0))
+        .collect();
+    let uuid = uuid::Builder::from_slice(&bytes)
+        .map_err(|_| invalid())?
+        .with_version(uuid::Version::SortRand)
+        .into_uuid();
+    Ok((key.to_owned(), uuid.to_string()))
 }
 
 // Only expose the selected port, never the workflow, private discussion or
@@ -384,5 +433,29 @@ mod tests {
             effect["effect"] = json!(kind);
             assert!(bind(&effect, "service.command", &p).is_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    #[test]
+    fn a_service_state_key_names_one_entity_per_domain_service_and_key() {
+        let request = json!({"service":"pkg.daily"});
+        let effect = json!({"key":"2026-10-27"});
+        let (key, first) = state_entity("pkg", &request, &effect).unwrap();
+        assert_eq!(key, "2026-10-27");
+        assert_eq!(state_entity("pkg", &request, &effect).unwrap().1, first);
+        assert!(uuid::Uuid::parse_str(&first).is_ok_and(|u| u.to_string() == first));
+        let other = json!({"service":"pkg.other"});
+        assert_ne!(state_entity("pkg", &other, &effect).unwrap().1, first);
+        assert_ne!(
+            state_entity("pkg", &request, &json!({"key":"2026-10-28"}))
+                .unwrap()
+                .1,
+            first
+        );
+        assert!(state_entity("pkg", &request, &json!({"key":" "})).is_err());
     }
 }
