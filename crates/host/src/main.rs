@@ -631,6 +631,8 @@ async fn rpc(
 }
 /// How long an operator's write waits for the scheduler's short transactions.
 const OPERATOR_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long one attempt of an operator's write queues for the SQLite write lock.
+const OPERATOR_LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// A write that lost a short storage race did not commit. When it carries a
 /// command id a replay is idempotent, so it waits and tries again instead of
@@ -644,7 +646,14 @@ fn retry_busy_write<T>(
     let deadline = std::time::Instant::now() + wait;
     let mut pause = std::time::Duration::from_millis(50);
     loop {
-        match attempt() {
+        // Queue for the write lock instead of giving up after the scheduler's
+        // few milliseconds; the scheduler's own writes keep the short limit.
+        let outcome = if idempotent {
+            devdesk_adapters::with_busy_limit(OPERATOR_LOCK_WAIT, &mut attempt)
+        } else {
+            attempt()
+        };
+        match outcome {
             Err(error)
                 if idempotent
                     && error.code == "storage_busy"

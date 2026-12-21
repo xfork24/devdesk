@@ -25,6 +25,21 @@ static OPEN: AtomicUsize = AtomicUsize::new(0);
 static POOLS: OnceLock<Mutex<Vec<Weak<PoolInner>>>> = OnceLock::new();
 thread_local! {
     static BUSY_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
+    static BUSY_LIMIT_OVERRIDE: Cell<Option<Duration>> = const { Cell::new(None) };
+}
+
+/// Run `f` with a longer wait for the physical write lock on this thread.
+/// For rare human-initiated writes, which should queue behind the scheduler's
+/// short commits instead of giving up after the default few milliseconds.
+pub fn with_busy_limit<T>(limit: Duration, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Duration>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BUSY_LIMIT_OVERRIDE.with(|cell| cell.set(self.0));
+        }
+    }
+    let _restore = Restore(BUSY_LIMIT_OVERRIDE.with(|cell| cell.replace(Some(limit))));
+    f()
 }
 // SQLite's default millisecond backoff can repeatedly miss the short gaps
 // between a burst of independent WAL commits. Poll the physical lock at a
@@ -33,7 +48,8 @@ fn bounded_busy(attempt: i32) -> bool {
     let _span = performance::Span::new("sqlite.busy_wait");
     BUSY_UNTIL.with(|deadline| {
         if attempt == 0 {
-            deadline.set(Some(Instant::now() + BUSY_LIMIT));
+            let limit = BUSY_LIMIT_OVERRIDE.with(Cell::get).unwrap_or(BUSY_LIMIT);
+            deadline.set(Some(Instant::now() + limit));
         }
         let Some(until) = deadline.get() else {
             return false;
@@ -576,6 +592,54 @@ impl Drop for PooledConnection<'_> {
             &self.pool.submitters
         };
         lane.release(reusable.then_some(connection));
+    }
+}
+
+#[cfg(test)]
+mod busy_limit_tests {
+    use super::*;
+
+    fn write(conn: &Connection) -> rusqlite::Result<usize> {
+        conn.execute("INSERT INTO t VALUES(1)", [])
+    }
+
+    #[test]
+    fn a_longer_busy_limit_waits_out_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("busy.sqlite3");
+        let setup = Connection::open(&path).unwrap();
+        setup
+            .execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE t(x);")
+            .unwrap();
+        let hold = |ms: u64| {
+            let path = path.clone();
+            let (ready, locked) = std::sync::mpsc::channel();
+            let handle = std::thread::spawn(move || {
+                let conn = Connection::open(path).unwrap();
+                conn.execute_batch("BEGIN IMMEDIATE; INSERT INTO t VALUES(0);")
+                    .unwrap();
+                ready.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(ms));
+                conn.execute_batch("COMMIT").unwrap();
+            });
+            locked.recv().unwrap();
+            handle
+        };
+        let mut other = Connection::open(&path).unwrap();
+        other.busy_handler(Some(bounded_busy)).unwrap();
+        let holder = hold(200);
+        assert!(write(&other).is_err(), "the default limit gives up quickly");
+        holder.join().unwrap();
+        let holder = hold(200);
+        assert_eq!(
+            with_busy_limit(Duration::from_millis(1500), || write(&other)).unwrap(),
+            1
+        );
+        holder.join().unwrap();
+        // The override ends with its scope.
+        let holder = hold(200);
+        assert!(write(&other).is_err());
+        holder.join().unwrap();
     }
 }
 
