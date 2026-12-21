@@ -226,10 +226,10 @@ fn cases() -> Vec<Case> {
         Case {
             domain: "software-development",
             entity_type: "software-development.feature:1",
-            workflow: "software-development.workflow-feature-development:23",
+            workflow: "software-development.workflow-feature-development:25",
             data: json!({"title":"导出日报为 Excel"}),
         },
-        // software-development.workflow-task-development:19 is bound to the task entity but
+        // software-development.workflow-task-development:21 is bound to the task entity but
         // needs `design`, `requirements` and `feature` from the parent feature workflow; it
         // only runs as a child, so it has no standalone start to check here.
         Case {
@@ -246,21 +246,21 @@ fn cases() -> Vec<Case> {
         },
         Case {
             domain: "domain-onboarding",
-            entity_type: "domain-onboarding.onboarding:8",
-            workflow: "domain-onboarding.onboarding:8",
+            entity_type: "domain-onboarding.onboarding:10",
+            workflow: "domain-onboarding.onboarding:11",
             data: json!({"title":"桩基日报","request":"把桩基施工日报接入为领域服务",
                 "materials":[]}),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.clarification:1",
-            workflow: "domain-onboarding.clarification:3",
+            workflow: "domain-onboarding.clarification:5",
             data: business("日报口径澄清"),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.model_review:1",
-            workflow: "domain-onboarding.model_review:3",
+            workflow: "domain-onboarding.model_review:5",
             data: business("日报模型复核"),
         },
     ]
