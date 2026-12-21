@@ -1,7 +1,7 @@
 # material.document
 
 L1 extension (`material.document/1`) that serves the document operations of `material.process`
-from a signed bundle that carries its own Python.
+from a signed bundle that carries its own Python, poppler and Tesseract.
 
 | Operation group | Handlers |
 |---|---|
@@ -27,21 +27,30 @@ decides the platform of the bundle, so build once per platform. Packages come fr
 hash-locked `sdk/domain/lib/materials/requirements.txt` and `scripts/check/requirements.txt`
 (`pip --require-hashes --only-binary`; pass `--wheelhouse` to install offline).
 
-The PDF operations run poppler's `pdfinfo`, `pdftotext`, `pdftoppm` and `pdfunite`. The sandbox
-cannot reach tools installed on the machine (for example under `/opt/homebrew`), so the builder
-packs them into `native/` with every library they load beyond the operating system's own
-(`native.py`). On macOS the load commands are rewritten to `@loader_path` and the files are
-signed again ad hoc; the build stops if any file still loads a library from outside the bundle
-or the system. On Linux the adapter sets `LD_LIBRARY_PATH`. The tools come from `PATH`, or from
-`--poppler-bin <dir>` (`DEVDESK_POPPLER_BIN` in `package.sh`); they must match the runtime's
-platform. Poppler is GPL: `native/licenses/` carries each component's licence files where its
-package manager keeps them, and `MANIFEST.txt` lists every packed file and where it came from.
+The PDF operations run poppler's `pdfinfo`, `pdftotext`, `pdftoppm` and `pdfunite`, and
+`inspect` of an image (and `pdf_read` with `ocr`) runs `tesseract`. The sandbox cannot reach tools
+installed on the machine (for example under `/opt/homebrew`), so the builder packs them into
+`native/` with every library they load beyond the operating system's own (`native.py`). On macOS
+the load commands are rewritten to `@loader_path` and the files are signed again ad hoc; the
+build stops if any file still loads a library from outside the bundle or the system. On Linux the
+adapter sets `LD_LIBRARY_PATH`. The tools come from `PATH`, or from `--poppler-bin <dir>` and
+`--tesseract-bin <dir>` (`DEVDESK_POPPLER_BIN`, `DEVDESK_TESSERACT_BIN` in `package.sh`); they
+must match the runtime's platform. Poppler is GPL: `native/licenses/` carries each component's
+licence files where its package manager keeps them, and `MANIFEST.txt` lists every packed file and
+where it came from.
 
-The builder runs the packed interpreter on the runner, and reads a PDF with the packed poppler
-on a search path that holds only the bundle and the system, before it writes anything.
+Tesseract's language data goes to `native/share/tessdata` and the adapter sets `TESSDATA_PREFIX`
+to it. `eng.traineddata` is required; `chi_sim.traineddata` is packed when present, and the
+runner then reads `chi_sim+eng`. Without it the build prints a note and OCR reads English only.
+The data comes from the directory `tesseract --list-langs` names, or from `--tessdata <dir>`
+(`DEVDESK_TESSDATA`).
 
-Not packed: Tesseract, so `inspect` of an image (which also runs OCR) fails inside the
-extension; and poppler-data, whose path is compiled into libpoppler, so PDFs that rely on
+Before it writes anything, the builder runs the packed interpreter on the runner in the adapter's
+environment (only the bundle and the system on the search path): it reads, merges and renders a
+PDF with the packed poppler, checks that the render drew text, and reads that page back with the
+packed Tesseract.
+
+Not packed: poppler-data, whose path is compiled into libpoppler, so PDFs that rely on
 predefined CJK CMaps (rather than embedded fonts with a ToUnicode map) may read as empty text.
 
 The bundle is `extension.json`, `bin/main.sh` and one `payload.tar.gz` (interpreter, packages, runner,

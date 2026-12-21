@@ -17,7 +17,7 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 ROOT = HOME / "sdk"
-# poppler's tools and the libraries they load, packed by build.py (see native.py).
+# poppler's tools, Tesseract and the libraries they load, packed by build.py (see native.py).
 NATIVE = HOME / "native"
 # fontconfig reads its configuration from the build machine's prefix, which the sandbox hides;
 # this one points it at the system fonts (the sandbox may read them) and a private cache.
@@ -120,6 +120,8 @@ def runner_env():
         "PATH": f"{NATIVE / 'bin'}:{os.environ.get('PATH', '')}",
         "LANG": "en_US.UTF-8",
         "FONTCONFIG_FILE": str(font_config()),
+        # Tesseract's language data packed with it; its compiled-in path is the build machine's.
+        "TESSDATA_PREFIX": str(NATIVE / "share" / "tessdata"),
         # The private scratch directory: the only place outside the bundle the sandbox lets
         # this process write, and where the runner's temporary files must go.
         "TMPDIR": os.environ.get("TMPDIR", str(HOME)),

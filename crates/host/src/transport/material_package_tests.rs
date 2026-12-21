@@ -176,10 +176,28 @@ fn pdf_operations(engine: &devdesk_core::Engine, project: &str) {
         let page: MaterialRef = serde_json::from_value(rendered["output"].clone()).unwrap();
         let bytes = engine.read_material(&page).unwrap();
         assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
-        bytes.len()
+        (page, bytes.len())
     };
     let blank = seal("blank.pdf", &pdf(&[""]));
-    let (text, empty) = (render(&document), render(&blank));
+    let ((page, text), (_, empty)) = (render(&document), render(&blank));
+
+    // Inspecting an image runs OCR on the Tesseract inside the bundle, with its language data.
+    let read = call(json!({"operation": "inspect", "materials": [page]}));
+    let scan = &read["materials"][0];
+    assert!(
+        scan["languages"].as_str().unwrap().contains("eng"),
+        "{read}"
+    );
+    let words: Vec<&str> = scan["words"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|word| word["text"].as_str())
+        .collect();
+    assert!(
+        words.contains(&"Hello") && words.contains(&"DevDesk"),
+        "{read}"
+    );
     assert!(
         empty > 0 && text > empty + 1024,
         "no text was drawn: {text} vs {empty} bytes"
@@ -252,6 +270,13 @@ fn the_packaged_extension_reads_and_writes_real_documents_through_material_proce
         json!({"pdfinfo": true, "pdftoppm": true, "pdftotext": true, "pdfunite": true}),
         "{capabilities}"
     );
+    let tesseract = capabilities["ocr"]["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|profile| profile["id"] == "tesseract")
+        .unwrap();
+    assert_eq!(tesseract["available"], true, "{capabilities}");
     pdf_operations(&engine, &project);
 
     // A read of a real image: the bundled Pillow decodes it.

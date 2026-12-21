@@ -1,10 +1,11 @@
 """Copies native command-line tools, and every shared library they load, into the bundle.
 
-The PDF operations run poppler's command-line tools. Inside the sandbox the extension can read
-only its own files and the operating system's, so a tool installed on the build machine (for
-example under /opt/homebrew) is out of reach at run time. This module copies the tools and the
-closure of libraries they load (everything beyond the operating system's own) into
-`native/bin` and `native/lib`, so the bundle carries them.
+The PDF operations run poppler's command-line tools, and inspecting an image runs Tesseract.
+Inside the sandbox the extension can read only its own files and the operating system's, so a
+tool installed on the build machine (for example under /opt/homebrew) is out of reach at run
+time. This module copies the tools and the closure of libraries they load (everything beyond the
+operating system's own) into `native/bin` and `native/lib`, and Tesseract's language data into
+`native/share/tessdata`, so the bundle carries them.
 
 macOS: load commands are rewritten to `@loader_path`, rpaths are dropped, and each file is
 signed again ad hoc, since editing a Mach-O invalidates its signature. If a result still names
@@ -21,6 +22,11 @@ from collections import deque
 from pathlib import Path
 
 POPPLER = ("pdfinfo", "pdftotext", "pdftoppm", "pdfunite")
+TESSERACT = ("tesseract",)
+# The runner reads with `chi_sim+eng` when Chinese is installed and with `eng` otherwise.
+TESSDATA_REQUIRED = ("eng",)
+TESSDATA_OPTIONAL = ("chi_sim",)
+TESSDATA_DIR = re.compile(r'List of available languages in "(.+?)"')
 MACOS_SYSTEM = ("/usr/lib/", "/System/")
 # The C library and the loader belong to the system on Linux; copying them breaks the process.
 LINUX_SYSTEM = (
@@ -36,19 +42,42 @@ def run(*command: str) -> str:
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
 
-def locate(tools: tuple[str, ...], search: Path | None) -> dict[str, Path]:
+def locate(tools: tuple[str, ...], search: Path | None, hint: str) -> dict[str, Path]:
     """Each tool's real file, from `search` or else from PATH."""
     found = {}
     for tool in tools:
         candidate = search / tool if search else shutil.which(tool)
         if not candidate or not Path(candidate).is_file():
-            sys.exit(f"cannot find {tool} in {search or 'PATH'}: install poppler or pass --poppler-bin")
+            sys.exit(f"cannot find {tool} in {search or 'PATH'}: {hint}")
         found[tool] = Path(candidate).resolve()
     return found
 
 
-def bundle(tools: dict[str, Path], root: Path) -> None:
-    """Copies `tools` and their libraries into `root/bin` and `root/lib`."""
+def tessdata(tesseract: Path, search: Path | None) -> dict[str, Path]:
+    """The language files to pack: `eng` must exist, `chi_sim` is taken when present. They come
+    from `search`, or else from the directory `tesseract` itself reads."""
+    if search is None:
+        listing = subprocess.run([str(tesseract), "--list-langs"], capture_output=True,
+                                 text=True, check=True)
+        match = TESSDATA_DIR.search(listing.stdout + listing.stderr)
+        if not match:
+            sys.exit("tesseract did not say where its language data is: pass --tessdata")
+        search = Path(match[1])
+    found = {}
+    for language in (*TESSDATA_REQUIRED, *TESSDATA_OPTIONAL):
+        path = search / f"{language}.traineddata"
+        if path.is_file():
+            found[path.name] = path.resolve()
+        elif language in TESSDATA_REQUIRED:
+            sys.exit(f"{path} is missing: install Tesseract's {language} data or pass --tessdata")
+        else:
+            print(f"note: {path} is missing; OCR in the bundle reads English only", file=sys.stderr)
+    return found
+
+
+def bundle(tools: dict[str, Path], languages: dict[str, Path], root: Path) -> None:
+    """Copies `tools` and their libraries into `root/bin` and `root/lib`, and Tesseract's
+    `languages` into `root/share/tessdata` (the adapter points TESSDATA_PREFIX there)."""
     if sys.platform == "darwin":
         libraries = _macos_closure(tools.values())
     elif sys.platform.startswith("linux"):
@@ -63,9 +92,12 @@ def bundle(tools: dict[str, Path], root: Path) -> None:
     for leaf, source in libraries.items():
         shutil.copyfile(source, root / "lib" / leaf)
         (root / "lib" / leaf).chmod(0o644)
+    (root / "share/tessdata").mkdir(parents=True)
+    for name, source in languages.items():
+        shutil.copyfile(source, root / "share/tessdata" / name)
     if sys.platform == "darwin":
         _macos_relink(root, libraries)
-    _licenses(root, [*tools.values(), *libraries.values()])
+    _licenses(root, [*tools.values(), *libraries.values(), *languages.values()])
 
 
 def _add(libraries: dict[str, Path], leaf: str, path: Path) -> bool:

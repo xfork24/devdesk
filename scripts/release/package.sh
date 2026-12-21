@@ -126,10 +126,12 @@ package_target() {
       cp "$binary" "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
       if [[ "$bundled_extensions" == true ]]; then
-        # poppler's tools are packed into the bundle; DEVDESK_POPPLER_BIN picks a build other
-        # than the one on PATH (it must match the platform of the runtime).
+        # poppler's tools, Tesseract and its language data are packed into the bundle. These
+        # pick builds other than the ones on PATH (they must match the runtime's platform).
         python3 extensions/material-document/build.py --runtime "$DEVDESK_PYTHON_RUNTIME" \
           ${DEVDESK_POPPLER_BIN:+--poppler-bin "$DEVDESK_POPPLER_BIN"} \
+          ${DEVDESK_TESSERACT_BIN:+--tesseract-bin "$DEVDESK_TESSERACT_BIN"} \
+          ${DEVDESK_TESSDATA:+--tessdata "$DEVDESK_TESSDATA"} \
           --output "$stage/$name/extensions/material-document"
         node extensions/material-document/sign.mjs "$stage/$name/extensions/material-document" \
           --key "$DEVDESK_BUILTIN_EXTENSION_KEY_FILE" --key-id "$DEVDESK_BUILTIN_EXTENSION_KEY_ID" \

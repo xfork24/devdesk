@@ -2,14 +2,15 @@
 """Builds the `material.document` extension bundle, with its own Python runtime.
 
     build.py --runtime <relocatable CPython> --output <dir> [--wheelhouse <dir>]
-             [--poppler-bin <dir>]
+             [--poppler-bin <dir>] [--tesseract-bin <dir>] [--tessdata <dir>]
 
 The bundle is `extension.json`, `bin/main.sh` and one `payload.tar.gz` holding the interpreter,
 the hash-locked third-party packages, the SDK's material runner, poppler's command-line tools
-with the libraries they load (`native/`, see native.py) and the adapter. The manifest pins the
+and Tesseract with the libraries they load and its language data (`native/`, see native.py)
+and the adapter. The manifest pins the
 payload by digest, so signing the manifest signs everything that will run. Sign the result with
 `sign.mjs`. The interpreter must be relocatable (for example a python-build-standalone
-`install_only` tree); it and the poppler build must match the platform the bundle is for.
+`install_only` tree); it, poppler and Tesseract must match the platform the bundle is for.
 """
 
 import argparse
@@ -115,16 +116,18 @@ def pinned(name: str, data: bytes) -> dict:
 
 
 def smoke(runtime_copy: Path, payload_root: Path) -> None:
-    """The packed interpreter must run the runner, and every PDF tool of the packed poppler,
-    before anything is shipped. The environment is the adapter's (main.py): only the bundle and
-    the system on the search path, fontconfig pointed at the system fonts, a private TMPDIR."""
+    """The packed interpreter must run the runner, every PDF tool of the packed poppler and the
+    packed Tesseract before anything is shipped. The environment is the adapter's (main.py): only
+    the bundle and the system on the search path, fontconfig pointed at the system fonts, the
+    packed language data, a private TMPDIR."""
     with tempfile.TemporaryDirectory() as scratch:
         fonts = Path(scratch) / "fonts.conf"
         dirs = "/System/Library/Fonts" if sys.platform == "darwin" else "/usr/share/fonts"
         fonts.write_text(f"<fontconfig><dir>{dirs}</dir><cachedir>{scratch}/font-cache</cachedir>"
                          "</fontconfig>\n")
         env = {"PATH": f"{payload_root / 'native/bin'}:/usr/bin:/bin", "LANG": "en_US.UTF-8",
-               "FONTCONFIG_FILE": str(fonts), "TMPDIR": scratch, "HOME": scratch}
+               "FONTCONFIG_FILE": str(fonts), "TMPDIR": scratch, "HOME": scratch,
+               "TESSDATA_PREFIX": str(payload_root / "native/share/tessdata")}
         if sys.platform.startswith("linux"):
             env["LD_LIBRARY_PATH"] = str(payload_root / "native/lib")
 
@@ -152,11 +155,16 @@ def smoke(runtime_copy: Path, payload_root: Path) -> None:
         if merged["page_count"] != 2:
             sys.exit(f"the packed poppler merged the wrong pages: {merged['page_count']}")
         # A page whose font could not be found renders as blank as an empty page.
-        sizes = [len(run({"operation": "pdf_render", "materials": [pdf],
-                          "document": {"resolution": 1000}})["output_base64"])
-                 for pdf in (text, blank)]
-        if sizes[0] < sizes[1] + 1024:
+        pages = [run({"operation": "pdf_render", "materials": [pdf],
+                      "document": {"resolution": 1000}})["output_base64"] for pdf in (text, blank)]
+        if len(pages[0]) < len(pages[1]) + 1024:
+            sizes = [len(page) for page in pages]
             sys.exit(f"the packed poppler rendered no text (PNG sizes {sizes}): check fontconfig")
+        # Inspecting an image runs OCR: the packed Tesseract must read the rendered page.
+        image = pinned("page.png", base64.b64decode(pages[0]))
+        scan = run({"operation": "inspect", "materials": [image]})["materials"][0]
+        if "devdesk" not in [word["text"].lower() for word in scan["words"]]:
+            sys.exit(f"the packed Tesseract did not read the page: {scan}")
 
 
 def archive(root: Path, target: Path) -> None:
@@ -197,17 +205,27 @@ def main() -> None:
     parser.add_argument("--poppler-bin", type=Path,
                         help="directory holding pdfinfo, pdftotext, pdftoppm and pdfunite; "
                              "default: the ones on PATH")
+    parser.add_argument("--tesseract-bin", type=Path,
+                        help="directory holding tesseract; default: the one on PATH")
+    parser.add_argument("--tessdata", type=Path,
+                        help="directory holding eng.traineddata (and chi_sim.traineddata to read "
+                             "Chinese); default: the one tesseract reads")
     args = parser.parse_args()
     if args.output.exists() and any(args.output.iterdir()):
         sys.exit(f"{args.output} is not empty")
-    poppler = native.locate(native.POPPLER, args.poppler_bin)
+    tools = {
+        **native.locate(native.POPPLER, args.poppler_bin, "install poppler or pass --poppler-bin"),
+        **native.locate(native.TESSERACT, args.tesseract_bin,
+                        "install tesseract or pass --tesseract-bin"),
+    }
+    languages = native.tessdata(tools["tesseract"], args.tessdata)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         payload = work / "payload"
         shutil.copytree(args.runtime, payload / "python", symlinks=True)
         install_packages(payload / "python", args.wheelhouse, work)
         prune(payload / "python")
-        native.bundle(poppler, payload / "native")
+        native.bundle(tools, languages, payload / "native")
         shutil.copytree(
             REPO / "sdk/domain/lib/materials", payload / "sdk/lib/materials",
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.swift", "trial*", "*trial.py", "*.mjs"),
