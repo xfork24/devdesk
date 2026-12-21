@@ -125,3 +125,14 @@ fn controller_release_status_wakes_only_for_actionable_receipt_changes() {
     observed["state"] = json!("approved");
     assert!(!controller_attention("flow", &observed, &row));
 }
+
+#[test]
+fn a_finished_release_job_skips_the_workflow_recovery_read() {
+    // The scheduler reads a job's whole workflow only while it can still move.
+    for state in ["handed_over", "rolled_back"] {
+        assert!(finished(&json!({"state": state})));
+    }
+    for state in ["blocked", "activating", "rolling_back", "piloting"] {
+        assert!(!finished(&json!({"state": state})));
+    }
+}

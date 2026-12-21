@@ -65,6 +65,11 @@ fn waiting_for_recovery(engine: &Engine, root: &str) -> Result<bool> {
         && (h.instance.paused || matches!(h.instance.status, StepExecutionStatus::Failed)))
 }
 
+/// A handed-over or rolled-back job never moves again on its own.
+fn finished(job: &Value) -> bool {
+    matches!(job["state"].as_str(), Some("handed_over" | "rolled_back"))
+}
+
 fn stopped(h: &WorkflowHeaderFacts) -> bool {
     h.instance.cancel_requested
         || matches!(
@@ -1733,7 +1738,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
     let sha = text(&candidate["archive"], "sha256")?;
     let state = text(job, "state")?;
     let title = text(candidate, "title")?;
-    if matches!(state, "handed_over" | "rolled_back") {
+    if finished(job) {
         // Recover a crash after committing a terminal decision but before
         // reopening the slot. A newer release owns a different token.
         return packages.finish_release(domain, release);
@@ -2273,7 +2278,9 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
         // A paused workflow, or one failed at a retryable step (for example a
         // hand-over review run before the first order), is waiting: leave the
         // job and its pilot as they are and look again after it recovers.
-        if waiting_for_recovery(engine, text(&row.value, "root")?)? {
+        // A finished job only reopens its slot in `advance`; reading its
+        // whole workflow on every tick would spin the scheduler.
+        if !finished(&row.value) && waiting_for_recovery(engine, text(&row.value, "root")?)? {
             continue;
         }
         if let Err(error) = advance(app, engine, &row)
