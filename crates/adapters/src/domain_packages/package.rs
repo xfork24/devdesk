@@ -879,17 +879,29 @@ pub(super) fn check_tools(
 }
 
 /// The extension-provided tools a package may use: those of the extension groups it requires.
+/// Internal tools are left out: only the kernel or the extension itself calls them.
 pub(super) fn extension_tools(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
-    Ok(devdesk_core::registered_extension_bundles()
+    let mut tools = Vec::new();
+    for source in devdesk_core::registered_extension_bundles()
         .into_iter()
         .flat_map(|bundle| bundle.entries)
-        .filter(|source| {
-            devdesk_core::extensions::group_of_handler(
-                source.data["qualified_name"].as_str().unwrap_or_default(),
-            )
-            .is_some_and(|group| group.is_required_by(required))
-        })
-        .collect())
+    {
+        let in_required_group = devdesk_core::extensions::group_of_handler(
+            source.data["qualified_name"].as_str().unwrap_or_default(),
+        )
+        .is_some_and(|group| group.is_required_by(required));
+        if !in_required_group {
+            continue;
+        }
+        let definition: devdesk_domain::ToolDefinition = source.decode()?;
+        if devdesk_core::definition_categories(&definition)
+            .contains(&devdesk_domain::ToolCategory::Internal)
+        {
+            continue;
+        }
+        tools.push(source);
+    }
+    Ok(tools)
 }
 
 /// The kernel's sources a package's configuration may reference: everything the kernel
