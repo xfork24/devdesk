@@ -222,7 +222,8 @@
                     "name_prefix": { "type": "string", "minLength": 1, "maxLength": 160 }
                   }
                 },
-                "effect": { "enum": ["intake", "start", "track", "status", "workflow"] }
+                "effect": { "enum": ["intake", "start", "track", "status", "workflow",
+"state_get", "state_put"] }
               }
             }
           }

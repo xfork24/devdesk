@@ -186,6 +186,21 @@ impl Package {
                             "项目单例仅可用于固定本包对象类型的工作台写入",
                         )?;
                     }
+                    if let Some(state) = op["effect"].as_str().filter(|e| e.starts_with("state_")) {
+                        let (kind, rpc) = if state == "state_get" {
+                            ("query", "query.domain.entity")
+                        } else {
+                            ("command", "domain.entity.put")
+                        };
+                        require(
+                            op["kind"] == kind
+                                && target == rpc
+                                && op["fixed"]["type_ref"]
+                                    .as_str()
+                                    .is_some_and(|id| id.starts_with(&prefix)),
+                            "服务状态操作须固定本包对象类型：state_get 用 query/query.domain.entity，state_put 用 command/domain.entity.put",
+                        )?;
+                    }
                     require(
                         !target.starts_with("service.")
                             && manifest.requires.rpc.iter().any(|s| s == target),
