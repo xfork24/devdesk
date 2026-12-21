@@ -46,7 +46,15 @@ type Props = {
   streamGeneration: number;
 };
 
-const coreViews = new Set(["core", "history", "settings", "packages"]);
+// Platform pages a domain page may open: configuration, history, settings,
+// packages and the project work list (where project and work settings live).
+const coreViews = new Set([
+  "core",
+  "history",
+  "settings",
+  "packages",
+  "operations",
+]);
 const eventGrantMs = 5 * 60_000;
 
 function openExternalLink(href: string) {

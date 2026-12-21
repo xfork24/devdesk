@@ -294,14 +294,21 @@ function WorkspacePage({
       storageNamespace: options.namespace,
       navigateConfiguration: (href: string) => {
         const params = new URLSearchParams(href);
+        const view = params.get("view");
+        const project = params.get("project_id") ?? undefined;
         params.delete("view");
         params.delete("project_id");
         const id = params.get("tab");
-        if (!options.items.some((page) => page.id === id)) {
+        // The domain's own page for this tab, when it has one; otherwise the
+        // platform page the link names (core configuration or project work).
+        if (options.items.some((page) => page.id === id)) {
+          navigate({ view: contribution, params: Object.fromEntries(params) });
+        } else if (view) {
+          if (view !== "core") params.delete("tab");
+          navigate({ view, project, params: Object.fromEntries(params) });
+        } else {
           setError("此领域包未启用目标配置页。");
-          return;
         }
-        navigate({ view: contribution, params: Object.fromEntries(params) });
       },
     }),
     [

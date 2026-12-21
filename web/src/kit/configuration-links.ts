@@ -1,5 +1,11 @@
 import type { Row } from "../sdk/rpc-types";
 
+function projectOf(record: Row) {
+  return typeof record.scope === "string" && record.scope.startsWith("project:")
+    ? record.scope.slice("project:".length)
+    : undefined;
+}
+
 export function configurationHref(
   record: Row,
   projectId?: string,
@@ -7,8 +13,10 @@ export function configurationHref(
 ) {
   if (!record.id || !record.type) return undefined;
   const params = new URLSearchParams();
-  const view = new URLSearchParams(location.search).get("view");
-  if (view) params.set("view", view);
+  // Every link names the page it opens. Configuration objects live on the core
+  // configuration pages (view=core + tab); a domain workspace that has the same
+  // tab keeps the user in place (DomainWorkspace.navigateConfiguration).
+  params.set("view", "core");
   const type = record.type;
   if (["role", "capability", "agent"].includes(type)) {
     params.set("tab", "actors");
@@ -88,22 +96,22 @@ export function configurationHref(
       params.set("permission_ref", record.data.permission_revision_id);
   } else if (
     type === "project_configuration" ||
-    type === "integration_project_configuration"
+    type === "integration_project_configuration" ||
+    type === "work_configuration"
   ) {
-    params.set("tab", "settings");
-    const scoped =
-      typeof record.scope === "string" && record.scope.startsWith("project:")
-        ? record.scope.slice("project:".length)
+    // Project-scoped settings open the project's work page (every domain has
+    // one); a domain workspace with its own settings or execution tab opens
+    // that tab instead. A work configuration names the execution it froze.
+    const project = projectOf(record) || projectId;
+    if (!project) return undefined;
+    params.set("view", "operations");
+    params.set("tab", type === "work_configuration" ? "execution" : "settings");
+    params.set("project_id", project);
+    const root =
+      type === "work_configuration"
+        ? record.id.match(/\.execution\.([^.:]+)(?::\d+)?$/)?.[1]
         : undefined;
-    if (scoped || projectId) params.set("project_id", scoped || projectId!);
-    return `?${params}`;
-  } else if (type === "work_configuration") {
-    params.set("tab", "execution");
-    const scoped =
-      typeof record.scope === "string" && record.scope.startsWith("project:")
-        ? record.scope.slice("project:".length)
-        : undefined;
-    if (scoped || projectId) params.set("project_id", scoped || projectId!);
+    if (root) params.set("root", root);
     return `?${params}`;
   } else return undefined;
   if (projectId) params.set("project_id", projectId);
