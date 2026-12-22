@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "material.process",
-    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。",
+    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。recognize 可一次传入任意数量的图片和区域，平台自动分批，结果按传入顺序返回；其他操作的材料数量由平台按操作核对。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",
@@ -40,8 +40,7 @@
           "items": {
             "type": "object"
           },
-          "minItems": 0,
-          "maxItems": 8
+          "minItems": 0
         },
         "plan": {
           "type": "object"
@@ -52,7 +51,6 @@
         "regions": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 12,
           "items": {
             "type": "object"
           }
