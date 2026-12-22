@@ -1,11 +1,10 @@
 //! The operator's drain: `POST /drain`, or SIGUSR1 to the Host process. The Host stops by
 //! itself once no turn runs. There is no deadline, because a turn may wait for a person;
 //! `/shutdown` and Ctrl+C still stop at once.
-use crate::{App, failure};
+use crate::{App, lifecycle_error};
 use axum::{
     Json,
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use devdesk_domain::{Result, err};
@@ -60,10 +59,10 @@ async fn finish(app: Arc<App>) {
     }
 }
 
-fn reply(result: Result<Value>) -> Response {
+fn reply(app: &App, result: Result<Value>) -> Response {
     match result {
         Ok(status) => Json(status).into_response(),
-        Err(error) => (StatusCode::CONFLICT, Json(failure(error))).into_response(),
+        Err(error) => lifecycle_error(app, error),
     }
 }
 
@@ -71,27 +70,30 @@ fn reply(result: Result<Value>) -> Response {
 /// cannot drain its successor. `{"cancel":true}` lets new work start again.
 pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
     if body["instance_id"] != app.lifecycle.snapshot()["instance_id"] {
-        return reply(Err(err(
-            "revision_conflict",
-            "Host 已重新启动，请刷新后再操作",
-        )));
+        return reply(
+            &app,
+            Err(err("revision_conflict", "Host 已重新启动，请刷新后再操作")),
+        );
     }
     if body["cancel"] != true {
-        return reply(request(&app));
+        return reply(&app, request(&app));
     }
-    reply(app.workspace().and_then(|workspace| {
-        if workspace.set_draining(false) {
-            log("drain_cancelled", &Value::Null);
-        }
-        workspace.drain_status()
-    }))
+    reply(
+        &app,
+        app.workspace().and_then(|workspace| {
+            if workspace.set_draining(false) {
+                log("drain_cancelled", &Value::Null);
+            }
+            workspace.drain_status()
+        }),
+    )
 }
 
 pub(crate) async fn status(State(app): State<Arc<App>>) -> Response {
-    reply(
-        app.workspace()
-            .and_then(|workspace| workspace.drain_status()),
-    )
+    let status = app
+        .workspace()
+        .and_then(|workspace| workspace.drain_status());
+    reply(&app, status)
 }
 
 /// Lets a launcher drain the Host without an operator session.

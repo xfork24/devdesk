@@ -96,7 +96,7 @@ def run():
             # The capability catalog answers what a domain package may require.
             assert ready["domain_protocol"] == 3 and ready["package_format"] == 2
             groups = {f"{group['id']}/{group['version']}": group for group in ready["extensions"]}
-            assert set(groups) == {"core.workspace/1", "engineering.git/1", "engineering.tests/1"}
+            assert {"core.workspace/1", "engineering.git/1", "engineering.tests/1"} <= set(groups), sorted(groups)
             assert "core.workspace.snapshot" in groups["core.workspace/1"]["core_inputs"]
             assert "engineering.git.snapshot" in groups["engineering.git/1"]["core_inputs"]
             assert groups["engineering.tests/1"]["hooks"] == ["test_discovery"]

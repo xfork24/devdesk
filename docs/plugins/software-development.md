@@ -343,4 +343,4 @@ DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e -- tests/browser/software-de
 
 ### 在途工作临时切换运行环境
 
-对独立根流程，先接管当前主管并确认只剩未启动、已完成或已跳过的步骤。由人类使用 `workflow.change.preview` 预演单条 `{"type":"set_runtime","harness_ref":"…","model_ref":"…"}`，核对计划版本、影响范围及委托后，用相同的变更集和预演摘要执行 `workflow.change.apply`。转换保留原 Agent、技能、工具授权、输入、已完成交付与排队返工的检查点。预演不允许扩权或混入结构修订。确认新计划生效后用 `orchestration.resume` 交接主管，并以实际会话的运行绑定验证。新建流程仍使用项目默认配置。
+对独立根流程，先接管当前主管并确认只剩未启动、已完成或已跳过的步骤。由人类使用 `workflow.change.preview` 预演单条 `{"type":"set_runtime","harness_ref":"…","model_ref":"…"}`，核对计划版本、影响范围及委托后，用相同的变更集和预演摘要执行 `workflow.change.apply`。转换保留原 Agent、技能、工具授权、输入、已完成交付与排队返工的检查点。预演不允许扩权或混入结构修订。确认新计划生效后用 `orchestration.resume` 携带 `runtime: "frozen"` 交接主管，并以实际会话的运行绑定验证。省略 `runtime` 会按项目当前配置恢复，替换这次临时切换，见[改项目配置后恢复](../design/workflow.md#改项目配置后恢复)。新建流程仍使用项目默认配置。

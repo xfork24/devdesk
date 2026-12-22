@@ -61,6 +61,12 @@ pub(crate) fn frozen_checkpoint_contract(
     ))
 }
 
+/// The dispatch of the newest input of an execution. One that was sent again after a
+/// provider wait has an operation of its own.
+fn unsent_input_operation(execution: &StepExecution) -> String {
+    devdesk_core::step_operation(execution, "conversation.send", execution.sequence)
+}
+
 fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
     if error.code != "blocked" || error.message != "代码视图归属不符" {
         return false;
@@ -608,11 +614,7 @@ impl Eng<'_> {
             "原失败后已有新的轮次，不能采用旧的未发送证明",
         )?;
         let unsubmitted = if resources.execution.turn_id.is_none() {
-            let key = devdesk_core::step_operation(
-                &resources.execution,
-                "conversation.send",
-                resources.execution.sequence,
-            );
+            let key = unsent_input_operation(&resources.execution);
             let intent = one(self.store.as_ref(), "workflow_command_intent", &key)?;
             require(
                 intent.value.as_ref().is_some_and(|r| {
@@ -918,5 +920,31 @@ mod amendment_tests {
         let mut missing = amendment;
         missing["from_contract_digest"] = json!("");
         assert!(frozen_checkpoint_contract(&execution, &missing).is_err());
+    }
+
+    #[test]
+    fn an_input_sent_again_after_a_provider_wait_has_its_own_operation() {
+        let first: StepExecution = serde_json::from_value(json!({
+            "step":"implement","node_id":"n","id":"execution","workflow_instance_id":"w",
+            "workflow_revision_id":"v","plan_revision_id":"plan","contract_digest":"c",
+            "path":"implement","round":1,"sequence":2,"status":"failed",
+            "input_digest":"i","inputs":{},"outputs":{},"reason":""
+        }))
+        .unwrap();
+        let legacy = configuration_hash(&("execution", 2u64, "conversation.send"));
+        assert_eq!(unsent_input_operation(&first), format!("workflow:{legacy}"));
+        let mut resent = first.clone();
+        resent.provider_wait = Some(
+            serde_json::from_value(json!({
+                "limit":{"kind":"quota","scope":{"provider":"p","account":"a","model":"m"},
+                    "effect":"none"},
+                "state":"waiting","since":1,"wake_at":2,"attempts":1,"resumes":1
+            }))
+            .unwrap(),
+        );
+        assert_ne!(
+            unsent_input_operation(&resent),
+            unsent_input_operation(&first)
+        );
     }
 }

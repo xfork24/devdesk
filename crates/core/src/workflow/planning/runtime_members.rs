@@ -66,10 +66,7 @@ pub(crate) fn agents(
 }
 
 /// Whether a session still has a turn or a worker to stop.
-pub(crate) fn session_busy(
-    commit: &mut WorkflowCommit<'_>,
-    session: Option<&str>,
-) -> Result<bool> {
+pub(crate) fn session_busy(commit: &mut WorkflowCommit<'_>, session: Option<&str>) -> Result<bool> {
     let Some(session) = session else {
         return Ok(false);
     };
@@ -278,8 +275,7 @@ impl Engine {
             }
         }
         let scope = &facts.record.scope;
-        let mut frozen =
-            crate::orchestration::freeze_plan_record(&mut next, scope, &change.name)?;
+        let mut frozen = crate::orchestration::freeze_plan_record(&mut next, scope, &change.name)?;
         let assigned = std::mem::replace(
             &mut frozen.id,
             stable_object_id(
@@ -437,10 +433,9 @@ impl Engine {
     /// The same for an older plan revision of the instance.
     fn runtime_source(&self, root: &WorkflowHeaderFacts, plan: &str) -> Result<Value> {
         let row = one(self.store.as_ref(), "governance", plan)?;
-        let recorded = row
-            .value
-            .as_ref()
-            .map_or(Value::Null, |row| row["data"]["runtime_configuration"].clone());
+        let recorded = row.value.as_ref().map_or(Value::Null, |row| {
+            row["data"]["runtime_configuration"].clone()
+        });
         let configuration = if recorded["configuration_ref"].is_string() {
             recorded["configuration_ref"].clone()
         } else {
@@ -466,8 +461,10 @@ impl Engine {
                     row["data"]["changeset"]["operations"][0]["type"] == "set_runtime"
                 })
         };
-        Ok(json!({"plan_revision_id":plan,"configuration_ref":configuration,
-            "change_id":recorded["change_id"],"temporary":temporary}))
+        Ok(
+            json!({"plan_revision_id":plan,"configuration_ref":configuration,
+            "change_id":recorded["change_id"],"temporary":temporary}),
+        )
     }
 }
 

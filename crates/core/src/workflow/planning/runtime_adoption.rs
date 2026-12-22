@@ -286,10 +286,12 @@ impl Engine {
         let catalog = self.store.configuration_snapshot()?;
         let configuration = self.named_configuration(&catalog.state, root, reference)?;
         let (saved, view) = self.project_runtime_view(&catalog.state, root, None, configuration)?;
-        Ok(json!({"affected":[],"affected_tickets":[],"must_stop":[],"changeset":change,
+        Ok(
+            json!({"affected":[],"affected_tickets":[],"must_stop":[],"changeset":change,
             "preview_hash":configuration_hash(&(change, &saved, root.record.revision)),
             "plan_revision_id":root.instance.active_plan_revision_id,
-            "runtime":assessment_view(&catalog.state, &view, None)}))
+            "runtime":assessment_view(&catalog.state, &view, None)}),
+        )
     }
 
     /// Drives one pending switch. A conflict with a concurrent write is tried again; every
@@ -327,13 +329,11 @@ impl Engine {
             return Err(serde_json::from_value(change.data["error"].clone())
                 .unwrap_or_else(|_| err("blocked", "按项目当前配置恢复失败")));
         }
-        let controller = one(
-            self.store.as_ref(),
-            "governance",
-            &text(&receipt, "id")?,
-        )?;
-        Ok(json!({"id":receipt["id"],"controller":restored(self, &controller)?.data,
-            "approval":null,"runtime":change_view(&change)}))
+        let controller = one(self.store.as_ref(), "governance", &text(&receipt, "id")?)?;
+        Ok(
+            json!({"id":receipt["id"],"controller":restored(self, &controller)?.data,
+            "approval":null,"runtime":change_view(&change)}),
+        )
     }
 
     fn try_runtime_adoption(&self, selected: &ResourceSnapshot) -> Result<()> {

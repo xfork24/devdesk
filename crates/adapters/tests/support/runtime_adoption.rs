@@ -4,6 +4,7 @@ use super::*;
 
 const ANALYST: &str = "software-development.role-analyst:2";
 const MANAGER: &str = "software-development.role-team-manager:2";
+const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:13";
 const PI: &str = "builtin-harness-pi-managed:2";
 const GLM: &str = "builtin-model-glm-5-3:1";
 
@@ -20,7 +21,7 @@ fn open_manager(e: &Engine, root: &str) -> Id {
         e,
         "orchestration.open",
         Some(root),
-        json!({"role_ref":MANAGER,"agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"}),
+        json!({"role_ref":MANAGER,"agent_ref":MANAGER_AGENT}),
     )
     .unwrap();
     opened["id"].as_str().unwrap().into()
@@ -49,7 +50,8 @@ fn save(e: &Engine, roles: &[&str]) -> Id {
 }
 fn save_with(e: &Engine, roles: &[&str], extra: Value) -> Id {
     let project = e.store.snapshot().unwrap().projects[0].id.clone();
-    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let mut defaults = e.configuration_defaults(Some(&project)).unwrap();
+    defaults["role_agent_bindings"][MANAGER] = json!(MANAGER_AGENT);
     let runtimes = roles
         .iter()
         .map(|role| (role.to_string(), json!({"harness_ref":PI,"model_ref":GLM})))
@@ -95,7 +97,10 @@ fn session_on_glm(e: &Engine, session: &Value) -> bool {
     let session = state.sessions.iter().find(|row| json!(row.id) == *session);
     let binding = session.unwrap().runtime_binding.as_ref().unwrap();
     let agent = binding.agent_configuration.as_ref().unwrap();
-    (agent.harness_revision_id.as_str(), agent.model_revision_id.as_str()) == (PI, GLM)
+    (
+        agent.harness_revision_id.as_str(),
+        agent.model_revision_id.as_str(),
+    ) == (PI, GLM)
 }
 fn records(e: &Engine, kind: &str) -> Vec<ConfigurationRecord> {
     let mut rows = e.store.snapshot().unwrap().governance;
@@ -106,7 +111,7 @@ fn send(e: &Engine, root: &str) {
     let step = json!({"step":"write"});
     cmd(e, "workflow.step.dispatch", Some(root), step).unwrap();
 }
-/// Runs the manager's stop and the pending switch.
+/// Runs what the pending switch waits for, and the switch.
 fn settle(e: &Engine) {
     for _ in 0..4 {
         drive(e, 1);
@@ -151,7 +156,10 @@ fn a_resumed_manager_and_its_steps_use_the_configuration_saved_meanwhile() {
         assert!(on_glm(&after["plan"]["role_runtime_bindings"][ANALYST]));
         // The same command again is the same resume.
         let again = e.execute("orchestration.resume", command).unwrap();
-        assert_eq!(again["runtime"]["change_id"], result["runtime"]["change_id"]);
+        assert_eq!(
+            again["runtime"]["change_id"],
+            result["runtime"]["change_id"]
+        );
         assert_eq!(controller(&e, &manager)["epoch"], resumed["epoch"]);
         assert_eq!(records(&e, "workflow_change").len(), 1);
 
@@ -159,9 +167,15 @@ fn a_resumed_manager_and_its_steps_use_the_configuration_saved_meanwhile() {
         assert_eq!(after["role_agent_bindings"], before["role_agent_bindings"]);
         assert_eq!(after["plan"]["document"], before["plan"]["document"]);
         assert_eq!(after["inputs"], before["inputs"]);
-        assert_eq!(execution(&e, &root, "write")["id"], before["steps"][0]["id"]);
+        assert_eq!(
+            execution(&e, &root, "write")["id"],
+            before["steps"][0]["id"]
+        );
         let next = controller(&e, after["active_plan_revision_id"].as_str().unwrap());
-        assert_eq!(next["parent_revision_id"], before["active_plan_revision_id"]);
+        assert_eq!(
+            next["parent_revision_id"],
+            before["active_plan_revision_id"]
+        );
         assert_eq!(
             next["runtime_configuration"]["configuration_ref"],
             configuration
@@ -365,7 +379,10 @@ fn a_failed_step_and_a_step_waiting_for_quota_continue_on_the_new_model() {
             let sent = provider.requests();
             clock.set(reset + HOUR);
             drive(&e, 2);
-            let woken = provider.sent.lock().unwrap()[sent..].iter().flatten().count();
+            let woken = provider.sent.lock().unwrap()[sent..]
+                .iter()
+                .flatten()
+                .count();
             assert_eq!(woken, 0, "the wait for the old model never wakes up");
             assert_eq!(retries(&e, &root), 0);
 
@@ -441,8 +458,9 @@ fn an_open_request_for_a_signature_moves_to_the_new_plan_and_is_signed_once() {
         assert_eq!(pending["plan_revision_id"], plan(&e, &root));
         let answer = json!({"approved":true,"reason":"报告正确"});
         cmd(&e, "workflow.decision.resolve", Some(request), answer).unwrap();
-        drive(&e, 2);
+        accept(&e, &root, "write");
         assert_eq!(execution(&e, &root, "write")["status"], "completed");
+        assert_eq!(records(&e, "workflow_confirmation").len(), 1);
         assert_eq!(records(&e, "workflow_human_decision").len(), 1);
         assert_eq!(records(&e, "workflow_pending_decision").len(), 1);
     });
@@ -474,7 +492,12 @@ fn child_workflows_of_the_root_are_switched_with_it() {
         let step = json!({"step":"call"});
         cmd(&e, "workflow.step.dispatch", Some(&root), step).unwrap();
         let instances = records(&e, "workflow_instance");
-        let member = instances.iter().find(|row| row.id != root).unwrap().id.clone();
+        let member = instances
+            .iter()
+            .find(|row| row.id != root)
+            .unwrap()
+            .id
+            .clone();
         let before = controller(&e, &member);
         let configuration = save(&e, &[ANALYST]);
         let mut change = json!({"plan_revision_id":plan(&e, &root),"reason":"改用项目当前配置",
@@ -546,12 +569,25 @@ fn a_planning_manager_without_a_workflow_adopts_the_new_configuration() {
         let manager = planned["data"]["controller_id"].as_str().unwrap();
         let original = controller(&e, manager);
         let role = original["role_ref"].as_str().unwrap();
-        provider.refuse([Turn::Running]);
+        provider.refuse(vec![Turn::Running; 4]);
         drive(&e, 4);
         save(&e, &[role, ANALYST]);
         let view = shown(&e, manager);
         assert_eq!(view["changed"], true, "{view}");
         assert_eq!(view["refusals"], json!([]));
+        // Keeping the old model still lets the request be admitted under the new
+        // configuration, because only the runtime selection moved.
+        takeover(&e, manager);
+        resume(&e, manager, json!({"runtime":"frozen"})).unwrap();
+        let kept = controller(&e, manager);
+        assert!(kept["role_runtime_binding"].is_null());
+        assert_eq!(kept["planning"]["role_runtime_bindings"], json!({}));
+        assert_ne!(
+            kept["planning"]["authority_digest"],
+            original["planning"]["authority_digest"]
+        );
+        drive(&e, 4);
+        assert_eq!(shown(&e, manager)["changed"], true);
         let waiting = resume(&e, manager, json!({})).unwrap();
         assert_eq!(waiting["runtime"]["status"], "waiting", "{waiting}");
         settle(&e);
@@ -586,12 +622,25 @@ fn a_refusal_names_every_role_and_leaves_the_run_as_it_was() {
         let provider = Arc::new(Provider::default());
         let (e, root, manager) = managed_work(directory.path(), &provider, work());
         takeover(&e, &manager);
-        save(&e, &[ANALYST, MANAGER]);
-        // The saved harness turns out to be one no adapter can drive.
+        let saved = save(&e, &[ANALYST, MANAGER]);
+        // The project now selects a harness that no adapter can drive.
         e.store
             .seed_fixture_state(None, &mut |state| {
-                let row = state.governance.iter_mut().find(|row| row.id == PI);
-                row.unwrap().data["provider"] = json!("unlisted");
+                let mut harness = state.configuration(PI)?.clone();
+                harness.definition_id = "fixture-harness-unlisted".into();
+                harness.id = "fixture-harness-unlisted:1".into();
+                harness.version = 1;
+                harness.data["provider"] = json!("unlisted");
+                harness.content_hash = content_digest(&harness.refs, &harness.data);
+                let mut next = state.configuration(&saved)?.clone();
+                next.version += 1;
+                let (identity, _) = saved.rsplit_once(':').unwrap();
+                next.id = format!("{identity}:{}", next.version);
+                for role in [ANALYST, MANAGER] {
+                    next.data["role_runtime_bindings"][role]["harness_ref"] = json!(harness.id);
+                }
+                next.content_hash = content_digest(&next.refs, &next.data);
+                state.governance.extend([harness, next]);
                 Ok(Value::Null)
             })
             .unwrap();
@@ -628,7 +677,9 @@ fn each_project_follows_its_own_configuration_while_a_delegation_is_in_flight() 
             let keys = [format!("out:{id}"), format!("in:{id}")];
             for (e, key) in [&source.0, &target.0].into_iter().zip(&keys) {
                 let store = &e.store;
-                store.extension_state_put(NAMESPACE, key, None, &ticket).unwrap();
+                store
+                    .extension_state_put(NAMESPACE, key, None, &ticket)
+                    .unwrap();
             }
             for (switch, (e, root, manager)) in [(first, &source), (second, &target)] {
                 if switch {
@@ -689,12 +740,12 @@ fn a_switch_that_fails_does_not_stop_its_neighbour_and_can_be_repeated() {
         let (e, first, one) = managed_work(directory.path(), &provider, work());
         let second = start(&e, work());
         let two = open_manager(&e, &second);
+        provider.refuse([Turn::Running, Turn::Running]);
         for (root, manager) in [(&first, &one), (&second, &two)] {
             takeover(&e, manager);
             send(&e, root);
         }
-        provider.refuse([Turn::Running, Turn::Running]);
-        drive(&e, 8);
+        drive(&e, 4);
         save(&e, &[ANALYST]);
         let changes = [&one, &two].map(|manager| {
             let waiting = resume(&e, manager, json!({})).unwrap();
@@ -705,12 +756,18 @@ fn a_switch_that_fails_does_not_stop_its_neighbour_and_can_be_repeated() {
         e.store
             .seed_fixture_state(None, &mut |state| {
                 let row = state.governance.iter_mut().find(|row| row.id == changes[0]);
-                row.unwrap().data["control_version"] = json!(99);
+                let row = row.unwrap();
+                row.data["control_version"] = json!(99);
+                row.content_hash = content_digest(&row.refs, &row.data);
+                row.revision += 1;
                 Ok(Value::Null)
             })
             .unwrap();
-        provider.finish();
-        settle(&e);
+        // One conversation slot: the second step runs after the first.
+        for _ in 0..2 {
+            provider.finish();
+            settle(&e);
+        }
         assert_eq!(controller(&e, &changes[0])["status"], "conflicted");
         assert_eq!(controller(&e, &changes[1])["status"], "applied");
         assert_eq!(controller(&e, &two)["status"], "active");
@@ -719,5 +776,55 @@ fn a_switch_that_fails_does_not_stop_its_neighbour_and_can_be_repeated() {
         assert!(failed["reason"].as_str().unwrap().contains("恢复失败"));
         let result = resume(&e, &one, json!({})).unwrap();
         assert_eq!(result["runtime"]["status"], "applied", "{result}");
+    });
+}
+
+/// A stopped writer keeps its files. The retry on the new model continues them, and the
+/// handoff names the plan revisions the kept work moves between.
+#[test]
+fn work_kept_by_a_stopped_step_moves_to_the_switched_plan() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, root, manager) = managed_work(directory.path(), &provider, work());
+        takeover(&e, &manager);
+        send(&e, &root);
+        let login = limit(ProviderLimitKind::Auth, None).error("登录凭据被拒绝");
+        provider.refuse([Turn::Rejected(json!(login))]);
+        drive(&e, 6);
+        e.store
+            .seed_fixture_state(None, &mut |state| {
+                let row = state.governance.iter_mut().find(|row| row.id == root);
+                let row = row.unwrap();
+                let failure = &mut row.data["steps"][0]["failure"];
+                failure["code"] = json!("agent_interrupted_retryable");
+                failure["effect"] = json!("applied");
+                failure["source_ref"] = json!("checkpoint");
+                row.content_hash = content_digest(&row.refs, &row.data);
+                row.revision += 1;
+                Ok(Value::Null)
+            })
+            .unwrap();
+        let stopped = execution(&e, &root, "write");
+        for roles in [&[ANALYST][..], &[ANALYST, MANAGER]] {
+            save(&e, roles);
+            let result = resume(&e, &manager, json!({})).unwrap();
+            assert_eq!(result["runtime"]["status"], "applied", "{result}");
+            takeover(&e, &manager);
+        }
+        let retry = json!({"execution_id":stopped["id"],"reason":"改用项目当前配置"});
+        cmd(&e, "workflow.step.retry", Some(&root), retry).unwrap();
+        let next = execution(&e, &root, "write");
+        assert_eq!(next["retry_of"], stopped["id"]);
+        let kept = records(&e, "workflow_retry_workspace");
+        assert_eq!(kept.len(), 1);
+        let amendment = &kept[0].data["amendment"];
+        assert_eq!(amendment["kind"], "runtime_switch", "{amendment}");
+        assert_eq!(
+            amendment["from_plan_revision_id"],
+            stopped["plan_revision_id"]
+        );
+        assert_eq!(amendment["to_plan_revision_id"], plan(&e, &root));
+        assert_eq!(kept[0].data["checkpoint_id"], "checkpoint");
     });
 }
