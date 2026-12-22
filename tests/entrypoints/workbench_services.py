@@ -3,15 +3,23 @@
 Use an isolated Host, saved manual orchestration and no model, GitHub or signing
 credentials. The test stops the actual submitted workflow before any approval.
 It makes no claim of an approved design, a signed definition or delivery.
+
+An onboarding request is accepted only where its work can run, so the second package
+runs on a site prepared like an operator's (`operator_site`). Before that, the same
+request on a bare Host must be refused with every gap in one message.
 """
 
 import argparse
 import json
+import sys
 import tempfile
 import time
 import urllib.request
 from pathlib import Path
 from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
+from operator_site import delegate_project, launcher, prepare_images
 
 from domain_client import onboarding_type
 from domain_model_contract import ROOT, Client, activate, install, start, stop
@@ -113,6 +121,52 @@ def wait_for(call, rid, expected):
     raise AssertionError(
         ("timeout", current["status"], current["progress"], current["error"])
     )
+
+
+def refused(client, archive):
+    """One request on a Host that has nothing ready: one refusal that names all of it."""
+    epoch = activate(client, install(client, archive))
+    project = client.call(
+        "domain.project.create", epoch=epoch, title="Bare", command_id=uuid4().hex
+    )["id"]
+    scope = {"project_id": project, "service": "domain-onboarding.intake", "version": 1}
+    receipt = client.call(
+        "service.submit",
+        **scope,
+        request_key=uuid4().hex,
+        interaction_mode="interactive",
+        files=[],
+        input={"title": "归集验收资料", "request": "按工区归集。", "frontend": "workbench"},
+    )
+    request = receipt["request_id"]
+    call = lambda method, **params: client.call(method, **scope, **params)
+    try:
+        wait_for(call, request, lambda r: False)
+    except AssertionError:
+        pass
+    state = call("service.get", request_id=request)
+    assert state["status"] == "failed", state["status"]
+    stored = client.call(
+        "query.domain.preflight", epoch=epoch, project_id=project, entity_id=request
+    )
+    gaps = [item for item in stored["items"] if item["status"] == "missing"]
+    assert {gap["id"] for gap in gaps} == {
+        "delegate.project",
+        "github.identity",
+        "images",
+        "browser",
+    }, stored
+    assert not stored["passed"] and state["error"]["message"] == stored["message"]
+    for gap in gaps:
+        assert gap["detail"] in stored["message"] and gap["fix"] in stored["message"]
+    workflow = client.call("query.domain.active")["defaults"]["workflow_ref"]
+    records = client.call(
+        "query.domain.entities",
+        epoch=epoch,
+        project_id=project,
+        types=[onboarding_type(archive, workflow)],
+    )["records"]
+    assert not records, "a refused request registers nothing"
 
 
 def exercise(client, archive, name):
@@ -245,8 +299,23 @@ def main():
     ]:
         with tempfile.TemporaryDirectory(prefix="workbench-services-") as directory:
             root = Path(directory)
-            process, origin = start(args.host.resolve(), root / "dataset", None, root)
+            onboarding = name == "domain-onboarding"
+            host = args.host.resolve()
+            if onboarding:
+                bare = root / "bare"
+                bare.mkdir()
+                process, origin = start(host, bare / "dataset", None, bare)
+                try:
+                    refused(Client(origin, timeout=75), archive)
+                finally:
+                    stop(process)
+                host = launcher(host, root)
+            process, origin = start(host, root / "dataset", None, root)
             try:
+                if onboarding:
+                    operator = Client(origin, timeout=75)
+                    delegate_project(operator, args.software, install, activate)
+                    prepare_images(operator, args.software, args.onboarding)
                 print(
                     json.dumps(
                         exercise(Client(origin, timeout=75), archive, name),

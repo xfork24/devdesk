@@ -521,8 +521,10 @@ def holdout_gate(
             execution_id=root,
         )
         plan_id = current["record"]["data"]["active_plan_revision_id"]
-        pending = client.call(
+        # Nobody is asked to approve what cannot be approved.
+        denied(
             "workflow.decision.request",
+            "留验",
             **target,
             command_id=uuid4().hex,
             payload={
@@ -535,15 +537,6 @@ def holdout_gate(
                     "plan_revision_id": plan_id,
                 },
             },
-        )
-        denied(
-            "workflow.decision.resolve",
-            "留验",
-            **scope,
-            target=pending["id"],
-            command_id=uuid4().hex,
-            expected_revision=1,
-            payload={"approved": True, "reason": "Synthetic probe"},
         )
         view = client.call("query.workflow_release", **scope, root=root)
         assert not view["items"]

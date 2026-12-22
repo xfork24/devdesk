@@ -3,9 +3,13 @@
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
+from operator_site import delegate_project, launcher, prepare_images
 
 from domain_model_contract import activate, install
 from domain_services import (
@@ -23,12 +27,19 @@ from domain_services import (
 from workbench_services import configure, wait_for
 
 
-def exercise(binary, archive, domain, out):
+def exercise(binary, archive, domain, out, software_archive):
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="service-intake-") as tmp:
+        software = domain == "software-development"
+        if not software:
+            # An onboarding request is accepted only where its work can run.
+            binary = launcher(binary, Path(tmp))
         host, origin = start(binary, Path(tmp) / "data", None, out)
         try:
             client = Client(origin)
+            if not software:
+                delegate_project(client, software_archive, install, activate)
+                prepare_images(client, software_archive, archive)
             epoch = activate(client, install(client, archive))
             pid = client.call(
                 "domain.project.create",
@@ -38,7 +49,6 @@ def exercise(binary, archive, domain, out):
             )["id"]
             service = domain + ".intake"
             scope = {"service": service, "project_id": pid, "version": 1}
-            software = domain == "software-development"
             noun = "feature" if software else "matter"
             configure(client, software, epoch, pid, scope, noun)
             users = grants(client, {service: scope})
@@ -135,9 +145,11 @@ if __name__ == "__main__":
     parser.add_argument("--software", type=Path)
     parser.add_argument("--onboarding", type=Path)
     args = parser.parse_args()
+    if args.onboarding and not args.software:
+        parser.error("--onboarding also needs --software: it receives the delegated work")
     for name, archive in [
         ("software-development", args.software),
         ("domain-onboarding", args.onboarding),
     ]:
         if archive:
-            exercise(args.host.resolve(), archive, name, args.out.resolve() / name)
+            exercise(args.host.resolve(), archive, name, args.out.resolve() / name, args.software)
