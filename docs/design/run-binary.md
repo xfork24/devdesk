@@ -24,14 +24,14 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 
 从 DevDesk 根目录运行 `./scripts/release/package.sh all` 构建 Host、Web Core、SDK、软件开发和领域接入包。每份归档都有对应的 SHA-256 校验文件。CI 只验证本仓源码。打桩日报由独立仓库维护，需要时配置[源码路径](../../scripts/release/domains.json)或 `DEVDESK_REPORT_SOURCE`，再显式运行 `./scripts/release/package.sh pile-driving-report`。
 
-| 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
+| 发行制品 | 版本 / 文件名 | 合同与用途 |
 |---|---|---|
-| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
+| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v66`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
-| **软件开发领域包** | `software-development-0.6.69.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **软件开发领域包** | `software-development-<版本>.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台。版本以包内 `domain.json` 为准 |
 | **打桩日报领域包** | `pile-driving-report-0.3.2.zip` | 按[发行清单](../../scripts/release/domains.json)核对独立来源和版本 |
-| **领域接入包** | `domain-onboarding-0.5.2.zip` | 支持业务访谈、领域包定义、研发交接和验收 |
+| **领域接入包** | `domain-onboarding-<版本>.zip` | 支持业务访谈、领域包定义、研发交接和验收。版本以包内 `domain.json` 为准 |
 
 ### 导入与激活领域包
 
@@ -44,6 +44,35 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 2. **导入与激活**：打开工作台「领域管理」页，支持多选批量导入领域 ZIP，审阅权限后安装并显式激活。同一 Host 支持多个领域并行启用，每个标签页独立选择领域和项目。未激活任何包时，空领域工作台提供管理员讨论、配置管理、历史记录与内置基础自检流程（无需模型凭据即可验证工作流引擎）。
 3. **非浏览器 API 客户端接入**：先用连接密钥调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取已启用领域及目标领域的 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
 4. **外部领域目录缺失恢复**：若启动时原活动领域配置的外部存储目录不可用，Host 会安全回退至空领域；在「领域管理」激活该包后，前往「设置 → 数据与运行」重新指定有效目录即可按原项目 ID 接回并修复 Git 工作树路径。
+
+### 启动时比对和启用内置领域包
+
+`--builtin-packages 目录` 告诉 Host 哪些领域包随本版本提供。启动时 Host 打开数据集并取得独占锁之后，用目录里的 ZIP 比对已启用的版本，在标准错误输出一行 `builtin_packages` 记录。没有列在目录里的领域包不读取也不改动。同一个包有多个版本时取最新的。
+
+加上 `--enable-builtin-packages`，Host 会安装并启用较新的版本，其余状态只报告：
+
+| 状态 | 含义 | 启动时的动作 |
+|---|---|---|
+| `current` | 启用的就是随版本提供的归档 | 无 |
+| `outdated` | 启用的版本较旧 | 安装并启用，结果记为 `enabled`。失败时记为 `failed` 并写明原因，原版本继续使用 |
+| `rebuilt` | 版本号相同，内容不同 | 无。要启用新内容请提升版本号，或在领域管理中手工启用 |
+| `ahead` | 启用的版本更新 | 无，不降级 |
+| `incomparable` | 版本号无法比较大小 | 无 |
+| `not_enabled` | 数据集没有启用这个包 | 无，不会自动启用 |
+
+- 启用新版不影响已经开始的工作。项目里冻结的 Agent、能力、技能和计划仍按原修订解析，服务请求继续运行受理时那一版的代码。新的工作采用新版。
+- 授权不会自动延续。记录里的 `renewals` 列出需要操作员重新办理的事项：`publication` 是要重新发布的对外服务，`binding` 是要重新授权的内部服务绑定。需要该绑定的在途请求会等待，重新授权后继续。
+- `scripts/dev/dev.sh` 会按源码构建两个内置包并带上这两个选项。随包启动脚本 `start-devdesk.sh` 在旁边有 `builtin-packages` 目录时只做比对，启用需要自己加 `--enable-builtin-packages`。
+
+### 受理前检查
+
+声明了受理前检查的服务（领域接入是其中之一）在收到申请、还没有启动任何工作流时，由 Host 一次查完并列出全部缺项：GitHub 身份、目标仓库与改名跳转、模板基线，已附材料，承接项目和内部服务授权，领域包版本，岗位技能，Docker 与固定镜像，测试报告器，离线 SDK，以及所选页面形态需要的浏览器。有缺项时申请不启动，并逐项给出处理办法。受理时还无法知道的事项会注明在哪一步检查。
+
+检查只报告，不恢复镜像，不准备环境，也不探测识别引擎或模型服务商登录。回执随申请保存，可用 `query.domain.preflight` 读取，格式见 [preflight-receipt.schema.json](../../schemas/preflight-receipt.schema.json)。
+
+### 试装的网页核对
+
+`--trial-web-root 目录` 和 `--trial-browser 文件` 指定服务试装核对页面时使用的网页源码目录（已执行 `npm ci`）和 Chromium 可执行文件，两项需要一起给出。它们等同于环境变量 `DEVDESK_TRIAL_WEB_ROOT` 与 `DEVDESK_TRIAL_BROWSER_BIN`，同时存在时以选项为准。两者都没有时，试装把页面记为未核对，受理前检查也会据此判断。`scripts/dev/run-host.py` 在源码目录里能找到 Playwright 时会自动填好。
 
 制品构建与运行依赖图见[领域平台架构](domain-platform.md#构建与运行依赖)，本地打包与验证流程见[开发者上手指南](../onboard/README.md)。
 
@@ -94,7 +123,7 @@ JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理�
 ### 目录布局与版本升级
 
 - **目录划分**：Core 数据位于 `<data>/core/`（含 `global.sqlite3`、`domain-packages.sqlite3` 与全局讨论库），各领域项目默认位于 `<data>/<domain-id>/projects/<project-id>/`（亦可在设置中配置外部领域存储父目录）。同一 Core 数据目录同一时刻仅允许一个 Host 独占打开。
-- 生产数据集标记为 `devdesk-profile-runtime-v2`，当前写入基线为全局 v25、项目及全局讨论 v65。Host 启动前检查版本与未完成的切换清单。
+- 生产数据集标记为 `devdesk-profile-runtime-v2`，当前写入基线为全局 v25、项目及全局讨论 v66。Host 启动前检查版本与未完成的切换清单。
 
 ### 离线存储升级
 

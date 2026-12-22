@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { handlers } from "../src/handler.mjs";
+
+const service = handlers["domain-onboarding.intake"];
+const input = { title: "库存盘点", request: "每周汇总差异", frontend: "headless", approval_mode: "interactive" };
+const step = (state, receipt) =>
+  service({ request_id: "r1", input, files: [], receipt, state });
+
+test("受理时先预检，再向人提问", () => {
+  const first = step(null, null);
+  assert.deepEqual(first.effect, { kind: "business", operation: "preflight" });
+  const asked = step(first.state, {
+    passed: true,
+    items: [
+      { title: "Docker", status: "passed", detail: "ready" },
+      { title: "独立样本", status: "deferred", detail: "由需求决定", when: "签署前" },
+    ],
+  });
+  assert.equal(asked.effect.kind, "interaction");
+  assert.deepEqual(asked.effect.data.later, [
+    { title: "独立样本", detail: "由需求决定", when: "签署前" },
+  ]);
+  const received = step(asked.state, { answer: { clarification: "以盘点表为准" } });
+  assert.equal(received.effect.operation, "receive");
+  // The Host reads the approval mode from the request itself.
+  assert.ok(!("approval_mode" in received.effect.data));
+  const launched = step(received.state, { entity_id: "r1", revision: 1 });
+  assert.equal(launched.effect.operation, "launch");
+});
+
+test("有缺项时拒绝，并原样给出逐项说明", () => {
+  const { state } = step(null, null);
+  const message = "受理前检查发现 2 项缺失\n1. …\n2. …";
+  assert.deepEqual(step(state, { passed: false, message, items: [] }).effect, {
+    kind: "fail",
+    message,
+  });
+  assert.equal(step(state, null).effect.kind, "fail");
+});

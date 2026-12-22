@@ -12,6 +12,7 @@ devdesk_usage() {
 用法：启动脚本 [--web-dir 目录或文件.tar.gz] [--port 端口] [--data 数据目录 | --setup] [Host 参数]
 默认端口为 4317，可通过 --port 指定其他端口。
 其他 Host 参数会原样传递，例如 --authorize-credential github。
+脚本旁有 builtin-packages 目录时，Host 启动时会用其中的领域包 ZIP 比对已启用的版本。加上 --enable-builtin-packages 会安装并启用其中较新的版本。
 独立运行本脚本时，默认使用脚本旁的 devdesk-host、data 和最近下载或构建的 devdesk-core-web-*.tar.gz。
 EOF
 }
@@ -128,6 +129,10 @@ devdesk_start() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   directory=$(cd "$(dirname "$0")" && pwd -P)
   devdesk_read_options "$(devdesk_default_web "$directory")" "$directory/data" "$@"
+  if [[ $devdesk_serving == true && -d "$directory/builtin-packages" &&
+        " ${devdesk_host_args[*]} " != *" --builtin-packages "* ]]; then
+    devdesk_host_args+=(--builtin-packages "$directory/builtin-packages")
+  fi
   [[ -x "$directory/devdesk-host" ]] || devdesk_error "找不到可执行的 $directory/devdesk-host"
   devdesk_start "$directory/devdesk-host"
 fi

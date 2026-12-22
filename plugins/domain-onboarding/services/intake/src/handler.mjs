@@ -11,7 +11,22 @@ function intake({ input, files, receipt, state, request_id }) {
     effect,
     progress: { stage, title: input.title },
   });
-  if (!state) {
+  if (!state)
+    return advance("preflight", business("preflight"), "受理前检查");
+  if (state.phase === "preflight") {
+    // The receipt lists every gap at once and stays stored with this request.
+    if (receipt?.passed !== true)
+      return advance(
+        "end",
+        {
+          kind: "fail",
+          message: receipt?.message || "受理前检查没有给出结果，请重新提交",
+        },
+        "受理前检查未通过",
+      );
+    const later = receipt.items
+      .filter((item) => item.status === "deferred")
+      .map(({ title, detail, when }) => ({ title, detail, when }));
     const question = "请说明输入来源、产物、授权边界和独立验收方法。";
     return advance(
       "create",
@@ -19,7 +34,7 @@ function intake({ input, files, receipt, state, request_id }) {
         kind: "interaction",
         role: "reviewer",
         actions: ["confirm"],
-        data: { title: input.title, request: input.request, question },
+        data: { title: input.title, request: input.request, question, later },
         schema: {
           type: "object",
           required: ["clarification"],

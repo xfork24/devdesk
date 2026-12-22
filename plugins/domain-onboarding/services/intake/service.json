@@ -50,6 +50,14 @@
         },
         "uniqueItems": true
       },
+      "approval_mode": {
+        "enum": [
+          "interactive",
+          "silent"
+        ],
+        "default": "interactive",
+        "description": "审批方式。interactive 由人接纳每个必要审批；silent 授权主管按验收意见决定，提交人即授权人，可随时撤销"
+      },
       "repository_request": {
         "type": "object",
         "properties": {
@@ -410,6 +418,38 @@
     "matter.execution.step.rework": {
       "kind": "command",
       "target": "workflow.step.rework"
+    },
+    "preflight": {
+      "kind": "command",
+      "target": "domain.preflight",
+      "effect": "status",
+      "fixed": {
+        "delegation_entry": "sdk.domain-package.v2",
+        "page_evidence": {
+          "pointer": "/frontend",
+          "values": [
+            "workbench"
+          ],
+          "when": "H1 确认页面形态后，设计稿自检（spec.lint）核对"
+        },
+        "baseline": [
+          "/target_digest"
+        ],
+        "later": [
+          {
+            "id": "holdout.sample",
+            "title": "独立留验样本",
+            "detail": "是否需要由 H1 的验收用例决定，受理时不收取，以免进入设计",
+            "when": "H1 设计稿自检（spec.lint）和签署前检查核对留验用例有自己的封存文件"
+          },
+          {
+            "id": "pilot.identity",
+            "title": "试点身份",
+            "detail": "试点的来源与账号写在 H1 的验收计划里",
+            "when": "H1 设计稿自检（spec.lint）和签署前检查核对 pilot.source 与 pilot.subject"
+          }
+        ]
+      }
     },
     "receive": {
       "kind": "command",

@@ -24,6 +24,7 @@
       "conversation.send",
       "domain.entity.purge",
       "domain.entity.put",
+      "domain.preflight",
       "domain.project.create",
       "domain.project.remove",
       "domain.workflow.start",
