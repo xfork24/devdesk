@@ -423,21 +423,50 @@ pub fn codex_sandbox_policy(p: &ExecutionPermissions) -> Value {
 /// traverse. Use the same pinned executable through a private, fresh path in
 /// this container. Never expose CODEX_HOME to make the launcher reachable.
 pub fn codex_command(p: &ExecutionPermissions, args: &[&str]) -> Vec<String> {
-    let mut command = if p.isolation.credential_boundary == "confined-tools" {
-        vec!["/bin/sh".into(),"-ec".into(),r#"
+    let mut command = if p.isolation.nested_sandbox {
+        // Docker masks proc submounts. A second procfs mount fails on Docker
+        // Desktop. Keep the inner PID namespace but expose only an empty,
+        // read-only /proc. Never rewrite arguments following the separator.
+        let script = r#"
 dir=$(mktemp -d /tmp/devdesk-launch.XXXXXXXX)
-for alias in codex-linux-sandbox apply_patch applypatch; do
-    ln -s /usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$dir/$alias"
-    test -x "$dir/$alias"
+cat >"$dir/bwrap" <<'RUNNER'
+#!/bin/bash
+set -eu
+args=()
+while (( $# )); do
+    if [[ $1 == -- ]]; then break; fi
+    if [[ $1 == --proc && ${2-} == /proc ]]; then
+        args+=(--tmpfs /proc --remount-ro /proc)
+        shift 2
+        break
+    fi
+    args+=("$1")
+    shift
 done
-# The pinned app-server otherwise hard-codes an alias beneath /state.
-# Reserve only its alias slot so both exec and patch use the pinned PATH.
-mkdir -p "$CODEX_HOME/tmp"
-slot="$CODEX_HOME/tmp/arg0-linux"
-test ! -L "$slot" && { test -f "$slot" || (set -C; : > "$slot"); } || exit 1
+exec /usr/bin/bwrap "${args[@]}" "$@"
+RUNNER
+chmod 500 "$dir/bwrap"
+if [ "$1" = confined-tools ]; then
+    for alias in codex-linux-sandbox apply_patch applypatch; do
+        ln -s /usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$dir/$alias"
+        test -x "$dir/$alias"
+    done
+    # The pinned app-server otherwise hard-codes an alias beneath /state.
+    mkdir -p "$CODEX_HOME/tmp"
+    slot="$CODEX_HOME/tmp/arg0-linux"
+    test ! -L "$slot" && { test -f "$slot" || (set -C; : > "$slot"); } || exit 1
+fi
+shift
 export PATH="$dir:$PATH"
 exec codex "$@"
-"#.into(),"devdesk-codex".into()]
+"#;
+        vec![
+            "/bin/sh".into(),
+            "-ec".into(),
+            script.into(),
+            "devdesk-codex".into(),
+            p.isolation.credential_boundary.clone(),
+        ]
     } else {
         vec!["codex".into()]
     };

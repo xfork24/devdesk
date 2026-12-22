@@ -266,7 +266,7 @@ impl RuntimeWorkers {
         };
         let git_access = scratch_access_note
             .as_deref()
-            .unwrap_or("The coordinator owns workspace management operations.");
+            .unwrap_or("The coordinator owns workspace management operations. Git metadata is masked or absent in this view. Do not run repository Git commands such as git status. Compare files against frozen inputs and use the platform workspace snapshot for revision and diff evidence.");
         let experience = binding.agent_configuration.as_ref().and_then(|a|a.context_protocol.as_ref()).map_or_else(
             || json!({"usage":"Use only the supplied task inputs and frozen instructions. Historical experience, other sessions and previous workflow outputs are unavailable. Do not search for them."}),
             |protocol|json!({"protocol":protocol,"usage":"Use agent.experience.list and agent.experience.read for your own authorized history in the current scope. Preserve source references and versions."}));

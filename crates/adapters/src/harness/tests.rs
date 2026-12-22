@@ -71,6 +71,7 @@ fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
 
 #[test]
 fn workflow_lint_advertises_only_the_frozen_draft_contract_to_pi_and_dsh() {
+    crate::factory_bundle::initialize().unwrap();
     let mut binding = tool_binding();
     let source: Value = serde_json::from_str(include_str!(
         "../../../../kernel/core/tools/builtin-tool-spec-lint-v2.json"
