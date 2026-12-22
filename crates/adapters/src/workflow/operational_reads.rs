@@ -3,7 +3,7 @@ use crate::{connection_pool::ConnectionPool, *};
 use rusqlite::{OptionalExtension, params_from_iter};
 
 #[path = "operations.rs"]
-mod operations;
+pub(crate) mod operations;
 
 pub(super) fn ensure_history_index(conn: &Connection) -> Result<()> {
     conn.execute_batch(

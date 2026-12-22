@@ -171,6 +171,41 @@ pub(super) fn archive(root: &Path, feature: &str) -> Result<ZipArchive<BufReader
     ZipArchive::new(BufReader::new(input)).map_err(storage)
 }
 
+type OpenArchives = BTreeMap<PathBuf, ZipArchive<BufReader<File>>>;
+/// A read keeps at most this many packs open, each with its parsed directory.
+const OPEN_ARCHIVES: usize = 4;
+thread_local! {
+    static ARCHIVES: std::cell::RefCell<Option<OpenArchives>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Follows the outermost `payload_store::ReadScope`: packs opened by one read
+/// are reused until it ends, never by a later read.
+pub(super) fn reuse_archives(active: bool) {
+    ARCHIVES.with_borrow_mut(|open| *open = active.then(BTreeMap::new));
+}
+
+fn with_archive<T>(
+    root: &Path,
+    feature: &str,
+    read: impl FnOnce(&mut ZipArchive<BufReader<File>>) -> Result<T>,
+) -> Result<T> {
+    ARCHIVES.with_borrow_mut(|open| {
+        let Some(open) = open else {
+            return read(&mut archive(root, feature)?);
+        };
+        let key = root.join(feature);
+        if let Some(zip) = open.get_mut(&key) {
+            return read(zip);
+        }
+        let mut zip = archive(root, feature)?;
+        let value = read(&mut zip)?;
+        if open.len() < OPEN_ARCHIVES {
+            open.insert(key, zip);
+        }
+        Ok(value)
+    })
+}
+
 pub(super) fn object(
     conn: &Connection,
     root: &Path,
@@ -190,13 +225,15 @@ pub(super) fn object(
         [sha], |row| row.get(0)
     ).optional().map_err(storage)?;
     let Some(owner) = owner else { return Ok(None) };
-    let mut zip = archive(root, &owner)?;
-    let member = zip.by_name(&format!("objects/{sha}")).map_err(storage)?;
-    let mut bytes = Vec::new();
-    member
-        .take((ceiling as u64).saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(storage)?;
+    let bytes = with_archive(root, &owner, |zip| {
+        let member = zip.by_name(&format!("objects/{sha}")).map_err(storage)?;
+        let mut bytes = Vec::new();
+        member
+            .take((ceiling as u64).saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(storage)?;
+        Ok(bytes)
+    })?;
     require(
         format!("{:x}", Sha256::digest(&bytes)) == sha,
         "工作项正文摘要不匹配",

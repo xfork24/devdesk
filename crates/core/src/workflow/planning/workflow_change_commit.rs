@@ -104,6 +104,7 @@ impl Engine {
                 ),
                 &format!("workflow-history:{}", current.id),
             )?;
+            commit.withdraw_superseded_requests(&resources)?;
             commit.new_record(record("workflow_carry_forward",original.id.clone(),root.record.scope.clone(),original.step.clone(),1,None,
                 json!({"from_plan":root.instance.active_plan_revision_id,"to_plan":root.instance.active_plan_revision_id,"source_plan":original.plan_revision_id,"execution_id":original.id,"contract_digest":original.contract_digest,"input_digest":original.input_digest,"outputs":original.outputs,"reconciled_change_id":change_id}),true), &format!("carry-forward:{}",original.id))?;
             replaced.push(current.id.clone());
@@ -761,6 +762,9 @@ impl Engine {
         let mut used = BTreeSet::new();
         for original in &root.instance.steps {
             let resources = root.step(self, &original.id)?;
+            // Every request names the plan it was made under, so a step the
+            // change leaves alone needs a fresh request as well.
+            commit.withdraw_superseded_requests(&resources)?;
             if let Some(replacement) = next
                 .steps
                 .iter_mut()
@@ -892,9 +896,12 @@ impl Engine {
         }
         let _ = &changes;
         let mut children = BTreeSet::new();
-        for resources in &subtree {
-            if resources.record.id != root.record.id && children.insert(resources.record.id.clone())
-            {
+        for resources in subtree
+            .iter()
+            .filter(|resources| resources.record.id != root.record.id)
+        {
+            commit.withdraw_superseded_requests(resources)?;
+            if children.insert(resources.record.id.clone()) {
                 let child = WorkflowHeaderFacts {
                     record: resources.record.clone(),
                     instance: resources.instance.clone(),

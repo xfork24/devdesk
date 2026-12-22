@@ -22,6 +22,10 @@ mod service;
 #[cfg(test)]
 #[path = "delegation/structured_tests.rs"]
 mod structured_tests;
+mod summary;
+#[cfg(test)]
+#[path = "delegation/summary_tests.rs"]
+mod summary_tests;
 pub(crate) use service::{check_service_ticket, service_answer, service_binding, service_stop};
 
 fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
@@ -264,6 +268,19 @@ pub(super) fn dispatch(
         let mut rows = ledger::list(&engine, prefix)?;
         if let Some(root) = p["root"].as_str() {
             rows.retain(|r| r.value["root"] == root)
+        }
+        if p["summary"] == true && prefix != "entry:" {
+            // Another project's name is for the operator who runs both; every
+            // other reader, including a read-only session, gets the rows alone.
+            let name_peers = origin
+                .context(Some(project.to_owned()))
+                .is_ok_and(|context| {
+                    context
+                        .operator_identity()
+                        .is_some_and(|operator| operator.grant.is_none())
+                });
+            let items = summary::rows(workspace, rows, prefix == "in:", name_peers)?;
+            return Ok(json!({"items":items}));
         }
         return Ok(json!({"items":rows}));
     }

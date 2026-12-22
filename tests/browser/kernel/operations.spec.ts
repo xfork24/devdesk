@@ -470,3 +470,106 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
     ),
   ).toBe(true);
 });
+
+test("委托写明对方领域，原始记录展开后才读取", async ({ page }) => {
+  const reads: Record<string, unknown>[] = [];
+  await page.route("**/session/audit?self=1**", (route) =>
+    route.fulfill({ json: { operator: true, subject_id: "operator" } }),
+  );
+  await page.route("**/rpc", (route) => {
+    const { params: p, method, id } = route.request().postDataJSON();
+    const ok = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    if (method === "query.project_directory")
+      return ok({
+        projects: [{ id: "onboarding", title: "arch-utilities" }],
+        total_projects: 1,
+      });
+    if (method === "query.project_workflow_summary")
+      return ok({
+        tasks: [
+          {
+            root_instance_id: "goal",
+            title: "目标交付",
+            status: "completed",
+            decisions: [],
+          },
+        ],
+        snapshot: 1,
+        next_offset: null,
+      });
+    if (method === "query.workflow_delegation") {
+      reads.push(p);
+      const value = {
+        id: "ticket",
+        source: "onboarding",
+        root: "goal",
+        status: "accepted",
+        request: { request_key: "arch-utilities", destination: "engineering" },
+        peer: {
+          project_id: "engineering",
+          title: "arch-utilities",
+          domain_id: "software-development",
+        },
+      };
+      if (p.delegation_id)
+        return ok({
+          key: "out:ticket",
+          revision: 3,
+          value: {
+            ...value,
+            sample: "A".repeat(100_000),
+            finding: "需要逐字核对的结论。".repeat(1_000),
+          },
+        });
+      return ok({
+        items:
+          p.view === "sent" ? [{ key: "out:ticket", revision: 3, value }] : [],
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto("/?view=operations");
+  const summary = page.locator(".work-ticket > summary").first();
+  await expect(summary).toContainText(
+    "发往 software-development · arch-utilities",
+  );
+  await expect(summary).not.toContainText("arch-utilities · arch-utilities");
+  expect(reads.every((p) => p.summary === true && !p.delegation_id)).toBe(true);
+  await summary.click();
+  await page.getByText("原始委托与记录").first().click();
+  const record = page.locator(".work-ticket pre").first();
+  await expect(record).toContainText("编码内容共 100000 字符");
+  // Written findings stay whole: somebody signs for them.
+  await expect(record).toContainText("需要逐字核对的结论。".repeat(1_000));
+  expect((await record.innerText()).length).toBeLessThan(12_000);
+  expect(reads.at(-1)).toMatchObject({ view: "sent", delegation_id: "ticket" });
+});
+
+test("接单设置说明用途，没有入口时写明不接收委托", async ({ page }) => {
+  await page.route("**/session/audit?self=1**", (route) =>
+    route.fulfill({ json: { operator: true, subject_id: "operator" } }),
+  );
+  await page.route("**/rpc", (route) => {
+    const { method, id } = route.request().postDataJSON();
+    const ok = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    if (method === "query.project_directory")
+      return ok({
+        projects: [{ id: "alone", title: "单独项目" }],
+        total_projects: 1,
+      });
+    if (method === "query.project_workflow_summary")
+      return ok({ tasks: [], snapshot: 1, next_offset: null });
+    if (method === "query.workflow_delegation") return ok({ items: [] });
+    return route.fallback();
+  });
+  await page.goto("/?view=operations");
+  await page.getByRole("button", { name: "接单设置" }).first().click();
+  await expect(
+    page.getByText("只有当其他项目要把工作委托给本项目时才需要设置").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("本项目不接收其他项目的委托").first(),
+  ).toBeVisible();
+});

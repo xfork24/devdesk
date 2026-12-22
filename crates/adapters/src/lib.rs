@@ -82,6 +82,9 @@ mod feature_cache;
 #[path = "lifecycle/feature_pack/mod.rs"]
 mod feature_pack;
 pub use feature_cache::feature_read_scope;
+#[cfg(test)]
+#[path = "lifecycle/archive_plan_tests.rs"]
+mod archive_plan_tests;
 #[path = "lifecycle/feature_projection.rs"]
 mod feature_projection;
 #[path = "lifecycle/history_archive.rs"]

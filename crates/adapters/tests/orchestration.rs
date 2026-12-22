@@ -29,6 +29,8 @@ mod join_amendment;
 mod phase_gate;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
+#[path = "support/superseded_decisions.rs"]
+mod superseded_decisions;
 
 #[test]
 fn a_later_human_stop_survives_reconciliation_of_an_earlier_kernel_stop() {

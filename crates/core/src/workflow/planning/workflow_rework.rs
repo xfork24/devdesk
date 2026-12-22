@@ -760,6 +760,7 @@ impl Engine {
                 ),
                 &format!("workflow-history:{}", e.id),
             )?;
+            commit.withdraw_superseded_requests(&resources)?;
         }
         self.consume_native_rework_budgets(commit, root, affected)?;
         let parent_id = root.instance.parent_execution_id.as_deref().unwrap();
@@ -940,6 +941,7 @@ impl Engine {
             ),
             &format!("rework-parent-result:{}", call.id),
         )?;
+        commit.withdraw_superseded_requests(&resources)?;
         let mut next = call.clone();
         next.status = StepExecutionStatus::Running;
         next.outputs.clear();

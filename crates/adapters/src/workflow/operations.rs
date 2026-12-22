@@ -32,7 +32,9 @@ fn duration(intervals: &[Value], now: u64) -> u64 {
     total
 }
 
-const ROOTS: &str = r#"
+// Finished work comes from `UNION ALL` views without an indexed rowid, so every
+// joined record names its type and is matched by id.
+pub(crate) const ROOTS: &str = r#"
  SELECT json_object('root_instance_id',i.id,'owner_id',i.definition_id,'title',substr(i.name,1,180),
     'revision',i.revision,'created_at',i.created_at,'plan_revision_id',i.data->>'$.active_plan_revision_id',
     'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
@@ -49,14 +51,13 @@ const ROOTS: &str = r#"
        'message_id',a.data->>'$.request.rules.peer.message_id',
        'digest',a.data->>'$.request.rules.peer.digest',
        'kind',a.data->>'$.request.rules.peer.kind') END,
-    'improvement_request_id',i.refs->>'$.improvement_request',
-    'last_event_at',(SELECT max(time) FROM events WHERE target=i.id))
+    'improvement_request_id',i.refs->>'$.improvement_request')
  FROM governance_records i
- LEFT JOIN governance_records d ON d.rowid=(
-    SELECT rowid FROM governance_records WHERE type='workflow_driver' AND definition_id=i.id
+ LEFT JOIN governance_records d ON d.type='workflow_driver' AND d.id=(
+    SELECT id FROM governance_records WHERE type='workflow_driver' AND definition_id=i.id
       AND owner_project=?1 ORDER BY rowid DESC LIMIT 1)
- LEFT JOIN governance_records c ON c.rowid=(
-    SELECT rowid FROM governance_records WHERE type='workflow_completion' AND definition_id=i.id
+ LEFT JOIN governance_records c ON c.type='workflow_completion' AND c.id=(
+    SELECT id FROM governance_records WHERE type='workflow_completion' AND definition_id=i.id
       AND immutable=1 AND owner_project=?1 AND data->>'$.plan_revision_id'=i.data->>'$.active_plan_revision_id'
       ORDER BY rowid DESC LIMIT 1)
  LEFT JOIN governance_records a ON a.id='workflow-plan-admission:'||i.id AND a.owner_project=?1
@@ -111,19 +112,36 @@ pub(super) fn execution_info(
     Ok(info)
 }
 
+/// Bound per root so that the target reaches the index on both sides of the view.
+pub(crate) const LAST_EVENT: &str = "SELECT max(time) FROM events WHERE target=?1";
+
+/// A request can only be answered while its workflow is open, its plan is the
+/// active one and the execution it signs is still current. Records written
+/// before supersession withdrew them keep saying `pending`, including inside
+/// immutable archives, so the page reports what they mean now.
 const DECISIONS: &str = r#"
- SELECT json_object('id',d.id,'revision',d.revision,'instance_id',d.definition_id,'created_at',d.created_at,
-   'status',d.data->>'$.status','operation',d.data->>'$.request.operation',
-   'plan_revision_id',d.data->>'$.plan_revision_id','reason',substr(d.name,1,256),
-   'requester',d.data->>'$.operator.subject_id','reviewers',d.data->'$.request.reviewers',
-   'decision_by',d.data->>'$.request.decision_by','minimum_approvals',d.data->>'$.request.minimum_approvals',
-   'decision_deadline',d.data->>'$.request.decision_deadline','escalation',d.data->>'$.request.escalation',
-   'votes',d.data->'$.votes','delegations',d.data->'$.delegations',
-   'decision_ref',d.data->>'$.decision_ref')
- FROM governance_records d JOIN governance_records i ON i.id=d.definition_id
- WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2
-   AND d.type='workflow_pending_decision' AND d.owner_project=?1
- ORDER BY d.data->>'$.status'='pending' DESC,d.rowid DESC LIMIT ?3"#;
+ SELECT json_object('id',id,'revision',revision,'instance_id',definition_id,'created_at',created_at,
+   'status',state,'operation',data->>'$.request.operation',
+   'plan_revision_id',data->>'$.plan_revision_id','reason',substr(name,1,256),
+   'requester',data->>'$.operator.subject_id','reviewers',data->'$.request.reviewers',
+   'decision_by',data->>'$.request.decision_by','minimum_approvals',data->>'$.request.minimum_approvals',
+   'decision_deadline',data->>'$.request.decision_deadline','escalation',data->>'$.request.escalation',
+   'votes',data->'$.votes','delegations',data->'$.delegations',
+   'decision_ref',data->>'$.decision_ref')
+ FROM (
+   SELECT d.rowid AS position,d.id,d.revision,d.definition_id,d.created_at,d.name,d.data,
+     CASE WHEN d.data->>'$.status'='pending' AND (
+         i.data->>'$.status' IN ('completed','cancelled')
+         OR coalesce(i.data->>'$.cancel_requested',0)
+         OR d.data->>'$.plan_revision_id' IS NOT i.data->>'$.active_plan_revision_id'
+         OR (d.data->>'$.request.arguments.execution_id' IS NOT NULL AND NOT EXISTS(
+           SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=i.id
+             AND s.execution_id=d.data->>'$.request.arguments.execution_id'))
+       ) THEN 'withdrawn' ELSE d.data->>'$.status' END AS state
+   FROM governance_records d JOIN governance_records i ON i.id=d.definition_id
+   WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2
+     AND d.type='workflow_pending_decision' AND d.owner_project=?1)
+ ORDER BY state='pending' DESC,position DESC LIMIT ?3"#;
 
 const STEPS: &str = r#"
  SELECT json_object('instance_id',s.instance_id,'id',s.execution_id,'revision',s.step_revision,
@@ -325,6 +343,12 @@ pub(super) fn page(
     tasks.truncate(limit as usize);
     for item in &mut tasks {
         let root = item["root_instance_id"].as_str().unwrap().to_owned();
+        let last_event: Option<u64> = conn
+            .prepare_cached(LAST_EVENT)
+            .map_err(storage)?
+            .query_row([&root], |row| row.get(0))
+            .map_err(storage)?;
+        item["last_event_at"] = json!(last_event);
         let mut truncated = vec![];
         for (name, sql) in [
             ("decisions", DECISIONS),

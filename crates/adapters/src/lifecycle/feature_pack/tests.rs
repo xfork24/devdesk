@@ -626,3 +626,46 @@ fn deleting_one_archived_run_keeps_its_sibling_and_shared_entity() {
     assert!(evidence().is_empty());
     assert!(remaining().is_empty());
 }
+
+/// A work item's detail restores a few hundred bodies from one pack. Parsing
+/// the pack's directory again for each of them took longer than reading them.
+#[test]
+fn one_read_scope_opens_a_pack_once() {
+    let root = tempfile::tempdir().unwrap();
+    let feature = "6f1d9c53-0a6c-4c0e-9d0a-0d0c0b0a0908";
+    let bodies = [b"first".as_slice(), b"second".as_slice()];
+    let names = bodies.map(|body| format!("{:x}", Sha256::digest(body)));
+    let path = pack_path(root.path(), feature).unwrap();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut zip = ZipWriter::new(File::create(&path).unwrap());
+    for (name, body) in names.iter().zip(bodies) {
+        zip.start_file(format!("objects/{name}"), SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut zip, body).unwrap();
+    }
+    zip.finish().unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    initialize(&conn).unwrap();
+    conn.execute(
+        "INSERT INTO feature_archives VALUES(?1,'pack','project','[]','digest')",
+        [feature],
+    )
+    .unwrap();
+    for name in &names {
+        conn.execute(
+            "INSERT INTO feature_pack_objects VALUES(?1,?2)",
+            [name.as_str(), feature],
+        )
+        .unwrap();
+    }
+    let read = |index: usize| object(&conn, root.path(), &names[index], 64);
+    {
+        let _scope = payload_store::read_scope();
+        assert_eq!(read(0).unwrap().unwrap(), bodies[0]);
+        fs::rename(&path, path.with_extension("moved")).unwrap();
+        // Served by the pack this scope already opened.
+        assert_eq!(read(1).unwrap().unwrap(), bodies[1]);
+    }
+    // The next read looks at the files as they are now.
+    assert!(read(1).is_err());
+}

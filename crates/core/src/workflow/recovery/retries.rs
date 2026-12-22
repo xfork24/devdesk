@@ -665,6 +665,7 @@ impl Engine {
             );
             history.content_hash = content_digest(&history.refs, &history.data);
             commit.new_record(history, &format!("workflow-history:{}", current.id))?;
+            commit.withdraw_superseded_requests(&selected)?;
             let mut next = current.clone();
             // A new operator request starts its own clock on physical dispatch.
             // Automatic attempts and business rework retain their time limits.
@@ -957,6 +958,7 @@ impl Engine {
                         ));
                     }
                     self.cancel_quiescent_native_children(commit, execution)?;
+                    commit.withdraw_superseded_requests(&child.step(self, &execution.id)?)?;
                 }
                 if !matches!(
                     child.instance.status,

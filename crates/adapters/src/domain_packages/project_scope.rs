@@ -309,7 +309,8 @@ impl DomainPackages {
         }
     }
 
-    pub(super) fn project_domain(&self, project: &str) -> Result<Option<String>> {
+    /// The saved owner of a project, readable while its domain is off or switching.
+    pub fn project_domain(&self, project: &str) -> Result<Option<String>> {
         self.registry_connection()?
             .query_row(
                 "SELECT coalesce(p.id, '') FROM domain_projects d

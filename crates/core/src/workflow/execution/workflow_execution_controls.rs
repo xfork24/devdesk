@@ -71,22 +71,58 @@ impl WorkflowCommit<'_> {
     }
     /// A direct answer (including a delegated answer) supersedes the proposal to
     /// forward text. It never constitutes an approval of the proposed text.
-    fn withdraw_input_requests(
-        &mut self,
-        resources: &WorkflowResources,
-        cancelled: bool,
-    ) -> Result<()> {
-        if !cancelled && resources.execution.status != StepExecutionStatus::WaitingInput {
+    fn withdraw_answered_input_requests(&mut self, resources: &WorkflowResources) -> Result<()> {
+        if resources.execution.status != StepExecutionStatus::WaitingInput {
             return Ok(());
         }
+        let plan = &resources.instance.active_plan_revision_id;
+        let control = resources.instance.control_version;
+        self.withdraw_step_requests(
+            resources,
+            "原执行已通过正式输入入口收到答复",
+            |data| {
+                let request = &data["request"];
+                let args = &request["arguments"];
+                request["operation"] == "workflow.step.input"
+                    && data["plan_revision_id"] == *plan
+                    && args["plan_revision_id"] == *plan
+                    && args["control_version"] == control
+                    && args["instance_id"]
+                        .as_str()
+                        .is_none_or(|v| v == resources.record.id)
+                    && args["step"]
+                        .as_str()
+                        .is_none_or(|v| v == resources.execution.step)
+                    && args["expected_step_revision"]
+                        .as_u64()
+                        .is_some_and(|expected| expected <= resources.step.revision)
+            },
+        )
+    }
+    /// A request signs one exact execution under one plan. Once either is
+    /// replaced or cancelled nobody can answer it, whatever it asked for.
+    pub(crate) fn withdraw_superseded_requests(
+        &mut self,
+        resources: &WorkflowResources,
+    ) -> Result<()> {
+        self.withdraw_step_requests(
+            resources,
+            "原执行或计划已被替代或取消，此请求无需再决定",
+            |_| true,
+        )
+    }
+    fn withdraw_step_requests(
+        &mut self,
+        resources: &WorkflowResources,
+        reason: &str,
+        eligible: impl Fn(&Value) -> bool,
+    ) -> Result<()> {
         let waiting = one(
             self.engine.store.as_ref(),
             "workflow_step_decisions",
             &resources.execution.id,
         )?;
         self.witness([version(&waiting)])?;
-        let instance = &resources.instance;
-        let control = instance.control_version;
         for raw in waiting
             .value
             .as_ref()
@@ -94,51 +130,24 @@ impl WorkflowCommit<'_> {
             .into_iter()
             .flatten()
         {
-            let request = &raw["data"]["request"];
-            let args = &request["arguments"];
-            // Requesting cancellation increments the control version before
-            // observation can stop the execution. No earlier round is eligible.
-            let before_cancel = cancelled
-                && instance.cancel_requested
-                && args["control_version"]
-                    .as_u64()
-                    .and_then(|v| v.checked_add(1))
-                    == Some(control);
-            let matching_revision = args["expected_step_revision"]
-                .as_u64()
-                .is_some_and(|expected| expected <= resources.step.revision);
-            if raw["type"] != "workflow_pending_decision"
-                || raw["definition_id"] != resources.record.id
-                || raw["data"]["status"] != "pending"
-                || !raw["data"]["decision_ref"].is_null()
-                || raw["data"]["plan_revision_id"] != instance.active_plan_revision_id
-                || request["operation"] != "workflow.step.input"
-                || args["plan_revision_id"] != instance.active_plan_revision_id
-                || args["instance_id"]
-                    .as_str()
-                    .is_some_and(|v| v != resources.record.id)
-                || args["execution_id"] != resources.execution.id
-                || args["step"]
-                    .as_str()
-                    .is_some_and(|v| v != resources.execution.step)
-                || !matching_revision
-                || (args["control_version"] != control && !before_cancel)
+            let pending = ConfigurationRecord::from_storage(raw.clone())?;
+            let resource = ResourceKey::new("governance", &pending.id);
+            if pending.definition_id != resources.record.id
+                || pending.data["status"] != "pending"
+                || !pending.data["decision_ref"].is_null()
+                || !eligible(&pending.data)
+                || self.contains_change(&resource)
             {
                 continue;
             }
-            let pending = ConfigurationRecord::from_storage(raw.clone())?;
             let original = ResourceSnapshot {
-                resource: ResourceKey::new("governance", &pending.id),
+                resource,
                 revision: pending.revision,
                 value: Some(raw.clone()),
             };
             let mut data = pending.data.clone();
             data["status"] = json!("withdrawn");
-            data["resolution_reason"] = json!(if cancelled {
-                "等待补件的执行已取消或被新轮次替代"
-            } else {
-                "原执行已通过正式输入入口收到答复"
-            });
+            data["resolution_reason"] = json!(reason);
             data["resolution"] = json!({
                 "method":self.method,"command_id":self.command.command_id,
                 "turn_id":resources.execution.turn_id,"step_revision":resources.step.revision,
@@ -322,7 +331,6 @@ impl WorkflowCommit<'_> {
         if can_cancel {
             next.status = StepExecutionStatus::Cancelled;
             next.finished = Some(now());
-            self.withdraw_input_requests(resources, true)?;
             self.step(resources, &mut next)?;
         } else {
             self.witness(resources.reads.versions().iter().cloned())?;
@@ -826,7 +834,7 @@ impl Engine {
                     session.revision
                 };
                 commit.runtime_intent(resources,&next,"conversation.send",session_id,Some(session_revision),json!({"client_message_id":format!("{}:{}",next.id,next.sequence),"input":rendered}))?;
-                commit.withdraw_input_requests(resources, false)?;
+                commit.withdraw_answered_input_requests(resources)?;
                 if technical {
                     self.reopen_native_ancestors(&mut commit, root)?;
                     if root.instance.status == StepExecutionStatus::Failed {
@@ -936,7 +944,7 @@ impl Engine {
             _ => return Err(err("method_not_found", "未知执行控制")),
         };
         if next.id != resources.execution.id {
-            commit.withdraw_input_requests(resources, true)?;
+            commit.withdraw_superseded_requests(resources)?;
         }
         commit.decision(
             root,

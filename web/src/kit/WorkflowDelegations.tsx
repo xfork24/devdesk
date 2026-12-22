@@ -1,6 +1,8 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { DomainProvider } from "../sdk/context";
 import {
+  delegationParty,
+  recordText,
   useDelegationRecords,
   type RecordRow,
   type Submit,
@@ -62,6 +64,11 @@ function Register({
   return (
     <details open={inline}>
       <summary>接单入口（{rows.length}）</summary>
+      <p>
+        只有当其他项目要把工作委托给本项目时才需要设置：登记本项目接哪类工作、用哪个流程承接、允许哪些项目发来，以及是否自动受理。
+        {rows.length === 0 &&
+          "目前没有入口，本项目不接收其他项目的委托，自身的工作不受影响。"}
+      </p>
       {rows.slice(page * 10, page * 10 + 10).map((row) => (
         <p key={row.key}>
           {row.value.name} · {row.value.automatic ? "自动受理" : "人工受理"} ·{" "}
@@ -180,18 +187,66 @@ function Register({
   );
 }
 
+type ReadOriginal = ReturnType<typeof useDelegationRecords>["original"];
+
+function OriginalRecord({
+  row,
+  incoming,
+  read,
+}: {
+  row: RecordRow;
+  incoming: boolean;
+  read: ReadOriginal;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>原始委托与记录</summary>
+      {open && (
+        <OriginalText
+          key={row.revision}
+          load={() => read(row, incoming).then(recordText)}
+        />
+      )}
+    </details>
+  );
+}
+
+function OriginalText({ load }: { load: () => Promise<string> }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  // The caller remounts this for each opened revision, so one read is enough.
+  const [start] = useState(() => load);
+  useEffect(() => {
+    let current = true;
+    start().then(
+      (value) => current && setText(value),
+      (failure) => current && setError(String(failure)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [start]);
+  if (error) return <p role="alert">读取原始记录失败 · {error}</p>;
+  return text ? <pre>{text}</pre> : <p role="status">正在读取原始记录…</p>;
+}
+
 function Ticket({
   row,
   incoming,
   projectId,
   submit,
+  original,
   busy,
+  names,
 }: {
   row: RecordRow;
   incoming: boolean;
   projectId: string;
   submit: Submit;
+  original: ReadOriginal;
   busy: boolean;
+  names?: ReadonlyMap<string, string>;
 }) {
   const [reason, setReason] = useState("");
   const [input, setInput] = useState("");
@@ -220,8 +275,9 @@ function Ticket({
       </h4>
       <p>
         {incoming ? "委托方" : "接收方"}{" "}
-        {incoming ? value.source : value.request?.destination} ·{" "}
-        {value.request?.request_key}
+        {delegationParty({ row, incoming }, names)}
+        {" · 项目编号 "}
+        {incoming ? value.source : value.request?.destination}
       </p>
       {value.deadline && (
         <p>截止 {new Date(value.deadline).toLocaleString()}</p>
@@ -248,13 +304,10 @@ function Ticket({
       {value.report && (
         <details open={value.status === "reported"}>
           <summary>执行回报</summary>
-          <pre>{JSON.stringify(value.report, null, 2)}</pre>
+          <pre>{recordText(value.report)}</pre>
         </details>
       )}
-      <details>
-        <summary>原始委托与记录</summary>
-        <pre>{JSON.stringify(value, null, 2)}</pre>
-      </details>
+      <OriginalRecord row={row} incoming={incoming} read={original} />
       {canAccept && (
         <button
           type="button"
@@ -399,7 +452,7 @@ function Ticket({
 
 function Panel(options: DelegationOptions) {
   const { root, questionsOnly, managementOnly, projectId } = options;
-  const { rows, error, notice, busy, submit, reload } =
+  const { rows, error, notice, busy, submit, original, reload } =
     useDelegationRecords(options);
   if (questionsOnly && !rows?.sent.length && !error && !notice) return null;
   const views: ("received" | "sent")[] = root ? ["sent"] : ["received", "sent"];
@@ -434,6 +487,7 @@ function Panel(options: DelegationOptions) {
                   incoming={view === "received"}
                   projectId={projectId}
                   submit={submit}
+                  original={original}
                   busy={busy}
                 />
               ))}
@@ -522,7 +576,6 @@ export function WorkTickets({
     <div className="work-tickets">
       {tickets.slice(current * 5, current * 5 + 5).map(({ row, incoming }) => {
         const { value } = row;
-        const other = incoming ? value.source : value.request?.destination;
         return (
           <details
             key={row.key + ":" + (value.question?.id ?? "")}
@@ -531,8 +584,8 @@ export function WorkTickets({
             <summary>
               <span className="work-tag">{incoming ? "受托" : "委托"}</span>
               <span>
-                {incoming ? "来自" : "发往"} {names?.get(other) ?? other} ·{" "}
-                {value.request?.request_key ?? value.request?.entry}
+                {incoming ? "来自" : "发往"}{" "}
+                {delegationParty({ row, incoming }, names)}
               </span>
               <strong>{labels[value.status] ?? value.status}</strong>
             </summary>
@@ -541,7 +594,9 @@ export function WorkTickets({
               incoming={incoming}
               projectId={projectId}
               submit={state.submit}
+              original={state.original}
               busy={state.busy}
+              names={names}
             />
           </details>
         );

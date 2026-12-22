@@ -46,7 +46,12 @@ export function useDelegationRecords({
           (
             await request(
               "query.workflow_delegation",
-              { project_id: projectId, view, ...(root ? { root } : {}) },
+              {
+                project_id: projectId,
+                view,
+                summary: true,
+                ...(root ? { root } : {}),
+              },
               { fresh: true, signal: lifetime.signal },
             )
           ).items as RecordRow[];
@@ -128,6 +133,19 @@ export function useDelegationRecords({
       setBusy(false);
     }
   };
+  /** List rows leave out the frozen request and its samples; read one on demand. */
+  const original = async (row: RecordRow, incoming: boolean) =>
+    (
+      await request(
+        "query.workflow_delegation",
+        {
+          project_id: projectId,
+          view: incoming ? "received" : "sent",
+          delegation_id: row.value.id,
+        },
+        { fresh: true },
+      )
+    ).value as Row;
   const reload = () => {
     setError("");
     setNotice("");
@@ -139,8 +157,45 @@ export function useDelegationRecords({
     notice,
     busy,
     submit,
+    original,
     reload,
   };
+}
+
+/**
+ * Who the work came from or went to. The two projects of a commission usually
+ * share a title, so the domain has to say which one is meant.
+ */
+export function delegationParty(
+  { row, incoming }: LinkedTicket,
+  names?: ReadonlyMap<string, string>,
+) {
+  const { source, request, peer } = row.value;
+  const id = incoming ? source : request?.destination;
+  const title = peer?.title ?? names?.get(id) ?? id;
+  const party = [peer?.domain_id, title].filter(Boolean).join(" · ");
+  const subject = request?.request_key ?? request?.entry;
+  return subject && subject !== title ? `${party} · ${subject}` : party;
+}
+
+const encodedRun = /[A-Za-z0-9+/_=-]{1024,}/g;
+/**
+ * A record can embed whole images; showing them freezes the page. Only such
+ * encoded runs are shortened, since a signer has to read every written word.
+ */
+export function recordText(value: Row) {
+  return JSON.stringify(
+    value,
+    (_key, field: unknown) =>
+      typeof field === "string"
+        ? field.replace(
+            encodedRun,
+            (run) =>
+              `${run.slice(0, 64)}…（编码内容共 ${run.length} 字符，此处只显示开头）`,
+          )
+        : field,
+    2,
+  );
 }
 
 export type LinkedTicket = { row: RecordRow; incoming: boolean };

@@ -5620,6 +5620,96 @@ fn manual_retry_replaces_only_a_cancelled_child_without_replaying_its_sibling() 
     cancelled_child_replacement("workflow.step.retry");
 }
 
+#[test]
+fn child_rework_withdraws_the_unanswered_request_for_the_old_parent_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let gate = |key: &str, executor: Value| {
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
+            {"key":key,"name":"确认","stage":"work","executor":executor,"confirmation":"human"}]})
+    };
+    let child = publish(&engine, gate("gate", json!({"type":"control"})));
+    let parent = publish(
+        &engine,
+        gate(
+            "call",
+            json!({"type":"workflow","workflow_ref":child["id"]}),
+        ),
+    );
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"父结果待确认"}),
+    )
+    .unwrap();
+    let run = command(
+        &engine,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":parent["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap();
+    control_fixture::evaluate(&engine).unwrap();
+    control_fixture::evaluate(&engine).unwrap();
+    let member = engine
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .iter()
+        .find(|r| {
+            r.r#type == "workflow_instance"
+                && r.data["parent_execution_id"] == instance(&engine, &run["id"])["steps"][0]["id"]
+        })
+        .unwrap()
+        .id
+        .clone();
+    // The child already delivered once and the call waits for its confirmation;
+    // seeding that state avoids replaying a whole reviewed child here.
+    engine
+        .store
+        .seed_fixture_state(None, &mut |state| {
+            let root = state
+                .governance
+                .iter_mut()
+                .find(|r| r.id == run["id"].as_str().unwrap())
+                .unwrap();
+            root.data["steps"][0]["status"] = json!("waiting_confirmation");
+            root.revision += 1;
+            root.content_hash = content_digest(&root.refs, &root.data);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let current = instance(&engine, &run["id"]);
+    let call = &current["steps"][0];
+    assert_eq!(call["status"], "waiting_confirmation");
+    let request = command(&engine, "workflow.decision.request", run["id"].as_str(), json!({
+        "operation":"workflow.step.accept","reason":"请核对子流程结果",
+        "arguments":{"instance_id":run["id"],"plan_revision_id":current["active_plan_revision_id"],"step":"call","execution_id":call["id"],"input_digest":call["input_digest"],"outputs":call["outputs"]},
+        "interaction":{"title":"确认结果","background":"子流程已完成","requested_action":"确认当前结果","completed_work":"子流程已产生结果","review_summary":"当前检查通过","materials":[],"evidence":[{"label":"当前执行","purpose":"核对执行结果","instance_id":run["id"],"execution_id":call["id"]}]}
+    }))
+    .unwrap();
+    command(
+        &engine,
+        "workflow.step.rework",
+        Some(&member),
+        json!({"step":"gate"}),
+    )
+    .unwrap();
+    let reopened = &instance(&engine, &run["id"])["steps"][0];
+    assert_eq!(reopened["id"], call["id"]);
+    assert_eq!(reopened["status"], "running");
+    let state = engine.store.snapshot().unwrap();
+    assert_eq!(
+        state
+            .configuration(request["id"].as_str().unwrap())
+            .unwrap()
+            .data["status"],
+        "withdrawn"
+    );
+}
+
 fn cancelled_child_replacement(operation: &str) {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path());

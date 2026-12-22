@@ -61,6 +61,7 @@ pub(super) fn read_scope() -> ReadScope {
             return false;
         }
         *scope = Some(BTreeMap::new());
+        feature_pack::reuse_archives(true);
         true
     }))
 }
@@ -69,6 +70,7 @@ impl Drop for ReadScope {
     fn drop(&mut self) {
         if self.0 {
             OPEN_PACKS.with_borrow_mut(|scope| *scope = None);
+            feature_pack::reuse_archives(false);
         }
     }
 }

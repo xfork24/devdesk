@@ -1675,6 +1675,7 @@ fn operations_uses_single_root_deduplicated_wait_time_and_scope() {
             json!({"started":start,"finished":stop}),
         );
     }
+    conn.execute("UPDATE governance_records SET data=json_set(data,'$.plan_revision_id','frozen-plan') WHERE type='workflow_pending_decision'", []).unwrap();
     let val = query(&p).unwrap();
     let task = &val["tasks"][0];
     assert_eq!(val["tasks"].as_array().unwrap().len(), 1);
@@ -1690,6 +1691,78 @@ fn operations_uses_single_root_deduplicated_wait_time_and_scope() {
     p["snapshot"] = Value::Null;
     p["project_id"] = json!(OTHER);
     assert!(query(&p).is_err());
+}
+
+#[test]
+fn operations_only_counts_decisions_that_can_still_be_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(dir.path(), PROJECT, "");
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.status','approved') WHERE type='workflow_pending_decision'",
+        [],
+    )
+    .unwrap();
+    let request = |plan: &str, execution: &str| json!({"status":"pending","plan_revision_id":plan,"request":{"operation":"workflow.step.confirm","arguments":{"execution_id":execution}}});
+    for (key, data) in [
+        (
+            "replaced-execution",
+            request("frozen-plan", "execution-of-the-first-round"),
+        ),
+        ("replaced-plan", request("earlier-plan", "execution-0")),
+        ("open", request("frozen-plan", "execution-0")),
+        (
+            "plan-change",
+            json!({"status":"pending","plan_revision_id":"frozen-plan","request":{"operation":"workflow.change.apply","arguments":{}}}),
+        ),
+    ] {
+        record(
+            &conn,
+            PROJECT,
+            key,
+            "workflow_pending_decision",
+            "root",
+            data,
+        );
+    }
+    let task = || {
+        store
+            .operational_read(
+                "query.project_workflow_summary",
+                &json!({"project_id":PROJECT,"view":"operations","root_instance_id":"root"}),
+            )
+            .unwrap()["tasks"][0]
+            .clone()
+    };
+    let statuses = |task: &Value| {
+        task["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d["id"].as_str().unwrap().to_owned(),
+                    d["status"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let running = task();
+    assert_eq!(running["pending"], 2);
+    let seen = statuses(&running);
+    assert_eq!(seen["open"], "pending");
+    assert_eq!(seen["plan-change"], "pending");
+    assert_eq!(seen["replaced-execution"], "withdrawn");
+    assert_eq!(seen["replaced-plan"], "withdrawn");
+    for status in ["completed", "cancelled"] {
+        conn.execute(
+            "UPDATE governance_records SET data=json_set(data,'$.status',?1) WHERE id='root'",
+            [status],
+        )
+        .unwrap();
+        let finished = task();
+        assert_eq!(finished["pending"], 0, "{status}");
+        assert!(statuses(&finished).values().all(|s| s != "pending"));
+    }
 }
 
 #[test]

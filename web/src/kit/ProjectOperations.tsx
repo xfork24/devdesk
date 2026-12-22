@@ -197,6 +197,7 @@ export function ProjectOperations({
         {operator && !root && (
           <ActionButton
             aria-expanded={registration}
+            title="设置哪些项目可以把工作委托给本项目"
             onClick={() => setRegistration((x) => !x)}
           >
             接单设置

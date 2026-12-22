@@ -332,6 +332,9 @@ impl<'a> WorkflowCommit<'a> {
     pub fn step(&mut self, resources: &WorkflowResources, next: &mut StepExecution) -> Result<()> {
         self.engine.refresh_execution_time(resources, next)?;
         self.witness(resources.reads.versions().iter().cloned())?;
+        if next.status == StepExecutionStatus::Cancelled {
+            self.withdraw_superseded_requests(resources)?;
+        }
         self.change(resources.changed_step(self.engine.store.as_ref(), next)?)
     }
     pub fn has_changes(&self) -> bool {

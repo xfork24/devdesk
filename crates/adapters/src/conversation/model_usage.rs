@@ -44,6 +44,79 @@ fn packed_providers(
     serde_json::to_string(&providers).map_err(storage)
 }
 
+/// Restrict request associations to Host-written fields. One Turn remains
+/// one row even when an improvement retains multiple references to a run. Every
+/// joined record names its type: archives are views without a planner estimate,
+/// and an untyped join reads all of them.
+pub(crate) const TURNS: &str = r#"
+        WITH runs AS (
+            SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
+                s.owner_id,s.agent,coalesce((SELECT json_extract(o.data,'$.turn_thread') FROM governance_records o
+                    WHERE o.type='conversation_open_intent' AND o.definition_id=t.id LIMIT 1),
+                    s.external_session) AS external_session,s.harness,
+                json_extract(a.refs,'$.role_ref') AS role,
+                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
+                         json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
+                json_extract(s.runtime_binding,'$.agent_configuration.model_revision_id') AS model_ref,
+                json_extract(s.runtime_binding,'$.model') AS model,
+                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.model_provider'),
+                         ?10 ->> json_extract(s.runtime_binding,'$.agent_configuration.agent_ref')) AS provider,
+                json_extract(src.data,'$.instance_id') AS instance,
+                json_extract(src.data,'$.execution_id') AS execution,
+                json_extract(src.data,'$.plan_revision_id') AS plan,
+                json_extract(src.data,'$.step') AS step,
+                coalesce(json_extract(w.data,'$.root_instance_id'),json_extract(src.data,'$.instance_id')) AS root
+            FROM turns t JOIN sessions s ON s.id=t.session_id AND s.project_id=t.project_id
+            LEFT JOIN source_definitions a ON a.reference=s.agent
+            LEFT JOIN governance_records src ON src.type IN ('configured_session','controller_session')
+                AND src.id='formal-session-source:'||s.id AND src.immutable=1
+            LEFT JOIN governance_records w ON w.type IN ('workflow_instance','workflow_controller')
+                AND w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
+            WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
+              AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
+        ), requests AS (
+            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
+        ), rounds AS (
+            SELECT id,data FROM requests UNION ALL
+            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
+        ), request_runs AS MATERIALIZED (
+            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
+                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
+                                    'use_execution_id','feedback_execution_id','review_execution_id')
+            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.independent_review.run_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
+                WHERE v.type='object'
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
+                WHERE v.type='object'
+        ), attributed AS (
+            SELECT *,(
+                SELECT json_group_array(id ORDER BY id) FROM (
+                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
+                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
+                    UNION
+                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
+                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
+                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
+                          AND feedback.owner_project=?1 AND item.type='text'
+                    UNION
+                    SELECT id FROM request_runs WHERE root=runs.root
+                )
+            ) AS improvements FROM runs
+        )
+        SELECT json_object('turn_id',id,'session_id',session_id,'owner_id',owner_id,'status',status,'started',started,'finished',finished,
+            'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
+            'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
+            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
+            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
+        FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
+          AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
+        ORDER BY session_id,serial,id
+"#;
+
 pub(crate) fn page(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -110,74 +183,7 @@ pub(crate) fn page(
         filters.map(|key| p[key].as_str()),
     )));
     let providers = packed_providers(conn, catalog, project, through)?;
-    // Restrict request associations to Host-written fields. One Turn remains
-    // one row even when an improvement retains multiple references to a run.
-    let mut query=conn.prepare_cached(r#"
-        WITH runs AS (
-            SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
-                s.owner_id,s.agent,coalesce((SELECT json_extract(o.data,'$.turn_thread') FROM governance_records o
-                    WHERE o.type='conversation_open_intent' AND o.definition_id=t.id LIMIT 1),
-                    s.external_session) AS external_session,s.harness,
-                json_extract(a.refs,'$.role_ref') AS role,
-                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
-                         json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
-                json_extract(s.runtime_binding,'$.agent_configuration.model_revision_id') AS model_ref,
-                json_extract(s.runtime_binding,'$.model') AS model,
-                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.model_provider'),
-                         ?10 ->> json_extract(s.runtime_binding,'$.agent_configuration.agent_ref')) AS provider,
-                json_extract(src.data,'$.instance_id') AS instance,
-                json_extract(src.data,'$.execution_id') AS execution,
-                json_extract(src.data,'$.plan_revision_id') AS plan,
-                json_extract(src.data,'$.step') AS step,
-                coalesce(json_extract(w.data,'$.root_instance_id'),json_extract(src.data,'$.instance_id')) AS root
-            FROM turns t JOIN sessions s ON s.id=t.session_id AND s.project_id=t.project_id
-            LEFT JOIN source_definitions a ON a.reference=s.agent
-            LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
-            LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
-            WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
-              AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
-        ), requests AS (
-            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
-        ), rounds AS (
-            SELECT id,data FROM requests UNION ALL
-            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
-        ), request_runs AS MATERIALIZED (
-            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
-                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
-                                    'use_execution_id','feedback_execution_id','review_execution_id')
-            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
-            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
-            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
-            UNION ALL SELECT id,json_extract(data,'$.independent_review.run_id') FROM rounds
-            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
-            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
-                WHERE v.type='object'
-            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
-                WHERE v.type='object'
-        ), attributed AS (
-            SELECT *,(
-                SELECT json_group_array(id ORDER BY id) FROM (
-                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
-                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
-                    UNION
-                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
-                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
-                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
-                          AND feedback.owner_project=?1 AND item.type='text'
-                    UNION
-                    SELECT id FROM request_runs WHERE root=runs.root
-                )
-            ) AS improvements FROM runs
-        )
-        SELECT json_object('turn_id',id,'session_id',session_id,'owner_id',owner_id,'status',status,'started',started,'finished',finished,
-            'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
-            'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
-            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
-            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
-        FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
-          AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
-        ORDER BY session_id,serial,id
-    "#).map_err(storage)?;
+    let mut query = conn.prepare_cached(TURNS).map_err(storage)?;
     let rows = query
         .query_map(
             params![
@@ -612,6 +618,40 @@ fn interaction_wait(conn: &Connection, turn: &Value) -> Result<Option<u64>> {
     Ok(Some(ms))
 }
 
+const TIMING: &str = r#"
+      WITH obs AS (
+        SELECT json_extract(value,'$[0]') AS at, json_extract(value,'$[1]') AS kind, value AS item
+        FROM json_each(?3)
+      ), native AS (
+        SELECT min(at) FILTER(WHERE kind='admitted') AS a,max(at) FILTER(WHERE kind='terminal') AS b FROM obs
+      ), tools AS (
+        SELECT at,replace(replace(json_extract(item,'$[2]'),':tool_execution_start',''),':tool_execution_end','') AS id,
+          (json_extract(item,'$[3]') LIKE '%:started' OR json_extract(item,'$[3]') LIKE '%:tool_execution_start') AS started
+        FROM obs WHERE kind='tool'
+      ), spans AS (
+        SELECT 'tool' AS kind,min(at) FILTER(WHERE started) AS x,max(at) FILTER(WHERE NOT started) AS y FROM tools GROUP BY id
+        UNION ALL SELECT 'wait',created_at,answered_at FROM interactions WHERE session_id=?2 AND turn_id=?1
+      ), points AS (
+        SELECT a AS t FROM native UNION SELECT b FROM native UNION SELECT x FROM spans UNION SELECT y FROM spans
+      ), slices AS (
+        SELECT t,lead(t) OVER(ORDER BY t)-t AS duration FROM points
+      ), categories AS (
+        SELECT duration, CASE
+          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='wait' AND x<=t AND y>t) THEN 'wait'
+          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='tool' AND x<=t AND y>t) THEN 'tool'
+          ELSE 'residual' END AS category
+        FROM slices,native WHERE a<=t AND t<b
+      )
+      SELECT CASE WHEN a IS NULL OR b IS NULL OR b<a OR EXISTS(
+        SELECT 1 FROM spans WHERE x IS NULL OR y IS NULL OR y<x OR x<a OR y>b)
+        THEN 'null' ELSE json_object('provider_observed_ms',b-a,'model_inference_ms',NULL,
+        'observed_tool_calls',(SELECT count(*) FROM spans WHERE kind='tool'),
+        'tool_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='tool'),
+        'wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='wait'),
+        'provider_excluding_tools_and_wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='residual')) END
+      FROM native
+"#;
+
 fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     // A history entry can itself contain an external poll value. Resolve both
     // layers, but never fetch the frozen session, turn or authority bodies.
@@ -666,39 +706,12 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
         }
     }
     let events = serde_json::to_string(&events).map_err(storage)?;
-    let raw:String=conn.query_row(r#"
-      WITH obs AS (
-        SELECT json_extract(value,'$[0]') AS at, json_extract(value,'$[1]') AS kind, value AS item
-        FROM json_each(?3)
-      ), native AS (
-        SELECT min(at) FILTER(WHERE kind='admitted') AS a,max(at) FILTER(WHERE kind='terminal') AS b FROM obs
-      ), tools AS (
-        SELECT at,replace(replace(json_extract(item,'$[2]'),':tool_execution_start',''),':tool_execution_end','') AS id,
-          (json_extract(item,'$[3]') LIKE '%:started' OR json_extract(item,'$[3]') LIKE '%:tool_execution_start') AS started
-        FROM obs WHERE kind='tool'
-      ), spans AS (
-        SELECT 'tool' AS kind,min(at) FILTER(WHERE started) AS x,max(at) FILTER(WHERE NOT started) AS y FROM tools GROUP BY id
-        UNION ALL SELECT 'wait',created_at,answered_at FROM interactions WHERE session_id=?2 AND turn_id=?1
-      ), points AS (
-        SELECT a AS t FROM native UNION SELECT b FROM native UNION SELECT x FROM spans UNION SELECT y FROM spans
-      ), slices AS (
-        SELECT t,lead(t) OVER(ORDER BY t)-t AS duration FROM points
-      ), categories AS (
-        SELECT duration, CASE
-          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='wait' AND x<=t AND y>t) THEN 'wait'
-          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='tool' AND x<=t AND y>t) THEN 'tool'
-          ELSE 'residual' END AS category
-        FROM slices,native WHERE a<=t AND t<b
-      )
-      SELECT CASE WHEN a IS NULL OR b IS NULL OR b<a OR EXISTS(
-        SELECT 1 FROM spans WHERE x IS NULL OR y IS NULL OR y<x OR x<a OR y>b)
-        THEN 'null' ELSE json_object('provider_observed_ms',b-a,'model_inference_ms',NULL,
-        'observed_tool_calls',(SELECT count(*) FROM spans WHERE kind='tool'),
-        'tool_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='tool'),
-        'wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='wait'),
-        'provider_excluding_tools_and_wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='residual')) END
-      FROM native
-    "#,params![turn,session,events],|r|r.get(0)).map_err(storage)?;
+    // One page asks this for each of its turns.
+    let raw: String = conn
+        .prepare_cached(TIMING)
+        .map_err(storage)?
+        .query_row(params![turn, session, events], |row| row.get(0))
+        .map_err(storage)?;
     serde_json::from_str(&raw).map_err(storage)
 }
 

@@ -573,6 +573,7 @@ impl Engine {
             history,
             &format!("workflow-history:{}", failed.execution.id),
         )?;
+        commit.withdraw_superseded_requests(failed)?;
         commit.new_record(crate::governance::record("workflow_carry_forward",original.id.clone(),root.record.scope.clone(),
             original.step.clone(),1,None,json!({"from_plan":root.instance.active_plan_revision_id,"to_plan":root.instance.active_plan_revision_id,
                 "source_plan":original.plan_revision_id,"execution_id":original.id,"contract_digest":original.contract_digest,
