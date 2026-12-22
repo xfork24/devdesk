@@ -5,6 +5,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 mod auth;
+pub(crate) mod preflight;
 pub(crate) mod publication;
 mod repositories;
 pub use auth::GitHubAuthStatus;

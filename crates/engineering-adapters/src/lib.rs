@@ -6,6 +6,7 @@ pub mod github;
 #[path = "github/delivery.rs"]
 pub mod github_delivery;
 mod handoff;
+mod preflight;
 #[path = "storage/migration.rs"]
 mod storage_migration;
 #[path = "execution/command_tests.rs"]
@@ -296,6 +297,8 @@ impl PlatformExtension for EngineeringPlatformExtension {
     ) -> Result<Option<Value>> {
         let host_root = ctx.host_root_path();
         match method {
+            // Asked by the Host only; not an RPC a client can call.
+            "extension.preflight" => preflight::run(ctx, &host_root, &params).map(Some),
             "query.core.git.head" => Ok(Some(git::local_git(&params, false)?)),
             "query.core.git.diff" => Ok(Some(git::local_git(&params, true)?)),
             "github.auth_status" => {

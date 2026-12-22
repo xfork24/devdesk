@@ -98,6 +98,25 @@ const PACKAGE_TEMPLATE: [(&str, &str, &[u8]); 13] = [
     template_file!("tests/package.test.mjs", "tests/package.test.mjs", "100644"),
 ];
 
+/// The digest of the build SDK a new repository starts with, checked against the
+/// checksum file that ships beside it.
+pub(super) fn template_revision() -> Result<String> {
+    let file = |name: &str| {
+        PACKAGE_TEMPLATE
+            .iter()
+            .find(|(path, ..)| *path == name)
+            .map(|(_, _, bytes)| *bytes)
+            .unwrap_or_default()
+    };
+    let digest = format!("{:x}", Sha256::digest(file(BUILD_SDK)));
+    let declared = String::from_utf8_lossy(file(".devdesk/ci/sdk.tar.gz.sha256")).into_owned();
+    require(
+        declared.split_whitespace().next() == Some(digest.as_str()),
+        "内置的领域包模板与其校验和不一致",
+    )?;
+    Ok(digest)
+}
+
 /// A provisional package id from the repository name; the developer sets the
 /// signed id later, `domain.json` is not a managed file.
 fn package_id(repository: &str) -> String {
