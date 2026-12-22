@@ -43917,6 +43917,17 @@
           "key": "acceptance",
           "name": "Business Acceptance of the Trial (H2)"
         }
+      }
+    ],
+    "domain-onboarding.spec.trial_acceptance:2": [
+      {
+        "reference": "domain-onboarding.trial_acceptance:2",
+        "name": "Isolated Trial & Independent Business Acceptance",
+        "type": "delivery_type",
+        "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
       },
       {
         "reference": "domain-onboarding.onboarding:16",
@@ -44091,7 +44102,9 @@
           "name": "Rollout Approval (H3)"
         },
         "port": "acceptance"
-      },
+      }
+    ],
+    "domain-onboarding.trial_acceptance:2": [
       {
         "reference": "domain-onboarding.onboarding:16",
         "name": "Domain Service Onboarding & First-Use Handover",

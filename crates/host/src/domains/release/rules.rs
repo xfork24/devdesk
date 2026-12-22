@@ -30,7 +30,7 @@ macro_rules! rules {
 
 rules!(
     R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11,
-    S12, S13, S14, S15, S16, S17, S18, P1, P2, P3, E1, E2, E3, E4, E5, E6, E7,
+    S12, S13, S14, S15, S16, S17, S18, S19, P1, P2, P3, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10,
 );
 
 impl Rule {
@@ -84,6 +84,14 @@ pub(super) fn returns_uncertain_values(schema: &Value) -> bool {
         .flatten()
         .filter_map(Value::as_str)
         .any(uncertain)
+}
+
+/// The evidence a step needs before it is dispatched, in the order it is reported.
+pub(super) fn step_evidence(step: &str) -> &'static [Value] {
+    REGISTRY["step_evidence"][step]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
 }
 
 /// The (effect, target) pairs through which a service calls a platform RPC.
@@ -161,10 +169,14 @@ mod tests {
             include_str!("../release.rs"),
             include_str!("acceptance_criteria.rs"),
             include_str!("case_files.rs"),
+            include_str!("delivered.rs"),
+            include_str!("dispatch.rs"),
+            include_str!("evidence.rs"),
             include_str!("lifecycle.rs"),
             include_str!("lifecycle/definition_check.rs"),
             include_str!("lifecycle/draft_lint.rs"),
             include_str!("lifecycle/operation_calls.rs"),
+            include_str!("lifecycle/signed_workbook.rs"),
             include_str!("quality.rs"),
             include_str!("service_trial.rs"),
             include_str!("verdicts.rs"),
@@ -177,6 +189,34 @@ mod tests {
                     })
             };
             assert!(sources.iter().any(|s| cited(s)), "no check cites {id}");
+        }
+    }
+
+    #[test]
+    fn the_document_lists_the_registered_step_evidence_under_known_rules() {
+        for step in ["acceptance", "handover"] {
+            let stated: Vec<&str> = block(&format!("step-evidence-{step}"))
+                .lines()
+                .skip(2)
+                .collect();
+            let want: Vec<String> = step_evidence(step)
+                .iter()
+                .map(|item| {
+                    let cell = |key: &str| item[key].as_str().filter(|s| !s.is_empty()).expect(key);
+                    assert!(IDS.contains(&cell("rule")));
+                    format!(
+                        "| `{}` | {} | {} | {} | {} | {} |",
+                        cell("id"),
+                        cell("rule"),
+                        cell("title"),
+                        cell("applies"),
+                        cell("source"),
+                        cell("unblocked_by")
+                    )
+                })
+                .collect();
+            assert!(!want.is_empty());
+            assert_eq!(stated, want, "{step}");
         }
     }
 

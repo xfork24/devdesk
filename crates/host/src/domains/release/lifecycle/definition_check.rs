@@ -70,6 +70,7 @@ pub(super) fn issues(
         check(check_baseline_commit(value, extend));
         found.extend(draft_lint::issues(value));
         found.extend(operation_calls::issues(value));
+        found.extend(signed_workbook::issues(value));
         found.extend(super::super::quality::policy_issues(
             value,
             selected(steps, "quality-policy"),

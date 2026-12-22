@@ -1381,6 +1381,8 @@ function Decision({
         }),
         show("独立复核与反例", decision.audit.findings),
       ),
+    data.opinions && show("平台判定以外的逐项意见", data.opinions),
+    data.receipts && show("所依据的平台回执", data.receipts),
     show("逐项检查与记录", data.coverage ?? data.checks ?? data.baseline),
     kind === "release" &&
       data.requirements_confirmation &&

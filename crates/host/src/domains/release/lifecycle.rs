@@ -25,6 +25,7 @@ pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
 mod definition_check;
 mod draft_lint;
 mod operation_calls;
+mod signed_workbook;
 pub(super) use definition_check::{
     check_public_rejection_reasons, relevant, validate_cases, validate_definition,
 };
@@ -82,6 +83,14 @@ pub(in crate::domains) fn validate_delivery_port(
         let naming =
             super::acceptance_criteria::requested_naming(resources.instance.inputs.get("request"));
         super::verdicts::check(value, &super::verdicts::signed(definition, naming), false)?;
+    }
+    if port == "result" {
+        super::dispatch::check_report(
+            &resources.instance.plan.document.steps,
+            &execution.step,
+            execution.inputs.get("candidate").unwrap_or(&Value::Null),
+            value,
+        )?;
     }
     Ok(())
 }
@@ -720,14 +729,41 @@ pub(super) fn check_decision(tag: &str, decision: &Value, candidate: &Value) -> 
     }
     Ok(())
 }
-pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value) -> Result<()> {
-    let trial = &candidate["trial"];
+/// The list of returned counterexamples is the one the trial ran. H3 and the
+/// publish loop compare this alone: H2 judged the trial itself, and the
+/// candidate it signed is compared separately.
+pub(super) fn check_retests(
+    engine: &Engine,
+    candidate: &Value,
+    definition: &Value,
+) -> Result<Value> {
     let (signed, refs) = retests::effective(engine, text(candidate, "requirements")?, definition)?;
-    let effective = deciding_cases(&signed, candidate.get("acceptance_criteria"));
     require(
-        trial.get("retests").cloned().unwrap_or_else(|| json!([])) == refs,
+        candidate["trial"]
+            .get("retests")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            == refs,
         "复测清单已变化，请按原签条款和新增反例重新试装",
     )?;
+    Ok(signed)
+}
+
+/// The H2 evidence list for a stored candidate.
+pub(super) fn assess(
+    engine: &Engine,
+    candidate: &Value,
+    definition: &Value,
+) -> Result<super::evidence::Assessment> {
+    let (signed, _) = retests::effective(engine, text(candidate, "requirements")?, definition)?;
+    let plan = &deciding_cases(&signed, candidate.get("acceptance_criteria"))["verification"];
+    Ok(super::evidence::acceptance(definition, candidate, plan))
+}
+
+pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value) -> Result<()> {
+    let trial = &candidate["trial"];
+    let signed = check_retests(engine, candidate, definition)?;
+    let effective = deciding_cases(&signed, candidate.get("acceptance_criteria"));
     let plan = &effective["verification"];
     let sample: MaterialRef =
         serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
@@ -889,59 +925,12 @@ fn deciding_cases(signed: &Value, criteria: Option<&Value>) -> Value {
     out
 }
 
-/// The trial of a build. A delegated delivery whose acceptance receipt binds to
-/// what was received adopts it; any other build runs the trial here. For a
-/// delegated delivery the returned record states which happened and why.
-fn delivery_trial(
-    engine: &Engine,
-    project: &str,
-    archive: &std::path::Path,
-    effective: &Value,
-    delegated: Option<(&Value, &Value)>,
-    bytes: &[u8],
-    trust: crate::domains::protocol::Trust,
-) -> Result<(Value, Option<Value>)> {
-    let adopted = match delegated {
-        Some((package, criteria)) => Some(super::receipt::adopt(
-            package,
-            criteria,
-            &MaterialRef::digest(bytes),
-            &crate::domains::trial_toolchain::current()?,
-            trust,
-        )),
-        None => None,
-    };
-    if let (Some(Ok(build)), Some((package, _))) = (&adopted, delegated) {
-        let products = archive
-            .parent()
-            .ok_or_else(|| err("storage", "缺少试装目录"))?
-            .join("products");
-        super::receipt::materialize(engine, project, package, &products)?;
-        let record = json!({"mode": "adopted",
-            "receipt": configuration_hash(&package["acceptance_receipt"]),
-            "trust": if trust == crate::domains::protocol::Trust::Internal { "internal" } else { "external" },
-            "toolchain": package["acceptance_receipt"]["toolchain"]});
-        return Ok((build.clone(), Some(record)));
-    }
-    // A delegated delivery that fails its contract's tests was refused before any
-    // effect; the implementing side has to change it.
-    let build = trial(archive, effective, true).map_err(|error| {
-        if delegated.is_some() && judged(&error) {
-            let mut refused = err(
-                devdesk_core::UPSTREAM_DEFECT_CODE,
-                Rule::R9.issue(&error.message),
-            )
-            .technical_not_applied();
-            refused.context = error.context;
-            refused
-        } else {
-            error
-        }
-    })?;
-    let record = adopted
-        .map(|outcome| json!({"mode": "rerun", "reason": Rule::E1.issue(outcome.err().unwrap_or_default())}));
-    Ok((build, record))
-}
+/// A reply carries the evidence of every case; the limit only keeps a runaway
+/// runner from filling the Host's memory.
+const TRIAL_REPLY_BYTES: u64 = 96 * 1024 * 1024;
+/// Not a limit on a trial's length: the time counts from the last progress the
+/// runner reported, so it only ends one that hangs.
+const TRIAL_STALL: std::time::Duration = std::time::Duration::from_secs(300);
 
 fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result<Value> {
     let sdk = sdk_root()?;
@@ -968,8 +957,8 @@ fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result
     let reply: Value = serde_json::from_slice(&crate::material_processor::execute_with_timeout(
         cmd,
         serde_json::to_vec(&request).map_err(storage)?,
-        4 * 1024 * 1024,
-        std::time::Duration::from_secs(300),
+        TRIAL_REPLY_BYTES,
+        TRIAL_STALL,
     )?)
     .map_err(storage)?;
     trial_reply(reply)
@@ -1003,16 +992,33 @@ pub(super) fn judged(error: &Error) -> bool {
     error.context.iter().any(|c| c.operation == "trial")
 }
 
+/// A build whose hold-out missed the policy is not a candidate, so it is kept
+/// apart from the `build:` receipts a decision or a recovery reads.
+fn missed_key(request: &PlatformToolRequest) -> String {
+    format!("missed:{}:{}", request.instance_id, request.execution_id)
+}
+
+/// E3 as a defect of the delivery: the manager sends the implementing step back
+/// for a repair delegation instead of retrying the build.
+fn missed_holdout(candidate: &Value) -> Error {
+    err(
+        devdesk_core::UPSTREAM_DEFECT_CODE,
+        super::quality::refusal(candidate),
+    )
+    .technical_not_applied()
+}
+
 pub(super) fn prepare(
     workspace: &Workspace,
     engine: &Engine,
     request: &PlatformToolRequest,
 ) -> Result<Value> {
     let p = &request.arguments;
-    let run = &request.instance_id;
+    let run_id = &request.instance_id;
     let project = &request.project_id;
-    let (proof, definition) = approved(engine, run, decision_tag(true))?;
-    let basis = signed_requirements_input(engine, run, request.step_execution_id())?;
+    let (proof, definition) = approved(engine, run_id, decision_tag(true))?;
+    let workflow = WorkflowHeaderFacts::read(engine, run_id)?;
+    let basis = signed_requirements_input(engine, run_id, request.step_execution_id())?;
     require(
         devdesk_core::tool_selected("package.prepare.managed", request.definition_ref.as_deref())?
             && p["definition"] == definition
@@ -1024,12 +1030,11 @@ pub(super) fn prepare(
         "请复核已签定义、平台依赖和工程交付",
     )?;
     if p["review"].get("criteria").is_some() {
-        let h = WorkflowHeaderFacts::read(engine, run)?;
         let wanted = super::verdicts::wanted(
             engine,
             &definition,
             &p["implementation"],
-            super::acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
+            super::acceptance_criteria::requested_naming(workflow.instance.inputs.get("request")),
         )?;
         super::verdicts::check(&p["review"], &wanted, true)?;
     }
@@ -1044,9 +1049,19 @@ pub(super) fn prepare(
                 && record.value["implementation"] == p["implementation"],
             "原构建依据已变化",
         )?;
-        super::super::handoff::require_current(engine, run, &record.value["implementation"])?;
+        super::super::handoff::require_current(engine, run_id, &record.value["implementation"])?;
         check_trial(engine, &record.value, &definition)?;
         return Ok(record.value);
+    }
+    let candidate_of = |value: &Value| {
+        value["requirements"] == proof && value["implementation"] == p["implementation"]
+    };
+    // The same delivery missed its hold-out before: nothing it is judged by
+    // changed, so the answer is the recorded one.
+    if let Some(missed) = engine.store.extension_state_get(NS, &missed_key(request))?
+        && candidate_of(&missed.value)
+    {
+        return Err(missed_holdout(&missed.value));
     }
     let baseline = fingerprint(workspace, domain, title)?;
     require(
@@ -1079,13 +1094,20 @@ pub(super) fn prepare(
         )?;
         compile(model, scratch.path(), &archive)?
     };
-    let review = packages.review(&bytes)?;
+    let digest = MaterialRef::digest(&bytes);
+    let review = super::review_cache::review(workspace, &digest, || Ok(bytes.clone()))?;
+    let judged_here = definition["verification"]["kind"] == "service"
+        && super::dispatch::listed(&workflow.instance.plan.document.steps, "acceptance");
+    if judged_here {
+        // Known before the trial, so an unsigned archive does not cost one.
+        super::evidence::require_trusted(&review["signature"]["status"])?;
+    }
     if let Some(prior) = baseline["active"]["digest"].as_str() {
         packages.check_release_successor(domain, prior, &bytes)?;
     }
     let plan = &definition["verification"];
     let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
-    let mut delegated_criteria: Option<Value> = None;
+    let mut criteria: Option<Value> = None;
     // The services this switch leaves exactly as they are may keep working
     // through it; every other service of the package has to drain first.
     let steady = match baseline["active"]["digest"].as_str() {
@@ -1101,19 +1123,16 @@ pub(super) fn prepare(
             &crate::services::release::in_flight(workspace, &baseline)?,
             &steady,
         )?;
-        let criteria = super::acceptance_for(engine, request, &definition)?
-            .ok_or_else(|| err("blocked", "已签定义没有可验收的服务契约"))?;
-        let contract = packages.service_manifest_against(&bytes, &criteria)?;
-        super::service_trial::contract(&contract, &criteria)?;
-        if artifact.is_some() {
-            delegated_criteria = Some(criteria);
-        }
+        criteria = Some(
+            super::acceptance_for(engine, request, &definition)?
+                .ok_or_else(|| err("blocked", "已签定义没有可验收的服务契约"))?,
+        );
         if restoring_pilot {
             require(
                 impact::restored_pilot(
                     decisions::jobs(engine)?.iter().map(|row| &row.value),
                     &baseline,
-                    run,
+                    run_id,
                     &proof,
                     &MaterialRef::digest(&bytes),
                     plan,
@@ -1126,28 +1145,67 @@ pub(super) fn prepare(
             packages.check_business_successor(change, &bytes)?;
         }
     }
+    let compare = || match &criteria {
+        Some(criteria) => super::service_trial::contract(
+            &packages.service_manifest_against(&bytes, criteria)?,
+            criteria,
+        ),
+        None => Ok(()),
+    };
+    let delegated_criteria = criteria.as_ref().filter(|_| artifact.is_some());
     let (signed, retests) = retests::effective(engine, &proof, &definition)?;
-    let mut effective = deciding_cases(&signed, delegated_criteria.as_ref());
+    let mut effective = deciding_cases(&signed, delegated_criteria);
+    if super::evidence::needs_page(&definition) {
+        effective["verification"]["page"] = json!("platform");
+    }
     // The trial submits each case's files: read them from the sealed materials.
     effective["verification"] =
         super::case_files::resolve(engine, project, &effective["verification"])?;
     let mut signed = signed;
     signed["verification"] = super::case_files::resolve(engine, project, &signed["verification"])?;
-    let (mut build, acceptance) = delivery_trial(
-        engine,
-        project,
-        &archive,
-        &effective,
-        artifact.as_ref().zip(delegated_criteria.as_ref()),
-        &bytes,
-        super::delegated_trust(engine, request)?,
-    )?;
+    let plan_run = &effective["verification"];
+    let run = || {
+        super::evidence::page_ready(&definition)?;
+        trial(&archive, &effective, true)
+    };
+    let (mut build, acceptance) = match artifact.as_ref().zip(delegated_criteria) {
+        None => {
+            compare()?;
+            (run()?, None)
+        }
+        Some((package, criteria)) => {
+            let route = &p["implementation"];
+            let ticket = devdesk_core::workflow_delegation::item(
+                engine,
+                &format!("out:{}", text(route, "delegation_id")?),
+            )?;
+            let products = scratch.path().join("products");
+            let (build, record) = super::delivered::settle(
+                &super::delivered::Delivery {
+                    package,
+                    ticket: &ticket.value,
+                    criteria,
+                    trust: super::delegated_trust(engine, request)?,
+                },
+                &bytes,
+                &crate::domains::trial_toolchain::current()?,
+                &super::delivered::Local {
+                    compare: &compare,
+                    run: &run,
+                    gaps: &|trial| super::evidence::trial_gaps(&definition, plan_run, trial),
+                    materialize: &|package| {
+                        super::receipt::materialize(engine, project, package, &products)
+                    },
+                },
+            )?;
+            (build, Some(record))
+        }
+    };
     // Hold-out cases stay with the delegating side and never refuse a delivery
     // that meets its contract. The signed policy decides whether the candidate
     // may go live; a miss goes back as a repair with a scenario. The run
     // captures no products: the main trial owns that directory.
     let holdout = delegated_criteria
-        .as_ref()
         .map(|_| super::quality::holdout_run(&signed, |only| trial(&archive, only, false)))
         .transpose()?;
     require(
@@ -1238,18 +1296,32 @@ pub(super) fn prepare(
     if let Some(criteria) = delegated_criteria {
         // The candidate is read by agents (verify, hand-over): it names the
         // case files, it does not embed them.
-        prepared["acceptance_criteria"] = super::case_files::named(&criteria);
+        prepared["acceptance_criteria"] = super::case_files::named(criteria);
     }
     if let Some((mut outcome, scenario)) = holdout {
         if let Some(scenario) = scenario {
-            let number = super::addenda::record(engine, run, &proof, &key, scenario)?;
+            let number = super::addenda::record(engine, run_id, &proof, &key, scenario)?;
             outcome["addendum"] = json!(number);
         }
         prepared["holdout_cases"] = outcome;
     }
     prepared["steady_services"] = steady;
+    let found = assess(engine, &prepared, &definition)?;
+    if !super::quality::met(&prepared) {
+        // The examiner never sees it. The record keeps the measured quality and
+        // answers a retry without another run.
+        engine
+            .store
+            .extension_state_put(NS, &missed_key(request), None, &prepared)?;
+        return Err(missed_holdout(&prepared));
+    }
+    if judged_here {
+        super::evidence::require_complete(&found)?;
+    }
+    prepared["evidence"] = json!({"receipts":found.receipts,
+        "open":super::evidence::open_items(&definition, plan_run)});
     check_baseline(workspace, &definition, &prepared)?;
-    let _guard = decisions::guard(run)?;
+    let _guard = decisions::guard(run_id)?;
     check_trial(engine, &prepared, &definition)?;
     decisions::active(engine, &proof)?;
     Ok(engine
@@ -1481,5 +1553,17 @@ mod acceptance_tests {
         );
         // Without a delegation every signed case still decides.
         assert_eq!(deciding_cases(&signed, None), signed);
+    }
+
+    #[test]
+    fn a_missed_hold_out_ends_the_build_as_the_deliverys_defect() {
+        let missed = json!({"plan":{"cases":[{"kind":"holdout"}]},"acceptance_criteria":{},
+            "holdout_cases":{"passed":false,"cases":1,"addendum":2}});
+        assert!(!crate::domains::release::quality::met(&missed));
+        let error = missed_holdout(&missed);
+        // Core sends the implementing step back for this code; a retry of the
+        // build gives the same answer.
+        assert_eq!(error.code, devdesk_core::UPSTREAM_DEFECT_CODE);
+        assert!(error.message.starts_with("[E3]") && error.message.contains("附录第 2 条"));
     }
 }

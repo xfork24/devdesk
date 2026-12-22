@@ -81,6 +81,15 @@ pub(super) fn require_met(plan: &Value, trial: &Value) -> Result<()> {
     )
 }
 
+/// Whether the hold-out met what was signed, wherever it ran.
+pub(super) fn met(candidate: &Value) -> bool {
+    if candidate["acceptance_criteria"].is_object() {
+        passed(candidate)
+    } else {
+        require_met(&candidate["plan"], &candidate["trial"]).is_ok()
+    }
+}
+
 /// Whether a candidate may go live as far as its hold-out run decides.
 pub(super) fn passed(candidate: &Value) -> bool {
     let expected = holdouts(&candidate["plan"]) as u64;

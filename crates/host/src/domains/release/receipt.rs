@@ -114,7 +114,6 @@ pub(in crate::domains) fn adopt(
 
 /// What an adopted receipt settles for the delegating side.
 #[derive(Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // read by the build step once it adopts R1–R11
 pub(in crate::domains) struct Adopted {
     /// The trial result, bound to the delivered archive (what [`adopt`] returns).
     pub build: Value,
@@ -131,7 +130,6 @@ pub(in crate::domains) struct Adopted {
 /// the delivered bytes. `Err` carries the reason to record; the caller then
 /// compares the contract and runs the public cases itself. A version 1 receipt
 /// answers R9 only and is refused here; [`adopt`] still takes it.
-#[cfg_attr(not(test), allow(dead_code))] // called by the build step once it adopts R1–R11
 pub(in crate::domains) fn adopt_delivery(
     package: &Value,
     ticket: &Value,

@@ -134,6 +134,9 @@ mod case_files;
 mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
+mod delivered;
+mod dispatch;
+mod evidence;
 pub(super) mod extension;
 pub(crate) mod feedback;
 pub(crate) mod holdout;
@@ -142,6 +145,7 @@ pub(super) mod lifecycle;
 mod quality;
 pub(super) mod receipt;
 pub(crate) mod retests;
+mod review_cache;
 pub(in crate::domains) mod rules;
 mod service_trial;
 pub(in crate::domains) mod verdicts;
@@ -180,10 +184,14 @@ fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value)
 /// The step a missed hold-out goes back to: the one that delegated the work.
 /// The delivery itself was accepted, so the build has nothing to repeat.
 pub(super) fn failed_trial_producer(
+    workspace: &Workspace,
     engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Option<String> {
     let step = &resources.execution;
+    if step.status == StepExecutionStatus::Queued {
+        return dispatch::producer(workspace, engine, resources);
+    }
     if !(step.status == StepExecutionStatus::WaitingConfirmation
         || (step.status == StepExecutionStatus::Failed
             && step
@@ -337,6 +345,7 @@ pub(super) fn step_external_block_reason(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Option<String> {
     lifecycle::delegation_authorization_block_reason(workspace, engine, resources)
+        .or_else(|| dispatch::held(workspace, engine, resources).map(|held| held.reason))
 }
 
 pub(super) fn step_external_block_details(
@@ -345,6 +354,7 @@ pub(super) fn step_external_block_details(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Option<Value> {
     lifecycle::delegation_authorization_block_details(workspace, engine, resources)
+        .or_else(|| dispatch::details(workspace, engine, resources))
 }
 
 // Check a pending managed decision before accepting a human signature.
@@ -480,10 +490,27 @@ pub(super) fn preconfirm(
         "待签内容与受管候选不符，请重新核对",
     )?;
     let mut reads = if managed {
-        if candidate["plan"]["kind"] == "service" {
-            service_trial::current(workspace, engine, candidate)?;
+        let service = candidate["plan"]["kind"] == "service";
+        if tag == "acceptance" {
+            if service {
+                service_trial::current(workspace, engine, candidate)?;
+            }
+            lifecycle::check_trial(engine, candidate, &requirements)?;
+            dispatch::check_report(
+                &h.instance.plan.document.steps,
+                &step.step,
+                candidate,
+                decision,
+            )?;
+        } else {
+            // H2 judged the trial. H3 only finds out whether something it rests
+            // on moved: the trust store, a returned counterexample, the target.
+            if service {
+                service_trial::trusted_now(workspace, engine, candidate)?;
+                service_trial::pilot_idle(workspace, candidate)?;
+            }
+            lifecycle::check_retests(engine, candidate, &requirements)?;
         }
-        lifecycle::check_trial(engine, candidate, &requirements)?;
         lifecycle::check_decision(tag, decision, candidate)?;
         lifecycle::check_baseline(workspace, &requirements, candidate)?;
         Vec::new()
@@ -1362,7 +1389,7 @@ fn verified(engine: &Engine, root: &str, candidate: &Value) -> Result<Value> {
         candidates::accepted(engine, &h, tag, candidate)?;
     }
     if managed {
-        lifecycle::check_trial(engine, candidate, &requirements)?;
+        lifecycle::check_retests(engine, candidate, &requirements)?;
         lifecycle::check_decision("acceptance", &acceptance, candidate)?;
         lifecycle::check_decision("release", &release, candidate)?;
     } else {
@@ -1655,6 +1682,15 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
                 let out = &mut view["first"];
                 out["request_id"] = first["request_id"].clone();
                 out["result_sha256"] = first["result_sha256"].clone();
+                // The files the signed first order delivers. Their digests come
+                // from the public trial the examiner accepted at H2.
+                let signed = dispatch::signed_first_files(
+                    &job["candidate"]["plan"],
+                    &job["candidate"]["trial"],
+                )?;
+                if !signed.is_empty() {
+                    out["signed_files"] = json!(signed);
+                }
                 out["downloads"] = Value::Array(
                     first["downloads"]
                         .as_array()

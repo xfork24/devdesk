@@ -293,6 +293,16 @@
       "checked_by": "release/quality.rs"
     },
     {
+      "id": "S19",
+      "group": "design",
+      "title": "签署的工作簿",
+      "field": "cases[].expected.<字段>.$workbook",
+      "reason": "工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整",
+      "owner": "接入 outline",
+      "fix": "写成 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对",
+      "checked_by": "release/lifecycle/signed_workbook.rs"
+    },
+    {
       "id": "P1",
       "group": "platform",
       "title": "平台操作名",
@@ -391,6 +401,36 @@
       "owner": "平台",
       "fix": "委托方重新发起委托，由 Host 按当前格式写入",
       "checked_by": "release/acceptance_criteria.rs"
+    },
+    {
+      "id": "E8",
+      "group": "evidence",
+      "title": "试装凭据齐全",
+      "field": "candidate.evidence",
+      "reason": "已签契约需要的试装凭据有缺项",
+      "owner": "接入 build",
+      "fix": "按拒绝信息列出的缺项处理：平台配置由负责人补好后重试 build，服务没有做到的由主管退回 implement",
+      "checked_by": "release/evidence.rs、release/dispatch.rs"
+    },
+    {
+      "id": "E9",
+      "group": "evidence",
+      "title": "交接凭据齐全",
+      "field": "runtime_context.service_status",
+      "reason": "首单、取件、目录发现或已签 H2 的凭据还没有到齐",
+      "owner": "试点人员、平台",
+      "fix": "等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover",
+      "checked_by": "release/evidence.rs、release/dispatch.rs"
+    },
+    {
+      "id": "E10",
+      "group": "evidence",
+      "title": "验收意见的范围",
+      "field": "trial_acceptance.receipts、trial_acceptance.opinions",
+      "reason": "没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见",
+      "owner": "接入 acceptance",
+      "fix": "receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}",
+      "checked_by": "release/evidence.rs"
     }
   ],
   "platform_operations": {
@@ -573,5 +613,161 @@
       "title": "空结果",
       "derived_from": "输出里可以为空的数组和字段，以及识别不到内容的输入"
     }
-  ]
+  ],
+  "step_evidence": {
+    "acceptance": [
+      {
+        "id": "acceptance.build",
+        "rule": "E2",
+        "title": "构建与签署绑定",
+        "when": "always",
+        "applies": "全部候选",
+        "field": "candidate.build_id、archive、sample、trial.definition_sha256",
+        "source": "build 封存的候选和试装记录",
+        "unblocked_by": "按当前 H1 和当前交付重新执行 build"
+      },
+      {
+        "id": "acceptance.trust",
+        "rule": "E8",
+        "title": "发布签名受信",
+        "when": "service",
+        "applies": "服务交付",
+        "field": "candidate.signature",
+        "source": "Host 的发布签名配置",
+        "unblocked_by": "负责人配置受信发布签名后重试或重新执行 build"
+      },
+      {
+        "id": "acceptance.delivery_rules",
+        "rule": "E1",
+        "title": "交付规则结论",
+        "when": "delegated",
+        "applies": "委托研发的交付",
+        "field": "candidate.trial.acceptance.rules",
+        "source": "研发侧 Host 回执，回执没有覆盖的由 build 补验",
+        "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.public_cases",
+        "rule": "E2",
+        "title": "公开用例",
+        "when": "always",
+        "applies": "全部候选",
+        "field": "candidate.trial.cases",
+        "source": "build 采信的回执或本次隔离试装",
+        "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.holdout",
+        "rule": "E3",
+        "title": "留验达到质量政策",
+        "when": "holdout",
+        "applies": "已签用例含留验",
+        "field": "candidate.holdout_cases",
+        "source": "build 用保密材料独立运行的留验",
+        "unblocked_by": "修复委托交付后，新一次 build 的留验达标"
+      },
+      {
+        "id": "acceptance.answers",
+        "rule": "E8",
+        "title": "交互作答",
+        "when": "answers",
+        "applies": "公开用例写有答复",
+        "field": "candidate.trial.cases[].operations",
+        "source": "隔离试装按已签答复实际作答",
+        "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.recognition",
+        "rule": "E8",
+        "title": "识别引擎",
+        "when": "uncertain",
+        "applies": "服务获准使用结果不确定的平台操作",
+        "field": "candidate.trial.cases[].recognition",
+        "source": "隔离试装记录的实际引擎和模型",
+        "unblocked_by": "交付实际调用已获准的识别操作后，重新执行 build"
+      },
+      {
+        "id": "acceptance.files",
+        "rule": "E8",
+        "title": "文件下载核对",
+        "when": "files",
+        "applies": "已签预期含文件",
+        "field": "candidate.trial.cases[].operations、workbooks",
+        "source": "隔离试装实际下载并按签署核对的文件",
+        "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.restart",
+        "rule": "E8",
+        "title": "重启后状态",
+        "when": "state_writes",
+        "applies": "服务声明跨请求写入，且已签用例能在正例之后再次办理",
+        "field": "candidate.trial.cases[].restart_verified",
+        "source": "隔离试装在正例之后重启 Host 并核对",
+        "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.page",
+        "rule": "E8",
+        "title": "统一页面",
+        "when": "page",
+        "applies": "由平台页面办理的服务",
+        "field": "candidate.trial.page",
+        "source": "隔离试装用真实浏览器核对的平台页面",
+        "unblocked_by": "负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build"
+      }
+    ],
+    "handover": [
+      {
+        "id": "handover.released",
+        "rule": "E9",
+        "title": "发布已交接",
+        "when": "always",
+        "applies": "全部发布",
+        "field": "service_status.state、release_id",
+        "source": "平台的发布记录",
+        "unblocked_by": "同一发布的状态到达 handed_over"
+      },
+      {
+        "id": "handover.first_order",
+        "rule": "E9",
+        "title": "首单办结并取回结果",
+        "when": "always",
+        "applies": "全部发布",
+        "field": "service_status.first",
+        "source": "试点人员在投产项目办理的约定首单",
+        "unblocked_by": "试点人员提交约定首单并取回结果"
+      },
+      {
+        "id": "handover.downloads",
+        "rule": "E9",
+        "title": "首单文件取件",
+        "when": "files",
+        "applies": "已签首单含文件",
+        "field": "service_status.first.downloads",
+        "source": "试点人员下载正式文件时的平台回执",
+        "unblocked_by": "试点人员下载首单的全部正式文件"
+      },
+      {
+        "id": "handover.discovery",
+        "rule": "E9",
+        "title": "正式目录发现",
+        "when": "service",
+        "applies": "服务交付",
+        "field": "service_status.discovery",
+        "source": "原试点账号查询正式服务目录时的平台回执",
+        "unblocked_by": "原试点账号从正式服务目录重新发现本版本"
+      },
+      {
+        "id": "handover.acceptance",
+        "rule": "E9",
+        "title": "已签 H2",
+        "when": "service",
+        "applies": "服务交付",
+        "field": "service_status.acceptance",
+        "source": "绑定同一构建、归档和试装的 H2 签署",
+        "unblocked_by": "H2 签署仍然有效且与发布版本一致。已撤回的须重新验收"
+      }
+    ]
+  }
 }

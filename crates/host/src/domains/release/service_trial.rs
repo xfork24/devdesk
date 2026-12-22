@@ -111,7 +111,9 @@ fn schema_mismatch(
     None
 }
 
-pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value) -> Result<()> {
+/// The candidate's archive is still signed by a trusted key and grants what was
+/// reviewed. A comparison: the review itself is cached per trust store.
+pub(super) fn trusted_now(workspace: &Workspace, engine: &Engine, candidate: &Value) -> Result<()> {
     let reference: MaterialRef =
         serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
     require(
@@ -119,10 +121,9 @@ pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value)
             && engine.store.project_id().as_ref() == Some(&reference.project_id),
         "候选制品或项目归属已变化",
     )?;
-    let bytes = engine.read_material(&reference)?;
-    reference.verify(&bytes)?;
-    let packages = workspace.domain_packages()?;
-    let review = packages.review(&bytes)?;
+    let review = super::review_cache::review(workspace, &reference.sha256, || {
+        engine.read_material(&reference)
+    })?;
     require(
         review["review_digest"] == candidate["review_digest"]
             && review["signature"]["status"] == "trusted"
@@ -130,17 +131,30 @@ pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value)
             && review["package"]["id"] == candidate["domain"]
             && review["package"]["version"] == candidate["manifest"]["domain"]["version"],
         "受管候选的审批、签名信任或版本发生变化",
-    )?;
+    )
+}
+
+pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value) -> Result<()> {
+    trusted_now(workspace, engine, candidate)?;
+    let reference: MaterialRef =
+        serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
+    let bytes = engine.read_material(&reference)?;
+    reference.verify(&bytes)?;
+    let packages = workspace.domain_packages()?;
     if let Some(previous) = candidate["baseline"]["active"]["digest"].as_str() {
         packages.check_release_successor(text(candidate, "domain")?, previous, &bytes)?;
-    } else if candidate["baseline"]["pilot"].is_string() {
-        crate::services::release::require_inactive_pilot(
-            workspace,
-            &candidate["baseline"],
-            &candidate["plan"],
-        )?;
     }
-    Ok(())
+    pilot_idle(workspace, candidate)
+}
+
+/// A pilot project kept from a rolled-back release is taken over only while
+/// nobody uses it, which can change until the release starts.
+pub(super) fn pilot_idle(workspace: &Workspace, candidate: &Value) -> Result<()> {
+    let baseline = &candidate["baseline"];
+    if baseline["active"]["digest"].is_string() || !baseline["pilot"].is_string() {
+        return Ok(());
+    }
+    crate::services::release::require_inactive_pilot(workspace, baseline, &candidate["plan"])
 }
 
 /// Checks the built package against the acceptance criteria stored with the

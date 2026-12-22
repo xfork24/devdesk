@@ -640,10 +640,11 @@
             }
           }
         },
-        "task_instructions": "按已绑定测试岗 Skill 与试装验收规范独立核对隔离试装结果、正反例、留验、回归及 candidate.trial.retests（逐项核对原退回凭据、条款与本次修复，缺一不得通过），逐字复制 build_id、archive.sha256 与 sample.sha256。",
+        "task_instructions": "平台在派发前已核对过凭据，candidate.evidence.receipts 是已判定的项目，candidate.evidence.open 是留给本岗判断的事项。按已绑定测试岗 Skill 与验收意见规范，只对 open 的每一项给出意见并写明依据，receipts 照抄全部回执 id，不重做回执已判定的核对，不索取原件。candidate.trial.retests 逐项核对原退回凭据、条款与本次修复。逐字复制 build_id、archive.sha256 与 sample.sha256。某项不通过或无法判断时用 needs_manager 写明事项编号、条款、预期和实际。",
         "tags": [
           "business-decision:{\"id\":\"acceptance\",\"decision_by\":\"project_operator\"}",
-          "required-decision:acceptance"
+          "required-decision:acceptance",
+          "dispatch-evidence:acceptance"
         ],
         "budget": {
           "max_turns": 30,
@@ -652,7 +653,7 @@
         },
         "outputs": {
           "result": {
-            "delivery_ref": "domain-onboarding.trial_acceptance:1"
+            "delivery_ref": "domain-onboarding.trial_acceptance:2"
           }
         },
         "confirmation": "human",
@@ -661,7 +662,7 @@
           "domain-onboarding.skill.tester:3"
         ],
         "spec_refs": [
-          "domain-onboarding.spec.trial_acceptance:1"
+          "domain-onboarding.spec.trial_acceptance:2"
         ]
       },
       {
@@ -703,7 +704,7 @@
             }
           }
         },
-        "task_instructions": "按已绑定运维岗 Skill 与上线规范，基于 H2 试装候选核对目标领域、试点授权、影响范围、兼容与回退策略，提交 H3 人工审批。",
+        "task_instructions": "按已绑定运维岗 Skill 与上线规范，核对发布范围、风险、在途请求、线上基线、试点授权、兼容与回退策略，提交 H3 人工审批。H2 已经判定试装，本步骤只确认它仍然有效且对应同一候选，不重复 H2 的检查，不索取试装凭据。",
         "tags": [
           "business-decision:{\"id\":\"release\",\"decision_by\":\"project_operator\"}",
           "required-decision:release"
@@ -794,10 +795,11 @@
             }
           }
         },
-        "task_instructions": "按已绑定测试岗 Skill 与首单复核规范，核对 runtime_context.service_status 与 publication.release_id 一致、状态为 handed_over 且 first 含首单标识、摘要与核验时间（publication.approved 不能替代首单凭据），输出最终交接复核结论。",
+        "task_instructions": "平台在发布状态到达 handed_over 且凭据齐全后才派发本步骤，首单、取件、目录发现和已签 H2 的凭据都在 runtime_context.service_status。按已绑定测试岗 Skill 与首单复核规范，核对 release_id 与 publication.release_id 一致，first 的字段符合已签首单，first.signed_files 的摘要出现在 downloads 中，acceptance 绑定同一构建。downloads 的字节和摘要由平台核对，不索取首单原件或 H2 报告全文。输出最终交接复核结论。",
         "tags": [
           "release-handover:verified",
-          "service-status:receipt"
+          "service-status:receipt",
+          "dispatch-evidence:handover"
         ],
         "budget": {
           "max_turns": 30,

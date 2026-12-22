@@ -157,6 +157,8 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
         json!(["rows", "sequence"])
     );
     assert_eq!(status["discovery"]["at"], 19);
+    // Without a signed file the order lists none.
+    assert!(status["first"].get("signed_files").is_none());
     assert!(!status.to_string().contains("private"));
     assert!(
         status["first"]["downloads"][0]
@@ -174,6 +176,13 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
         9
     );
     assert!(!view.to_string().contains("private"));
+    // The digest H2 accepted travels next to the pick-up of the same file.
+    let mut signed = job.clone();
+    signed["candidate"]["trial"]["first_files"] = json!({"sheet":"c".repeat(64)});
+    assert_eq!(
+        controller_projection("flow", "release", &signed).unwrap()["first"]["signed_files"],
+        json!([{"field":"sheet","sha256":"c".repeat(64)}])
+    );
     for (pointer, bad) in [
         ("/archive_sha256", json!("e".repeat(64))),
         ("/passed", json!(false)),

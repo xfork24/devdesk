@@ -114,7 +114,8 @@ impl DomainReader for ProjectReader {
         engine: &devdesk_core::Engine,
         resources: &devdesk_core::extension_runtime::WorkflowResources,
     ) -> Option<String> {
-        release::failed_trial_producer(engine, resources)
+        let workspace = self.workspace.upgrade()?;
+        release::failed_trial_producer(&workspace, engine, resources)
     }
 
     fn confirmation_block_reason(

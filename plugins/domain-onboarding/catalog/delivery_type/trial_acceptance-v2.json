@@ -1,0 +1,97 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.trial_acceptance",
+  "revision": 2,
+  "scope": "global",
+  "name": "Isolated Trial & Independent Business Acceptance",
+  "spec_refs": [
+    "domain-onboarding.spec.trial_acceptance:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "archive_sha256",
+        "checks",
+        "passed",
+        "sample_sha256",
+        "summary",
+        "build_id",
+        "receipts",
+        "opinions"
+      ],
+      "properties": {
+        "archive_sha256": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "给审批人看的核对说明，每条一句"
+        },
+        "passed": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "sample_sha256": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "build_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "receipts": {
+          "type": "array",
+          "description": "所依据的平台回执，照抄 candidate.evidence.receipts 的全部 id",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "opinions": {
+          "type": "array",
+          "description": "对 candidate.evidence.open 的每一项各写一条，不评价回执已经判定的内容",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "verdict",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_reviewed"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
