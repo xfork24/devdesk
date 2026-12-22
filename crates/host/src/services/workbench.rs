@@ -244,6 +244,9 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 params["expected_revision"] = engine.read_domain_entity(id)?["revision"].clone();
             }
             let result = domains::dispatch(app, target, params, origin)?;
+            if let Some(root) = result["execution_id"].as_str() {
+                super::approval::ensure(&w, request, root)?;
+            }
             Ok(
                 json!({"execution_id":result["execution_id"],"entity_id":id,"planning":result["planning"]}),
             )

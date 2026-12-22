@@ -171,9 +171,12 @@ export function inspect(c) {
   }
   const held = receipt.held?.[0];
   if (held)
-    return wait(kinds[held.kind] + " 验收意见为不接纳，主管正在安排返工", 60, {
-      held: receipt.held,
-    });
+    return wait(
+      kinds[held.kind] +
+        (held.silent ? " 由主管按静默授权决定" : " 验收意见为不接纳，主管正在安排返工"),
+      60,
+      { held: receipt.held },
+    );
   if (!h1) return wait(progress ? "需求调研与独立复核" : "主管正在规划");
   s.definition = h1;
   const job = receipt.jobs?.find(

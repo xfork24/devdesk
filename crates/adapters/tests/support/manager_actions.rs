@@ -112,7 +112,7 @@ impl Script {
             self.advance(&session);
         }
     }
-    fn wakeups(&self) -> Vec<Value> {
+    pub(super) fn wakeups(&self) -> Vec<Value> {
         self.log.lock().unwrap().clone()
     }
 }

@@ -448,6 +448,9 @@ fn withheld(d: &Value) -> Option<Value> {
 }
 
 fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
+    let root = r["workflows"][0].as_str().ok_or_else(denied)?;
+    super::super::approval::ensure(w, r, root)?;
+    let unattended = super::super::approval::unattended(w, r, root)?;
     let mut v = decided(w, r)?;
     if v["progress"].is_null() {
         let root = r["workflows"][0].as_str().ok_or_else(denied)?;
@@ -472,6 +475,11 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
             // manager already has a rework running.
             if let Some(reason) = withheld(d) {
                 held.push(reason);
+                continue;
+            }
+            if unattended {
+                held.push(json!({"kind":d["kind"],"silent":true,"items":[],
+                    "reason":"提交时已选择静默，由主管依据验收意见决定"}));
                 continue;
             }
             row["opinion"] = domains::release::opinion::public(&d["opinion"]);

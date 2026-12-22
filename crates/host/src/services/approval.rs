@@ -4,11 +4,6 @@
 //! session can choose it.
 use super::*;
 
-/// Whether the kernel can record a manager's decision under a grant. The kernel
-/// half of the silent path (work item E2) removes this constant together with
-/// its only use in [`admit`]; nothing else depends on it.
-const KERNEL_DECIDES_UNDER_A_GRANT: bool = false;
-
 pub(crate) fn silent(input: &Value) -> bool {
     input["approval_mode"] == "silent"
 }
@@ -18,10 +13,6 @@ pub(super) fn admit(a: &Access, input: &Value) -> Result<()> {
     if !silent(input) {
         return Ok(());
     }
-    require(
-        KERNEL_DECIDES_UNDER_A_GRANT,
-        "静默审批尚未开放：主管还不能代为记录决定。请改用交互审批后重新提交",
-    )?;
     human(a)
 }
 
@@ -46,6 +37,44 @@ pub(crate) fn grant(request: &Value) -> Option<Value> {
     })
 }
 
+/// Puts the grant on the root workflow as soon as that exists. A self-planned
+/// run reserves its root before it starts, so this is asked again on each look.
+/// It never changes a grant that is there, revoked or not.
+pub(super) fn ensure(w: &Workspace, r: &Value, root: &str) -> Result<()> {
+    use devdesk_core::{InvocationContext, extension_runtime::WorkflowHeaderFacts};
+    let Some(grant) = grant(r) else {
+        return Ok(());
+    };
+    let project = text(r, "project_id")?;
+    let engine = w.project_engine(Some(project))?;
+    let facts = match WorkflowHeaderFacts::read(&engine, root) {
+        Err(error) if error.code == "not_found" => return Ok(()),
+        other => other?,
+    };
+    if facts.instance.approval_grant.is_some() || facts.active().is_err() {
+        return Ok(());
+    }
+    let grant = serde_json::from_value(grant).map_err(|_| invalid())?;
+    let context = InvocationContext::operator(
+        Some(project.into()),
+        text(r, "subject")?.into(),
+        "domain_service",
+    );
+    let command = format!("approval-grant:{}", text(r, "id")?);
+    engine
+        .grant_approval(root, grant, &command, &context)
+        .map(|_| ())
+}
+
+/// Whether the manager of this request's workflow decides in the person's place.
+pub(super) fn unattended(w: &Workspace, r: &Value, root: &str) -> Result<bool> {
+    if !silent(&r["input"]) {
+        return Ok(false);
+    }
+    w.project_engine(Some(text(r, "project_id")?))?
+        .silent_run(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,14 +92,14 @@ mod tests {
     }
 
     #[test]
-    fn silent_is_refused_with_its_reason_until_the_kernel_can_decide_under_a_grant() {
+    fn a_token_may_submit_but_never_in_silent_mode() {
         admit(&access(false), &json!({})).unwrap();
         admit(&access(false), &json!({"approval_mode":"interactive"})).unwrap();
-        let refused = admit(&access(true), &json!({"approval_mode":"silent"})).unwrap_err();
-        assert!(
-            refused.message.contains("静默审批尚未开放"),
-            "{}",
-            refused.message
+        let input = json!({"approval_mode":"silent"});
+        admit(&access(true), &input).unwrap();
+        assert_eq!(
+            admit(&access(false), &input).unwrap_err().code,
+            "permission_denied"
         );
     }
 
