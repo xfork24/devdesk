@@ -1,6 +1,6 @@
 //! A planner proposes a graph. Only the trusted compiler supplies executors and authority.
 use crate::*;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "workspace_mounts.rs"]
@@ -77,6 +77,48 @@ pub struct StepProfile {
     /// step, but cannot take away one the base workflow demands.
     #[serde(default)]
     pub confirmation: ConfirmationPolicy,
+    /// Deliveries a person decides right before this base step. A plan that carries this
+    /// step carries that decision before it.
+    #[serde(default)]
+    pub decided_by: BTreeSet<Id>,
+}
+
+/// Whether some base step producing this shared delivery type needs a decision. A node
+/// that took another key cannot be told apart from that step, so it needs one too.
+fn shares_decision(contract: &ComposeContract, delivery: &str) -> bool {
+    contract.step_profiles.iter().any(|(id, profile)| {
+        profile.confirmation == ConfirmationPolicy::Human
+            && id.split_once('#').is_some_and(|(kind, _)| kind == delivery)
+    })
+}
+
+/// Every step the base workflow puts behind a person's decision is behind it here too.
+fn require_decisions(workflow: &WorkflowDefinition, contract: &ComposeContract) -> Result<()> {
+    let delivers = |step: &StepDefinition| {
+        step.outputs
+            .get("result")
+            .map(|port| port.delivery_ref.clone())
+    };
+    for step in &workflow.steps {
+        let Some(profile) = delivers(step).and_then(|id| contract.step_profiles.get(&id)) else {
+            continue;
+        };
+        let earlier = workflow.ancestors(step);
+        for decision in &profile.decided_by {
+            require(
+                workflow.steps.iter().any(|s| {
+                    earlier.contains(s.key.as_str())
+                        && s.confirmation == ConfirmationPolicy::Human
+                        && delivers(s).as_ref() == Some(decision)
+                }),
+                format!(
+                    "节点 {} 之前缺少基础流程要求的决定：请加入交付 {decision} 的节点，并让 {} 依赖它",
+                    step.key, step.key
+                ),
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Tags that make a base step an obligation of every plan composed from it: a
@@ -524,6 +566,9 @@ impl AgentPlanProposal {
                 delivery
             };
             let Some(profile) = contract.step_profiles.get(&delivery) else {
+                if shares_decision(contract, &delivery) {
+                    step["confirmation"] = json!("human");
+                }
                 if let Some(budget) = &contract.default_agent_budget
                     && step["executor"]["type"] == "agent"
                 {
@@ -601,6 +646,7 @@ impl AgentPlanProposal {
         }))
         .map_err(|e| err("invalid_workflow", e.to_string()))?;
         workflow.validate()?;
+        require_decisions(&workflow, contract)?;
 
         let mut reachable = BTreeSet::new();
         for target_key in output_bindings.values() {
@@ -1021,6 +1067,7 @@ mod tests {
                 sandbox_permission_ref: Some("perm-sandbox-write:1".into()),
                 required_skill_refs: vec!["skill-x:1".into()],
                 confirmation: ConfirmationPolicy::Automatic,
+                decided_by: BTreeSet::new(),
             },
         );
         contract
@@ -1154,6 +1201,55 @@ mod tests {
             ConfirmationPolicy::Human,
             "the planner's own choice cannot weaken the base step"
         );
+    }
+
+    #[test]
+    fn a_composed_plan_cannot_reach_a_guarded_step_around_its_decision() {
+        let mut contract = ComposeContract::default();
+        let human = StepProfile {
+            confirmation: ConfirmationPolicy::Human,
+            ..StepProfile::default()
+        };
+        contract
+            .step_profiles
+            .insert(shared_step_id("d.review:1", "scope_review"), human.clone());
+        contract.step_profiles.insert("d.approval:1".into(), human);
+        contract.step_profiles.insert(
+            "d.publish:1".into(),
+            StepProfile {
+                decided_by: BTreeSet::from(["d.approval:1".to_owned()]),
+                ..StepProfile::default()
+            },
+        );
+        let node = |key: &str, deps: &[&str], delivery: &str| json!({"key":key,"dependencies":deps,"role_ref":"role-dev:1","task":key,"delivery_ref":delivery});
+        let compose = |nodes: Vec<Value>| {
+            let proposal: AgentPlanProposal = serde_json::from_value(
+                json!({"reason":"动态规划","nodes":nodes,"result":"publish"}),
+            )
+            .unwrap();
+            proposal.compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+        };
+        let without = compose(vec![
+            node("check", &[], "d.review:1"),
+            node("publish", &["check"], "d.publish:1"),
+        ]);
+        assert!(without.unwrap_err().message.contains("d.approval:1"));
+        let plan = compose(vec![
+            node("renamed_review", &[], "d.review:1"),
+            node("sign_off", &["renamed_review"], "d.approval:1"),
+            node("publish", &["sign_off"], "d.publish:1"),
+        ])
+        .unwrap();
+        let decided = |key: &str| {
+            let step = plan.steps.iter().find(|s| s.key == key).unwrap();
+            step.confirmation == ConfirmationPolicy::Human
+        };
+        assert!(decided("renamed_review") && decided("sign_off") && !decided("publish"));
     }
 
     #[test]

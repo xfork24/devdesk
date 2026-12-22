@@ -224,6 +224,19 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
                 sandbox_permission_ref: step.sandbox_permission_ref.clone(),
                 required_skill_refs: step.required_skill_refs.clone(),
                 confirmation: step.confirmation.clone(),
+                // Shared delivery types cannot name one decision; their nodes are decided
+                // by type instead.
+                decided_by: doc
+                    .steps
+                    .iter()
+                    .filter(|earlier| {
+                        earlier.confirmation == ConfirmationPolicy::Human
+                            && step.dependencies.contains(&earlier.key)
+                    })
+                    .filter_map(|earlier| earlier.outputs.get("result"))
+                    .filter(|port| count[port.delivery_ref.as_str()] == 1)
+                    .map(|port| port.delivery_ref.clone())
+                    .collect(),
             },
         );
     }

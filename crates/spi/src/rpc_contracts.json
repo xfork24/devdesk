@@ -3018,6 +3018,15 @@
       ]
     },
     {
+      "method": "workflow.decision.accept",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/approval/decision.rs"
+      ]
+    },
+    {
       "method": "workflow.decision.request",
       "access": "mutation",
       "scope": "explicit",
@@ -3523,6 +3532,8 @@
     "acceptance.restart",
     "acceptance.trust",
     "agent_context.v1",
+    "approval.grant",
+    "approval.revoke",
     "arguments.input",
     "build.sh",
     "calibration.py",
@@ -3722,6 +3733,7 @@
     "ui.bootstrap",
     "verify.py",
     "worker.queue_wait",
+    "workflow.approval.grant",
     "workflow.changed",
     "workflow.compile",
     "workflow.decision",
