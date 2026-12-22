@@ -219,6 +219,7 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
         });
     contract.review_policies = doc.review_policies.clone();
     contract.rework_policies = doc.rework_policies.clone();
+    contract.learn_workspaces(doc);
 }
 
 fn build_compose_contract(

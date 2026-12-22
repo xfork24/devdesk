@@ -3,6 +3,9 @@ use crate::*;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "workspace_mounts.rs"]
+mod workspace_mounts;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ComposeContract {
     #[serde(default)]
@@ -44,6 +47,10 @@ pub struct ComposeContract {
     /// by the 300 second default that only suits tool calls.
     #[serde(default)]
     pub default_agent_budget: Option<ExecutionBudget>,
+    /// Delivery types the base workflow mounts as a step's workspace. An Agent
+    /// node that receives one of them gets it mounted, see `workspace_mounts`.
+    #[serde(default)]
+    pub workspace_deliveries: BTreeSet<Id>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -455,6 +462,7 @@ impl AgentPlanProposal {
             }
         }
 
+        workspace_mounts::derive(&mut steps, &self.nodes, contract)?;
         require_obligations(&steps, contract)?;
 
         // Compiler-supplied platform semantics, inherited by delivery type.
