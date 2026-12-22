@@ -180,6 +180,7 @@ fn the_gap_decides_who_has_to_act() {
     standing("H1", &json!({"requirements":"H1"})).unwrap();
 }
 
+#[cfg(feature = "builtin-engineering")]
 #[test]
 fn a_review_is_computed_once_per_archive_and_trust_store() {
     let scene = scene();

@@ -529,6 +529,7 @@ fn page_evidence(
     })
 }
 
-#[cfg(test)]
+// The site under test enables the software package, which needs the engineering extension.
+#[cfg(all(test, feature = "builtin-engineering"))]
 #[path = "preflight/tests.rs"]
 mod tests;
