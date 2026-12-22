@@ -1,0 +1,17 @@
+{
+ "delivery_ref": "domain-onboarding.first_review:2",
+ "execution_id": "96a5447c-2728-829f-72f9-fb55a5821893",
+ "value": {
+  "checks": [
+   "原发布输出 3d046b3c-a660-4757-8e59-b4b63744412c 与平台第 8 版 handed_over 回执的 release_id 一致，服务为 sample-package.piling-report v1。",
+   "平台于 2026-12-22 11:25:51.710 UTC 核验原提交身份、输入摘要及交互模式。冻结首单 expected 的独立复算 SHA-256 为 c95584bcd9668b1394d133cf47306c45d1517c53e0d972e1d2756518d6a752fc，与平台一致。平台逐项确认 rows、sequence、status 等于已签预期，即单图一行九列、批次 01、正式状态。",
+   "正式首单下载 SHA-256 为 71fb74dba78b2c3d69d3878a923410665a9211c7685983a00892666023988f83，与 H2 输出 ff17567c-03d9-ef5c-d030-36583eaccde5 的 /checks/5 中正式版工作簿摘要一致。九列表头、顺序和数据的回读依据来自 H2，首单取件依据来自平台下载回执。",
+   "原试点账号于 2026-12-22 11:25:57.882 UTC 从正式目录发现该服务版本，回执摘要 7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484 与发布服务及候选归档一致。"
+  ],
+  "execution_id": "d1389d09-245c-4b52-934c-d0a847a3bbd2",
+  "passed": true,
+  "release_id": "473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960",
+  "sha256": "5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679",
+  "summary": "正式首单交接复核通过。首单签署字段、Excel 下载摘要及正式目录版本均已核对。"
+ }
+}

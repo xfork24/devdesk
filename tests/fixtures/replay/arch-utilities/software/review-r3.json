@@ -1,0 +1,25 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "07a650e0-8aba-bccb-0d7b-557a8e15434c",
+ "value": {
+  "approve": false,
+  "checks": [
+   {
+    "evidence": "冻结工作区输出 d39c1a80-00b6-03e0-def6-0f0388816b52，摘要 fe107b353ad592d6b85a0b40ef73a1452717ae614c5a51835dc7860136602e94，已读至末页。/scope_changes 绑定初始基线 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed 与受评版本 4744b3f99d91e60d09e31d364be6af0e0a9e46a2，共 31 个文件。/changes 以上轮检查点 5eb7d27898de61f8b694f0a0a004a358cf38cb64 为起点，仅涉及实体声明、服务清单和项目契约测试。项目契约测试在 contract.test.mjs:206 保留对 operations 的完整深比较。冻结差异未涉及托管测试入口及独立断言。",
+    "key": "check-scope-and-version",
+    "passed": true
+   },
+   {
+    "evidence": "AC-1 实体绑定修复通过。/changes/diff 中 services/piling-report/service.json:54–59 的六个操作保留已签 effect、kind 与 target，三个版本化 type_ref 均指向 configurations/entity-types/piling.json 中对应的本包实体。\n阻断一（AC-7）见 services/piling-report/src/handler.mjs:282–318。处理器在判断模式前以 pending 为空触发正式写入。以 mode=none、pending=[] 执行该阶段，返回写入 formal 的 piling_batch_put。静默提交应保留 draft，并补充全高置信静默提交回归。\n阻断二（AC-9）见同文件第 426–463 行。以携带 PNG 的 cancel 请求执行撤销分支并提供本人草稿的读取回执，处理器返回写入 voided 的 piling_batch_put。应在发出实体效果前拒绝携带附件的撤销请求，并验证零写入。\n阻断三（AC-12）见 service.json 的 /operations/piling_confirmation_get 和 handler.mjs:352–384。服务已声明读取操作，处理器写入确认记录后即完成，且无调用该读取操作的分支。应实现冻结 PRD 要求的跨请求读取，并验证新会话能取回已持久化的答复。",
+    "key": "check-content-and-interfaces",
+    "passed": false
+   },
+   {
+    "evidence": "独立评审执行 07a650e0-8aba-bccb-0d7b-557a8e15434c。工作区输出由 workspace.checkpoint 生成，/acceptance_report/checked_revision 与受评提交一致，/acceptance_report/checks 记录 contract、sdk 及三项 public_tests 均通过。实现报告 1b26006f-4676-6303-8f59-03661e900b09 的 50/50 和 36/36 属于实现方本地验证。仓库 shell 因 bwrap 无法挂载 /proc 而未启动。本次依据冻结差异进行只读核对，并直接执行了冻结处理器的两个相关分支。完整项目回归未重跑，正式回归和受管试装由下游步骤执行。",
+    "key": "check-evidence-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "三组实体绑定已通过平台候选核验。全高置信的静默批次仍会转为正式，携带附件的撤销请求仍可作废本人草稿，已持久化的确认答复缺少跨请求读取路径。"
+ }
+}

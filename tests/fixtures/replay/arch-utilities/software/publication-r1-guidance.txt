@@ -1,0 +1,2 @@
+核实 publication 失败。get/put 的 kind、target 正确，问题在固定 type_ref 用了 H1 的本包短名，以及 configurations/entity-types/piling.json 键缺少包前缀。Host 要求本包命名空间与版本。请按原 candidate_check_failed 的 recovery 对 implementation 做最小修复：声明键及各 state_get/state_put 的 fixed.type_ref 配对使用 sample-package.piling_batch:1、sample-package.piling_batch_sequence:1、sample-package.piling_confirmation:1。仅补本包前缀与唯一版本，其他标识、权限、schema、签署和测试不变。代办人负责平台识别已签本地短名与唯一限定名这一等价格式。不要自行更改签署稿或删除状态能力。保持原委托，按实际回执调度。若权限不足，请报告。
+

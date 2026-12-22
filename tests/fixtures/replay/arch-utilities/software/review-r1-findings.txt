@@ -1,0 +1,2 @@
+原签署验收核查发现阻断事实，请在发布前处理，保持已签需求、计划、测试和权限。不要变更计划。候选 a1f9290 的 recognizeRegionsFor 每次按张数乘九生成区域，实际平台 sdk/domain/lib/materials/office.py 只允许 1–12 个共用区域，ocr_engines.py 把同一份 regions 应用于每页。两张就会失败。整页 regions=[] 时 assembleRecognition 漏行，违反原需求。请独立核对，按现有 review 返工机制让开发者改为每次请求只用 9 个共用区域、按图序对齐和补齐空行，核查分批上限，补双图、空识别与低置信待核测试。另实际 CAS 冲突需 state_put 显式 on_conflict="receipt" 才会返回 conflict。九个框是猜测值，尚未用公开正例原图校准。如果有已授权的原图，请用 material.process inspect/recognize 实测，否则按原有材料补件机制索取原图；不得自行补写识别真值。若无法走合法返工或缺材料，请列明原因与可执行动作，不重复预演。
+

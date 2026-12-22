@@ -1,0 +1,60 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "4fd6e2fe-9897-c2dc-e3a5-5e4c634798ad",
+ "value": {
+  "approve": true,
+  "checks": [
+   {
+    "evidence": "实读 /work/services/piling-report/service.json（L1-144）与已签 service_schema 逐字段一致（id=sample-package.piling-report、version=1、title=piling-report、handler 为字符串、internal:false、modes=[interactive,none]、materials=[recognize,sheet_write]、min_files=0/max_files=999、input/output_schema/interactions/operations 照抄）；/work/domain.json 顶层 id/title=sample-package、requires.rpc=[query.workspace,query.domain.entity,domain.entity.put]、businesses=[{id:piling-report,无 entry}]、无顶层 ui；/work/configurations/entity-types/piling.json 声明 piling_batch/piling_batch_sequence/piling_confirmation 与 operations fixed.type_ref 一致；services/piling-report/tests/contract.test.mjs 以 CONTRACT 深比较固化该口径（AC-1/AC-14）。",
+    "key": "contract-fidelity-ac1-ac14",
+    "passed": true
+   },
+   {
+    "evidence": "services/piling-report/src/handler.mjs draft-put/recognize-receipt 段仅发 {kind:\"material\",operation:\"recognize\",materials,regions} 效果且 RECOGNIZE_BATCH=32 分批；shared/piling-core/src/recognition.mjs REGION_RECTS 为九个 0–1 相对比例区域、recognizeRegionsFor 生成 f<绝对序号>:<字段> key、parseRecognizeReceipt 仅解析回执（rect→rectToBox 对象、file 从 0 起、confidence 缺失=null）、无任何自行 OCR/模拟识别实现；生产代码（handler+shared 全部 6 个模块）无样例值（Q3K2/2100kN 等仅出现在 fixtures/*.json 测试数据）。",
+    "key": "recognition-discipline-ac11",
+    "passed": true
+   },
+   {
+    "evidence": "recognition.mjs normalizeValue 去空格（含 \\u3000）、/kn/gi→kN、不拆数值列不做小数归一（fixtures/normalization-values.json 断言 2100kN/31.5m/21MM/66kN 与识别不出=空串）；assembleRecognition 以 AUTO_ACCEPT_THRESHOLD=0.9 判定，score>0.9 才自动接纳，0.9 与 null 均入 pending（fixtures/recognition-structure.json 断言 temp_comp_blow=0.9 在 pending）。",
+    "key": "normalization-threshold-ac10",
+    "passed": true
+   },
+   {
+    "evidence": "handler.mjs ANSWER_SCHEMA 与契约 answer_schema 逐字同，batch-report-put 交互分支发 role=requester/actions=[confirm]/data=buildInteractionData（confirmation.mjs：keys 仅待确认格含 current/confidence/box/file、cells 全格、prefill={values:{key:current}} 符合 answer_schema）；applyAnswer 三规则（未提及含空映射=认可不覆盖移出 pending、空串=置空保留标记、非空=覆盖）；interaction 段仅 changed 时同文件名重写（confirm-correct-rewrite.json 断言 file-9 重写与 2500kN 落值），confirm-formal-put→piling_confirmation_put 留痕（答复内容+时间戳，作答人由平台记录）；interactive-confirm-positive.json 断言空映射作答 sequence=1/status=formal/九列逐字等于委托 expected。",
+    "key": "confirmation-protocol-ac6-ac2",
+    "passed": true
+   },
+   {
+    "evidence": "handler.mjs batch-report-put 段 mode≠interactive → 不发起确认、status 保持 draft、低置信照常写入标待复核、不拒绝整批、complete 带 report_file_id（fixtures/silent-draft-report.json 与 same-day-regression.json 断言 sequence=1/2、status=draft）；seq 实体 CAS：seq-put 段 conflict/error/last_sequence 不符检测并 CAS_RETRY_LIMIT=5 有界重读重试，跨日重置 1（seq-get 段 biz_date 比对），sequence-persistence.json 以 revision 7→8 续读断言重启不重置、sequence=8。",
+    "key": "silent-sequence-ac4-ac5-ac7",
+    "passed": true
+   },
+   {
+    "evidence": "handler.mjs 仅用六个命名实体操作（piling_batch_get/put、piling_batch_sequence_get/put CAS expected_revision、piling_confirmation_get/put），键 seq/batch:<biz_date>:<NN>/confirm:<batch_id>（keys.mjs，与 entity-types 声明一致）；requester_id 取请求顶层、created_at 为受理 Unix 毫秒；跨请求业务状态全部落实体，request.state 仅承载本请求编排进度（stage/images/cells），无 worker 内存业务态。",
+    "key": "persistence-ac12",
+    "passed": true
+   },
+   {
+    "evidence": "runCancel：parseBatchRef 失败/revision=0 不存在/requester_id 不等/status≠draft 四类均在写入前 refuse 逐字「批次不存在或不可撤销」（零实体写），本人 draft → voided 其余字段原样（cancel-boundary-matrix.json）；formal/已作废/非本人/不存在四夹具均断言短语原文且无 put 回执；runSubmit start 段 validPngFiles 校验 1–999 张有效 PNG 否则逐字「空批次或无有效 PNG 图片」零写入，empty-batch-rejection.json receipts=[]，structure.test.mjs 另断言 notes.pdf 拒绝且 steps=1、1000 张附件拒绝。",
+    "key": "cancel-empty-batch-ac3-ac8-ac9",
+    "passed": true
+   },
+   {
+    "evidence": "handler.mjs report-write 段 sheet_write 效果 filename=reportFilename(bizDate,sequence)=pile-daily-<归属日期>-<两位序号>.xlsx、直接取 receipt.output.file_id 不另行编码；report.mjs REPORT_COLUMNS 按签署顺序九列表头（location of work…set/last 10 blows）、每图一行行序=图片序号从 0 起（structure.test.mjs 深比较 columns 与行结构）；确认前草稿即可下载（batch-report-put 完成 complete.files=[report_file_id]）。",
+    "key": "report-spec-ac13",
+    "passed": true
+   },
+   {
+    "evidence": "fixtures/structure-checklist.json 覆盖两图批次、整图识别不出→整行空串且 9 格入 pending、confidence 元素 {row,field,confidence,box,file}（box 为 {x,y,w,h} 对象、file≥0、类型 [number,null]）；services/piling-report/tests/structure.test.mjs 另断言 recognize 效果结构、交互 schema/keys/cells/prefill、complete 结果结构、空批次与超 999 反例——AC-16 清单逐项有断言落点。",
+    "key": "structure-checklist-ac16",
+    "passed": true
+   },
+   {
+    "evidence": "tests/package.test.mjs 不在检查点变更清单（相对基线 c756e9ec… 未改动），实读确认托管头「由 devdesk-domain template upgrade 整份覆盖，不要手改」完好且经 DEVDESK_SDK_TESTING/@devdesk/domain-sdk/testing runPackageFixtures 自动发现回放 15 份夹具；新增测试仅为项目测试（services/piling-report/tests/contract.test.mjs、structure.test.mjs）；受评对象为平台 workspace.checkpoint 封存产物（delivery 5a04dab8…、execution 1d6bdc0f、value_digest=adda5e88… 与冻结输入一致），本地实读与快照逐字一致，实现报告的本地回执（check OK、ci exit 0、30 夹具+9 结构测试）与代码/夹具内容交叉吻合，未发现伪造回执；AC-15 受管试装与正式回归由下游平台步骤承载，本地未伪造。",
+    "key": "tests-integrity-and-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "独立评审通过（approve=true，无阻断缺陷）。受评对象为平台 workspace.checkpoint 封存的代码检查点（delivery 5a04dab8-…，基线 c756e9ec…→revision a1f92907…，27 个变更文件），已逐文件实读并与冻结契约/PRD/设计/计划交叉核对：①service.json 与 domain.json 对已签 service_schema 逐字段照抄（id/version/title/handler 字符串/internal:false/modes/materials/min_files=0/max_files=999/input/output_schema/interactions/operations/requires_rpc），三实体类型声明与 operations fixed.type_ref 一致；②识别一律经 {kind:\"material\",operation:\"recognize\"} 效果（9 个 0–1 相对比例区域、f<绝对序号>:<字段> key、≤32 图分批、rect→box、file 从 0 起、识别不出 null），生产代码无自行识别实现、无样例值硬编码（样例值仅存在于 fixtures 测试数据）；③规范化（去空格含全角、kn→kN 不分大小写、测量列带单位原样、空串口径）与阈值（>0.9 自动接纳、0.9 恰进确认）边界正确；④确认交互 role/actions/answer_schema 与契约逐字一致，keys 仅待确认格、cells 全格、prefill 符合 answer_schema，applyAnswer 三规则正确且仅在内容变化时同文件名重写；⑤静默模式保持 draft 并标待复核不拒绝整批；⑥三实体六命名操作 CAS 持久化、同日序号递增/跨日重置/重启续读（sequence=8 夹具）；⑦撤销矩阵五分支与空批次/超 999/非 PNG 拒绝均逐字短语且零写入；⑧日报九列签署顺序表头、每图一行、pile-daily-<日期>-<序号>.xlsx；⑨tests/package.test.mjs 未修改（不在变更清单、托管头完好），新增测试仅为项目结构测试。非阻断建议（不影响放行）：a) domain.json runtime.entry=\"runtime/worker.mjs\" 与 handlers entry=\"services/piling-report/handler.mjs\" 指向构建产物布局，源码处理器实际位于 src/handler.mjs（导出 handlers 映射与键一致）；本地 devdesk-domain check/ci 回执显示工具链按链接/构建步骤解析该布局且 30 夹具+9 结构测试全绿，平台回归将以冻结配方在目标容器独立复核，建议实现侧补一行注释说明该路径语义；b) submit 附件「有效 PNG」按文件名/content_type 判定（worker 沙箱无文件字节），与平台材料管道的实质校验为互补口径，建议在设计附注中写明；c) assembleRecognition 对「整页零区域回执」的理论边角（平台协议未定义该形状）不产出行，建议后续以 images.length 兜底补行；d) fixtures/contract-structure.json 实为行为夹具，AC-1 结构断言落在 services/piling-report/tests/contract.test.mjs，与计划命名略有偏差但实质已交付。"
+ }
+}

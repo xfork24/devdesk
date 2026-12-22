@@ -1,0 +1,32 @@
+{
+ "state": "awaiting_discovery",
+ "project": "51e58465-ac9f-450d-9dfd-543d92301244",
+ "installed_digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+ "release_id": "473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960",
+ "first": {
+  "digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+  "downloads": [
+   {
+    "at": 1797938748387,
+    "file_id": "df22b6c3-b6fa-b231-efa3-e0675a414ac1",
+    "owner": "69ae1c334fae1ee61c8119fb5fd09068f5f7a3b0d7c3bee033123f8967b2ab46",
+    "request_id": "d1389d09-245c-4b52-934c-d0a847a3bbd2",
+    "result": "5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679",
+    "sha256": "71fb74dba78b2c3d69d3878a923410665a9211c7685983a00892666023988f83"
+   }
+  ],
+  "entity": "d1389d09-245c-4b52-934c-d0a847a3bbd2",
+  "received_at": 1797938748303,
+  "request_id": "d1389d09-245c-4b52-934c-d0a847a3bbd2",
+  "result_sha256": "5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679",
+  "root": "d1389d09-245c-4b52-934c-d0a847a3bbd2",
+  "service": "sample-package.piling-report",
+  "sha256": "5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679",
+  "verified_at": 1797938751710,
+  "version": 1
+ },
+ "discovery": null,
+ "epoch": 3,
+ "error": null,
+ "updated_at": 1797938751715
+}

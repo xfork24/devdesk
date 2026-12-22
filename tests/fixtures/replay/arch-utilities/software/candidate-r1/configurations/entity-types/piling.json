@@ -1,0 +1,113 @@
+{
+  "piling_batch:1": {
+    "name": "piling_batch",
+    "schema": {
+      "type": "object",
+      "description": "打桩日报提交批次：一次 submit 一个批次，行/日报作为内嵌结构。",
+      "properties": {
+        "batch_id": { "type": "string", "description": "批次标识 piling-<biz_date>-<NN>" },
+        "requester_id": { "type": "string", "description": "提交人（顶层 requester_id，撤销仅限本人）" },
+        "biz_date": { "type": "string", "description": "归属日期=提交日 YYYY-MM-DD" },
+        "sequence": { "type": "integer", "minimum": 1, "description": "同日序号，从 1 起持久递增" },
+        "created_at": { "type": "integer", "description": "受理时刻 Unix 毫秒值" },
+        "status": { "type": "string", "enum": ["draft", "formal", "voided"], "description": "批次状态机" },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": { "type": "integer", "minimum": 0, "description": "图片序号，从 0 起" },
+              "name": { "type": "string", "description": "提交文件名" }
+            },
+            "required": ["file", "name"]
+          }
+        },
+        "rows": {
+          "type": "array",
+          "description": "每张图片一行（D02.row），行号=图片序号",
+          "items": {
+            "type": "object",
+            "properties": {
+              "row": { "type": "integer", "minimum": 0 },
+              "file": { "type": "integer", "minimum": 0 },
+              "values": { "type": "object", "additionalProperties": { "type": "string" } }
+            },
+            "required": ["row", "file", "values"]
+          }
+        },
+        "confidence": {
+          "type": "array",
+          "description": "逐值置信度与框（每行 9 条，D11.display）",
+          "items": {
+            "type": "object",
+            "properties": {
+              "row": { "type": "integer", "minimum": 0 },
+              "field": { "type": "string" },
+              "confidence": { "type": ["number", "null"] },
+              "box": {
+                "type": "object",
+                "properties": {
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "w": { "type": "number" },
+                  "h": { "type": "number" }
+                },
+                "required": ["x", "y", "w", "h"]
+              },
+              "file": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["row", "field", "confidence", "box", "file"]
+          }
+        },
+        "pending": {
+          "type": "array",
+          "description": "待人工复核格清单",
+          "items": {
+            "type": "object",
+            "properties": {
+              "row": { "type": "integer", "minimum": 0 },
+              "field": { "type": "string" }
+            },
+            "required": ["row", "field"]
+          }
+        },
+        "report_file": { "type": ["string", "null"], "description": "日报文件名（sheet_write 生成的 xlsx）" },
+        "report_file_id": { "type": ["string", "null"], "description": "平台文件 id（receipt.output.file_id）" }
+      },
+      "required": ["batch_id", "requester_id", "biz_date", "sequence", "created_at", "status", "images", "rows", "confidence", "pending", "report_file", "report_file_id"]
+    }
+  },
+  "piling_batch_sequence:1": {
+    "name": "piling_batch_sequence",
+    "schema": {
+      "type": "object",
+      "description": "同日序号计数器（单键 seq），CAS 持久递增、服务重启不重置。",
+      "properties": {
+        "biz_date": { "type": "string", "description": "计数器当前归属日期 YYYY-MM-DD" },
+        "last_sequence": { "type": "integer", "minimum": 0, "description": "该日已分配的最大序号" }
+      },
+      "required": ["biz_date", "last_sequence"]
+    }
+  },
+  "piling_confirmation:1": {
+    "name": "piling_confirmation",
+    "schema": {
+      "type": "object",
+      "description": "逐格确认留痕：作答人与作答时间由平台记录，此处仅存答复内容与时间戳。",
+      "properties": {
+        "batch_id": { "type": "string" },
+        "asked_at": { "type": "integer", "description": "发起确认时刻 Unix 毫秒值" },
+        "answer": {
+          "type": "object",
+          "description": "文本映射答复 {values:{行号:字段→更正值}}；空映射=认可识别值",
+          "properties": {
+            "values": { "type": "object", "additionalProperties": { "type": "string" } }
+          },
+          "required": ["values"]
+        },
+        "answered_at": { "type": "integer", "description": "作答时刻 Unix 毫秒值" }
+      },
+      "required": ["batch_id", "asked_at", "answer", "answered_at"]
+    }
+  }
+}

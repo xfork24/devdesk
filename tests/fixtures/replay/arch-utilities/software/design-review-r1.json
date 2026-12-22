@@ -1,0 +1,40 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "d1d0651c-337f-9ef1-3912-d0afd2a36066",
+ "value": {
+  "approve": true,
+  "checks": [
+   {
+    "evidence": "设计「基线依据」段锚定冻结 PRD（request_revision=1）、已签契约 sample-package.piling-report v1、蓝图领域增量 13 条与基线 commit c756e9ecf1de7cac9986aec1dffd1c635e4bbbed，与 input_sources.design/requirements 的 value_digest（2fac235c…/cb285f13…）及 source_workspace.revision 一致；实读 /work/domain.json（顶层 id=sample-package）、/work/package.json（devdesk-domain 脚本、imports #shared/*、devDependencies 固定 @devdesk/domain-sdk 0.6.0）、/work/tests/package.test.mjs、/work/.gitignore，与「架构边界·包结构与文件边界」表的基线声明逐项相符；「架构边界·明确不做」承接 PRD 非目标（无 entry/ui/页面、不复刻 OCR/sheet_write/实体存储、不写 required_skill_refs），范围收敛于蓝图 13 条领域增量，D02.row/D02.report 以批次实体内嵌结构承接（方案取舍 3），无越界。",
+    "key": "check-scope-and-version",
+    "name": "范围与版本对齐",
+    "passed": true
+   },
+   {
+    "evidence": "设计「接口与数据·服务入口」对照已签 service_schema 逐字段承接：operation∈{submit,cancel} 默认 submit、batch cancel 必填/submit 忽略；output_schema 九必填字段 batch_id/biz_date/sequence/status/report_file/images/rows/confidence/pending；interactions role=requester、actions=[confirm]、answer_schema 文本映射（键「行号:字段」）；六个命名实体操作 piling_batch(_sequence/_confirmation)_get/put；materials=[recognize,sheet_write]；min_files=0/max_files=999（下限仅为无附件 cancel 保留）；requires_rpc=[query.workspace,query.domain.entity,domain.entity.put]；异常短语「批次不存在或不可撤销」「空批次或无有效 PNG 图片」逐字。「submit 处理器编排 1–7」（空批次零写入→序号 CAS→draft 登记→recognize 分批→落实体→sheet_write 草稿→收口三分支）、「cancel 处理器编排 1–3」（本人+draft 校验矩阵）、「作答应用规则」（空映射=认可不覆盖、空串=留空保留标记、未提及=移出 pending）与「日报文档结构」（九列签署顺序表头、每图一行从 0 起）覆盖委托 verification 三用例及 AC-2~AC-16（见「验证与演进·AC 映射」表逐条落点）。模块划分可行：handler 编排层 + shared/piling-core 纯函数（package.json imports #shared/* 实读证实子路径引用）+ fixtures 由 tests/package.test.mjs 的 runPackageFixtures 自动回放（实读证实自动发现机制）。",
+    "key": "check-content-and-interfaces",
+    "name": "核心方案与接口可行性",
+    "passed": true
+   },
+   {
+    "evidence": "设计「验证与演进·回归入口与运行环境就绪核查」给出可执行前置方案：冻结回归入口 tests/package.test.mjs（node_test，120s）实读证实为托管模板（经 @devdesk/domain-sdk/testing 的 runPackageFixtures 回放 services/piling-report/fixtures/*.json，支持 process.env.DEVDESK_SDK_TESTING 覆盖，头部注明不要手改）；依赖 @devdesk/domain-sdk 0.6.0 固定于 package.json devDependencies（实读证实），基线无 node_modules 且 .gitignore 排除（实读证实）；准备方式=按 workspace_policy 用 npm install --prefix 装至 DEVDESK_RUNTIME_DIR/node（不进源码与 Git），测试经 DEVDESK_SDK_TESTING 环境变量或受管脚本 devdesk-domain test .（package.json scripts.test 实读证实）解析 SDK，两条路径均给出容器内可见地址，并约定实现首步以可装载空跑核验真实注入方式、若均不可用如实上报环境故障而非伪造成断言失败；镜像 pi 1.6.0（sha256:02dee4be…，linux/aarch64）与当前 runtime binding 一致，沙箱网络启用覆盖 npm 安装，测试期 recognize/sheet_write 以夹具模拟回执驱动、无需其他外部网络；baseline_regression 如实注明以平台回执为准、设计阶段不虚构其结果。",
+    "key": "check-regression-environment-readiness",
+    "name": "回归入口与运行环境就绪",
+    "passed": true
+   },
+   {
+    "evidence": "设计所引基线事实经独立实读核验属实：/work/domain.json 顶层 id=sample-package、/work/package.json 结构（imports #shared/*、devDependencies @devdesk/domain-sdk 0.6.0）、/work/tests/package.test.mjs 头部「不要手改」与 runPackageFixtures、/work/.gitignore 排除 node_modules，均与「基线依据」段声明一致；契约事实（recognize GLM-OCR profile=local、sheet_write、六实体操作、异常短语、九列字段与规范化、>0.9 阈值）逐项可在冻结 user_request.contract/facts 中溯源；设计明确「baseline_regression 其配方与结果以平台回执为准；设计阶段不虚构其结果」「夹具中的识别文本是测试数据，生产代码不硬编码任何样例值、不用人工答案补齐」，未发现伪造回执或虚构事实。",
+    "key": "check-evidence-provenance",
+    "name": "设计依据真实性",
+    "passed": true
+   },
+   {
+    "evidence": "设计正文含必需标题「## 架构边界」「## 接口与数据」「## 验证与演进」，并补充推荐章节「状态与不变量」「故障与恢复」「方案取舍」；冻结产物的 spec_validation.checks 中 check-required-sections（machine）passed=true、structure_valid=true，与本独立核对一致。",
+    "key": "check-required-sections",
+    "name": "必需章节完备性",
+    "passed": true
+   }
+  ],
+  "summary": "独立评审放行（无阻断缺陷）。冻结设计对照冻结 PRD、已签契约 sample-package.piling-report v1 与基线 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed 独立核验：①service_schema 逐字段照抄口径完整（input_schema operation/batch、interactions role=requester+confirm+answer_schema 文本映射、六命名实体操作、output_schema 九必填、materials=[recognize,sheet_write]、min_files=0/max_files=999、requires_rpc、两条逐字异常短语）；②识别（9 区域 rect 0–1、≤32 图分批、rect→box、file 从 0、null 口径）/确认（>0.9 自动接纳、keys/cells/prefill、作答应用三规则）/持久化（三实体 CAS、拒绝零写入、无 worker 内存）/日报（九列签署表头、每图一行）/异常（撤销校验矩阵、空批次拒绝）均符合已签事实；③包结构 v3、零 UI/entry/页面、不重复平台能力（识别=sheet_write/recognize/实体存储全部复用）；④测试策略覆盖三个 verification 用例（正例空映射转 formal sequence=1、反例 batch=99 逐字拒绝、回归静默 sequence=2 draft）并给出可执行回归环境前置方案。非阻断建议：a) 跨日历史草稿撤销不支持（cancel 按受理日定位，属文档化方案取舍 2，如需支持须走 L0/L1 缺口回传确认）；b) 九区域 rect 常量为待公开样例校准的初值（设计自标非阻断）；c) submit 收口分支中 put status=formal 与写 piling_confirmation 留痕为两步写入，极端中断可丢审计留痕（批次实体仍为恢复点，边角恢复细节）；d) baseline_regression 结果以平台回执为准，规划阶段引用其已执行凭据。"
+ }
+}

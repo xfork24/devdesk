@@ -1,0 +1,60 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "27e1eabb-2374-ffbb-2c56-c59e4949a99d",
+ "value": {
+  "approve": true,
+  "checks": [
+   {
+    "evidence": "冻结 workspace 快照 2d8df21a（value ad4f03bc，sealed，tool=workspace.checkpoint）完整读取 5 个分页至 next_offset=null：changes.base_revision=a1f92907…（上轮已放行检查点）叠加返工 diff 17 文件，scope_changes.base_revision=c756e9ec… 累计 30 文件，head revision=5eb7d278…，workspace_id/owner_id=720f9dcc…；/work 实读（domain.json、service.json、handler.mjs、recognition.mjs、index.mjs、lib.json、package.json、tests/package.test.mjs）与快照内容一致；评审锚定对象、冻结版本与经理返工指令及实现报告（rework 第 2 轮）完全对应。",
+    "key": "review-target-consistency",
+    "passed": true
+   },
+   {
+    "evidence": "shared/piling-core/src/recognition.mjs REGION_RECTS 12 区域逐值等于返工指令映射（location_of_work [0.154832,0.064667,0.14497,0.022]、…、work_right [0.232742,0.068667,0.057199,0.018]），recognizeRegions() 返回共用区域表、key 无行号前缀；FORM_FRAME=[0.03254,0.02,0.89744,0.96667]；RECOGNIZE_MAX_IMAGES=8；handler.mjs draft-put 与 recognize-receipt 两处调用均 Math.min(8,…) 分批且携带 document:{form_frame:FORM_FRAME}；structure.test.mjs 断言 regions.length===12、keys.size===12（共用表不按图片数复制）、key 不含「:」、materials≤8、form_frame 深比较——双图 18 区域超 12 的原缺陷已消除。",
+    "key": "rework-recognition-protocol",
+    "passed": true
+   },
+   {
+    "evidence": "parseRecognizeReceipt(receipt,startIndex,count) 按 receipt.materials[offset]↔绝对序号 startIndex+offset 逐页对齐（跨批偏移由 handler callStart/callCount 累计传递）、页内同名 key 读取、区域表外 key 忽略、同名重复取首次；缺页/空 regions/页条目缺失均初始化为空格，assembleRecognition 对每个绝对序号固定产出一行九字段。fixtures/multi-image-empty-page.json（3 图仅 2 页且 record-b 空 regions）断言 rows 3 行按输入原序保留、row1/row2 九字段全空串、confidence 27 条（缺页行 confidence=null、box 含 x/y/w/h）、pending 20 项、status=draft；structure.test.mjs 同名用例逐项断言——整页失败也保留行。",
+    "key": "rework-receipt-alignment-and-row-preservation",
+    "passed": true
+   },
+   {
+    "evidence": "withWorkColumnMerged：仅当整框低置信（无 primary、置信度非数值或 ≤AUTO_ACCEPT_THRESHOLD=0.9）且 work_left/work_middle/work_right 置信度均为数值时触发，text=三分区 OCR 文本从左至右拼接、confidence=Math.min(三分区)、rect=REGION_RECTS.location_of_work 整格框；仅按置信度判定、不以文本内容判定或替换；work_* 不进入 FIELDS 九列输出。fixtures/work-column-merge.json（primary 0.42「N」，N3@0.88/D2@0.85/\"\"@0.80）断言 location_of_work=\"Q3K2\"、confidence=0.8、box=整格框、pending 含 location_of_work；structure.test.mjs 逐项断言并验证三个 work_* 键不出现在 confidence 输出。",
+    "key": "rework-work-column-merge",
+    "passed": true
+   },
+   {
+    "evidence": "handler.mjs 全部 8 处 state_put 显式 on_conflict:\"receipt\" 且 expected_revision 为数值：seq-put、draft-put、batch-recognize-put、batch-report-put、formal-put（全高置信自动接纳）、confirm-formal-put（emitFormalAfterConfirmation）、confirmation-put、cancel batch-void-put；seqPutConflicted 覆盖 receipt.conflict/receipt.error/last_sequence 不符三形态，冲突时重读 seq-get 并以 CAS_RETRY_LIMIT=5 有界重试。fixtures/sequence-cas-conflict.json 断言首次 put expected_revision=2→冲突回执（rev 3）→重读 rev 3→重试 put expected_revision=3→终态 sequence=4、batch 04；structure.test.mjs 跨 interactive-positive/empty-page/cas-conflict 三份回放扫描全部 *_put 效果断言 on_conflict 与数值 expected_revision。",
+    "key": "rework-cas-on-conflict",
+    "passed": true
+   },
+   {
+    "evidence": "service.json 与 domain.json 在返工 changes 中零改动，实读逐字段等于已签 service_schema（id=sample-package.piling-report、version=1、title=piling-report、handler 为字符串、internal:false、modes=[interactive,none]、materials=[recognize,sheet_write]、min_files=0/max_files=999、input/output_schema/interactions/operations/requires_rpc 照抄）；services/piling-report/tests/contract.test.mjs（未改）以 CONTRACT 常量深比较固化 domain.json 顶层 id/title=sample-package、requires.rpc 三项、三实体类型声明、businesses 无 entry、runtime.handlers 键以 sample-package. 开头、服务契约不得内联（AC-1/AC-14，包结构 v3）。",
+    "key": "contract-fidelity-ac1-ac14",
+    "passed": true
+   },
+   {
+    "evidence": "识别一律经 {kind:\"material\",operation:\"recognize\"} 效果（handler 仅两处调用点），shared/piling-core 全部纯函数只组装参数与解析回执，无任何自行实现或模拟识别；生产代码（handler.mjs+shared 5 模块）无样例值硬编码——Q3K2/ZK07-19/2100kN 等仅存在于 fixtures/*.json 测试数据，REGION_RECTS 为返工指令授权的校准常量而非识别值；回执解析 rect→box {x,y,w,h} 对象、file 从 0 起、识别不出 confidence=null（recognition-structure.json expect 逐项断言含 null 与 file=0）。",
+    "key": "recognition-discipline-ac11",
+    "passed": true
+   },
+   {
+    "evidence": "normalizeValue 去空格（含\\u3000）、kn 不分大小写统一 kN、测量列带单位原样不拆列不归一（normalization-values.json 断言 2100kN/31.5m/21MM/66kN、zk07-19 原样、pile_id_3 空串+pending）；>0.9 自动接纳、0.9 恰进 pending（recognition-structure.json temp_comp_blow=0.9 在 pending）；交互 effect role=requester/actions=[confirm]/ANSWER_SCHEMA 与契约逐字一致，keys 仅待确认格（key「行号:字段」含 current/confidence/box/file）、cells 全格、prefill 符合 answer_schema；applyAnswer 三规则（未提及含空映射=认可当前识别值不覆盖、空串=置空保留标记、非空=规范化覆盖）且仅 changed 时同文件名重写（confirm-correct-rewrite.json 断言 2500 kN→2500kN 落值与 file-9 重写）；interactive-confirm-positive.json 空映射作答 sequence=1/status=formal、九列逐字等于委托 expected。",
+    "key": "normalization-threshold-confirmation-ac2-ac6-ac10",
+    "passed": true
+   },
+   {
+    "evidence": "静默模式不发起确认、status 保持 draft、低置信标待复核不拒绝整批（silent-draft-report.json、same-day-regression.json sequence=2/draft）；三实体经六个命名操作读写，键 seq/batch:<biz_date>:<NN>/confirm:<batch_id>，requester_id 顶层同人判定、created_at 受理 Unix 毫秒、无 worker 内存业务态（keys.mjs+configurations/entity-types/piling.json）；撤销矩阵：本人 draft→voided 其余字段原样（cancel-boundary-matrix.json），formal/已作废/非本人/不存在四分支逐字「批次不存在或不可撤销」且零写入（cancel-formal-rejection/cancel-already-voided/cancel-not-owner/cancel-unknown-batch）；空批次与非 PNG/超 999 逐字「空批次或无有效 PNG 图片」且 steps=1 零实体写（empty-batch-rejection.json+structure.test 两反例）；sheet_write filename=pile-daily-<归属日期>-<两位序号>.xlsx、九列签署顺序表头（location of work…set/last 10 blows）、每图一行行号=图片序号（report.mjs REPORT_COLUMNS+structure.test 深比较 columns 与行结构）。",
+    "key": "state-cancel-report-ac3-ac4-ac5-ac7-ac8-ac9-ac12-ac13",
+    "passed": true
+   },
+   {
+    "evidence": "tests/package.test.mjs 与 package.json 不在 changes/scope_changes 变更清单（相对基线 c756e9ec… 未改动），实读托管头「由 devdesk-domain template upgrade 整份覆盖，不要手改」完好、经 DEVDESK_SDK_TESTING/@devdesk/domain-sdk/testing runPackageFixtures 自动发现回放 18 份夹具；本轮改写仅为项目测试 structure.test.mjs（新增 12 区域/≤8 图/form_frame/on_conflict 扫描/seq CAS 重试/首列拼接/缺页空页行保留断言），无标准降低——structure-checklist 两图整页失败仍要求整行九字段空串+9 项 pending，recognition-structure box 校准值系事实性修正而非放宽；夹具 18 份=原 15+新增 3（multi-image-empty-page/work-column-merge/sequence-cas-conflict）；shared/piling-core lib.json 1.1.0→1.2.0、index.mjs 导出同步（recognizeRegionsFor→recognizeRegions，新增 FORM_FRAME/RECOGNIZE_MAX_IMAGES/WORK_SUBFIELDS）、服务版本保持 v1、CHANGELOG.md 记录兼容变更；受评快照为平台封存产物，实现报告本地回执（36/36 夹具、14/14 项目测试、devdesk-domain ci exit 0）与代码/夹具内容交叉吻合，评审只读未复跑、未伪造任何平台回执，正式回归（冻结配方 tests/package.test.mjs，node_test 120s）与 AC-15 受管试装由下游 queued 步骤承载。",
+    "key": "tests-integrity-and-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "独立复审确认上一轮放行对象的全部经理核实阻断缺陷已关闭且未引入新问题。受评对象：平台 workspace.checkpoint 封存快照（output 2d8df21a，value ad4f03bc，sealed，workspace_id=owner_id=720f9dcc…），changes 视图 base_revision=a1f92907…→head 5eb7d278…（经理授权的局部返工，17 文件），scope_changes 视图 base=c756e9ec…（初始基线）累计 30 文件；本地 /work 实读与快照逐字一致。五项返工边界逐项核实（证据见 checks），原 10 项检查在新代码上复核成立；夹具期望仅做校准值的事实性修正，无标准降低。非阻断建议（不影响放行）：a) work 列拼接以「置信度为数值」判定子框有效（work_right 文本空串但置信度 0.8 仍参与拼接），与返工指令口径一致且拼接结果 0.8≤0.9 仍进待复核，属保守校准假设，建议同步设计附注；b) domain.json runtime.entry=\"runtime/worker.mjs\" 与 handlers entry=\"services/piling-report/handler.mjs\" 指向构建/链接布局而源码在 src/handler.mjs，contract.test.mjs 已将该值固化为断言，建议补一行注释（沿用上轮建议）；c) sheet_write 失败与非 seq 实体 put CAS 冲突按内部错误码 refuse 终止，批次保持 draft（可下载、可被本人撤销、可恢复），两个公开短语口径未受影响；d) submit「有效 PNG」按文件名/content_type 判定（worker 沙箱无文件字节），与平台材料管道实质校验互补；e) fixtures/contract-structure.json 实为行为夹具，AC-1 结构断言落在 services/piling-report/tests/contract.test.mjs，与计划命名略有偏差但实质已交付。"
+ }
+}

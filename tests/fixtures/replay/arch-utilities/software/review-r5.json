@@ -1,0 +1,25 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "350e21ea-fa9b-8856-844a-83891861075b",
+ "value": {
+  "approve": false,
+  "checks": [
+   {
+    "evidence": "冻结工作区输出 eb341258-1932-6f72-c7fb-6ff312fdb132 已读至末页，摘要 0b23764e537f794171939ba422985f0210457134d2c6226c3bd20a83121889e5。/scope_changes/base_revision 为 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed，/changes/base_revision 为上轮检查点 78ecbe5f89eb202a5121bf1aa5e087c3c28ad25c，两者的 revision 均为 0abaa5636921a52bb95cf4ed7a1346627a5df303。累计差异与 32 项源文件逐一匹配，未改动托管入口 tests/package.test.mjs 或冻结独立断言。返工差异保留了服务清单和完整实体映射。",
+    "key": "check-scope-and-version",
+    "passed": true
+   },
+   {
+    "evidence": "以下行号对应冻结工作区 /scope_changes/diff。\nAC-11：直接执行冻结识别分支确认，handler.mjs 第 197–215 行首轮发出九个比例区域。首格低置信且页面有识别内容时，第 219–236 行对同一图片再次发出 recognize，传入 recognition.mjs 第 33–38 行定义的三个子框。rework.test.mjs 第 259–268 行明确断言这次额外调用。该路径仍使用平台 OCR，但同一图片实际接受九个字段区域加三个子框，违反冻结请求「每图 9 个区域」和返工要求「每图恰九个比例区域」。须按已签九区域口径实现，并在低置信场景断言每图实际发送的区域总数，在修订后重跑三项公开用例。\nAC-12：handler.mjs 第 463–480、381–399 行先将批次写为 formal，成功后才写确认答复。直接执行新撤销请求的冻结分支确认，使用已完成确认的本人批次时，第 500–511 行在读取确认实体前即返回「批次不存在或不可撤销」。第 515–520 行对已存在的确认记录只作撤销拒绝。rework.test.mjs 第 187–208 行从一次提交提取确认写入数据，却把它与另一夹具中的 draft 批次回执拼接，未证明可从同一次真实确认形成的持久记录读回答复。第 48–84 行的冲突恢复测试仍沿用原确认请求的临时状态。须通过现有 Host 恢复入口，以同一次提交实际落库的批次和确认记录证明本人可在无原临时状态的新请求中读回原答复，并验证他人无权读取。如现有入口无法定位该记录，须提交具体协议缺口和可复验反例。\n已关闭项：handler.mjs 第 75–85、123–126 行按 Host 媒体类型在实体读取前拒绝伪装 PNG。confirmation.mjs 第 36–60 行只应用和记录本次待确认键。handler.mjs 第 108–158 行按归属日分配序号，保留旧键迁移读取与 CAS 重试。第 311–335 行保留全高置信静默草稿，第 488–497 行在实体效果前拒绝带附件撤销。",
+    "key": "check-content-and-interfaces",
+    "passed": false
+   },
+   {
+    "evidence": "本轮独立评审执行 350e21ea-fa9b-8856-844a-83891861075b 已核对上轮封存实现报告 c51786fc-42d8-9891-b1ad-856137813593 和拒绝报告 5a41c27f-f21c-0398-e37c-60d3f24048d6。当前工作区输出 eb341258-1932-6f72-c7fb-6ff312fdb132 来自平台执行 f48c3389-6325-0179-5b67-2a8f0f43fe3e。/acceptance_report/checked_revision 精确对应当前提交，/acceptance_report/reused 为 false，/acceptance_report/checks 记录契约、SDK 和三项公开用例通过。本地命令在 bwrap 挂载 /proc 时失败，独立复核依据完整冻结差异及从中提取并直接执行的 JavaScript 分支。实现报告 95e589d3-9bd2-7537-246f-78242b46475f 所列 9/9、59/59 和 36/36 为实现方本地结果。正式项目回归与受管试装仍由下游执行。",
+    "key": "check-evidence-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "AC-11 的低置信复读使同一图片额外接受三个区域的识别，超出已签九区域口径。AC-12 的新撤销请求无法读回正常确认流程留下的答复，因为持久批次已经是 formal，处理器会在读取留痕前拒绝。已复核按日计数、待确认键限制、PNG 类型校验、全高置信静默草稿和带附件撤销拒绝。无非阻断建议。"
+ }
+}

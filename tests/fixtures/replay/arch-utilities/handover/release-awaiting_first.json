@@ -1,0 +1,11 @@
+{
+ "state": "awaiting_first",
+ "project": "51e58465-ac9f-450d-9dfd-543d92301244",
+ "installed_digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+ "release_id": "473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960",
+ "first": null,
+ "discovery": null,
+ "epoch": 3,
+ "error": null,
+ "updated_at": 1797938723951
+}

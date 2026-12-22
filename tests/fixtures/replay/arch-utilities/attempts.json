@@ -1,0 +1,1586 @@
+[
+ {
+  "team": "onboarding",
+  "step": "prepare_repository",
+  "round": 1,
+  "id": "eb74de0e-3666-59c9-e592-b0c1344aad24",
+  "first_observed": "2026-12-22T12:37:58+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T12:37:58+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T12:38:11+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T12:39:02+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "interview",
+  "round": 1,
+  "id": "7cd45ea5-613a-90f4-f840-ce6cb2bbe471",
+  "first_observed": "2026-12-22T12:37:58+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T12:37:58+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T12:44:57+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T12:45:34+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "outline",
+  "round": 1,
+  "id": "fc610632-a818-eef5-e66f-a1ec9aa9163f",
+  "first_observed": "2026-12-22T12:46:11+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T12:46:11+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T13:12:10+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T13:15:08+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "review",
+  "round": 1,
+  "id": "5741fcaf-9ce7-57fd-09db-b1d19efe4a2c",
+  "first_observed": "2026-12-22T13:19:29+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T13:19:29+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T13:33:20+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T13:35:48+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "definition",
+  "round": 1,
+  "id": "2c207e80-e3bb-ed6b-c862-eb625254deac",
+  "first_observed": "2026-12-22T13:36:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T13:36:01+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T13:45:41+08:00",
+    "status": "waiting_confirmation",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "waiting_confirmation"
+ },
+ {
+  "team": "onboarding",
+  "step": "outline",
+  "round": 2,
+  "id": "96aa7266-c088-7af7-eced-3d34dec28b71",
+  "first_observed": "2026-12-22T13:57:35+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T13:57:35+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:06:51+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:07:53+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "review",
+  "round": 2,
+  "id": "de5ecf97-b132-4a82-50dc-dcc4498b0d49",
+  "first_observed": "2026-12-22T14:08:05+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:08:05+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:13:51+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'output_invalid', 'effect': 'applied', 'kind': 'business', 'message': '实际 Agent 输出不是声明的 JSON 封套: 封套之外还有其他结构化结果或围栏', 'source_ref': '816d1428-4bcf-900c-4f37-eff646a76204'}"
+   }
+  ],
+  "status": "failed"
+ },
+ {
+  "team": "onboarding",
+  "step": "review",
+  "round": 2,
+  "id": "38da0808-11a5-0ccb-83aa-ed85dc9811af",
+  "first_observed": "2026-12-22T14:14:41+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:14:41+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:18:24+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:19:01+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "definition",
+  "round": 2,
+  "id": "de1b804f-fa42-4c13-7f7f-4d27206dfa50",
+  "first_observed": "2026-12-22T14:19:14+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:19:14+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:29:28+08:00",
+    "status": "waiting_confirmation",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "waiting_confirmation"
+ },
+ {
+  "team": "onboarding",
+  "step": "review",
+  "round": 3,
+  "id": "e917df1e-cb27-bbe3-8866-4387cd0beec9",
+  "first_observed": "2026-12-22T14:38:32+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:38:32+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:40:51+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:41:28+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "definition",
+  "round": 3,
+  "id": "3d82ecb4-0c62-fed8-1b2e-fbac8f023781",
+  "first_observed": "2026-12-22T14:41:41+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:41:41+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:52:27+08:00",
+    "status": "waiting_confirmation",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T14:55:21+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "implement",
+  "round": 1,
+  "id": "8e03de10-3314-3c25-cf2b-205cbd8ba157",
+  "first_observed": "2026-12-22T14:57:13+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T14:57:13+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:06:05+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:06:58+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "requirements",
+  "round": 1,
+  "id": "b084fcbf-8ec5-b8bb-1207-0b0c1b05ea07",
+  "first_observed": "2026-12-22T15:11:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:11:01+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:16:01+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "requirements_review",
+  "round": 1,
+  "id": "3913db8f-0aca-ae51-2374-9cfe5234f0cd",
+  "first_observed": "2026-12-22T15:16:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:16:01+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:18:59+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "source_workspace",
+  "round": 1,
+  "id": "1fc6321b-58c9-1f3b-d4e5-ded3187dbfc9",
+  "first_observed": "2026-12-22T15:18:59+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:18:59+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "baseline_regression",
+  "round": 1,
+  "id": "63b77869-a808-9a2a-9035-f26f7b224f30",
+  "first_observed": "2026-12-22T15:18:59+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:18:59+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:19:13+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "design",
+  "round": 1,
+  "id": "8033ac40-eb8d-dd03-9d4b-5b4b414e00d3",
+  "first_observed": "2026-12-22T15:18:59+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:18:59+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:28:43+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "design_review",
+  "round": 1,
+  "id": "d1d0651c-337f-9ef1-3912-d0afd2a36066",
+  "first_observed": "2026-12-22T15:28:43+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:28:43+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:31:17+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "planning",
+  "round": 1,
+  "id": "c0d64b78-c795-cdce-658a-e963c5fad4ba",
+  "first_observed": "2026-12-22T15:31:17+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:31:17+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:44:19+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "plan_review",
+  "round": 1,
+  "id": "cf7b5253-85f3-04ec-53d7-56499544546e",
+  "first_observed": "2026-12-22T15:44:19+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:44:19+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:46:40+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T15:47:57+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 1,
+  "id": "0d85e239-c4e3-534b-15e4-6ff2d6fa5e40",
+  "first_observed": "2026-12-22T15:49:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T15:49:55+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T16:17:55+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 1,
+  "id": "14806809-b7ed-bc30-b3bd-098081cbabdb",
+  "first_observed": "2026-12-22T16:17:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T16:17:55+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 1,
+  "id": "1d6bdc0f-156a-323c-9dd1-8afbab80266e",
+  "first_observed": "2026-12-22T16:17:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T16:17:55+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 1,
+  "id": "d5b8562a-c1f5-00d2-14ca-5bb9da8690f4",
+  "first_observed": "2026-12-22T16:17:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T16:17:55+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T16:22:22+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'output_invalid', 'effect': 'applied', 'kind': 'business', 'message': 'outputs 下出现未声明端口 \"summary\"。请核对 JSON 括号层级，将交付字段放在对应端口的对象内。声明端口（最多显示 8 项）为 outputs.result', 'source_ref': '02bd4b03-4a63-7b32-4de5-e7b0d3e1a2b5'}"
+   }
+  ],
+  "status": "failed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 1,
+  "id": "4fd6e2fe-9897-c2dc-e3a5-5e4c634798ad",
+  "first_observed": "2026-12-22T16:29:18+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T16:29:18+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T16:36:08+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "awaiting_acceptance"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 2,
+  "id": "1d8ba86e-f82f-8aae-cc6b-8d5cb34ee9a4",
+  "first_observed": "2026-12-22T16:47:05+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T16:47:05+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:00:58+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 2,
+  "id": "0fa4ef93-d63e-5e2b-0fab-540f3a5c8509",
+  "first_observed": "2026-12-22T17:00:58+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:00:58+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 2,
+  "id": "b7519d42-b601-e89e-0222-14fc8af6c37c",
+  "first_observed": "2026-12-22T17:00:58+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:00:58+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:01:11+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 2,
+  "id": "27e1eabb-2374-ffbb-2c56-c59e4949a99d",
+  "first_observed": "2026-12-22T17:01:11+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:01:11+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:09:56+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "regression",
+  "round": 1,
+  "id": "e89b3edd-0afe-288f-8b08-2a9d4e355520",
+  "first_observed": "2026-12-22T17:09:56+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:09:56+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "source_publish",
+  "round": 1,
+  "id": "7b6189f7-5e99-5127-2d8f-a0f2bdba2b58",
+  "first_observed": "2026-12-22T17:10:48+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:10:48+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:11:01+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "target",
+  "round": 1,
+  "id": "cb8e04d3-0d33-41fc-e1e3-f6231001e155",
+  "first_observed": "2026-12-22T17:11:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:11:01+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "publication",
+  "round": 1,
+  "id": "0a7b1ffd-f990-a344-1dd3-7c3e2db637ff",
+  "first_observed": "2026-12-22T17:11:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:11:01+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'candidate_check_failed', 'effect': 'not_applied', 'kind': 'technical', 'message': '服务状态操作须固定本包对象类型：state_get 用 query/query.domain.entity，state_put 用 command/domain.entity.put', 'source_ref': '0a7b1ffd-f990-a344-1dd3-7c3e2db637ff'}"
+   }
+  ],
+  "status": "failed"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 3,
+  "id": "d68712ff-2338-d149-f30b-2c19996df0bb",
+  "first_observed": "2026-12-22T17:54:09+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:54:09+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:56:19+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '已复现发布阻断。签署契约和返工指令要求六个状态操作使用裸类型名，现行 SDK 要求使用带包前缀及版本的完整实体键。临时副本改用完整键后构建通过，但逐字段契约测试失败。请协调确认首版类型的兼容映射口径，或授权同步修订签署契约和契约测试。\\n诊断：已读取上一轮报告 916b7eeb-06d9-8309-9ed4-2b7fe16f2ffe 和冻结检查点 2d8df21a-c100-c53f-54f3-8b21cab4cd2a（修订 5eb7d27898de61f8b694f0a0a004a358cf38cb64）。六个操作的 effect、kind、target 和 fixed.type_ref 已逐字段符合签署稿。SDK 的 checkStateBindings 拒绝三个未带包前缀的实体键和六个裸类型引用。临时副本改用 sample-package.piling_batch:1、sample-package.piling_batch_sequence:1、sample-package.piling_confirmation:1 后，"
+   },
+   {
+    "observed": "2026-12-22T17:56:45+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:58:04+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 3,
+  "id": "d09e22fa-f1e0-3455-b541-731ba9b76a33",
+  "first_observed": "2026-12-22T17:58:04+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:58:04+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 3,
+  "id": "38c4345a-f72e-bc7b-357d-4f6bb5311a42",
+  "first_observed": "2026-12-22T17:58:04+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:58:04+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:58:17+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T17:58:30+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 3,
+  "id": "07a650e0-8aba-bccb-0d7b-557a8e15434c",
+  "first_observed": "2026-12-22T17:58:30+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T17:58:30+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:00:25+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "awaiting_acceptance"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 4,
+  "id": "cd16bf9d-9333-5481-4c56-911c72f2e79e",
+  "first_observed": "2026-12-22T18:01:16+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:01:16+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:04:18+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 4,
+  "id": "0c176cbb-04bf-d74e-2038-78fb435e2416",
+  "first_observed": "2026-12-22T18:04:18+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:04:18+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 4,
+  "id": "4c0cc05d-278a-fadf-ac09-842999714ea5",
+  "first_observed": "2026-12-22T18:04:18+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:04:18+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:04:31+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 4,
+  "id": "57d9867b-4661-2596-7151-786b8792c040",
+  "first_observed": "2026-12-22T18:04:31+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:04:31+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:06:31+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "awaiting_acceptance"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 5,
+  "id": "9f4bba26-89f9-d4d9-9448-cccb21e859d7",
+  "first_observed": "2026-12-22T18:07:22+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:07:22+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:12:45+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '已修复四项复审问题，SDK CI 57 项通过。AC-12 的跨请求确认读回仍缺少已签入口，九区域改动也待平台使用原图复跑公开用例。\\n诊断：冻结服务只有 submit 和 cancel。submit 的 batch 字段按契约忽略，同日重提必须创建新批次。cancel 只允许将本人草稿转为 voided。Host SDK 的 service.get 和 service.respond 均以原 request_id 操作，已核对的快照决策结构提供答复摘要，未提供新业务请求读取确认实体的入口。现有六个实体操作支持按精确键读取，但新请求没有已授权的批次定位语义。另缺少九区域公开原图的可读材料引用或当前修订的公开用例回执。\\n已尝试：完整读取上一轮交付、独立复审和冻结检查点，核对 32 个源码对象与本地工作区。；检查已签输入和输出、六个实体操作、Host 服务快照 Schema 和 SDK 试装的 get/respond 调用。；在修复前后直接执行全新 submit 与 cancel。验证 submit 从序号读取开始，cancel "
+   },
+   {
+    "observed": "2026-12-22T18:13:36+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:16:35+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:16:48+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 5,
+  "id": "22ae48ea-2c16-3bc3-5b94-fd9dcaf0d78a",
+  "first_observed": "2026-12-22T18:16:48+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:16:48+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 5,
+  "id": "f48c3389-6325-0179-5b67-2a8f0f43fe3e",
+  "first_observed": "2026-12-22T18:16:48+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:16:48+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:17:01+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 5,
+  "id": "350e21ea-fa9b-8856-844a-83891861075b",
+  "first_observed": "2026-12-22T18:17:01+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:17:01+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:18:30+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "awaiting_acceptance"
+ },
+ {
+  "team": "software",
+  "step": "implementation",
+  "round": 6,
+  "id": "d6084f5f-f2d9-3f89-f2d0-5daf7ae44240",
+  "first_observed": "2026-12-22T18:19:22+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:19:22+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:21:43+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:24:40+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace_current",
+  "round": 6,
+  "id": "60bf934d-88e2-8fd4-e120-aade304989fb",
+  "first_observed": "2026-12-22T18:24:40+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:24:40+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "workspace",
+  "round": 6,
+  "id": "6881daab-52ef-3db2-2786-207c68d7c7b5",
+  "first_observed": "2026-12-22T18:24:40+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:24:40+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:25:14+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "review",
+  "round": 6,
+  "id": "561e0991-54cd-288d-0a16-ddf2b433535d",
+  "first_observed": "2026-12-22T18:25:14+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:25:14+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:27:23+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:27:41+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "regression",
+  "round": 2,
+  "id": "3c7535f6-1da3-3d01-c8cf-19e73a274de4",
+  "first_observed": "2026-12-22T18:27:41+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:27:41+08:00",
+    "status": "needs_reconciliation",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:36:41+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'blocked', 'effect': 'not_applied', 'kind': 'technical', 'message': '所选运行时镜像不可用；固定安装不会自动替换（已核实本次执行未生效、未产生副作用，可直接重试）', 'source_ref': '73a4e31b-03c2-7580-4d85-e906b44a3f03'}"
+   }
+  ],
+  "status": "failed"
+ },
+ {
+  "team": "software",
+  "step": "regression",
+  "round": 2,
+  "id": "6647941e-5214-3c5b-63f7-d59dee2d1dd4",
+  "first_observed": "2026-12-22T18:44:49+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:44:49+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "source_publish",
+  "round": 2,
+  "id": "ae330e17-60eb-40fc-0764-cb9580366ae2",
+  "first_observed": "2026-12-22T18:45:08+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:45:08+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:45:24+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "target",
+  "round": 2,
+  "id": "abbcdd36-6ab2-9e9c-8133-cdf5643a9f6d",
+  "first_observed": "2026-12-22T18:45:24+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:45:24+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:45:39+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "publication",
+  "round": 2,
+  "id": "6623cf47-2758-b3ca-d8d4-a406e8ce34a7",
+  "first_observed": "2026-12-22T18:45:39+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:45:39+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:45:55+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "merge_regression",
+  "round": 1,
+  "id": "d9e93d91-a4af-2213-8843-b3732747a676",
+  "first_observed": "2026-12-22T18:45:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:45:55+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "product_acceptance",
+  "round": 1,
+  "id": "d848171a-9e66-db7c-ac4a-83ac9d75a269",
+  "first_observed": "2026-12-22T18:45:55+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:45:55+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:46:59+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "approval",
+  "round": 1,
+  "id": "1bb644dd-b716-872a-ec8e-7fe730b386d5",
+  "first_observed": "2026-12-22T18:46:59+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:46:59+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "software",
+  "step": "merge",
+  "round": 1,
+  "id": "e0a8ac9a-f31d-af42-0a6b-72aa272e0489",
+  "first_observed": "2026-12-22T18:46:59+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:46:59+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:48:05+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "verify_delivery",
+  "round": 1,
+  "id": "a848cf98-9860-d4fd-eebe-504dda4591b9",
+  "first_observed": "2026-12-22T18:48:50+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:48:50+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:50:22+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:50:37+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "build",
+  "round": 1,
+  "id": "0efd43c1-752e-8663-5f9f-d707ed9a6973",
+  "first_observed": "2026-12-22T18:50:53+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:50:53+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:51:10+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:51:40+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "acceptance",
+  "round": 1,
+  "id": "2ba85b38-ab27-2043-5b12-dbfc7857a301",
+  "first_observed": "2026-12-22T18:51:56+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T18:51:56+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:54:25+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '打桩日报暂未达到 H2 送审条件。公开试装回执支持首批序号 01、撤销拒绝和同日第二批序号 02。请主管协调取得确认前的 GLM-OCR 原始回执、统一工作台实测及草稿下载凭据，并安排委托方在全新隔离环境完成缩放留验。\\n诊断：候选 build:3dc20360-ed68-99c5-d99f-19be5311b4b7:0efd43c1-752e-8663-5f9f-d707ed9a6973 的归档 SHA-256 为 7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484，样本 SHA-256 为 691514384d0e1c4b25f2cb1b42e008b168e06c2e11d03d08975c06c552d7ff24。封存交付、样本正文及归档引用一致，平台签名状态为 trusted。试装记录采纳了外部验收回执，交接记录关联了受试归档和交付归档。正例 55b7bb0a-81fa-4f17-ba14-84a8ac4a6ddd 的最终序号为 01，状态为"
+   },
+   {
+    "observed": "2026-12-22T18:54:57+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T18:56:24+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '保留三项公开试装的已核验结论。静默回归证实服务在没有人工答复的情况下返回了九个正确值。实际 OCR 引擎、首批确认前状态和作答、工作台操作与草稿下载、独立缩放留验仍待取证。请主管按下列入口转交凭据。本轮未发起 H2 签核。\\n诊断：候选 build:3dc20360-ed68-99c5-d99f-19be5311b4b7:0efd43c1-752e-8663-5f9f-d707ed9a6973 的归档 SHA-256 为 7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484，样本 SHA-256 为 691514384d0e1c4b25f2cb1b42e008b168e06c2e11d03d08975c06c552d7ff24。样本与候选回执一致，平台签名状态为 trusted。正例 55b7bb0a-81fa-4f17-ba14-84a8ac4a6ddd 最终为 01、formal，九值与签署预期一致。冻结的 requester confirm 答复 "
+   }
+  ],
+  "status": "failed"
+ },
+ {
+  "team": "onboarding",
+  "step": "build",
+  "round": 2,
+  "id": "fabaa5a6-ce2e-ac0a-033a-107faba72a19",
+  "first_observed": "2026-12-22T19:07:06+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T19:07:06+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:07:39+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:08:25+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "acceptance",
+  "round": 2,
+  "id": "a6aea757-458b-dc62-c053-efa16fe6db37",
+  "first_observed": "2026-12-22T19:08:42+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T19:08:42+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:10:54+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '本轮受管重跑已核实三项公开用例，平台独立留验汇总也已更新为通过。H2 仍缺与本轮执行关联的 GLM-OCR、工作台操作、Excel 下载回读及保密留验执行凭据。请主管从现有试装和留验入口补齐回执后恢复独立验收。\\n诊断：新候选 build:3dc20360-ed68-99c5-d99f-19be5311b4b7:fabaa5a6-ce2e-ac0a-033a-107faba72a19 由 package.prepare 封存，签名状态为 trusted。沿用原归档 SHA-256 7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484。新样本 SHA-256 967282a676e196e570d529f5f51c0507aeccd4d4d73a639db8f6a359cd93ede5 与封存试装正文一致。公开用例在同一隔离项目运行。正例 81c69bac-b156-4968-ad74-9642f1e40bde 记录确认前九值符合签署预期、九格中四格待确认"
+   },
+   {
+    "observed": "2026-12-22T19:11:29+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:12:53+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '已纳入同一签名归档的独立工作台见证，并确认平台封存的留验汇总为 9/9。当前步骤无法读取见证留痕原件，封存候选也未附保密留验执行回执或重启后批次序号记录。H2 暂缓送审，请主管转交现有平台凭据。\\n诊断：候选 build:3dc20360-ed68-99c5-d99f-19be5311b4b7:fabaa5a6-ce2e-ac0a-033a-107faba72a19 由 package.prepare 封存，签名状态为 trusted。归档 SHA-256 为 7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484，样本 SHA-256 为 967282a676e196e570d529f5f51c0507aeccd4d4d73a639db8f6a359cd93ede5。三项公开用例结论维持。正例 81c69bac-b156-4968-ad74-9642f1e40bde 确认前九值匹配，提交人空更正后为 01、formal。反例 4006b9a2-26fe-"
+   },
+   {
+    "observed": "2026-12-22T19:13:42+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:15:02+08:00",
+    "status": "waiting_confirmation",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:16:41+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "release",
+  "round": 1,
+  "id": "925fbe53-b32f-56c8-86ee-05b36f3e008f",
+  "first_observed": "2026-12-22T19:16:41+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T19:16:41+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:19:25+08:00",
+    "status": "waiting_confirmation",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:24:49+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "publish",
+  "round": 1,
+  "id": "70cbfc14-282c-1c2d-2fa1-6359627dde06",
+  "first_observed": "2026-12-22T19:25:11+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T19:25:11+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:25:51+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ },
+ {
+  "team": "onboarding",
+  "step": "handover",
+  "round": 1,
+  "id": "96a5447c-2728-829f-72f9-fb55a5821893",
+  "first_observed": "2026-12-22T19:26:44+08:00",
+  "changes": [
+   {
+    "observed": "2026-12-22T19:26:44+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:28:32+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '平台已核验首单并记录交接完成。独立复核仍缺同一发布的首单实际交付和试点目录发现回执，请主管从平台转交这两项记录。\\n诊断：原发布输出 3d046b3c-a660-4757-8e59-b4b63744412c 的 release_id 为 473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960，与平台第 8 版 handed_over 回执一致。服务为 sample-package.piling-report，服务摘要与候选归档一致。平台记录首单执行编号 d1389d09-245c-4b52-934c-d0a847a3bbd2，结果摘要 5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679，核验时间为 2026-12-22 11:25:51.710 UTC。当前步骤读取首单原件时被平台拦截，现有输入也未提供试点目录发现结果。签署稿和隔离试装留样已对照，试装正例的九项值、正式状态及序号"
+   },
+   {
+    "observed": "2026-12-22T19:29:45+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:31:06+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '同一发布的状态序列支持正式目录发现关卡已完成。正式试点首单的实际交付仍无法读取，无法按已签契约逐项复核，暂不提交通过结论。\\n诊断：发布 473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960 与原发布输出 3d046b3c-a660-4757-8e59-b4b63744412c 一致，绑定项目 51e58465-ac9f-450d-9dfd-543d92301244 的 sample-package.piling-report v1。主管核实的状态序列为第 6 版 awaiting_first、第 7 版 awaiting_discovery、第 8 版 handed_over。第 7 版明确记录首单核验完成，并等待原试点账号从正式目录重新发现。第 8 版支持该交接关卡已通过的结论，当前材料未展示原始目录查询结果。平台第 8 版记录首单根引用 d1389d09-245c-4b52-934c-d0a847a3bbd2、结果摘要 5748c2d05e9c4e"
+   },
+   {
+    "observed": "2026-12-22T19:36:05+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:37:10+08:00",
+    "status": "failed",
+    "attempt": null,
+    "detail": "{'code': 'needs_manager', 'effect': 'applied', 'kind': 'business', 'message': '正式首单的签署字段与目录发现已核实。平台已记录工作簿下载，但当前步骤无权读取 H2 回读报告，尚无法核对两份工作簿的摘要。请主管仅转交 H2 中与该归档绑定的工作簿回读凭据。\\n诊断：同一发布 473982064747b821a30b3061f60617f95015c030e90bb42e2492a2b5c9cd6960 的第 8 版平台状态为 handed_over。首单 root 与 request_id 均为 d1389d09-245c-4b52-934c-d0a847a3bbd2，结果摘要为 5748c2d05e9c4eaa34df86257dfea1e34fc68c4dde2941d327027f871cca3679。独立复算冻结首单 expected 的 SHA-256 为 c95584bcd9668b1394d133cf47306c45d1517c53e0d972e1d2756518d6a752fc，与平台一致。平台逐项确认 rows、sequence、status 匹配，分别对应单图一行九列、批次 01、正式状态"
+   },
+   {
+    "observed": "2026-12-22T19:37:44+08:00",
+    "status": "running",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:38:32+08:00",
+    "status": "awaiting_acceptance",
+    "attempt": null,
+    "detail": ""
+   },
+   {
+    "observed": "2026-12-22T19:39:02+08:00",
+    "status": "completed",
+    "attempt": null,
+    "detail": ""
+   }
+  ],
+  "status": "completed"
+ }
+]

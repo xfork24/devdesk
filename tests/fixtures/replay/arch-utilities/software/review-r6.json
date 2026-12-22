@@ -1,0 +1,25 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "561e0991-54cd-288d-0a16-ddf2b433535d",
+ "value": {
+  "approve": true,
+  "checks": [
+   {
+    "evidence": "冻结工作区输出 f74fa480-4160-4b9a-a915-83b287b19f16 已读至末页。/scope_changes/base_revision 为 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed，/changes/base_revision 为 0abaa5636921a52bb95cf4ed7a1346627a5df303，两份差异的目标均为 8a4bcc8069d07ba083f4cb339c930bcce2e587ed。累计 32 个变更文件逐一与封存对象匹配。本轮 /changes/diff 仅修改 services/piling-report/tests/rework.test.mjs，累计差异未修改托管入口 tests/package.test.mjs 或受保护的独立断言。",
+    "key": "check-scope-and-version",
+    "passed": true
+   },
+   {
+    "evidence": "以下文件定位均对应冻结工作区 /scope_changes/diff。AC-11：services/piling-report/src/handler.mjs 第 197–255 行及 shared/piling-core/src/recognition.mjs 第 18–44、67–104 行实现首轮九区和条件精读，文本取自平台回执。services/piling-report/tests/rework.test.mjs 第 305–355 行验证九图分批、精读子集、空页和缺页、原图顺序及原框。AC-12：同一测试文件第 187–303 行由实际提交产生草稿、正式批次和留痕，并以独立请求和空初始状态撤销。本人正式批次和非本人草稿都在读取留痕前以公开短语拒绝。将同一批次回置为草稿并保留留痕时，处理器按精确键读取后拒绝，零写入且不披露答复。恢复同一批次的历史草稿检查点后，仅在确认记录缺失时按原版本 CAS 作废并保留其余字段。契约与实体映射、无页面包结构由 domain.json、services/piling-report/service.json、configurations/entity-types/piling.json 及 contract.test.mjs 第 166–209 行交叉核对。处理器第 75–85、108–158、272–345、488–497 行与 confirmation.mjs 第 36–60 行保留了 PNG 校验、按日序号、日报及静默草稿、带附件撤销拒绝和待确认键限制。非阻断建议见 configurations/entity-types/piling.json 中序号实体的 schema.description。",
+    "key": "check-content-and-interfaces",
+    "passed": true
+   },
+   {
+    "evidence": "独立评审执行 561e0991-54cd-288d-0a16-ddf2b433535d 对照已封存的上一轮实现与评审输出及本轮工作区开展复核。工作区 f74fa480-4160-4b9a-a915-83b287b19f16 的 /acceptance_report/checked_revision 与 /revision 一致，/acceptance_report/reused 为 false，/acceptance_report/checks 记录契约、SDK 和三项公开用例均通过。本轮在 /work 使用 SDK 与 Node 内置 TAP 报告器独立复跑，服务测试 24 项、包级源码与链接夹具 36 项全部通过，SDK check 通过。默认临时目录曾因只读报 EROFS，改用隔离环境的 /dev/shm 后复跑成功。本地观测不作为下游正式回归或受管试装回执。",
+    "key": "check-evidence-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "放行冻结提交 8a4bcc8069d07ba083f4cb339c930bcce2e587ed。AC-11 首轮每图恰好九个签署区域，符合条件的低置信首格才使用同一平台 OCR 精读，输出保留原框。AC-12 已用同一次提交、同一批次键和同一测试存储验证新撤销请求的四种结果。非阻断建议是更新序号实体的说明，反映当前按日键和旧单键迁移行为。正式项目回归与受管试装由下游门禁执行。"
+ }
+}

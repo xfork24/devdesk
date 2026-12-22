@@ -1,0 +1,38 @@
+{
+ "delivery_ref": "domain-onboarding.findings:1",
+ "execution_id": "38da0808-11a5-0ccb-83aa-ed85dc9811af",
+ "value": {
+  "checks": [
+   {
+    "evidence": "inspect 回执佐证原件 5b0c2d77…/d2a27c47…（1014×1500）版式与申请§三一致；positive/first/regression files 逐字取该申请材料，holdout files 逐字取封存缩放图 5b0c2d77…/76e0d7cc…，均为真实材料。",
+    "topic": "sources"
+   },
+   {
+    "evidence": "D07.recognition/D10.confidence-policy 覆盖九列相对比例区域、rect→box 转换、阈值>0.9、去空格与 kn→kN；D10.persistence-policy 经六个命名操作（query/command 两类）持久化同日序号与 draft/formal/voided 状态，无 worker 内存状态。",
+    "topic": "delivery"
+   },
+   {
+    "evidence": "contract.frontend=workbench、delivery_modes=[interactive,none] 与 brief 逐值相同；service=sample-package.piling-report 以 blueprint.domain 为前缀，business_id/service/version 与 verification 完全一致；统一服务页面承载、包内无页面/组件/顶层 ui（D11.page）。",
+    "topic": "delivery"
+   },
+   {
+    "evidence": "negative.reason「批次不存在或不可撤销」逐字见于 contract.exceptions 且 expected={}；cancel 反例无附件合规（min_files=0 仅为 cancel 保留）；「空批次或无有效 PNG 图片」为处理器级公开短语；拒绝不产生状态变化（D09.exception）。",
+    "topic": "exceptions"
+   },
+   {
+    "evidence": "23 条目覆盖 D01–D12，无 method=open 与 method=platform；4 条 reference refs=[builtin-tool-material-process:4] 非空；materials=[recognize,sheet_write]；operations 的 target（query.domain.entity/domain.entity.put）均列入 requires_rpc=[query.workspace,query.domain.entity,domain.entity.put]；delivery_route=delegated；入边绑定 D05→D04、D08→全部 D05&D09、D10/D11/D12→D08 正确，na 条目无 links。",
+    "topic": "engineering"
+   },
+   {
+    "evidence": "result_fields=[sequence,status,rows] 被正例/回归/留验 expected 顶层覆盖；正例与首单 responses 仅 {\"values\":{}}、不以答复填满九值；pilot.source=sample-package-e2e、subject=piling-report-requester（返工指示 4）；回归=同日第二次提交序号 02（静默 draft）、留验隔离序号 01；spec.lint(onboarding_outline:5) structure_valid=true、无 domain_lint_errors。",
+    "topic": "validation"
+   }
+  ],
+  "counterexamples": [
+   "撤销不存在批次（cancel batch=99、无附件）→ 逐字返回「批次不存在或不可撤销」且不产生任何批次；非本人或转正式/已作废情形同用该短语。",
+   "空批次 submit（无有效 PNG）→ 处理器拒绝「空批次或无有效 PNG 图片」、不产生批次；签署下限 0 不放行空 submit。",
+   "缩放边界：同图 80% 等比缩放（1014×1500→811×1200）由委托方隔离环境以序号 01 提交，应识别出相同九值，验证相对比例区域缩放自适应。"
+  ],
+  "missing": []
+ }
+}

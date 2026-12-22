@@ -1,0 +1,144 @@
+{
+  "id": "sample-package.piling-report",
+  "version": 1,
+  "title": "piling-report",
+  "handler": "sample-package.piling-report",
+  "internal": false,
+  "uses": { "shared": { "piling-core": "^1.0.0" } },
+  "modes": ["interactive", "none"],
+  "materials": ["recognize", "sheet_write"],
+  "min_files": 0,
+  "max_files": 999,
+  "input_schema": {
+    "description": "一次调用=一个批次动作：submit（默认）提交一批打桩记录 PNG（处理器校验 1–999 张有效 PNG，附件形式上传，图片允许缩放）；cancel 撤销本人草稿批次（须携带 batch，无附件）。",
+    "properties": {
+      "batch": {
+        "default": "",
+        "description": "operation=cancel 时必填：要撤销的批次同日序号（如 01、02）；operation=submit 时忽略",
+        "type": "string"
+      },
+      "operation": {
+        "default": "submit",
+        "description": "批次动作：submit=提交一批图片生成日报；cancel=撤销本人草稿批次（仅限转正式前）",
+        "enum": ["submit", "cancel"],
+        "type": "string"
+      }
+    },
+    "title": "打桩日报批次动作",
+    "type": "object"
+  },
+  "interactions": [
+    {
+      "actions": ["confirm"],
+      "answer_schema": {
+        "additionalProperties": false,
+        "description": "只填需更正的格；键为「行号:字段」，值为更正后的文本，空串表示留空并标「待人工复核」；不得用答复填满全部九值。",
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "description": "「行号:字段」→更正值；空串=留空标待复核",
+              "type": "string"
+            },
+            "description": "需更正格的文本映射",
+            "type": "object"
+          }
+        },
+        "required": ["values"],
+        "title": "逐格确认答复（文本映射）",
+        "type": "object"
+      },
+      "role": "requester"
+    }
+  ],
+  "operations": {
+    "piling_batch_get": { "effect": "state_get", "fixed": { "type_ref": "piling_batch" }, "kind": "query", "target": "query.domain.entity" },
+    "piling_batch_put": { "effect": "state_put", "fixed": { "type_ref": "piling_batch" }, "kind": "command", "target": "domain.entity.put" },
+    "piling_batch_sequence_get": { "effect": "state_get", "fixed": { "type_ref": "piling_batch_sequence" }, "kind": "query", "target": "query.domain.entity" },
+    "piling_batch_sequence_put": { "effect": "state_put", "fixed": { "type_ref": "piling_batch_sequence" }, "kind": "command", "target": "domain.entity.put" },
+    "piling_confirmation_get": { "effect": "state_get", "fixed": { "type_ref": "piling_confirmation" }, "kind": "query", "target": "query.domain.entity" },
+    "piling_confirmation_put": { "effect": "state_put", "fixed": { "type_ref": "piling_confirmation" }, "kind": "command", "target": "domain.entity.put" }
+  },
+  "output_schema": {
+    "description": "一次提交（submit）产出：批次信息、逐行九列识别值、逐值置信度与原图框、待复核清单与日报文件名。",
+    "properties": {
+      "batch_id": { "description": "批次标识（平台生成，同批次内唯一）", "type": "string" },
+      "biz_date": { "description": "归属日期=提交日，YYYY-MM-DD，用于日报文件名", "type": "string" },
+      "confidence": {
+        "description": "逐值置信度与框（每行 9 条）",
+        "items": {
+          "properties": {
+            "box": {
+              "description": "值在原图上的区域框，由 recognize 回执的 rect:[x,y,w,h] 数组转换为对象",
+              "properties": {
+                "h": { "description": "相对原图高（0–1）", "type": "number" },
+                "w": { "description": "相对原图宽（0–1）", "type": "number" },
+                "x": { "description": "相对原图左上角 x（0–1）", "type": "number" },
+                "y": { "description": "相对原图左上角 y（0–1）", "type": "number" }
+              },
+              "required": ["x", "y", "w", "h"],
+              "type": "object"
+            },
+            "confidence": { "description": "0–1；识别不出为 null", "type": ["number", "null"] },
+            "field": { "description": "九列字段标识之一", "type": "string" },
+            "file": { "description": "所在图片序号，从 0 起", "minimum": 0, "type": "integer" },
+            "row": { "description": "行号，从 0 起", "minimum": 0, "type": "integer" }
+          },
+          "required": ["row", "field", "confidence", "box", "file"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "images": {
+        "description": "本批图片清单，页面按 images[file] 取原图画框",
+        "items": {
+          "properties": {
+            "file": { "description": "图片序号，从 0 起，与提交顺序一致", "minimum": 0, "type": "integer" },
+            "name": { "description": "提交文件名", "type": "string" }
+          },
+          "required": ["file", "name"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "pending": {
+        "description": "待人工复核格清单（confidence≤0.9 或识别不出，且未被确认更正的格；确认中留空的格保留待复核标记）；页面据此画红框",
+        "items": {
+          "properties": {
+            "field": { "description": "九列字段标识之一", "type": "string" },
+            "row": { "description": "行号，从 0 起", "minimum": 0, "type": "integer" }
+          },
+          "required": ["row", "field"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "report_file": { "description": "日报文件名 pile-daily-<归属日期>-<批次序号>.xlsx；确认前为可下载的未审核草稿", "type": "string" },
+      "rows": {
+        "description": "每张图片一行",
+        "items": {
+          "properties": {
+            "file": { "description": "对应图片序号，从 0 起", "minimum": 0, "type": "integer" },
+            "row": { "description": "行号，从 0 起，与图片序号一致（每张记录一行）", "minimum": 0, "type": "integer" },
+            "values": {
+              "additionalProperties": { "type": "string" },
+              "description": "九列字段值（键为字段标识 location_of_work/pilecap_reference/pile_id_1/pile_id_2/pile_id_3/installation_load/final_penetration/temp_comp_blow/set_last_10_blows；已去空格，kn 统一为 kN，测量列带单位原样，不拆数值列）；识别不出为空串",
+              "type": "object"
+            }
+          },
+          "required": ["row", "file", "values"],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "sequence": { "description": "同日批次序号，从 1 起按提交顺序持久递增，服务重启不重置", "minimum": 1, "type": "integer" },
+      "status": {
+        "description": "draft=草稿（确认前，可下载未审核日报，可被本人撤销）；formal=正式（提交人逐格确认完成）；voided=已作废（本人撤销后保留）",
+        "enum": ["draft", "formal", "voided"],
+        "type": "string"
+      }
+    },
+    "required": ["batch_id", "biz_date", "sequence", "status", "report_file", "images", "rows", "confidence", "pending"],
+    "title": "打桩日报批次结果",
+    "type": "object"
+  }
+}

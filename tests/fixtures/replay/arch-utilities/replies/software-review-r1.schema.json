@@ -1,0 +1,38 @@
+{
+ "properties": {
+  "approve": {
+   "type": "boolean"
+  },
+  "checks": {
+   "items": {
+    "properties": {
+     "evidence": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "passed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "key",
+     "passed",
+     "evidence"
+    ],
+    "type": "object"
+   },
+   "type": "array"
+  },
+  "summary": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "approve",
+  "summary",
+  "checks"
+ ],
+ "type": "object"
+}

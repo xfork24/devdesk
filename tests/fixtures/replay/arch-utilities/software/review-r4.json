@@ -1,0 +1,25 @@
+{
+ "delivery_ref": "software-development.delivery-review:5",
+ "execution_id": "57d9867b-4661-2596-7151-786b8792c040",
+ "value": {
+  "approve": false,
+  "checks": [
+   {
+    "evidence": "冻结工作区输出 c33122a0-dd3b-eb3c-637c-204dc142def0，摘要 34068de0b8dedfc3a53457f9e38c4e8aceaa4f47c3d40799b2c89f2fc12fde83，已读至末页。/scope_changes 绑定开发基线 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed 与受评提交 78ecbe5f89eb202a5121bf1aa5e087c3c28ad25c，32 个源文件与差异路径逐一匹配。/changes 以上轮 4744b3f99d91e60d09e31d364be6af0e0a9e46a2 为起点，仅修改处理器、变更记录和新增定点测试。累计差异未修改托管入口 tests/package.test.mjs 或冻结独立断言。服务清单第 53–59 行的六个完整实体引用对应 configurations/entity-types/piling.json 的三项声明。",
+    "key": "check-scope-and-version",
+    "passed": true
+   },
+   {
+    "evidence": "以下行号均对应冻结工作区 /scope_changes/diff。已复核修复：services/piling-report/src/handler.mjs 第 283–318 行先按模式分流，全高置信静默提交返回可下载 draft，交互模式仍自动转 formal。第 460–468 行在发出实体效果前拒绝带附件的 cancel，返回签署短语。\n1. AC-12 确认答复跨请求读回未完成。handler.mjs 第 374–409 行只能在原 submit 已处于 confirmation-put 且收到显式冲突时读回。rework.test.mjs 第 60–65 行给新实例传入原请求的 confirmation.state。直接调用冻结处理器确认，有原状态时可按本人权限和精确键读回，无原状态的后续请求从序号读取开始。须在既有签署接口和实体权限内证明后续会话可从持久记录恢复原确认，且无需原请求的临时状态。\n2. AC-9 有效 PNG 校验不足。handler.mjs 第 72–84、115–120 行按后缀或媒体类型放行。传入名为 record.png、已标识为 application/pdf 的附件时，冻结处理器仍发出序号读取并进入登记流程。须在任何实体效果前依据平台可信的文件类型或内容校验拒绝伪装附件，并断言零写入。\n3. AC-6 已自动接纳的格可被确认答复改写。shared/piling-core/src/confirmation.mjs 第 59–72 行处理待确认集合外的键。直接调用冻结函数确认，待确认项只有 installation_load 时，答复仍可改写 pile_id_1。须将更正限定为本次交互的待确认键，并覆盖已接纳格保持原值的测试。\n4. AC-11 区域数违反已签输入口径。shared/piling-core/src/recognition.mjs 第 21–34、67–70 行及 handler.mjs 第 201–206、220–226 行为每图发送 12 个区域。structure.test.mjs 第 51–74 行将 12 区域固定为预期。每次最多 8 图符合不超过 32 图的上限，每图 12 区域违反每图 9 区域的明确要求。须恢复九区域并重跑公开识别用例，或取得对区域数变更的正式签署。\n5. AC-5 跨日交错会重置已有序号。handler.mjs 第 124–137 行及 shared/piling-core/src/keys.mjs 第 15–19 行使用单个 seq 键，遇日期不等即写回 1。直接调用冻结分支确认，次日计数器已登记 01 时，延迟的前一日请求会把它改回前一日；下一笔次日提交随后再次分配 01，并在已有批次键上冲突。须按归属日隔离计数，并回归跨午夜交错与同日续号。",
+    "key": "check-content-and-interfaces",
+    "passed": false
+   },
+   {
+    "evidence": "独立复审执行 57d9867b-4661-2596-7151-786b8792c040，核对已封存的上轮评审 327a4db6-5e48-f773-4711-a355deacf44b 和上轮实现报告 1b26006f-4676-6303-8f59-03661e900b09。当前工作区由 workspace.checkpoint 生成，/acceptance_report/checked_revision 精确匹配受评提交，/acceptance_report/reused=false，/acceptance_report/checks 记录 contract、sdk 和三项 public_tests 通过。当前实现报告 c51786fc-42d8-9891-b1ad-856137813593 的 3/3、53/53 和 36/36 是实现方本地结果。复审容器因 bwrap 无法挂载 /proc，未启动本地仓库命令。本次复核依据完整冻结差异及对其中 JavaScript 分支的直接执行。正式项目回归与受管试装由下游步骤执行。",
+    "key": "check-evidence-provenance",
+    "passed": true
+   }
+  ],
+  "summary": "受评提交为 78ecbe5f89eb202a5121bf1aa5e087c3c28ad25c。平台在该提交上通过了契约、SDK 和三项公开用例。独立复审仍发现五项阻断：确认答复只能续跑原请求、非 PNG 可进入批次登记、确认答复可改写高置信格、识别调用使用 12 个区域、跨日交错提交可重置已分配序号。无非阻断建议。"
+ }
+}

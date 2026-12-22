@@ -1,0 +1,468 @@
+// sample-package.piling-report —— 打桩日报批次动作处理器（submit / cancel）。
+// 只做编排与状态流转：输入校验 → 领域实体读写（六个命名实体操作）→ material 效果
+// （recognize / sheet_write）→ 交互发起与作答应用 → 输出组装。领域规则在 shared/piling-core。
+// 跨请求业务状态只存三实体（piling_batch/piling_batch_sequence/piling_confirmation），
+// state 只承载本请求的编排进度；严禁把业务状态放 worker 内存。
+
+import {
+  applyAnswer,
+  assembleRecognition,
+  batchIdFor,
+  batchKey,
+  bizDateOf,
+  buildInteractionData,
+  buildReportDocument,
+  confirmKey,
+  parseBatchRef,
+  parseRecognizeReceipt,
+  recognizeRegionsFor,
+  reportFilename,
+  seqKey,
+} from "#shared/piling-core";
+
+// 公开异常短语（契约逐字）。
+const CANCEL_REJECTED = "批次不存在或不可撤销";
+const EMPTY_BATCH = "空批次或无有效 PNG 图片";
+
+// 同日序号 CAS 有界重试上限。
+const CAS_RETRY_LIMIT = 5;
+// 单次 recognize 调用图数上限（超出按图片分组切批）。
+const RECOGNIZE_BATCH = 32;
+
+const refuse = (code, message) => {
+  throw Object.assign(new Error(message), { code });
+};
+
+const notImplemented = (stage) =>
+  refuse("not_implemented", `批次动作 ${stage} 尚未实现`);
+
+// 实体读回执统一取值：无记录时 revision=0、data 为空。
+const recordOf = (receipt) => ({
+  revision: Number(receipt?.revision ?? 0),
+  data: receipt?.data ?? null,
+});
+
+// 交互协议（契约逐字）：role=requester、actions=[confirm]、answer_schema 文本映射。
+const ANSWER_SCHEMA = {
+  additionalProperties: false,
+  description:
+    "只填需更正的格；键为「行号:字段」，值为更正后的文本，空串表示留空并标「待人工复核」；不得用答复填满全部九值。",
+  properties: {
+    values: {
+      additionalProperties: {
+        description: "「行号:字段」→更正值；空串=留空标待复核",
+        type: "string",
+      },
+      description: "需更正格的文本映射",
+      type: "object",
+    },
+  },
+  required: ["values"],
+  title: "逐格确认答复（文本映射）",
+  type: "object",
+};
+
+// 实体写回执是否表明乐观锁冲突（有界重读重试）。
+const putConflicted = (receipt) => Boolean(receipt?.conflict) || receipt?.error != null;
+const seqPutConflicted = (receipt, sequence) =>
+  putConflicted(receipt) ||
+  (receipt?.data?.last_sequence != null && Number(receipt.data.last_sequence) !== sequence);
+
+// submit 附件口径：1–999 张有效 PNG（仅收 PNG；min_files=0 仅为无附件 cancel 保留）。
+// worker 沙箱拿不到文件字节，有效性按提交文件名/类型判定。
+function validPngFiles(files) {
+  const list = Array.isArray(files) ? files : [];
+  if (list.length < 1 || list.length > 999) return null;
+  const images = [];
+  for (const file of list) {
+    const name = String(file?.name ?? "");
+    const contentType = String(file?.content_type ?? file?.contentType ?? "");
+    if (!/\.png$/i.test(name) && contentType !== "image/png") return null;
+    images.push({ id: file?.file_id ?? file?.id ?? name, name });
+  }
+  return images;
+}
+
+// 输出九字段（output_schema）；cancel 摘要与 submit 结果同构。
+function batchResult(batch) {
+  return {
+    batch_id: batch.batch_id,
+    biz_date: batch.biz_date,
+    sequence: batch.sequence,
+    status: batch.status,
+    report_file: batch.report_file ?? reportFilename(batch.biz_date, batch.sequence),
+    images: batch.images ?? [],
+    rows: batch.rows ?? [],
+    confidence: batch.confidence ?? [],
+    pending: batch.pending ?? [],
+  };
+}
+
+function handleBatchAction(request) {
+  const input = request?.input ?? {};
+  return input.operation === "cancel" ? runCancel(request) : runSubmit(request);
+}
+
+// ---------------------------------------------------------------------------
+// submit：校验 → 同日序号 CAS → draft 登记 → 区域识别（分批）→ 日报 → 收口分支
+// ---------------------------------------------------------------------------
+
+function runSubmit(request) {
+  const state = request?.state ?? null;
+  const stage = state?.stage ?? "start";
+
+  if (stage === "start") {
+    const images = validPngFiles(request?.files);
+    if (!images) refuse("empty_batch", EMPTY_BATCH); // 拒绝路径零写入
+    return {
+      state: { stage: "seq-get", images },
+      effect: { kind: "business", operation: "piling_batch_sequence_get", key: seqKey() },
+    };
+  }
+
+  if (stage === "seq-get") {
+    const { revision, data } = recordOf(request?.receipt);
+    const bizDate = bizDateOf(request?.created_at);
+    const last = data && data.biz_date === bizDate ? Number(data.last_sequence ?? 0) : 0;
+    const sequence = last + 1; // 同日递增；跨日重置 1
+    return {
+      state: { stage: "seq-put", images: state.images, bizDate, sequence, retries: state.retries ?? 0 },
+      effect: {
+        kind: "business",
+        operation: "piling_batch_sequence_put",
+        key: seqKey(),
+        expected_revision: revision,
+        data: { biz_date: bizDate, last_sequence: sequence },
+      },
+    };
+  }
+
+  if (stage === "seq-put") {
+    const receipt = request?.receipt ?? {};
+    if (seqPutConflicted(receipt, state.sequence)) {
+      if ((state.retries ?? 0) >= CAS_RETRY_LIMIT)
+        refuse("sequence_conflict", "同日序号分配冲突次数过多");
+      return {
+        state: { stage: "seq-get", images: state.images, retries: (state.retries ?? 0) + 1 },
+        effect: { kind: "business", operation: "piling_batch_sequence_get", key: seqKey() },
+      };
+    }
+    const { bizDate, sequence } = state;
+    const images = state.images.map((image, index) => ({ file: index, name: image.name }));
+    const draft = {
+      batch_id: batchIdFor(bizDate, sequence),
+      requester_id: String(request?.requester_id ?? ""),
+      biz_date: bizDate,
+      sequence,
+      created_at: request?.created_at ?? null,
+      status: "draft",
+      images,
+      rows: [],
+      confidence: [],
+      pending: [],
+      report_file: null,
+      report_file_id: null,
+    };
+    return {
+      state: {
+        stage: "draft-put",
+        bizDate,
+        sequence,
+        images: state.images,
+        batch: draft,
+        batchRevision: 0,
+        cells: {},
+      },
+      effect: {
+        kind: "business",
+        operation: "piling_batch_put",
+        key: batchKey(bizDate, sequence),
+        expected_revision: 0,
+        data: draft,
+      },
+    };
+  }
+
+  if (stage === "draft-put") {
+    if (putConflicted(request?.receipt)) refuse("batch_conflict", "批次登记冲突");
+    // draft 登记即恢复点：此后任一步中断，批次以已落实体状态存在（可下载、可被本人撤销）。
+    const count = Math.min(RECOGNIZE_BATCH, state.images.length);
+    return {
+      state: {
+        ...state,
+        stage: "recognize-receipt",
+        batchRevision: Number(request?.receipt?.revision ?? 0),
+        callStart: 0,
+        callCount: count,
+      },
+      effect: {
+        kind: "material",
+        operation: "recognize",
+        materials: state.images.slice(0, count).map((image) => image.id),
+        regions: recognizeRegionsFor(0, count),
+      },
+    };
+  }
+
+  if (stage === "recognize-receipt") {
+    const parsed = parseRecognizeReceipt(request?.receipt, state.callStart, state.callCount);
+    const cells = { ...state.cells, ...parsed };
+    const next = state.callStart + state.callCount;
+    if (next < state.images.length) {
+      // 直接发起下一批识别（≤32 图/次，分批调用）。
+      const count = Math.min(RECOGNIZE_BATCH, state.images.length - next);
+      return {
+        state: { ...state, cells, callStart: next, callCount: count },
+        effect: {
+          kind: "material",
+          operation: "recognize",
+          materials: state.images.slice(next, next + count).map((image) => image.id),
+          regions: recognizeRegionsFor(next, count),
+        },
+      };
+    }
+    const { rows, confidence, pending } = assembleRecognition(cells);
+    const batch = { ...state.batch, rows, confidence, pending };
+    return {
+      state: { ...state, stage: "batch-recognize-put", cells, batch },
+      effect: {
+        kind: "business",
+        operation: "piling_batch_put",
+        key: batchKey(state.bizDate, state.sequence),
+        expected_revision: state.batchRevision,
+        data: batch,
+      },
+    };
+  }
+
+  if (stage === "batch-recognize-put") {
+    if (putConflicted(request?.receipt)) refuse("batch_conflict", "批次登记冲突");
+    return {
+      state: {
+        ...state,
+        stage: "report-write",
+        batchRevision: Number(request?.receipt?.revision ?? state.batchRevision),
+      },
+      effect: {
+        kind: "material",
+        operation: "sheet_write",
+        filename: reportFilename(state.bizDate, state.sequence),
+        document: buildReportDocument(state.batch.rows),
+      },
+    };
+  }
+
+  if (stage === "report-write") {
+    const receipt = request?.receipt ?? {};
+    const fileId = receipt?.output?.file_id ?? receipt?.file_id;
+    if (!fileId) refuse("report_failed", "日报生成失败");
+    const batch = {
+      ...state.batch,
+      report_file: reportFilename(state.bizDate, state.sequence),
+      report_file_id: String(fileId),
+    };
+    return {
+      state: { ...state, stage: "batch-report-put", batch },
+      effect: {
+        kind: "business",
+        operation: "piling_batch_put",
+        key: batchKey(state.bizDate, state.sequence),
+        expected_revision: state.batchRevision,
+        data: batch,
+      },
+    };
+  }
+
+  if (stage === "batch-report-put") {
+    if (putConflicted(request?.receipt)) refuse("batch_conflict", "批次登记冲突");
+    const batch = state.batch;
+    const revision = Number(request?.receipt?.revision ?? state.batchRevision);
+    if (!batch.pending?.length) {
+      // 全部高置信自动接纳：不打扰人，直接转正式。
+      const formal = { ...batch, status: "formal" };
+      return {
+        state: { ...state, stage: "formal-put", batch: formal, batchRevision: revision },
+        effect: {
+          kind: "business",
+          operation: "piling_batch_put",
+          key: batchKey(state.bizDate, state.sequence),
+          expected_revision: revision,
+          data: formal,
+        },
+      };
+    }
+    if (request?.mode === "interactive") {
+      // pending 非空且 interactive：发起 requester confirm（keys 仅待确认格，prefill 预填识别值）。
+      return {
+        state: { ...state, stage: "interaction", batchRevision: revision, askedAt: request?.created_at ?? null },
+        effect: {
+          kind: "interaction",
+          role: "requester",
+          actions: ["confirm"],
+          schema: ANSWER_SCHEMA,
+          data: buildInteractionData(state.batch.rows, state.batch.confidence, state.batch.pending),
+        },
+      };
+    }
+    // 静默模式：不发起确认，保持 draft，低置信值照常写入并标「待人工复核」，不拒绝整批。
+    return {
+      state: null,
+      effect: { kind: "complete", files: [batch.report_file_id], result: batchResult(batch) },
+    };
+  }
+
+  if (stage === "interaction") {
+    const receipt = request?.receipt ?? {};
+    const answer = receipt?.answer ?? receipt; // 兼容 {action,answer:{values}} 与 {values}
+    const values = answer && typeof answer === "object" && answer.values && typeof answer.values === "object"
+      ? answer.values
+      : {};
+    const { rows, pending, changed } = applyAnswer(state.batch.rows, state.batch.pending, values);
+    const batch = { ...state.batch, rows, pending };
+    const withAnswer = { ...state, answerValues: values };
+    if (changed) {
+      // rows 内容实际发生变化（更正或留空置空）：以同文件名重写日报（一次提交仍=一份 Excel）。
+      return {
+        state: { ...withAnswer, stage: "report-rewrite", batch },
+        effect: {
+          kind: "material",
+          operation: "sheet_write",
+          filename: reportFilename(state.bizDate, state.sequence),
+          document: buildReportDocument(rows),
+        },
+      };
+    }
+    return emitFormalAfterConfirmation(request, withAnswer, batch);
+  }
+
+  if (stage === "report-rewrite") {
+    const receipt = request?.receipt ?? {};
+    const fileId = receipt?.output?.file_id ?? receipt?.file_id;
+    if (!fileId) refuse("report_failed", "日报生成失败");
+    const batch = { ...state.batch, report_file_id: String(fileId) }; // 同文件名，新 file_id
+    return emitFormalAfterConfirmation(request, state, batch);
+  }
+
+  if (stage === "confirm-formal-put") {
+    if (putConflicted(request?.receipt)) refuse("batch_conflict", "批次登记冲突");
+    const askedAt = state.askedAt ?? request?.created_at ?? null;
+    return {
+      state: { ...state, stage: "confirmation-put" },
+      effect: {
+        kind: "business",
+        operation: "piling_confirmation_put",
+        key: confirmKey(state.batch.batch_id),
+        expected_revision: 0,
+        data: {
+          batch_id: state.batch.batch_id,
+          asked_at: askedAt,
+          answer: { values: state.answerValues ?? {} }, // 作答人与作答时间由平台记录，仅存答复内容与时间戳
+          answered_at: request?.created_at ?? askedAt,
+        },
+      },
+    };
+  }
+
+  if (stage === "confirmation-put") {
+    if (putConflicted(request?.receipt)) refuse("confirmation_conflict", "确认留痕冲突");
+    return {
+      state: null,
+      effect: {
+        kind: "complete",
+        files: [state.batch.report_file_id],
+        result: batchResult(state.batch),
+      },
+    };
+  }
+
+  if (stage === "formal-put") {
+    if (putConflicted(request?.receipt)) refuse("batch_conflict", "批次登记冲突");
+    return {
+      state: null,
+      effect: {
+        kind: "complete",
+        files: [state.batch.report_file_id],
+        result: batchResult(state.batch),
+      },
+    };
+  }
+
+  return notImplemented(`submit:${stage}`);
+}
+
+// ---------------------------------------------------------------------------
+// cancel：解析批次 → 本人 draft 校验（否则逐字拒绝、零写入）→ 保留 voided
+// ---------------------------------------------------------------------------
+
+// 确认完成后转 formal，再写 piling_confirmation 留痕，最后输出结果。
+function emitFormalAfterConfirmation(request, state, batch) {
+  const formal = { ...batch, status: "formal" }; // 确认不作废整条记录；整条撤销走批次撤销
+  return {
+    state: {
+      ...state,
+      stage: "confirm-formal-put",
+      batch: formal,
+      answerValues: state.answerValues ?? null,
+    },
+    effect: {
+      kind: "business",
+      operation: "piling_batch_put",
+      key: batchKey(state.bizDate, state.sequence),
+      expected_revision: state.batchRevision,
+      data: formal,
+    },
+  };
+}
+
+function runCancel(request) {
+  const state = request?.state ?? null;
+  const stage = state?.stage ?? "start";
+
+  if (stage === "start") {
+    const input = request?.input ?? {};
+    const sequence = parseBatchRef(input.batch);
+    if (sequence === null) refuse("cancel_rejected", CANCEL_REJECTED);
+    const bizDate = bizDateOf(request?.created_at); // 归属日取受理日
+    const key = batchKey(bizDate, sequence);
+    return {
+      state: { stage: "batch-get", key, bizDate, sequence },
+      effect: { kind: "business", operation: "piling_batch_get", key },
+    };
+  }
+
+  if (stage === "batch-get") {
+    const { revision, data } = recordOf(request?.receipt);
+    if (!data || revision === 0) refuse("cancel_rejected", CANCEL_REJECTED); // 不存在
+    if (data.requester_id !== String(request?.requester_id ?? ""))
+      refuse("cancel_rejected", CANCEL_REJECTED); // 非本人
+    if (data.status !== "draft") refuse("cancel_rejected", CANCEL_REJECTED); // 已转正式/已作废
+    const voided = { ...data, status: "voided" }; // 其余字段原样保留
+    return {
+      state: { stage: "batch-void-put", key: state.key, batch: voided },
+      effect: {
+        kind: "business",
+        operation: "piling_batch_put",
+        key: state.key,
+        expected_revision: revision,
+        data: voided,
+      },
+    };
+  }
+
+  if (stage === "batch-void-put") {
+    if (putConflicted(request?.receipt)) refuse("cancel_rejected", CANCEL_REJECTED);
+    return {
+      state: null,
+      effect: { kind: "complete", files: [], result: batchResult(state.batch) },
+    };
+  }
+
+  return notImplemented(`cancel:${stage}`);
+}
+
+// 确认键在 T4 逐格确认留痕（piling_confirmation）时使用。
+void confirmKey;
+
+export const handlers = {
+  "sample-package.piling-report": handleBatchAction,
+};

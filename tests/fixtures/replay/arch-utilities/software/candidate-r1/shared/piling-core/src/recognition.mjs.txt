@@ -1,0 +1,137 @@
+// piling-core/recognition —— 识别编排纯函数：区域常量、回执解析、值规范化、置信度评估。
+// 识别一律经平台 material.process recognize（GLM-OCR，profile=local）；本库不做任何识别，
+// 只组装效果参数与解析回执，严禁把样例值硬编码或用人工答案补齐。
+
+// 九列字段标识（rows.values 键，契约签署顺序）。
+export const FIELDS = [
+  "location_of_work",
+  "pilecap_reference",
+  "pile_id_1",
+  "pile_id_2",
+  "pile_id_3",
+  "installation_load",
+  "final_penetration",
+  "temp_comp_blow",
+  "set_last_10_blows",
+];
+
+// 九个识别区域：相对原图宽高的比例 rect:[x,y,w,h]（0–1），图片缩放后仍识别有效。
+// 初值按公开合成样例版式定义（顶部两列、右侧 Pile ID 1–3、中下部四个测量列），
+// 属校准常量而非业务硬编码——识别值全部来自平台 recognize 回执。
+export const REGION_RECTS = {
+  location_of_work: [0.06, 0.1, 0.3, 0.06],
+  pilecap_reference: [0.4, 0.1, 0.26, 0.06],
+  pile_id_1: [0.72, 0.14, 0.24, 0.06],
+  pile_id_2: [0.72, 0.22, 0.24, 0.06],
+  pile_id_3: [0.72, 0.3, 0.24, 0.06],
+  installation_load: [0.1, 0.52, 0.18, 0.22],
+  final_penetration: [0.32, 0.52, 0.18, 0.22],
+  temp_comp_blow: [0.54, 0.52, 0.18, 0.22],
+  set_last_10_blows: [0.76, 0.52, 0.18, 0.22],
+};
+
+// 置信度阈值：>0.9 自动接纳；≤0.9 或识别不出（null）进入待人工复核。
+export const AUTO_ACCEPT_THRESHOLD = 0.9;
+
+// 值规范化：去掉值内空格；单位词 kn（不分大小写）统一为 kN；
+// 测量列按带单位原样写入、不拆数值列、不做小数位归一；识别不出（空）=空串。
+export function normalizeValue(raw) {
+  if (raw === null || raw === undefined) return "";
+  const compacted = String(raw).replace(/[\s\u3000]+/g, "");
+  return compacted.replace(/kn/gi, "kN");
+}
+
+// recognize 回执的 rect:[x,y,w,h] 数组 → box {x,y,w,h} 对象；回执缺 rect 时回退区域常量。
+export function rectToBox(rect, fallback) {
+  const source =
+    Array.isArray(rect) && rect.length === 4 && rect.every((n) => typeof n === "number")
+      ? rect
+      : fallback;
+  const [x, y, w, h] = source;
+  return { x, y, w, h };
+}
+
+// 单次 recognize 调用的区域表：key 以绝对图片序号为前缀（f<index>:<字段>），
+// 跨批可对齐回执；rect 为相对宽高比例。
+export function recognizeRegionsFor(startIndex, count) {
+  const regions = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    const absolute = startIndex + offset;
+    for (const field of FIELDS) {
+      regions.push({ key: `f${absolute}:${field}`, rect: REGION_RECTS[field] });
+    }
+  }
+  return regions;
+}
+
+// 解析一次 recognize 回执 → { [绝对图片序号]: { [字段]: {text, confidence, rect} } }。
+// 回执 materials 每页一图；区域 key 以 f<绝对序号> 前缀对齐（页内只认本图前缀区域，
+// 兼容平台把整表区域回显到每页的情况）；无前缀时按页序回退；同一格取首次出现。
+export function parseRecognizeReceipt(receipt, startIndex, count) {
+  const pages =
+    Array.isArray(receipt?.materials) && receipt.materials.length
+      ? receipt.materials
+      : receipt?.regions
+        ? [{ regions: receipt.regions }]
+        : [];
+  const cells = {};
+  pages.forEach((page, offset) => {
+    const pageAbsolute = startIndex + offset;
+    const regions = Array.isArray(page?.regions) ? page.regions : [];
+    for (const region of regions) {
+      const key = String(region?.key ?? "");
+      const separator = key.indexOf(":");
+      let field = key;
+      let absolute = null;
+      if (separator > 0 && /^f\d+$/.test(key.slice(0, separator))) {
+        field = key.slice(separator + 1);
+        absolute = Number(key.slice(1, separator));
+        if (absolute !== pageAbsolute) continue; // 整表回显：只认本图前缀
+      } else {
+        absolute = pageAbsolute;
+        if (absolute < startIndex || absolute >= startIndex + count) continue;
+      }
+      if (!FIELDS.includes(field)) continue;
+      cells[absolute] ??= {};
+      if (!(field in cells[absolute])) {
+        cells[absolute][field] = {
+          text: region?.text,
+          confidence: region?.confidence ?? null,
+          rect: region?.rect,
+        };
+      }
+    }
+  });
+  return cells;
+}
+
+// 置信度评估与输出组装：rows（每图一行九列规范化值）、confidence（每行 9 条，rect→box、
+// file 从 0 起、识别不出 null）、pending（≤阈值或 null → 待人工复核；不假定固定格低置信）。
+export function assembleRecognition(cells) {
+  const rows = [];
+  const confidence = [];
+  const pending = [];
+  const indices = Object.keys(cells)
+    .map(Number)
+    .sort((a, b) => a - b);
+  for (const absolute of indices) {
+    const values = {};
+    for (const field of FIELDS) {
+      const cell = cells[absolute]?.[field] ?? { text: "", confidence: null, rect: null };
+      values[field] = normalizeValue(cell.text);
+      const score = cell.confidence;
+      confidence.push({
+        row: absolute,
+        field,
+        confidence: typeof score === "number" ? score : null,
+        box: rectToBox(cell.rect, REGION_RECTS[field]),
+        file: absolute,
+      });
+      if (!(typeof score === "number" && score > AUTO_ACCEPT_THRESHOLD)) {
+        pending.push({ row: absolute, field });
+      }
+    }
+    rows.push({ row: absolute, file: absolute, values });
+  }
+  return { rows, confidence, pending };
+}

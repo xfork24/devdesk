@@ -1,0 +1,5 @@
+退回架构稿 outline 返工并重新独立复核，保持已核通过的建仓和业务需求。以委托人补充的材料事实为准。
+1. 已将 80% 缩放图封存在接入项目。verification.cases 唯一 kind=holdout 的 files 必须为 [{"material_id": "5b0c2d77-0000-7000-8000-000000000080", "name": "pile-record-ZK07-19-scaled80.png", "sha256": "76e0d7cc8682027c126e6ca4d92354f1362b327b93ace863533ea57697227dfb"}]，在全新隔离环境实测 01，不得空文件。删除相矛盾的留验无图说明。由 Host 隔离留验数据，不向研发传图。min_files=0 只为支持无附件 cancel，submit 必须 1–999 PNG。
+2. contract.service_schema.operations 目前只有 state_get，无法持久化。按每个命名操作一个对象同时提供读取（query / query.domain.entity / state_get）和写入（command / domain.entity.put / state_put），fixed.type_ref 与蓝图实体及所需 RPC 一致，明确同日序号和草稿、正式、作废状态的持久化。
+3. verification 正例与 first 不得假定固定四格为低置信或预填测量真值。确认答复采用 {"values":{}}，含义是仅对实际待确认的格认可当前 OCR 值，不覆盖任何识别值；若全部高置信则自动完成。九项真值只用于 expected 比对。原图及缩放图各九项须由 L1 GLM-OCR 独立识别。全文、交互契约、用例须一致。请复核人员逐项查看实际字段再判定。
+4. pilot.source 和 pilot.subject 应是本次试点使用的稳定来源和提交人标识，采用 sample-package-e2e 和 piling-report-requester，不要填写需求正文或试点说明，便于按本人签发和核对首单。保留 requester、文本映射、从 0 开始的行图序号、可为 null 的置信度等其余已通过条款。

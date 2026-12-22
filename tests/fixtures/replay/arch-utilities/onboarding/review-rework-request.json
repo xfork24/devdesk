@@ -1,0 +1,70 @@
+{
+ "arguments": {
+  "control_version": 1,
+  "execution_id": "38da0808-11a5-0ccb-83aa-ed85dc9811af",
+  "expected_revision": 56,
+  "expected_step_revision": 6,
+  "plan_revision_id": "84ef8716-7871-4a1f-95ca-b1252955d89e",
+  "reason": "第 2 轮复核报告 checks 数组将「识别与持久化」核查条目（内容为 D07.recognition/D10.confidence-policy/D10.persistence-policy）误标为 topic=delivery，与契约条目的 delivery 重名；下游 H1 签署稿 coverage 引用 findings.checks[delivery] 两处触发门禁机检「checks 重复记录了 delivery」。请授权对 review 步骤返工重新出具报告：六个 checks 主题必须唯一（识别与持久化条目标注为 processing，契约条目标注为 delivery），missing=[] 结论与其余核查内容不变，不得改动已接纳的设计返工稿。",
+  "step": "review"
+ },
+ "control_version": 1,
+ "decision_ref": "h1-blocked-review-rework-authorization",
+ "expected_revision": 56,
+ "instance_id": "3dc20360-ed68-99c5-d99f-19be5311b4b7",
+ "interaction": {
+  "background": "打桩日报（sample-package/piling-report）接入到达 H1 人工签核闸门时被平台门禁机检阻断（confirmation_blocked_reason=\"checks 重复记录了 delivery\"），按规则不得将阻断闸门直接交人工签核，需先由团队修复。但本工作流不存在任何人工签署基线（首轮 H1 签核被撤回、从未签署），内核以「原人类签署缺失」（human_decision_required）拒绝了全部自主返工路径，需要人工决定授权返工以解除阻断。",
+  "completed_work": "1) 设计返工稿（outline 第 2 轮，6f03c730-…）已按委托方四条返工指示修订并经我逐条核实、接纳，spec.lint 通过。2) 第 2 轮独立复核报告（f46de0bd-…）missing=[]，我已接纳。3) H1 签署稿第 2 轮（bcfb214a-…）已产出，与返工稿逐字一致、spec.lint 通过。4) 签署稿交人工前被门禁机检阻断，我完成根因诊断并尝试三条自主修复路径，均被内核拒绝（详见 issues）。",
+  "evidence": [
+   {
+    "execution_id": "de1b804f-fa42-4c13-7f7f-4d27206dfa50",
+    "instance_id": "3dc20360-ed68-99c5-d99f-19be5311b4b7",
+    "label": "definition 执行（H1 门禁阻断现场：confirmation_blocked_reason）",
+    "owner_id": "5e6c5195-e390-4ae3-91fa-f71d2c6d728a",
+    "purpose": "核对阻断回执与恢复指引（kind=confirmation_blocked，operation=workflow.step.rework，预算剩余 2/3）",
+    "session_id": "a55661a2-7997-5233-3c69-4fba72aad608",
+    "turn_id": "3f4329cc-0862-c9e8-7166-49819ebec73c"
+   }
+  ],
+  "issues": "三条自主修复路径均被内核拒绝，无法自动解除阻断：① 对 definition 步骤直接返工 → 错误 human_decision_required「原人类签署缺失」（definition 为人工签核步骤，其原始产出未经 H1 签署）；② 绑定复核报告的返工预演 → 错误「评审不在待处置状态」（复核已接纳）；③ 对 review 步骤直接返工 → 同样错误「原人类签署缺失」。本工作流唯一人工签署动作是委托方的正式退回（产生第 2 轮），因此任何进一步返工都需人工授权。返工预算充足（acceptance_remodel 剩余 2/3），不是额度问题。",
+  "materials": [
+   {
+    "execution_id": "38da0808-11a5-0ccb-83aa-ed85dc9811af",
+    "instance_id": "3dc20360-ed68-99c5-d99f-19be5311b4b7",
+    "label": "第 2 轮独立复核报告（checks 含两个 delivery 主题：识别/持久化条目误标）",
+    "output_id": "f46de0bd-b87d-a854-27f2-7ac5d435b8dc",
+    "owner_id": "5e6c5195-e390-4ae3-91fa-f71d2c6d728a",
+    "purpose": "根因证据：第 2 条 checks 的 topic=delivery 实为识别与持久化内容（应为 processing），与第 3 条契约条目的 delivery 重名。",
+    "session_id": "f6a03a23-d0b9-4e23-5af2-6d3cfaf8dbce",
+    "turn_id": "b2cc845b-b0f6-5fc7-8e4a-1d3f6a714a05"
+   },
+   {
+    "execution_id": "de1b804f-fa42-4c13-7f7f-4d27206dfa50",
+    "instance_id": "3dc20360-ed68-99c5-d99f-19be5311b4b7",
+    "label": "H1 签署稿第 2 轮（被门禁阻断：checks 重复记录了 delivery）",
+    "output_id": "bcfb214a-1e48-f49f-42c0-3e90a6fd69e7",
+    "owner_id": "5e6c5195-e390-4ae3-91fa-f71d2c6d728a",
+    "purpose": "受阻断产出：coverage 六主题唯一，但 processing 条与 delivery 条的 evidence 均引用 findings.checks[delivery]，机检判重。",
+    "session_id": "a55661a2-7997-5233-3c69-4fba72aad608",
+    "turn_id": "3f4329cc-0862-c9e8-7166-49819ebec73c"
+   },
+   {
+    "execution_id": "96aa7266-c088-7af7-eced-3d34dec28b71",
+    "instance_id": "3dc20360-ed68-99c5-d99f-19be5311b4b7",
+    "label": "设计返工稿（已接纳，内容无误）",
+    "output_id": "6f03c730-e34b-d910-1029-7f217a6f0f8e",
+    "owner_id": "5e6c5195-e390-4ae3-91fa-f71d2c6d728a",
+    "purpose": "证明设计内容本身无缺陷，四条返工指示已落实，返工对象是复核报告的主题标注而非设计。",
+    "session_id": "dceae014-b16d-aabe-c3f3-e90bd718b221",
+    "turn_id": "4da5422e-e5b8-3482-6a63-d343f8600e72"
+   }
+  ],
+  "recommendation": "建议批准授权返工（同意本请求）：随后对 review 步骤执行 workflow.step.rework，复核岗重新出具报告（六主题唯一、missing=[] 不变、其余内容不变），我再派发 definition 第 3 轮整理签署稿，阻断解除后重新提交 H1 人工签核。设计内容与四条返工指示的落实不受影响。",
+  "requested_action": "请委托方决定：是否授权对 review 步骤执行 workflow.step.rework（重新出具独立复核报告，修正 checks 主题标注）。批准后我将立即执行该返工并派发 definition 第 3 轮签署稿整理，阻断解除后再提交 H1 签核；若不同意，请说明替代处置意见。",
+  "review_summary": "阻断根因已定位：第 2 轮复核报告把「识别与持久化」核查条目误标为 topic=delivery（与契约条目重名），下游签署稿 coverage 引用 findings.checks[delivery] 两处，触发门禁机检「checks 重复记录了 delivery」。设计返工稿与四条返工指示落实无误，问题仅在复核报告的主题标注。内核拒绝了三条自主修复路径（definition 返工、复核绑定预演、review 返工），均报「原人类签署缺失」或「评审不在待处置状态」，须人工授权后方可继续。",
+  "title": "H1 门禁阻断处置：授权返工复核报告（修正 checks 主题标注）"
+ },
+ "operation": "workflow.step.rework",
+ "plan_revision_id": "84ef8716-7871-4a1f-95ca-b1252955d89e",
+ "reason": "H1 门禁机检阻断（checks 重复记录了 delivery）：根因为第 2 轮复核报告将识别/持久化核查条目误标为 delivery；三条自主修复路径均被内核以「原人类签署缺失」「评审不在待处置状态」拒绝，本工作流无人工签署基线，须人工授权返工（对 review 步骤返工重新出具报告）以解除阻断"
+}

@@ -1,0 +1,820 @@
+{
+ "delivery_ref": "domain-onboarding.onboarding_outline:5",
+ "execution_id": "fc610632-a818-eef5-e66f-a1ec9aa9163f",
+ "value": {
+  "acceptance": [
+   "正例（试装第 1 笔，序号 01）：提交 pile-record-ZK07-19.png，服务经平台 GLM-OCR（recognize，profile=local）按相对比例区域自识别九列；确认作答仅覆盖确实低置信的格（不得由答复填满九值），最终九值为 Q3K2、ZK07-19、PXF3-10940、PXF3-10937、PXF3-12316、2100kN、31.5m、23mm、64mm。",
+   "确认页：平台统一服务页面左侧显示原图，逐值画框并标置信度（待确认红框、已接纳绿框），低置信格高亮可原地编辑，文本映射作答只填需更正的格，作答人与时间由平台记录。",
+   "批次递增：同日连续提交两批，第二批序号为 02；序号持久递增，服务重启不重置。",
+   "反例：撤销不存在的批次，返回「批次不存在或不可撤销」且不产生任何批次；转正式后或非本人批次同样不可撤销。",
+   "留验：pile-record-ZK07-19-scaled80.png（1014×1500 缩至 811×1200）九字段真值相同，由委托方在全新隔离环境以序号 01 运行，验证相对比例区域缩放后仍能识别。",
+   "试装顺序：同一隔离项目依次运行——正例（序号 01）→撤销反例（不产生批次）→回归第二次提交（序号 02，静默模式：低置信值照常写入并标「待人工复核」，日报为可下载未审核草稿）。",
+   "识别纪律：识别一律由平台 L1 GLM-OCR（builtin-tool-material-process:4，recognize，profile=local）完成，领域包不自行实现或模拟识别；不得把样例值硬编码或用人工答案补齐识别结果。"
+  ],
+  "blueprint": {
+   "domain": "sample-package",
+   "items": [
+    {
+     "acceptance": "服务按提交批次识别九列并生成一份 Excel 日报；使用平台统一服务页面、不单独开发页面；同日多次提交不合并。",
+     "evidence": "申请§一（业务目标与统一页面）、§二（输入口径）、§八（验收）；interview 决策 1–2、10。本条为范围声明，无独立实现载体，具体由 D02–D12 条目承载。",
+     "id": "D01.scope",
+     "links": [],
+     "method": "na",
+     "owner": "piling-report 业务方",
+     "refs": [],
+     "title": "目标与边界：按批次识别打桩记录并产出 Excel 日报"
+    },
+    {
+     "acceptance": "批次经服务 operations 领域实体持久化到平台存储；同日序号依次递增（01、02…）且服务重启不重置；状态流转为 draft→formal（提交人逐格确认完成）与 voided（本人撤销，仅转正式前）。",
+     "evidence": "申请§七：一次提交一个批次一份 Excel、序号持久递增且重启不重置、状态草稿/正式/作废、撤销仅限本人且转正式前；interview 决策 9；持久化经平台领域实体 RPC（query.domain.entity / domain.entity.put，见 requires_rpc）。",
+     "id": "D02.batch",
+     "links": [
+      "D04.submitter"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "提交批次对象（归属日期、同日序号、状态、提交人）"
+    },
+    {
+     "acceptance": "每张图片恰好一行，行号与图片序号一致（从 0 起）；九列字段标识固定；值已去空格、kn 统一为 kN。",
+     "evidence": "申请§三：九列按表头顺序、每张记录生成一行；§五：值规范化。",
+     "id": "D02.row",
+     "links": [],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "记录行对象（每图一行、九列值）"
+    },
+    {
+     "acceptance": "每批产出一份 Excel，文件名符合 pile-daily-<归属日期>-<批次序号>.xlsx；草稿即可下载，确认完成转正式后仍可下载。",
+     "evidence": "申请§七（文件名与每批一份）、§六（确认前为可下载的未审核草稿）。",
+     "id": "D02.report",
+     "links": [
+      "D02.batch"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "日报文件对象（pile-daily-<归属日期>-<批次序号>.xlsx）"
+    },
+    {
+     "acceptance": "页面仅接受 PNG（ui.files.accept=image/png）；签署文件数范围 0–999（下限 0 仅为 cancel 与留验等无附件调用保留）；operation=submit 由处理器校验至少 1 张有效 PNG，空批次返回「空批次或无有效 PNG 图片」；operation=cancel 携带 batch、无附件；撤销仅接受提交人本人草稿批次，其余情形返回「批次不存在或不可撤销」。",
+     "evidence": "申请§二：只收 PNG，本轮按至少 1 张口径（interview 决策 3）；§七/§八：撤销为独立动作且仅限本人草稿。签署文件数下限为 0 的原因：留验材料由委托方单独保管、不在本项目申请材料内（interview 决策 10），留验用例无法引用本项目 files，「至少 1 张」下移为处理器校验。",
+     "id": "D03.input",
+     "links": [
+      "D04.submitter"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "输入口径与批次动作（submit/cancel）"
+    },
+    {
+     "acceptance": "contract.service_schema.materials=[recognize,sheet_write]；未声明的平台操作一律无权。",
+     "evidence": "申请§四：在 service_schema.materials 授权 recognize；日报为表格文件生成，同授权平台表格写出 sheet_write（技能红线：表格读写为平台既有能力须复用）。",
+     "id": "D03.auth",
+     "links": [
+      "D06.ocr-tool",
+      "D06.report-tool"
+     ],
+     "method": "configuration",
+     "owner": "DevDesk 平台",
+     "refs": [
+      "builtin-tool-material-process:4"
+     ],
+     "title": "材料能力授权（recognize、sheet_write）"
+    },
+    {
+     "acceptance": "确认与撤销均校验提交人本人；作答人与作答时间由平台记录。",
+     "evidence": "申请§六：由提交人本人在统一页面确认、作答人与时间由平台记录；§七：撤销仅限提交人本人；平台统一服务页面以 requester 角色承载提交与确认。",
+     "id": "D04.submitter",
+     "links": [],
+     "method": "configuration",
+     "owner": "DevDesk 平台",
+     "refs": [],
+     "title": "提交人岗位（requester）"
+    },
+    {
+     "acceptance": "识别一律经平台材料处理 recognize 完成，每值返回 text 与 confidence；按 9 个相对宽高比例区域/图调用，单次≤32 图分批。",
+     "evidence": "申请§四：必须使用平台 L1 GLM-OCR（recognize，profile=local），领域包不得自行实现或模拟识别；interview 决策 4。",
+     "id": "D05.ocr",
+     "links": [
+      "D04.submitter"
+     ],
+     "method": "reference",
+     "owner": "DevDesk 平台",
+     "refs": [
+      "builtin-tool-material-process:4"
+     ],
+     "title": "区域化 GLM-OCR 识别能力（复用平台）"
+    },
+    {
+     "acceptance": "仅 confidence≤0.9 或识别不出（null）的格进入确认，全部高置信直接交付不打扰人；作答为「行号:字段」文本映射、只填需更正的格。",
+     "evidence": "申请§六：原图画框标置信度、待确认红框高亮可编辑、文本映射作答、不作废整条记录；统一服务页面由服务契约驱动、包内不开发页面（docs/design/reference/service-page.md）。",
+     "id": "D05.confirm",
+     "links": [
+      "D04.submitter"
+     ],
+     "method": "configuration",
+     "owner": "DevDesk 平台",
+     "refs": [],
+     "title": "提交人逐格确认能力（统一服务页面交互）"
+    },
+    {
+     "acceptance": "同日序号持久递增且重启不重置；撤销校验本人+草稿态，违规与不存在一律返回「批次不存在或不可撤销」；旧批次保留不改。",
+     "evidence": "申请§七与 interview 决策 9：序号持久递增、撤销规则、同桩补正以最新为准旧批保留；状态经平台领域实体 RPC 持久化（query.domain.entity / domain.entity.put）。",
+     "id": "D05.state",
+     "links": [
+      "D04.submitter",
+      "D02.batch"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "批次状态与同日序号管理"
+    },
+    {
+     "acceptance": "服务运行期仅以该工具完成识别；每次调用每图区域数 1–12、单次图数≤32。",
+     "evidence": "申请§四；平台工具 identity builtin-tool-material-process:4（recognize 操作，OCR 配置 profile=local）。",
+     "id": "D06.ocr-tool",
+     "links": [],
+     "method": "reference",
+     "owner": "DevDesk 平台",
+     "refs": [
+      "builtin-tool-material-process:4"
+     ],
+     "title": "平台材料处理工具（recognize）"
+    },
+    {
+     "acceptance": "日报 xlsx 由平台 sheet_write 生成，九列固定表头、每图一行。",
+     "evidence": "技能红线：表格读写属平台既有能力，蓝图项一律 method=reference 复用，严禁领域包自实现；Excel 由平台 sheet_write 产出。",
+     "id": "D06.report-tool",
+     "links": [
+      "D06.ocr-tool"
+     ],
+     "method": "reference",
+     "owner": "DevDesk 平台",
+     "refs": [
+      "builtin-tool-material-process:4"
+     ],
+     "title": "平台表格写出能力（sheet_write）生成日报"
+    },
+    {
+     "acceptance": "9 个区域按相对比例定义、缩放自适应；recognize 回执 rect:[x,y,w,h] 数组转换为 box 对象输出；confidence>0.9 自动接纳。",
+     "evidence": "申请§三（相对宽高比例区域以适应缩放）、§五（去空格、kn→kN、测量列带单位原样）、§六（>0.9 自动接纳）；inspect 回执：全页 word 级 OCR 对底部手写区未读出，区域化识别为既定方法。",
+     "id": "D07.recognition",
+     "links": [
+      "D05.ocr"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "识别工作方法（区域定义、分批调用、转换与规范化、阈值）"
+    },
+    {
+     "acceptance": "keys 只含待确认格（key 形如「0:installation_load」，含 current、confidence、box、file）；作答只应用需更正的格，空串=留空标「待人工复核」；确认完成批次转正式。",
+     "evidence": "申请§六与统一页面规范：rows/keys/cells/prefill 交互数据、文本映射作答、确认完成转正式（申请§六「确认前的日报是可下载的未审核草稿」的对应面）。",
+     "id": "D07.confirmation",
+     "links": [
+      "D05.confirm"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "确认工作方法（交互数据组装与作答应用）"
+    },
+    {
+     "acceptance": "发起=提交人上传 PNG 批次（至少 1 张、上限 999）；处理=区域化识别→规范化→置信度评估→（如需）提交人逐格确认；交付=Excel 日报+结构化结果（确认前为可下载未审核草稿）；退回=本人撤销草稿（转正式前），保留为已作废。",
+     "evidence": "申请§一、§六、§七、§八与顶层 workflows 流程说明；试装顺序：正例序号 01→撤销反例（不产生批次）→回归第二次提交序号 02。",
+     "id": "D08.flow",
+     "links": [
+      "D05.ocr",
+      "D05.confirm",
+      "D05.state",
+      "D09.report-spec",
+      "D09.exception"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "打桩日报业务流程（发起/处理/交付/退回）"
+    },
+    {
+     "acceptance": "Excel 表头恰为九列英文名并按序；测量列写带单位原样文本；文件名 pile-daily-<归属日期>-<批次序号>.xlsx。",
+     "evidence": "申请§三（九列与表头顺序）、§五（单位原样、kn→kN、不拆数值列、不做小数位归一）、§七（文件名）。",
+     "id": "D09.report-spec",
+     "links": [
+      "D02.report"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "日报文件与列规范"
+    },
+    {
+     "acceptance": "contract.exceptions 列明公开稳定短语（「批次不存在或不可撤销」「空批次或无有效 PNG 图片」）；反例 reason 逐字取自对应短语；拒绝不产生任何状态变化或批次。",
+     "evidence": "申请§八反例：撤销不存在的批次返回「批次不存在或不可撤销」；interview 示例：转正式后或非本人批次的不可撤销情形同用该短语；空批次拒绝短语服务于「每批至少 1 张」的处理器校验（下限 0 仅为留验无附件调用保留）。",
+     "id": "D09.exception",
+     "links": [
+      "D05.state"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "异常与拒绝规范（公开稳定短语）"
+    },
+    {
+     "acceptance": "阈值 0.9；识别不出置信度输出 null；静默/交互模式行为差异与申请一致；不拒绝整批。",
+     "evidence": "申请§六：>0.9 自动接纳、≤0.9 或识别不出进入确认；静默模式照常写入标「待人工复核」；个别字段识别不出保留该行留空待核，整图识别不出保留一行整行标待核，不拒绝整批。",
+     "id": "D10.confidence-policy",
+     "links": [
+      "D08.flow"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "置信度与复核策略"
+    },
+    {
+     "acceptance": "piling_batch 经 operations.entities 声明实体读取（query.domain.entity/state_get），写入经 domain.entity.put/state_put，piling_batch_sequence 与 piling_confirmation 同经这两个 RPC 读写（均列入 requires_rpc）；服务重启不重置序号。",
+     "evidence": "申请§七（序号持久递增、状态保留、旧批不改）；技能红线：跨请求业务状态必须持久化到平台存储，不得存 worker 内存；按平台领域实体 RPC 声明：读 query.domain.entity（state_get）、写 domain.entity.put（state_put），两者均列入 contract.requires_rpc。",
+     "id": "D10.persistence-policy",
+     "links": [
+      "D08.flow"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "跨请求持久化策略"
+    },
+    {
+     "acceptance": "四项页面能力可用且由服务契约驱动；包内不携带页面、组件或顶层 ui。",
+     "evidence": "申请§一：使用平台统一服务页面（上传图片、原图画框显示置信度、逐格原地确认、日报下载），不单独开发页面；§六画框与确认细节；docs/design/reference/service-page.md。",
+     "id": "D11.page",
+     "links": [
+      "D08.flow"
+     ],
+     "method": "configuration",
+     "owner": "DevDesk 平台",
+     "refs": [],
+     "title": "统一服务页面（上传、画框确认、下载）"
+    },
+    {
+     "acceptance": "confidence 列表元素含 row、field、confidence（可为 null）、box（对象）、file（从 0 起）；页面按 images[file] 取原图画框并标置信度。",
+     "evidence": "申请§六：box 为相对原图 {x,y,w,h}（0–1）、由 recognize 回执 rect 数组转换；file 从 0 起；cells/keys/prefill 供页面画红/绿框与预填。",
+     "id": "D11.display",
+     "links": [
+      "D08.flow",
+      "D07.recognition"
+     ],
+     "method": "domain",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "画框与置信度展示数据"
+    },
+    {
+     "acceptance": "verification 矩阵覆盖 positive/negative/regression/holdout；留验只用独立真实材料；不得硬编码样例值或以作答补齐识别结果。",
+     "evidence": "申请§八与 interview 决策 10：正例九值自识别、确认页、批次递增 02、撤销反例短语、留验 scaled80 由委托方隔离运行序号 01、试装顺序；受管试装与 H2/H3 由平台承载。",
+     "id": "D12.acceptance",
+     "links": [
+      "D08.flow"
+     ],
+     "method": "configuration",
+     "owner": "DevDesk 平台",
+     "refs": [],
+     "title": "验收口径与试装/留验安排"
+    },
+    {
+     "acceptance": "识别缺口只通过区域/阈值修订处置，不引入人工补值、硬编码或答复补齐。",
+     "evidence": "风险与待核：底部手写测量区在原尺寸下预期低置信（inspect：全页 word 级 OCR 未读出底部手写），缩放后（留验）置信度可能进一步变化；试装或留验发现识别缺口时，仅经区域定义与阈值参数的蓝图修订处置后重签生效。本条为改进途径声明，无独立实现载体。",
+     "id": "D12.improvement",
+     "links": [],
+     "method": "na",
+     "owner": "sample-package 领域包",
+     "refs": [],
+     "title": "识别改进机制（区域/阈值修订）"
+    }
+   ],
+   "mode": "light",
+   "revision": 1
+  },
+  "capabilities": [
+   "区域化 PNG 识别：每图 9 个相对宽高比例区域，经平台材料处理 recognize（GLM-OCR，profile=local）分批调用（≤32 图/次）",
+   "逐值置信度与原图框：rect:[x,y,w,h] 转换为 box 对象输出，file 从 0 起，识别不出置信度为 null",
+   "自动接纳与逐格确认：confidence>0.9 自动接纳；≤0.9 或识别不出由提交人文本映射逐格确认（rows/keys/cells/prefill）",
+   "值规范化：去空格、kn 统一为 kN、测量列带单位原样文本，不拆数值列、不做小数位归一",
+   "Excel 日报生成：经平台表格写出（sheet_write）产出九列固定表头、每图一行的 pile-daily-<归属日期>-<批次序号>.xlsx",
+   "批次管理：同日序号持久递增（重启不重置）、草稿/正式/作废状态流转、本人撤销草稿（转正式前）；跨请求状态经平台领域实体 RPC（query.domain.entity/domain.entity.put）持久化",
+   "静默模式交付：低置信值照常写入并标「待人工复核」，确认前日报为可下载未审核草稿，不拒绝整批"
+  ],
+  "changes": [
+   "基于第 10 轮访谈笔记（notes.model_revision=1，五类访谈事实已闭合）与仓库回执产出 sample-package/piling-report 设计草案：intent=create、蓝图 revision 1、delivery_route=delegated（服务处理器、批次管理与确认流需领域包研发）。",
+   "承载仓库（写入技术合同）：新建私有仓库 example/sample-package，默认分支 main，回执修订 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed（operation_id c82a58c1-d9d7-cdc2-452e-197e9f52265d），contract.baseline_commit 取该实际修订。",
+   "能力复用：OCR 识别与 Excel 表格写出均标 method=reference 复用 builtin-tool-material-process:4，service_schema.materials 授权 recognize 与 sheet_write；未标注任何 method=platform，无 method=open 条目。",
+   "状态口径设计解释：确认前=草稿（可下载未审核日报）；提交人逐格确认完成即转正式（依据申请§六「确认前的日报是可下载的未审核草稿」）；静默模式无确认环节、保持草稿；撤销后保留已作废、转正式后不可撤销。",
+   "正例与首单的确认作答仅覆盖中下部四个手写测量格（0:installation_load、0:final_penetration、0:temp_comp_blow、0:set_last_10_blows；依据 inspect 回执：底部手写区域全页 word 级 OCR 未读出、预期低置信），不得由答复填满九值；留验图由委托方单独保管、不在本项目材料内，留验用例不出列 files。",
+   "文件数口径：签署范围 min_files=0、max_files=999——因留验材料 pile-record-ZK07-19-scaled80.png 由委托方单独保管、不在本项目申请材料内（interview 决策 10），留验用例无法引用本项目 files，故下限签 0；「每批至少 1 张」下移为处理器校验，空批次返回公开短语「空批次或无有效 PNG 图片」，业务口径不变。",
+   "跨请求状态持久化按平台领域实体 RPC 声明：service_schema.operations.entities 声明 piling_batch 的实体读取（query.domain.entity/state_get），写入经 domain.entity.put/state_put，piling_batch_sequence 与 piling_confirmation 同经这两个 RPC 读写；query.domain.entity 与 domain.entity.put 均写入 contract.requires_rpc。"
+  ],
+  "contract": {
+   "baseline_commit": "c756e9ecf1de7cac9986aec1dffd1c635e4bbbed",
+   "business_id": "piling-report",
+   "cancellation": "批次撤销仅限提交人本人，且仅限草稿（转正式前）；撤销后保留为「已作废」，转正式后不可撤销；撤销不存在或不可撤销的批次返回「批次不存在或不可撤销」，不产生任何状态变化。",
+   "delivery_modes": [
+    "interactive",
+    "none"
+   ],
+   "exceptions": "批次不存在或不可撤销：撤销仅接受提交人本人、状态为草稿（转正式前）且真实存在的批次；批次不存在、非本人批次或已转正式/已作废时一律返回该短语，不产生任何状态变化。空批次或无有效 PNG 图片：operation=submit 至少需要 1 张 PNG 打桩记录图片，空批次或不含有效 PNG 的提交一律拒绝且不产生批次。",
+   "facts": [
+    {
+     "answer": "平台 L1 GLM-OCR：材料处理 recognize（OCR 配置 profile=local）；领域包不自行实现或模拟识别。",
+     "question": "识别使用什么引擎？",
+     "reference": "需求申请§四（第 10 轮访谈确认）"
+    },
+    {
+     "answer": "九列：location of work、pilecap reference、Pile ID 1、Pile ID 2、Pile ID 3、installation load、final penetration、temp comp/blow、set/last 10 blows；每张记录生成一行。",
+     "question": "识别哪些字段、表头顺序如何？",
+     "reference": "需求申请§三"
+    },
+    {
+     "answer": "confidence>0.9 自动接纳；≤0.9 或识别不出由提交人本人在统一服务页面逐格确认；静默模式照常写入并标「待人工复核」，确认前日报为可下载的未审核草稿；不拒绝整批。",
+     "question": "低置信或识别不出的值如何处理？",
+     "reference": "需求申请§六"
+    },
+    {
+     "answer": "一次提交一个批次一份 Excel，同日多次提交不合并；文件名 pile-daily-<归属日期>-<批次序号>.xlsx，归属日期取提交日；序号持久递增、服务重启不重置。",
+     "question": "批次与日报文件命名规则？",
+     "reference": "需求申请§七"
+    }
+   ],
+   "files": "仅收 PNG（页面提示 ui.files.accept=image/png）；签署文件数范围 min_files=0、max_files=999——下限 0 仅为 cancel 动作与留验（留验材料由委托方单独保管、不在申请材料内）等无附件调用保留；实际提交 operation=submit 由处理器校验至少 1 张 PNG，空批次返回「空批次或无有效 PNG 图片」；每批产出一份 Excel 日报 pile-daily-<归属日期>-<批次序号>.xlsx，确认前即可下载（未审核草稿）。",
+   "first_use": "首单：试点环境提交 pile-record-ZK07-19.png 单图批次（序号 01），服务经平台 GLM-OCR 区域化自识别九列并输出逐值置信度与画框数据；仅对确实低置信的格由提交人本人逐格确认（不得以作答补满九值），确认完成转正式并生成 pile-daily-<提交日>-01.xlsx。",
+   "frontend": "workbench",
+   "inputs": "一次调用=一个批次动作：operation=submit（默认）提交一批打桩记录 PNG（处理器校验至少 1 张、上限 999；附件形式上传，图片允许缩放，字段按相对宽高比例区域识别，无其他标量输入）；operation=cancel 撤销本人草稿批次（须携带 batch，无附件）。",
+   "interactions": "交互协议：role=requester，actions=[confirm]，answer_schema 为文本映射（values：键为「行号:字段」，值为更正后的文本，空串=留空标「待人工复核」）。confidence>0.9 的值自动接纳、不打扰人；仅置信度≤0.9 或识别不出（null）的格进入提交人本人确认——统一服务页面左侧显示原图、逐值画框并标置信度（待确认画红框、其余画绿框），待确认格高亮、可原地编辑；作答只填需更正的格，作答人与时间由平台记录；确认不在交互中作废整条记录（整条撤销走批次撤销）。交互数据含 rows（各行当前值）、keys（待确认格：key 形如「0:installation_load」，含 current、confidence、box、file）、cells（全部格的置信度与框）、prefill（预填答复）。",
+   "outputs": "批次结果：batch_id、归属日期 biz_date（=提交日）、同日批次序号 sequence（持久递增）、状态 status（draft/formal/voided）、日报文件名 report_file；images 本批图片清单；rows 每图一行九列识别值（已去空格、kn→kN）；confidence 逐值置信度与原图框（box 为相对原图 {x,y,w,h} 对象，由 recognize 回执 rect 数组转换，file 从 0 起，识别不出为 null）；pending 待人工复核格清单；确认交互数据 rows/keys/cells/prefill。",
+   "permissions": "提交人本人：上传 PNG 批次、逐格确认低置信值（requester confirm）、下载日报（含未审核草稿）、撤销本人草稿批次；服务获准平台材料处理 recognize（GLM-OCR，profile=local）与 sheet_write（生成 Excel 日报）、跨请求领域实体读写（query.domain.entity / domain.entity.put）与工作台查询（query.workspace）；未声明权限一律无权。",
+   "requires_rpc": [
+    "query.workspace",
+    "query.domain.entity",
+    "domain.entity.put"
+   ],
+   "service": "sample-package.piling-report",
+   "service_schema": {
+    "input_schema": {
+     "description": "一次调用=一个批次动作：submit（默认）提交一批打桩记录 PNG（处理器校验至少 1 张、上限 999，附件形式上传，图片允许缩放）；cancel 撤销本人草稿批次（须携带 batch，无附件）。",
+     "properties": {
+      "batch": {
+       "default": "",
+       "description": "operation=cancel 时必填：要撤销的批次同日序号（如 01、02）；operation=submit 时忽略",
+       "type": "string"
+      },
+      "operation": {
+       "default": "submit",
+       "description": "批次动作：submit=提交一批图片生成日报；cancel=撤销本人草稿批次（仅限转正式前）",
+       "enum": [
+        "submit",
+        "cancel"
+       ],
+       "type": "string"
+      }
+     },
+     "title": "打桩日报批次动作",
+     "type": "object"
+    },
+    "interactions": [
+     {
+      "actions": [
+       "confirm"
+      ],
+      "answer_schema": {
+       "additionalProperties": false,
+       "description": "只填需更正的格；键为「行号:字段」，值为更正后的文本，空串表示留空并标「待人工复核」；不得用答复填满全部九值。",
+       "properties": {
+        "values": {
+         "additionalProperties": {
+          "description": "「行号:字段」→更正值；空串=留空标待复核",
+          "type": "string"
+         },
+         "description": "需更正格的文本映射",
+         "type": "object"
+        }
+       },
+       "required": [
+        "values"
+       ],
+       "title": "逐格确认答复（文本映射）",
+       "type": "object"
+      },
+      "role": "requester"
+     }
+    ],
+    "materials": [
+     "recognize",
+     "sheet_write"
+    ],
+    "max_files": 999,
+    "min_files": 0,
+    "operations": {
+     "entities": {
+      "effect": "state_get",
+      "fixed": {
+       "type_ref": "piling_batch"
+      },
+      "kind": "query",
+      "target": "query.domain.entity"
+     }
+    },
+    "output_schema": {
+     "description": "一次提交（submit）产出：批次信息、逐行九列识别值、逐值置信度与原图框、待复核清单与日报文件名。",
+     "properties": {
+      "batch_id": {
+       "description": "批次标识（平台生成，同批次内唯一）",
+       "type": "string"
+      },
+      "biz_date": {
+       "description": "归属日期=提交日，YYYY-MM-DD，用于日报文件名",
+       "type": "string"
+      },
+      "confidence": {
+       "description": "逐值置信度与框（每行 9 条）",
+       "items": {
+        "properties": {
+         "box": {
+          "description": "值在原图上的区域框，由 recognize 回执的 rect:[x,y,w,h] 数组转换为对象",
+          "properties": {
+           "h": {
+            "description": "相对原图高（0–1）",
+            "type": "number"
+           },
+           "w": {
+            "description": "相对原图宽（0–1）",
+            "type": "number"
+           },
+           "x": {
+            "description": "相对原图左上角 x（0–1）",
+            "type": "number"
+           },
+           "y": {
+            "description": "相对原图左上角 y（0–1）",
+            "type": "number"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "w",
+           "h"
+          ],
+          "type": "object"
+         },
+         "confidence": {
+          "description": "0–1；识别不出为 null",
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "field": {
+          "description": "九列字段标识之一",
+          "type": "string"
+         },
+         "file": {
+          "description": "所在图片序号，从 0 起",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "row": {
+          "description": "行号，从 0 起",
+          "minimum": 0,
+          "type": "integer"
+         }
+        },
+        "required": [
+         "row",
+         "field",
+         "confidence",
+         "box",
+         "file"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "images": {
+       "description": "本批图片清单，页面按 images[file] 取原图画框",
+       "items": {
+        "properties": {
+         "file": {
+          "description": "图片序号，从 0 起，与提交顺序一致",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "name": {
+          "description": "提交文件名",
+          "type": "string"
+         }
+        },
+        "required": [
+         "file",
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "pending": {
+       "description": "待人工复核格清单（confidence≤0.9 或识别不出，且未被确认更正的格；确认中留空的格保留待复核标记）；页面据此画红框",
+       "items": {
+        "properties": {
+         "field": {
+          "description": "九列字段标识之一",
+          "type": "string"
+         },
+         "row": {
+          "description": "行号，从 0 起",
+          "minimum": 0,
+          "type": "integer"
+         }
+        },
+        "required": [
+         "row",
+         "field"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "report_file": {
+       "description": "日报文件名 pile-daily-<归属日期>-<批次序号>.xlsx；确认前为可下载的未审核草稿",
+       "type": "string"
+      },
+      "rows": {
+       "description": "每张图片一行",
+       "items": {
+        "properties": {
+         "file": {
+          "description": "对应图片序号，从 0 起",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "row": {
+          "description": "行号，从 0 起，与图片序号一致（每张记录一行）",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "values": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "description": "九列字段值（键为字段标识 location_of_work/pilecap_reference/pile_id_1/pile_id_2/pile_id_3/installation_load/final_penetration/temp_comp_blow/set_last_10_blows；已去空格，kn 统一为 kN，测量列带单位原样，不拆数值列）；识别不出为空串",
+          "type": "object"
+         }
+        },
+        "required": [
+         "row",
+         "file",
+         "values"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "sequence": {
+       "description": "同日批次序号，从 1 起按提交顺序持久递增，服务重启不重置",
+       "minimum": 1,
+       "type": "integer"
+      },
+      "status": {
+       "description": "draft=草稿（确认前，可下载未审核日报，可被本人撤销）；formal=正式（提交人逐格确认完成）；voided=已作废（本人撤销后保留）",
+       "enum": [
+        "draft",
+        "formal",
+        "voided"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [
+      "batch_id",
+      "biz_date",
+      "sequence",
+      "status",
+      "report_file",
+      "images",
+      "rows",
+      "confidence",
+      "pending"
+     ],
+     "title": "打桩日报批次结果",
+     "type": "object"
+    }
+   },
+   "version": 1
+  },
+  "deliveries": [
+   "sample-package.piling-report v1：平台统一服务页面交付（上传 PNG 批次→区域化识别→逐格确认→日报下载；静默模式交付未审核草稿，批次可由本人撤销）"
+  ],
+  "delivery_route": "delegated",
+  "model_revision": 1,
+  "objects": [
+   "piling_batch 提交批次（batch_id、归属日期、同日序号、状态、提交人）",
+   "piling_batch_sequence 同日批次序号计数器（持久递增、重启不重置）",
+   "piling_row 记录行（每图一行、九列值）",
+   "piling_value 识别值（文本值、置信度、原图框 box）",
+   "piling_report 日报文件（pile-daily-<归属日期>-<批次序号>.xlsx）",
+   "piling_confirmation 确认答复（「行号:字段」文本映射、作答人与时间）"
+  ],
+  "roles": [
+   "提交人（requester）：上传 PNG 批次、本人逐格确认低置信值、下载日报（含未审核草稿）、撤销本人草稿批次"
+  ],
+  "summary": "打桩日报（piling-report）设计草案（intent=create，model_revision=1）：delivery_route=delegated；blueprint 领域标识 sample-package、mode=light、revision 1，D01–D12 全 12 组 23 条目，无 method=open 与 method=platform 条目，OCR 识别与 Excel 表格写出均 method=reference 复用 builtin-tool-material-process:4（service_schema.materials 授权 recognize、sheet_write）；contract sample-package.piling-report v1：frontend=workbench、delivery_modes=[interactive,none] 与申请逐值一致，interactions=requester confirm 文本映射（confidence>0.9 自动接纳、≤0.9 或识别不出进入提交人逐格确认），exceptions=「批次不存在或不可撤销」「空批次或无有效 PNG 图片」，requires_rpc=[query.workspace,query.domain.entity,domain.entity.put]，operations.entities 按平台领域实体 RPC 声明（piling_batch 实体读取，写入经 domain.entity.put，序号与确认记录同经这两个 RPC 读写），baseline_commit 取新建私有仓库 example/sample-package 回执实际修订 c756e9ecf1de7cac9986aec1dffd1c635e4bbbed；文件数签署范围 0–999（下限 0 仅为 cancel 与留验无附件调用保留，submit 至少 1 张由处理器校验，业务口径不变）；verification：result_fields=[sequence,status,rows]，正例/首单确认作答仅覆盖中下部四个手写测量格并用 expected 核对九识别值，反例撤销不存在批次（无附件、处理器拒绝），回归为同日第二次提交（静默、序号 02、核对裸识别值），留验 scaled80 由委托方隔离运行（序号 01、不出列本项目 files）。",
+  "verification": {
+   "business_id": "piling-report",
+   "cases": [
+    {
+     "expected": {
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 1,
+      "status": "formal"
+     },
+     "files": [
+      {
+       "material_id": "5b0c2d77-0000-7000-8000-000000000100",
+       "name": "pile-record-ZK07-19.png",
+       "sha256": "d2a27c479bafdc2c0d98977d76854ae5d5778b0f6de43beefb5ba2c8b64b06d3"
+      }
+     ],
+     "input": {},
+     "interaction_mode": "interactive",
+     "kind": "positive",
+     "responses": [
+      {
+       "action": "confirm",
+       "answer": {
+        "values": {
+         "0:final_penetration": "31.5m",
+         "0:installation_load": "2100kN",
+         "0:set_last_10_blows": "64mm",
+         "0:temp_comp_blow": "23mm"
+        }
+       },
+       "role": "requester"
+      }
+     ]
+    },
+    {
+     "expected": {},
+     "input": {
+      "batch": "99",
+      "operation": "cancel"
+     },
+     "kind": "negative",
+     "reason": "批次不存在或不可撤销"
+    },
+    {
+     "expected": {
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 2,
+      "status": "draft"
+     },
+     "files": [
+      {
+       "material_id": "5b0c2d77-0000-7000-8000-000000000100",
+       "name": "pile-record-ZK07-19.png",
+       "sha256": "d2a27c479bafdc2c0d98977d76854ae5d5778b0f6de43beefb5ba2c8b64b06d3"
+      }
+     ],
+     "input": {},
+     "interaction_mode": "none",
+     "kind": "regression"
+    },
+    {
+     "expected": {
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 1,
+      "status": "draft"
+     },
+     "input": {},
+     "interaction_mode": "none",
+     "kind": "holdout",
+     "reason": "留验材料 pile-record-ZK07-19-scaled80.png（1014×1500 按 80% 等比缩至 811×1200）由委托方单独保管、不在本项目申请材料内，故不出列 files（签署文件数下限为 0 即为此保留）；由委托方在全新隔离环境以上传该图运行，序号为 01，九字段真值与正例相同。"
+    }
+   ],
+   "first": {
+    "expected": {
+     "rows": [
+      {
+       "file": 0,
+       "row": 0,
+       "values": {
+        "final_penetration": "31.5m",
+        "installation_load": "2100kN",
+        "location_of_work": "Q3K2",
+        "pile_id_1": "PXF3-10940",
+        "pile_id_2": "PXF3-10937",
+        "pile_id_3": "PXF3-12316",
+        "pilecap_reference": "ZK07-19",
+        "set_last_10_blows": "64mm",
+        "temp_comp_blow": "23mm"
+       }
+      }
+     ],
+     "sequence": 1,
+     "status": "formal"
+    },
+    "file_sha256": [
+     "d2a27c479bafdc2c0d98977d76854ae5d5778b0f6de43beefb5ba2c8b64b06d3"
+    ],
+    "files": [
+     {
+      "material_id": "5b0c2d77-0000-7000-8000-000000000100",
+      "name": "pile-record-ZK07-19.png",
+      "sha256": "d2a27c479bafdc2c0d98977d76854ae5d5778b0f6de43beefb5ba2c8b64b06d3"
+     }
+    ],
+    "input": {},
+    "interaction_mode": "interactive",
+    "responses": [
+     {
+      "action": "confirm",
+      "answer": {
+       "values": {
+        "0:final_penetration": "31.5m",
+        "0:installation_load": "2100kN",
+        "0:set_last_10_blows": "64mm",
+        "0:temp_comp_blow": "23mm"
+       }
+      },
+      "role": "requester"
+     }
+    ]
+   },
+   "kind": "service",
+   "pilot": {
+    "source": "打桩日报领域接入（第 10 轮需求合并修订版，第 10 轮访谈已闭合）",
+    "subject": "piling-report 打桩日报服务 v1 试点：提交人真实批次提交、逐格确认与日报下载",
+    "ttl_seconds": 3600
+   },
+   "result_fields": [
+    "sequence",
+    "status",
+    "rows"
+   ],
+   "service": "sample-package.piling-report",
+   "version": 1
+  },
+  "workflows": [
+   "打桩日报业务流程——发起：提交人上传一批打桩记录 PNG（处理器校验至少 1 张、上限 999）；处理：按 9 个相对宽高比例区域调用平台 GLM-OCR（recognize，profile=local）识别→去空格与 kn→kN 规范化→置信度评估（>0.9 自动接纳；≤0.9 或识别不出进入提交人逐格确认，静默模式照常写入标「待人工复核」）；交付：生成 pile-daily-<归属日期>-<批次序号>.xlsx 与结构化结果（确认前为可下载未审核草稿，提交人确认完成转正式）；退回：提交人撤销本人草稿批次（仅转正式前），保留为已作废，不可撤销情形返回「批次不存在或不可撤销」。"
+  ]
+ }
+}

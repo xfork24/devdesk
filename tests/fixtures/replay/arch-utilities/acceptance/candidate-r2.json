@@ -1,0 +1,527 @@
+{
+ "delivery_ref": "domain-onboarding.candidate:1",
+ "execution_id": "fabaa5a6-ce2e-ac0a-033a-107faba72a19",
+ "value": {
+  "baseline": {
+   "active": null,
+   "impacts": [],
+   "pilot": null,
+   "projects": []
+  },
+  "build_id": "build:3dc20360-ed68-99c5-d99f-19be5311b4b7:fabaa5a6-ce2e-ac0a-033a-107faba72a19",
+  "domain": "sample-package",
+  "holdout_cases": {
+   "cases": 1,
+   "ocr": [
+    {
+     "matched": 9,
+     "total": 9,
+     "unflagged_errors": 0
+    }
+   ],
+   "passed": true,
+   "quality_review_required": false
+  },
+  "review_digest": "bae4096e34bb537384bc92d3c3eddff32da231626aa58dbd45426fee6163b097",
+  "sample": {
+   "material_id": "906987b5-18e0-0561-13cc-f0e880837af0",
+   "media_type": "application/json",
+   "name": "trial.json",
+   "project_id": "d4edc287-ed0f-40e7-b34d-f6fd87c92fec",
+   "purpose": "trial",
+   "revision": 1,
+   "sha256": "967282a676e196e570d529f5f51c0507aeccd4d4d73a639db8f6a359cd93ede5",
+   "size": 6807
+  },
+  "signature": "trusted",
+  "steady_services": [],
+  "title": "打桩日报",
+  "trial": {
+   "acceptance": {
+    "mode": "rerun",
+    "reason": "SDK、试装器或 Host 已与出具回执时不同"
+   },
+   "archive_sha256": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+   "business_id": "piling-report",
+   "cases": [
+    {
+     "actual": {
+      "batch_id": "piling-2026-12-22-01",
+      "biz_date": "2026-12-22",
+      "confidence": [
+       {
+        "box": {
+         "h": 0.022,
+         "w": 0.14497,
+         "x": 0.154832,
+         "y": 0.064667
+        },
+        "confidence": 0.2057,
+        "field": "location_of_work",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.021333,
+         "w": 0.233728,
+         "x": 0.17357,
+         "y": 0.088
+        },
+        "confidence": 0.9586,
+        "field": "pilecap_reference",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.028,
+         "w": 0.206114,
+         "x": 0.695266,
+         "y": 0.467333
+        },
+        "confidence": 0.9112,
+        "field": "pile_id_1",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.027333,
+         "w": 0.216963,
+         "x": 0.693294,
+         "y": 0.527333
+        },
+        "confidence": 0.9413,
+        "field": "pile_id_2",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.019333,
+         "w": 0.22288,
+         "x": 0.695266,
+         "y": 0.596
+        },
+        "confidence": 0.8966,
+        "field": "pile_id_3",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.027333,
+         "w": 0.167653,
+         "x": 0.280079,
+         "y": 0.65
+        },
+        "confidence": 0.5716,
+        "field": "installation_load",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.025333,
+         "w": 0.138067,
+         "x": 0.283037,
+         "y": 0.685333
+        },
+        "confidence": 0.9575,
+        "field": "final_penetration",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.026667,
+         "w": 0.158777,
+         "x": 0.278107,
+         "y": 0.717333
+        },
+        "confidence": 0.704,
+        "field": "temp_comp_blow",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.024,
+         "w": 0.129191,
+         "x": 0.295858,
+         "y": 0.744
+        },
+        "confidence": 0.9074,
+        "field": "set_last_10_blows",
+        "file": 0,
+        "row": 0
+       }
+      ],
+      "images": [
+       {
+        "file": 0,
+        "name": "pile-record-ZK07-19.png"
+       }
+      ],
+      "pending": [],
+      "report_file": "pile-daily-2026-12-22-01.xlsx",
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 1,
+      "status": "formal"
+     },
+     "digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+     "expected": {
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 1,
+      "status": "formal"
+     },
+     "input": {},
+     "interaction_mode": "interactive",
+     "interactions": [
+      {
+       "action": "confirm",
+       "cells": 9,
+       "empty_corrections": true,
+       "pending": 4,
+       "role": "requester",
+       "rows_match_expected": true
+      }
+     ],
+     "kind": "positive",
+     "operations": [
+      "service.describe",
+      "service.upload.begin",
+      "service.upload.commit",
+      "service.submit",
+      "service.submit",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.respond",
+      "service.get"
+     ],
+     "passed": true,
+     "project": "bd6763d1-99ee-4a11-ac52-65111ce5c889",
+     "request_id": "81c69bac-b156-4968-ad74-9642f1e40bde",
+     "service": "sample-package.piling-report",
+     "status": "completed",
+     "version": 1
+    },
+    {
+     "digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+     "expected": {},
+     "input": {
+      "batch": "99",
+      "operation": "cancel"
+     },
+     "interaction_mode": "none",
+     "kind": "negative",
+     "operations": [
+      "service.describe",
+      "service.submit",
+      "service.submit",
+      "service.get",
+      "service.get"
+     ],
+     "passed": true,
+     "project": "bd6763d1-99ee-4a11-ac52-65111ce5c889",
+     "reason": "批次不存在或不可撤销",
+     "request_id": "4006b9a2-26fe-4e96-924a-11216cdeb1f8",
+     "service": "sample-package.piling-report",
+     "status": "failed",
+     "version": 1
+    },
+    {
+     "actual": {
+      "batch_id": "piling-2026-12-22-02",
+      "biz_date": "2026-12-22",
+      "confidence": [
+       {
+        "box": {
+         "h": 0.022,
+         "w": 0.14497,
+         "x": 0.154832,
+         "y": 0.064667
+        },
+        "confidence": 0.2057,
+        "field": "location_of_work",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.021333,
+         "w": 0.233728,
+         "x": 0.17357,
+         "y": 0.088
+        },
+        "confidence": 0.9586,
+        "field": "pilecap_reference",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.028,
+         "w": 0.206114,
+         "x": 0.695266,
+         "y": 0.467333
+        },
+        "confidence": 0.9112,
+        "field": "pile_id_1",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.027333,
+         "w": 0.216963,
+         "x": 0.693294,
+         "y": 0.527333
+        },
+        "confidence": 0.9413,
+        "field": "pile_id_2",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.019333,
+         "w": 0.22288,
+         "x": 0.695266,
+         "y": 0.596
+        },
+        "confidence": 0.8966,
+        "field": "pile_id_3",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.027333,
+         "w": 0.167653,
+         "x": 0.280079,
+         "y": 0.65
+        },
+        "confidence": 0.5716,
+        "field": "installation_load",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.025333,
+         "w": 0.138067,
+         "x": 0.283037,
+         "y": 0.685333
+        },
+        "confidence": 0.9575,
+        "field": "final_penetration",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.026667,
+         "w": 0.158777,
+         "x": 0.278107,
+         "y": 0.717333
+        },
+        "confidence": 0.704,
+        "field": "temp_comp_blow",
+        "file": 0,
+        "row": 0
+       },
+       {
+        "box": {
+         "h": 0.024,
+         "w": 0.129191,
+         "x": 0.295858,
+         "y": 0.744
+        },
+        "confidence": 0.9074,
+        "field": "set_last_10_blows",
+        "file": 0,
+        "row": 0
+       }
+      ],
+      "images": [
+       {
+        "file": 0,
+        "name": "pile-record-ZK07-19.png"
+       }
+      ],
+      "pending": [
+       {
+        "field": "location_of_work",
+        "row": 0
+       },
+       {
+        "field": "pile_id_3",
+        "row": 0
+       },
+       {
+        "field": "installation_load",
+        "row": 0
+       },
+       {
+        "field": "temp_comp_blow",
+        "row": 0
+       }
+      ],
+      "report_file": "pile-daily-2026-12-22-02.xlsx",
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 2,
+      "status": "draft"
+     },
+     "digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+     "expected": {
+      "rows": [
+       {
+        "file": 0,
+        "row": 0,
+        "values": {
+         "final_penetration": "31.5m",
+         "installation_load": "2100kN",
+         "location_of_work": "Q3K2",
+         "pile_id_1": "PXF3-10940",
+         "pile_id_2": "PXF3-10937",
+         "pile_id_3": "PXF3-12316",
+         "pilecap_reference": "ZK07-19",
+         "set_last_10_blows": "64mm",
+         "temp_comp_blow": "23mm"
+        }
+       }
+      ],
+      "sequence": 2,
+      "status": "draft"
+     },
+     "input": {},
+     "interaction_mode": "none",
+     "kind": "regression",
+     "operations": [
+      "service.describe",
+      "service.upload.begin",
+      "service.upload.commit",
+      "service.submit",
+      "service.submit",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get",
+      "service.get"
+     ],
+     "passed": true,
+     "project": "bd6763d1-99ee-4a11-ac52-65111ce5c889",
+     "request_id": "38447083-dc7f-4ffb-a376-e6d6da294fea",
+     "service": "sample-package.piling-report",
+     "status": "completed",
+     "version": 1
+    }
+   ],
+   "definition_sha256": "061eace18f6ea4dc815cf00bad4c167e5180d0ac510d960f79aba2c55d212110",
+   "digest": "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484",
+   "kind": "service",
+   "passed": true,
+   "project": "bd6763d1-99ee-4a11-ac52-65111ce5c889",
+   "service": "sample-package.piling-report",
+   "version": 1
+  }
+ }
+}

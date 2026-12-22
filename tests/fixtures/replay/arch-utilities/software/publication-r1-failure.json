@@ -1,0 +1,7 @@
+{
+ "code": "candidate_check_failed",
+ "effect": "not_applied",
+ "kind": "technical",
+ "message": "服务状态操作须固定本包对象类型：state_get 用 query/query.domain.entity，state_put 用 command/domain.entity.put",
+ "source_ref": "0a7b1ffd-f990-a344-1dd3-7c3e2db637ff"
+}

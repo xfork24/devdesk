@@ -1,0 +1,5 @@
+{
+ "delivery_ref": "builtin-devdesk-delivery-text:1",
+ "execution_id": "d68712ff-2338-d149-f30b-2c19996df0bb",
+ "value": "# 打桩日报 v1 实现返工报告\n\n基于 R2 检查点 `5eb7d27898de61f8b694f0a0a004a358cf38cb64`（平台输出 `2d8df21a-c100-c53f-54f3-8b21cab4cd2a`），按本轮技术恢复指令处理发布核验拒绝。\n\n- **AC-1 服务契约**。`services/piling-report/service.json` 的六个 `fixed.type_ref` 使用 Host 对已签逻辑名的等价编码。项目契约测试同步更新六处预期，保留对 `operations` 的完整深度相等断言，以及原有 `effect`、`kind`、`target` 和其他契约断言。\n- **AC-12 持久化绑定**。`configurations/entity-types/piling.json` 声明 `sample-package.piling_batch:1`、`sample-package.piling_batch_sequence:1` 和 `sample-package.piling_confirmation:1`。SDK 构建清单中的三组读写操作均指向对应的完整实体键。相对检查点仅这两份声明文件和 `services/piling-report/tests/contract.test.mjs` 有变动。\n\n## 本地验证\n\n以下命令均在 `/work` 执行。修复前，`devdesk-domain check .` 退出 1，报告三个实体键和六个引用缺少完整限定。同步测试预期后、修改声明前，AC-1 的深度相等断言复现失败。修复后，`devdesk-domain check .` 退出 0，`devdesk-domain ci . --out <运行时目录>/sample-package.zip` 退出 0（50/50 通过并完成构建），`node --test tests/package.test.mjs` 退出 0（36/36 通过）。\n\n工作区已保留供平台生成检查点。正式候选核验和受管试装（AC-15）仍待平台执行。"
+}

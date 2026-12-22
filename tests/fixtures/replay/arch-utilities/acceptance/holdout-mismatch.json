@@ -1,0 +1,8 @@
+{
+ "ok": false,
+ "error": {
+  "code": "invalid_material",
+  "message": "第 1 条用例（holdout）：试装返回值与预期不符：字段 rows 期望 [{\"file\": 0, \"row\": 0, \"values\": {\"final_penetration\": \"31.5m\", \"installation_load\": \"2100kN\", \"location_of_work\": \"Q3K2\", \"pile_id_1\": \"PXF3-10940\", \"pile_id_2\": \"PXF3-10937\", \"pile_id_3\": \"PXF3-12316\", \"pilecap_reference\": \"ZK07-19\", \"set_last_10_blows\": \"64mm\", \"temp_comp_blow\": \"23mm\"}}]，实际 [{\"file\": 0, \"row\": 0, \"values\": {\"final_penetration\": \"31.5m\", \"installation_load\": \"2100kN\", \"location_of_work\": \"QBK2\", \"pile_id_1\": \"PXF3-1094C\", \"pile_id_2\": \"PXF3-10937\", \"pile_id_3\": \"PXF3-12316\", \"pilecap_reference\": \"ZK07-19\", \"set_last_10_blows\": \"64mm\", \"temp_comp_blow\": \"23mm\"}}]",
+  "location": "rows"
+ }
+}
