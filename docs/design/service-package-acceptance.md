@@ -88,7 +88,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 
 S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。
 
-S18 和 P2 只对写得出这两项内容的流程修订生效，由冻结流程的 `definition-rules:` 标签选定。更早的实例按原流程继续。
+“缺少质量政策”只对写得出这一项的流程修订生效，由冻结流程的 `definition-rules:quality-policy` 标签选定（接入流程 16 起）。更早的实例按原流程继续，留验逐字段精确比较。
 
 ## 平台能力边界
 
@@ -152,7 +152,7 @@ S18 和 P2 只对写得出这两项内容的流程修订生效，由冻结流程
 | | 实施方（软件开发） | 委托方（领域接入） |
 |---|---|---|
 | 时机 | 实现检查点预验，源码推送及开合并请求前确认报告有效 | build 步骤组装交付包时 |
-| R1–R8、R10 | `handoff/acceptance.rs` | `release/service_trial.rs` |
+| R1–R8、R10、R11 | `handoff/acceptance.rs` | `release/service_trial.rs` |
 | R9 | 用 SDK 试装器在隔离 Host 中跑委托里的用例 | 用同一个 SDK 试装器跑同一组用例 |
 | 不通过 | 候选被拒（`candidate_check_failed`），软件主管在软件流程内退回实现 | 归为上游缺陷（`upstream_defect`），委托方主管退回 `implement` 发修改委托 |
 
