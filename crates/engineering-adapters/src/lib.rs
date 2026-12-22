@@ -1,6 +1,7 @@
 //! External execution adapters for the built-in engineering extension modules
 //! (`engineering.git/1` and `engineering.tests/1`): CLI Git, GitHub Pull Requests,
 //! and Dockerized command test runners (P4 / M-3).
+mod environment;
 pub mod git;
 pub mod github;
 #[path = "github/delivery.rs"]
@@ -214,6 +215,12 @@ pub fn normalize_repository_name(value: &str) -> Result<String> {
 struct EngineeringPlatformExtension;
 
 impl PlatformExtension for EngineeringPlatformExtension {
+    fn describe_environment(
+        &self,
+        facts: &devdesk_core::extension_spi::EnvironmentFacts<'_>,
+    ) -> Vec<(&'static str, Value)> {
+        environment::describe(facts)
+    }
     fn provides_package_source(&self, entry: &str) -> bool {
         matches!(entry, "sdk.domain-package.v1" | "sdk.domain-package.v2")
     }
