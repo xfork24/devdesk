@@ -86,6 +86,15 @@ export function effectProblems(effect, contract = null, mode = "none") {
       need(text(effect.operation), "material 需要 operation");
       need(!contract || (contract.materials ?? []).includes(effect.operation),
         `服务契约没有授权材料操作 ${effect.operation}`);
+      if (effect.operation === "recognize") {
+        const { materials, regions } = effect;
+        need(Array.isArray(materials) && materials.length >= 1 && materials.length <= 8 && materials.every(text),
+          "recognize 每次需要 1–8 个输入文件 id，超出请分批");
+        if (regions != null) {
+          need(Array.isArray(regions) && regions.length >= 1 && regions.length <= 12,
+            "recognize 每次共用 1–12 个区域，请按材料顺序解析各页，不要按图片数重复区域");
+        }
+      }
       break;
     case "wait":
       need(effect.seconds === undefined || (Number.isInteger(effect.seconds) && effect.seconds >= 1),

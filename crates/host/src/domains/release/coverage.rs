@@ -59,13 +59,29 @@ fn topic(row: &Value) -> Result<&str> {
 }
 fn checklist(doc: &Value, field: &str, resolution: bool) -> Result<()> {
     let mut remaining = BTreeSet::from(TOPICS);
+    let mut duplicates = BTreeSet::new();
     for row in rows(doc, field)? {
         let name = topic(row)?;
-        require(remaining.remove(name), format!("{field} 重复记录了 {name}"))?;
+        if !remaining.remove(name) {
+            duplicates.insert(name);
+        }
         detail(row, "evidence")?;
         if resolution {
             detail(row, "resolution")?;
         }
+    }
+    if !duplicates.is_empty() {
+        let repeated = duplicates.into_iter().collect::<Vec<_>>().join("、");
+        let missing = remaining.into_iter().collect::<Vec<_>>().join("、");
+        let gap = if missing.is_empty() {
+            String::new()
+        } else {
+            format!("，缺少复核项 {missing}")
+        };
+        return Err(err(
+            "invalid_params",
+            format!("{field} 重复记录了 {repeated}{gap}。请按实际证据核对分类，六个主题各一次。"),
+        ));
     }
     require(
         remaining.is_empty(),
@@ -76,8 +92,14 @@ fn checklist(doc: &Value, field: &str, resolution: bool) -> Result<()> {
     )
 }
 
-fn validate(audit: &Value, decision: &Value) -> Result<()> {
-    checklist(audit, "checks", false)?;
+pub(super) fn review(audit: &Value) -> Result<BTreeMap<&str, &str>> {
+    checklist(audit, "checks", false).map_err(|mut error| {
+        error.message = format!(
+            "独立复核产物 findings.checks 校验失败，须由复核步骤修正原表。{}",
+            error.message
+        );
+        error
+    })?;
     let examples = rows(audit, "counterexamples")?;
     require(
         !examples.is_empty()
@@ -86,7 +108,6 @@ fn validate(audit: &Value, decision: &Value) -> Result<()> {
                 .all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty())),
         "请补齐独立反例",
     )?;
-    checklist(decision, "coverage", true)?;
     let mut missing = BTreeMap::new();
     for finding in rows(audit, "missing")? {
         let id = detail(finding, "id")?;
@@ -97,6 +118,12 @@ fn validate(audit: &Value, decision: &Value) -> Result<()> {
             format!("独立复核编号 {id} 重复"),
         )?;
     }
+    Ok(missing)
+}
+
+pub(super) fn validate(audit: &Value, decision: &Value) -> Result<()> {
+    let mut missing = review(audit)?;
+    checklist(decision, "coverage", true)?;
     for row in rows(decision, "resolutions")? {
         let id = detail(row, "id")?;
         require(
@@ -166,8 +193,9 @@ pub(super) fn mapped(rule: &str, document: &Value) -> Result<()> {
             format!("定义编号无效 {id}"),
         )?;
         missing.remove(group);
-        for field in ["owner", "title", "acceptance", "evidence"] {
-            detail(item, field)?;
+        for key in ["owner", "title", "acceptance", "evidence"] {
+            detail(item, key).map_err(|_| err("invalid_params",
+                format!("请补齐 {field}.items 中 {id} 的 {key}，每一项都须有非占位的 owner、title、acceptance 和 evidence")))?;
         }
         let method = detail(item, "method")?;
         require(method != "open", format!("{id} 仍需澄清"))?;
@@ -384,6 +412,13 @@ mod tests {
         let item = serde_json::json!({"id":"a.input","title":"输入","owner":"负责人","method":"reference","evidence":"样例","acceptance":"测试","links":[],"refs":["platform.upload"]});
         let mut doc = serde_json::json!({"map":{"domain":"example","revision":1,"items":[item]}});
         mapped("map:a", &doc).unwrap();
+        let mut incomplete = doc.clone();
+        incomplete["map"]["items"][0]["title"] = Value::Null;
+        let problem = mapped("map:a", &incomplete).unwrap_err().message;
+        assert!(
+            problem.contains("map.items 中 a.input 的 title"),
+            "{problem}"
+        );
         doc["map"]["items"][0]["refs"] = serde_json::json!([]);
         let message = mapped("map:a", &doc).unwrap_err().message;
         assert!(message.contains("a.input 未指定引用"), "{message}");
@@ -469,6 +504,16 @@ mod tests {
         let audit = json!({"checks":checks,"counterexamples":["多行对多行会导致重复计算"],"missing":[{"id":"M1","topic":"exceptions","issue":"谁来补正","impact":"业务验收"}]});
         let decision = json!({"coverage":checks,"resolutions":[{"id":"M1","topic":"exceptions","resolution":"由提交人补正","evidence":"第二轮用户答复"}]});
         validate(&audit, &decision).unwrap();
+        let mut repeated = audit.clone();
+        repeated["checks"][1]["topic"] = json!("delivery");
+        let message = review(&repeated).unwrap_err().message;
+        assert!(
+            message.contains("重复记录了 delivery") && message.contains("缺少复核项 processing")
+        );
+        assert_eq!(validate(&repeated, &decision).unwrap_err().message, message);
+        let mut reordered = audit.clone();
+        reordered["checks"].as_array_mut().unwrap().reverse();
+        review(&reordered).unwrap();
         for i in 0..TOPICS.len() {
             let mut missing = decision.clone();
             missing["coverage"].as_array_mut().unwrap().remove(i);

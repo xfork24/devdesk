@@ -415,13 +415,20 @@ impl RuntimeWorkers {
                 write_private(&path, instructions.as_bytes())?;
                 profile = Some(path);
                 let path = meta.join("dynamic-tools.json");
-                write_private(
-                    &path,
-                    &serde_json::to_vec(&pi::tool_definitions(binding)?).map_err(storage)?,
-                )?;
+                let tools = pi::tool_definitions(binding)?;
+                write_private(&path, &serde_json::to_vec(&tools).map_err(storage)?)?;
                 bridge = Some(path);
                 env = provider_environment(&self.root, &meta, binding, connection, &mut secrets)?;
-                pi::command(session_id, connection, &binding.model)
+                let mut args = pi::command(session_id, connection, &binding.model);
+                if permissions.harness.policy.filesystem == FilesystemPermission::ReadOnly
+                    || permissions.sandbox.policy.filesystem == FilesystemPermission::ReadOnly
+                {
+                    args.extend(pi::read_only_tools(
+                        &permissions.harness.policy.tools,
+                        &tools,
+                    ));
+                }
+                args
             }
             HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => {
                 let (connection, worker_endpoint) = model_connection
@@ -584,6 +591,26 @@ impl RuntimeWorkers {
                         require(disabled, "原生 Skill 发现未在预算内静止")?;
                     }
                     let mut args = json!({"cwd":"/work","model":binding.model,"approvalPolicy":{"granular":{"sandbox_approval":false,"request_permissions":false,"mcp_elicitations":false,"rules":true,"skill_approval":false}},"developerInstructions":instructions});
+                    // Native OAuth capacity depends on the account and CLI,
+                    // not the public API. On a cold start request metadata only.
+                    let limit = || {
+                        crate::storage_maintenance::CodexCache::context_limit(
+                            &base.join("state/codex"),
+                            &binding.installation.key.version,
+                            &binding.model,
+                        )
+                    };
+                    let mut maximum = limit()?;
+                    if maximum.is_none()
+                        && wire
+                            .request("model/list", json!({"includeHidden":true}))
+                            .is_ok()
+                    {
+                        maximum = limit()?;
+                    }
+                    if let Some(tokens) = maximum {
+                        args["config"] = json!({"model_context_window":tokens});
+                    }
                     if let Some(p) = &binding.permissions {
                         args["approvalPolicy"] = json!(if p.approval == ApprovalPolicy::Never {
                             "never"

@@ -5,6 +5,7 @@ use crate::{
     material_commands::stable_object_id,
     platform_facts::one,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
+    workflow_facts::FactSelection,
     workflow_resources::{WorkflowResources, version},
     *,
 };
@@ -21,6 +22,43 @@ fn workspace_source_binding(step: &StepDefinition) -> Option<&PortSource> {
         return Some(source);
     }
     None
+}
+
+/// A counterexample can trigger one independent re-examination, never a
+/// producer change. A prior review or a started successor closes this path.
+fn fresh_review_challenge(
+    execution: &StepExecution,
+    steps: &[StepExecution],
+    impacted: &BTreeSet<String>,
+    reason: &str,
+) -> bool {
+    execution.status == StepExecutionStatus::AwaitingAcceptance
+        && execution.round == 1
+        && execution.rework.is_none()
+        && execution.outputs.values().any(|id| {
+            !id.is_empty()
+                && reason.contains(id.as_str())
+                && !reason.replace(id.as_str(), "").trim().is_empty()
+        })
+        && steps.iter().all(|s| {
+            s.id == execution.id
+                || !impacted.contains(&s.step)
+                || !crate::workflow_rework::has_prior_attempt(s)
+        })
+}
+
+/// Direct upstream recovery has no rejection selection. Keep the original
+/// platform evidence even when the assessment starts out null.
+fn attach_refusal(mut assessment: Value, verbatim: &Value) -> Value {
+    if let Some(evidence) = verbatim.as_object() {
+        if assessment.is_null() {
+            return verbatim.clone();
+        }
+        if let Some(target) = assessment.as_object_mut() {
+            target.extend(evidence.clone());
+        }
+    }
+    assessment
 }
 
 /// A step that depends on `step` failed before any external effect with a
@@ -409,6 +447,19 @@ impl Engine {
         } else {
             BTreeSet::new()
         };
+        if rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && execution.failure.as_ref().is_some_and(|f| {
+                f.effect == ExecutionFailureEffect::NotApplied
+                    && crate::names_upstream_defect(&f.code)
+            })
+        {
+            return Err(err(
+                "blocked",
+                "上游产物有缺陷。当前为失败的检查步骤，不能在此返工。读取 recovery.upstream_writers，定位生成缺陷的步骤，使用该步骤的 execution_id、expected_step_revision 和具体 reason 调用 workflow.step.rework。无需评审预演。",
+            ));
+        }
         let confirmation_blocked_rework = rework
             && scope.is_none()
             && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
@@ -433,6 +484,40 @@ impl Engine {
                 &execution.step,
                 crate::names_upstream_defect,
             );
+        // Keep the workflow paused until the manager resumes it. The reviewer
+        // sees the previous report and counterexample through normal rework.
+        let doc = &root.instance.plan.document;
+        let review_challenge = if rework
+            && scope.is_none()
+            && root.instance.paused
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && fresh_review_challenge(
+                execution,
+                &root.instance.steps,
+                &impacted,
+                commit.command.payload["reason"]
+                    .as_str()
+                    .unwrap_or_default(),
+            )
+            && let Some(review) = doc
+                .review_policies
+                .values()
+                .find(|p| p.review_step == execution.step)
+            && let Some(node) = doc.steps.iter().find(|s| s.key == execution.step)
+            && node.confirmation == ConfirmationPolicy::Automatic
+            && matches!(node.executor, StepExecutor::Agent { .. })
+            && node.access.writable_paths.is_empty()
+        {
+            let mut selection = FactSelection::default();
+            selection.rule(&review.rejected_when);
+            selection.rule(&node.completion);
+            let selected = resources.selected_facts(self.store.as_ref(), &selection)?;
+            commit.witness(selected.reads.versions().iter().cloned())?;
+            node.completion.evaluate(&selected.facts)
+                && !review.rejected_when.evaluate(&selected.facts)
+        } else {
+            false
+        };
         if confirmation_blocked_rework || upstream_defect_rework {
             let reason = commit.command.payload["reason"]
                 .as_str()
@@ -463,10 +548,11 @@ impl Engine {
                 || scope.is_some()
                 || confirmation_blocked_rework
                 || upstream_defect_rework
+                || review_challenge
                 || delegation_stopped
                 || root.instance.plan.document.rework_policies.is_empty()
                 || matches!(commit.context.actor(), WorkflowActor::Human),
-            "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
+            "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演。若评审交付失败，先按评审步骤的 recovery 修正原报告。已有拒绝依据时，用 workflow.rework.preview 的原选择及 preview_hash 返工",
         )?;
         if !manual_technical_retry {
             self.require_execution_time(resources)?;
@@ -740,12 +826,7 @@ impl Engine {
                         if let Some(history) = &commit.review_repair_history {
                             assessment["repair_history"] = history.clone();
                         }
-                        if let (Some(target), Some(evidence)) =
-                            (assessment.as_object_mut(), verbatim.as_object())
-                        {
-                            target.extend(evidence.clone());
-                        }
-                        assessment
+                        attach_refusal(assessment, &verbatim)
                     },
                     previous_execution_id: current.id.clone(),
                     reason: commit.command.payload["reason"]
@@ -837,6 +918,7 @@ impl Engine {
             if current.id == execution.id
                 && (assessment.is_some()
                     || confirmation_blocked_rework
+                    || review_challenge
                     || (!rework
                         && (current.runtime_context["repair_protocol"] == 1
                             || matches!(definition.executor, StepExecutor::Tool { .. })
@@ -1329,6 +1411,42 @@ mod upstream_defect_tests {
 
     fn impacted(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn challenge_references_the_pending_report_once_and_cannot_invalidate_started_work() {
+        use StepExecutionStatus::*;
+        let mut review = step("review", AwaitingAcceptance, None);
+        review.outputs.insert("result".into(), "report-123".into());
+        let mut later = step("publish", Queued, None);
+        let scope = impacted(&["review", "publish"]);
+        let check = |r: &StepExecution, next: &StepExecution, reason: &str| {
+            fresh_review_challenge(r, &[r.clone(), next.clone()], &scope, reason)
+        };
+        let example = "report-123: empty pages disappear";
+        assert!(check(&review, &later, example));
+        assert!(!check(&review, &later, "report-123"));
+        assert!(!check(&review, &later, "other report"));
+        later.status = Running;
+        assert!(!check(&review, &later, example));
+        later.status = Queued;
+        review.round = 2;
+        assert!(!check(&review, &later, example));
+        review.round = 1;
+        for status in [WaitingConfirmation, Completed, Failed] {
+            review.status = status;
+            assert!(!check(&review, &later, example));
+        }
+    }
+
+    #[test]
+    fn direct_rework_without_selection_keeps_operator_corrections() {
+        let original = json!({"platform_refusals":[{"message":"bad reference"}],"operator_inputs":[{"input":"full reference"}]});
+        assert_eq!(attach_refusal(Value::Null, &original), original);
+        assert_eq!(attach_refusal(Value::Null, &Value::Null), Value::Null);
+        let selected = attach_refusal(json!({"policy":"delivery"}), &original);
+        assert_eq!(selected["policy"], "delivery");
+        assert_eq!(selected["operator_inputs"], original["operator_inputs"]);
     }
 
     #[test]

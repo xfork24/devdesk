@@ -61,7 +61,9 @@ pub(crate) fn guard_scope_change(
     preview: &crate::workflow_change_preview::NativePreview,
 ) -> Result<()> {
     for e in &root.instance.steps {
-        if preview.affected.contains(&e.step)
+        if (preview.footprint.get("runtime_change").is_some()
+            && e.status == StepExecutionStatus::Queued)
+            || preview.affected.contains(&e.step)
             || preview.budget_updates.contains(&e.step)
             || preview.aggregation_updates.contains(&e.step)
             || preview.bypassed.contains(&e.step)

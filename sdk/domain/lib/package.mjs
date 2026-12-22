@@ -159,6 +159,56 @@ export function readCatalog(directory, types) {
   };
 }
 
+// Validate the same state references as the Host while the author can
+// still fix the package. Neither a filename nor a short local type is an ID.
+export function checkStateBindings(manifest, files) {
+  const bindings = [];
+  for (const service of manifest.services ?? []) {
+    for (const [name, op] of Object.entries(service.operations ?? {})) {
+      if (!["state_get", "state_put"].includes(op.effect)) continue;
+      const [kind, target] = op.effect === "state_get"
+        ? ["query", "query.domain.entity"] : ["command", "domain.entity.put"];
+      const ref = op.fixed?.type_ref;
+      const field = service.id + ".operations." + name;
+      if (op.kind !== kind || op.target !== target)
+        throw new Failure(field + " 的 " + op.effect + " 必须使用 " + kind + "/" + target);
+      bindings.push({ field, ref });
+    }
+  }
+  const file = manifest.entity_types;
+  // Leave shape, path and syntax diagnostics to the CLI's packaged-file check.
+  if (!bindings.length && (typeof file !== "string" || !files.has(file))) return;
+  if (typeof file !== "string" || !files.has(file))
+    throw new Failure("跨请求状态缺少 domain.json.entity_types 声明的本包对象类型文件");
+  let types;
+  try {
+    types = JSON.parse(files.get(file).toString());
+  } catch (error) {
+    throw new Failure(file + " 不是有效 JSON：" + error.message);
+  }
+  const prefix = manifest.id + ".";
+  const problems = [];
+  if (!types || typeof types !== "object" || Array.isArray(types))
+    throw new Failure(file + " 应声明实体类型映射");
+  for (const [key, type] of Object.entries(types)) {
+    if (!key.startsWith(prefix)) problems.push(file + " 的键 " + key + " 必须带本包前缀 " + prefix);
+    if (typeof type?.name === "string" && !type.name.trim()) problems.push(file + " 的 " + key + ".name 不能为空白");
+    for (const [name, relation] of Object.entries(type?.relations ?? {})) {
+      if (!Object.hasOwn(types, relation?.target) || (relation?.min_items ?? 0) > relation?.max_items)
+        problems.push(file + " 的 " + key + ".relations." + name + " 引用未声明的实体或基数范围无效");
+    }
+  }
+  for (const {field, ref} of bindings) {
+    if (typeof ref !== "string" || !ref.startsWith(prefix) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}:[1-9][0-9]{0,9}$/.test(ref)
+        || ref.indexOf(":") <= prefix.length || !Object.hasOwn(types, ref)) {
+      const example = prefix + (/^[A-Za-z0-9_-]+$/.test(ref ?? "") ? ref : "batch") + ":1";
+      problems.push(field + ".fixed.type_ref=" + JSON.stringify(ref) + " 必须使用 " + file +
+        " 声明的完整本包类型（例如 " + example + "）。同步核对实体键、读写操作和契约测试。");
+    }
+  }
+  if (problems.length) throw new Failure(problems.join("\n"));
+}
+
 // The manifest the Host installs, with what a package leaves to its build filled in: the
 // format, the platform handlers its tools reach, and the digest of every file it carries.
 // `assets` bring in what was built elsewhere under a fixed prefix; `strip` removes a top
@@ -298,6 +348,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
   for (const block of strip)
     for (const name of [...files.keys()])
       if (name === `${block}` || name.startsWith(`${block}/`)) files.delete(name);
+  checkStateBindings(manifest, files);
   manifest.files = Object.fromEntries(
     [...files].map(([name, body]) => [
       name,

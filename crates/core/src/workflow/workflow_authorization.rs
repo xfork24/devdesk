@@ -487,7 +487,14 @@ impl WorkflowCommit<'_> {
         let raw = row
             .value
             .as_ref()
-            .ok_or_else(|| err("human_decision_required", "原人类签署缺失"))?;
+            .ok_or_else(|| {
+                let message = if self.method == "workflow.step.rework" {
+                    "原人类签署缺失。decision_ref 仅限已批准该确切请求的真实签署编号，不是自拟的操作名。若 recovery 为 confirmation_blocked 且允许主管自动返工，请核实源步骤后省略 decision_ref、rework、preview_hash，填写具体 reason。若需人类签署则先发起正式请求。"
+                } else {
+                    "原人类签署缺失。decision_ref 必须引用已批准该确切请求的真实签署编号。"
+                };
+                err("human_decision_required", message)
+            })?;
         require(
             raw["type"] == "workflow_human_decision"
                 && raw["immutable"] == true

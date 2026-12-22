@@ -187,7 +187,7 @@ pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> 
     );
     differ(
         "operations",
-        service_want["operations"] != service["operations"],
+        !crate::domains::release::acceptance_criteria::operations_match(manifest, want, service),
     );
     differ(
         "resources",

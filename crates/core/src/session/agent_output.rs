@@ -16,6 +16,53 @@ pub struct FormatEdit {
 }
 
 impl AgentOutput {
+    /// A misplaced delivery summary has exactly one possible destination.
+    /// Keep the envelope's own summary, verdict and every check verbatim.
+    pub(crate) fn restore_delivery_summary(&mut self, raw: &str, port: &str, schema: &Value) {
+        if self.value["status"] != "completed"
+            || port == "summary"
+            || !schema["required"]
+                .as_array()
+                .is_some_and(|keys| keys.iter().any(|k| k == "summary"))
+            || schema["properties"]["summary"]["type"] != "string"
+        {
+            return;
+        }
+        let Some(outputs) = self.value["outputs"].as_object_mut() else {
+            return;
+        };
+        let Some(summary) = outputs.get("summary").and_then(Value::as_str) else {
+            return;
+        };
+        if outputs.len() != 2
+            || summary.trim().is_empty()
+            || !outputs
+                .get(port)
+                .is_some_and(|v| v.is_object() && v.get("summary").is_none())
+        {
+            return;
+        }
+        let Some((byte_offset, _)) = raw.rmatch_indices("\"summary\"").find(|(pos, key)| {
+            raw[*pos + key.len()..]
+                .trim_start()
+                .strip_prefix(':')
+                .is_some_and(|s| {
+                    serde_json::Deserializer::from_str(s)
+                        .into_iter::<String>()
+                        .next()
+                        .is_some_and(|value| value.is_ok_and(|v| v == summary))
+                })
+        }) else {
+            return;
+        };
+        let value = outputs.remove("summary").unwrap();
+        outputs.get_mut(port).unwrap()["summary"] = value;
+        self.repairs.push(FormatEdit {
+            rule: "restore_required_delivery_summary",
+            byte_offset,
+        });
+    }
+
     /// A final envelope sibling can reveal which of the two closing braces
     /// was missing. Never reparent a valid JSON value, infer text, or combine
     /// edits. Prove the alternative by parsing the actual Turn again.
@@ -68,6 +115,16 @@ impl AgentOutput {
 }
 
 pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
+    let mut quotes = Vec::new();
+    let mut parsed = decode_reply(raw, &mut quotes)?;
+    if !quotes.is_empty() {
+        quotes.append(&mut parsed.repairs);
+        parsed.repairs = quotes;
+    }
+    Ok(parsed)
+}
+
+fn decode_reply(raw: &str, quotes: &mut Vec<FormatEdit>) -> Result<AgentOutput> {
     let trimmed = raw.trim();
     let start = raw.len() - raw.trim_start().len();
     let assistant = without_delivery_assets(trimmed).trim_end();
@@ -86,7 +143,7 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
             continue;
         }
         if content.starts_with('{') {
-            require_single_result(prefix)?;
+            require_single_result(&mask_examples(prefix, start, quotes))?;
             let body = &assistant[offset..];
             let candidate_start = start + offset;
             return decode_candidate(body, candidate_start, allow_missing_outer_close)
@@ -94,7 +151,7 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
         }
         offset += line.len();
         if content == "```" || content.eq_ignore_ascii_case("```json") {
-            require_single_result(prefix)?;
+            require_single_result(&mask_examples(prefix, start, quotes))?;
             let remainder = &assistant[offset..];
             let mut body_len = 0;
             for line in remainder.split_inclusive('\n') {
@@ -117,8 +174,10 @@ pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     }
     // A model sometimes writes one line of prose and the envelope right after it on the same line.
     // Accept it only when the prose before it holds no other structured result.
-    if let Some(index) = assistant.find("{\"") {
-        require_single_result(&assistant[..index])?;
+    let masked = mask_examples(assistant, start, quotes);
+    if let Some(index) = masked.find("{\"") {
+        quotes.retain(|e| e.byte_offset < start + index);
+        require_single_result(&masked[..index])?;
         let body = &assistant[index..];
         let candidate_start = start + index;
         return decode_candidate(body, candidate_start, allow_missing_outer_close)
@@ -263,6 +322,90 @@ fn invalid(error: impl fmt::Display) -> Error {
         "output_invalid",
         format!("实际 Agent 输出不是声明的 JSON 封套: {error}"),
     )
+}
+
+// Recognize quoted examples only in the prefix. Reject anything that
+// could be another decision even inside an otherwise ordinary data object.
+fn contains_verdict(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(k, v)| {
+            matches!(
+                k.to_ascii_lowercase().as_str(),
+                "status"
+                    | "summary"
+                    | "outputs"
+                    | "approve"
+                    | "approved"
+                    | "verdict"
+                    | "decision"
+                    | "result"
+                    | "error"
+                    | "recovery"
+                    | "failure_resolutions"
+                    | "missing"
+                    | "passed"
+                    | "action"
+                    | "checks"
+                    | "通过"
+                    | "审批"
+                    | "结论"
+            ) || contains_verdict(v)
+        }),
+        Value::Array(items) => items.iter().any(contains_verdict),
+        _ => false,
+    }
+}
+
+/// Only mask complete inline JSON in actual prose. Preserve byte offsets
+/// so the original, unmodified body goes through the strict decoder.
+fn mask_examples<'a>(text: &'a str, start: usize, quotes: &mut Vec<FormatEdit>) -> Cow<'a, str> {
+    let mut masked = Cow::Borrowed(text);
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim_start().starts_with("```") {
+            // Fences require their own existing whole-block checks.
+            return masked;
+        }
+        let mut ticks = line.match_indices('`');
+        while let (Some((left, _)), Some((right, _))) = (ticks.next(), ticks.next()) {
+            let inner = &line[left + 1..right];
+            if inner.len() > 2048
+                || !inner.starts_with('{')
+                || line[..left].trim().is_empty()
+                || line[..left].ends_with(['`', '\\'])
+                || line[right + 1..].starts_with('`')
+            {
+                continue;
+            }
+            let Ok(example) = parse_object(inner) else {
+                continue;
+            };
+            let fields = example.as_object().unwrap();
+            let shape = fields.len() == 1
+                && fields.values().all(|v| {
+                    v.as_object().is_some_and(|m| m.is_empty())
+                        || v.as_array().is_some_and(Vec::is_empty)
+                });
+            let label = line[..left]
+                .trim_end_matches([' ', '\t', ':', '：'])
+                .to_ascii_lowercase();
+            let labelled = ["示例", "例如", "样例", "举例", "example", "e.g."]
+                .iter()
+                .any(|tag| label.ends_with(tag));
+            if (!shape && !labelled) || contains_verdict(&example) {
+                continue;
+            }
+            quotes.push(FormatEdit {
+                rule: "ignore_quoted_data_example",
+                byte_offset: start + offset + left,
+            });
+            masked
+                .to_mut()
+                .replace_range(offset + left + 1..offset + right, &" ".repeat(inner.len()));
+        }
+        offset += line.len();
+    }
+    masked
 }
 
 fn require_single_result(prose: &str) -> Result<()> {
@@ -542,6 +685,87 @@ fn an_envelope_after_one_line_of_prose_on_the_same_line_is_still_found() {
     // A second structured result in the prose is still refused.
     let two = "先给 {\"status\":\"failed\"} 再给：{\"status\":\"completed\",\"summary\":\"d\",\"outputs\":{\"result\":1}}";
     assert!(agent_output_envelope(two).is_err());
+}
+
+#[test]
+fn misplaced_summary_requires_a_unique_missing_string_field() {
+    let schema = json!({"required":["summary"],"properties":{"summary":{"type":"string"}}});
+    let raw = r#"{"status":"completed","summary":"外层","outputs":{"result":{"checks":[],"approve":false},"summary":"拒绝"}}"#;
+    let mut output = agent_output_envelope(raw).unwrap();
+    output.restore_delivery_summary(raw, "result", &schema);
+    assert_eq!(output.value["summary"], "外层");
+    assert_eq!(
+        output.value["outputs"],
+        json!({"result":{"checks":[],"approve":false,"summary":"拒绝"}})
+    );
+    assert_eq!(
+        output.repairs[0].byte_offset,
+        raw.rfind("\"summary\"").unwrap()
+    );
+    for (port, contract, text) in [
+        ("summary", schema.clone(), raw.to_owned()),
+        ("result", json!({}), raw.to_owned()),
+        (
+            "result",
+            schema.clone(),
+            raw.replace("\"checks\"", "\"summary\":\"冲突\",\"checks\""),
+        ),
+        ("result", schema.clone(), raw.replace("\"拒绝\"", "false")),
+        (
+            "result",
+            schema.clone(),
+            raw.replace("\"拒绝\"", "\"拒绝\",\"other\":{}"),
+        ),
+    ] {
+        let mut parsed = agent_output_envelope(&text).unwrap();
+        let original = parsed.value.clone();
+        parsed.restore_delivery_summary(&text, port, &contract);
+        assert_eq!(parsed.value, original);
+        assert!(parsed.repairs.is_empty());
+    }
+}
+
+#[test]
+fn empty_inline_example_before_result_is_prose_not_an_answer() {
+    let body = r#"{"status":"completed","summary":"ok","outputs":{"result":true}}"#;
+    for example in [r#"`{"values":{}}`"#, r#"`{"字段":[]}`"#] {
+        for join in ["\n\n", " "] {
+            let raw = format!("仅确认 {example}，保持原值。{join}{body}");
+            let result = agent_output_envelope(&raw).unwrap();
+            assert_eq!(result.value, parse_object(body).unwrap());
+            assert_eq!(result.repairs[0].byte_offset, raw.find('`').unwrap());
+            assert_eq!(result.repairs[0].rule, "ignore_quoted_data_example");
+        }
+    }
+    let ok = r#"字段示例：`{"row":0,"value":"test"}`"#;
+    assert_eq!(
+        agent_output_envelope(&format!("{ok}\n{body}"))
+            .unwrap()
+            .value,
+        parse_object(body).unwrap()
+    );
+    for ambiguous in [
+        r#"示例：`{"row":{"approve":false}}`"#,
+        r#"示例：`{"status":"failed"}`"#,
+        r#"示例：`{"a":1,"a":2}`"#,
+    ] {
+        assert!(agent_output_envelope(&format!("{ambiguous}\n{body}")).is_err());
+    }
+    for other in [
+        r#"{"values":{}}"#,
+        r#"`{"values":{"0:a":"x"}}`"#,
+        r#"`{"status":"failed"}`"#,
+        r#"`{"outputs":{}}`"#,
+        r#"`{"values":{},"values":{}}`"#,
+        r#"`{"approve":false}`"#,
+        r#"`{"values":{}}` {"result":1}"#,
+        r#"`{"values":{}}` `{"approve":true}`"#,
+    ] {
+        assert!(
+            agent_output_envelope(&format!("说明 {other}\n{body}")).is_err(),
+            "{other}"
+        );
+    }
 }
 
 #[test]

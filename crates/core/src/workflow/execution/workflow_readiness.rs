@@ -311,6 +311,7 @@ impl Engine {
             result["recovery"] = json!({
                 "status": if exhausted { "exhausted" } else { "needs_manager" },
                 "kind": "confirmation_blocked",
+                "guidance": if exhausted {None} else {Some("直接对缺陷源步骤调用 workflow.step.rework，使用源步骤的执行编号和当前版本，reason 说明具体修订。省略 decision_ref、rework、preview_hash。无需对已完成的评审做驳回预演。")},
                 "operation": if exhausted { None } else { Some("workflow.step.rework") },
                 "budget": budget,
                 "remaining": remaining,
@@ -374,6 +375,14 @@ impl Engine {
                 "remaining":step.budget.retry_limit.saturating_sub(retry_count),
                 "human_required":!defect.is_some() && (exhausted || external_reason.is_some()),
                 "reason":defect.map(|failure| failure.message.as_str()).or(external_reason),
+                "guidance":defect.map(|_| "应在生成缺陷产物的上游步骤调用 workflow.step.rework。用该步骤当前 execution_id 和 expected_step_revision，reason 写明反例和修复要求。不能用失败检查本身的执行编号。不要预演已接纳评审，不传 decision_ref、rework、preview_hash。"),
+                "upstream_writers":defect.map(|_| {
+                    let doc=&root.instance.plan.document;
+                    let ancestors=doc.ancestors(step);
+                    doc.steps.iter().filter(|s| ancestors.contains(s.key.as_str()) && !s.access.writable_paths.is_empty())
+                      .filter_map(|s|root.instance.steps.iter().find(|e|e.step==s.key && e.status==StepExecutionStatus::Completed))
+                      .map(|e| json!({"step":e.step,"execution_id":e.id})).collect::<Vec<_>>()
+                }),
                 "delegation":external_block_details,
                 "continue_operation":if external_reason.is_none() && may_continue {Some("workflow.step.input")} else {None},
                 "fixture_repair":if external_reason.is_none() && fixture.is_some() {Some("workflow.step.rework")} else {None},
@@ -420,6 +429,12 @@ impl Engine {
                 "status":if available {"needs_manager"} else {"exhausted"},
                 "operation":available.then_some("workflow.step.retry"),
                 "remaining":delivery_refresh["remaining"],"human_required":!available});
+        }
+        if e.status == StepExecutionStatus::Failed && result["recovery"].is_object() {
+            result["recovery"]["correction"] = crate::workflow_recovery::correction_hint(
+                step,
+                &crate::workflow_recovery::failure_evidence(e),
+            );
         }
         if e.status == StepExecutionStatus::WaitingInput
             && e.failure

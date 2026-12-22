@@ -282,6 +282,31 @@ pub const SERVICE_OPERATIONS: [(&str, &str); 7] = [
     ("state_put", "domain.entity.put"),
 ];
 
+/// Same state binding contract at design lint and archive admission. Only
+/// archive admission has the file contents to verify declaration membership.
+pub(super) fn state_binding_issue(package: &str, name: &str, op: &Value) -> Option<String> {
+    let (kind, rpc) = match op["effect"].as_str()? {
+        "state_get" => ("query", "query.domain.entity"),
+        "state_put" => ("command", "domain.entity.put"),
+        _ => return None,
+    };
+    let reference = op["fixed"]["type_ref"].as_str().unwrap_or_default();
+    let valid = reference.split_once(':').is_some_and(|(id, version)| {
+        is_identifier(id)
+            && id
+                .strip_prefix(package)
+                .and_then(|s| s.strip_prefix('.'))
+                .is_some_and(|local| !local.is_empty())
+            && !version.is_empty()
+            && version.len() <= 10
+            && !version.starts_with('0')
+            && version.bytes().all(|b| b.is_ascii_digit())
+    });
+    (op["kind"] != kind || op["target"] != rpc || !valid).then(|| format!(
+        "/services/operations/{name} 需要 {kind}/{rpc}，fixed.type_ref={reference:?} 必须是实体文件中已声明的本包完整类型，例如 {package}.batch:1。读取和写入引用同一个键。"
+    ))
+}
+
 pub fn manifest_part_issues(part: &Value) -> Vec<String> {
     static PART: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
         let root: Value = serde_json::from_str(include_str!(
@@ -312,6 +337,11 @@ pub fn manifest_part_issues(part: &Value) -> Vec<String> {
     for service in part["services"].as_array().into_iter().flatten() {
         for (name, op) in service["operations"].as_object().into_iter().flatten() {
             let target = op["target"].as_str().unwrap_or_default();
+            if let Some(issue) =
+                state_binding_issue(part["id"].as_str().unwrap_or_default(), name, op)
+            {
+                issues.push(issue);
+            }
             // What a service worker's business effect can run: the Host
             // executes exactly these (effect, target) pairs and refuses others.
             let effect = op["effect"].as_str().unwrap_or_default();
@@ -329,7 +359,7 @@ pub fn manifest_part_issues(part: &Value) -> Vec<String> {
             if target.starts_with("service.") || !declared.contains(&target) {
                 issues.push(format!(
                     "/services/operations/{name} 的 target {target} 不是 requires.rpc 中声明的平台能力。\
-                     operations 只能调用平台能力：跨请求状态用 {{\"kind\":\"query\",\"target\":\"query.domain.entity\",\"effect\":\"state_get\",\"fixed\":{{\"type_ref\":\"<本包对象类型>\"}}}} 读取、\
+                     operations 是以操作名为键的对象，每个键只放一个操作对象，不能放数组或嵌套实体表。跨请求状态用 {{\"kind\":\"query\",\"target\":\"query.domain.entity\",\"effect\":\"state_get\",\"fixed\":{{\"type_ref\":\"<本包对象类型>\"}}}} 读取、\
                      {{\"kind\":\"command\",\"target\":\"domain.entity.put\",\"effect\":\"state_put\",\"fixed\":{{\"type_ref\":\"<本包对象类型>\"}}}} 写入，并把这两个 RPC 写进 requires.rpc"
                 ));
             }
@@ -536,6 +566,24 @@ mod tests {
             "{:?}",
             manifest_part_issues(&state)
         );
+        for invalid in [
+            "seq",
+            "seq:1",
+            "pkg.seq",
+            "other.seq:1",
+            "pkg.seq:0",
+            "pkg.seq:01",
+        ] {
+            let mut draft = state.clone();
+            draft["services"][0]["operations"]["seq_get"]["fixed"]["type_ref"] = json!(invalid);
+            let errors = manifest_part_issues(&draft);
+            assert!(
+                errors
+                    .iter()
+                    .any(|e| e.contains("seq_get") && e.contains("fixed.type_ref")),
+                "{errors:?}"
+            );
+        }
         // A declared RPC without the effect the Host runs it under is refused too.
         let bare = part(
             json!({"seq_get":{"kind":"query","target":"query.domain.entity","fixed":{"type_ref":"pkg.seq:1"}}}),

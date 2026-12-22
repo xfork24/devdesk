@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-workflow-orchestration",
+  "revision": 26,
+  "name": "Workflow Orchestration",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "workflow-orchestration-v26.md"
+  }
+}

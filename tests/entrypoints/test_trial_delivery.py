@@ -185,6 +185,19 @@ class PlatformDirectory(unittest.TestCase):
 class PageCells(unittest.TestCase):
     """The platform page draws cell boxes on images[file]: file is 0-based."""
 
+    def test_cells_address_records_without_changing_wire_keys(self):
+        for base in (0, 1):
+            data = {
+                "rows": [{"row": base, "values": {"load": "12"}}],
+                "keys": [{"key": f"{base}:load", "confidence": 0.6, "file": 0}],
+                "cells": [{"row": base, "field": "load", "confidence": 0.6, "file": 0}],
+            }
+            self.assertEqual(page_cell_problems(data, 1), [])
+            data["keys"][0]["key"] = f"{1-base}:load"
+            self.assertIn("keys[0]", page_cell_problems(data, 1)[0])
+            data["cells"][0]["field"] = "unknown"
+            self.assertEqual(len(page_cell_problems(data, 1)), 2)
+
     def test_file_is_a_zero_based_index_of_the_submitted_images(self):
         cells = [{"row": 1, "field": "a", "confidence": 0.95, "file": 0}]
         self.assertEqual(page_cell_problems({"confidences": cells}, 1), [])

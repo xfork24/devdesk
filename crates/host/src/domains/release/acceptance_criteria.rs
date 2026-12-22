@@ -291,8 +291,92 @@ pub(in crate::domains) fn manifest_issues(h1: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Preserve the signed document. For an existing first-package contract
+/// only, a bare local state name can denote the single declared v1 of that
+/// exact name. No change of package, RPC, operation, version or other fixed
+/// arguments is inferred. New contracts must pass manifest_part_issues.
+pub(in crate::domains) fn operations_match(
+    manifest: &Value,
+    want: &Value,
+    service: &Value,
+) -> bool {
+    let mut expected = want["service"]["operations"].clone();
+    if service["operations"] == expected {
+        return true;
+    }
+    let Some(domain) = want["package_id"].as_str() else {
+        return false;
+    };
+    if !want["first_package"].is_object() || manifest["id"] != domain {
+        return false;
+    }
+    let Some(types) = manifest["declared_types"].as_array() else {
+        return false;
+    };
+    for op in expected
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|ops| ops.values_mut())
+    {
+        if !matches!(op["effect"].as_str(), Some("state_get" | "state_put")) {
+            continue;
+        }
+        let Some(local) = op["fixed"]["type_ref"].as_str() else {
+            return false;
+        };
+        if local.is_empty()
+            || !local
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            continue;
+        }
+        let prefix = format!("{domain}.{local}:");
+        let mut bindings = types
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|r| r.starts_with(&prefix));
+        let Some(binding) = bindings.next() else {
+            return false;
+        };
+        if bindings.next().is_some() || binding != format!("{prefix}1") {
+            return false;
+        }
+        op["fixed"]["type_ref"] = json!(binding);
+    }
+    service["operations"] == expected
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn legacy_state_name_only_resolves_to_an_unambiguous_first_package_type() {
+        let manifest = json!({"id":"pkg","declared_types":["pkg.batch:1"]});
+        let want = json!({"package_id":"pkg","first_package":{},"service":{"operations":{"get":{"kind":"query","effect":"state_get","target":"query.domain.entity","fixed":{"type_ref":"batch"}}}}});
+        let mut service = want["service"].clone();
+        service["operations"]["get"]["fixed"]["type_ref"] = json!("pkg.batch:1");
+        assert!(operations_match(&manifest, &want, &service));
+        for types in [
+            json!([]),
+            json!(["pkg.batch:1", "pkg.batch:2"]),
+            json!(["pkg.batch:2"]),
+        ] {
+            let mut invalid = manifest.clone();
+            invalid["declared_types"] = types;
+            assert!(!operations_match(&invalid, &want, &service));
+        }
+        let mut extension = want.clone();
+        extension.as_object_mut().unwrap().remove("first_package");
+        assert!(!operations_match(&manifest, &extension, &service));
+        for other in ["another.batch:1", "pkg.other:1", "pkg.batch:2"] {
+            let mut wrong = service.clone();
+            wrong["operations"]["get"]["fixed"]["type_ref"] = json!(other);
+            assert!(!operations_match(&manifest, &want, &wrong));
+        }
+        service["operations"]["get"]["target"] = json!("domain.entity.put");
+        assert!(!operations_match(&manifest, &want, &service));
+    }
+
     use super::*;
 
     #[test]
@@ -395,6 +479,19 @@ mod tests {
         assert!(issues.contains("/id"), "{issues}");
         assert!(issues.contains("/requires/rpc/0"), "{issues}");
         assert!(issues.contains("/services/0/dependencies/0"), "{issues}");
+    }
+
+    #[test]
+    fn grouped_state_operations_explain_the_named_operation_shape() {
+        let h1 = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+            "frontend":"headless","delivery_modes":["none"],"requires_rpc":["query.domain.entity"],
+            "service_schema":{"input_schema":{"type":"object"},
+                "operations":{"entities":[{"kind":"query","target":"query.domain.entity"}]}}}));
+        let issues = manifest_issues(&h1).join("\n");
+        assert!(
+            issues.contains("/operations/entities") && issues.contains("不能放数组"),
+            "{issues}"
+        );
     }
 
     #[test]

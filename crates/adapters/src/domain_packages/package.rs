@@ -176,7 +176,7 @@ impl Package {
                 )?;
             }
             if let Some(operations) = service["operations"].as_object() {
-                for op in operations.values() {
+                for (name, op) in operations {
                     let target = op["target"].as_str().unwrap_or_default();
                     if op.get("project_entity").is_some() {
                         require(
@@ -190,20 +190,10 @@ impl Package {
                             "项目单例仅可用于固定本包对象类型的工作台写入",
                         )?;
                     }
-                    if let Some(state) = op["effect"].as_str().filter(|e| e.starts_with("state_")) {
-                        let (kind, rpc) = if state == "state_get" {
-                            ("query", "query.domain.entity")
-                        } else {
-                            ("command", "domain.entity.put")
-                        };
-                        require(
-                            op["kind"] == kind
-                                && target == rpc
-                                && op["fixed"]["type_ref"]
-                                    .as_str()
-                                    .is_some_and(|id| id.starts_with(&prefix)),
-                            "服务状态操作须固定本包对象类型：state_get 用 query/query.domain.entity，state_put 用 command/domain.entity.put",
-                        )?;
+                    if let Some(issue) =
+                        super::manifest::state_binding_issue(&manifest.id, name, op)
+                    {
+                        return Err(invalid(issue));
                     }
                     require(
                         !target.starts_with("service.")
@@ -255,6 +245,18 @@ impl Package {
                     .offline()
                     .build(&entity.schema)
                     .map_err(|_| invalid("领域对象 Schema 不可用"))?;
+            }
+        }
+        for service in &manifest.services {
+            for (name, op) in service["operations"].as_object().into_iter().flatten() {
+                if matches!(op["effect"].as_str(), Some("state_get" | "state_put")) {
+                    let reference = op["fixed"]["type_ref"].as_str().unwrap_or_default();
+                    if !entity_types.contains_key(reference) {
+                        return Err(invalid(format!(
+                            "/services/operations/{name}/fixed/type_ref 引用了实体文件中未声明的 {reference}"
+                        )));
+                    }
+                }
             }
         }
         if let Some(runtime) = &manifest.runtime {

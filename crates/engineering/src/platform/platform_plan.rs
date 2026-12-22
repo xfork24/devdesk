@@ -924,6 +924,27 @@ impl Eng<'_> {
                 if let Some(base) = scope_base {
                     out["scope_changes"] = json!({"base_revision":base,"revision":revision,"source_files":self.git().changed_files(context,base,&revision)?,"diff":self.git().diff(context,base,&revision)?});
                 }
+                // Sealing has already succeeded. Keep the checkpoint even if
+                // the delegated package needs repair and expose the reason to
+                // its independent reviewer. Never run new work on reconciliation.
+                if fresh
+                    && active
+                    && matches!(&operation.action, RepositoryAction::Checkpoint { .. })
+                    && let Some(reader) = &self.domain_reader
+                {
+                    match reader.delivery_checkpoint_report(
+                        self.0,
+                        &context.source.owner,
+                        &revision,
+                    ) {
+                        Ok(Some(report)) => out["acceptance_report"] = report,
+                        Ok(None) => (),
+                        Err(error) => {
+                            out["acceptance_report"] = json!({"passed":false,"revision":revision,
+                            "code":error.code,"reason":error.message.chars().take(2000).collect::<String>()})
+                        }
+                    }
+                }
                 Ok(Some(out))
             })())),
             EngineeringPlatformAction::Candidate {
@@ -1187,7 +1208,8 @@ impl Eng<'_> {
         };
         let delivery = matches!(&action, EngineeringPlatformAction::Delivery(action) if matches!(
             (action.as_ref(), error.code.as_str()),
-            (DeliveryAction::Merge { .. }, "stale_target" | CANDIDATE_REFUSED | "domain_ci_blocked")
+            (DeliveryAction::Source { .. }, CANDIDATE_REFUSED)
+                | (DeliveryAction::Merge { .. }, "stale_target" | CANDIDATE_REFUSED | "domain_ci_blocked")
                 | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
                 | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
                 | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
@@ -1241,6 +1263,21 @@ impl Eng<'_> {
                     }),
                 "原封存的未应用证明已变化，请重新核对",
             )?;
+        }
+        if error.code == CANDIDATE_REFUSED
+            && let EngineeringPlatformAction::Delivery(delivery) = &action
+            && matches!(delivery.as_ref(), DeliveryAction::Source { .. })
+        {
+            let grant = one(
+                self.store.as_ref(),
+                "governance",
+                &format!("platform-publish-stage:{}:source", effect.id),
+            )?;
+            require(
+                grant.value.is_none(),
+                "源码发布已获执行许可，请先核对原操作",
+            )?;
+            proof = proof.merge([version(&grant)])?;
         }
         if error.code == DELIVERY_PARENT_REF_NOT_APPLIED
             && let EngineeringPlatformAction::Delivery(delivery) = &action

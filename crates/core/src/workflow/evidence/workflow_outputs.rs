@@ -629,6 +629,11 @@ impl Engine {
                     .get(&port.delivery_ref)
                     .ok_or_else(|| err("configuration_required", "原输出类型未冻结"))?;
                 let report = self.enforce_delivery_value(&catalog.state, delivery, value)?;
+                if let Some(reader) = self.domain_reader.as_ref() {
+                    reader
+                        .validate_delivery_port(resources, name, value)
+                        .map_err(|error| agent_output_err(error.message))?;
+                }
                 if port.content_checks {
                     serde_json::from_value::<ContentCheckReport>(value.clone())
                         .map_err(|e| err("output_invalid", e.to_string()))?

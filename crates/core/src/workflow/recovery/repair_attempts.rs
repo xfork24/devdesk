@@ -12,6 +12,75 @@ pub(crate) fn repair_attempt_id(execution: &StepExecution) -> String {
 
 pub(crate) const REPAIR_INPUT_PREFIX: &str = "devdesk-repair:";
 
+// An invalid output may still contain a perfectly valid business decision.
+// Conversely, a schema failure or a rejected review can require real work.
+fn correction_scope(failure: &Value) -> (&'static str, &'static str) {
+    let message = failure["message"].as_str().unwrap_or_default();
+    if failure["code"] == "output_invalid" {
+        if message.starts_with("实际 Agent 输出不是声明的 JSON 封套")
+            || message.starts_with("outputs 下出现未声明端口")
+            || message.starts_with("failure_resolutions 位于错误")
+            || message == "outputs 必须是对象"
+        {
+            return (
+                "format",
+                "复用原会话或上轮草稿。仅修正诊断指出的 JSON 语法、括号层级或端口位置，保留原正文、结论和证据。顶层 summary 与交付对象的 summary 各归其位。按当前合同重交完整结果。不要重做已完成的操作。另有具体业务反证时，独立复核受影响项并如实更新结论。歧义未消除时报告缺口，不猜测缺失内容。",
+            );
+        }
+        return (
+            "delivery",
+            "按原诊断逐项核对缺失字段、取值和证据引用。复用已验证部分，仅补正受影响的交付内容，按当前合同完整提交。不得用空值或修改结论来绕过校验。",
+        );
+    }
+    if failure["effect"] == "unknown" {
+        return (
+            "reconcile",
+            "先查原调用、工作区和回执，确认是否已生效。效果未查明时不要重复外部操作，列明尚缺的证据。",
+        );
+    }
+    (
+        "targeted",
+        "依据本次退回意见和实际失败证据定位受影响的工作，保留无关的已通过内容。从最近可用检查点继续，复测改动及其依赖，仍须通过原验收。",
+    )
+}
+
+pub(crate) fn correction_hint(step: &StepDefinition, failure: &Value) -> Value {
+    let (scope, guidance) = correction_scope(failure);
+    json!({"step":step.key,"scope":scope,"guidance":guidance,
+        "output_paths":step.outputs.keys().map(|port| format!("outputs.{port}")).collect::<Vec<_>>()})
+}
+
+#[test]
+fn format_correction_is_distinct_from_substantive_review_and_unknown_effects() {
+    for (code, message, effect, scope) in [
+        (
+            "output_invalid",
+            "outputs 下出现未声明端口 \"summary\"",
+            "applied",
+            "format",
+        ),
+        (
+            "output_invalid",
+            "实际 Agent 输出不是声明的 JSON 封套: 重复键",
+            "applied",
+            "format",
+        ),
+        (
+            "output_invalid",
+            "缺少实际输出 result",
+            "applied",
+            "delivery",
+        ),
+        ("blocked", "缺少证据", "applied", "targeted"),
+        ("tool_failed", "无法确认执行结果", "unknown", "reconcile"),
+    ] {
+        assert_eq!(
+            correction_scope(&json!({"code":code,"message":message,"effect":effect})).0,
+            scope
+        );
+    }
+}
+
 // The new attempt is still staged, so the persisted history alone cannot
 // explain what just failed or what the manager has asked this turn to change.
 pub(crate) fn retry_instruction(record: &Value) -> Value {

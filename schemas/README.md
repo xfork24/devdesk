@@ -10,7 +10,7 @@
 | `domain-entity-types.schema.json` | 领域包可选的对象类型目录，按确切类型修订携带对象的 JSON Schema。 |
 | `host-lifecycle.schema.json` | 初始化与退出的 Host 实例、版本前置条件和生命周期快照。 |
 | `workflow.schema.json` | Workflow v6：Stage、四种执行器、显式端口、访问范围、预算与有界完成规则。 |
-| `agent-task.schema.json` | `ConfiguredAgentTask`，renderer `agent-task/v8`，历史任务兼容 v6 与 v7；保存实际 Turn、Agent、输入正文、来源与摘要。 |
+| `agent-task.schema.json` | `ConfiguredAgentTask`，renderer `agent-task/v9`，历史任务兼容 v6、v7 与 v8；保存实际 Turn、Agent、输入正文、来源与摘要。 |
 | `spec.schema.json` / `standard.schema.json` | Spec v3 / Standard v4，动态内容检查项和不可变规范快照。 |
 | `project-configuration.schema.json` / `work-configuration.schema.json` | 项目配置 v4 与通用工作采用记录 v1。 |
 | `manifest.schema.json` | 真实材料、会话 Snapshot 与 Artifact，不再描述旧业务 Delivery 清单。 |

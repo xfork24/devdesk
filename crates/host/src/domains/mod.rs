@@ -26,6 +26,16 @@ impl DomainReader for ProjectReader {
         owner: &str,
         revision: &str,
     ) -> devdesk_domain::Result<()> {
+        self.delivery_checkpoint_report(engine, owner, revision)
+            .map(|_| ())
+    }
+
+    fn delivery_checkpoint_report(
+        &self,
+        engine: &devdesk_core::Engine,
+        owner: &str,
+        revision: &str,
+    ) -> devdesk_domain::Result<Option<Value>> {
         let workspace = self
             .workspace
             .upgrade()
@@ -124,6 +134,24 @@ impl DomainReader for ProjectReader {
     ) -> Option<Value> {
         let workspace = self.workspace.upgrade()?;
         release::step_external_block_details(&workspace, engine, resources)
+    }
+
+    fn prepare_delivery_lint(
+        &self,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+        delivery_ref: &str,
+        value: &Value,
+    ) -> devdesk_domain::Result<(Option<Value>, Vec<String>)> {
+        release::lifecycle::prepare_delivery_lint(resources, delivery_ref, value)
+    }
+
+    fn validate_delivery_port(
+        &self,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+        port: &str,
+        value: &Value,
+    ) -> devdesk_domain::Result<()> {
+        release::lifecycle::validate_delivery_port(resources, port, value)
     }
 
     fn lint_delivery(

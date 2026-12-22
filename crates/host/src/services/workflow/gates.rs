@@ -365,6 +365,13 @@ fn repair_target<'a>(runtime: &'a Value, gate: &Value) -> Result<&'a str> {
     text(target, "id")
 }
 
+fn manager_repair_pending(recovery: &Value) -> bool {
+    recovery["kind"] == "confirmation_blocked"
+        && recovery["status"] == "needs_manager"
+        && recovery["operation"] == "workflow.step.rework"
+        && recovery["human_required"] != true
+}
+
 fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     let mut v = release(w, r)?;
     if v["progress"].is_null() {
@@ -384,6 +391,18 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
             "confirmation_id":d["confirmation_id"],"status":d["status"],"contract":d["data"]["contract"],"model_revision":d["data"]["model_revision"],
             "mode":d["data"]["delivery_route"],"domain":d["data"]["blueprint"]["domain"]});
         if d["signed"] != true {
+            // Do not race the supervisor by creating a return-only human
+            // interaction while the controller still owns a bounded repair.
+            if d["audit"]["ready"] == false && d["kind"] == "definition" {
+                let engine = w.project_engine(Some(text(r, "project_id")?))?;
+                let execution = text(d, "execution_id")?;
+                let current = engine.query("query.workflow_instance", &json!({
+                    "project_id":text(r,"project_id")?, "id":text(d,"instance_id")?, "execution_id":execution, "view":"qualification"
+                }), 1)?;
+                if manager_repair_pending(&current["completion_status"][execution]["recovery"]) {
+                    continue;
+                }
+            }
             let signer = role(r, d, "decide")?;
             row["audit_ready"] = d["audit"]["ready"].clone();
             // The exact refusal, so the coordinator and the signer act on the
@@ -945,4 +964,15 @@ mod tests {
         stale["input_digest"] = json!("new");
         assert_ne!(hash(&a), hash(&document(&stale, "approver")));
     }
+}
+
+#[test]
+fn only_actionable_manager_repair_defers_a_blocked_decision() {
+    let mut r = json!({"kind":"confirmation_blocked","status":"needs_manager","operation":"workflow.step.rework","human_required":false});
+    assert!(manager_repair_pending(&r));
+    r["human_required"] = json!(true);
+    assert!(!manager_repair_pending(&r));
+    r["status"] = json!("exhausted");
+    assert!(!manager_repair_pending(&r));
+    assert!(!manager_repair_pending(&Value::Null));
 }

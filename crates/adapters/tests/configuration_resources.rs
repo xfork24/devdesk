@@ -101,6 +101,14 @@ mod runtime;
 fn engine(path: &std::path::Path) -> Engine {
     engine_with_store(path, SqliteStore::open(path).unwrap())
 }
+// Use the loaded fixture's published revisions, independent of the checkout's catalog.
+fn fixture_analyst(e: &Engine) -> String {
+    e.configuration_defaults(None).unwrap()["role_agent_bindings"][default_role_id("analyst")]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 fn project_engine(path: &std::path::Path) -> Engine {
     engine_with_store(path, SqliteStore::open_fixture(path).unwrap())
 }
@@ -336,7 +344,8 @@ fn database_persists_sources_and_rebuilds_execution_views_after_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let before = e.store.snapshot().unwrap();
-    let agent = before.resolve_agent(&default_agent_id("analyst")).unwrap();
+    let analyst = fixture_analyst(&e);
+    let agent = before.resolve_agent(&analyst).unwrap();
     let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     let count:u64=conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('definitions','harnesses','sandboxes')",[],|r|r.get(0)).unwrap();
     assert_eq!(count, 0);
@@ -347,10 +356,7 @@ fn database_persists_sources_and_rebuilds_execution_views_after_reopen() {
     let e = engine(dir.path());
     let after = e.store.snapshot().unwrap();
     assert_eq!(
-        after
-            .resolve_agent(&default_agent_id("analyst"))
-            .unwrap()
-            .model_ref,
+        after.resolve_agent(&analyst).unwrap().model_ref,
         agent.model_ref
     );
     assert_eq!(before.definitions.len(), after.definitions.len());
@@ -363,7 +369,8 @@ fn configured_project_discussion_without_standard_captures_its_typed_agent() {
     let p = command(&e, "project.create", None, json!({"title":"Discussion"})).unwrap();
     let pid = p["id"].as_str().unwrap();
     runtime::configure_project(&e, pid);
-    let (template, _) = runtime::queue_conversation(&e, pid);
+    let analyst = fixture_analyst(&e);
+    let (template, _) = runtime::queue_conversation_for_agent(&e, pid, &analyst, |_, _| Ok(()));
     let sid = id();
     e.store
         .seed_fixture_state(None, &mut |s| {
@@ -374,7 +381,7 @@ fn configured_project_discussion_without_standard_captures_its_typed_agent() {
                 .unwrap()
                 .clone();
             session.id = sid.clone();
-            session.agent = default_configured_agent_id("analyst");
+            assert_eq!(session.agent, analyst);
             s.sessions.push(session);
             Ok(Value::Null)
         })
@@ -564,8 +571,15 @@ fn delivery_reuses_the_same_pinned_spec_for_producers_and_consumers() {
         {"key":"consume","name":"Consume","stage":"work","executor":{"type":"agent"},"task_instructions":"Read the document","dependencies":["produce"],"inputs":{"document":{"type":"source","source":{"step":"produce","port":"document"}}}}
     ]}})).unwrap();
     let workflow = command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let analyst = fixture_analyst(&e);
     for step in ["produce", "consume"] {
-        let preview = e.query("query.workflow_task_preview", &json!({"id":workflow["id"],"step":step,"preview_agent_ref":default_agent_id("analyst")}), 4).unwrap();
+        let preview = e
+            .query(
+                "query.workflow_task_preview",
+                &json!({"id":workflow["id"],"step":step,"preview_agent_ref":analyst}),
+                4,
+            )
+            .unwrap();
         assert_eq!(
             preview["task"]["document_specifications"]
                 .as_array()

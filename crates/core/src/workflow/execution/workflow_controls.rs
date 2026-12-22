@@ -13,6 +13,40 @@ use crate::{
 #[path = "countersign.rs"]
 mod countersign;
 
+fn permits_automatic_rework(policy: &WorkflowControlPolicy) -> bool {
+    policy.allowed_operations.contains("rework") && !policy.human_operations.contains("rework")
+}
+
+fn is_automatic_rework(recovery: &Value) -> bool {
+    recovery["kind"] == "confirmation_blocked"
+        && recovery["status"] == "needs_manager"
+        && recovery["human_required"] == false
+        && recovery["operation"] == "workflow.step.rework"
+}
+
+#[test]
+fn automated_gate_rework_does_not_displace_reserved_or_exhausted_decisions() {
+    let mut policy = WorkflowControlPolicy::default();
+    assert!(permits_automatic_rework(&policy));
+    policy.human_operations.insert("rework".into());
+    assert!(!permits_automatic_rework(&policy));
+    policy.human_operations.clear();
+    policy.allowed_operations.remove("rework");
+    assert!(!permits_automatic_rework(&policy));
+    let automatic = json!({"kind":"confirmation_blocked","status":"needs_manager","operation":"workflow.step.rework","human_required":false});
+    assert!(is_automatic_rework(&automatic));
+    for (key, value) in [
+        ("kind", json!("input_review")),
+        ("status", json!("exhausted")),
+        ("operation", Value::Null),
+        ("human_required", json!(true)),
+    ] {
+        let mut other = automatic.clone();
+        other[key] = value;
+        assert!(!is_automatic_rework(&other));
+    }
+}
+
 // Conversation may clarify a decision, but only its dedicated approval
 // action may sign the exact outputs of a required business checkpoint.
 fn require_explicit_decision(method: &str, tags: &[String]) -> Result<()> {
@@ -1151,6 +1185,39 @@ impl Engine {
                 "workflow.step.retry" | "workflow.step.rework" | "workflow.execution.reconcile"
             )
         {
+            // A blocked decision reports recovery on the consumer. Asking for
+            // approval on its completed producer must not skip that recovery.
+            // Preserve project policies that explicitly reserve rework for a human.
+            if operation == "workflow.step.rework"
+                && arguments["rework"].is_null()
+                && let WorkflowActor::Controller { controller_id, .. } = commit.context.actor()
+            {
+                let row = one(self.store.as_ref(), "governance", controller_id)?;
+                let controller: WorkflowController = restored(self, &row)?.decode()?;
+                commit.witness([version(&row)])?;
+                if permits_automatic_rework(&controller.policy) {
+                    let impacted = root.instance.plan.document.impacted_nodes(
+                        &std::collections::BTreeSet::from([resources.execution.step.clone()]),
+                    );
+                    for gate in root.instance.steps.iter().filter(|step| {
+                        step.status == StepExecutionStatus::WaitingConfirmation
+                            && impacted.contains(&step.step)
+                    }) {
+                        let current = root.step(self, &gate.id)?;
+                        let state = self.native_step_readiness(root, &current)?;
+                        let recovery = &state["recovery"];
+                        if is_automatic_rework(recovery) {
+                            return Err(err(
+                                "technical_recovery_pending",
+                                format!(
+                                    "下游 {} 的签署门禁允许主管自主返工。请按实际证据从责任步骤直接调用 workflow.step.rework，填写 reason，省略 decision_ref、rework 和 preview_hash。不得预设复核结论。",
+                                    gate.step
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
             let ready = self.native_step_readiness(root, &resources)?;
             if matches!(
                 ready["recovery"]["status"].as_str(),

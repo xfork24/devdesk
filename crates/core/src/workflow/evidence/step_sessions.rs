@@ -263,7 +263,46 @@ pub(crate) fn refresh(
     if resources.execution.step_session_id.is_some() {
         context["step_session"] = session_context(commit, resources, step)?;
     }
+    if context["retry_instruction"].is_object() {
+        let source = &context["retry_instruction"]["source_failure"];
+        let mut correction = crate::workflow_recovery::correction_hint(step, source);
+        correction["reuse"] = json!(reuse_guidance(
+            context,
+            resources.execution.rework.is_some()
+        ));
+        context["retry_instruction"]["correction"] = correction;
+    }
     Ok(())
+}
+
+// Never synthesize read handles from prior ids or elevate a draft to an accepted output.
+fn reuse_guidance(context: &Value, rework: bool) -> &'static str {
+    if rework {
+        "按返工指令核对原交付、评审依据与当前输入。沿用通过的部分，仅修正受影响项并验证相关依赖。"
+    } else if context["retry_drafts"]
+        .as_array()
+        .is_some_and(|v| !v.is_empty())
+    {
+        "使用 retry_drafts 的原读取参数取得上轮草稿，保留与当前输入一致的部分。仅按失败定位修改并重新提交，不重复已完成操作。"
+    } else if context["step_session"]["prior_rounds"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|r| r["read_id"].is_string()))
+    {
+        "从 step_session.prior_rounds 中有 read_id 的最近适用轮次读取原答复和回执，按失败原因补正，复用已验证内容。"
+    } else {
+        "优先使用当前授权的会话、工作区和回执。只补做缺失、已失效或受影响的工作，不推断未授权的历史内容。"
+    }
+}
+
+#[test]
+fn reuse_only_recommends_available_history() {
+    let mut context = json!({"step_session":{"prior_rounds":[{"execution_id":"private"}]}});
+    assert!(!reuse_guidance(&context, false).contains("read_id"));
+    context["step_session"]["prior_rounds"][0]["read_id"] = json!("step-round:available");
+    assert!(reuse_guidance(&context, false).contains("read_id"));
+    context["retry_drafts"] = json!([{"id":"draft"}]);
+    assert!(reuse_guidance(&context, false).contains("retry_drafts"));
+    assert!(reuse_guidance(&context, true).contains("返工"));
 }
 
 fn session_context(
@@ -731,6 +770,19 @@ pub(crate) fn check_round_output(
             "output_invalid",
             "failure_resolutions 位于错误的 outputs.failure_resolutions。先闭合 outputs 对象，再把 failure_resolutions 与 status、summary、outputs 同级提交，保留已写的逐项修复说明。",
         ));
+    }
+    if parsed.value["outputs"].get("summary").is_some()
+        && let Some(step) = instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|s| s.key == e.step)
+        && step.outputs.len() == 1
+        && let Some((port, contract)) = step.outputs.iter().next()
+        && let Some(delivery) = instance.plan.definitions.get(&contract.delivery_ref)
+    {
+        parsed.restore_delivery_summary(raw, port, &delivery.data["content_schema"]);
     }
     verify_resolutions(e, &parsed.value)
 }

@@ -297,7 +297,7 @@ fn workflow_chain(
                 && run["paused"] != true
                 && run["cancel_requested"] != true
                 && !matches!(run["status"].as_str(), Some("completed" | "cancelled")),
-            "原流程或祖先已暂停、终止或撤销",
+            "原流程或祖先已暂停、终止或撤销。先检查当前状态。若是本轮主动暂停，按原授权恢复后读取最新版本再派发",
         )?;
         let status = &step["status"];
         let live = if depth == 0 {

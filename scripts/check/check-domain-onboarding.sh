@@ -3,6 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export DEVDESK_PYTHON="${DEVDESK_PYTHON:-$(command -v python3)}"
+# Isolated trials deliberately get a fresh HOME. Preserve only the local
+# Docker socket selected by the caller, as the Host does for managed trials.
+if [[ -z "${DOCKER_HOST:-}" ]]; then
+  endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+  if [[ "$endpoint" == unix:///* ]]; then
+    export DOCKER_HOST="$endpoint"
+  fi
+fi
 host=target/debug/devdesk-host
 out=target/web/domain-onboarding.zip
 mkdir -p target/web

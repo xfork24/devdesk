@@ -18,9 +18,9 @@ test("SDK 模板目录里的记录和 AGENTS.md 与模板、规则一致", () =>
   assert.equal(readFileSync(path.join(TEMPLATE_DIR, "AGENTS.md"), "utf8"), agentsText());
 });
 
-// 编写技能 v12 带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
-test("软件开发包编写技能 v12 的规则区块与 SDK 规则一致", () => {
-  const skill = new URL("../../../plugins/software-development/catalog/skills/domain-package-authoring-v12.md", import.meta.url);
+// 编写技能 v13 带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
+test("软件开发包编写技能 v13 的规则区块与 SDK 规则一致", () => {
+  const skill = new URL("../../../plugins/software-development/catalog/skills/domain-package-authoring-v13.md", import.meta.url);
   if (!existsSync(skill)) return;
   assert.ok(blockIsCurrent(readFileSync(skill, "utf8")), "运行 devdesk-domain rules --write 刷新技能里的规则区块");
 });

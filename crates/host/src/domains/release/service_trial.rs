@@ -73,7 +73,12 @@ fn normalize_schema(value: &Value, schema_node: bool) -> Value {
 }
 
 /// The service block against the service the acceptance criteria state.
-fn schema_mismatch(spec: &Value, want: &Value) -> Option<&'static str> {
+fn schema_mismatch(
+    spec: &Value,
+    want: &Value,
+    manifest: &Value,
+    criteria: &Value,
+) -> Option<&'static str> {
     if !same_set(&spec["modes"], &want["modes"]) {
         return Some("modes");
     }
@@ -90,7 +95,7 @@ fn schema_mismatch(spec: &Value, want: &Value) -> Option<&'static str> {
     if !same_set(&want["dependencies"], &spec["dependencies"]) {
         return Some("dependencies");
     }
-    if want["operations"] != spec["operations"] {
+    if !super::acceptance_criteria::operations_match(manifest, criteria, spec) {
         return Some("operations");
     }
     if want["resources"] != spec["resources"] {
@@ -192,7 +197,7 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
             if s["internal"] == true {
                 mismatches.push("internal".into());
             }
-            if let Some(field) = schema_mismatch(s, service_want) {
+            if let Some(field) = schema_mismatch(s, service_want, manifest, want) {
                 mismatches.push(format!("service.{field}"));
             }
         }

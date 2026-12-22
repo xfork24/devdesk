@@ -21,12 +21,80 @@ pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
     managed_steps(&root.instance.plan.document.steps)
 }
 
+mod draft_lint;
+
+pub(in crate::domains) fn prepare_delivery_lint(
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+    delivery_ref: &str,
+    value: &Value,
+) -> Result<(Option<Value>, Vec<String>)> {
+    let steps = &resources.instance.plan.document.steps;
+    if !managed_steps(steps) {
+        return Ok((None, Vec::new()));
+    }
+    let output = steps.iter().any(|s| {
+        s.node_id == resources.execution.node_id
+            && s.outputs
+                .values()
+                .any(|port| port.delivery_ref == delivery_ref)
+    });
+    let draft = resources.execution.inputs.get("draft");
+    draft_lint::prepare(draft, output, value)
+}
+
+// Bind validation to the exact port consumed by the frozen decision, never
+// to a model's choice of field names or a hard-coded reviewer step name.
+pub(in crate::domains) fn validate_delivery_port(
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+    port: &str,
+    value: &Value,
+) -> Result<()> {
+    let execution = &resources.execution;
+    for consumer in &resources.instance.plan.document.steps {
+        if !consumer.tags.iter().any(|t| t == "decision-audit:findings") {
+            continue;
+        }
+        if let Some(devdesk_domain::InputBinding::Source { source }) =
+            consumer.inputs.get("findings")
+            && source.step == execution.step
+            && source.port == port
+            && source.pointer.is_empty()
+        {
+            super::coverage::review(value)?;
+        }
+        if consumer.node_id == execution.node_id
+            && port == "result"
+            && let Some(audit) = execution.inputs.get("findings")
+        {
+            super::coverage::validate(audit, value)?;
+        }
+    }
+    Ok(())
+}
+
 pub(in crate::domains) fn lint_delivery(
     _engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
-    _delivery_ref: &str,
+    delivery_ref: &str,
     value: &Value,
 ) -> Result<Vec<String>> {
+    if let Some(step) = resources
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.node_id == resources.execution.node_id)
+    {
+        for (port, spec) in &step.outputs {
+            if spec.delivery_ref == delivery_ref
+                && !spec.content_checks
+                && let Err(error) = validate_delivery_port(resources, port, value)
+            {
+                return Ok(vec![error.message]);
+            }
+        }
+    }
     if !managed_steps(&resources.instance.plan.document.steps)
         || !value.is_object()
         || value["verification"]["kind"] != "service"
@@ -44,6 +112,7 @@ pub(in crate::domains) fn lint_delivery(
     if let Err(error) = super::case_files::check(value) {
         issues.push(error.message);
     }
+    issues.extend(draft_lint::issues(value));
     issues.extend(super::acceptance_criteria::manifest_issues(value));
     issues.extend(super::acceptance_criteria::material_issues(value));
     issues.extend(super::acceptance_criteria::page_issues(value));
@@ -569,6 +638,7 @@ pub(super) fn validate_definition(
         check_public_rejection_reasons(definition)?;
         super::case_files::check(definition)?;
         let mut unfit = super::acceptance_criteria::manifest_issues(definition);
+        unfit.extend(draft_lint::issues(definition));
         unfit.extend(super::acceptance_criteria::material_issues(definition));
         unfit.extend(super::acceptance_criteria::page_issues(definition));
         require(unfit.is_empty(), unfit.join("；"))?;

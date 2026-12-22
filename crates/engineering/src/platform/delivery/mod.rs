@@ -736,6 +736,22 @@ impl Eng<'_> {
                 operation: op,
                 expected_remote,
             } => {
+                // The preflight belongs before the first external write.
+                // Once a source stage exists only reconcile its real receipt.
+                if !inspect
+                    && let Some(reader) = &self.domain_reader
+                    && one(
+                        self.store.as_ref(),
+                        "governance",
+                        &format!("platform-publish-stage:{}:source", effect.id),
+                    )?
+                    .value
+                    .is_none()
+                {
+                    reader
+                        .check_delivery_candidate(self.0, &context.source.owner, revision)
+                        .map_err(candidate_refused)?;
+                }
                 let operation =
                     delivery_source_operation(op, context, revision, expected_remote.clone());
                 stage("source", PublishAction::Repository(Box::new(operation)))

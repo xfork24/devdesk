@@ -234,6 +234,27 @@ impl CodexCache {
         remove_cached_file(&local)
     }
 
+    /// Resolve only the selected Codex account's hydrated catalog. Its
+    /// context_window is the default, max_context_window the opt-in ceiling.
+    pub(crate) fn context_limit(home: &Path, version: &str, model: &str) -> Result<Option<u64>> {
+        let Some(catalog) = read_model_cache(&cache_subdir(home, MODEL_FILE)?)? else {
+            return Ok(None);
+        };
+        if catalog.client_version != version {
+            return Ok(None);
+        }
+        let mut matching = catalog.models.iter().filter(|m| m.slug == model);
+        let Some(row) = matching.next() else {
+            return Ok(None);
+        };
+        if matching.next().is_some() {
+            return Ok(None);
+        }
+        Ok(row.max_context_window.filter(|&n| {
+            n > 0 && n <= i64::MAX as u64 && n >= row.context_window.unwrap_or_default()
+        }))
+    }
+
     fn prepare_models(&self, home: &Path, account: &str, version: &str) -> Result<()> {
         let local = cache_subdir(home, MODEL_FILE)?;
         if local.exists() {
@@ -358,7 +379,15 @@ struct ModelCache {
     identity: String,
     #[serde(deserialize_with = "model_timestamp")]
     fetched_at: DateTime<FixedOffset>,
-    models: Vec<serde::de::IgnoredAny>,
+    models: Vec<NativeCapacity>,
+}
+
+#[derive(serde::Deserialize)]
+struct NativeCapacity {
+    #[serde(default)]
+    slug: String,
+    context_window: Option<u64>,
+    max_context_window: Option<u64>,
 }
 
 fn model_timestamp<'de, D: serde::Deserializer<'de>>(
@@ -566,5 +595,31 @@ mod tests {
         assert!(!b.join(relative).exists());
         cache.prepare(&a, &account, "0.167.0").unwrap();
         assert_eq!(fs::read(a.join(relative)).unwrap(), b"newest");
+    }
+}
+
+#[test]
+fn codex_selects_only_a_matching_catalog_ceiling() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let limit = || CodexCache::context_limit(home, "1", "demo").unwrap();
+    assert_eq!(limit(), None);
+    let save = |ver: &str, models: Value| {
+        let cache = json!({"client_version":ver,"identity":"opaque","fetched_at":"2026-01-01T00:00:00Z","models":models});
+        fs::write(home.join(MODEL_FILE), cache.to_string()).unwrap();
+    };
+    let m = json!({"slug":"demo","context_window":500000,"max_context_window":872000});
+    save("1", json!([m,{"slug":"other","max_context_window":999999}]));
+    assert_eq!(limit(), Some(872000));
+    save("2", json!([m]));
+    assert_eq!(limit(), None);
+    for rows in [
+        json!([m, m]),
+        json!([{"slug":"other","max_context_window":1}]),
+        json!([{"slug":"demo","context_window":500000}]),
+        json!([{"slug":"demo","context_window":500000,"max_context_window":400000}]),
+    ] {
+        save("1", rows);
+        assert_eq!(limit(), None);
     }
 }

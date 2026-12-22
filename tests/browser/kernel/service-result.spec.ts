@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { resultLayout } from "../../../web/src/kit/service-view-data";
+import {
+  resultLayout,
+  recordsReview,
+  recordGrid,
+} from "../../../web/src/kit/service-view-data";
 
 function table(...fields: string[]) {
   return {
@@ -56,4 +60,63 @@ test("没有标注时优先展示行记录，常规置信度列仍属业务数�
     table: "rows",
     columns: ["value", "confidence"],
   });
+});
+
+const schema = {
+  properties: {
+    values: { type: "object", additionalProperties: { type: "string" } },
+  },
+};
+test("逐格复核保留零基答复键并合并全部格和待核格", () => {
+  const rows = [
+    { row: 0, file: 0, values: { name: "A", code: "12" } },
+    { row: 1, file: 1, values: { name: "B", code: "34" } },
+  ];
+  const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.1 };
+  const cells = rows.flatMap(({ row, file }) => [
+    { row, file, field: "code", confidence: 0.95, box },
+    { row, file, field: "name", confidence: row ? 0.8 : 0.99, box },
+  ]);
+  const review = recordsReview({
+    schema,
+    data: { rows, cells, keys: [{ key: "1:name", current: "B" }] },
+  });
+  expect(review?.columns).toEqual(["code", "name"]);
+  expect(review?.zeroBased).toBe(true);
+  expect(review?.rows).toEqual(rows.map((row) => row.values));
+  expect(review?.cells.size).toBe(4);
+  expect(review?.cells.get("0:code")).toMatchObject({
+    pending: false,
+    file: 0,
+    box,
+  });
+  expect(review?.cells.get("1:name")).toMatchObject({
+    pending: true,
+    file: 1,
+    box,
+  });
+  expect(review?.prefill).toEqual({ "1:name": "B" });
+  expect(
+    recordGrid(rows, ["file", "row", "values"], review!.cells).columns,
+  ).toEqual(["code", "name"]);
+  expect(recordGrid(rows, ["values"], review!.cells, ["values"]).rows).toEqual(
+    rows,
+  );
+  expect(rows[0].values.code).toBe("12");
+});
+test("原有平铺行、一基键与显示顺序保持兼容", () => {
+  const rows = [{ row: 1, code: "A", extra: "E" }];
+  const review = recordsReview({
+    schema,
+    data: {
+      rows,
+      keys: [{ key: "1:code", current: "A" }],
+      prefill: { values: { "1:code": "X" } },
+    },
+  });
+  expect(review?.zeroBased).toBe(false);
+  expect(review?.rows).toEqual(rows);
+  expect(review?.columns).toEqual(["code", "extra"]);
+  expect(review?.prefill).toEqual({ "1:code": "X" });
+  expect(review?.cells.get("1:code")?.pending).toBe(true);
 });

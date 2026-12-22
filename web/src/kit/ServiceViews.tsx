@@ -6,7 +6,7 @@ import {
   recordsReview,
   resultLayout,
   useInputPreview,
-  recordColumns,
+  recordGrid,
   type Box,
   type CellInfo,
   type ServiceUi,
@@ -93,6 +93,7 @@ function BoxedImage({
  * Only pending cells are editable (while reviewing); others are read only. */
 function RecordsBoard({
   rows,
+  zeroBased,
   columns,
   cells,
   item,
@@ -104,6 +105,7 @@ function RecordsBoard({
   onChange,
 }: {
   rows: Row[];
+  zeroBased: boolean;
   columns: string[];
   cells: Map<string, CellInfo>;
   item: Row;
@@ -114,9 +116,10 @@ function RecordsBoard({
   values?: Record<string, string>;
   onChange?: (key: string, value: string) => void;
 }) {
+  const keyOf = (r: number, c: string) => `${zeroBased ? r - 1 : r}:${c}`;
   const firstPending =
     rows.findIndex((_, i) =>
-      columns.some((c) => cells.get(`${i + 1}:${c}`)?.pending),
+      columns.some((c) => cells.get(keyOf(i + 1, c))?.pending),
     ) + 1 || 1;
   const [row, setRow] = useState(firstPending);
   const [active, setActive] = useState<string>();
@@ -127,7 +130,7 @@ function RecordsBoard({
       (cell.confidence != null && cell.confidence <= threshold));
   const fileOf = (r: number) => {
     const first = columns
-      .map((c) => cells.get(`${r}:${c}`)?.file)
+      .map((c) => cells.get(keyOf(r, c))?.file)
       .find((f) => f != null);
     return first ?? r - 1;
   };
@@ -143,7 +146,7 @@ function RecordsBoard({
     cell?.querySelector("input")?.focus({ preventScroll: true });
   };
   const boxes = columns.flatMap((c) => {
-    const key = `${row}:${c}`;
+    const key = keyOf(row, c);
     const cell = cells.get(key);
     return cell?.box
       ? [
@@ -157,7 +160,7 @@ function RecordsBoard({
       : [];
   });
   const renderCell = (record: Row, r: number, c: string) => {
-    const key = `${r}:${c}`;
+    const key = keyOf(r, c);
     const cell = cells.get(key);
     const editing = !!(values && onChange && cell?.pending);
     return (
@@ -196,6 +199,11 @@ function RecordsBoard({
         ) : (
           String(record[c] ?? "")
         )}
+        {cell?.flags.map((flag) => (
+          <small key={flag} style={{ marginInlineStart: 8, color: "#a02b1b" }}>
+            {flag}
+          </small>
+        ))}
         {cell?.confidence != null && (
           <small
             style={{
@@ -330,11 +338,6 @@ export function ResultView({
     if (!cells.has(key)) cells.set(key, { flags: [], pending: false });
     return cells.get(key)!;
   };
-  rows.forEach((row, i) => {
-    for (const flag of layout.flags)
-      for (const field of row[flag] ?? [])
-        at(`${i + 1}:${field}`).flags.push(layout.flagLabels[flag] ?? flag);
-  });
   for (const c of (layout.confidence && result[layout.confidence]) || [])
     if (c.row != null && c.field != null) {
       const cell = at(`${c.row}:${c.field}`);
@@ -342,6 +345,20 @@ export function ResultView({
       cell.box = asBox(c.box);
       if (typeof c.file === "number") cell.file = c.file;
     }
+  const base = rows.every((v, i) => v?.row === i) ? 0 : 1;
+  rows.forEach((row, i) => {
+    for (const flag of layout.flags)
+      for (const field of row[flag] ?? [])
+        at(`${i + base}:${field}`).flags.push(layout.flagLabels[flag] ?? flag);
+  });
+  if (Array.isArray(result.pending)) {
+    for (const mark of result.pending) {
+      if (Number.isInteger(mark?.row) && typeof mark?.field === "string")
+        at(`${mark.row}:${mark.field}`).flags.push(
+          layout.flagLabels.pending ?? "待人工复核",
+        );
+    }
+  }
   return (
     <section aria-label="结果">
       {layout.fields
@@ -353,13 +370,7 @@ export function ResultView({
         ))}
       {rows.length > 0 ? (
         <RecordsBoard
-          rows={rows}
-          columns={recordColumns(
-            rows,
-            layout.columns,
-            cells,
-            ui?.result?.columns,
-          )}
+          {...recordGrid(rows, layout.columns, cells, ui?.result?.columns)}
           cells={cells}
           item={item}
           request={request}
@@ -429,6 +440,7 @@ export function RecordsReview({
       </p>
       <RecordsBoard
         rows={review.rows}
+        zeroBased={review.zeroBased}
         columns={review.columns}
         cells={review.cells}
         item={item}

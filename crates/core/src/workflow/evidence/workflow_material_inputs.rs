@@ -213,7 +213,7 @@ impl Engine {
         }
         let value = row.data["value"]
             .pointer(pointer)
-            .ok_or_else(|| err("invalid_params", "材料字段不存在"))?
+            .ok_or_else(|| err("invalid_params", "材料字段不存在。pointer 只填 JSON 指针（例如 /summary），不填产物编号。读取全文请省略 pointer 或传空串。分页保留原 pointer，offset 取上页的 next_offset。"))?
             .clone();
         Ok((row, value, reads))
     }

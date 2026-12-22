@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.pi-deepseek-flash",
+  "revision": 8,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · Pi · DeepSeek Flash",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.pi-deepseek-flash:8",
+  "data": {}
+}

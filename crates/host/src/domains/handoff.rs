@@ -458,15 +458,15 @@ mod build {
         engine: &Engine,
         owner: &str,
         revision: &str,
-    ) -> Result<()> {
+    ) -> Result<Option<Value>> {
         let Some(parent) = ledger::get(engine, &format!("parent:{owner}"))? else {
-            return Ok(());
+            return Ok(None);
         };
         let id = value(&parent.value, "id")?;
         let incoming = ledger::item(engine, &format!("in:{id}"))?;
         let ticket = &incoming.value;
         if ticket["request"]["entry"] != SERVICE_ENTRY {
-            return Ok(());
+            return Ok(None);
         }
         let project = value(&ticket["request"], "destination")?;
         require(
@@ -483,18 +483,26 @@ mod build {
         let tree = scratch.path().join("source");
         let export = provider(&ticket["request"]["entry"])?
             .export_candidate(&root, project, revision, directory, &tree)?;
-        let mut proof =
-            json!({"commit":revision,"source_manifest_digest":export["report"]["manifest_digest"]});
-        build_tree(w, engine, ticket, &tree, scratch.path(), &mut proof, false)
-            .map_err(|e| e.with_context("candidate", json!({"revision":revision,"check":"sdk"})))?;
-        let key = format!("candidate:{id}:{}", configuration_hash(&proof));
-        if let Some(old) = ledger::get(engine, &key)? {
+        // A report binds to exact source content, not a branch or commit
+        // label. Re-export to verify the tree even when reusing a report.
+        let tree_digest = &export["report"]["manifest_digest"];
+        let criteria = super::acceptance::criteria(ticket)?;
+        let toolchain = super::super::trial_toolchain::current()?;
+        let basis = report_basis(ticket, tree_digest, criteria, &toolchain);
+        let key = format!("candidate-report:{id}:{}", configuration_hash(&basis));
+        let mut report = if let Some(old) = ledger::get(engine, &key)? {
             require(
-                old.value["commit"] == proof["commit"]
-                    && old.value["candidate"] == proof["candidate"],
+                old.value["basis"] == basis && old.value["passed"] == true,
                 "原候选核验凭据不匹配",
             )?;
+            let mut reused = old.value;
+            reused["reused"] = json!(true);
+            reused
         } else {
+            let mut proof = json!({"commit":revision,"source_manifest_digest":tree_digest});
+            build_tree(w, engine, ticket, &tree, scratch.path(), &mut proof, false).map_err(
+                |e| e.with_context("candidate", json!({"revision":revision,"check":"sdk"})),
+            )?;
             // The same acceptance tests the delegating side runs on its build.
             let host = std::env::current_exe().map_err(storage)?;
             if let Some(request) = super::acceptance::tests_request(
@@ -512,23 +520,72 @@ mod build {
                     })?;
                 // The Host ran these cases itself: keep its receipt, so the
                 // delegating side can adopt it instead of running them again.
+                require(
+                    toolchain == super::super::trial_toolchain::current()?,
+                    "试装期间工具链发生变化，不能签发回执",
+                )?;
                 super::receipt::keep(
                     engine,
                     ticket,
                     &proof["source_manifest_digest"],
                     &reply["result"],
                     &scratch.path().join("products"),
+                    &toolchain,
                 )?;
+            }
+            require(
+                toolchain == super::super::trial_toolchain::current()?,
+                "候选核验期间工具链发生变化，请重新核对",
+            )?;
+            let report = json!({"report_id":key,"basis":basis,"passed":true,"checked_revision":revision,
+                "checks":{"sdk":true, "contract":true, "public_tests":proof["acceptance_tests"]},
+                "reused":false});
+            let proof_key = format!("candidate:{id}:{}", configuration_hash(&proof));
+            if ledger::get(engine, &proof_key)?.is_none() {
+                engine
+                    .store
+                    .extension_state_put(ledger::NAMESPACE, &proof_key, Some(0), &proof)?;
             }
             engine
                 .store
-                .extension_state_put(ledger::NAMESPACE, &key, Some(0), &proof)?;
-        }
+                .extension_state_put(ledger::NAMESPACE, &key, Some(0), &report)?;
+            report
+        };
         let current = ledger::item(engine, &format!("in:{id}"))?;
         require(
             incoming.revision == current.revision,
             "候选核验期间委托状态变化，请重新核对",
-        )
+        )?;
+        report["revision"] = json!(revision);
+        Ok(Some(report))
+    }
+
+    fn report_basis(ticket: &Value, tree: &Value, criteria: &Value, toolchain: &Value) -> Value {
+        json!({"version":1,"ticket":ticket["id"],"owner":ticket["target_owner"],"source_manifest_digest":tree,
+            "criteria_sha256":configuration_hash(criteria),"definition_digest":ticket["source_basis"]["digest"],
+            "confirmation_id":ticket["source_basis"]["confirmation_id"],"toolchain":toolchain})
+    }
+
+    #[test]
+    fn report_identity_follows_content_authority_and_rules() {
+        let ticket = json!({"id":"t","target_owner":"w","source_basis":{"confirmation_id":"s","digest":"d"}});
+        let basis = |t: &Value, tree: &str, rule: &str, host: &str| {
+            report_basis(
+                t,
+                &json!(tree),
+                &json!({"rule":rule}),
+                &json!({"host_sha256":host}),
+            )
+        };
+        let original = basis(&ticket, "tree", "v1", "h");
+        let mut newer = ticket.clone();
+        newer["revision"] = json!(91);
+        assert_eq!(original, basis(&newer, "tree", "v1", "h"));
+        assert_ne!(original, basis(&ticket, "changed", "v1", "h"));
+        assert_ne!(original, basis(&ticket, "tree", "v2", "h"));
+        assert_ne!(original, basis(&ticket, "tree", "v1", "other"));
+        newer["source_basis"]["confirmation_id"] = json!("replacement");
+        assert_ne!(original, basis(&newer, "tree", "v1", "h"));
     }
 
     pub(in crate::domains) fn attach(

@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.85`，出厂目录版本 `software-development-24`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.87`，出厂目录版本 `software-development-26`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -101,16 +101,16 @@
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v25`**（`software-development.standard-engineering-delivery:25`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v26`**（`software-development.standard-engineering-delivery:26`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
 | `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-analyst-pi-glm-5-3-flash:5` | Pi · GLM 5.3 Flash |
 | `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-architect-pi-glm-5-3-flash:7` | Pi · GLM 5.3 Flash |
-| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-dsh-glm-5-3-flash:15` | DSH · GLM 5.3 Flash |
+| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-dsh-glm-5-3-flash:16` | DSH · GLM 5.3 Flash |
 | `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-pi-glm-5-3-flash:4` | Pi · GLM 5.3 Flash |
 | `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-glm-5-3-flash:6` | OpenCode · GLM 5.3 Flash |
-| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-team-manager-pi-glm-5-3-flash:22` | Pi · GLM 5.3 Flash |
+| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-team-manager-pi-glm-5-3-flash:24` | Pi · GLM 5.3 Flash |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-zcode-glm-5-3-flash:3` | ZCode · GLM 5.3 Flash |
 
 软件开发包与平台全局讨论共用管理员 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1`，默认使用 Pi 与 GLM 5.3 Flash。
@@ -340,3 +340,7 @@ DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e -- tests/browser/software-de
 ```
 
 相关文档：[工程扩展目录](../kernel/engineering-catalog.md) · [领域平台架构](../design/domain-platform.md) · [工作流引擎设计](../design/workflow.md) · [Web Kit 组件参考](../web/kit.md)
+
+### 在途工作临时切换运行环境
+
+对独立根流程，先接管当前主管并确认只剩未启动、已完成或已跳过的步骤。由人类使用 `workflow.change.preview` 预演单条 `{"type":"set_runtime","harness_ref":"…","model_ref":"…"}`，核对计划版本、影响范围及委托后，用相同的变更集和预演摘要执行 `workflow.change.apply`。转换保留原 Agent、技能、工具授权、输入、已完成交付与排队返工的检查点。预演不允许扩权或混入结构修订。确认新计划生效后用 `orchestration.resume` 交接主管，并以实际会话的运行绑定验证。新建流程仍使用项目默认配置。

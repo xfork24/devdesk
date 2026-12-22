@@ -133,7 +133,12 @@ export function recordColumns(
   }
   if (!order.size) return inferred;
   for (const field of inferred) {
-    if (field === "row" && rows.every((v, i) => v?.row === i + 1)) continue;
+    if (
+      field === "row" &&
+      (rows.every((v, i) => v?.row === i + 1) ||
+        rows.every((v, i) => v?.row === i))
+    )
+      continue;
     if (
       field === "pending_fields" &&
       rows.every((v) => Array.isArray(v?.[field]))
@@ -142,6 +147,46 @@ export function recordColumns(
     order.add(field);
   }
   return Array.from(order);
+}
+
+/** Keep wire keys intact when a service numbers its data from zero.
+ * Display positions still count from one. Expand a values map only when
+ * the row sequence and matching cell metadata identify the wire format. */
+export function recordGrid(
+  rows: Row[],
+  inferred: string[],
+  cells: Map<string, CellInfo>,
+  explicit?: string[],
+) {
+  const zeroBased = rows.length > 0 && rows.every((v, i) => v?.row === i);
+  const nested =
+    rows.length > 0 &&
+    rows.every(
+      (v, i) =>
+        v?.row === (zeroBased ? i : i + 1) &&
+        v.values &&
+        typeof v.values === "object" &&
+        !Array.isArray(v.values),
+    ) &&
+    rows.some((v) =>
+      Object.keys(v.values).some((field) => cells.has(`${v.row}:${field}`)),
+    ) &&
+    !explicit?.includes("values");
+  const records = nested
+    ? rows.map(({ values, ...metadata }) => ({
+        ...Object.fromEntries(
+          Object.entries(metadata).filter(
+            ([k]) => !["file", "row"].includes(k) || explicit?.includes(k),
+          ),
+        ),
+        ...values,
+      }))
+    : rows;
+  const fields = nested
+    ? Array.from(new Set(records.flatMap((r) => Object.keys(r))))
+    : inferred;
+  const columns = recordColumns(records, fields, cells, explicit);
+  return { rows: records, columns, zeroBased };
 }
 
 /** Fetch just the selected file, even for rows beyond the first 64. Revoke
@@ -218,13 +263,19 @@ export function recordsReview(interaction: Row, ui?: ServiceUi) {
     if (!cells.has(key)) cells.set(key, { flags: [], pending: false });
     return cells.get(key)!;
   };
-  for (const c of [...all, ...pendingList])
-    if (typeof c.key === "string") {
-      const cell = at(c.key);
-      if (c.confidence != null) cell.confidence = Number(c.confidence);
-      cell.box = asBox(c.box) ?? cell.box;
-      if (typeof c.file === "number") cell.file = c.file;
-    }
+  for (const c of [...all, ...pendingList]) {
+    const key =
+      typeof c?.key === "string"
+        ? c.key
+        : Number.isInteger(c?.row) && typeof c?.field === "string"
+          ? `${c.row}:${c.field}`
+          : undefined;
+    if (!key) continue;
+    const cell = at(key);
+    if (c.confidence != null) cell.confidence = Number(c.confidence);
+    cell.box = asBox(c.box) ?? cell.box;
+    if (typeof c.file === "number") cell.file = c.file;
+  }
   const prefill: Record<string, string> = {
     ...Object.fromEntries(
       pendingList
@@ -234,11 +285,11 @@ export function recordsReview(interaction: Row, ui?: ServiceUi) {
     ...(interaction.data?.prefill?.[answer] ?? {}),
   };
   for (const key of Object.keys(prefill)) at(key).pending = true;
-  const columns = recordColumns(
+  const grid = recordGrid(
     rows,
     Array.from(new Set(rows.flatMap((row: Row) => Object.keys(row ?? {})))),
     cells,
     ui?.interaction?.columns,
   );
-  return { answer, rows: rows as Row[], columns, prefill, cells };
+  return { answer, ...grid, prefill, cells };
 }

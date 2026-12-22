@@ -236,6 +236,27 @@ impl StructuralGrant {
                 changed.insert(prior.entry_step.clone());
             }
         }
+        // A single preview can touch multiple frozen steps. Report all of
+        // them together so the manager does not retry one subset at a time.
+        let locked = after
+            .steps
+            .iter()
+            .filter(|step| {
+                !self.editable_steps.contains(&step.key)
+                    && old
+                        .get(step.key.as_str())
+                        .is_some_and(|source| *source != *step)
+            })
+            .map(|step| step.key.as_str())
+            .take(12)
+            .collect::<Vec<_>>();
+        require(
+            locked.is_empty(),
+            format!(
+                "当前计划不允许改写这些步骤：{}。不要对这些节点重复预演。验收建议可在核对交付时使用，保留已签范围。",
+                locked.join("、")
+            ),
+        )?;
         for step in &after.steps {
             let key = step.key.as_str();
             let prior = old.get(key).copied();
@@ -335,8 +356,8 @@ impl StructuralGrant {
             };
             if let Some(source) = prior {
                 require(
-                    self.editable_steps.contains(key) && step.node_id == source.node_id,
-                    "结构操作改变了未授权节点或节点身份",
+                    step.node_id == source.node_id,
+                    format!("步骤 {key} 的 node_id 必须与原节点一致"),
                 )?;
                 check(source)?;
             } else {

@@ -35,23 +35,29 @@ R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文�
 
 验收标准必须能写成合法的清单。H1 的 spec.lint 和 H1 签署门禁都会做同一项检查（`release/acceptance_criteria.rs::manifest_issues`）：把验收标准固定的包 id、业务、服务块和 `requires_rpc`，拿去对照 `schemas/domain-package.schema.json` 本身来校验。只要有一项不合法，这份合同就无法交付，所以在签署时就拒绝。空的 `operations`、`resources` 跟空列表一样不写入验收标准。
 
+## 设计、实施与评审
+
+同一委托的设计和评审引用任务中的 `facts.acceptance_criteria`。签署前先核对文件、模式、交互与 RPC。状态操作的 `fixed.type_ref` 须与实体类型文件中的完整键一致，例如 `demo.batch:1`。旧首版已签短名仅在唯一的本包同名版本 1 声明下允许等价，例外不适用于新增合同。
+
+实施执行 SDK check 和 ci。Host 在实现检查点核验归档、合同与公开试装，`acceptance_report` 提供结果或具体问题，失败时保留已封存代码。独立评审复查实际变更和覆盖范围，引用通过的证据。发布前重新导出源码计算摘要，只有平台台账中相同委托、归属、签署依据、判据、树和工具链的通过记录可以复用。SDK 编译器、试装器、Schema 和引导代码变化都会使旧报告失效。失败、缺失或无法验证的报告不能放行。
+
 ## 两侧怎么验收
 
 | | 实施方（软件开发） | 委托方（领域接入） |
 |---|---|---|
-| 时机 | 发布源码、开合并请求前的候选核验 | build 步骤组装交付包时 |
+| 时机 | 实现检查点预验，源码推送及开合并请求前确认报告有效 | build 步骤组装交付包时 |
 | R1–R8、R10 | `handoff/acceptance.rs` | `release/service_trial.rs` |
 | R9 | 用 SDK 试装器在隔离 Host 中跑委托里的用例 | 用同一个 SDK 试装器跑同一组用例 |
 | 不通过 | 候选被拒（`candidate_check_failed`），软件主管在软件流程内退回实现 | 归为上游缺陷（`upstream_defect`），委托方主管退回 `implement` 发修改委托 |
 
-- 两侧代码各自独立，不共用验收代码。`crates/host/src/domains/package_acceptance_cases.json` 是两侧测试共用的用例表（委托契约格式，不在运行时使用），两侧对它的结论必须一致。
+- 两侧共享状态操作的比较规则。`crates/host/src/domains/package_acceptance_cases.json` 是两侧测试共用的用例表（委托契约格式，不在运行时使用），两侧对它的结论必须一致。
 - 任何一侧都不得增加本文没有写的规则。新增或修改规则先改本文，再改两侧和 schema。
 
 ## 验收回执：公开用例只跑一次
 
 两侧用同一份标准、同一个试装器、同一个 Host，跑两遍结论必然相同。所以公开用例只在实施方候选核验时由 Host 跑一次，委托方采信 Host 出具的回执。格式见 `schemas/delegation-acceptance-receipt.schema.json`。
 
-- **出具**：候选核验的 R9 试装通过后，Host 把试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，按（委托、源码树摘要）记在实施方台账（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。
+- **出具**：候选核验的 R9 试装通过后，Host 把试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，按委托、源码树、判据和工具链摘要记在实施方台账（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。
 - **随交付回报**：回报时 Host 用合入后的源码树摘要找回执。只有验收标准摘要、源码树摘要、平台（SDK 版本、catalog 摘要、试装器摘要、Host 二进制摘要）都和出具时相同，才把回执写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…}`。
 - **委托方采信**：build 核对回执与委托所存验收标准、收到的交付包、交付证明里的源码树、当前平台是否一致，用例条数是否与标准相同（`release/receipt.rs`）。全部一致就采信回执的试装结果，不再跑公开用例。试装结果里被试归档摘要（未签名候选）改记为交付归档摘要，两者来自同一源码树。有任何不一致就完整重跑。试装记录 `trial.acceptance` 写明 `adopted`（附回执摘要）或 `rerun`（附原因）。
 - 回执只替代重复运行，不增减规则。采信与重跑判据相同，重跑不通过照旧归为上游缺陷。

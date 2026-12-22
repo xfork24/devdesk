@@ -173,6 +173,26 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "set_runtime"
+            },
+            "harness_ref": {
+              "type": "string"
+            },
+            "model_ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "harness_ref",
+            "model_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "set_bindings"
             },
             "bindings": {

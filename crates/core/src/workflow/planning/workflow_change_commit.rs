@@ -205,6 +205,16 @@ impl Engine {
         root.guard_request(c, None)?;
         let changes: WorkflowChangeSet = serde_json::from_value(c.payload["changeset"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
+        if changes
+            .operations
+            .iter()
+            .any(|op| matches!(op, WorkflowChangeOperation::SetRuntime { .. }))
+        {
+            require(
+                matches!(context.actor(), WorkflowActor::Human),
+                "只有人类可切换当前流程运行环境",
+            )?;
+        }
         let (preview, facts) = self.prepare_native_change_preview(&root, &changes)?;
         require(
             c.payload["preview_hash"] == preview.preview_hash,
@@ -704,6 +714,19 @@ impl Engine {
             }
             steps.push(e);
         }
+        let runtime_change = matches!(
+            changes.operations.as_slice(),
+            [WorkflowChangeOperation::SetRuntime { .. }]
+        );
+        if runtime_change {
+            // Keep the queued rework's execution identity, feedback, checkpoint and limits.
+            // Only its prospective plan reference changes. Completed evidence is immutable.
+            for e in &mut steps {
+                if e.status == StepExecutionStatus::Queued {
+                    e.plan_revision_id.clear();
+                }
+            }
+        }
         next.steps = steps;
         let mut frozen = crate::orchestration::freeze_plan_record(
             &mut next,
@@ -773,6 +796,9 @@ impl Engine {
                 used.insert(replacement.id.clone());
                 if replacement.id == original.id {
                     commit.witness(resources.reads.versions().iter().cloned())?;
+                    if runtime_change && original.status == StepExecutionStatus::Queued {
+                        commit.step(&resources, replacement)?;
+                    }
                     if preview.aggregation_updates.contains(&original.step) {
                         commit.new_record(
                             record(

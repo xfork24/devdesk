@@ -371,7 +371,7 @@ impl Engine {
                 e.status,
                 StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation
             ),
-            "评审不在待处置状态",
+            "评审不在待处置状态。已接纳的评审不能作为预演的驳回依据。若是 confirmation_blocked，请按该门禁给出的 recovery 操作处理。",
         )?;
         let review_policy = review
             .instance

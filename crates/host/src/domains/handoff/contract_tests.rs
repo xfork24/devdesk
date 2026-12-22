@@ -64,6 +64,8 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
         .as_str()
         .unwrap();
     assert!(instructions.contains("每个 Task 必须有独立可验证的产品增量"));
+    assert!(instructions.contains("AGENTS.md") && instructions.contains("tests/package.test.mjs"));
+    assert!(!instructions.contains("docs/design/reference/"));
     let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
     assert_eq!(facts["contract"]["baseline_commit"], "7".repeat(40));
     assert_eq!(facts["service_baseline"], "8".repeat(40));
@@ -290,4 +292,21 @@ fn the_service_kind_comes_from_the_package_not_the_service_name() {
     // Declared as a repair, the same name now needs the repaired delivery.
     let wrong = validate(&t, &named).unwrap_err().message;
     assert!(wrong.contains("data.defect"), "{wrong}");
+}
+
+#[test]
+fn delegated_review_material_stays_with_the_source() {
+    for name in [
+        "blueprint",
+        "public_blueprint",
+        "contract",
+        "acceptance_criteria",
+    ] {
+        let mut t = ticket();
+        t["request"]["data"][name] = json!({"private":"sealed-file.png"});
+        let refusal = validate(&t, &entry()).unwrap_err().message;
+        assert!(refusal.contains(&format!("data.{name}")));
+        assert!(!refusal.contains("sealed-file"));
+    }
+    validate(&ticket(), &entry()).unwrap();
 }

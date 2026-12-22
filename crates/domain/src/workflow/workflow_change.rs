@@ -48,6 +48,11 @@ pub enum WorkflowChangeOperation {
         input: String,
         binding: InputBinding,
     },
+    /// Operator-only, instance-local change. No graph or Agent substitution.
+    SetRuntime {
+        harness_ref: Id,
+        model_ref: Id,
+    },
     SetBindings {
         bindings: BTreeMap<Id, Id>,
     },
@@ -77,6 +82,13 @@ impl StepDefinition {
 
 impl WorkflowChangeSet {
     pub fn validate(&self) -> Result<()> {
+        if self
+            .operations
+            .iter()
+            .any(|op| matches!(op, WorkflowChangeOperation::SetRuntime { .. }))
+        {
+            require(self.operations.len() == 1, "实例运行环境只能单独变更")?;
+        }
         require(
             !self.plan_revision_id.is_empty()
                 && !self.reason.trim().is_empty()

@@ -6,6 +6,51 @@ use crate::{
     *,
 };
 
+// delivery_input_references controls rendering, not the visibility of an
+// already supplied input. Always page the consumer's frozen value, never
+// dereference a producer or apply a second pointer to the source.
+fn visible_frozen_port<'a>(
+    step: &StepDefinition,
+    prefix: &str,
+    id: &'a str,
+    pointer: &str,
+) -> Result<Option<&'a str>> {
+    let Some(port) = id.strip_prefix(prefix) else {
+        return Ok(None);
+    };
+    require(
+        pointer.is_empty()
+            && step.inputs.contains_key(port)
+            && (!step.access.workspace_input_internal
+                || step.access.workspace_input.as_deref() != Some(port)),
+        "只能读取当前执行已提供的冻结输入。请使用原始 evidence_source_ref，不另传 pointer。",
+    )?;
+    Ok(Some(port))
+}
+
+#[test]
+fn evidence_refs_only_page_current_explicit_inputs() {
+    let mut step: StepDefinition=serde_json::from_value(json!({
+        "key":"review","name":"review","stage":"review","executor":{"type":"agent"},
+        "inputs":{"feature":{"type":"source","source":{"step":"$input","port":"feature","pointer":"/public"}},
+        "workspace":{"type":"constant","value":"private"}},
+        "access":{"workspace_input_internal":true,"workspace_input":"workspace"}
+    })).unwrap();
+    let prefix = "execution-input:this:";
+    for references in [false, true] {
+        step.access.delivery_input_references = references;
+        let port = |id, pointer| visible_frozen_port(&step, prefix, id, pointer);
+        assert_eq!(
+            port("execution-input:this:feature", "").unwrap(),
+            Some("feature")
+        );
+        assert_eq!(port("execution-input:other:feature", "").unwrap(), None);
+        assert!(port("execution-input:this:feature", "/private").is_err());
+        assert!(port("execution-input:this:unknown", "").is_err());
+        assert!(port("execution-input:this:workspace", "").is_err());
+    }
+}
+
 pub(crate) fn input_evidence_from_manifest(
     execution: &StepExecution,
     manifest: Option<&ConfigurationRecord>,
@@ -157,7 +202,17 @@ impl Engine {
         let catalog = self.store.configuration_snapshot()?;
         let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
+        let (expanded, advice) = match self.domain_reader.as_ref() {
+            Some(reader) if !content_report => {
+                reader.prepare_delivery_lint(resources, &reference, value)?
+            }
+            _ => (None, Vec::new()),
+        };
+        let value = expanded.as_ref().unwrap_or(value);
         let mut report = self.lint_delivery_value(&catalog.state, delivery, value)?;
+        if !advice.is_empty() {
+            report["domain_lint_guidance"] = json!(advice);
+        }
         if let Some(reader) = self.domain_reader.as_ref() {
             let domain_issues = reader.lint_delivery(self, resources, &reference, value)?;
             if !domain_issues.is_empty() {
@@ -289,15 +344,7 @@ impl Engine {
                 )?);
                 continue;
             }
-            if let Some(port) = id.strip_prefix(&input_prefix) {
-                require(
-                    step.access.delivery_input_references
-                        && pointer.is_empty()
-                        && step.inputs.contains_key(port)
-                        && (!step.access.workspace_input_internal
-                            || step.access.workspace_input.as_deref() != Some(port)),
-                    "只能读取原步骤传给 Agent 的冻结文件",
-                )?;
+            if let Some(port) = visible_frozen_port(step, &input_prefix, &id, pointer)? {
                 let value = execution
                     .inputs
                     .get(port)

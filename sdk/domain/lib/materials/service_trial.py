@@ -34,6 +34,35 @@ def page_cell_problems(value, files):
     images (service-page.md). Lists of such cells anywhere at the top level of
     a result or of interaction data (rows, keys, cells) are checked."""
     problems = []
+    rows = (value or {}).get("rows")
+    # A records grid with explicit row IDs and a values map must be able
+    # to address every annotated field. Flat tables keep the default layout.
+    if isinstance(rows, list) and rows and all(
+        isinstance(row, dict) and type(row.get("row")) is int and isinstance(row.get("values"), dict)
+        for row in rows
+    ):
+        first = rows[0]["row"]
+        addresses = {
+            f"{row['row']}:{field}"
+            for pos, row in enumerate(rows)
+            if first in (0, 1) and row["row"] == first + pos
+            for field in row["values"]
+        }
+        for group in ("keys", "cells", "confidence"):
+            entries = value.get(group)
+            if not isinstance(entries, list):
+                continue
+            for i, cell in enumerate(entries):
+                if not isinstance(cell, dict) or "confidence" not in cell:
+                    continue
+                if group != "confidence" and isinstance(cell.get("key"), str):
+                    name = cell["key"]
+                elif type(cell.get("row")) is int and isinstance(cell.get("field"), str):
+                    name = f"{cell['row']}:{cell['field']}"
+                else:
+                    continue
+                if name not in addresses:
+                    problems.append(f"{group}[{i}] 的 {name!r} 无法定位到 rows 的 values，核对行号起点和字段名")
     for key, items in (value or {}).items():
         if not isinstance(items, list):
             continue
@@ -236,7 +265,7 @@ class ServiceClient:
             if row["status"] == "waiting_interaction":
                 task = row["interaction"]
                 cells = page_cell_problems(task.get("data"), len(sample.get("files", [])))
-                require(not cells, "试装交互数据的图片序号不符：" + "；".join(cells[:3]))
+                require(not cells, "试装交互的图片或单元格定位不符：" + "；".join(cells[:3]))
                 require(
                     replies
                     and replies[0]["role"] in ("requester", "reviewer", "approver")
@@ -329,7 +358,7 @@ class ServiceClient:
                         )
                         expected[key] = value
             cells = page_cell_problems(row["result"], len(sample.get("files", [])))
-            require(not cells, "试装结果的图片序号不符：" + "；".join(cells[:3]))
+            require(not cells, "试装结果的图片或单元格定位不符：" + "；".join(cells[:3]))
             evidence["actual"] = self.collect(request_id, row, expected, capture)
         return evidence
 

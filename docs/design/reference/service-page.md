@@ -50,7 +50,7 @@
 | `result.view` | `table`、`fields`、`raw`（原样 JSON） |
 | `result.table` / `columns` / `labels` | 哪个数组作表格、显示哪些列、列名 |
 | `result.fields` | 需要显示的标量结果字段；不写则不显示（避免罗列内部字段） |
-| `result.confidence` | 置信度列表字段，元素为 `{row, field, confidence, box?, file?}`，`row` 从 1 起 |
+| `result.confidence` | 置信度列表字段，元素为 `{row, field, confidence, box?, file?}`，`row` 默认从 1 起。若记录明确连续标号为 0 至 n−1，使用相同的零基行号 |
 | `result.flags` | 每行的标记列表字段及其中文名，列表内是该行需提示的字段名 |
 | `result.threshold` | 低于等于该置信度的格高亮，缺省 0.9 |
 | `interaction.view` | `records`（记录复核网格）或 `form`（通用表单） |
@@ -81,9 +81,9 @@
 
 当交互的答复 schema 含一个“文本映射”属性（`type: object`、`additionalProperties: {type: string}`），且交互数据里有行数组（缺省 `rows`）时，显示为复核网格：
 
-- 每行一条记录，列为记录的字段。
+- 每行一条记录，列为记录的字段。支持平铺行或带连续 `row` 的 `{row, file, values: {...}}`。后者依据格元数据展开业务列。行号默认从 1 起，显式零基行沿用零基的格键和答复键，图片索引始终从 0 起。结果的 `pending` 若给出 `{row, field}` 列表，对应格显示待人工复核。
 - 待确认格：交互数据 `data.keys`（可由 `ui.interaction.cells` 改名）列出的格，元素为 `{key: "<行号>:<字段>", current, confidence, box?, file?}`；或 `data.prefill.<答复属性>` 的键。待确认格高亮、可编辑，显示置信度。
-- 全部格（可选）：`data.cells`，元素为 `{key, confidence, box?, file?}`，用于在图上画出高置信的框。
+- 全部格（可选）：`data.cells`，元素为 `{key, confidence, box?, file?}`，用于在图上画出高置信的框。也可用 `row` 与 `field` 代替 `key`。
 - 预填：`data.prefill` 是一份符合答复 schema 的答复（例如 `{"values": {"1:pile_id_1": "TTF3-21940"}}`），优先于 `keys` 里的 `current`。
 - 提交的答复为 `{<答复属性>: {"<行号>:<字段>": 值}}`，与签署的答复 schema 一致。
 

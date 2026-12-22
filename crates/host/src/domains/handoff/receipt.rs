@@ -13,8 +13,11 @@ use std::{fs, path::Path};
 
 pub(super) const VERSION: u64 = 1;
 
-fn key(id: &str, source_tree: &str) -> String {
-    format!("receipt:{id}:{source_tree}")
+fn key(id: &str, source_tree: &str, criteria: &Value, toolchain: &Value) -> String {
+    format!(
+        "receipt:{id}:{source_tree}:{}",
+        configuration_hash(&(criteria, toolchain))
+    )
 }
 
 /// The receipt of a trial that passed every case of `criteria`.
@@ -88,20 +91,21 @@ fn seal_products(engine: &Engine, project: &str, captured: &Path) -> Result<Valu
 }
 
 /// Keep the receipt of a candidate whose trial passed. The first receipt for a
-/// source tree stands; a later check of the same tree changes nothing.
+/// tree, criteria and toolchain stands. A new toolchain gets a distinct receipt.
 pub(in crate::domains) fn keep(
     engine: &Engine,
     ticket: &Value,
     source_tree: &Value,
     result: &Value,
     captured: &Path,
+    toolchain: &Value,
 ) -> Result<()> {
     let id = value(ticket, "id")?;
     let tree = source_tree
         .as_str()
         .filter(|t| is_digest(t))
         .ok_or_else(|| err("storage", "候选缺少源码树摘要"))?;
-    let key = key(id, tree);
+    let key = key(id, tree, acceptance::criteria(ticket)?, toolchain);
     if ledger::get(engine, &key)?.is_some() {
         return Ok(());
     }
@@ -109,7 +113,7 @@ pub(in crate::domains) fn keep(
     let receipt = issue(
         acceptance::criteria(ticket)?,
         source_tree,
-        super::super::trial_toolchain::current()?,
+        toolchain.clone(),
         result.clone(),
         seal_products(engine, project, captured)?,
     );
@@ -125,7 +129,15 @@ pub(in crate::domains) fn find(engine: &Engine, ticket: &Value, proof: &Value) -
     let Some(tree) = proof["source_manifest_digest"].as_str() else {
         return Ok(absent("交付缺少源码树摘要"));
     };
-    let Some(stored) = ledger::get(engine, &key(id, tree))? else {
+    let toolchain = super::super::trial_toolchain::current()?;
+    let stored = ledger::get(
+        engine,
+        &key(id, tree, acceptance::criteria(ticket)?, &toolchain),
+    )?;
+    let Some(stored) = (match stored {
+        Some(record) => Some(record),
+        None => ledger::get(engine, &format!("receipt:{id}:{tree}"))?,
+    }) else {
         return Ok(absent("交付源码树没有通过候选核验的验收回执"));
     };
     let delivered = value(proof, "archive_sha256")?;
@@ -134,7 +146,7 @@ pub(in crate::domains) fn find(engine: &Engine, ticket: &Value, proof: &Value) -
             &stored.value,
             acceptance::criteria(ticket)?,
             &proof["source_manifest_digest"],
-            &super::super::trial_toolchain::current()?,
+            &toolchain,
             delivered,
         ) {
             Ok(receipt) => receipt,

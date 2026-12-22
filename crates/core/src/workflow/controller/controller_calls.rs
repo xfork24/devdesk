@@ -12,6 +12,19 @@ use crate::{
 
 const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id，或委托派发回执的 id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
 
+fn preview_recovery_hint(error: &mut Error, pending: Option<&Value>) {
+    if pending
+        .and_then(Value::as_array)
+        .is_some_and(|rows| !rows.is_empty())
+    {
+        error.message.push_str("。预演未改变计划。有新的用户输入等待投递，请结束本轮，下一轮先阅读新消息再决定是否需要变更。");
+    } else if error.message == "评审未被拒绝" {
+        error.message.push_str("。不可据此退回上游。已暂停、尚待接纳且自动确认的首轮只读评审，如有具体新反例，可对评审本身一次性调用 workflow.step.rework，reason 引用本轮报告的完整输出 ID 并说明反例。省略 rework、preview_hash、decision_ref。核对结果后恢复调度，独立复审，不能指定结论。");
+    } else {
+        error.message.push_str("。预演未改变计划。先核对 workflow.inspect 的当前计划和冻结节点。仅有核验建议时按原计划继续，缺少新依据时不要重复提交同一变更。");
+    }
+}
+
 impl Engine {
     pub(crate) fn controller_service_reader(
         controller: &WorkflowController,
@@ -924,7 +937,7 @@ impl Engine {
                         })
                         && v["root_instance_id"].as_str() == root
                 }),
-                "原查询跨流程根",
+                "原查询跨流程根。仅能检查当前根及子流程，跨项目委托进度请使用已授权的 query.workflow_delegation",
             )?;
             let mut params = args.clone();
             params["id"] = json!(target);
@@ -937,7 +950,26 @@ impl Engine {
             }
             let mut result = self
                 .workflow_control_query(&method, &params)
-                .ok_or_else(|| err("method_not_found", "未知编排查询"))??;
+                .ok_or_else(|| err("method_not_found", "未知编排查询"))?
+                .map_err(|mut error| {
+                    if matches!(
+                        method.as_str(),
+                        "workflow.change.preview" | "workflow.rework.preview"
+                    ) && matches!(error.code.as_str(), "blocked" | "invalid_params")
+                    {
+                        // Record the hint with the original rejection. Replaying the receipt
+                        // must never re-read the manager's changing inbox.
+                        let pending = one(
+                            self.store.as_ref(),
+                            "controller_pending_inputs",
+                            &call.definition_id,
+                        )
+                        .ok()
+                        .and_then(|page| page.value);
+                        preview_recovery_hint(&mut error, pending.as_ref());
+                    }
+                    error
+                })?;
             if method == "workflow.inspect" && params["decision_ref"].is_null() {
                 for execution in result["runtime"]["steps"]
                     .as_array_mut()
@@ -1075,6 +1107,18 @@ impl Engine {
             &InvocationContext::workflow(actor, Some(controller.project_id))
                 .with_authority(frozen)?,
         )
+        .map_err(|mut error| {
+            if matches!(method.as_str(), "workflow.decision.request" | "workflow.controller.notify" | "workflow.step.rework")
+                && matches!(error.code.as_str(), "blocked" | "not_found" | "conflict" | "invalid_params")
+            {
+                let pending = one(self.store.as_ref(), "controller_pending_inputs", &call.definition_id)
+                    .ok().and_then(|page| page.value);
+                if pending.as_ref().and_then(Value::as_array).is_some_and(|v| !v.is_empty()) {
+                    error.message.push_str("。另有新输入等待投递，请结束本轮。下一轮先阅读新输入并检查当前步骤及版本，不要重复操作已归档的执行。");
+                }
+            }
+            error
+        })
     }
     fn reply_native_controller_calls(&self) -> Result<()> {
         let began = std::time::Instant::now();
@@ -1274,6 +1318,23 @@ fn plan_submission(data: &Value) -> Option<&str> {
         });
     let applied = method == "workflow.change.apply" && data["status"] == "succeeded";
     (failed || applied).then_some(method)
+}
+
+#[test]
+fn preview_recovery_preserves_the_error_and_does_not_leak_queued_input() {
+    let mut error = err("blocked", "冻结节点");
+    preview_recovery_hint(&mut error, Some(&json!([{"data":{"input":"private"}}])));
+    assert_eq!(error.code, "blocked");
+    assert!(error.message.starts_with("冻结节点"));
+    assert!(error.message.contains("结束本轮"));
+    assert!(!error.message.contains("private"));
+    let mut error = err("blocked", "评审未被拒绝");
+    preview_recovery_hint(&mut error, None);
+    assert!(error.message.contains("不可据此退回上游"));
+    let mut error = err("invalid_params", "missing field");
+    preview_recovery_hint(&mut error, Some(&json!([])));
+    assert!(error.message.contains("按原计划继续"));
+    assert!(!error.message.contains("结束本轮"));
 }
 
 #[test]

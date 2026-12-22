@@ -366,6 +366,17 @@ pub struct DomainEntityTypeSpec {
 /// names no capability of its own: a package binds handlers to the hooks of an extension
 /// group, and publishes files in the collections that group declares.
 pub trait DomainReader: Send + Sync {
+    /// A delegated checkpoint may carry a Host-authored acceptance report.
+    /// A failed check leaves the sealed checkpoint available for repair.
+    fn delivery_checkpoint_report(
+        &self,
+        _engine: &crate::Engine,
+        _owner: &str,
+        _revision: &str,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
     /// Check a frozen candidate before a delegated delivery creates an
     /// irreversible external effect. An ordinary owner has no extra gate.
     fn check_delivery_candidate(
@@ -459,6 +470,27 @@ pub trait DomainReader: Send + Sync {
         _resources: &crate::extension_runtime::WorkflowResources,
     ) -> Option<Value> {
         None
+    }
+
+    /// Expand an explicitly requested draft from the current frozen inputs
+    /// before schema checks and digesting. Advice never substitutes for validation.
+    fn prepare_delivery_lint(
+        &self,
+        _resources: &crate::extension_runtime::WorkflowResources,
+        _delivery_ref: &str,
+        _value: &Value,
+    ) -> Result<(Option<Value>, Vec<String>)> {
+        Ok((None, Vec::new()))
+    }
+
+    /// Pure checks on a frozen output port, shared by authoring and sealing.
+    fn validate_delivery_port(
+        &self,
+        _resources: &crate::extension_runtime::WorkflowResources,
+        _port: &str,
+        _value: &Value,
+    ) -> Result<()> {
+        Ok(())
     }
 
     /// Domain-specific static lint checks invoked during `spec.lint` so

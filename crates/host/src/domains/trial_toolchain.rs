@@ -14,9 +14,6 @@ use std::{
     time::SystemTime,
 };
 
-/// The trial runner and the modules it imports.
-const RUNNER_DIR: &str = "lib/materials";
-
 type HostDigest = (PathBuf, u64, Option<SystemTime>, String);
 
 /// The Host binary is large, so it is hashed again only when the file changes.
@@ -59,22 +56,47 @@ fn host_digest() -> Result<String> {
     Ok(digest)
 }
 
+// Version labels alone do not identify locally patched SDKs. Include the
+// package compiler, trial process, schemas and bootstrap in the same receipt.
 fn runner_digest(sdk: &Path) -> Result<String> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(sdk.join(RUNNER_DIR)).map_err(storage)? {
-        let path = entry.map_err(storage)?.path();
-        if path.is_file() {
-            let name = path
+    fn collect(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) -> Result<()> {
+        for entry in fs::read_dir(dir).map_err(storage)? {
+            let entry = entry.map_err(storage)?;
+            let name = entry
                 .file_name()
-                .and_then(|n| n.to_str())
-                .ok_or_else(|| err("storage", "试装器文件名无效"))?
-                .to_owned();
-            files.push((
-                name,
-                MaterialRef::digest(&fs::read(&path).map_err(storage)?),
-            ));
+                .into_string()
+                .map_err(|_| storage("SDK 文件名无效"))?;
+            let key = format!("{prefix}/{name}");
+            let kind = entry.file_type().map_err(storage)?;
+            if kind.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    "__pycache__" | "node_modules" | ".pytest_cache" | ".ruff_cache"
+                ) {
+                    collect(&entry.path(), &key, files)?;
+                }
+            } else if kind.is_file() {
+                files.push((
+                    key,
+                    MaterialRef::digest(&fs::read(entry.path()).map_err(storage)?),
+                ));
+            } else {
+                return Err(storage("SDK 文件必须是普通文件"));
+            }
         }
+        Ok(())
     }
+    let mut files = Vec::new();
+    for name in ["lib", "cli", "worker"] {
+        collect(&sdk.join(name), name, &mut files)?;
+    }
+    let schemas = sdk
+        .ancestors()
+        .take(3)
+        .map(|base| base.join("schemas"))
+        .find(|p| p.is_dir())
+        .ok_or_else(|| storage("SDK 缺少 schemas"))?;
+    collect(&schemas, "schemas", &mut files)?;
     files.sort();
     Ok(configuration_hash(&files))
 }
@@ -115,11 +137,24 @@ mod tests {
     #[test]
     fn a_changed_runner_file_changes_the_runner_digest() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join(RUNNER_DIR);
+        for name in ["cli", "worker", "schemas"] {
+            fs::create_dir(tmp.path().join(name)).unwrap();
+        }
+        let dir = tmp.path().join("lib/materials");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("domain_trial.py"), b"a").unwrap();
         let before = runner_digest(tmp.path()).unwrap();
         fs::write(dir.join("domain_trial.py"), b"b").unwrap();
         assert_ne!(runner_digest(tmp.path()).unwrap(), before);
+        for name in [
+            "lib/package.mjs",
+            "cli/domain.mjs",
+            "schemas/package.json",
+            "worker/bootstrap.mjs",
+        ] {
+            let before = runner_digest(tmp.path()).unwrap();
+            fs::write(tmp.path().join(name), b"changed").unwrap();
+            assert_ne!(runner_digest(tmp.path()).unwrap(), before);
+        }
     }
 }

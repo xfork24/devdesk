@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "bound_operations.rs"]
 mod bound_operations;
+#[path = "runtime_change.rs"]
+mod runtime_change;
 
 // A duration amendment is deliberately narrower than a structural grant.
 // In particular, tools and read permissions must match the fully compiled step.
@@ -473,6 +475,24 @@ impl Engine {
         let instance = &root.instance;
         let receipt_id = format!("workflow-plan-admission:{}", instance.root_instance_id);
         let admission = facts.row(self, "governance", &receipt_id)?;
+        if let [
+            WorkflowChangeOperation::SetRuntime {
+                harness_ref,
+                model_ref,
+            },
+        ] = change.operations.as_slice()
+        {
+            let preview = runtime_change::preview(
+                self,
+                root,
+                &mut facts,
+                change,
+                admission.as_ref(),
+                harness_ref,
+                model_ref,
+            )?;
+            return Ok((preview, facts));
+        }
         let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
         bound_operations::preserve(self, &mut facts, root, &preview)?;
         if let Some(proof) = admission {
@@ -913,6 +933,9 @@ impl Engine {
                         document.stages.push(stage.clone());
                     }
                 }
+                WorkflowChangeOperation::SetRuntime { .. } => {
+                    return Err(err("blocked", "运行环境须单独预演"));
+                }
                 WorkflowChangeOperation::SetBindings { bindings: b } => bindings = b.clone(),
                 WorkflowChangeOperation::SetInputs { inputs: i } => inputs = i.clone(),
                 WorkflowChangeOperation::Waive {
@@ -1236,6 +1259,7 @@ impl Engine {
         candidate.data = json!(source_document);
         candidate.content_hash = content_digest(&candidate.refs, &candidate.data);
         let mut context = crate::frozen_views::selection_configuration(&execution_selection);
+        context["role_runtime_bindings"] = json!(old.plan.role_runtime_bindings);
         context["workflow_ref"] = json!(candidate.id);
         context["base_workflow_ref"] = json!(if adopted.is_some()
             && candidate.id != old.plan.workflow_revision_id

@@ -53,9 +53,25 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     let product = MaterialRef::digest(&bytes);
     std::fs::write(captured.join(&product), &bytes).unwrap();
     let tree = json!(TREE);
-    handoff::receipt::keep(&target, &ticket, &tree, &trial_result(&product), &captured).unwrap();
+    let toolchain = trial_toolchain::current().unwrap();
+    let stale = json!({"runner_sha256":"old"});
+    handoff::receipt::keep(&target, &ticket, &tree, &json!({}), &captured, &stale).unwrap();
+    let query = json!({"source_manifest_digest":TREE,"archive_sha256":DELIVERED});
+    assert_eq!(
+        handoff::receipt::find(&target, &ticket, &query).unwrap()["status"],
+        "absent"
+    );
+    handoff::receipt::keep(
+        &target,
+        &ticket,
+        &tree,
+        &trial_result(&product),
+        &captured,
+        &toolchain,
+    )
+    .unwrap();
     // A second check of the same tree keeps the first receipt.
-    handoff::receipt::keep(&target, &ticket, &tree, &json!({}), &captured).unwrap();
+    handoff::receipt::keep(&target, &ticket, &tree, &json!({}), &captured, &toolchain).unwrap();
 
     // The delivery is built from the same tree.
     let proof = json!({"source_manifest_digest":TREE,"archive_sha256":DELIVERED});
@@ -69,7 +85,6 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     assert_eq!(grant.project_id, delegating);
 
     // The delegating side adopts it and gets the product without a trial.
-    let toolchain = trial_toolchain::current().unwrap();
     let build =
         release::receipt::adopt(&package, &criteria, DELIVERED, &toolchain, Trust::External)
             .unwrap();
@@ -91,8 +106,14 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
             .contains("源码树")
     );
     assert!(
-        ledger::get(&target, &format!("receipt:{id}:{TREE}"))
-            .unwrap()
-            .is_some()
+        ledger::get(
+            &target,
+            &format!(
+                "receipt:{id}:{TREE}:{}",
+                devdesk_domain::configuration_hash(&(&criteria, &toolchain))
+            )
+        )
+        .unwrap()
+        .is_some()
     );
 }

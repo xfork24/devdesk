@@ -496,6 +496,101 @@ fn invalid_standard_shapes_and_wrong_entry_are_rejected() {
 }
 
 #[test]
+fn operator_runtime_change_preserves_evidence_agent_and_queued_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = project_engine(dir.path());
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"验证"}],"steps":[
+            {"key":"evidence","name":"记录结果","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"value":{"type":"constant","value":42}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
+            {"key":"inspect","name":"检查结果","stage":"work","dependencies":["evidence"],"executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},"task_instructions":"检查已封存的结果。","inputs":{"evidence":{"type":"source","source":{"step":"evidence","port":"result"}}}},
+            {"key":"finish","name":"结束","stage":"work","dependencies":["inspect"],"executor":{"type":"control"}}
+        ]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"局部角色重绑"})).unwrap();
+    let role = "software-development.role-analyst:2";
+    let original = "software-development.agent-glm-analyst:12";
+    let root = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{role:original}}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    dispatch(&e, &root, "evidence");
+    tools(&e);
+    accept(&e, &root, "evidence");
+    let before = row(&e, &root);
+    let step = |record: &ConfigurationRecord, key: &str| {
+        record.data["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == key)
+            .unwrap()
+            .clone()
+    };
+    let evidence = step(&before, "evidence");
+    assert_eq!(evidence["status"], "completed");
+    assert!(evidence["outputs"]["result"].is_string());
+    let harness = "builtin-harness-codex-managed:2";
+    let model = "builtin-model-gpt-6-2-sol-high:1";
+    let change = json!({"type":"set_runtime","harness_ref":harness,"model_ref":model});
+    let mut changes = json!({"plan_revision_id":before.data["active_plan_revision_id"],"reason":"仅切换此实例","operations":[change,{"type":"set_inputs","inputs":{}}]});
+    let preview = |value: &Value| {
+        e.query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":value}),
+            1,
+        )
+    };
+    assert!(preview(&changes).is_err());
+    changes["operations"] = json!([change]);
+    let mut invalid = changes.clone();
+    invalid["operations"][0]["model_ref"] = json!("missing:1");
+    assert!(preview(&invalid).is_err());
+    let proof = preview(&changes).unwrap();
+    assert_eq!(proof["affected"], json!([]));
+    command(
+        &e,
+        "workflow.change.apply",
+        Some(&root),
+        json!({"changeset":changes,"preview_hash":proof["preview_hash"]}),
+    )
+    .unwrap();
+    let after = row(&e, &root);
+    assert_ne!(
+        after.data["active_plan_revision_id"],
+        before.data["active_plan_revision_id"]
+    );
+    assert_eq!(step(&after, "evidence"), evidence);
+    assert_eq!(
+        after.data["role_agent_bindings"],
+        before.data["role_agent_bindings"]
+    );
+    assert_eq!(
+        after.data["plan"]["document"],
+        before.data["plan"]["document"]
+    );
+    assert_eq!(
+        after.data["plan"]["role_runtime_bindings"][role],
+        json!({"harness_ref":harness,"model_ref":model})
+    );
+    assert_eq!(
+        step(&after, "inspect")["id"],
+        step(&before, "inspect")["id"]
+    );
+    assert_eq!(
+        step(&after, "inspect")["plan_revision_id"],
+        after.data["active_plan_revision_id"]
+    );
+    assert!(preview(&changes).is_err());
+}
+
+#[test]
 fn changing_a_local_role_keeps_completed_evidence_and_requeues_its_consumers() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());

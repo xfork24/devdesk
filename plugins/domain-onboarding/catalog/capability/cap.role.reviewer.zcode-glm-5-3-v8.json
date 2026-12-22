@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.reviewer.zcode-glm-5-3",
+  "revision": 8,
+  "scope": "global",
+  "name": "Independent Requirements Review Capability · ZCode · GLM 5.3",
+  "role_refs": [
+    "domain-onboarding.role.reviewer:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3:1",
+  "harness_ref": "builtin-harness-zcode-managed:3",
+  "skills": [
+    "domain-onboarding.skill.reviewer:8",
+    "domain-onboarding.skill.reviewer:7",
+    "domain-onboarding.skill.delegation-acceptance:1",
+    "domain-onboarding.skill.reviewer:6"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-workflow-delegation-inspect:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}
