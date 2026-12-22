@@ -3808,6 +3808,18 @@
       "precondition": "host_epoch_and_revision"
     },
     {
+      "method": "POST",
+      "path": "/drain",
+      "access": "lifecycle",
+      "precondition": "current_operator_session_and_host_instance"
+    },
+    {
+      "method": "GET",
+      "path": "/drain",
+      "access": "read",
+      "precondition": "current_operator_session"
+    },
+    {
       "method": "GET",
       "path": "/capabilities",
       "access": "read",

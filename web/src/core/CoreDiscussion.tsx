@@ -59,7 +59,9 @@ export function CoreDiscussion({
           request={request}
           streamGeneration={streamGeneration}
           refresh={refresh}
-          initialRole={project ? undefined : "builtin-devdesk-role-administrator"}
+          initialRole={
+            project ? undefined : "builtin-devdesk-role-administrator"
+          }
           initialSession={session_id}
           initialTurn={turn_id}
           locateDiscussion={(session_id, turn_id) =>
