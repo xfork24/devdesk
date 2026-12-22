@@ -162,8 +162,9 @@ def _run(payload, location):
     except ValueError:
         reply = {}
     if reply.get("started") is not True:
+        cause = str(reply.get("problem") or result.stderr.decode(errors="replace").strip() or "没有输出")
         raise Invalid(
-            "工作台核对用的浏览器没有启动，请检查 Host 配置的浏览器和网页依赖后重试",
+            "工作台核对没有启动，请检查 Host 配置的浏览器和网页依赖后重试：" + cause[:300],
             location,
             "dependency_unavailable",
         )

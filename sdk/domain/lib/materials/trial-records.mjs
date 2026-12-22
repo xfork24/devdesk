@@ -49,6 +49,8 @@ async function open() {
     write: false,
     bundle: true,
     jsx: "automatic",
+    // The check reads marks and values, never the look of a component.
+    loader: { ".css": "empty" },
     define: { "process.env.NODE_ENV": '"production"' },
   });
   const browser = await require("playwright").chromium.launch({
