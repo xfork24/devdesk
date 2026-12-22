@@ -1,7 +1,15 @@
 # 托管文件：由 devdesk-domain template upgrade 整份覆盖，不要手改。CI 的步骤都在 SDK 的 ci 子命令里。
 # 本地和 CI 共用配套 SDK 的校验、解压和依赖准备。
 name: devdesk
-on: [push, pull_request]
+# 同一提交只跑一次：平台的工作分支由合并请求触发，其余分支（含合入后的目标分支）由推送触发。
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - "devdesk/**"
+      - "**-features/*"
+      - "**-tasks/*"
+      - "**-candidates/*"
 permissions:
   contents: read
 jobs:
