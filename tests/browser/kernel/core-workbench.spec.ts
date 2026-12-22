@@ -169,7 +169,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator:3",
+    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",

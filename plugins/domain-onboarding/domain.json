@@ -13,7 +13,7 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.14",
+  "version": "0.5.15",
   "requires": {
     "extensions": [
       "engineering.git/1"
@@ -219,7 +219,7 @@
       "settings"
     ],
     "createLabel": "新建接入项目",
-    "preferredAgentId": "domain-onboarding.agent.role.analyst",
+    "preferredAgentId": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash",
     "className": "intake-shell",
     "catalogClassName": "intake-catalog"
   },

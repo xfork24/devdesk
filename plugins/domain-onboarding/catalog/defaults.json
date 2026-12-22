@@ -1,8 +1,8 @@
 {
   "role_agent_bindings": {
-    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:12",
-    "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst:7",
-    "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:8",
+    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator.pi-glm-5-3-flash:16",
+    "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash:6",
+    "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect.pi-glm-5-3-flash:7",
     "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:10",
     "domain-onboarding.role.operations:1": "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
     "domain-onboarding.role.reviewer:1": "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:7",

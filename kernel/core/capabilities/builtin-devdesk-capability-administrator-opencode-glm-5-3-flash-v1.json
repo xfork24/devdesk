@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-devdesk-skill-platform-improvement:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-inspect:3",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-project-overview:2",
+    "builtin-tool-project-record-read:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "platform"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:2"
+  ]
+}

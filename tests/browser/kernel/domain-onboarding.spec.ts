@@ -19,12 +19,14 @@ const catalog = (path: string) =>
 const defaults = catalog("defaults");
 const bindings = defaults.role_agent_bindings;
 const analyst = bindings["domain-onboarding.role.analyst:1"];
-const capability = catalog(
-  "agent/agent.role.analyst-v" + analyst.split(":")[1],
-).capability_ref;
-const skill = catalog(
-  "capability/cap.role.analyst-v" + capability.split(":")[1],
-).skills[0];
+function catalogRevision(kind: string, ref: string) {
+  const [identity, revision] = ref.split(":");
+  return catalog(
+    `${kind}/${identity.replace(/^domain-onboarding\./, "")}-v${revision}`,
+  );
+}
+const capability = catalogRevision("agent", analyst).capability_ref;
+const skill = catalogRevision("capability", capability).skills[0];
 let files: string;
 test.use({
   forceDomainIframe: true,
@@ -410,6 +412,9 @@ test.describe("接入工作台", () => {
     await expect(frame.getByLabel("讨论角色")).toHaveValue(
       "domain-onboarding.role.analyst",
     );
+    await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
+      analyst,
+    );
     await section("角色与代理");
     await tab("Role");
     await expect(
@@ -418,13 +423,13 @@ test.describe("接入工作台", () => {
     await tab("Agent");
     await frame
       .getByRole("button", {
-        name: /^Domain Business Analyst · Codex · GPT-6\.2 Sol High v\d+ /,
+        name: /^Domain Business Analyst · Pi · GLM 5\.3 Flash v\d+ /,
       })
       .click();
     await tab("Capability");
     await frame
       .getByRole("button", {
-        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v\d+ /,
+        name: /^Domain Business Analysis Capability · Pi · GLM 5\.3 Flash v\d+ /,
       })
       .click();
     await expect(

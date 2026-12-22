@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-dsh-minimax-m3",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+  "data": {}
+}

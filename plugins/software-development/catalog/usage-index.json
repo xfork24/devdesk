@@ -6665,10 +6665,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-gpt-6-2-sol-codex:9",
         "name": "Software Design Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 9,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -7642,6 +7660,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-pi-glm-5-3:4",
         "name": "Requirements Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -7691,6 +7718,15 @@
         "name": "Software Design Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -11524,10 +11560,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-gpt-6-2-sol-codex:9",
         "name": "Software Design Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 9,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -21168,10 +21222,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-gpt-6-2-sol-codex:9",
         "name": "Software Design Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 9,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -46202,6 +46274,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-pi-glm-5-3:4",
         "name": "Requirements Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -46404,6 +46485,15 @@
         "name": "Software Design Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -48667,6 +48757,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-pi-glm-5-3:4",
         "name": "Requirements Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -48869,6 +48968,15 @@
         "name": "Software Design Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -52133,6 +52241,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-pi-glm-5-3:4",
         "name": "Requirements Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -52805,6 +52922,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-pi-glm-5-3:6",
         "name": "Software Design Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -53009,6 +53135,15 @@
         "name": "Software Design Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -56161,6 +56296,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-pi-glm-5-3:6",
         "name": "Software Design Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -57849,6 +57993,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-analyst-pi-glm-5-3-flash:5",
+        "name": "Requirements Analysis Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 5,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-pi-glm-5-3:4",
         "name": "Requirements Analysis Capability · Pi · GLM 5.3",
         "type": "capability",
@@ -58404,6 +58557,15 @@
         "name": "Software Design Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-pi-glm-5-3-flash:7",
+        "name": "Software Design Capability · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 7,
         "scope": "global",
         "path": "/spec_refs/1",
         "kind": "reference"

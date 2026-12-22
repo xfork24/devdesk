@@ -22,6 +22,39 @@ REFERENCE_FIELDS = (
 )
 
 
+def check_agent_matrix(sources, archived):
+    """Check current Agent -> Capability references, including short and legacy names."""
+    six = {"glm-5-3", "glm-5-3-flash", "minimax-m3", "minimax-m3-1-flash", "deepseek-pro", "deepseek-flash"}
+    supported = {
+        "codex": {"gpt-6-2-sol-high"},
+        "dsh": six, "opencode": six, "pi": six,
+        "mcode": {"minimax-m3", "minimax-m3-1-flash"},
+        "zcode": {"glm-5-3", "glm-5-3-flash"},
+    }
+    expected = {(driver, f"builtin-model-{model}") for driver, models in supported.items() for model in models}
+    records = {f"{s['identity']}:{s['revision']}": s for s in sources}
+    latest = {}
+    for key, s in records.items():
+        if key not in archived and (s["identity"] not in latest or s["revision"] > latest[s["identity"]]["revision"]):
+            latest[s["identity"]] = s
+    roles = {f"{s['identity']}:{s['revision']}": set() for s in latest.values() if s["type"] == "role"}
+    for agent in latest.values():
+        if agent["type"] != "agent" or agent["role_ref"] not in roles:
+            continue
+        capability = records[agent["capability_ref"]]
+        harness = capability["harness_ref"].split(":")[0]
+        model = capability["model_ref"].split(":")[0]
+        driver = harness.removeprefix("builtin-harness-").split("-")[0]
+        if agent["role_ref"] not in capability.get("role_refs", [agent["role_ref"]]):
+            raise ValueError(f"{agent['identity']}: capability does not support {agent['role_ref']}")
+        roles[agent["role_ref"]].add((driver, model))
+    for role, actual in roles.items():
+        if missing := sorted(expected - actual):
+            raise ValueError(f"{role}: missing Harness/Model pairs: {missing}")
+    if roles:
+        print(f"check-defaults: {len(roles)} roles x {len(expected)} Harness/Model pairs")
+
+
 def check_catalog(directory, dependencies, domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     owned = {"manifest.json", manifest["defaults"]}
@@ -63,6 +96,7 @@ def check_catalog(directory, dependencies, domain=None):
             for reference in [value] if isinstance(value, str) else value:
                 resolve(reference, source["identity"])
 
+    check_agent_matrix(sources, set(manifest.get("archived_sources", [])))
     defaults = json.loads((directory / manifest["defaults"]).read_text())
     for key, value in defaults.items():
         if key.endswith("_ref"):

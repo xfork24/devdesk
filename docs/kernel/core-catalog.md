@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v19"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、113 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v20"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、162 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -10,12 +10,13 @@
 |---|---|---|
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
-| `sandbox_ref` | `builtin-sandbox-docker:2` | 默认容器沙箱 |
+| `role_agent_bindings` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | 全局管理员使用 Pi 与 GLM 5.3 Flash |
+| `sandbox_ref` | `builtin-sandbox-docker:3` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 118 条）
+## 2. 分类总览（15 类 / 162 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -25,30 +26,30 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 1 | 旧基础测试流程归档 |
 | `delivery_type` | 5 | 基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 2 | 管理员和 Agent 自我改进的能力装配 |
-| `agent` | 1 | 管理员当前修订 |
+| `capability` | 24 | 管理员和 Agent 自我改进的能力装配 |
+| `agent` | 23 | 管理员的 23 种 Harness 和模型组合 |
 | `model` | 7 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
-| `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
+| `sandbox` | 2 | 受管 Docker 沙箱镜像配方的两个修订 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
 | `tool` | 61 | 6 条 `harness.native` 原生工具 + 55 条通用 `platform` 平台工具 |
-| **合计** | **113** | |
+| **合计** | **162** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
 ## 3. 空领域管理员与交付配置（5 类）
 
-Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。下表列出当前管理员及其交付配置。
+Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论与软件开发包默认选择 Pi 与 GLM 5.3 Flash。内核通过 `defaults.json` 的 `role_agent_bindings` 指定管理员。管理员可选 Codex 1 种、DSH、Pi、OpenCode 各 6 种以及 mcode、ZCode 各 2 种模型组合。各组合保留相同的管理技能与平台工具，原生工具随 Harness 选择。下表列出当前管理员及其交付配置。
 
 | 分类 | 源标识与修订 | 名称 | 核心定义 |
 |---|---|---|---|
 | `role` | `builtin-devdesk-role-administrator:2` | DevDesk Manager | 核对记录，在用户授权后操作 |
 | `spec` | `builtin-devdesk-spec-text:1` | 目标交付文档规范 | 核对目标、资料和待确认事项 |
 | `delivery_type` | `builtin-devdesk-delivery-text:1` | 目标交付文档 | 由 Agent 根据输入资料交付 Markdown |
-| `capability` | `builtin-devdesk-capability-administrator:3` | DevDesk Manager · Platform Improvement | 管理员的模型、Harness、技能和工具 |
-| `agent` | `builtin-devdesk-agent-administrator:3` | DevDesk Manager · Platform Improvement | 绑定当前 Role 与 Capability |
+| `capability` | `builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 管理员的模型、Harness、技能和工具 |
+| `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
 
 旧基础测试流程及其 Skill、Delivery、Spec、Standard 已退出目录。随包归档的精确修订用于读取历史执行和支持绑定旧版管理员的领域包。
 
@@ -83,16 +84,16 @@ Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。下表列出
 
 DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配方引用受版本控制的资产，执行用只读挂载中的规范策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
-## 6. Sandbox 定义（`sandbox`，1 条）
+## 6. Sandbox 定义（`sandbox`，2 个修订）
 
 | 字段 | 取值 |
 |---|---|
-| 源标识与修订 | `builtin-sandbox-docker:2`（Docker Sandbox） |
+| 源标识与修订 | `builtin-sandbox-docker:3`（Docker Sandbox，保留修订 2） |
 | `provider` / `runtime_version` | `docker` / `"1"` |
 | `enforcement` | `docker-worker/v1` |
 | `platforms` | `["linux/aarch64", "linux/x86_64"]` |
 | `build.base_image` | `node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` |
-| `build.packages` | `["ca-certificates", "bubblewrap", "python3"]` |
+| `build.packages` | `["ca-certificates", "bubblewrap", "python3", "git"]` |
 
 容器镜像构建时由选定的 Harness 与 Sandbox 源定义组合生成 Dockerfile，并在独立临时构建目录中执行，不复制仓库根目录上下文。
 

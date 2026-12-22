@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-dsh-glm-5-3-flash",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+  "data": {}
+}

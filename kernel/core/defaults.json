@@ -32,5 +32,8 @@
     "spec.lint.workflow_step": [
       "builtin-tool-workflow-spec-lint:1"
     ]
+  },
+  "role_agent_bindings": {
+    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1"
   }
 }

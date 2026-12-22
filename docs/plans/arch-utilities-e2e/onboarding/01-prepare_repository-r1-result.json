@@ -1,0 +1,66 @@
+{
+  "artifact_id": "49c26fba-4a7b-67bf-c1b9-6e7595ba21c7",
+  "delivery": {
+    "delivery_id": "a44822a6-7960-52dc-cf4c-faf9d39aa1da",
+    "delivery_ref": "domain-onboarding.repository_receipt:1",
+    "files": [],
+    "owner": {
+      "domain_id": "domain-onboarding",
+      "project_id": "d4edc287-ed0f-40e7-b34d-f6fd87c92fec",
+      "role": "domain-onboarding.plan.coordinator:1"
+    },
+    "revision": 1,
+    "sha256": "0fd9a30c8a8f9bb503307553815169c8af856ae96de940104a521efef39caf78",
+    "spec_refs": [
+      "domain-onboarding.spec.repository_receipt:1"
+    ],
+    "status": "sealed"
+  },
+  "delivery_ref": "domain-onboarding.repository_receipt:1",
+  "execution_id": "eb74de0e-3666-59c9-e592-b0c1344aad24",
+  "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "input_manifest_ref": "workflow-inputs:eb74de0e-3666-59c9-e592-b0c1344aad24",
+  "port": "result",
+  "provenance": {
+    "call_id": "eb74de0e-3666-59c9-e592-b0c1344aad24",
+    "kind": "platform",
+    "pointer": "",
+    "spec_refs": [
+      "domain-onboarding.spec.repository_receipt:1"
+    ],
+    "tool": "github.repository.prepare",
+    "value_digest": "0fd9a30c8a8f9bb503307553815169c8af856ae96de940104a521efef39caf78"
+  },
+  "spec_validation": {
+    "checker": "spec-primitives/v1",
+    "checks": [
+      {
+        "evidence_required": false,
+        "key": "receipt",
+        "kind": "semantic",
+        "name": "Actual Repository Receipt",
+        "passed": null,
+        "spec_ref": "domain-onboarding.spec.repository_receipt:1",
+        "status": "requires_judgment"
+      }
+    ],
+    "delivery_ref": "domain-onboarding.repository_receipt:1",
+    "format_schema_error": null,
+    "semantic_quality": "requires_judgment",
+    "spec_refs": [
+      "domain-onboarding.spec.repository_receipt:1"
+    ],
+    "structure_valid": true,
+    "value_digest": "0fd9a30c8a8f9bb503307553815169c8af856ae96de940104a521efef39caf78"
+  },
+  "value": {
+    "default_branch": "main",
+    "mode": "create",
+    "operation_id": "c82a58c1-d9d7-cdc2-452e-197e9f52265d",
+    "private": true,
+    "repository": "xfork24/arch-utilities",
+    "repository_id": 1506577594,
+    "revision": "d1f943a41898d80ebb4366698b2bfd3fd737b2e2",
+    "url": "https://github.com/xfork24/arch-utilities"
+  }
+}

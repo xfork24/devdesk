@@ -38,6 +38,204 @@
     ],
     "builtin-devdesk-skill-platform-improvement:1": [
       {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -113,6 +311,204 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -147,6 +543,204 @@
     ],
     "builtin-tool-configuration-catalog:2": [
       {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -169,6 +763,204 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -183,7 +975,62 @@
     "builtin-tool-configuration-transfer-stage:2": [],
     "builtin-tool-configuration-transfer-status:2": [],
     "builtin-tool-configuration-usage:2": [],
-    "builtin-tool-dsh-native:2": [],
+    "builtin-tool-dsh-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-entities-create:1": [],
     "builtin-tool-entities-patch:1": [],
     "builtin-tool-material-inspect:1": [],
@@ -207,13 +1054,340 @@
         }
       }
     ],
-    "builtin-tool-mcode-native:2": [],
-    "builtin-tool-opencode-native:2": [],
+    "builtin-tool-mcode-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-opencode-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-package-prepare:2": [],
     "builtin-tool-package-release:1": [],
-    "builtin-tool-pi-native:2": [],
+    "builtin-tool-pi-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
@@ -225,6 +1399,204 @@
       }
     ],
     "builtin-tool-project-record-read:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
@@ -265,6 +1637,204 @@
     "builtin-tool-workflow-execution-stop:3": [],
     "builtin-tool-workflow-inspect:3": [
       {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -283,6 +1853,204 @@
         "version": 1,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-dsh-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3-1-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
+        "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -307,6 +2075,25 @@
     "builtin-tool-workflow-step-input:3": [],
     "builtin-tool-workflow-step-retry:3": [],
     "builtin-tool-workflow-step-rework:4": [],
-    "builtin-tool-zcode-native:2": []
+    "builtin-tool-zcode-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3-flash:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ]
   }
 }

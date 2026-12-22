@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-mcode-minimax-m3-1-flash",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3.1 Flash",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-mcode-minimax-m3-1-flash:1",
+  "data": {}
+}

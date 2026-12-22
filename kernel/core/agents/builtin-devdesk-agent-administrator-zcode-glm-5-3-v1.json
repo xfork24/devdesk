@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-zcode-glm-5-3",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
+  "data": {}
+}

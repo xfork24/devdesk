@@ -2409,7 +2409,7 @@ function App({
               ]}
               workItemLabel="Feature"
               roleAliases={discussionRoleAliases}
-              preferredAgentId="software-development.agent-gpt-6-2-sol-team-manager"
+              preferredAgentId="software-development.agent-team-manager-pi-glm-5-3-flash"
               showWorkflowReferences
               workflowHref={(session) =>
                 session.feature_id

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-pi-deepseek-pro",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · Pi · DeepSeek Pro",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-pi-deepseek-pro:1",
+  "data": {}
+}

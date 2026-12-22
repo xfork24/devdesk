@@ -1,0 +1,109 @@
+diff --git a/crates/engineering-adapters/src/github/repositories.rs b/crates/engineering-adapters/src/github/repositories.rs
+index 70c03a4f..7206bb0a 100644
+--- a/crates/engineering-adapters/src/github/repositories.rs
++++ b/crates/engineering-adapters/src/github/repositories.rs
+@@ -311,7 +311,13 @@ pub(super) fn prepare(
+                     "建仓请求已发出，但没有收到确认。主管需要核对 GitHub 中的仓库和操作记录；在核对前不会重复建仓",
+                 ));
+             }
+-            if api.call("GET", &endpoint, None)?.is_some() {
++            // GitHub follows renamed repositories. A redirect to a different
++            // full_name does not reserve the old name. Only create by owner/name.
++            if api.call("GET", &endpoint, None)?.is_some_and(|repo| {
++                repo["full_name"].as_str().is_none_or(|name| {
++                    name.is_empty() || name.eq_ignore_ascii_case(&request.repository)
++                })
++            }) {
+                 return Err(err(
+                     "repository_exists",
+                     "这个仓库已经存在，本次没有创建。请在新的接入申请中选择“复用已有仓库”，或填写其他仓库名称",
+@@ -378,6 +384,17 @@ pub(super) fn prepare(
+             })?;
+         // A repository this operation created starts from the package template.
+         if request.mode == RepositoryMode::Create && journal["seed_commit"].is_null() {
++            // On retries the old name may redirect again. Never force-update
++            // a different repository, even if the requested path still resolves.
++            let live = api.call("GET", &endpoint, None)?.unwrap_or_default();
++            require(
++                live["id"] == repository["id"]
++                    && live["full_name"]
++                        .as_str()
++                        .is_some_and(|name| name.eq_ignore_ascii_case(&request.repository))
++                    && live["private"] == request.private,
++                "仓库路径尚未指向本次创建的仓库，请核对仓库编号后重试模板写入",
++            )?;
+             let commit = seed_template(api, &endpoint, branch, &request.repository)?;
+             journal["seed_commit"] = json!(commit);
+             persist(&path, &journal)?;
+@@ -447,7 +464,9 @@ mod tests {
+                     Err(err("repository_creation_rejected", "forbidden").technical_not_applied())
+                 }
+                 ("GET", "user") => Ok(Some(json!({"login":"owner"}))),
+-                ("GET", "repos/owner/new") => Ok(self.exists.then(row)),
++                ("GET", "repos/owner/new") => Ok((self.exists
++                    || self.calls.borrow().iter().any(|c| c == "POST user/repos"))
++                .then(row)),
+                 ("POST", "user/repos") if self.unknown => {
+                     Err(err("needs_reconciliation", "timeout"))
+                 }
+@@ -537,7 +556,7 @@ mod tests {
+                 .count(),
+             4
+         );
+-        assert_eq!(api.calls.borrow().len(), 8);
++        assert_eq!(api.calls.borrow().len(), 9);
+         assert!(
+             prepare(
+                 &api,
+@@ -614,6 +633,51 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+     #[test]
++    fn renamed_repository_never_receives_template_writes() {
++        struct Redirect(Fake, bool);
++        impl RepositoryApi for Redirect {
++            fn call(
++                &self,
++                method: &str,
++                endpoint: &str,
++                body: Option<Value>,
++            ) -> Result<Option<Value>> {
++                if endpoint == "repos/owner/new" && (self.1 || self.0.calls.borrow().is_empty()) {
++                    return Ok(Some(
++                        json!({"id": 9, "full_name":"owner/backup", "private":true}),
++                    ));
++                }
++                self.0.call(method, endpoint, body)
++            }
++        }
++        let root = temp();
++        let mut api = Redirect(
++            Fake {
++                calls: RefCell::default(),
++                exists: false,
++                unknown: false,
++                rejected: false,
++            },
++            true,
++        );
++        let req = request(RepositoryMode::Create);
++        assert!(prepare(&api, &root, &req, "redirect", true).is_err());
++        assert!(!api.0.calls.borrow().iter().any(|c| c.contains("/git/")));
++        api.1 = false;
++        let receipt = prepare(&api, &root, &req, "redirect", false).unwrap();
++        assert_eq!(receipt["repository_id"], 42);
++        assert_eq!(
++            api.0
++                .calls
++                .borrow()
++                .iter()
++                .filter(|c| *c == "POST user/repos")
++                .count(),
++            1
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++    #[test]
+     fn preflight_failure_can_retry_without_reconciliation_writes() {
+         struct Disconnected;
+         impl RepositoryApi for Disconnected {
