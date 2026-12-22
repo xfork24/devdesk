@@ -583,7 +583,7 @@ function NewMatter({
     h(
       "div",
       { className: "intake-files-grid" },
-      input("title", "事项名称", "text", "例如 打桩记录整理"),
+      input("title", "事项名称", "text", "例如 合同归档整理"),
       !draft &&
         h(
           "label",
@@ -631,7 +631,7 @@ function NewMatter({
           h("input", {
             value: packageTitle,
             maxLength: 64,
-            placeholder: "工作台显示的领域包名称，如：打桩日报",
+            placeholder: "工作台显示的领域包名称，如：合同管理",
             onChange: (e) => {
               setPackageTitle(e.target.value);
               changed();
@@ -647,7 +647,7 @@ function NewMatter({
           h("input", {
             value: serviceTitle,
             maxLength: 64,
-            placeholder: "页签显示的服务名称，如：打桩记录日报",
+            placeholder: "页签显示的服务名称，如：合同归档",
             onChange: (e) => {
               setServiceTitle(e.target.value);
               changed();

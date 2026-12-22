@@ -113,7 +113,7 @@
 1. **调用平台能力，不自己实现**：委托里 `service_schema.materials` 授权了哪些材料处理操作，就通过 `{kind:"material", operation:"<操作>", materials:[输入文件 file_id], ...}` 效果调用；结果在下一步的 `receipt` 里。OCR 用 `recognize`：传 `regions:[{key:"<字段>", rect:[x,y,w,h]}]`（相对图片宽高 0–1，每张图 1–12 个区域，每次最多 32 张图，图多时分批），回执里每个区域有 `text`、`confidence`（0–1，可能为空）。worker 沙箱没有网络和模型，严禁自带或模拟识别引擎。
 2. **识别值的置信度与框**：每个字段输出置信度，并把该字段的区域作为 `box:{x,y,w,h}`、所在图片序号 `file` 一起输出；置信度为空按需人工确认处理。
 3. **自动接纳与复核**：按委托写的阈值自动接纳高置信值；只把不超过阈值或识别不出的值放进交互；全部高置信时直接 `complete`，不发起交互。
-4. **交互数据**：交互 `data` 给出 `rows`（各行当前值）、`keys`（待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`）、`cells`（全部格的置信度与框）和 `prefill`（符合 `answer_schema` 的预填答复，例如 `{"values":{"1:pile_id_1":"TTF3-21940"}}`）。
+4. **交互数据**：交互 `data` 给出 `rows`（各行当前值）、`keys`（待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`）、`cells`（全部格的置信度与框）和 `prefill`（符合 `answer_schema` 的预填答复，例如 `{"values":{"<行号>:<字段>":"<当前值>"}}`）。
 5. **结果**：表格类结果用对象数组；置信度列表元素为 `{row, field, confidence, box, file}`；每行的待复核等标记用字段名列表；交付文件按两步文件协议（`file` 效果 `content_base64` → `receipt.file_id` → `complete.files`）。委托写了 `ui`（列名 `labels`、显示字段 `fields`、上传类型 `files.accept`）就原样写进 `service.json` 的 `ui`。
 6. **跨请求的业务状态**（序号、撤销、历史批次）：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。
 7. **本地测试**：按上面的数据约定断言输出（置信度、框、待确认格只含低置信值、全部高置信时不发起交互、连续两次提交的跨请求规则）。

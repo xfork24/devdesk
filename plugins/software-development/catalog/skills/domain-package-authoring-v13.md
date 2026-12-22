@@ -96,7 +96,7 @@
    - SDK 由平台离线提供，不要用 npm install 或 npx 下载。自定义测试沿用 tests/package.test.mjs 的动态导入方式 `await import(process.env.DEVDESK_SDK_TESTING ?? "@devdesk/domain-sdk/testing")`。开发容器及 SDK 测试命令会设置此变量。
 2. 在包根目录运行 `devdesk-domain ci .`，必须 exit 0。它依次做 check（含导入边界和托管文件检查）、test（握手、样例回放和全部 `node:test` 测试）、build，并打印每个服务的契约摘要和代码摘要。修改已有包时加 `--baseline <基线> --changed <服务短名,…>`（见第 2 节 R10）。
 3. 找不到 `devdesk-domain` 时，明确说明"SDK 不可用，未运行 ci/check/build"，并按第 2 节逐项手工核对；这不能代替 SDK 的 `ci`，候选核验仍会用 SDK 构建。
-4. 使用 recognize 时每次 1–8 张，所有图片共用 1–12 个区域，每页按相同 key 返回，按页序和分批偏移还原原图序号。按输入图片数建立行，单页 regions 为空也要保留这一页。至少覆盖双图、空页和超过单次容量的分批。只有明确授权的原件才可交给 material.process 做真实校准。缺少原件时先核对委托提供的公开版式参数，必要时向委托方询问几何信息。禁止索要封存用例、识别真值或将夹具等同于实际 OCR。
+4. 使用平台材料操作时，请求形状、单次数量上限和回执结构以文末 SDK 编写规则为准。输入可能有多件时，按件保持顺序和对应关系，某件没有结果也要保留它的位置。测试至少覆盖多件输入、其中一件无结果、超过单次上限的分批。只有明确授权的原件才可交给 material.process 做真实校准。缺少原件时先核对委托提供的公开参数，必要时向委托方询问。禁止索要封存用例或真值，也不能把夹具等同于真实处理结果。
 5. state_put 有并发重读逻辑时，须明确请求 `on_conflict: "receipt"` 才能收到 conflict 回执。用实际的冲突回执验证重读、旧答复和重复写入的处理。
 
 
@@ -113,15 +113,14 @@
 
 ## 统一服务页面与服务能力（实现每个领域服务时必须满足）
 
-平台从服务契约和服务输出呈现页面。页面能否好用，取决于服务是否按下列约定提供数据——委托请求会逐项写明，逐项实现并写成样例或测试：
+平台从服务契约和服务输出呈现页面。字段、阈值、编号方式、状态名称、人工处理方式和预期值全部取自委托里已签的契约与验收标准，本技能不给业务取值，也不得沿用其他领域包的取值：
 
-1. **调用平台能力，不自己实现**：委托里 `service_schema.materials` 授权了哪些材料处理操作，就通过 `{kind:"material", operation:"<操作>", materials:[输入文件 file_id], ...}` 效果调用；结果在下一步的 `receipt` 里。OCR 用 `recognize`：传 `regions:[{key:"<字段>", rect:[x,y,w,h]}]`（相对图片宽高 0–1，每张图 1–12 个区域，每次最多 32 张图，图多时分批），回执里每个区域有 `text`、`confidence`（0–1，可能为空）。worker 沙箱没有网络和模型，严禁自带或模拟识别引擎。
-2. **识别值的置信度与框**：每个字段输出置信度，并把该字段的区域作为 `box:{x,y,w,h}`（对象；`recognize` 回执的 `rect:[x,y,w,h]` 数组须转换）、所在图片序号 `file`（本次提交图片的序号，**从 0 起**，第 1 张为 0；平台页面按 `images[file]` 取图）一起输出；置信度为空（`null`）按需人工确认处理。试装会核对 `file` 落在 0 到图片数减 1 之间。
-3. **自动接纳与复核**：按委托写的阈值自动接纳高置信值；只把不超过阈值或识别不出的值放进交互；全部高置信时直接 `complete`，不发起交互。
-4. **交互数据**：交互 `data` 给出 `rows`（各行当前值）、`keys`（待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`）、`cells`（全部格的置信度与框）和 `prefill`（符合 `answer_schema` 的预填答复，例如 `{"values":{"1:pile_id_1":"TTF3-21940"}}`）。答复是文本映射 `{"values":{"<行号>:<字段>": 值}}`：只含需更正的格，空字符串表示留空并标「待人工复核」，未出现的格按识别值确认。
-5. **结果**：表格类结果用对象数组；置信度列表元素为 `{row, field, confidence, box, file}`（`row` 从 1 起，`file` 从 0 起，`confidence` 可为 `null`）；每行的待复核等标记用字段名列表；交付文件按两步文件协议（`file` 效果 `content_base64` → `receipt.file_id` → `complete.files`）。委托写了 `ui`（列名 `labels`、显示字段 `fields`、上传类型 `files.accept`）就原样写进 `service.json` 的 `ui`。
-6. **跨请求的业务状态**（序号、撤销、历史批次）：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。实体类型的定义写在 `configurations/entity-types/<名称>.json`（以 `<id>:<修订>` 为键的对象，每个值是 `{"name": "<名称>", "schema": {"type": "object", …}}`），`domain.json` 的 `entity_types` 只写这个路径，不能把定义内联进去。
-7. **本地测试**：按上面的数据约定断言输出（置信度、框、待确认格只含低置信值、全部高置信时不发起交互、连续两次提交的跨请求规则）。
+1. **调用平台能力，不自己实现**：委托里 `service_schema.materials` 授权了哪些材料处理操作，就通过 `{kind:"material", operation:"<操作>", materials:[输入文件 file_id], ...}` 效果调用；结果在下一步的 `receipt` 里。worker 沙箱没有网络和模型，严禁自带或模拟平台能力。
+2. **结果**：按 `output_schema` 原样输出，表格类结果用对象数组。交付文件按两步文件协议（`file` 效果 `content_base64` → `receipt.file_id` → `complete.files`）。委托写了 `ui` 就原样写进 `service.json` 的 `ui`。
+3. **人工参与**：只在契约写明的情形发起交互，不需要人时直接 `complete`。交互 `data` 提供作答所需的内容，`prefill` 是一份符合 `answer_schema` 的预填答复。答复按 `answer_schema` 解析。
+4. **跨请求的业务状态**：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。实体类型的定义写在 `configurations/entity-types/<名称>.json`（以 `<id>:<修订>` 为键的对象，每个值是 `{"name": "<名称>", "schema": {"type": "object", …}}`），`domain.json` 的 `entity_types` 只写这个路径，不能把定义内联进去。
+5. **平台记录复核页（仅当契约要求输出逐格置信度时适用）**：置信度列表元素为 `{row, field, confidence, box, file}`。`row` 默认从 1 起，`confidence` 可为 `null`，`box` 是对象 `{x,y,w,h}`（材料回执里的 `rect` 数组须转换），`file` 是本次提交文件的序号，从 0 起，试装会核对它没有越界。交互 `data` 默认用 `rows` 给出各行当前值，用 `keys` 给出待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`，可选 `cells` 给出全部格。契约的 `ui` 改了字段名时以契约为准。答复是文本映射，只含需更正的格，未出现的格按当前值确认。
+6. **本地测试**：逐条断言已签契约的输出、人工参与条件和跨请求规则。
 
 ## 附：SDK 编写规则
 

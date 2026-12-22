@@ -1,0 +1,22 @@
+{
+  "about": "Names, fields and values of the acceptance samples in tests/e2e. check-defaults refuses them in current skills, roles, specs, workflows, kernel definitions and SDK rules or templates.",
+  "terms": [
+    "打桩",
+    "桩号",
+    "桩基",
+    "piling",
+    "pile_id",
+    "pile-daily",
+    "pilecap",
+    "location_of_work",
+    "installation_load",
+    "final_penetration",
+    "temp_comp_blow",
+    "set_last_10_blows",
+    "TTF3",
+    "SB07-19",
+    "arch-utilities",
+    "施工位置",
+    "双表制表"
+  ]
+}

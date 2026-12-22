@@ -12,13 +12,13 @@ H1 通过后，先查证当前工具和模型能否满足已确认的业务要�
 {
   "destination": "接收软件项目的实际 ID",
   "entry": "sdk.domain-package.v1",
-  "request_key": "daily-report-tool",
+  "request_key": "<稳定的请求标识>",
   "revision": 1,
   "data": {
-    "title": "施工日报工具扩展",
+    "title": "<领域能力名称>",
     "request_revision": 1,
     "initial_requirement": "按 H1 确认的规则与模板实现已定位的能力缺口，交付可独立构建的领域包。",
-    "objectives": "同一项目、日期、工区的两份原始记录生成一份日报。",
+    "objectives": "<本次要交付的业务结果>",
     "scope": "先交付网页上传和下载，不接入外部收发。",
     "constraints": "保持 H1 的模型身份、操作契约、输入和输出格式。",
     "decisions": "列出经确认的分组键、排除项、日期、单位、舍入和错误处理决定。",

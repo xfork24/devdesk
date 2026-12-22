@@ -55,6 +55,31 @@ def check_agent_matrix(sources, archived):
         print(f"check-defaults: {len(roles)} roles x {len(expected)} Harness/Model pairs")
 
 
+def check_neutral(root):
+    """Shared concepts guide every business. Words of an acceptance sample belong
+    in that request's signed contract, never in what all agents and packages read."""
+    terms = json.loads((root / "tests/fixtures/acceptance-sample-terms.json").read_text())["terms"]
+    files = [p for d in ("kernel", "sdk/domain/rules", "sdk/domain/templates", "sdk/domain/lib")
+             for p in (root / d).rglob("*") if p.suffix in (".json", ".md", ".mjs", ".py")]
+    for package in ("domain-onboarding", "software-development"):
+        # Superseded revisions stay readable for old runs and guide no new one.
+        catalog, latest = root / "plugins" / package / "catalog", {}
+        for path in catalog.rglob("*.json"):
+            record = json.loads(path.read_text())
+            if isinstance(record, dict) and "identity" in record:
+                if record["revision"] > latest.get(record["identity"], (0,))[0]:
+                    latest[record["identity"]] = (record["revision"], path, record)
+        for _, path, record in latest.values():
+            files.append(path)
+            if body := (record.get("data") or {}).get("body_file"):
+                files.append(path.parent / body)
+    hits = [f"{p.relative_to(root)}: {term}" for p in files if "node_modules" not in p.parts
+            for text in [p.read_text(errors="ignore").lower()] for term in terms if term.lower() in text]
+    if hits:
+        raise ValueError("acceptance sample wording in shared content:\n  " + "\n  ".join(sorted(hits)))
+    print(f"check-defaults: {len(files)} shared files carry no acceptance sample wording")
+
+
 def check_catalog(directory, dependencies, domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     owned = {"manifest.json", manifest["defaults"]}
@@ -136,5 +161,6 @@ if __name__ == "__main__":
         engineering = check_catalog(ROOT.parent / "kernel/engineering", set())
         check_catalog(ROOT / "software-development/catalog", core | engineering, "software-development")
         check_catalog(ROOT / "domain-onboarding/catalog", core | engineering, "domain-onboarding")
+        check_neutral(ROOT.parent)
     except (OSError, KeyError, ValueError) as error:
         raise SystemExit(f"check-defaults: {error}") from error
