@@ -579,6 +579,42 @@
       ],
       "additionalProperties": false
     },
+    "ProviderWait": {
+      "description": "A provider refused this work without any effect; the Host resends it at wake_at.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "limit", "since", "wake_at", "attempts", "resumes"],
+      "properties": {
+        "state": { "enum": ["waiting", "resumed"] },
+        "limit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "scope", "effect"],
+          "properties": {
+            "kind": { "enum": ["quota", "throttled", "auth", "balance", "platform"] },
+            "scope": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["provider"],
+              "properties": {
+                "provider": { "type": "string" },
+                "account": { "type": "string" },
+                "model": { "type": "string" }
+              }
+            },
+            "effect": { "enum": ["none", "unknown"] },
+            "code": { "type": "string" },
+            "resets_at": { "type": "integer", "minimum": 0 },
+            "retry_after_ms": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "since": { "type": "integer", "minimum": 0 },
+        "wake_at": { "type": "integer", "minimum": 0 },
+        "attempts": { "type": "integer", "minimum": 0 },
+        "resumes": { "type": "integer", "minimum": 0 },
+        "turn_id": { "type": "string" }
+      }
+    },
     "WorkflowController": {
       "type": "object",
       "properties": {
@@ -669,6 +705,8 @@
         "delivery_id": {
           "type": "string"
         },
+        "resume_at": { "type": "integer", "minimum": 0 },
+        "provider_wait": { "$ref": "#/$defs/ProviderWait" },
         "run_state": {
           "type": "string"
         },

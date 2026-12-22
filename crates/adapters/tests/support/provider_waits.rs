@@ -702,7 +702,7 @@ fn a_manager_that_cannot_restart_does_not_stop_its_neighbour() {
             })
             .unwrap();
         let second = start(&e, document());
-        cmd(
+        let neighbour = cmd(
             &e,
             "orchestration.open",
             Some(&second),
@@ -720,5 +720,88 @@ fn a_manager_that_cannot_restart_does_not_stop_its_neighbour() {
                 .contains("更正后请恢复经理")
         );
         assert!(provider.requests() > 1, "the neighbour works");
+
+        // Opened by hand and without a driver, it still wakes up from a wait of its own.
+        let neighbour = neighbour["id"].as_str().unwrap();
+        provider.refuse([Turn::Refused(quota(Some(clock.now() + HOUR)))]);
+        cmd(
+            &e,
+            "orchestration.input",
+            Some(neighbour),
+            json!({"epoch":controller(&e, neighbour)["epoch"],"input":"继续"}),
+        )
+        .unwrap();
+        drive(&e, 8);
+        let held = controller(&e, neighbour);
+        assert_eq!(held["run_state"], "rate_limited", "{held}");
+        clock.set(held["resume_at"].as_u64().unwrap());
+        drive(&e, 6);
+        let woken = controller(&e, neighbour);
+        assert_ne!(woken["run_state"], "rate_limited", "{woken}");
+        assert_eq!(woken["epoch"], held["epoch"].as_u64().unwrap() + 1);
+    });
+}
+
+/// The sender sees why its delegation stands still, and gets the time back.
+#[test]
+fn a_delegation_shows_the_receivers_wait_and_its_deadline_stands_still() {
+    use workflow_delegation::{NAMESPACE, hold_for_provider, item};
+    with_clock(|clock| {
+        let provider = Arc::new(Provider::default());
+        let (sender, receiver) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let source = engine(sender.path());
+        start(&source, document());
+        let (target, root) = worker(receiver.path(), &provider);
+        let deadline = clock.now() + 2 * HOUR;
+        let id = "a".repeat(64);
+        let ticket = json!({"id":id,"status":"running","root":"sender-root","deadline":deadline,
+            "target_root":root,"target_owner":"owner","events":[]});
+        let put = |e: &Engine, key: String, value: &Value| {
+            e.store
+                .extension_state_put(NAMESPACE, &key, None, value)
+                .unwrap()
+        };
+        put(&source, format!("out:{id}"), &ticket);
+        put(&target, format!("in:{id}"), &ticket);
+        put(
+            &target,
+            "parent:owner".into(),
+            &json!({"id":id,"deadline":deadline}),
+        );
+        let sync = || {
+            let out = item(&source, &format!("out:{id}")).unwrap();
+            hold_for_provider(&source, &target, &out).unwrap().value
+        };
+        assert_eq!(sync(), ticket, "nothing waits yet");
+        provider.refuse([Turn::Refused(quota(Some(clock.now() + 5 * HOUR)))]);
+        drive(&target, 6);
+        let wake = wake_at(&step(&target, &root));
+        // The Host may look only after the original deadline has passed.
+        clock.advance(3 * HOUR);
+        let held = sync();
+        assert_eq!(held["status"], "running");
+        assert_eq!(held["provider_wait"]["kind"], "quota");
+        assert_eq!(held["provider_wait"]["wake_at"], wake);
+        assert_eq!(held["deadline"], wake + 2 * HOUR);
+        assert_eq!(
+            item(&target, &format!("in:{id}")).unwrap().value["deadline"],
+            wake + 2 * HOUR
+        );
+        assert_eq!(
+            item(&target, "parent:owner").unwrap().value["deadline"],
+            wake + 2 * HOUR
+        );
+        let revision = item(&source, &format!("out:{id}")).unwrap().revision;
+        assert_eq!(sync(), held);
+        assert_eq!(
+            item(&source, &format!("out:{id}")).unwrap().revision,
+            revision,
+            "an unchanged wait writes nothing"
+        );
+        clock.set(wake);
+        drive(&target, 1);
+        let resumed = sync();
+        assert!(resumed["provider_wait"].is_null());
+        assert_eq!(resumed["deadline"], clock.now() + 2 * HOUR);
     });
 }

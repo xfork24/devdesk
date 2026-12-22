@@ -1178,6 +1178,13 @@ impl Engine {
         let latest = one(self.store.as_ref(), "session_latest_turn", session)?;
         let workers = one(self.store.as_ref(), "session_live_workers", session)?;
         let inputs = one(self.store.as_ref(), "session_input_state", session)?;
+        let driven = driver.as_ref().and_then(|driver| driver.value.as_ref());
+        let ours = driven.is_some_and(|driver| {
+            agent_driver(&driver["data"]["mode"]) && driver["data"]["controller_id"] == row.id
+        });
+        if limited && driven.is_some() && !ours {
+            return Err(err("blocked", "流程已由其他方式调度"));
+        }
         let runnable = match &root {
             Some(root) => {
                 !root.instance.paused
@@ -1186,13 +1193,8 @@ impl Engine {
                         root.instance.status,
                         StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
                     )
-                    && driver
-                        .as_ref()
-                        .and_then(|driver| driver.value.as_ref())
-                        .is_some_and(|driver| {
-                            agent_driver(&driver["data"]["mode"])
-                                && driver["data"]["controller_id"] == row.id
-                        })
+                    // A manager opened by hand works without a driver.
+                    && (ours || (limited && driven.is_none()))
             }
             None => limited && original.planning.is_some(),
         };

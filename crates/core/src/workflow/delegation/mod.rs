@@ -16,7 +16,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 mod observed;
+mod provider_wait;
 mod thread;
+pub use provider_wait::hold_for_provider;
 pub use thread::{QUESTION_KINDS, REFERENCE_TYPES};
 pub(crate) mod service;
 pub(crate) use service::attach_service_results;
@@ -195,6 +197,7 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
         "diagnostic":row.value["diagnostic"], "source_basis":without_file_content(&row.value["source_basis"]),
+        "deadline":row.value["deadline"], "provider_wait":row.value["provider_wait"],
         "progress":row.value["progress"], "service":row.value["service_origin"]["service"],
         "service_stop":row.value["service_stop"].as_bool(), "stop_receipt":row.value["stop_receipt"],
         "delivery":row.value["delivery"].as_str(),
