@@ -31,6 +31,8 @@ pub(crate) struct ManagerActions {
     pub due: usize,
     /// Entries someone or something else will move.
     pub held: usize,
+    /// Why a silent run stops here: all that is left waits for a person nobody asked.
+    pub stop: Option<String>,
     /// Changes when the offers, the holds or the workflow's own events change.
     pub basis: String,
 }
@@ -219,6 +221,7 @@ impl Engine {
                     covered: &covered,
                     approvals: &approvals,
                     delegations: &delegations,
+                    agent_driven: driver.value.is_some(),
                 };
                 let mut phases = BTreeSet::new();
                 for execution in &member.instance.steps {
@@ -228,19 +231,22 @@ impl Engine {
                         StepOutlook::Held(item) => waiting.push(item),
                         StepOutlook::Open { entries, held } => {
                             let mut usable = false;
+                            let mut moves_without_us = true;
                             for entry in entries {
                                 if let Some(phase) = entry["phase"].as_str()
                                     && !phases.insert(phase.to_owned())
                                 {
                                     usable = true;
+                                    moves_without_us = false;
                                     continue;
                                 }
                                 if let Some(entry) = allowance.offer(entry) {
                                     usable = true;
+                                    moves_without_us &= entry["optional"] == true;
                                     offers.push(entry);
                                 }
                             }
-                            if !usable {
+                            if !usable || moves_without_us {
                                 waiting.push(held);
                             }
                         }
@@ -279,6 +285,9 @@ impl Engine {
             "这是现在允许的全部动作。arguments 原样照抄，只补 fill 列出的字段。waiting 里的事项由 unblocked_by 所写的事件唤醒，不要催办、预演或重试。refused 里的调用在状态变化前会被再次拒绝。"
         );
         let held = view["waiting"].as_array().map_or(0, Vec::len);
+        let stop = (due == 0)
+            .then(|| silent_stop(view["waiting"].as_array().map_or(&[][..], Vec::as_slice)))
+            .flatten();
         let keys = view["available"]
             .as_array()
             .into_iter()
@@ -290,6 +299,7 @@ impl Engine {
             view,
             due,
             held,
+            stop,
             basis,
         })
     }
@@ -398,6 +408,19 @@ impl Engine {
     }
 }
 
+/// The reasons a silent run cannot go on without a person, when nothing else moves it.
+fn silent_stop(waiting: &[Value]) -> Option<String> {
+    let reasons = waiting
+        .iter()
+        .map(|entry| {
+            (entry["stops_silent_run"] == true)
+                .then(|| entry["missing"].as_str())
+                .flatten()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!reasons.is_empty()).then(|| format!("静默流程停在需要人决定的事项：{}", reasons.join("；")))
+}
+
 /// Takes the refused offers out of the list while nothing has changed since.
 fn withhold_refused(
     controller: &WorkflowController,
@@ -451,6 +474,19 @@ mod tests {
         .unwrap();
         controller.checkpoint = json!({"refusals":[{"offer":offer_key(entry),"head":head,"code":code,"message":"拒绝原因"}]});
         controller
+    }
+
+    #[test]
+    fn a_silent_run_stops_only_when_nothing_but_a_person_can_move_it() {
+        let person = json!({"stops_silent_run":true,"missing":"「签核」有待决问题"});
+        let running = json!({"missing":"本轮执行结果"});
+        assert!(
+            silent_stop(std::slice::from_ref(&person))
+                .unwrap()
+                .contains("「签核」有待决问题")
+        );
+        assert_eq!(silent_stop(&[person, running]), None);
+        assert_eq!(silent_stop(&[]), None);
     }
 
     #[test]

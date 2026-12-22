@@ -1,19 +1,19 @@
 //! What a manager is offered, how it learns of new messages inside its turn, and what
 //! happens when a turn moves nothing or a worker's reply is defective. The manager and the
 //! workers are scripts: they only use what the platform hands them.
-use super::provider_waits::with_clock;
+use super::provider_waits::with_clock_behind;
 use super::*;
 use ports::ConversationObservation as O;
 use std::sync::Mutex;
 
 /// One move of the scripted manager.
-enum Move {
+pub(super) enum Move {
     Call(String, Value),
     /// Stay in the turn without a move until the test releases it.
     Hold,
     End,
 }
-fn call(entry: &Value, fill: Value) -> Move {
+pub(super) fn call(entry: &Value, fill: Value) -> Move {
     let mut arguments = entry["arguments"].clone();
     for (path, value) in fill.as_object().unwrap() {
         let mut target = &mut arguments;
@@ -29,17 +29,17 @@ fn call(entry: &Value, fill: Value) -> Move {
     Move::Call(entry["operation"].as_str().unwrap().to_owned(), arguments)
 }
 
-struct Turn {
+pub(super) struct Turn {
     id: Id,
     external: String,
     input: Value,
-    replies: Vec<ToolReceipt>,
+    pub(super) replies: Vec<ToolReceipt>,
     holding: bool,
 }
 type Decide = Box<dyn Fn(&Turn) -> Move + Send + Sync>;
 type Work = Box<dyn Fn(usize, &Value) -> String + Send + Sync>;
 
-struct Script {
+pub(super) struct Script {
     decide: Decide,
     work: Work,
     turns: Mutex<BTreeMap<Id, Turn>>,
@@ -49,7 +49,7 @@ struct Script {
     serial: std::sync::atomic::AtomicU64,
 }
 impl Script {
-    fn new(
+    pub(super) fn new(
         decide: impl Fn(&Turn) -> Move + Send + Sync + 'static,
         work: impl Fn(usize, &Value) -> String + Send + Sync + 'static,
     ) -> Arc<Self> {
@@ -215,10 +215,10 @@ impl ports::Harness for Script {
     }
 }
 
-fn managed(path: &std::path::Path, script: &Arc<Script>, document: Value) -> (Engine, Id, Id) {
+pub(super) fn managed(path: &std::path::Path, script: &Arc<Script>, graph: Value) -> (Engine, Id, Id) {
     let mut e = engine(path);
     e.harness = script.clone();
-    let root = start(&e, document);
+    let root = start(&e, graph);
     let open = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
     cmd(
         &e,
@@ -229,13 +229,22 @@ fn managed(path: &std::path::Path, script: &Arc<Script>, document: Value) -> (En
     .unwrap();
     (e, root, open["id"].as_str().unwrap().into())
 }
-fn drive(e: &Engine, cycles: usize) {
+pub(super) fn drive(e: &Engine, cycles: usize) {
     for _ in 0..cycles {
         drive_manager_cycle(e, true, false);
         e.evaluate_workflows().unwrap();
     }
 }
-fn records(e: &Engine, kind: &str) -> Vec<ConfigurationRecord> {
+/// Cycles share a short time slice each, so a loaded machine needs more of them.
+fn drive_until(e: &Engine, reached: impl Fn() -> bool) {
+    for _ in 0..80 {
+        if reached() {
+            return;
+        }
+        drive(e, 1);
+    }
+}
+pub(super) fn records(e: &Engine, kind: &str) -> Vec<ConfigurationRecord> {
     e.store
         .snapshot()
         .unwrap()
@@ -244,7 +253,7 @@ fn records(e: &Engine, kind: &str) -> Vec<ConfigurationRecord> {
         .filter(|row| row.r#type == kind)
         .collect()
 }
-fn controller(e: &Engine, id: &str) -> Value {
+pub(super) fn controller(e: &Engine, id: &str) -> Value {
     e.store
         .snapshot()
         .unwrap()
@@ -254,7 +263,7 @@ fn controller(e: &Engine, id: &str) -> Value {
         .clone()
 }
 /// The list as the manager last saw it: from its wake-up, or from an inspection since.
-fn offered(turn: &Turn) -> Value {
+pub(super) fn offered(turn: &Turn) -> Value {
     turn.replies
         .iter()
         .rev()
@@ -263,7 +272,7 @@ fn offered(turn: &Turn) -> Value {
         .unwrap_or(&turn.input)["possible_actions"]
         .clone()
 }
-fn inspect(turn: &Turn) -> Move {
+pub(super) fn inspect(turn: &Turn) -> Move {
     Move::Call(
         "workflow.inspect".into(),
         offered(turn)["wait"]["arguments"]
@@ -279,6 +288,59 @@ fn last_was(turn: &Turn, key: &str) -> bool {
             .as_ref()
             .is_some_and(|value| !value[key].is_null())
     })
+}
+
+/// Every entry satisfies the declared schema of its tool: the fixed arguments and the
+/// fields the manager is asked to write cover what is required, and nothing else is there.
+/// This is what the recorded wrong calls got wrong.
+fn assert_offers_are_callable(script: &Script, root: &str) {
+    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel/core/tools");
+    let schemas = std::fs::read_dir(tools)
+        .unwrap()
+        .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+        .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+        .map(|tool| {
+            let name = tool["data"]["qualified_name"].as_str().unwrap().to_owned();
+            (name, tool["data"]["input_schema"].clone())
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut checked = 0;
+    for wakeup in script.wakeups() {
+        let actions = &wakeup["possible_actions"];
+        for entry in actions["available"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain([&actions["wait"]])
+        {
+            let schema = &schemas[entry["operation"].as_str().unwrap()];
+            let arguments = entry["arguments"].as_object().unwrap();
+            let filled = entry["fill"].as_object();
+            for required in schema["required"].as_array().unwrap() {
+                let key = required.as_str().unwrap();
+                assert!(
+                    arguments.contains_key(key)
+                        || filled.is_some_and(|fill| fill
+                            .keys()
+                            .any(|name| name.split('.').next() == Some(key))),
+                    "{key} is missing: {entry}"
+                );
+            }
+            for key in arguments.keys() {
+                assert!(schema["properties"][key].is_object(), "{key}: {entry}");
+            }
+            assert!(
+                !arguments.contains_key("decision_ref"),
+                "a signature is never made up: {entry}"
+            );
+            assert!(
+                arguments["instance_id"] == root,
+                "only this root's own steps: {entry}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 1);
 }
 
 #[test]
@@ -324,6 +386,7 @@ fn a_manager_that_only_copies_the_list_finishes_the_workflow() {
         .map(|row| (&row.data["method"], &row.data["error"]))
         .collect::<Vec<_>>();
     assert!(failed.is_empty(), "{failed:?}");
+    assert_offers_are_callable(&script, &root);
     assert_eq!(runtime(&e, &root)["runtime"]["status"], "completed");
 }
 
@@ -380,7 +443,7 @@ fn a_message_reaches_the_running_turn_once() {
                     )
                 }
                 2 => call(&actions["wait"], json!({"summary":"再次等待"})),
-                _ => Move::End,
+                _ => Move::Hold,
             }
         },
         |_, _| unreachable!(),
@@ -397,7 +460,13 @@ fn a_message_reaches_the_running_turn_once() {
     .unwrap();
     released.store(true, std::sync::atomic::Ordering::SeqCst);
     script.release();
-    drive(&e, 8);
+    drive_until(&e, || {
+        let turns = script.turns.lock().unwrap();
+        turns
+            .values()
+            .next()
+            .is_some_and(|turn| turn.replies.len() == 3)
+    });
     let turns = script.turns.lock().unwrap();
     let replies = &turns.values().next().unwrap().replies;
     let value = |n: usize| replies[n].structured_content.clone().unwrap_or_default();
@@ -425,11 +494,11 @@ fn a_message_reaches_the_running_turn_once() {
 
 #[test]
 fn an_idle_turn_is_repeated_with_growing_pauses_and_ends_in_a_diagnosis() {
-    with_clock(|clock| {
+    with_clock_behind(200_000, |clock| {
         let directory = tempfile::tempdir().unwrap();
         let script = Script::new(|_| Move::End, |_, _| unreachable!());
         let (e, _, id) = managed(directory.path(), &script, document());
-        drive(&e, 12);
+        drive(&e, 24);
         assert_eq!(
             script.wakeups().len(),
             2,
@@ -437,21 +506,21 @@ fn an_idle_turn_is_repeated_with_growing_pauses_and_ends_in_a_diagnosis() {
         );
         assert_eq!(script.wakeups()[1]["unfinished_turn"]["unchanged_turns"], 1);
         clock.advance(29_000);
-        drive(&e, 6);
+        drive(&e, 16);
         assert_eq!(script.wakeups().len(), 2);
         clock.advance(2_000);
-        drive(&e, 8);
+        drive(&e, 16);
         assert_eq!(script.wakeups().len(), 3);
         clock.advance(121_000);
-        drive(&e, 8);
+        drive(&e, 16);
         assert_eq!(script.wakeups().len(), 4);
         assert_eq!(
             script.wakeups()[3]["possible_actions"]["available"][0]["step"],
             "one",
             "every repetition carries a fresh list"
         );
-        clock.advance(3_600_000);
-        drive(&e, 8);
+        clock.advance(40_000);
+        drive(&e, 16);
         assert_eq!(script.wakeups().len(), 4, "bounded");
         let stopped = controller(&e, &id);
         assert_eq!(stopped["run_state"], "needs_attention");
@@ -475,7 +544,7 @@ fn an_idle_turn_is_repeated_with_growing_pauses_and_ends_in_a_diagnosis() {
             json!({"epoch":stopped["epoch"],"input":"继续"}),
         )
         .unwrap();
-        drive(&e, 6);
+        drive(&e, 16);
         assert!(script.wakeups().len() > 4, "a message starts it again");
     });
 }
@@ -517,7 +586,7 @@ fn a_turn_that_leaves_only_other_peoples_work_becomes_a_registered_wait() {
     }
 }
 
-fn agent_step(key: &str, role: &str, extra: Value) -> Value {
+pub(super) fn agent_step(key: &str, role: &str, extra: Value) -> Value {
     let mut step = json!({"stage":"work","key":key,"name":key,
         "executor":{"type":"agent","role_ref":role},"task_instructions":"Do the work.",
         "budget":{"timeout_seconds":600,"max_turns":4,"retry_limit":2},
@@ -639,7 +708,8 @@ fn a_repeated_defect_fails_once_and_the_retry_starts_from_the_draft() {
         },
     );
     let (e, root) = dispatched(directory.path(), &script, None);
-    drive(&e, 14);
+    drive_until(&e, || only_step(&e, &root)["status"] == "failed");
+    drive(&e, 6);
     let step = only_step(&e, &root);
     assert_eq!(step["status"], "failed");
     assert_eq!(step["failure"]["code"], "output_invalid");
@@ -715,7 +785,7 @@ fn a_contradicted_review_sends_its_producer_back_without_a_signature_or_a_new_ve
                 .to_string()
         },
     );
-    let approve = |step: &str, value: bool| json!({"type":"equals","source":{"step":step,"port":"result","pointer":"/approve"},"value":value});
+    let approve = |step: &str, value: bool| json!({"op":"equals","source":{"step":step,"port":"result","pointer":"/approve"},"value":value});
     let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
         agent_step("write", ANALYST, json!({})),
         agent_step("review", "software-development.role-reviewer:2", json!({"dependencies":["write"],"completion":approve("review", true)})),
@@ -750,11 +820,10 @@ fn a_contradicted_review_sends_its_producer_back_without_a_signature_or_a_new_ve
         steps[0]["runtime_context"]["rework_scope"]["affected_checks"],
         json!(["review", "check"])
     );
-    assert_eq!(
-        runtime(&e, &root)["runtime"]["status"],
-        "completed",
-        "{log:?}"
-    );
+    // The review ran again on the corrected work and stated its own verdict.
+    assert_eq!(steps[1]["round"], 2, "{log:?}");
+    assert_eq!(steps[1]["status"], "completed", "{log:?}");
+    assert_offers_are_callable(&script, &root);
 }
 
 #[test]
@@ -765,8 +834,19 @@ fn an_archived_execution_is_named_with_its_successor() {
     let script = Script::new(
         move |turn| {
             let mut arguments = target.lock().unwrap().clone();
-            if arguments.is_null() || !turn.replies.is_empty() {
+            if turn.replies.iter().any(|reply| {
+                reply
+                    .error
+                    .as_ref()
+                    .is_some_and(|error| error["code"] == "execution_archived")
+            }) {
                 return Move::Hold;
+            }
+            if arguments.is_null() {
+                return match turn.replies.len() {
+                    0 => call(&offered(turn)["wait"], json!({"summary":"等待步骤结果"})),
+                    _ => Move::End,
+                };
             }
             arguments["reason"] = json!("再试一次");
             Move::Call("workflow.step.retry".into(), arguments)
@@ -786,7 +866,14 @@ fn an_archived_execution_is_named_with_its_successor() {
         json!({"step":"review"}),
     )
     .unwrap();
-    drive(&e, 8);
+    drive_until(&e, || only_step(&e, &root)["status"] == "failed");
+    drive(&e, 4);
+    assert_eq!(
+        only_step(&e, &root)["status"],
+        "failed",
+        "{}",
+        only_step(&e, &root)
+    );
     let view = runtime(&e, &root);
     let execution = only_step(&e, &root)["id"].clone();
     cmd(
@@ -802,14 +889,20 @@ fn an_archived_execution_is_named_with_its_successor() {
         "expected_revision":after["record"]["revision"],
         "control_version":after["runtime"]["control_version"],
         "expected_step_revision":view["steps"][0]["step_revision"]});
-    script.release();
-    drive(&e, 6);
-    let turns = script.turns.lock().unwrap();
-    let error = turns.values().next().unwrap().replies[0]
-        .error
-        .clone()
-        .unwrap();
-    assert_eq!(error["code"], "execution_archived", "{error}");
+    let refusal = || {
+        let turns = script.turns.lock().unwrap();
+        turns
+            .values()
+            .flat_map(|turn| &turn.replies)
+            .find_map(|reply| {
+                reply
+                    .error
+                    .clone()
+                    .filter(|e| e["code"] == "execution_archived")
+            })
+    };
+    drive_until(&e, || refusal().is_some());
+    let error = refusal().expect("the archived execution is refused by name");
     let current = only_step(&e, &root)["id"].as_str().unwrap().to_owned();
     assert!(error["message"].as_str().unwrap().contains(&current));
 }

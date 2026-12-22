@@ -42,9 +42,17 @@ pub(crate) fn waiting_notice(engine: &Engine, call: &ConfigurationRecord) -> Res
     if controller.workspace_only {
         return Ok(json!({"count":rows.len(),"read":"结束本轮后投递"}));
     }
+    let plan = match controller.root_instance_id.as_deref() {
+        Some(root) => json!(
+            crate::workflow_commits::WorkflowHeaderFacts::read(engine, root)?
+                .instance
+                .active_plan_revision_id
+        ),
+        None => json!("planning"),
+    };
     Ok(json!({"count":rows.len(),
         "read":"操作员有新消息。先调用 workflow.controller.wait 读取正文，再决定下一步。有未读消息时该工具只返回消息，不登记等待",
-        "arguments":{"instance_id":controller.root_instance_id,"plan_revision_id":call.data["arguments"]["plan_revision_id"],
+        "arguments":{"instance_id":controller.root_instance_id,"plan_revision_id":plan,
             "delivery_id":controller.delivery_id,"summary":"读取操作员新消息"}}))
 }
 

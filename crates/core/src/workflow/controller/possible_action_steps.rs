@@ -27,6 +27,8 @@ pub(crate) struct StepScene<'a> {
     pub covered: &'a BTreeSet<Id>,
     pub approvals: &'a BTreeMap<String, Value>,
     pub delegations: &'a Delegations,
+    /// An agent drives the root. Otherwise a person signs the gate directly.
+    pub agent_driven: bool,
 }
 
 impl StepScene<'_> {
@@ -273,6 +275,11 @@ impl StepScene<'_> {
             entry["fill"] = json!({"reason":"可选。核对结论，以及不影响接纳的意见"});
             return Ok(self.open(resources, vec![entry], ready));
         }
+        if state["code"] == "human_confirmation"
+            && let Some(outlook) = self.silent(resources, ready)?
+        {
+            return Ok(outlook);
+        }
         let asked = one(
             self.engine.store.as_ref(),
             "workflow_step_decisions",
@@ -298,7 +305,7 @@ impl StepScene<'_> {
         }
         match self.approvals.get(&execution.id) {
             Some(gate) => {
-                let entry = decision_request(
+                let mut entry = decision_request(
                     gate,
                     self.entry(
                         "decision",
@@ -307,10 +314,65 @@ impl StepScene<'_> {
                         "本步骤由人签核。材料与执行依据已由平台备齐",
                     ),
                 );
-                Ok(self.open(resources, vec![entry], ready))
+                if self.agent_driven {
+                    return Ok(self.open(resources, vec![entry], ready));
+                }
+                entry["optional"] = json!(true);
+                let held = self.held(
+                    execution,
+                    "人工签核",
+                    "人",
+                    "人在审批处直接签署，签署后有 human.confirmed 事件",
+                );
+                Ok(StepOutlook::Open {
+                    entries: vec![entry],
+                    held,
+                })
             }
             None => Ok(StepOutlook::Held(self.blocked(execution, ready, "accept"))),
         }
+    }
+
+    /// Under a silent grant nobody is asked: the manager decides, or the run says why not.
+    fn silent(&self, resources: &WorkflowResources, ready: &Value) -> Result<Option<StepOutlook>> {
+        use crate::approval::SilentOutlook as Silent;
+        let execution = &resources.execution;
+        Ok(Some(
+            match self.engine.silent_outlook(self.member, resources, false)? {
+                Silent::Interactive => return Ok(None),
+                Silent::Ready { opinion } => {
+                    let mut entry = self.call(
+                        "decision",
+                        "workflow.decision.accept",
+                        resources,
+                        "静默授权有效，验收意见为接纳。先读产物和意见，再代授权人作出决定。它不是人的签署",
+                        json!({"reason":"接纳的依据，引用意见中的判据编号"}),
+                    );
+                    entry["arguments"]["input_digest"] = json!(execution.input_digest);
+                    entry["arguments"]["outputs"] = json!(execution.outputs);
+                    entry["arguments"]["opinion_digest"] =
+                        json!(configuration_hash(&opinion_basis(&opinion)));
+                    entry["acceptance_opinion"] = opinion;
+                    self.open(resources, vec![entry], ready)
+                }
+                Silent::Pending(reason) => StepOutlook::Held(self.held(
+                    execution,
+                    &reason,
+                    "平台",
+                    "条件变化时的流程事件，或重新读取",
+                )),
+                Silent::Person(reason) => {
+                    let mut held = self.held(
+                        execution,
+                        &reason,
+                        "人",
+                        "人答复，或撤销静默授权后由人决定。没有其他事项时以此停下",
+                    );
+                    held["stops_silent_run"] = json!(true);
+                    StepOutlook::Held(held)
+                }
+            },
+        ))
     }
 
     fn recovery(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {

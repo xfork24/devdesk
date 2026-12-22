@@ -21,6 +21,7 @@ enum Turn {
     Interrupted(Value),
     /// The turn runs until the test calls `finish`.
     Running,
+    Finished,
 }
 
 #[derive(Default)]
@@ -43,7 +44,7 @@ impl Provider {
         let running = std::mem::take(&mut *self.running.lock().unwrap());
         let mut pending = self.pending.lock().unwrap();
         for (session, turn) in running {
-            pending.insert(session, (turn, None));
+            pending.insert(session, (turn, Some(Turn::Finished)));
         }
     }
     fn requests(&self) -> usize {
@@ -117,7 +118,10 @@ impl ports::Harness for Provider {
         let Some((turn, scripted)) = self.pending.lock().unwrap().remove(&session.id) else {
             return self.manager.poll_session(session);
         };
-        let mut frames = admitted(&turn);
+        let mut frames = match scripted {
+            Some(Turn::Finished) => vec![],
+            _ => admitted(&turn),
+        };
         match scripted {
             Some(Turn::Rejected(error)) => return Err(serde_json::from_value(error).unwrap()),
             Some(Turn::Running) => {
@@ -133,7 +137,7 @@ impl ports::Harness for Provider {
                 frames.push(message(&turn, Status, &error));
                 frames.push(end(&turn, ports::ProviderTerminal::Failed));
             }
-            None => {
+            None | Some(Turn::Finished) => {
                 let reply = json!({"status":"completed","summary":"完成","outputs":{"report":{"done":true}}});
                 frames.push(message(&turn, Assistant, &reply));
                 frames.push(end(&turn, ports::ProviderTerminal::Completed));
@@ -188,10 +192,16 @@ impl ports::ApplicationEnvironment for Clock {
     }
 }
 pub(super) fn with_clock(work: impl FnOnce(&Clock)) {
+    with_clock_behind(0, work);
+}
+/// `behind` starts the test clock that far in the past: the store's own scheduling hints
+/// read the machine's clock, so a deadline set in the test is already due for them.
+pub(super) fn with_clock_behind(behind: u64, work: impl FnOnce(&Clock)) {
     let start = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_millis() as u64;
+        .as_millis() as u64
+        - behind;
     let clock = Arc::new(Clock(AtomicU64::new(start)));
     with_application_environment(clock.clone(), || work(&clock));
 }

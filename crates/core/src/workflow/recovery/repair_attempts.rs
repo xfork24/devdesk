@@ -197,9 +197,11 @@ impl WorkflowCommit<'_> {
             return Ok(false);
         };
         let latest = one(self.engine.store.as_ref(), "session_latest_turn", session)?;
-        // A role that writes no files leaves nothing to preserve but its session.
+        // A role without a project workspace leaves nothing to preserve but its session.
         let writes = resources.instance.plan.document.steps.iter().any(|step| {
-            step.node_id == execution.node_id && !step.access.writable_paths.is_empty()
+            step.node_id == execution.node_id
+                && step.access.workspace_input.is_some()
+                && !step.access.writable_paths.is_empty()
         });
         if !writes && !interrupted {
             self.witness([version(&latest)])?;

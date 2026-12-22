@@ -413,7 +413,7 @@ impl Engine {
             .ok_or_else(|| err("storage", "原执行步骤定义缺失"))?;
         let mut failure_source = execution.id.clone();
         let mut output_diagnostic = None;
-        let mut replied: Option<String> = None;
+        let mut replied: Option<(Id, String)> = None;
         let mut observed_effect = None;
         let mut input_admission_pending = false;
         let operation = (|| -> Result<()> {
@@ -573,7 +573,7 @@ impl Engine {
                                             wait.attempts = 0;
                                         }
                                         let original = observed["assistant"].as_str().unwrap_or("");
-                                        replied = Some(original.to_owned());
+                                        replied = Some((tid.clone(), original.to_owned()));
                                         let completed = self.complete_repair_reply(
                                             &mut commit,
                                             resources,
@@ -843,6 +843,11 @@ impl Engine {
             commit.clear_changes();
             files.clear();
             next = execution.clone();
+            // The turn may have been seen for the first time already finished. Its reply is
+            // what a repair starts from, so the failed step keeps naming it.
+            if let Some((turn, _)) = &replied {
+                next.turn_id = Some(turn.clone());
+            }
             if error.execution_failure.is_none() {
                 error.execution_failure = Some(ExecutionFailureDisposition {
                     kind: ExecutionFailureKind::Business,
@@ -850,7 +855,7 @@ impl Engine {
                 });
             }
             let repairing = match &replied {
-                Some(reply) if error.code == "output_invalid" => {
+                Some((_, reply)) if error.code == "output_invalid" => {
                     self.request_output_repair(&mut commit, resources, &mut next, &error, reply)?
                 }
                 _ => false,
