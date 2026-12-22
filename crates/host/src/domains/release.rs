@@ -127,9 +127,11 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
 }
 
 pub(in crate::domains) mod acceptance_criteria;
+pub(in crate::domains) mod addenda;
 mod batches;
 mod candidates;
 mod case_files;
+mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
 pub(super) mod extension;
@@ -137,9 +139,12 @@ pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
+mod quality;
 pub(super) mod receipt;
 pub(crate) mod retests;
+pub(in crate::domains) mod rules;
 mod service_trial;
+pub(in crate::domains) mod verdicts;
 use impact::{fingerprint, report_config};
 
 fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
@@ -172,24 +177,8 @@ fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value)
     )
 }
 
-const FAILED_TRIAL: &str = "受管候选未通过独立留验。保留已签需求和已签收交付，解决原因后仅重做原试装和受影响步骤，不得签署旧结果。";
-
-fn passed_holdouts(candidate: &Value) -> bool {
-    let expected = candidate["plan"]["cases"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|c| c["kind"] == "holdout")
-        .count();
-    if expected == 0 || candidate.get("acceptance_criteria").is_none() {
-        return true;
-    }
-    candidate["holdout_cases"]["passed"] == true
-        && candidate["holdout_cases"]
-            .get("cases")
-            .is_none_or(|n| n.as_u64() == Some(expected as u64))
-}
-
+/// The step a missed hold-out goes back to: the one that delegated the work.
+/// The delivery itself was accepted, so the build has nothing to repeat.
 pub(super) fn failed_trial_producer(
     engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
@@ -216,30 +205,54 @@ pub(super) fn failed_trial_producer(
         header: resources.header.clone(),
     };
     let candidate = candidates::bound(engine, &h, step).ok()?;
-    if passed_holdouts(&candidate.value) {
+    if quality::passed(&candidate.value) {
         return None;
     }
-    h.instance
-        .steps
-        .iter()
-        .find(|s| candidate.key == format!("build:{}:{}", h.record.id, s.id))
-        .map(|s| s.id.clone())
+    implementing(
+        &h.instance.plan.document.steps,
+        h.instance
+            .steps
+            .iter()
+            .map(|s| (s.id.as_str(), s.step.as_str(), &s.status)),
+    )
+}
+
+fn implementing<'a>(
+    steps: &[devdesk_domain::StepDefinition],
+    mut executions: impl Iterator<Item = (&'a str, &'a str, &'a StepExecutionStatus)>,
+) -> Option<String> {
+    let step = steps.iter().find(|s| {
+        s.tags
+            .iter()
+            .any(|t| t == "decision-source:current-definition")
+    })?;
+    executions
+        .find(|(_, key, status)| *key == step.key && **status == StepExecutionStatus::Completed)
+        .map(|(id, _, _)| id.to_owned())
 }
 
 #[cfg(test)]
 #[test]
-fn delegated_holdout_must_pass_independently_of_public_receipt() {
-    let mut candidate = json!({"plan":{"cases":[{"kind":"holdout"}]},"acceptance_criteria":{},"trial":{"passed":true}});
-    assert!(!passed_holdouts(&candidate));
-    for proof in [json!({"passed":false}), json!({"passed":true,"cases":0})] {
-        candidate["holdout_cases"] = proof;
-        assert!(!passed_holdouts(&candidate));
-    }
-    candidate["holdout_cases"] = json!({"passed":true});
-    assert!(passed_holdouts(&candidate));
-    candidate["plan"]["cases"] = json!([{"kind":"positive"}]);
-    candidate["holdout_cases"] = Value::Null;
-    assert!(passed_holdouts(&candidate));
+fn a_missed_hold_out_goes_back_to_the_step_that_delegated_the_work() {
+    let steps: Vec<devdesk_domain::StepDefinition> = serde_json::from_value(json!([
+        {"key":"make","name":"make","stage":"s","executor":{"type":"agent","role_ref":"r:1"},
+            "tags":["decision-source:current-definition"]},
+        {"key":"build","name":"build","stage":"s","executor":{"type":"agent","role_ref":"r:1"}}]))
+    .unwrap();
+    let runs = [
+        ("old", "make", "failed"),
+        ("made", "make", "completed"),
+        ("built", "build", "completed"),
+    ]
+    .map(|(id, step, status)| (id, step, serde_json::from_value(json!(status)).unwrap()));
+    assert_eq!(
+        implementing(
+            &steps,
+            runs.iter().map(|(id, step, status)| (*id, *step, status))
+        ),
+        Some("made".to_owned())
+    );
+    assert_eq!(implementing(&steps[1..], std::iter::empty()), None);
 }
 
 pub(super) fn confirmation_block_reason(
@@ -269,8 +282,11 @@ pub(super) fn confirmation_block_reason(
                 .find_map(|tag| tag.strip_prefix("required-decision:"))
         })?;
     let needs_audit = matches!(tag, "requirements" | "definition") && coverage::required(&h, step);
-    if tag == "acceptance" && failed_trial_producer(engine, resources).is_some() {
-        return Some(FAILED_TRIAL.into());
+    if tag == "acceptance"
+        && let Ok(candidate) = candidates::bound(engine, &h, step)
+        && !quality::passed(&candidate.value)
+    {
+        return Some(quality::refusal(&candidate.value));
     }
     if !needs_audit {
         return None;
@@ -297,7 +313,13 @@ pub(super) fn confirmation_block_reason(
         )?;
         coverage::check(engine, &h, step, decision)?;
         if lifecycle::managed(&h) {
-            lifecycle::validate_definition(workspace, engine, step, decision)?;
+            lifecycle::validate_definition(
+                workspace,
+                engine,
+                &h.instance.plan.document.steps,
+                step,
+                decision,
+            )?;
         }
         if h.instance.plan.document.steps.iter().any(|s| {
             s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
@@ -393,7 +415,13 @@ pub(super) fn preconfirm(
         if needs_audit {
             coverage::check(engine, &h, step, decision)?;
             if lifecycle::managed(&h) {
-                lifecycle::validate_definition(workspace, engine, step, decision)?;
+                lifecycle::validate_definition(
+                    workspace,
+                    engine,
+                    &h.instance.plan.document.steps,
+                    step,
+                    decision,
+                )?;
             }
             if h.instance.plan.document.steps.iter().any(|s| {
                 s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
@@ -434,11 +462,11 @@ pub(super) fn preconfirm(
     let (proof, requirements) = approved(engine, root, lifecycle::decision_tag(managed))?;
     let build = candidates::bound(engine, &h, step)?;
     let candidate = &build.value;
-    require(passed_holdouts(candidate), FAILED_TRIAL)?;
+    require(quality::passed(candidate), quality::refusal(candidate))?;
     if managed && tag == "release" {
         candidates::release_fields(candidate, decision)?;
     }
-    require(
+    rules::Rule::E5.require(
         candidate["requirements"] == proof
             && candidate["archive"]["sha256"] == decision["archive_sha256"]
             && if tag == "acceptance" {
@@ -795,12 +823,11 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                 }
                 // The package and service names the requester chose travel
                 // with the criteria: both sides check the built package.
-                if let Some(naming) =
-                    acceptance_criteria::requested_naming(h.instance.inputs.get("request"))
-                {
-                    criteria["naming"] = naming;
-                }
-                value["acceptance_criteria"] = criteria;
+                value["acceptance_criteria"] = acceptance_criteria::written(
+                    criteria,
+                    acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
+                    addenda::collected(engine, &h.record.id, &confirmation_id)?,
+                );
             }
         }
         if let Some(extension) = h1.get("extension") {
@@ -951,9 +978,14 @@ fn acceptance_for(
         let ticket = ledger::item(engine, &format!("out:{}", text(route, "delegation_id")?))?;
         let stored = &ticket.value["source_basis"]["acceptance_criteria"];
         require(stored.is_object(), "委托缺少验收标准，请重新发起委托")?;
+        acceptance_criteria::validate(stored)?;
         return Ok(Some(stored.clone()));
     }
-    Ok(acceptance_criteria::state(definition))
+    let stated = acceptance_criteria::state(definition);
+    if let Some(criteria) = &stated {
+        acceptance_criteria::validate(criteria)?;
+    }
+    Ok(stated)
 }
 
 fn isolated_trial(
@@ -1802,7 +1834,13 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                                 && step.status == StepExecutionStatus::WaitingConfirmation
                                 && lifecycle::managed(&h)
                             {
-                                lifecycle::validate_definition(workspace, &engine, step, decision)?;
+                                lifecycle::validate_definition(
+                                    workspace,
+                                    &engine,
+                                    &h.instance.plan.document.steps,
+                                    step,
+                                    decision,
+                                )?;
                             }
                             Ok(())
                         });

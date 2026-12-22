@@ -1121,6 +1121,41 @@ fn delegation_acceptance_criteria_follow_the_published_contract() {
         .unwrap()
         .remove("dependencies");
     SCHEMAS.assert_valid("delegation-acceptance-criteria.schema.json", &extra);
+    // What the Host adds beside the signed statement: names, the signed
+    // quality policy, the implied test kinds and the numbered addenda.
+    extra["naming"] = json!({"service_title":"称重登记"});
+    extra["quality_policy"] =
+        json!({"min_samples":2,"min_field_accuracy":0.5,"max_unflagged_errors":0});
+    extra["review_ids"] = json!(["R1", "A1", "C1"]);
+    extra["required_cases"] = json!([{"kind":"boundary","basis":["文件数 1 和 4"]}]);
+    extra["addenda"] = json!([
+        {"version":1,"kind":"clarification","question":"q","answer":"a","at":1},
+        {"version":2,"kind":"holdout_scenario","clause":"outputs","cases":[],"at":2}]);
+    SCHEMAS.assert_valid("delegation-acceptance-criteria.schema.json", &extra);
+    for (pointer, bad) in [
+        ("/quality_policy/min_samples", json!(0)),
+        ("/quality_policy/min_field_accuracy", json!(1.5)),
+        ("/naming", json!({"nickname":"x"})),
+        ("/required_cases/0/kind", json!("anything")),
+        ("/review_ids/0", json!("AC-1")),
+        ("/addenda/0/question", Value::Null),
+    ] {
+        let mut wrong = extra.clone();
+        if bad.is_null() {
+            wrong["addenda"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("question");
+        } else {
+            *wrong.pointer_mut(pointer).unwrap() = bad;
+        }
+        assert!(
+            !SCHEMAS
+                .validator("delegation-acceptance-criteria.schema.json")
+                .is_valid(&wrong),
+            "{pointer}"
+        );
+    }
     extra["unsigned_rule"] = json!(true);
     assert!(
         !SCHEMAS

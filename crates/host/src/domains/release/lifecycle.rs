@@ -1,5 +1,6 @@
 //! A managed domain delivery stays on the original root. Approval of a
 //! definition never grants access to another project or to sample files.
+use super::rules::Rule;
 use super::*;
 use devdesk_core::workflow_delegation::OfferBasis;
 use devdesk_domain::{StepExecution, domain_entity_key};
@@ -21,7 +22,12 @@ pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
     managed_steps(&root.instance.plan.document.steps)
 }
 
+mod definition_check;
 mod draft_lint;
+mod operation_calls;
+pub(super) use definition_check::{
+    check_public_rejection_reasons, relevant, validate_cases, validate_definition,
+};
 
 pub(in crate::domains) fn prepare_delivery_lint(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
@@ -69,11 +75,19 @@ pub(in crate::domains) fn validate_delivery_port(
             super::coverage::validate(audit, value)?;
         }
     }
+    if port == "result" && states_verdicts(resources) {
+        // The addenda are read from the delegation when the review is linted
+        // and again when the build uses it.
+        let definition = execution.inputs.get("definition").unwrap_or(&Value::Null);
+        let naming =
+            super::acceptance_criteria::requested_naming(resources.instance.inputs.get("request"));
+        super::verdicts::check(value, &super::verdicts::signed(definition, naming), false)?;
+    }
     Ok(())
 }
 
 pub(in crate::domains) fn lint_delivery(
-    _engine: &Engine,
+    engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
     delivery_ref: &str,
     value: &Value,
@@ -95,122 +109,48 @@ pub(in crate::domains) fn lint_delivery(
             }
         }
     }
-    if !managed_steps(&resources.instance.plan.document.steps)
-        || !value.is_object()
-        || value["verification"]["kind"] != "service"
-        || !value["blueprint"]["items"].is_array()
-    {
+    let steps = &resources.instance.plan.document.steps;
+    if !managed_steps(steps) || !definition_check::applies(value) {
+        return review_issues(engine, resources, value);
+    }
+    Ok(definition_check::issues(
+        steps,
+        &resources.execution.step,
+        &resources.execution.inputs,
+        value,
+    ))
+}
+
+/// A step whose frozen tag asks for a verdict on every acceptance criterion.
+fn states_verdicts(resources: &devdesk_core::extension_runtime::WorkflowResources) -> bool {
+    resources.instance.plan.document.steps.iter().any(|s| {
+        s.node_id == resources.execution.node_id
+            && s.tags.iter().any(|t| t == "review-verdicts:criteria")
+    })
+}
+
+/// E6 with everything readable: the criteria of the delegation the reviewed
+/// implementation names, its addenda included.
+fn review_issues(
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+    value: &Value,
+) -> Result<Vec<String>> {
+    if !states_verdicts(resources) || value.get("criteria").is_none() {
         return Ok(Vec::new());
     }
-    let mut issues = Vec::new();
-    if let Err(error) = check_service_route(value) {
-        issues.push(error.message);
-    }
-    if let Err(error) = check_public_rejection_reasons(value) {
-        issues.push(error.message);
-    }
-    if let Err(error) = super::case_files::check(value) {
-        issues.push(error.message);
-    }
-    issues.extend(draft_lint::issues(value));
-    issues.extend(super::acceptance_criteria::manifest_issues(value));
-    issues.extend(super::acceptance_criteria::material_issues(value));
-    issues.extend(super::acceptance_criteria::page_issues(value));
-    issues.extend(blueprint_issues(
-        &resources.instance.plan.document.steps,
-        value,
-    ));
-    if let Err(error) = check_service_namespace(value) {
-        issues.push(error.message);
-    }
-    let contract = &value["contract"];
-    if !["business_id", "service", "version"]
-        .iter()
-        .all(|k| contract[*k] == value["verification"][*k])
-    {
-        issues
-            .push("contract 与 verification 的 business_id、service、version 必须完全一致".into());
-    }
-    let brief = resources.execution.inputs.get("brief");
-    // The H1 gate's change-scope rule on the same baseline the brief carries.
-    if let Some(baseline) = brief
-        .map(|b| &b["baseline"])
-        .filter(|b| b["source"].is_object())
-        && value.get("extension").is_some()
-        && let Err(error) = super::extension::check_merge(baseline, value)
-    {
-        issues.push(error.message);
-    }
-    let extend = brief.map_or_else(
-        || value.get("extension").is_some(),
-        |b| b.get("baseline").is_some(),
-    );
-    if let Some(brief) = brief {
-        if extend != brief.get("business").is_some() || extend != value.get("extension").is_some() {
-            issues.push(
-                "扩展字段 extension 必须与接入申请的基线状态（新建/增设/修改）保持一致".into(),
-            );
-        }
-        if brief.get("intent").is_some()
-            && (brief["frontend"] != contract["frontend"]
-                || brief["delivery_modes"] != contract["delivery_modes"]
-                || !matches!(
-                    (
-                        brief["intent"].as_str(),
-                        value["extension"]["intent"].as_str()
-                    ),
-                    (Some("create"), None)
-                        | (Some("add"), Some("extend"))
-                        | (Some("modify"), Some("modify"))
-                ))
-        {
-            issues.push(
-                "服务契约的 frontend、delivery_modes 或 extension.intent 与接入申请（brief）不符"
-                    .into(),
-            );
-        }
-    }
-    if extend {
-        let baseline = contract["baseline_commit"].as_str().unwrap_or_default();
-        if baseline.len() != 40
-            || !baseline.bytes().all(|b| b.is_ascii_hexdigit())
-            || value["extension"]["commit"].as_str() != Some(baseline)
-        {
-            issues.push("增设或修改已有服务时，contract.baseline_commit 必填且必须与 extension.commit 的 40 位提交哈希一致".into());
-        }
-    } else if let Some(baseline) = contract.get("baseline_commit").and_then(Value::as_str)
-        && (baseline.len() != 40 || !baseline.bytes().all(|b| b.is_ascii_hexdigit()))
-    {
-        issues.push(
-            "若填写 contract.baseline_commit，必须是 40 位十六进制提交哈希；新建服务无基线时可省略"
-                .into(),
-        );
-    }
-    if let Err(error) = validate_cases(&value["verification"], extend) {
-        issues.push(error.message);
-    }
-    if let Some(draft) = resources.execution.inputs.get("draft") {
-        if draft["verification"] != value["verification"]
-            || draft["extension"] != value["extension"]
-        {
-            issues.push("验收约定或增量范围与独立复核的设计不一致，请退回设计和复核".into());
-        } else if let Err(error) = check_service_draft(draft, value) {
-            issues.push(error.message);
-        }
-    }
-    Ok(issues)
-}
-/// The H1 gate's blueprint rules, read from the same frozen `decision-map:`
-/// step tags the gate uses, so a producer's `spec.lint` gives the refusal the
-/// gate would give (for example a `reference` item without `refs`).
-fn blueprint_issues(steps: &[devdesk_domain::StepDefinition], value: &Value) -> Vec<String> {
-    steps
-        .iter()
-        .flat_map(|s| s.tags.iter())
-        .filter_map(|t| t.strip_prefix("decision-map:"))
-        .filter_map(|rule| super::coverage::mapped(rule, value).err())
-        .map(|error| error.message)
-        .collect()
+    let inputs = &resources.execution.inputs;
+    let wanted = super::verdicts::wanted(
+        engine,
+        inputs.get("definition").unwrap_or(&Value::Null),
+        inputs.get("implementation").unwrap_or(&Value::Null),
+        super::acceptance_criteria::requested_naming(resources.instance.inputs.get("request")),
+    )?;
+    Ok(super::verdicts::check(value, &wanted, true)
+        .err()
+        .map(|e| e.message)
+        .into_iter()
+        .collect())
 }
 
 pub(super) fn decision_tag(unified: bool) -> &'static str {
@@ -219,453 +159,6 @@ pub(super) fn decision_tag(unified: bool) -> &'static str {
     } else {
         "required-decision:requirements"
     }
-}
-pub(super) fn relevant(definition: &Value, method: &str) -> bool {
-    definition["blueprint"]["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|item| {
-            item["method"] == method
-                && definition.get("extension").is_none_or(|ext| {
-                    ["added", "changed"].iter().any(|k| {
-                        ext[k]
-                            .as_array()
-                            .is_some_and(|ids| ids.contains(&item["id"]))
-                    })
-                })
-        })
-}
-
-pub(super) fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
-    let service = plan["kind"] == "service";
-    if service {
-        text(plan, "business_id")?;
-        text(plan, "service")?;
-        text(&plan["pilot"], "source")?;
-        text(&plan["pilot"], "subject")?;
-        require(
-            plan["version"].as_u64().is_some_and(|v| v > 0)
-                && plan["first"]["input"].is_object()
-                && plan["first"]["expected"].is_object()
-                && plan["pilot"]
-                    .get("ttl_seconds")
-                    .is_none_or(|v| v.as_u64().is_some_and(|n| (60..=86400).contains(&n))),
-            "试点服务版本、期限或首单预期无效",
-        )?;
-    } else {
-        for k in ["workflow_ref", "input_type", "output_type"] {
-            text(plan, k)?;
-        }
-    }
-    let cases = plan["cases"]
-        .as_array()
-        .ok_or_else(|| err("invalid_params", "缺少试装样例"))?;
-    let fields = plan["result_fields"]
-        .as_array()
-        .ok_or_else(|| err("invalid_params", "缺少首单核验字段"))?;
-    require(
-        !fields.is_empty()
-            && fields
-                .iter()
-                .all(|s| s.as_str().is_some_and(|k| !k.trim().is_empty())),
-        "需要实际结果字段",
-    )?;
-    if service {
-        require(
-            fields
-                .iter()
-                .all(|key| !plan["first"]["expected"][key.as_str().unwrap()].is_null()),
-            "首单预期必须逐项覆盖核验字段",
-        )?;
-    }
-    for kind in ["positive", "negative", "holdout", "regression"] {
-        if kind == "regression" && !extension {
-            continue;
-        }
-        require(
-            cases.iter().any(|v| v["kind"] == kind),
-            format!("缺少验收样例 {kind}"),
-        )?;
-    }
-    for (i, case) in cases.iter().enumerate() {
-        if let Some(entry) = case.get("entry") {
-            require(
-                case["kind"] == "regression" && extension,
-                "仅扩展回归允许指定原业务入口",
-            )?;
-            if service {
-                text(entry, "service")?;
-                require(
-                    entry["version"].as_u64().is_some_and(|n| n > 0),
-                    "原业务服务版本无效",
-                )?;
-            } else {
-                for k in ["standard_ref", "workflow_ref", "input_type", "output_type"] {
-                    text(entry, k)?;
-                }
-            }
-        }
-        let keys = if case.get("entry").is_some() {
-            case["entry"]["result_fields"]
-                .as_array()
-                .filter(|k| !k.is_empty())
-                .ok_or_else(|| err("invalid_params", "缺少原业务核验字段"))?
-        } else {
-            fields
-        };
-        require(
-            matches!(
-                case["kind"].as_str(),
-                Some("positive" | "negative" | "holdout" | "regression")
-            ) && case["input"].is_object()
-                && !cases[..i].iter().any(|v| same_submission(v, case, service))
-                && if case["kind"] == "negative" {
-                    case["expected"] == json!({}) && text(case, "reason").is_ok()
-                } else {
-                    keys.iter().all(|f| {
-                        case["expected"]
-                            .get(f.as_str().unwrap_or_default())
-                            .is_some_and(|v| !v.is_null())
-                    })
-                },
-            "试装样例须独立（同一服务允许用不同预期验证连续重交），正例应覆盖所有核验字段，拒绝样例不得有产物",
-        )?;
-    }
-    Ok(())
-}
-
-/// A stateful service can require an identical second submission, e.g. to
-/// exercise a daily sequence. This exception is for a later regression with
-/// different expected data, never for a holdout or a duplicate positive.
-fn same_submission(a: &Value, b: &Value, service: bool) -> bool {
-    if service
-        && a["kind"] == "positive"
-        && b["kind"] == "regression"
-        && a["expected"].as_object().is_some_and(|fields| {
-            fields
-                .iter()
-                .any(|(key, first)| b["expected"].get(key).is_some_and(|next| first != next))
-        })
-    {
-        return false;
-    }
-    a["input"] == b["input"]
-        && a["files"] == b["files"]
-        && a["responses"] == b["responses"]
-        && !(service
-            && a["interaction_mode"].is_string()
-            && b["interaction_mode"].is_string()
-            && a["interaction_mode"] != b["interaction_mode"])
-        && (!service || a["entry"] == b["entry"])
-}
-/// Items in this change marked `method=platform`: a capability L0/L1 lacks.
-fn missing_platform_items(definition: &Value) -> Vec<String> {
-    definition["blueprint"]["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|item| {
-            item["method"] == "platform"
-                && definition.get("extension").is_none_or(|ext| {
-                    ["added", "changed"].iter().any(|k| {
-                        ext[k]
-                            .as_array()
-                            .is_some_and(|ids| ids.contains(&item["id"]))
-                    })
-                })
-        })
-        .map(|item| item["id"].as_str().unwrap_or("?").to_owned())
-        .collect()
-}
-
-fn check_service_route(definition: &Value) -> Result<()> {
-    let missing = missing_platform_items(definition);
-    require(
-        missing.is_empty(),
-        format!(
-            "先核对本次变更依赖的平台能力，补齐后重新复核：{} 标为 method=platform，表示 L0/L1 平台缺少、须新建的能力，会阻断签署。复用平台现有能力（如 OCR recognize、表格写出）请改为 method=reference，并在 refs 写出所用平台能力修订（如 builtin-tool-material-process:4）；须由领域包代码实现的改为 method=domain",
-            missing.join("、")
-        ),
-    )?;
-    let development = relevant(definition, "domain");
-    match definition["delivery_route"].as_str() {
-        Some("delegated") => require(
-            development,
-            "委托研发须在本次设计的新增或变更范围列明实际待开发领域项（method=domain）",
-        ),
-        Some("direct") => require(
-            !development && definition.get("extension").is_none(),
-            "直接装配仅适用于无待开发领域项的新包，增量业务须复核实际变更和研发路线",
-        ),
-        _ => Err(err("invalid_params", "未选择受管交付路线")),
-    }
-}
-
-// The trial matches a literal public error fragment. A delegated implementer
-// receives the signed contract, never the private examples or review notes.
-pub(super) fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
-    if definition["delivery_route"] != "delegated" {
-        return Ok(());
-    }
-    let public = definition["contract"]["exceptions"]
-        .as_str()
-        .unwrap_or_default();
-    for case in definition["verification"]["cases"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if case["kind"] != "negative" {
-            continue;
-        }
-        require(
-            case["reason"]
-                .as_str()
-                .is_some_and(|fragment| !fragment.trim().is_empty() && public.contains(fragment)),
-            "反例 reason 须是签署契约 exceptions 中对外返回的错误码或原文片段。核验说明和内部引用请留在复核记录",
-        )?;
-    }
-    Ok(())
-}
-
-pub(super) fn check_service_namespace(definition: &Value) -> Result<()> {
-    let domain = text(&definition["blueprint"], "domain")?;
-    let service = text(&definition["contract"], "service")?;
-    let prefix = format!("{domain}.");
-    require(
-        service.starts_with(&prefix) && service.len() > prefix.len(),
-        format!(
-            "服务标识 contract.service（{service}）必须以领域标识加点号开头（{domain}.<服务名>），并与 verification.service 保持一致"
-        ),
-    )
-}
-
-fn is_cjk_or_fullwidth(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{3000}'..='\u{303F}'
-            | '\u{3400}'..='\u{4DBF}'
-            | '\u{4E00}'..='\u{9FFF}'
-            | '\u{F900}'..='\u{FAFF}'
-            | '\u{FF00}'..='\u{FFEF}'
-    )
-}
-
-fn normalize_prose_whitespace(raw: &str) -> String {
-    let lines: Vec<String> = raw
-        .replace("\r\n", "\n")
-        .split('\n')
-        .map(|line| {
-            let trimmed = line.trim();
-            let mut out = String::with_capacity(trimmed.len());
-            let mut pending_space = false;
-            let mut last_char: Option<char> = None;
-            for ch in trimmed.chars() {
-                if ch.is_whitespace() {
-                    pending_space = !out.is_empty();
-                    continue;
-                }
-                if pending_space {
-                    let drop_space =
-                        last_char.is_some_and(is_cjk_or_fullwidth) || is_cjk_or_fullwidth(ch);
-                    if !drop_space {
-                        out.push(' ');
-                    }
-                    pending_space = false;
-                }
-                out.push(ch);
-                last_char = Some(ch);
-            }
-            out
-        })
-        .collect();
-    lines.join("\n")
-}
-
-fn is_prose_key(key: &str) -> bool {
-    matches!(
-        key,
-        "facts"
-            | "changes"
-            | "summary"
-            | "title"
-            | "rules"
-            | "boundaries"
-            | "inputs"
-            | "outputs"
-            | "notes"
-            | "acceptance"
-            | "evidence"
-            | "name"
-            | "question"
-            | "answer"
-            | "reference"
-    )
-}
-
-fn is_strict_machine_key(key: &str) -> bool {
-    matches!(
-        key,
-        "service"
-            | "version"
-            | "business_id"
-            | "frontend"
-            | "delivery_modes"
-            | "service_schema"
-            | "requires_rpc"
-            | "exceptions"
-            | "baseline_commit"
-            | "package_dir"
-            | "mode"
-            | "revision"
-            | "id"
-            | "method"
-            | "links"
-            | "refs"
-            | "verification"
-            | "extension"
-            | "model_revision"
-            | "delivery_route"
-    )
-}
-
-fn first_diff_path(
-    draft: &Value,
-    definition: &Value,
-    path: &str,
-    prose_ok: bool,
-) -> Option<String> {
-    if draft == definition {
-        return None;
-    }
-    match (draft, definition) {
-        (Value::String(a), Value::String(b)) if prose_ok => {
-            if normalize_prose_whitespace(a) == normalize_prose_whitespace(b) {
-                None
-            } else {
-                Some(path.to_owned())
-            }
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            if a.len() != b.len() {
-                return Some(path.to_owned());
-            }
-            for (index, (left, right)) in a.iter().zip(b.iter()).enumerate() {
-                let child = format!("{path}[{index}]");
-                if let Some(diff) = first_diff_path(left, right, &child, prose_ok) {
-                    return Some(diff);
-                }
-            }
-            None
-        }
-        (Value::Object(a), Value::Object(b)) => {
-            let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
-            for key in keys {
-                let child = format!("{path}.{key}");
-                let child_prose = if is_strict_machine_key(key) {
-                    false
-                } else if is_prose_key(key) {
-                    true
-                } else {
-                    prose_ok
-                };
-                match (a.get(key), b.get(key)) {
-                    (Some(left), Some(right)) => {
-                        if let Some(diff) = first_diff_path(left, right, &child, child_prose) {
-                            return Some(diff);
-                        }
-                    }
-                    _ => return Some(child),
-                }
-            }
-            None
-        }
-        _ => Some(path.to_owned()),
-    }
-}
-
-fn check_service_draft(draft: &Value, definition: &Value) -> Result<()> {
-    let mut changed = Vec::new();
-    let mut diffs = Vec::new();
-    for key in [
-        "blueprint",
-        "contract",
-        "model_revision",
-        "changes",
-        "delivery_route",
-    ] {
-        let prose_ok = is_prose_key(key);
-        if let Some(path) = first_diff_path(&draft[key], &definition[key], key, prose_ok) {
-            changed.push(key);
-            diffs.push(path);
-        }
-    }
-    require(
-        changed.is_empty(),
-        format!(
-            "签署稿与独立复核的设计不一致，请核对 {}（差异字段：{}）",
-            changed.join("、"),
-            diffs.join("、")
-        ),
-    )
-}
-
-pub(super) fn validate_definition(
-    workspace: &Workspace,
-    engine: &Engine,
-    step: &StepExecution,
-    definition: &Value,
-) -> Result<()> {
-    let brief = step
-        .inputs
-        .get("brief")
-        .ok_or_else(|| err("invalid_params", "缺少接入申请"))?;
-    let extend = brief.get("baseline").is_some();
-    require(
-        extend == brief.get("business").is_some()
-            && extend == definition.get("extension").is_some()
-            && step.inputs.get("draft").is_some_and(|d| {
-                d["verification"] == definition["verification"]
-                    && d["extension"] == definition["extension"]
-            }),
-        "验收约定或增量范围与独立复核的设计不一致，请退回设计和复核",
-    )?;
-    if definition["verification"]["kind"] == "service" {
-        let contract = &definition["contract"];
-        check_service_draft(&step.inputs["draft"], definition)?;
-        check_service_route(definition)?;
-        check_public_rejection_reasons(definition)?;
-        super::case_files::check(definition)?;
-        let mut unfit = super::acceptance_criteria::manifest_issues(definition);
-        unfit.extend(draft_lint::issues(definition));
-        unfit.extend(super::acceptance_criteria::material_issues(definition));
-        unfit.extend(super::acceptance_criteria::page_issues(definition));
-        require(unfit.is_empty(), unfit.join("；"))?;
-        check_service_namespace(definition)?;
-        require(
-            ["business_id", "service", "version"]
-                .iter()
-                .all(|k| contract[*k] == definition["verification"][*k])
-                && (brief.get("intent").is_none()
-                    || (brief["frontend"] == contract["frontend"]
-                        && brief["delivery_modes"] == contract["delivery_modes"]
-                        && matches!(
-                            (
-                                brief["intent"].as_str(),
-                                definition["extension"]["intent"].as_str()
-                            ),
-                            (Some("create"), None)
-                                | (Some("add"), Some("extend"))
-                                | (Some("modify"), Some("modify"))
-                        ))),
-            "服务契约、意图、变更或模型修订与复核依据不符",
-        )?;
-    }
-    if extend {
-        extension::preconfirm(workspace, engine, step, definition)?;
-    }
-    validate_cases(&definition["verification"], extend)
 }
 
 pub(super) fn authorization(engine: &Engine, root: &str, id: &str) -> Result<Option<Value>> {
@@ -1168,6 +661,9 @@ pub(super) fn offer(
         value["authorization_digest"] == configuration_hash(&grant),
         "授权已变化，请重新核对",
     )?;
+    if let Some(criteria) = value.get("acceptance_criteria") {
+        super::acceptance_criteria::validate(criteria)?;
+    }
     super::super::handoff::require_new_revision(engine, run, &request.arguments, &value)?;
     Ok(OfferBasis {
         value,
@@ -1202,7 +698,7 @@ pub(super) fn check_baseline(
     Ok(())
 }
 pub(super) fn check_decision(tag: &str, decision: &Value, candidate: &Value) -> Result<()> {
-    require(
+    Rule::E5.require(
         text(decision, "build_id")? == text(candidate, "build_id")?,
         "签署引用了其他构建，请按当前试装回执重新核实",
     )?;
@@ -1244,8 +740,9 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
                 && definition["delivery_route"] == candidate["implementation"]["route"],
             "试装契约、权限或研发路径与已签定义不符",
         )?;
+        super::quality::require_met(plan, trial)?;
         super::service_trial::check(candidate, plan, trial)?;
-        require(
+        Rule::E4.require(
             trial["first_files"] == super::service_trial::first_files(&effective, trial)?,
             "首单文件摘要与实际试装证据不符",
         )?;
@@ -1263,7 +760,7 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
             material.verify(&engine.read_material(&material)?)?;
         }
     }
-    require(
+    Rule::E2.require(
         trial["passed"] == true
             && trial["archive_sha256"] == candidate["archive"]["sha256"]
             && trial["definition_sha256"] == configuration_hash(definition)
@@ -1277,7 +774,7 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
                 .is_some_and(|(actual, expected)| {
                     actual.len() == expected.len()
                         && actual.iter().zip(expected).all(|(a, b)| {
-                            a["passed"] == true
+                            (a["passed"] == true || super::quality::judged_by_policy(plan, b))
                                 && a["kind"] == b["kind"]
                                 && a["workflow_ref"]
                                     == b.get("entry")
@@ -1429,9 +926,12 @@ fn delivery_trial(
     // A delegated delivery that fails its contract's tests was refused before any
     // effect; the implementing side has to change it.
     let build = trial(archive, effective, true).map_err(|error| {
-        if delegated.is_some() {
-            let mut refused = err(devdesk_core::UPSTREAM_DEFECT_CODE, error.message.clone())
-                .technical_not_applied();
+        if delegated.is_some() && judged(&error) {
+            let mut refused = err(
+                devdesk_core::UPSTREAM_DEFECT_CODE,
+                Rule::R9.issue(&error.message),
+            )
+            .technical_not_applied();
             refused.context = error.context;
             refused
         } else {
@@ -1439,51 +939,8 @@ fn delivery_trial(
         }
     })?;
     let record = adopted
-        .map(|outcome| json!({"mode": "rerun", "reason": outcome.err().unwrap_or_default()}));
+        .map(|outcome| json!({"mode": "rerun", "reason": Rule::E1.issue(outcome.err().unwrap_or_default())}));
     Ok((build, record))
-}
-
-/// Runs only the hold-out cases and reports the outcome without refusing.
-fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
-    let mut only = signed.clone();
-    if let Some(cases) = only["verification"]["cases"].as_array_mut() {
-        cases.retain(|case| case["kind"] == "holdout");
-    }
-    if only["verification"]["cases"]
-        .as_array()
-        .is_none_or(Vec::is_empty)
-    {
-        return json!({"passed": true, "cases": 0});
-    }
-    if let Some(object) = only["verification"].as_object_mut() {
-        object.remove("first");
-    }
-    // The hold-out run only reports pass/fail; it must not claim the main
-    // trial's product directory (a second capture fails on the existing one).
-    match trial(archive, &only, false) {
-        Ok(result) => {
-            // Never send private inputs or expected values to the developer.
-            let Some(cases) = result["trial"]["cases"].as_array() else {
-                return json!({"passed":false,"reason":"缺少留验结果"});
-            };
-            let mut proof = json!({"passed":result["trial"]["passed"] == true,"cases":cases.len()});
-            proof["project"] = result["trial"]["project"].clone();
-            proof["receipts"] = Value::Array(
-                cases
-                    .iter()
-                    .map(|case| {
-                        json!({
-                            "request_id":case["request_id"],"input_sha256":case["input_sha256"],
-                            "recognition":case["recognition"],
-                            "passed":case["passed"]
-                        })
-                    })
-                    .collect(),
-            );
-            proof
-        }
-        Err(error) => json!({"passed": false, "reason": error.message}),
-    }
 }
 
 fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result<Value> {
@@ -1515,9 +972,35 @@ fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result
         std::time::Duration::from_secs(300),
     )?)
     .map_err(storage)?;
-    require(reply["ok"] == true, "隔离试装未通过")
-        .map_err(|e| e.with_context("trial", reply["error"].clone()))?;
-    Ok(reply["result"].clone())
+    trial_reply(reply)
+}
+
+/// The runner's own refusal says something about the package. Any other code
+/// means it could not finish (an engine that does not answer, a lost trial
+/// Host): the step fails as technical and can be retried once that is fixed.
+fn trial_reply(reply: Value) -> Result<Value> {
+    if reply["ok"] == true {
+        return Ok(reply["result"].clone());
+    }
+    let error = &reply["error"];
+    match error["code"].as_str() {
+        None | Some("invalid_material") => {
+            Err(err("invalid_params", "隔离试装未通过").with_context("trial", error.clone()))
+        }
+        Some(code) => Err(err(
+            code,
+            format!(
+                "隔离试装没有完成，未得出结论：{}。恢复后重试本步骤",
+                error["message"].as_str().unwrap_or("试装环境不可用")
+            ),
+        )
+        .technical_not_applied()),
+    }
+}
+
+/// Whether a trial error is the runner's finding about the package.
+pub(super) fn judged(error: &Error) -> bool {
+    error.context.iter().any(|c| c.operation == "trial")
 }
 
 pub(super) fn prepare(
@@ -1540,6 +1023,16 @@ pub(super) fn prepare(
             && !relevant(&definition, "platform"),
         "请复核已签定义、平台依赖和工程交付",
     )?;
+    if p["review"].get("criteria").is_some() {
+        let h = WorkflowHeaderFacts::read(engine, run)?;
+        let wanted = super::verdicts::wanted(
+            engine,
+            &definition,
+            &p["implementation"],
+            super::acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
+        )?;
+        super::verdicts::check(&p["review"], &wanted, true)?;
+    }
     let domain = text(&definition["blueprint"], "domain")?;
     let extend = definition.get("extension").is_some();
     validate_cases(&definition["verification"], extend)?;
@@ -1650,11 +1143,13 @@ pub(super) fn prepare(
         super::delegated_trust(engine, request)?,
     )?;
     // Hold-out cases stay with the delegating side and never refuse a delivery
-    // that meets its contract. Their outcome is kept for the delegating side,
-    // which sends a change delegation when one fails.
+    // that meets its contract. The signed policy decides whether the candidate
+    // may go live; a miss goes back as a repair with a scenario. The run
+    // captures no products: the main trial owns that directory.
     let holdout = delegated_criteria
         .as_ref()
-        .map(|_| holdout_outcome(&archive, &signed));
+        .map(|_| super::quality::holdout_run(&signed, |only| trial(&archive, only, false)))
+        .transpose()?;
     require(
         build["archive_sha256"] == MaterialRef::digest(&bytes) && build["domain"]["id"] == domain,
         "实际试装归档与候选不符",
@@ -1745,7 +1240,11 @@ pub(super) fn prepare(
         // case files, it does not embed them.
         prepared["acceptance_criteria"] = super::case_files::named(&criteria);
     }
-    if let Some(outcome) = holdout {
+    if let Some((mut outcome, scenario)) = holdout {
+        if let Some(scenario) = scenario {
+            let number = super::addenda::record(engine, run, &proof, &key, scenario)?;
+            outcome["addendum"] = json!(number);
+        }
         prepared["holdout_cases"] = outcome;
     }
     prepared["steady_services"] = steady;
@@ -1900,206 +1399,19 @@ mod tests {
         assert!(bytes.starts_with(b"PK"));
     }
 
-    // spec.lint gives the producer the H1 gate's blueprint refusal, read from
-    // the frozen signing step's tag; a plan without that tag adds nothing.
     #[test]
-    fn lint_reports_the_gate_blueprint_rules_of_the_frozen_plan() {
-        let step = |tags: Value| -> devdesk_domain::StepDefinition {
-            serde_json::from_value(json!({"key":"definition","name":"H1","stage":"delivery",
-                "executor":{"type":"agent","role_ref":"r:1"},"tags":tags}))
-            .unwrap()
-        };
-        let item = json!({"id":"D03.input","title":"输入","owner":"业务方","method":"reference",
-            "evidence":"样例","acceptance":"测试","links":[],"refs":[]});
-        let draft =
-            json!({"blueprint":{"domain":"pile","revision":1,"mode":"light","items":[item]}});
-        let gated = [step(json!(["decision-map:blueprint:D03"]))];
-        let issues = blueprint_issues(&gated, &draft);
-        assert_eq!(issues, vec!["D03.input 未指定引用".to_owned()]);
-        assert!(blueprint_issues(&[step(json!([]))], &draft).is_empty());
-        let mut fixed = draft.clone();
-        fixed["blueprint"]["items"][0]["refs"] = json!(["platform.upload"]);
-        assert!(blueprint_issues(&gated, &fixed).is_empty());
-    }
-
-    #[test]
-    fn service_route_requires_development_in_the_current_scope_before_signature() {
-        let mut definition = json!({"delivery_route":"delegated","blueprint":{"items":[
-            {"id":"old","method":"workflow"},{"id":"new","method":"na"}]}});
-        assert!(check_service_route(&definition).is_err());
-        definition["delivery_route"] = json!("direct");
-        check_service_route(&definition).unwrap();
-        definition["blueprint"]["items"][0]["method"] = json!("domain");
-        assert!(check_service_route(&definition).is_err());
-        definition["delivery_route"] = json!("delegated");
-        check_service_route(&definition).unwrap();
-        definition["extension"] = json!({"added":["new"],"changed":[]});
-        assert!(check_service_route(&definition).is_err());
-        definition["blueprint"]["items"][1]["method"] = json!("domain");
-        check_service_route(&definition).unwrap();
-        definition["blueprint"]["items"][1]["method"] = json!("platform");
-        let refusal = check_service_route(&definition).unwrap_err().message;
-        // The refusal names the item and the marking that reuses a platform capability.
-        assert!(
-            refusal.contains("new") && refusal.contains("method=reference"),
-            "{refusal}"
-        );
-    }
-
-    #[test]
-    fn service_namespace_must_start_with_domain_prefix_before_signature() {
-        let mut definition = json!({
-            "blueprint": {"domain": "pile-driving"},
-            "contract": {"service": "pile-daily-report"}
-        });
-        let error = check_service_namespace(&definition).unwrap_err();
-        assert!(error.message.contains("pile-driving."));
-        definition["contract"]["service"] = json!("pile-driving.");
-        assert!(check_service_namespace(&definition).is_err());
-        definition["contract"]["service"] = json!("pile-driving.pile-daily-report");
-        check_service_namespace(&definition).unwrap();
-    }
-
-    #[test]
-    fn delegated_trial_errors_must_be_public_before_signature() {
-        let mut definition = json!({
-            "delivery_route":"delegated",
-            "contract":{"exceptions":"Invalid rows report INVALID_ROW with a row number"},
-            "verification":{"cases":[
-                {"kind":"positive"},
-                {"kind":"negative","reason":"INVALID_ROW"},
-                {"kind":"negative","reason":"Internal reviewer note 459"}
-            ]}
-        });
-        let error = check_public_rejection_reasons(&definition).unwrap_err();
-        assert!(!error.message.contains("459"));
-        definition["verification"]["cases"][2]["reason"] = json!("Invalid rows");
-        check_public_rejection_reasons(&definition).unwrap();
-        definition["verification"]["cases"][1]["reason"] = json!(" ");
-        assert!(check_public_rejection_reasons(&definition).is_err());
-        definition["delivery_route"] = json!("direct");
-        check_public_rejection_reasons(&definition).unwrap();
-    }
-
-    #[test]
-    fn signature_preflight_rejects_rewritten_blueprint_contract_or_change_log() {
-        let draft = json!({"contract":{"exceptions":"Reject invalid rows"},"changes":["Group by area"],"model_revision":3,"delivery_route":"delegated"});
-        let mut signed = draft.clone();
-        signed["resolutions"] =
-            json!([{"id":"M4","topic":"exceptions","resolution":"No partial delivery"}]);
-        check_service_draft(&draft, &signed).unwrap();
-        signed["blueprint"] = json!({"items":[{"id":"new","method":"domain"}]});
-        let error = check_service_draft(&draft, &signed).unwrap_err();
-        assert!(error.message.contains("blueprint"));
-        signed.as_object_mut().unwrap().remove("blueprint");
-        signed["contract"]["exceptions"] = json!("Different internal text");
-        signed["changes"] = json!(["Added new clause"]);
-        let error = check_service_draft(&draft, &signed).unwrap_err();
-        assert!(
-            error.message.contains("contract、changes")
-                && error.message.contains("contract.exceptions")
-                && !error.message.contains("internal")
-        );
-    }
-
-    #[test]
-    fn signature_preflight_ignores_insignificant_prose_whitespace_but_keeps_machine_fields_strict()
-    {
-        let draft = json!({
-            "blueprint": {
-                "mode": "light",
-                "items": [{
-                    "id": "D05.rules",
-                    "method": "domain",
-                    "acceptance": "按新加坡时间UTC+8汇总",
-                    "evidence": "补件业务补充.txt"
-                }]
-            },
-            "contract": {
-                "service": "work-area-summary.summarize",
-                "version": 1,
-                "business_id": "shift-summary",
-                "exceptions": "duplicate id / source lost",
-                "facts": [{
-                    "question": "业务日如何切分？",
-                    "answer": "按新加坡时间 UTC+8 自然日切分",
-                    "reference": "申请人第一轮答复与补件业务补充.txt（访谈 notes decisions）"
-                }]
-            },
-            "changes": ["按业务日与工区汇总数量"],
-            "model_revision": 2,
-            "delivery_route": "delegated"
-        });
-        let mut spaced = draft.clone();
-        spaced["contract"]["facts"][0]["reference"] =
-            json!("申请人第一轮答复与补件 业务补充.txt（访谈 notes decisions） ");
-        spaced["blueprint"]["items"][0]["acceptance"] = json!("按新加坡时间 UTC+8 汇总");
-        spaced["changes"] = json!([" 按业务日与工区 汇总数量 "]);
-        check_service_draft(&draft, &spaced).unwrap();
-
-        let mut changed_exception = draft.clone();
-        changed_exception["contract"]["exceptions"] = json!("duplicate  id / source lost");
-        let err = check_service_draft(&draft, &changed_exception).unwrap_err();
-        assert!(err.message.contains("contract.exceptions"));
-
-        let mut changed_fact = draft.clone();
-        changed_fact["contract"]["facts"][0]["reference"] =
-            json!("申请人第二轮答复与补件业务补充.txt（访谈 notes decisions）");
-        let err = check_service_draft(&draft, &changed_fact).unwrap_err();
-        assert!(err.message.contains("contract.facts[0].reference"));
-    }
-
-    #[test]
-    fn independent_cases_and_old_business_regression() {
-        let mut plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
-            "result_fields":["category"],"cases":[
-                {"kind":"positive","input":{"id":1},"expected":{"category":0}},
-                {"kind":"negative","input":{"id":2},"reason":"拒绝","expected":{}},
-                {"kind":"holdout","input":{"id":3},"expected":{"category":"分类"}}]});
-        validate_cases(&plan, false).unwrap();
-        assert!(validate_cases(&plan, true).is_err());
-        plan["cases"].as_array_mut().unwrap().push(json!({"kind":"regression","input":{"id":4},"expected":{"title":"旧业务"},
-            "entry":{"standard_ref":"pkg.std:1","workflow_ref":"pkg.old:1","input_type":"pkg.old_input:1","output_type":"pkg.old_record:1","result_fields":["title"]}}));
-        validate_cases(&plan, true).unwrap();
-        for (index, field, value) in [
-            (0, "expected", json!({})),
-            (1, "reason", json!("")),
-            (1, "expected", json!({"output":1})),
-            (2, "input", json!({"id":1})),
-            (3, "entry", Value::Null),
-        ] {
-            let mut bad = plan.clone();
-            bad["cases"][index][field] = value;
-            assert!(validate_cases(&bad, true).is_err());
+    fn only_the_runners_own_refusal_is_a_finding_about_the_package() {
+        let reply =
+            |code: Value| json!({"ok":false,"error":{"message":"识别引擎没有应答","code":code}});
+        for code in [json!("invalid_material"), Value::Null] {
+            assert!(judged(&trial_reply(reply(code)).unwrap_err()));
         }
-    }
-
-    #[test]
-    fn cases_that_submit_different_files_under_one_input_are_independent() {
-        let file = |sha: char| json!([{"material_id":"m","name":"a.png","sha256":sha.to_string().repeat(64)}]);
-        let mut plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
-            "result_fields":["category"],"cases":[
-                {"kind":"positive","input":{"operation":"submit"},"files":file('a'),"expected":{"category":0}},
-                {"kind":"negative","input":{"operation":"cancel"},"reason":"拒绝","expected":{}},
-                {"kind":"holdout","input":{"operation":"submit"},"files":file('b'),"expected":{"category":0}}]});
-        validate_cases(&plan, false).unwrap();
-        plan["cases"][2]["files"] = file('a');
-        assert!(validate_cases(&plan, false).is_err());
-        plan["cases"][2]["responses"] = json!([{"role":"reviewer","action":"confirm","answer":{}}]);
-        validate_cases(&plan, false).unwrap();
-    }
-
-    #[test]
-    fn a_service_can_test_the_next_identical_submission_without_a_dummy_field() {
-        let first = json!({"kind":"positive","input":{},"expected":{"sequence":"01"}});
-        let mut next = json!({"kind":"regression","input":{},"expected":{"sequence":"02"}});
-        assert!(!same_submission(&first, &next, true));
-        assert!(same_submission(&first, &next, false));
-        next["kind"] = json!("holdout");
-        assert!(same_submission(&first, &next, true));
-        next["kind"] = json!("regression");
-        next["expected"] = first["expected"].clone();
-        assert!(same_submission(&first, &next, true));
+        let down = trial_reply(reply(json!("dependency_unavailable"))).unwrap_err();
+        assert!(!judged(&down));
+        assert_eq!(down.code, "dependency_unavailable");
+        assert!(down.message.contains("识别引擎没有应答") && down.message.contains("重试"));
+        let done = trial_reply(json!({"ok":true,"result":{"trial":{}}})).unwrap();
+        assert_eq!(done, json!({"trial":{}}));
     }
 
     #[test]
@@ -2169,14 +1481,5 @@ mod acceptance_tests {
         );
         // Without a delegation every signed case still decides.
         assert_eq!(deciding_cases(&signed, None), signed);
-    }
-
-    #[test]
-    fn a_contract_without_hold_out_cases_reports_nothing_to_hold_out() {
-        let signed = json!({"verification":{"kind":"service","cases":[{"kind":"positive"}]}});
-        assert_eq!(
-            holdout_outcome(std::path::Path::new("/nonexistent/c.zip"), &signed)["passed"],
-            true
-        );
     }
 }

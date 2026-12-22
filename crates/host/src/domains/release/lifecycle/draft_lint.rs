@@ -2,6 +2,8 @@
 //! Only the current execution's draft is eligible. The signed output still
 //! passes the normal schema, digest, domain, review and confirmation gates.
 use super::*;
+use crate::domains::release::rules::{Rule, returns_uncertain_values, service_operation_effects};
+use std::collections::BTreeSet;
 
 const REUSE: &str = "$reviewed_draft";
 const HINT: &str = r#"签署时可用 spec.lint 检查本步骤输出，value 传 {"$reviewed_draft":true,"coverage":…,"resolutions":…,"complete":…,"open":…}。只填写这四项新增内容，平台从当前冻结 draft 逐字复制原字段，检查成功后用 output_reference 提交。发现原稿有问题应交主管返工。"#;
@@ -46,84 +48,134 @@ pub(super) fn prepare(
     Ok((expanded, notes))
 }
 
-// Shared by design lint and the pre-signature check. A result the case
-// itself supplies is not independent evidence of recognition.
+/// S13, S14 and S16. A result the case itself supplies is not independent
+/// evidence of what the service can do.
 pub(super) fn issues(d: &Value) -> Vec<String> {
-    let mut notes = Vec::new();
-    let schema = &d["contract"]["service_schema"];
-    let rpc = d["contract"]["requires_rpc"].as_array();
-    let operations = schema["operations"].as_object();
-    for (name, target) in [
-        ("state_get", "query.domain.entity"),
-        ("state_put", "domain.entity.put"),
-    ] {
-        if rpc.is_some_and(|list| list.iter().any(|item| item == target))
-            && !operations.is_some_and(|ops| {
-                ops.values()
-                    .any(|op| op["target"] == target && op["effect"] == name)
-            })
-        {
-            notes.push(format!("requires_rpc 声明了 {target}，service_schema.operations 却缺少 {name}。检查实际持久化路径，读取与写入要各自声明一个命名操作。仅声明 RPC 无法授予服务该操作。"));
-        }
-    }
+    let mut found = state_issues(d);
     let verification = &d["verification"];
     let cases = verification["cases"]
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let files = |c: &Value| c["files"].as_array().is_some_and(|a| !a.is_empty());
+    let schema = &d["contract"]["service_schema"];
+    for (i, case) in cases.iter().enumerate() {
+        if case["kind"] == "holdout" {
+            found.extend(holdout_issue(i, case, cases, verification, schema));
+        }
+    }
+    // A person may enter any value the service does not read itself.
+    if returns_uncertain_values(schema) {
+        for (label, case) in cases
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c["kind"] == "positive")
+            .map(|(i, c)| (format!("cases[{i}]"), c))
+            .chain(verification.get("first").map(|c| ("first".to_owned(), c)))
+        {
+            if answer_supplies_expected_cell(case) {
+                found.push(Rule::S14.issue(format!("{label} 把应由平台识别的预期格值写进了确认答复。待确认格按原值确认时提交空的更正，真值只写在 expected，实际更正另用独立回归用例。")));
+            }
+        }
+    }
+    found
+}
 
-    let ocr = schema["materials"]
+/// A platform RPC the service declares but no named operation calls, and reads
+/// and writes of cross-request state that name different entity types.
+fn state_issues(d: &Value) -> Vec<String> {
+    let operations = d["contract"]["service_schema"]["operations"].as_object();
+    let all = || operations.into_iter().flat_map(|ops| ops.values());
+    let mut found: Vec<String> = d["contract"]["requires_rpc"]
         .as_array()
-        .is_some_and(|m| m.iter().any(|v| v == "recognize"));
-    if !ocr {
-        return notes;
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(|target| {
+            let effects = service_operation_effects(target);
+            (!effects.is_empty()
+                && !all().any(|op| {
+                    op["target"] == target
+                        && op["effect"].as_str().is_some_and(|e| effects.contains(&e))
+                }))
+            .then(|| Rule::S16.issue(format!(
+                "requires_rpc 声明了 {target}，service_schema.operations 却没有调用它的命名操作（effect 可用 {}）。检查实际持久化路径，读取与写入要各自声明一个命名操作。仅声明 RPC 无法授予服务该操作。",
+                effects.join("、")
+            )))
+        })
+        .collect();
+    let types = |effect: &str| -> BTreeSet<&str> {
+        all()
+            .filter(|op| op["effect"] == effect)
+            .filter_map(|op| op["fixed"]["type_ref"].as_str())
+            .collect()
+    };
+    let (read, written) = (types("state_get"), types("state_put"));
+    if !read.is_empty() && !written.is_empty() && read != written {
+        let list = |only: Vec<&&str>| only.into_iter().copied().collect::<Vec<_>>().join("、");
+        found.push(Rule::S16.issue(format!(
+            "读取和写入跨请求状态指向不同的实体类型（只读：{}；只写：{}）。成对的 state_get 与 state_put 的 fixed.type_ref 须取同一个值",
+            list(read.difference(&written).collect()),
+            list(written.difference(&read).collect())
+        )));
     }
-    for (i, c) in cases.iter().enumerate() {
-        if c["kind"] != "holdout" {
-            continue;
-        }
-        let same_submission = cases.iter().any(|p| {
-            p["kind"] == "positive"
-                && files(p)
-                && p["input"] == c["input"]
-                && p["expected"]["rows"].is_array()
-                && p["expected"]["rows"] == c["expected"]["rows"]
-        });
-        if same_submission && !files(c) {
-            notes.push(format!("cases[{i}] 留验与带图正例输入及预期行相同，却没有图。独立环境只会提交 holdout.files 中封存的真实材料，Host 委派时自动剔除留验。请索取封存引用，不能调低 min_files 代替上传。"));
-        }
-        if c["files"].as_array().is_some_and(|hidden| {
-            hidden.iter().any(|f| {
-                f["sha256"].is_string()
-                    && cases
-                        .iter()
-                        .filter(|x| x["kind"] != "holdout")
-                        .chain(verification.get("first"))
-                        .any(|x| {
-                            x["files"]
-                                .as_array()
-                                .is_some_and(|a| a.iter().any(|seen| seen["sha256"] == f["sha256"]))
-                        })
-            })
-        }) {
-            notes.push(format!(
-                "cases[{i}] 留验文件与已交付样本摘要相同，需另选独立材料。"
-            ));
-        }
+    found
+}
+
+/// The same way of using the service: the same input fields, with the same
+/// value wherever the signed schema lists the choices.
+fn same_use(a: &Value, b: &Value, schema: &Value) -> bool {
+    let keys = |case: &Value| -> BTreeSet<String> {
+        case["input"]
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.keys().cloned())
+            .collect()
+    };
+    keys(a) == keys(b)
+        && keys(a).iter().all(|key| {
+            schema["input_schema"]["properties"][key]["enum"].is_null()
+                || a["input"][key] == b["input"][key]
+        })
+}
+
+fn holdout_issue(
+    index: usize,
+    case: &Value,
+    cases: &[Value],
+    verification: &Value,
+    schema: &Value,
+) -> Option<String> {
+    let files = |c: &Value| c["files"].as_array().is_some_and(|a| !a.is_empty());
+    if !files(case) {
+        // What the public cases of the same use submit shows whether the
+        // hold-out can be a real submission without files.
+        let mut peers = cases
+            .iter()
+            .filter(|c| c["kind"] == "positive" || c["kind"] == "regression")
+            .filter(|c| c.get("entry").is_none())
+            .filter(|c| same_use(c, case, schema))
+            .peekable();
+        let needs_files = peers.peek().is_some() && peers.all(files);
+        return needs_files.then(|| Rule::S13.issue(format!("cases[{index}] 留验与带文件的公开用例是同一种提交，却没有自己的文件。独立环境只会提交这条留验的 files 中封存的真实材料，Host 委派时自动剔除留验。请向申请人索取另一份材料并写入封存引用，不能调低 min_files 代替上传。")));
     }
-    for (label, c) in cases
+    let public: BTreeSet<&str> = cases
         .iter()
-        .enumerate()
-        .filter(|(_, c)| c["kind"] == "positive")
-        .map(|(i, c)| (format!("cases[{i}]"), c))
-        .chain(verification.get("first").map(|c| ("first".to_owned(), c)))
-    {
-        if answer_supplies_expected_cell(c) {
-            notes.push(format!(r#"{label} 把应由 OCR 识别的预期格值写进了确认答复。待确认格按原值确认时提交空的更正，真值只写在 expected，实际更正另用独立回归用例。"#));
-        }
-    }
-    notes
+        .filter(|c| c["kind"] != "holdout")
+        .chain(verification.get("first"))
+        .flat_map(|c| c["files"].as_array().into_iter().flatten())
+        .filter_map(|f| f["sha256"].as_str())
+        .collect();
+    case["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| f["sha256"].as_str())
+        .any(|sha| public.contains(sha))
+        .then(|| {
+            Rule::S13.issue(format!(
+                "cases[{index}] 留验文件与已交付样本摘要相同，需另选独立材料。"
+            ))
+        })
 }
 
 /// Whether a signed answer already carries a value the trial expects the service
@@ -226,6 +278,57 @@ mod tests {
         draft["verification"]["cases"][1]["files"] = json!([]);
         draft["verification"]["cases"][1]["input"] = json!({"action":"lookup"});
         assert!(issues(&draft).is_empty());
+    }
+
+    #[test]
+    fn a_holdout_of_a_file_submission_needs_its_own_files_in_any_service() {
+        // No recognition: the rule is about how the service is used.
+        let mut d = json!({"contract":{"service_schema":{"max_files":3,"input_schema":{"properties":{
+                "action":{"enum":["submit","lookup"]},"note":{"type":"string"}}}}},
+            "verification":{"cases":[
+                {"kind":"positive","input":{"action":"submit","note":"a"},"files":[{"sha256":"a"}],"expected":{"total":1}},
+                {"kind":"positive","input":{"action":"lookup","note":"a"},"expected":{"total":1}},
+                {"kind":"holdout","input":{"action":"submit","note":"b"},"expected":{"total":9}}]}});
+        let found = issues(&d);
+        assert!(
+            found.len() == 1 && found[0].starts_with("[S13] cases[2]"),
+            "{found:?}"
+        );
+        d["verification"]["cases"][2]["input"]["action"] = json!("lookup");
+        assert!(issues(&d).is_empty());
+        d["verification"]["cases"][2]["files"] = json!([{"sha256":"a"}]);
+        assert!(issues(&d)[0].contains("摘要相同"));
+        d["verification"]["cases"][2]["files"] = json!([{"sha256":"b"}]);
+        assert!(issues(&d).is_empty());
+    }
+
+    #[test]
+    fn a_read_and_its_paired_write_name_the_same_entity() {
+        let op = |effect: &str, target: &str, kind: &str| {
+            json!({"effect":effect,"target":target,
+            "fixed":{"type_ref":format!("demo.{kind}:1")}})
+        };
+        let mut d = json!({"contract":{"requires_rpc":["query.domain.entity","domain.entity.put"],
+            "service_schema":{"operations":{"load":op("state_get","query.domain.entity","ledger"),
+                "save":op("state_put","domain.entity.put","ledger")}}}});
+        assert!(issues(&d).is_empty());
+        d["contract"]["service_schema"]["operations"]["save"] =
+            op("state_put", "domain.entity.put", "ledgers");
+        let found = issues(&d);
+        assert!(
+            found.len() == 1
+                && found[0].starts_with("[S16]")
+                && found[0].contains("demo.ledger:1")
+                && found[0].contains("demo.ledgers:1"),
+            "{found:?}"
+        );
+        // A declared RPC no operation calls; page queries are not service operations.
+        d["contract"] = json!({"requires_rpc":["query.workspace","domain.workflow.start"]});
+        let found = issues(&d);
+        assert!(
+            found.len() == 1 && found[0].contains("domain.workflow.start"),
+            "{found:?}"
+        );
     }
 
     #[test]

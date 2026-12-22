@@ -3,6 +3,7 @@
 //! submit them: each case names its files as sealed materials of the
 //! onboarding project, the H1 checks hold the count to the signed range, and
 //! the Host resolves them into content for the isolated trial on both sides.
+use super::rules::Rule;
 use super::*;
 
 fn count(value: &Value) -> u64 {
@@ -47,13 +48,13 @@ pub(super) fn check(definition: &Value) -> Result<()> {
     let interactive = definition["contract"]["delivery_modes"]
         .as_array()
         .is_some_and(|modes| modes.iter().any(|m| m == "interactive"));
-    require(
+    Rule::S9.require(
         !interactive || !protocol.is_empty(),
         "签署了交互模式的服务必须在 service_schema.interactions 写出交互协议：\
          [{\"role\":\"reviewer\",\"actions\":[\"confirm\",…],\"answer_schema\":{…}}]，验收用例按它作答",
     )?;
     for item in &protocol {
-        require(
+        Rule::S9.require(
             item["role"]
                 .as_str()
                 .is_some_and(|r| matches!(r, "requester" | "reviewer" | "approver"))
@@ -68,7 +69,7 @@ pub(super) fn check(definition: &Value) -> Result<()> {
     }
     for (label, case) in cases(verification) {
         if let Some(mode) = case.get("interaction_mode") {
-            require(
+            Rule::S9.require(
                 (case.get("entry").is_some()
                     || definition["contract"]["delivery_modes"]
                         .as_array()
@@ -81,14 +82,11 @@ pub(super) fn check(definition: &Value) -> Result<()> {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(files)) => files.iter().collect(),
             Some(_) => {
-                return Err(err(
-                    "invalid_params",
-                    format!("验收用例 {label} 的 files 必须是数组"),
-                ));
+                return Rule::S10.require(false, format!("验收用例 {label} 的 files 必须是数组"));
             }
         };
         let n = files.len() as u64;
-        require(
+        Rule::S10.require(
             n >= min && n <= max,
             format!(
                 "验收用例 {label} 提交 {n} 个文件，不在已签 service_schema 的 {min}..={max} 范围内。\
@@ -103,7 +101,7 @@ pub(super) fn check(definition: &Value) -> Result<()> {
                         .as_array()
                         .is_some_and(|a| a.contains(&response["action"]))
             });
-            require(
+            Rule::S9.require(
                 allowed && response["answer"].is_object(),
                 format!(
                     "验收用例 {label} 的答复须为 {{\"role\",\"action\",\"answer\"}}，role 和 action 取自已签 service_schema.interactions，answer 为对象"
@@ -115,7 +113,7 @@ pub(super) fn check(definition: &Value) -> Result<()> {
                 .and_then(|item| item["answer_schema"]["required"].as_array())
             {
                 for key in required.iter().filter_map(Value::as_str) {
-                    require(
+                    Rule::S9.require(
                         response["answer"].get(key).is_some(),
                         format!("验收用例 {label} 的答复缺少 answer_schema 要求的字段 {key}"),
                     )?;
@@ -123,7 +121,7 @@ pub(super) fn check(definition: &Value) -> Result<()> {
             }
         }
         for file in files {
-            require(
+            Rule::S10.require(
                 file["material_id"]
                     .as_str()
                     .is_some_and(|s| !s.trim().is_empty())

@@ -118,7 +118,33 @@ pub(super) fn review(audit: &Value) -> Result<BTreeMap<&str, &str>> {
             format!("独立复核编号 {id} 重复"),
         )?;
     }
+    topic_verdicts(audit, &missing)?;
     Ok(missing)
+}
+
+/// A review type that states a verdict per topic (frozen older reviews do
+/// not): a topic that failed or was not reviewed names its gap, and a passed
+/// topic has none.
+fn topic_verdicts(audit: &Value, missing: &BTreeMap<&str, &str>) -> Result<()> {
+    let gaps: BTreeSet<&str> = missing.values().copied().collect();
+    for row in rows(audit, "checks")? {
+        let Some(verdict) = row.get("verdict") else {
+            continue;
+        };
+        let name = topic(row)?;
+        let holds = match verdict.as_str() {
+            Some("passed") => !gaps.contains(name),
+            Some("failed" | "not_reviewed") => gaps.contains(name),
+            _ => false,
+        };
+        rules::Rule::E6.require(
+            holds,
+            format!(
+                "findings.checks 中 {name} 的 verdict 与 missing 不符。passed 表示该主题没有缺口，failed 和 not_reviewed 必须在 missing 里写出该主题的缺口"
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) fn validate(audit: &Value, decision: &Value) -> Result<()> {
@@ -496,6 +522,27 @@ mod tests {
                 validate(audit, &conflict).is_ok()
             );
         }
+    }
+
+    #[test]
+    fn a_topic_verdict_agrees_with_the_gaps_the_review_states() {
+        let mut audit = json!({"checks":TOPICS.map(|topic|json!({"topic":topic,"evidence":"样例","verdict":"passed"})),
+            "counterexamples":["空清单"],"missing":[]});
+        review(&audit).unwrap();
+        for verdict in ["failed", "not_reviewed"] {
+            audit["checks"][2]["verdict"] = json!(verdict);
+            audit["missing"] = json!([]);
+            let refused = review(&audit).unwrap_err().message;
+            assert!(
+                refused.starts_with("[E6]") && refused.contains("delivery"),
+                "{refused}"
+            );
+            audit["missing"] =
+                json!([{"id":"M1","topic":"delivery","issue":"未写取件方式","impact":"无法验收"}]);
+            review(&audit).unwrap();
+        }
+        audit["checks"][2]["verdict"] = json!("passed");
+        assert!(review(&audit).is_err());
     }
 
     #[test]

@@ -1,0 +1,577 @@
+{
+  "title": "领域服务验收规则登记表",
+  "document": "docs/design/service-package-acceptance.md",
+  "rules": [
+    {
+      "id": "R1",
+      "group": "delivery",
+      "title": "包标识",
+      "field": "id",
+      "reason": "交付包的 id 与 package_id 不同",
+      "owner": "研发 implementation",
+      "fix": "把 domain.json 顶层 id 改成 package_id，处理器键沿用同一前缀",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R2",
+      "group": "delivery",
+      "title": "服务存在且可调用",
+      "field": "services[]",
+      "reason": "没有已签 id 和版本的服务，handler 不是字符串，或 internal 为 true",
+      "owner": "研发 implementation",
+      "fix": "登记已签的 id 与 version，handler 填运行时处理器名，不写 internal: true",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R3",
+      "group": "delivery",
+      "title": "交付模式",
+      "field": "services[].modes",
+      "reason": "模式集合与已签 delivery_modes 不同",
+      "owner": "研发 implementation",
+      "fix": "modes 逐项照抄 acceptance_criteria.service.modes",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R4",
+      "group": "delivery",
+      "title": "业务列出服务",
+      "field": "businesses[]",
+      "reason": "已签业务没有列出该服务和版本，或业务写了页面 entry",
+      "owner": "研发 implementation",
+      "fix": "businesses[].services 写 {id, version}，省略业务 entry",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R5",
+      "group": "delivery",
+      "title": "输入输出结构",
+      "field": "services[].input_schema、output_schema",
+      "reason": "结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序）",
+      "owner": "研发 implementation",
+      "fix": "两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R6",
+      "group": "delivery",
+      "title": "资源与文件数",
+      "field": "services[].materials、dependencies、operations、resources、min_files、max_files",
+      "reason": "授权范围或文件数范围与已签不同（文件数缺省按 0）",
+      "owner": "研发 implementation",
+      "fix": "出现的字段照抄，没有出现的字段不写，不写空列表",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R7",
+      "group": "delivery",
+      "title": "平台 RPC",
+      "field": "requires.rpc",
+      "reason": "与已签 requires_rpc 的集合不同",
+      "owner": "研发 implementation",
+      "fix": "requires.rpc 照抄 acceptance_criteria.requires_rpc",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R8",
+      "group": "delivery",
+      "title": "首次交付范围",
+      "field": "businesses、services、ui",
+      "reason": "首次交付有别的业务或服务，或带了页面",
+      "owner": "研发 implementation",
+      "fix": "只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R9",
+      "group": "delivery",
+      "title": "公开用例",
+      "field": "verification.cases、verification.first",
+      "reason": "正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文",
+      "owner": "研发 implementation",
+      "fix": "把每条公开用例写成测试，在本地全部通过后再提交",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs（SDK 试装器）"
+    },
+    {
+      "id": "R10",
+      "group": "delivery",
+      "title": "未改动的服务",
+      "field": "unchanged_services",
+      "reason": "基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化",
+      "owner": "研发 implementation",
+      "fix": "从基线提交开始修改，只动 changed 列出的服务",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "R11",
+      "group": "delivery",
+      "title": "显示名称",
+      "field": "naming",
+      "reason": "申请人指定的包名或服务名没有原样写进清单",
+      "owner": "研发 implementation",
+      "fix": "naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title",
+      "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
+    },
+    {
+      "id": "S1",
+      "group": "design",
+      "title": "依据齐全",
+      "field": "brief、draft",
+      "reason": "签署步骤缺少接入申请或已复核的设计稿",
+      "owner": "接入 definition",
+      "fix": "由主管重新派发签署步骤，输入须含 brief 与 draft",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S2",
+      "group": "design",
+      "title": "蓝图",
+      "field": "blueprint",
+      "reason": "编号、必填项、引用或关联不完整，或留有 open 条目",
+      "owner": "接入 outline",
+      "fix": "每组至少一项，method=reference 的条目写出 refs，关联指向存在的条目",
+      "checked_by": "release/coverage.rs"
+    },
+    {
+      "id": "S3",
+      "group": "design",
+      "title": "交付路线",
+      "field": "delivery_route、blueprint.items[].method",
+      "reason": "有 method=platform 的条目，或路线与是否需要领域开发不符",
+      "owner": "接入 outline",
+      "fix": "复用平台能力改为 method=reference 并写 refs，需要写代码的条目用 method=domain 且路线为 delegated",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S4",
+      "group": "design",
+      "title": "服务命名空间",
+      "field": "contract.service",
+      "reason": "服务标识没有以领域标识加点号开头",
+      "owner": "接入 outline",
+      "fix": "领域标识为 demo 时写 demo.<服务名>",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S5",
+      "group": "design",
+      "title": "服务身份一致",
+      "field": "contract 与 verification 的 business_id、service、version",
+      "reason": "两处取值不同",
+      "owner": "接入 outline",
+      "fix": "verification 的三个字段逐字照抄 contract",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S6",
+      "group": "design",
+      "title": "与申请一致",
+      "field": "contract.frontend、delivery_modes、extension.intent",
+      "reason": "与接入申请的形态、模式或意图不符",
+      "owner": "接入 outline",
+      "fix": "frontend 和 delivery_modes 照抄申请，新建不写 extension，增设写 extend，修改写 modify",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S7",
+      "group": "design",
+      "title": "增量范围",
+      "field": "extension",
+      "reason": "变更清单不完整，或与原包基线不符",
+      "owner": "接入 outline",
+      "fix": "added、changed、retained 合起来恰好覆盖 blueprint.items 的每个 id 各一次",
+      "checked_by": "release/extension.rs"
+    },
+    {
+      "id": "S8",
+      "group": "design",
+      "title": "基线提交",
+      "field": "contract.baseline_commit",
+      "reason": "增设或修改时缺少基线提交，与 extension.commit 不同，或不是 40 位哈希",
+      "owner": "接入 outline",
+      "fix": "增设和修改时照抄 extension.commit，新建且没有基线时省略",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S9",
+      "group": "design",
+      "title": "交互协议与答复",
+      "field": "service_schema.interactions、cases[].responses、interaction_mode",
+      "reason": "交互服务没有写协议，或用例的角色、动作、答复不在协议里",
+      "owner": "接入 outline",
+      "fix": "interactions 写 [{role, actions, answer_schema}]，用例的 responses 按它作答",
+      "checked_by": "release/case_files.rs"
+    },
+    {
+      "id": "S10",
+      "group": "design",
+      "title": "用例的文件",
+      "field": "cases[].files、first.files",
+      "reason": "文件数超出已签范围，或没有写成封存材料引用",
+      "owner": "接入 outline",
+      "fix": "files 写 [{material_id, name, sha256}]，数量在 min_files 与 max_files 之间，反例也一样",
+      "checked_by": "release/case_files.rs"
+    },
+    {
+      "id": "S11",
+      "group": "design",
+      "title": "用例矩阵",
+      "field": "verification.cases、result_fields、first",
+      "reason": "缺少正例、反例、留验或回归，用例重复，或预期没有覆盖核验字段",
+      "owner": "接入 outline",
+      "fix": "每类至少一条，正例的 expected 写全 result_fields，反例的 expected 为 {}",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S12",
+      "group": "design",
+      "title": "公开的拒绝原因",
+      "field": "cases[].reason",
+      "reason": "反例的 reason 不是 contract.exceptions 里的原文",
+      "owner": "接入 outline",
+      "fix": "先在 exceptions 写出对外的错误码或短语，再逐字抄进 reason",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S13",
+      "group": "design",
+      "title": "留验独立材料",
+      "field": "cases[kind=holdout].files",
+      "reason": "需要文件的留验没有自己的封存文件，或用了公开样本的文件",
+      "owner": "接入 outline",
+      "fix": "向申请人索取另一份真实材料并封存，把引用写进留验的 files，不能调低 min_files 代替",
+      "checked_by": "release/lifecycle/draft_lint.rs"
+    },
+    {
+      "id": "S14",
+      "group": "design",
+      "title": "答复不带真值",
+      "field": "cases[].responses、first.responses",
+      "reason": "交互答复写入了应由服务识别的值",
+      "owner": "接入 outline",
+      "fix": "按原值确认时提交空的更正，真值只写在 expected，更正另用独立用例",
+      "checked_by": "release/lifecycle/draft_lint.rs"
+    },
+    {
+      "id": "S15",
+      "group": "design",
+      "title": "能写成清单",
+      "field": "contract、service_schema",
+      "reason": "已签内容写不成合法的领域包清单或验收标准",
+      "owner": "接入 outline",
+      "fix": "按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1",
+      "checked_by": "release/acceptance_criteria.rs"
+    },
+    {
+      "id": "S16",
+      "group": "design",
+      "title": "状态读写成对",
+      "field": "service_schema.operations、requires_rpc",
+      "reason": "声明了平台 RPC 却没有对应的命名操作，或读取与写入指向不同的实体类型",
+      "owner": "接入 outline",
+      "fix": "读取和写入各写一个操作，两者的 fixed.type_ref 取同一个值",
+      "checked_by": "release/lifecycle/draft_lint.rs"
+    },
+    {
+      "id": "S17",
+      "group": "design",
+      "title": "签署稿与复核稿一致",
+      "field": "blueprint、contract、verification、extension、model_revision、changes、delivery_route",
+      "reason": "签署稿改动了已通过独立复核的内容",
+      "owner": "接入 definition",
+      "fix": "用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open",
+      "checked_by": "release/lifecycle/definition_check.rs"
+    },
+    {
+      "id": "S18",
+      "group": "design",
+      "title": "质量政策",
+      "field": "verification.quality_policy",
+      "reason": "服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到",
+      "owner": "接入 outline，取值由业务方确认",
+      "fix": "向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors",
+      "checked_by": "release/quality.rs"
+    },
+    {
+      "id": "P1",
+      "group": "platform",
+      "title": "平台操作名",
+      "field": "service_schema.materials",
+      "reason": "写了平台没有的操作，例如把文件类型写在这里",
+      "owner": "接入 outline",
+      "fix": "只写平台材料处理操作名，接收的文件类型写在 ui.files.accept",
+      "checked_by": "release/acceptance_criteria.rs"
+    },
+    {
+      "id": "P2",
+      "group": "platform",
+      "title": "单次调用的范围",
+      "field": "blueprint.items[].calls",
+      "reason": "声明的调用没有获得授权，或单次文件数超出该操作的范围",
+      "owner": "接入 outline",
+      "fix": "按 platform_operations 写 files_per_call，输入更多时在设计里写明分几次调用",
+      "checked_by": "release/lifecycle/operation_calls.rs"
+    },
+    {
+      "id": "P3",
+      "group": "platform",
+      "title": "统一页面的数据",
+      "field": "service_schema.output_schema、interactions[].answer_schema",
+      "reason": "逐格置信度列表或更正答复的结构画不出平台页面",
+      "owner": "接入 outline",
+      "fix": "confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h}，更正用文本映射",
+      "checked_by": "release/acceptance_criteria.rs"
+    },
+    {
+      "id": "E1",
+      "group": "evidence",
+      "title": "采信验收回执",
+      "field": "report.package.acceptance_receipt",
+      "reason": "回执与所存标准、交付包、源码树或平台不一致",
+      "owner": "接入 build",
+      "fix": "不用人处理，build 会完整重跑公开用例",
+      "checked_by": "release/receipt.rs、release/lifecycle.rs"
+    },
+    {
+      "id": "E2",
+      "group": "evidence",
+      "title": "试装证据同源",
+      "field": "candidate.trial",
+      "reason": "试装记录没有绑定本次归档、签署、输入和操作序列",
+      "owner": "接入 build",
+      "fix": "重新执行 build，不能沿用其他候选的试装记录",
+      "checked_by": "release/lifecycle.rs、release/service_trial.rs"
+    },
+    {
+      "id": "E3",
+      "group": "evidence",
+      "title": "留验达到质量政策",
+      "field": "candidate.holdout_cases",
+      "reason": "留验没有达到已签质量政策，没有政策时为逐字段不一致",
+      "owner": "接入 implement",
+      "fix": "由主管退回 implement，工程岗发修复委托，按判据附录里的脱敏场景说明缺陷。不重做试装，不重签 H1",
+      "checked_by": "release/quality.rs"
+    },
+    {
+      "id": "E4",
+      "group": "evidence",
+      "title": "首单文件",
+      "field": "trial.first_files",
+      "reason": "首单的动态文件没有来自同输入的公开正例取件",
+      "owner": "接入 build",
+      "fix": "在 cases 中保留一条与 first.input 相同且不带附件的公开正例",
+      "checked_by": "release/service_trial.rs"
+    },
+    {
+      "id": "E5",
+      "group": "evidence",
+      "title": "签署引用当前候选",
+      "field": "build_id、archive_sha256、sample_sha256",
+      "reason": "H2 或 H3 引用了其他构建或摘要",
+      "owner": "接入 acceptance、release",
+      "fix": "逐字复制 inputs.candidate 的 build_id、archive.sha256、sample.sha256",
+      "checked_by": "release/lifecycle.rs"
+    },
+    {
+      "id": "E6",
+      "group": "evidence",
+      "title": "评审逐条结论",
+      "field": "delivery_review.criteria",
+      "reason": "没有对每条验收标准给出结论和依据",
+      "owner": "独立评审岗",
+      "fix": "criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因",
+      "checked_by": "release/verdicts.rs"
+    },
+    {
+      "id": "E7",
+      "group": "evidence",
+      "title": "验收标准的格式",
+      "field": "source_basis.acceptance_criteria",
+      "reason": "写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json",
+      "owner": "平台",
+      "fix": "委托方重新发起委托，由 Host 按当前格式写入",
+      "checked_by": "release/acceptance_criteria.rs"
+    }
+  ],
+  "platform_operations": {
+    "inspect": {
+      "files_per_call": {
+        "min": 1,
+        "max": 8
+      }
+    },
+    "preview": {
+      "files_per_call": {
+        "min": 1,
+        "max": 8
+      }
+    },
+    "render": {
+      "files_per_call": {
+        "min": 1,
+        "max": 8
+      }
+    },
+    "recognize": {
+      "files_per_call": {
+        "min": 1,
+        "max": null
+      },
+      "uncertain": true
+    },
+    "layout": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "extract": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "workbook_read": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "image_info": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "pdf_read": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "sheet_read": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "word_read": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "pdf_render": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "image_transform": {
+      "files_per_call": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "pdf_merge": {
+      "files_per_call": {
+        "min": 2,
+        "max": 8
+      }
+    },
+    "word_write": {
+      "files_per_call": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "sheet_write": {
+      "files_per_call": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "workbook": {
+      "files_per_call": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "ocr_options": {
+      "files_per_call": {
+        "min": 0,
+        "max": 0
+      }
+    },
+    "document_capabilities": {
+      "files_per_call": {
+        "min": 0,
+        "max": 0
+      }
+    }
+  },
+  "service_operations": [
+    {
+      "effect": "intake",
+      "kind": "command",
+      "target": "domain.entity.put"
+    },
+    {
+      "effect": "start",
+      "kind": "command",
+      "target": "domain.workflow.start"
+    },
+    {
+      "effect": "status",
+      "kind": "query",
+      "target": "query.domain.extension_targets"
+    },
+    {
+      "effect": "status",
+      "kind": "query",
+      "target": "query.workflow_instance"
+    },
+    {
+      "effect": "track",
+      "kind": "command",
+      "target": "domain.entity.put"
+    },
+    {
+      "effect": "state_get",
+      "kind": "query",
+      "target": "query.domain.entity"
+    },
+    {
+      "effect": "state_put",
+      "kind": "command",
+      "target": "domain.entity.put"
+    }
+  ],
+  "case_kinds": [
+    {
+      "kind": "negative",
+      "title": "反例",
+      "derived_from": "每条已签的拒绝原因，以及输入里的必填项和枚举"
+    },
+    {
+      "kind": "boundary",
+      "title": "边界值",
+      "derived_from": "输入 Schema 写明的上下限、长度和枚举，以及文件数范围的两端"
+    },
+    {
+      "kind": "state_transition",
+      "title": "状态转移",
+      "derived_from": "读写跨请求状态的操作：首次写入、再次读取、版本冲突、重启后续办。已签交互的每个动作各走一遍"
+    },
+    {
+      "kind": "multiple_inputs",
+      "title": "多份输入",
+      "derived_from": "一次提交多个文件，或输入里的数组有多个元素。平台操作单次收不下时含分批"
+    },
+    {
+      "kind": "empty_result",
+      "title": "空结果",
+      "derived_from": "输出里可以为空的数组和字段，以及识别不到内容的输入"
+    }
+  ]
+}

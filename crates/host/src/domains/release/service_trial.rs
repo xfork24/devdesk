@@ -1,5 +1,6 @@
 //! The H1 plan describes observable operations. H2 checks evidence generated
 //! by the isolated Host, never assertions supplied in the candidate archive.
+use super::rules::Rule;
 use super::*;
 
 fn same_set(actual: &Value, expected: &Value) -> bool {
@@ -150,11 +151,12 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
         |s: &Value| s["id"] == service_want["id"] && s["version"] == service_want["version"];
     let entry_required = want["business"]["entry"] == "required";
     let mut mismatches: Vec<String> = Vec::new();
+    let mut differ = |rule: Rule, part: &str| mismatches.push(rule.issue(part));
     if manifest["id"] != want["package_id"] {
-        mismatches.push("domain_id".into());
+        differ(Rule::R1, "domain_id");
     }
     if !same_set(&manifest["requires"]["rpc"], &want["requires_rpc"]) {
-        mismatches.push("requires_rpc".into());
+        differ(Rule::R7, "requires_rpc");
     }
     if !manifest["businesses"].as_array().is_some_and(|items| {
         items.iter().any(|b| {
@@ -165,47 +167,58 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
                     .is_some_and(|refs| refs.iter().any(identity))
         })
     }) {
-        mismatches.push("businesses".into());
+        differ(Rule::R4, "businesses");
     }
     if let Some(first) = want.get("first_package") {
         if manifest["has_ui"] != first["has_ui"] {
-            mismatches.push("has_ui".into());
+            differ(Rule::R8, "has_ui");
         }
         if manifest["businesses"]
             .as_array()
             .map(|items| items.len() as u64)
             != first["businesses"].as_u64()
         {
-            mismatches.push("business_count".into());
+            differ(Rule::R8, "business_count");
         }
         if manifest["services"]
             .as_array()
             .is_none_or(|items| !items.iter().all(identity))
         {
-            mismatches.push("unauthorized_services".into());
+            differ(Rule::R8, "unauthorized_services");
         }
     }
     match manifest["services"]
         .as_array()
         .and_then(|items| items.iter().find(|s| identity(s)))
     {
-        None => mismatches.push("service_version".into()),
+        None => differ(Rule::R2, "service_version"),
         Some(s) => {
             if !s["handler"].is_string() {
-                mismatches.push("handler".into());
+                differ(Rule::R2, "handler");
             }
             if s["internal"] == true {
-                mismatches.push("internal".into());
+                differ(Rule::R2, "internal");
             }
             if let Some(field) = schema_mismatch(s, service_want, manifest, want) {
-                mismatches.push(format!("service.{field}"));
+                let rule = match field {
+                    "modes" => Rule::R3,
+                    "input_schema" | "output_schema" => Rule::R5,
+                    _ => Rule::R6,
+                };
+                differ(rule, &format!("service.{field}"));
             }
         }
     }
-    mismatches.extend(changed_untouched(manifest, want));
-    mismatches.extend(super::acceptance_criteria::naming_mismatches(
-        manifest, want,
-    ));
+    mismatches.extend(
+        changed_untouched(manifest, want)
+            .iter()
+            .map(|part| Rule::R10.issue(part)),
+    );
+    mismatches.extend(
+        super::acceptance_criteria::naming_mismatches(manifest, want)
+            .iter()
+            .map(|part| Rule::R11.issue(part)),
+    );
     // Nothing was assembled and the refusal is deterministic: the delivered
     // package contradicts its acceptance criteria, so the producing step must change.
     if !mismatches.is_empty() {
@@ -306,7 +319,7 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
             continue;
         };
         let sample = &plan["cases"][i];
-        require(
+        Rule::E4.require(
             files.is_null()
                 && extra.as_object().is_some_and(|m| !m.is_empty())
                 && first_sample(plan, sample)
@@ -323,7 +336,7 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
             "动态文件必须由首单同输入的公开正例实际取件",
         )?;
         for (key, sha) in extra.as_object().into_iter().flatten() {
-            require(
+            Rule::E4.require(
                 sha.as_str().is_some_and(is_digest)
                     && first["expected"].get(key).is_none()
                     && sample["expected"]
@@ -345,7 +358,7 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
 }
 
 pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()> {
-    require(
+    Rule::E2.require(
         trial["kind"] == "service"
             && trial["service"] == plan["service"]
             && trial["version"] == plan["version"]
@@ -365,7 +378,7 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
         let operations = row["operations"]
             .as_array()
             .ok_or_else(|| err("invalid_params", "缺少试装操作序列"))?;
-        require(
+        Rule::E2.require(
             row["service"] == entry["service"]
                 && row["version"] == entry["version"]
                 && row["project"] == trial["project"]
@@ -381,16 +394,19 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
             "隔离试装请求未绑定本次输入、候选或服务",
         )?;
         if case["kind"] == "negative" {
-            require(
+            Rule::E2.require(
                 row["status"] == "failed"
                     && text(row, "reason")?.contains(text(case, "reason")?)
                     && row["actual"].is_null()
                     && row["products"].is_null(),
                 "反例未按预期拒绝",
             )?;
+        } else if super::quality::judged_by_policy(plan, case) {
+            // The signed policy judged the values of this case.
+            Rule::E2.require(row["status"] == "completed", "留验没有实际办结")?;
         } else {
             let fields = case_fields(plan, case, row)?;
-            require(
+            Rule::E2.require(
                 row["status"] == "completed"
                     && fields.iter().all(|(key, value)| {
                         if let Some(sha) = value.get("$sha256") {

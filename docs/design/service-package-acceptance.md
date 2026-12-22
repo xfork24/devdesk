@@ -6,24 +6,40 @@
 2. 委托方需求变化或发现问题时，可以反复向实施方发修改委托，每次委托带自己的验收标准。
 3. 两个领域包互相隔离：实施方只读委托契约，不解析委托方的内部定义；写出委托契约的代码只在委托方一侧。
 
+## 规则登记表
+
+规则只登记一次，登记在 [`schemas/service-acceptance-rules.json`](../../schemas/service-acceptance-rules.json)。本文的规则表由它生成，两者不一致时测试失败。Host 的检查按编号引用规则，拒绝信息以 `[编号]` 开头，例如 `[S4] 服务标识……`。产出岗的技能也从登记表取文字。
+
+| 规则组 | 编号 | 谁先检查 |
+|---|---|---|
+| 交付规则 | R1–R11 | 实施方候选核验，委托方 build 再核对 |
+| 设计规则 | S1–S18 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
+| 平台能力边界 | P1–P3 | 同设计规则 |
+| 证据规则 | E1–E7 | build、H2、H3 |
+
+新增或修改规则先改登记表和本文，再改检查和 Schema，并说明差异、适用的流程修订、影响范围和是否需要重新签署。
+
 ## 验收标准是什么
 
 - 委托发起时，委托方按 H1 已签定义（含已返回的公开复测样例）写一次，存进委托的 `source_basis.acceptance_criteria`。委托发起后任何一方都不能改，也不重算。格式见 `schemas/delegation-acceptance-criteria.schema.json`。
 - 实施方在任务说明的 `facts.acceptance_criteria` 里看到它。委托里没有验收标准时，实施方拒绝受理，委托方不构建。
 - 内容只有已签的东西：
 
-| 规则 | 内容 |
-|---|---|
-| R1 | 包 `id` 等于 `package_id` |
-| R2 | 存在已签 id 和版本的服务；`handler` 是字符串；`internal` 不为 `true` |
-| R3 | 服务 `modes` 与已签交付模式集合相同 |
-| R4 | 已签业务列出该服务和版本，省略业务 `entry`。处理器的运行时入口仍须登记 |
-| R5 | `input_schema`、`output_schema` 等于已签（忽略 `description`、`title`、`$comment`、`examples` 和 `required` 的顺序） |
-| R6 | `materials`、`dependencies`、`operations`、`resources`、`min_files`、`max_files` 等于已签（文件数缺省按 0） |
-| R7 | `requires.rpc` 与已签 `requires_rpc` 集合相同 |
-| R8 | 首次交付只有一个业务和已签服务，`has_ui=false`，不包含顶层 `ui` 或 `ui/` 文件 |
-| R9 | 验收用例 `verification.cases`（正例、反例、回归）和首单 `first` 全部通过：正例 `expected` 字段逐字相等，反例失败且错误信息包含 `reason` 原文 |
-| R10 | 修改已有包时（`unchanged_services`）：基线包（`baseline_digest`）里除 `changed` 以外的每个服务都还在，`services[]` 条目逐字不变（契约摘要相同）；它若有自己的模块（`services/<服务>/handler.mjs`），模块路径和字节也不变（代码摘要相同）。旧包里共用 `runtime/worker.mjs` 的服务只比对契约 |
+<!-- rules-delivery:begin -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 负责步骤 | 怎样改 |
+|---|---|---|---|---|---|
+| R1 | 包标识 | id | 交付包的 id 与 package_id 不同 | 研发 implementation | 把 domain.json 顶层 id 改成 package_id，处理器键沿用同一前缀 |
+| R2 | 服务存在且可调用 | services[] | 没有已签 id 和版本的服务，handler 不是字符串，或 internal 为 true | 研发 implementation | 登记已签的 id 与 version，handler 填运行时处理器名，不写 internal: true |
+| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项照抄 acceptance_criteria.service.modes |
+| R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | 研发 implementation | businesses[].services 写 {id, version}，省略业务 entry |
+| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
+| R6 | 资源与文件数 | services[].materials、dependencies、operations、resources、min_files、max_files | 授权范围或文件数范围与已签不同（文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表 |
+| R7 | 平台 RPC | requires.rpc | 与已签 requires_rpc 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc |
+| R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
+| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交 |
+| R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 研发 implementation | 从基线提交开始修改，只动 changed 列出的服务 |
+| R11 | 显示名称 | naming | 申请人指定的包名或服务名没有原样写进清单 | 研发 implementation | naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title |
+<!-- rules-delivery:end -->
 
 对于 `workbench` 和 `internal`，Host 在委托时写入 `verification.page = "platform"`。试装激活候选后，验收器核对 `query.domain.active` 返回的包摘要、业务标识、服务和版本，确认其可从平台目录进入，再通过服务接口执行 R9。候选核验和委托方构建都不写入页面，不因导航要求业务声明 `query.workspace`。历史委托按已冻结条件核验。
 
@@ -33,9 +49,99 @@ R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文�
 
 验收标准的 `service` 块里还有交互协议 `interactions`。它可以照抄进 `domain.json`，因为清单 schema 接受这个字段，两侧检查器也不比对它。交互行为由 R9 的用例 `responses` 验证。`"handler":"string"` 只要求 `handler` 是字符串，`"internal":false` 只要求 `internal` 不为 `true`。
 
-验收标准必须能写成合法的清单。H1 的 spec.lint 和 H1 签署门禁都会做同一项检查（`release/acceptance_criteria.rs::manifest_issues`）：把验收标准固定的包 id、业务、服务块和 `requires_rpc`，拿去对照 `schemas/domain-package.schema.json` 本身来校验。只要有一项不合法，这份合同就无法交付，所以在签署时就拒绝。空的 `operations`、`resources` 跟空列表一样不写入验收标准。
+验收标准里还有五项由 Host 附加的内容，它们不增加判定交付的规则：
+
+- `quality_policy`：H1 已签的留验质量政策，让实施方知道能否上线的门槛。它不放在 `verification` 里，公开用例不按它判断。
+- `required_cases`：Host 从已签契约推出的必测类别，供实施方写测试、供评审核对覆盖。只列类别和契约里的依据，不编造业务取值。
+- `addenda`：判据附录，见下文。
+- `review_ids`：实施方独立评审要逐条给出结论的编号：适用的 R 规则，附录每条 `A<编号>`，公开用例每条 `C<序号>`（`C1` 是 `verification.cases` 的第一条）。
+- `naming`：申请人指定的显示名称，对应 R11。
+
+Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema.json` 校验（E7）。空的 `operations`、`resources` 跟空列表一样不写入验收标准。
+
+## H1 的设计规则
+
+`spec.lint`、待签页面和签署门禁调用同一个入口（`release/lifecycle/definition_check.rs`），检查的内容完全相同，结果一次列全。签署门禁另外核对增量业务的线上基线此刻有没有变化，这只有签署时才知道。
+
+<!-- rules-design:begin -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 负责步骤 | 怎样改 |
+|---|---|---|---|---|---|
+| S1 | 依据齐全 | brief、draft | 签署步骤缺少接入申请或已复核的设计稿 | 接入 definition | 由主管重新派发签署步骤，输入须含 brief 与 draft |
+| S2 | 蓝图 | blueprint | 编号、必填项、引用或关联不完整，或留有 open 条目 | 接入 outline | 每组至少一项，method=reference 的条目写出 refs，关联指向存在的条目 |
+| S3 | 交付路线 | delivery_route、blueprint.items[].method | 有 method=platform 的条目，或路线与是否需要领域开发不符 | 接入 outline | 复用平台能力改为 method=reference 并写 refs，需要写代码的条目用 method=domain 且路线为 delegated |
+| S4 | 服务命名空间 | contract.service | 服务标识没有以领域标识加点号开头 | 接入 outline | 领域标识为 demo 时写 demo.<服务名> |
+| S5 | 服务身份一致 | contract 与 verification 的 business_id、service、version | 两处取值不同 | 接入 outline | verification 的三个字段逐字照抄 contract |
+| S6 | 与申请一致 | contract.frontend、delivery_modes、extension.intent | 与接入申请的形态、模式或意图不符 | 接入 outline | frontend 和 delivery_modes 照抄申请，新建不写 extension，增设写 extend，修改写 modify |
+| S7 | 增量范围 | extension | 变更清单不完整，或与原包基线不符 | 接入 outline | added、changed、retained 合起来恰好覆盖 blueprint.items 的每个 id 各一次 |
+| S8 | 基线提交 | contract.baseline_commit | 增设或修改时缺少基线提交，与 extension.commit 不同，或不是 40 位哈希 | 接入 outline | 增设和修改时照抄 extension.commit，新建且没有基线时省略 |
+| S9 | 交互协议与答复 | service_schema.interactions、cases[].responses、interaction_mode | 交互服务没有写协议，或用例的角色、动作、答复不在协议里 | 接入 outline | interactions 写 [{role, actions, answer_schema}]，用例的 responses 按它作答 |
+| S10 | 用例的文件 | cases[].files、first.files | 文件数超出已签范围，或没有写成封存材料引用 | 接入 outline | files 写 [{material_id, name, sha256}]，数量在 min_files 与 max_files 之间，反例也一样 |
+| S11 | 用例矩阵 | verification.cases、result_fields、first | 缺少正例、反例、留验或回归，用例重复，或预期没有覆盖核验字段 | 接入 outline | 每类至少一条，正例的 expected 写全 result_fields，反例的 expected 为 {} |
+| S12 | 公开的拒绝原因 | cases[].reason | 反例的 reason 不是 contract.exceptions 里的原文 | 接入 outline | 先在 exceptions 写出对外的错误码或短语，再逐字抄进 reason |
+| S13 | 留验独立材料 | cases[kind=holdout].files | 需要文件的留验没有自己的封存文件，或用了公开样本的文件 | 接入 outline | 向申请人索取另一份真实材料并封存，把引用写进留验的 files，不能调低 min_files 代替 |
+| S14 | 答复不带真值 | cases[].responses、first.responses | 交互答复写入了应由服务识别的值 | 接入 outline | 按原值确认时提交空的更正，真值只写在 expected，更正另用独立用例 |
+| S15 | 能写成清单 | contract、service_schema | 已签内容写不成合法的领域包清单或验收标准 | 接入 outline | 按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1 |
+| S16 | 状态读写成对 | service_schema.operations、requires_rpc | 声明了平台 RPC 却没有对应的命名操作，或读取与写入指向不同的实体类型 | 接入 outline | 读取和写入各写一个操作，两者的 fixed.type_ref 取同一个值 |
+| S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
+| S18 | 质量政策 | verification.quality_policy | 服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到 | 接入 outline，取值由业务方确认 | 向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors |
+<!-- rules-design:end -->
+
+S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。
+
+S18 和 P2 只对写得出这两项内容的流程修订生效，由冻结流程的 `definition-rules:` 标签选定。更早的实例按原流程继续。
+
+## 平台能力边界
+
+<!-- rules-platform:begin -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 负责步骤 | 怎样改 |
+|---|---|---|---|---|---|
+| P1 | 平台操作名 | service_schema.materials | 写了平台没有的操作，例如把文件类型写在这里 | 接入 outline | 只写平台材料处理操作名，接收的文件类型写在 ui.files.accept |
+| P2 | 单次调用的范围 | blueprint.items[].calls | 声明的调用没有获得授权，或单次文件数超出该操作的范围 | 接入 outline | 按 platform_operations 写 files_per_call，输入更多时在设计里写明分几次调用 |
+| P3 | 统一页面的数据 | service_schema.output_schema、interactions[].answer_schema | 逐格置信度列表或更正答复的结构画不出平台页面 | 接入 outline | confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h}，更正用文本映射 |
+<!-- rules-platform:end -->
+
+单次调用的真实范围登记在 `platform_operations`，Host 的实际限制由测试与它对照。识别由平台自动分批，服务一次可以传任意多张图，所以没有上限。设计在 `blueprint.items[].calls` 写明怎样调用（`{"operation","files_per_call"}`），与范围不符就在 H1 拒绝。契约本身看不出的情形不猜测。
+
+<!-- platform-operations:begin -->
+| 操作 | 单次文件数 | 结果不确定 |
+|---|---|---|
+| `inspect` | 1–8 | 否 |
+| `preview` | 1–8 | 否 |
+| `render` | 1–8 | 否 |
+| `recognize` | 不少于 1 | 是 |
+| `layout` | 1 | 否 |
+| `extract` | 1 | 否 |
+| `workbook_read` | 1 | 否 |
+| `image_info` | 1 | 否 |
+| `pdf_read` | 1 | 否 |
+| `sheet_read` | 1 | 否 |
+| `word_read` | 1 | 否 |
+| `pdf_render` | 1 | 否 |
+| `image_transform` | 1 | 否 |
+| `pdf_merge` | 2–8 | 否 |
+| `word_write` | 0–1 | 否 |
+| `sheet_write` | 0–1 | 否 |
+| `workbook` | 0 | 否 |
+| `ocr_options` | 0 | 否 |
+| `document_capabilities` | 0 | 否 |
+<!-- platform-operations:end -->
+
+## 必测类别
+
+<!-- case-kinds:begin -->
+| 类别 | 名称 | 从哪里推出 |
+|---|---|---|
+| `negative` | 反例 | 每条已签的拒绝原因，以及输入里的必填项和枚举 |
+| `boundary` | 边界值 | 输入 Schema 写明的上下限、长度和枚举，以及文件数范围的两端 |
+| `state_transition` | 状态转移 | 读写跨请求状态的操作：首次写入、再次读取、版本冲突、重启后续办。已签交互的每个动作各走一遍 |
+| `multiple_inputs` | 多份输入 | 一次提交多个文件，或输入里的数组有多个元素。平台操作单次收不下时含分批 |
+| `empty_result` | 空结果 | 输出里可以为空的数组和字段，以及识别不到内容的输入 |
+<!-- case-kinds:end -->
 
 ## 设计、实施与评审
+
+独立评审每轮对全部判据逐条给出结论，不能只报新发现。结论是 `passed`（通过）、`failed`（不通过）或 `not_reviewed`（未审），每条都附依据。有一条不通过，整体就不通过。未审要写明原因，不能当成通过。判据是本次验收标准适用的 R 规则，加上附录的每一条（编号 `A1`、`A2` ……）。实施方评审还要逐条核对公开用例，完整编号见 `review_ids`。设计评审对六个主题逐个给出同样的结论，不通过和未审的主题必须在 `missing` 里有对应缺口。
+
 
 同一委托的设计和评审引用任务中的 `facts.acceptance_criteria`。签署前先核对文件、模式、交互与 RPC。状态操作的 `fixed.type_ref` 须与实体类型文件中的完整键一致，例如 `demo.batch:1`。旧首版已签短名仅在唯一的本包同名版本 1 声明下允许等价，例外不适用于新增合同。
 
@@ -51,7 +157,7 @@ R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文�
 | 不通过 | 候选被拒（`candidate_check_failed`），软件主管在软件流程内退回实现 | 归为上游缺陷（`upstream_defect`），委托方主管退回 `implement` 发修改委托 |
 
 - 两侧共享状态操作的比较规则。`crates/host/src/domains/package_acceptance_cases.json` 是两侧测试共用的用例表（委托契约格式，不在运行时使用），两侧对它的结论必须一致。
-- 任何一侧都不得增加本文没有写的规则。新增或修改规则先改本文，再改两侧和 schema。
+- 任何一侧都不得增加本文没有写的规则。
 
 ## 验收回执：公开用例只跑一次
 
@@ -63,10 +169,52 @@ R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文�
 - 回执只替代重复运行，不增减规则。采信与重跑判据相同，重跑不通过照旧归为上游缺陷。
 - 没有回执的旧委托一律重跑，行为与引入回执前相同。
 
-## 留验、复测与人工验收
+## 证据规则
 
-- **留验用例**只在委托方，防止实施方针对答案开发，从不进入回执。委托方 build 照常运行留验（不收集成品，不与交付试装的成品目录冲突）并记录结果（`holdout_cases`），但它**不决定**这次交付是否合格。留验暴露问题时，委托方把它当作需求变化：发修改委托，并把要满足的场景写进新委托的验收标准。
-- **复测样例**（H2 退回的公开样例）进入委托方的签署依据后，旧委托的依据随之失效，委托方必须发新委托；新委托的验收标准包含这些样例。
+<!-- rules-evidence:begin -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 负责步骤 | 怎样改 |
+|---|---|---|---|---|---|
+| E1 | 采信验收回执 | report.package.acceptance_receipt | 回执与所存标准、交付包、源码树或平台不一致 | 接入 build | 不用人处理，build 会完整重跑公开用例 |
+| E2 | 试装证据同源 | candidate.trial | 试装记录没有绑定本次归档、签署、输入和操作序列 | 接入 build | 重新执行 build，不能沿用其他候选的试装记录 |
+| E3 | 留验达到质量政策 | candidate.holdout_cases | 留验没有达到已签质量政策，没有政策时为逐字段不一致 | 接入 implement | 由主管退回 implement，工程岗发修复委托，按判据附录里的脱敏场景说明缺陷。不重做试装，不重签 H1 |
+| E4 | 首单文件 | trial.first_files | 首单的动态文件没有来自同输入的公开正例取件 | 接入 build | 在 cases 中保留一条与 first.input 相同且不带附件的公开正例 |
+| E5 | 签署引用当前候选 | build_id、archive_sha256、sample_sha256 | H2 或 H3 引用了其他构建或摘要 | 接入 acceptance、release | 逐字复制 inputs.candidate 的 build_id、archive.sha256、sample.sha256 |
+| E6 | 评审逐条结论 | delivery_review.criteria | 没有对每条验收标准给出结论和依据 | 独立评审岗 | criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因 |
+| E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |
+<!-- rules-evidence:end -->
+
+## 留验与质量政策
+
+留验用例只在委托方保管和运行，从不进入验收标准或回执，防止实施方针对答案开发。
+
+- **不决定交付是否合格。** 研发交付只按委托里的公开判据接收。
+- **决定能否上线。** 委托方 build 独立运行留验，按已签质量政策判定（E3）。未达到时 H2 不能签署，H3 也不能。
+- **质量政策**写在 `verification.quality_policy`，由业务方在 H1 确认，只用于留验：`min_samples`（至少核对几条留验，整数，不小于 1）、`min_field_accuracy`（字段准确率下限，0 到 1）、`max_unflagged_errors`（允许几处没有提示人核对的错误，整数，不小于 0）。平台不提供默认值。服务获准使用结果不确定的操作时必须有政策。没有政策的服务，留验逐字段精确比较。
+- **回执**记在候选的 `holdout_cases`：政策、样本数、字段数、命中数、准确率、未提示的错误数和是否达标。
+- 试装没能运行（例如识别引擎不可用）不是留验未达标，build 直接报错，恢复后重试。
+
+留验未达标是上游交付的缺陷，处理方式是在原交付上修复：
+
+1. Host 从试装结果生成脱敏场景，写进判据附录：提交的形态（输入字段名、文件数和类型、模式、作答动作）、不符的结果字段和差异类型、政策与实测。不写入输入、预期值、实际值或文件名。
+2. 主管退回 `implement`，工程岗用 `package-repair` 发修复委托。新委托的验收标准带上附录。不重做原试装，不重签 H1。
+3. 实施方按场景自备公开样例复现并修复。委托方在新的 build 里重跑留验。
+
+## 判据附录
+
+运行中产生的澄清和场景按先后编号，追加在 `acceptance_criteria.addenda`，实施与评审读同一份，主管不转述、不改写。
+
+| 类别 | 来源 | 内容 |
+|---|---|---|
+| `clarification` | 研发补问及委托方的答复 | 问题和答复原文，所属请求修订 |
+| `holdout_scenario` | build 的留验未达标 | 上文的脱敏场景 |
+
+- 附录解释已签条款，不能新增规则或改变取值。改变业务口径须重签 H1。
+- 编号只增不改。委托发出时写入当时的全部附录。委托执行中新得到的答复排在其后，下一次委托写入。
+- 一份委托此刻的完整附录由所存标准加上该委托的问答得出（`release/addenda.rs::current`）。
+
+## 复测与人工验收
+
+- **复测样例**（H2 退回的公开样例）加入验收标准的公开用例，由下一次委托带给实施方。
 - **委托方的交付复核评审**（`verify_delivery`）只按验收标准判断，不以标准之外的要求退回。人工 H2 拒绝同样走修改委托。
 
 ## 修改委托

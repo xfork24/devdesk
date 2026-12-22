@@ -5,7 +5,11 @@
 //! implementing side only reads the delegation contract
 //! (`schemas/delegation-acceptance-criteria.schema.json`); it never sees H1.
 //! Rules: `docs/design/service-package-acceptance.md`.
+use super::rules::{Rule, platform_operation};
+use devdesk_core::ports::ToolExecutor;
+use devdesk_domain::Result;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 
 fn count(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
@@ -83,10 +87,15 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     // The acceptance tests: every signed case except the hold-out ones, which
     // stay with the delegating side and never decide whether a delivery is
     // accepted. The pilot audience is not part of a test.
+    // The quality policy judges the hold-out run only, so it is stated beside
+    // the public tests, never among them.
     let mut tests = h1["verification"].clone();
     if tests["kind"] == "service" {
         if let Some(object) = tests.as_object_mut() {
             object.remove("pilot");
+            if let Some(policy) = object.remove("quality_policy") {
+                out["quality_policy"] = policy;
+            }
         }
         if let Some(cases) = tests["cases"].as_array_mut() {
             cases.retain(|case| case["kind"] != "holdout");
@@ -150,30 +159,22 @@ pub(in crate::domains) fn requested_naming(request: Option<&Value>) -> Option<Va
 /// (for example `recognize` for OCR); a file type or an unknown name there
 /// signs a service that can never call the platform's material processing.
 pub(in crate::domains) fn material_issues(h1: &Value) -> Vec<String> {
-    let catalog = crate::material_processor::catalog(false);
-    let known: std::collections::BTreeSet<&str> = catalog["services"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|service| service["operations"].as_array().into_iter().flatten())
-        .filter_map(Value::as_str)
-        .collect();
     let unknown: Vec<&str> = h1["contract"]["service_schema"]["materials"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|name| !known.contains(name))
+        .filter(|name| !platform_operation(name).is_object())
         .collect();
     if unknown.is_empty() {
         return Vec::new();
     }
-    vec![format!(
-        "service_schema.materials 只能写平台材料处理操作（{}），用于授权服务调用平台能力（例如 OCR 用 recognize）；\
+    vec![Rule::P1.issue(format!(
+        "service_schema.materials 只能写平台材料处理操作（{}），用于授权服务调用平台能力；\
          接收的文件类型不写在这里，写在服务页面提示 ui.files.accept。不认识：{}",
-        known.into_iter().collect::<Vec<_>>().join("、"),
+        super::rules::platform_operations().join("、"),
         unknown.join("、")
-    )]
+    ))]
 }
 
 fn allows_null(schema: &Value) -> bool {
@@ -259,7 +260,7 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
                 .to_owned(),
         );
     }
-    issues
+    issues.into_iter().map(|i| Rule::P3.issue(i)).collect()
 }
 
 /// Why the manifest a delivery must carry could not exist: the parts the
@@ -283,12 +284,64 @@ pub(in crate::domains) fn manifest_issues(h1: &Value) -> Vec<String> {
     devdesk_adapters::domain_packages::manifest_part_issues(&part)
         .into_iter()
         .map(|issue| {
-            format!(
+            Rule::S15.issue(format!(
                 "已签契约写不成合法的领域包清单（{issue}）：请按领域包清单规则修正 \
                  blueprint.domain、business_id、service、requires_rpc 或 service_schema"
-            )
+            ))
         })
+        .chain(schema_error(&criteria).ok().flatten().map(|issue| {
+            Rule::S15.issue(format!(
+                "已签契约写不成合法的验收标准（{issue}）：请修正所指的契约或用例字段"
+            ))
+        }))
         .collect()
+}
+
+static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../schemas/delegation-acceptance-criteria.schema.json"
+    ))
+    .expect("the acceptance criteria schema is valid JSON")
+});
+
+/// Where the criteria differ from their published schema.
+fn schema_error(criteria: &Value) -> Result<Option<String>> {
+    let checker = devdesk_adapters::integrations::NativeTools::new(std::env::temp_dir())?;
+    Ok(checker
+        .validate_arguments(&SCHEMA, criteria)
+        .err()
+        .map(|e| format!("delegation-acceptance-criteria.schema.json：{}", e.message)))
+}
+
+/// E7: checked when the criteria are written into a delegation and whenever a
+/// stored statement is read.
+pub(in crate::domains) fn validate(criteria: &Value) -> Result<()> {
+    match schema_error(criteria)? {
+        None => Ok(()),
+        Some(issue) => Rule::E7.require(
+            false,
+            format!("委托的验收标准不符合 {issue}。请委托方重新发起委托"),
+        ),
+    }
+}
+
+/// The criteria a delegation carries: the signed statement with the names the
+/// requester chose, the kinds of tests the contract implies and the
+/// clarifications and scenarios collected so far. Both sides and their
+/// reviewers read this one document.
+pub(super) fn written(mut criteria: Value, naming: Option<Value>, addenda: Vec<Value>) -> Value {
+    if let Some(naming) = naming {
+        criteria["naming"] = naming;
+    }
+    let kinds = super::case_kinds::required(&criteria);
+    if !kinds.is_empty() {
+        criteria["required_cases"] = json!(kinds);
+    }
+    criteria["review_ids"] = json!(super::verdicts::implementer_ids(&criteria, &addenda));
+    if !addenda.is_empty() {
+        criteria["addenda"] = json!(addenda);
+    }
+    criteria
 }
 
 /// Preserve the signed document. For an existing first-package contract
@@ -404,6 +457,66 @@ mod tests {
     }
 
     #[test]
+    fn written_criteria_carry_policy_kinds_and_addenda_and_fit_the_published_schema() {
+        let policy = json!({"min_samples":1,"min_field_accuracy":0.5,"max_unflagged_errors":0});
+        let h1 = json!({"blueprint":{"domain":"demo"},
+            "contract":{"service":"demo.s","version":1,"business_id":"b","frontend":"headless","delivery_modes":["none"],
+                "service_schema":{"input_schema":{"required":["n"]},"output_schema":{},"materials":["recognize"],"max_files":2}},
+            "verification":{"kind":"service","service":"demo.s","version":1,"business_id":"b","quality_policy":policy,
+                "cases":[{"kind":"negative","input":{},"expected":{},"reason":"BAD"},{"kind":"holdout","input":{},"expected":{}}]}});
+        let stated = state(&h1).unwrap();
+        // The public runs never see the policy: it judges the hold-out only.
+        assert!(stated["verification"].get("quality_policy").is_none());
+        let addenda = vec![
+            json!({"version":1,"kind":"clarification","question":"n 可否为零？","answer":"可以","at":1}),
+            json!({"version":2,"kind":"holdout_scenario","clause":"outputs","cases":[],"at":2}),
+        ];
+        let written = written(
+            stated.clone(),
+            Some(json!({"service_title":"称重"})),
+            addenda,
+        );
+        validate(&written).unwrap();
+        assert_eq!(written["quality_policy"], policy);
+        assert_eq!(
+            written["review_ids"].as_array().unwrap().last(),
+            Some(&json!("C1"))
+        );
+        assert_eq!(written["addenda"][1]["version"], 2);
+        assert_eq!(written["naming"]["service_title"], "称重");
+        let kinds: Vec<&str> = written["required_cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|k| k["kind"].as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["negative", "boundary", "multiple_inputs", "empty_result"]
+        );
+
+        for (key, bad) in [
+            ("unsigned_rule", json!(true)),
+            ("addenda", json!([{"version":1,"kind":"clarification"}])),
+            ("quality_policy", json!({"min_samples":1})),
+        ] {
+            let mut wrong = written.clone();
+            wrong[key] = bad;
+            let refused = validate(&wrong).unwrap_err();
+            assert!(
+                refused.message.starts_with("[E7]"),
+                "{key}: {}",
+                refused.message
+            );
+        }
+        // A design whose tests could not be written is refused before signature.
+        assert!(manifest_issues(&h1).is_empty());
+        let mut unfit = h1;
+        unfit["verification"]["cases"][0]["files"] = json!("a.pdf");
+        assert!(manifest_issues(&unfit)[0].contains("[S15]"));
+    }
+
+    #[test]
     fn the_tests_are_every_signed_case_but_the_hold_out_and_carry_no_pilot_audience() {
         let h1 = json!({"blueprint":{"domain":"demo"},
             "contract":{"service":"demo.s","version":1,"business_id":"b","frontend":"headless","delivery_modes":["none"]},
@@ -427,8 +540,9 @@ mod tests {
     }
 
     fn signed(contract: Value) -> Value {
-        json!({"blueprint":{"domain":"piling.report"},"contract":contract,
-            "verification":{"kind":"service","cases":[]}})
+        let plan = json!({"kind":"service","cases":[],"service":contract["service"],
+            "version":contract["version"],"business_id":contract["business_id"]});
+        json!({"blueprint":{"domain":"piling.report"},"contract":contract,"verification":plan})
     }
 
     #[test]
