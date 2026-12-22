@@ -82,7 +82,8 @@ def run_child(executable, arguments):
         if child.poll() is None:
             child.send_signal(signum)
 
-    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    # SIGUSR1 asks the Host to finish its running turns and then stop.
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGUSR1):
         signal.signal(signum, forward)
     try:
         status = child.wait()

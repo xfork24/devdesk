@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use devdesk_domain::Result;
+use devdesk_domain::{Result, err};
 use serde_json::{Value, json};
 use std::{sync::Arc, sync::atomic::Ordering, time::Duration};
 
@@ -67,8 +67,15 @@ fn reply(result: Result<Value>) -> Response {
     }
 }
 
-/// `{"cancel":true}` lets new work start again.
+/// The request names the Host instance it means, so that a page of the previous process
+/// cannot drain its successor. `{"cancel":true}` lets new work start again.
 pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+    if body["instance_id"] != app.lifecycle.snapshot()["instance_id"] {
+        return reply(Err(err(
+            "revision_conflict",
+            "Host 已重新启动，请刷新后再操作",
+        )));
+    }
     if body["cancel"] != true {
         return reply(request(&app));
     }
@@ -81,7 +88,10 @@ pub(crate) async fn start(State(app): State<Arc<App>>, Json(body): Json<Value>) 
 }
 
 pub(crate) async fn status(State(app): State<Arc<App>>) -> Response {
-    reply(app.workspace().and_then(|workspace| workspace.drain_status()))
+    reply(
+        app.workspace()
+            .and_then(|workspace| workspace.drain_status()),
+    )
 }
 
 /// Lets a launcher drain the Host without an operator session.

@@ -771,7 +771,7 @@ def connection_contract():
             probe=req('/connection', headers={'Origin':'http://another-kernel.invalid'})
             assert probe.status==200 and probe.headers['Access-Control-Allow-Origin']=='*'
             assert probe.headers.get('Set-Cookie') is None
-            assert json.load(probe)=={'product':'devdesk','protocol_version':1,'authentication_required':True}
+            assert json.load(probe)=={'product':'devdesk','protocol_version':1,'authentication_required':True,'drain':os.name=='posix'}
             assert req('/connection',headers={'Host':'evil.invalid'}).status==403
             assert req('/').status==200 and len(cookies)==0
             for endpoint in ['/capabilities','/events','/artifacts/unknown']:

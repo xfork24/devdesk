@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,21 @@ def run():
             assert child.wait(timeout=15) == 0
             child.stdout.close()
             child.stderr.close()
+            # An idle Host stops by itself once it is drained, over HTTP or by a signal.
+            for drain in ("http", "signal"):
+                child, request = start(root / "data")
+                here = request("/capabilities")[1]["lifecycle"]["instance_id"]
+                assert request("/drain")[1] == {"draining": False, "idle": False, "running": []}
+                refused = request("/drain", {"instance_id": current["instance_id"]})
+                assert refused[0] == 409 and refused[1]["code"] == "revision_conflict", refused
+                if drain == "http":
+                    status, view = request("/drain", {"instance_id": here})
+                    assert status == 200 and view["draining"] is True, view
+                else:
+                    child.send_signal(signal.SIGUSR1)
+                assert child.wait(timeout=15) == 0
+                child.stdout.close()
+                child.stderr.close()
             child, request = start()
             foreign = root / "foreign"
             (foreign / "core").mkdir(parents=True)

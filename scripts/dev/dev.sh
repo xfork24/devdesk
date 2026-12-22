@@ -3,6 +3,10 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd -P)
 source "$repo/scripts/dev/start-devdesk.sh"
+if [[ ${1:-} == --drain ]]; then
+  devdesk_drain "$@"
+  exit 0
+fi
 devdesk_read_options "$repo/web/dist/core" "$repo/data" "$@"
 if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
 cd "$repo"

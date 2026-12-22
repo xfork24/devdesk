@@ -2,6 +2,7 @@
 //! Queued turns, prepared intents, event cursors and waits for people are stored already,
 //! so they need no time here and simply go on after the restart.
 use super::*;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Default)]
 pub(super) struct Drain {
@@ -39,7 +40,7 @@ impl Workspace {
                         continue;
                     }
                     running.push(json!({"project_id":project,"session_id":facts.session.id,
-                        "turn_id":turn,"started":facts.turn.started,
+                        "turn_id":turn,
                         "waiting_for_person":facts.turn.status == TurnStatus::WaitingInteraction}));
                 }
                 match page.next_after {

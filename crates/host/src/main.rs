@@ -7,6 +7,7 @@ mod default_fixture;
 #[path = "domains/sandbox.rs"]
 mod domain_sandbox;
 mod domains;
+mod drain;
 #[path = "transport/event_admission.rs"]
 mod event_admission;
 #[path = "transport/event_hub.rs"]
@@ -147,6 +148,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         || path.starts_with("/domain-assets/")
         || path == "/setup"
         || path == "/shutdown"
+        || path == "/drain"
         || path == "/capabilities"
         || path.starts_with("/materials/")
         || path.starts_with("/artifacts/");
@@ -161,7 +163,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         let Some(lease) = app.sessions.lease(request.headers()) else {
             return (StatusCode::UNAUTHORIZED, "Host session required").into_response();
         };
-        if (matches!(path, "/setup" | "/shutdown") && !lease.principal.operator)
+        if (matches!(path, "/setup" | "/shutdown" | "/drain") && !lease.principal.operator)
             || (lease.principal.grant.is_some() && !matches!(path, "/rpc" | "/session/audit"))
         {
             return (StatusCode::FORBIDDEN, "Operator required").into_response();
@@ -219,7 +221,8 @@ async fn connection(State(app): State<Arc<App>>) -> Response {
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        Json(json!({"product":"devdesk","protocol_version":1,"authentication_required":true})),
+        Json(json!({"product":"devdesk","protocol_version":1,"authentication_required":true,
+            "drain":cfg!(unix)})),
     )
         .into_response()
 }
@@ -1354,6 +1357,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let service_task = tokio::spawn(services::schedule(app.clone()));
     let task = tokio::spawn(scheduler_loop(app.clone()));
     let signal = termination_signal()?;
+    drain::watch_signal(app.clone())?;
     println!(
         "DevDesk · engineering kernel\n{origin}\nRuntime: {} / {}",
         std::env::consts::OS,
@@ -1540,6 +1544,7 @@ fn router(app: Arc<App>) -> Router {
         )
         .route("/setup", post(setup))
         .route("/shutdown", post(shutdown))
+        .route("/drain", post(drain::start).get(drain::status))
         .route("/capabilities", get(capabilities))
         .route("/events", get(events).head(authorize_event_bridge))
         .route("/domain-events", get(domains::events))

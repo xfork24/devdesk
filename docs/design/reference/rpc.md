@@ -21,6 +21,8 @@
 | `GET /oauth/integrations/callback` | 回调 | 外部接入 OAuth 2.0（Auth Code + PKCE S256）授权回调，校验 `intent_revision` |
 | `POST /setup` | 生命周期 | 首次或 `--setup` 模式下打开数据集，须校验 `instance_id` 与生命周期版本 |
 | `POST /shutdown` | 生命周期 | 请求 Host 优雅停机，须来自可信用户会话并核对 `instance_id` 与生命周期修订 |
+| `POST /drain` | 生命周期 | 请求 Host 停止启动新工作，等执行中的轮次结束后退出，没有时限；须来自操作员会话并携带当前 `instance_id`。`cancel: true` 取消排空 |
+| `GET /drain` | 读取 | 操作员会话读取排空状态：`draining`、`idle` 与仍在执行的轮次（等人答复的轮次标 `waiting_for_person`） |
 | `GET /capabilities` | 读取 | 返回 `package_format`、`domain_protocol`、`platform_handlers`、`core_inputs`、`extensions`、`rpc`、`worker` 沙箱边界及 Host `lifecycle` |
 | `GET /events` | 读取（SSE） | 订阅项目或配置事件流；需明确作用域与游标（领域项目须携带 `project_id` 与 `domain_epoch`） |
 | `HEAD /events` | 授权检查 | 父桥以 `x-devdesk-domain-bridge` 校验 iframe 租约、项目及代次；成功返回 204 |

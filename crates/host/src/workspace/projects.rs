@@ -268,6 +268,7 @@ impl Workspace {
             directory_next: Default::default(),
             runtime_reads: Default::default(),
             background: Default::default(),
+            drain: Default::default(),
         });
         local
             .set(Arc::downgrade(&workspace))
