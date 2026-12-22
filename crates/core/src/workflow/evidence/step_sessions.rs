@@ -465,6 +465,18 @@ pub(crate) fn read_round(
     Ok(chunk)
 }
 
+// Older Hosts reported missing Docker images as generic validation blocks.
+// Only the original pre-admission failure, after a negative reconciliation,
+// can take the same bounded retry path as runtime_image_unavailable.
+fn legacy_image_preflight(f: &WorkflowFailure, call: Option<&str>) -> bool {
+    call.is_none()
+        && f.code == "blocked"
+        && f.kind == ExecutionFailureKind::Technical
+        && f.effect == ExecutionFailureEffect::NotApplied
+        && f.message
+            == "所选运行时镜像不可用；固定安装不会自动替换（已核实本次执行未生效、未产生副作用，可直接重试）"
+}
+
 fn deterministic(code: &str, manual_retry: bool) -> bool {
     // These may reflect a temporary handler, model or service failure.
     // Real validation runs again under the frozen contract.
@@ -519,6 +531,7 @@ pub(crate) fn guard_tool_retry(
         }
         if failure.effect == ExecutionFailureEffect::NotApplied
             && deterministic(&failure.code, manual_retry)
+            && !legacy_image_preflight(failure, e.tool_call_id.as_deref())
         {
             return Err(err(
                 "duplicate_repair_action",
@@ -829,6 +842,26 @@ fn verify_resolutions(e: &StepExecution, result: &Value) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_proven_legacy_image_failure_is_retryable_without_changing_arguments() {
+        assert!(!deterministic("runtime_image_unavailable", false));
+        assert!(deterministic("blocked", false));
+        assert!(deterministic("schema_validation", false));
+        let mut failure = WorkflowFailure {
+            code:"blocked".into(),
+            message:"所选运行时镜像不可用；固定安装不会自动替换（已核实本次执行未生效、未产生副作用，可直接重试）".into(),
+            source_ref:"intent".into(),
+            kind:ExecutionFailureKind::Technical,
+            effect:ExecutionFailureEffect::Unknown,
+        };
+        assert!(!legacy_image_preflight(&failure, None));
+        failure.effect = ExecutionFailureEffect::NotApplied;
+        assert!(legacy_image_preflight(&failure, None));
+        assert!(!legacy_image_preflight(&failure, Some("call")));
+        failure.message = "参数不符合约束".into();
+        assert!(!legacy_image_preflight(&failure, None));
+    }
+
     use super::*;
     fn current() -> StepExecution {
         let step:StepDefinition=serde_json::from_value(json!({"key":"work","name":"Work","node_id":"node","stage":"do","executor":{"type":"agent"}})).unwrap();

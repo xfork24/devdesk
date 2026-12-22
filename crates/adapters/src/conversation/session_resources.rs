@@ -143,10 +143,16 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
                         && matches!(r.artifact, RuntimeArtifact::DockerImage { .. })
                 })
                 .ok_or_else(|| err("blocked", "所选 Harness 安装不存在或平台不兼容"))?;
-            require(
-                self.global.runtime_integrity(id)?.verified,
-                "所选运行时镜像不可用；固定安装不会自动替换",
-            )?;
+            let integrity = self.global.runtime_integrity(id)?;
+            if !integrity.verified {
+                return Err(err(
+                    "runtime_image_unavailable",
+                    format!(
+                        "{}。请恢复固定镜像后重试，安装 {id} 不会自动替换",
+                        integrity.reason
+                    ),
+                ));
+            }
             return Ok(runtime);
         }
         self.preparation.run(provider.as_str(), |progress| {
