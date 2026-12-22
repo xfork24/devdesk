@@ -1,0 +1,114 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-review",
+  "revision": 6,
+  "name": "Review Report",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-delivery-review:5"
+  ],
+  "data": {
+    "body": "由独立评审员产出的结构化评审报告（JSON），包含放行结论（`approve`）、评审摘要（`summary`）、逐项可定位证据的检查清单（`checks`），以及对全部验收判据的逐条结论（`criteria`）。",
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approve",
+        "summary",
+        "checks",
+        "criteria"
+      ],
+      "properties": {
+        "approve": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "passed",
+              "evidence"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "evidence": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "description": "对全部验收判据各给一条结论，每轮给全，不能只报新发现。id 照抄判据原编号。not_reviewed 写明缺什么、由后面哪一步核对。",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "verdict",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "verdict": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_reviewed"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "criteria": {
+            "contains": {
+              "properties": {
+                "verdict": {
+                  "const": "failed"
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            }
+          }
+        },
+        "required": [
+          "criteria"
+        ]
+      },
+      "then": {
+        "properties": {
+          "approve": {
+            "const": false
+          }
+        }
+      }
+    },
+    "producer": {
+      "kind": "agent"
+    }
+  }
+}

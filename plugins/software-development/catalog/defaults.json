@@ -1,18 +1,18 @@
 {
-  "workflow_ref": "software-development.workflow-feature-development:26",
-  "task_workflow_ref": "software-development.workflow-task-development:22",
+  "workflow_ref": "software-development.workflow-feature-development:27",
+  "task_workflow_ref": "software-development.workflow-task-development:23",
   "model_ref": "builtin-model-glm-5-3-flash:1",
   "harness_ref": "builtin-harness-pi-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:3",
   "capability_ref": "software-development.capability-developer-pi-glm-5-3-flash:16",
-  "standard_ref": "software-development.standard-engineering-delivery:26",
+  "standard_ref": "software-development.standard-engineering-delivery:27",
   "role_agent_bindings": {
     "software-development.role-analyst:2": "software-development.agent-analyst-pi-glm-5-3-flash:5",
     "software-development.role-architect:2": "software-development.agent-architect-pi-glm-5-3-flash:7",
-    "software-development.role-team-manager:2": "software-development.agent-team-manager-pi-glm-5-3-flash:24",
+    "software-development.role-team-manager:2": "software-development.agent-team-manager-pi-glm-5-3-flash:25",
     "software-development.role-developer:2": "software-development.agent-developer-dsh-glm-5-3-flash:16",
     "software-development.role-tester:2": "software-development.agent-tester-pi-glm-5-3-flash:4",
-    "software-development.role-reviewer:2": "software-development.agent-reviewer-opencode-glm-5-3-flash:7",
+    "software-development.role-reviewer:2": "software-development.agent-reviewer-opencode-glm-5-3-flash:8",
     "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-zcode-glm-5-3-flash:3",
     "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1"
   },
