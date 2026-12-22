@@ -1,65 +1,121 @@
-//! The acceptance receipt: the Host's record that a candidate passed every case
-//! in its delegation's acceptance criteria. The Host runs that trial itself
-//! during the candidate check, so the developer cannot write or alter it.
+//! The acceptance receipt: the Host's record that a candidate meets every
+//! delivery rule of its delegation (R1–R11). The Host compares the package and
+//! runs the public cases itself during the candidate check, so the developer
+//! cannot write or alter it.
 //!
-//! The receipt goes back with the delivery only when the delivered package was
-//! built from the same source tree, under the same criteria and on the same
-//! platform (SDK, trial runner, Host). Otherwise it is left out and the
-//! delegating side runs the trial itself; the reason travels with the delivery.
+//! A receipt is bound to the delegation and its signature basis, the acceptance
+//! criteria, the source tree, the package content and the trial runner with its
+//! case rules (`trial_toolchain.rs`). It goes back with the delivery only when
+//! all of them still hold. Otherwise it is left out and the delegating side runs
+//! the trial itself; the reason travels with the delivery.
+//!
+//! The shape is `schemas/delegation-acceptance-receipt.schema.json`, checked
+//! whenever a receipt is written or read. Version 1 receipts (public cases only,
+//! bound to the Host binary) stay readable but are not issued any more.
 use super::*;
 use build::{storage, value};
+use devdesk_core::ports::ToolExecutor;
 use devdesk_domain::MaterialRef;
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::LazyLock};
 
-pub(super) const VERSION: u64 = 1;
+pub(in crate::domains) const VERSION: u64 = 2;
 
-fn key(id: &str, source_tree: &str, criteria: &Value, toolchain: &Value) -> String {
-    format!(
-        "receipt:{id}:{source_tree}:{}",
-        configuration_hash(&(criteria, toolchain))
-    )
+static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../schemas/delegation-acceptance-receipt.schema.json"
+    ))
+    .expect("the acceptance receipt schema is valid JSON")
+});
+
+/// The published contract of `report.package.acceptance_receipt`.
+pub(in crate::domains) fn validate(receipt: &Value) -> Result<()> {
+    devdesk_adapters::integrations::NativeTools::new(std::env::temp_dir())?
+        .validate_arguments(&SCHEMA, receipt)
+        .map_err(|error| {
+            err(
+                "invalid_params",
+                format!("验收回执不符合格式：{}", error.message),
+            )
+        })
 }
 
-/// The receipt of a trial that passed every case of `criteria`.
-pub(super) fn issue(
-    criteria: &Value,
-    source_tree: &Value,
-    toolchain: Value,
-    result: Value,
-    products: Value,
-) -> Value {
+/// What a candidate check established about one package.
+pub(in crate::domains) struct Checked<'a> {
+    pub source_tree: &'a Value,
+    pub content: &'a str,
+    pub rules: Value,
+    pub result: &'a Value,
+    pub captured: &'a Path,
+    pub toolchain: &'a Value,
+}
+
+/// The signature and request a verdict was reached under.
+pub(in crate::domains) fn basis(ticket: &Value) -> Value {
+    let signed = &ticket["source_basis"];
     json!({
-        "status": "issued",
-        "version": VERSION,
-        "criteria_sha256": configuration_hash(criteria),
-        "source_manifest_digest": source_tree,
-        "toolchain": toolchain,
-        "candidate_archive_sha256": result["archive_sha256"],
-        "result": result,
-        "products": products,
+        "delegation_id": ticket["id"],
+        "request_revision": ticket["request"]["revision"],
+        "confirmation_id": signed["confirmation_id"],
+        "definition_digest": signed["digest"],
+        "contract_sha256": configuration_hash(&signed["contract"]),
     })
 }
 
-/// The stored receipt applies to this delivery only when the same criteria,
-/// source tree and platform produced it.
-pub(super) fn forward(
+fn key(ticket: &Value, source_tree: &str, toolchain: &Value) -> Result<String> {
+    Ok(format!(
+        "receipt:{}:{source_tree}:{}",
+        value(ticket, "id")?,
+        configuration_hash(&(basis(ticket), acceptance::criteria(ticket)?, toolchain))
+    ))
+}
+
+fn issue(ticket: &Value, checked: &Checked, products: Value) -> Result<Value> {
+    Ok(json!({
+        "status": "issued",
+        "version": VERSION,
+        "basis": basis(ticket),
+        "criteria_sha256": configuration_hash(acceptance::criteria(ticket)?),
+        "source_manifest_digest": checked.source_tree,
+        "content_sha256": checked.content,
+        "toolchain": checked.toolchain,
+        "rules": checked.rules,
+        "candidate_archive_sha256": checked.result["archive_sha256"],
+        "result": checked.result,
+        "products": products,
+    }))
+}
+
+/// The stored receipt applies to this delivery only when everything it was
+/// bound to is unchanged.
+fn forward(
     stored: &Value,
-    criteria: &Value,
+    ticket: &Value,
     source_tree: &Value,
+    content: &str,
     toolchain: &Value,
     delivered: &str,
 ) -> std::result::Result<Value, &'static str> {
     if stored["version"] != VERSION || stored["status"] != "issued" {
         return Err("候选核验没有出具可用的验收回执");
     }
-    if stored["criteria_sha256"] != configuration_hash(criteria) {
+    if stored["basis"] != basis(ticket) {
+        return Err("委托或签署依据与候选核验时不同");
+    }
+    if acceptance::criteria(ticket)
+        .map(configuration_hash)
+        .ok()
+        .is_none_or(|sha| stored["criteria_sha256"] != sha)
+    {
         return Err("验收标准与候选核验时不同");
     }
     if stored["source_manifest_digest"] != *source_tree {
         return Err("交付源码树与通过核验的候选不同");
     }
+    if stored["content_sha256"] != content {
+        return Err("交付包的内容或权限与通过核验的候选不同");
+    }
     if stored["toolchain"] != *toolchain {
-        return Err("SDK、试装器或 Host 与候选核验时不同");
+        return Err("试装器或用例规则与候选核验时不同");
     }
     let mut receipt = stored.clone();
     receipt["delivered_archive_sha256"] = json!(delivered);
@@ -90,69 +146,96 @@ fn seal_products(engine: &Engine, project: &str, captured: &Path) -> Result<Valu
     Ok(json!(products))
 }
 
-/// Keep the receipt of a candidate whose trial passed. The first receipt for a
-/// tree, criteria and toolchain stands. A new toolchain gets a distinct receipt.
-pub(in crate::domains) fn keep(
-    engine: &Engine,
-    ticket: &Value,
-    source_tree: &Value,
-    result: &Value,
-    captured: &Path,
-    toolchain: &Value,
-) -> Result<()> {
-    let id = value(ticket, "id")?;
-    let tree = source_tree
+/// Keep the receipt of a candidate that met every rule. The first receipt for a
+/// ticket, tree, criteria and toolchain stands, unless the package it was issued
+/// for had other content.
+pub(in crate::domains) fn keep(engine: &Engine, ticket: &Value, checked: &Checked) -> Result<()> {
+    let tree = checked
+        .source_tree
         .as_str()
         .filter(|t| is_digest(t))
         .ok_or_else(|| err("storage", "候选缺少源码树摘要"))?;
-    let key = key(id, tree, acceptance::criteria(ticket)?, toolchain);
-    if ledger::get(engine, &key)?.is_some() {
+    let key = key(ticket, tree, checked.toolchain)?;
+    let previous = ledger::get(engine, &key)?;
+    if previous
+        .as_ref()
+        .is_some_and(|old| old.value["content_sha256"] == checked.content)
+    {
         return Ok(());
     }
     let project = value(&ticket["request"], "destination")?;
     let receipt = issue(
-        acceptance::criteria(ticket)?,
-        source_tree,
-        toolchain.clone(),
-        result.clone(),
-        seal_products(engine, project, captured)?,
-    );
-    engine
-        .store
-        .extension_state_put(ledger::NAMESPACE, &key, Some(0), &receipt)?;
+        ticket,
+        checked,
+        seal_products(engine, project, checked.captured)?,
+    )?;
+    // Complete except for the delivery, which does not exist yet.
+    let mut complete = receipt.clone();
+    complete["delivered_archive_sha256"] = receipt["candidate_archive_sha256"].clone();
+    validate(&complete)?;
+    engine.store.extension_state_put(
+        ledger::NAMESPACE,
+        &key,
+        Some(previous.map_or(0, |old| old.revision)),
+        &receipt,
+    )?;
     Ok(())
 }
 
-/// The receipt for a delivery built from `proof`, or why there is none.
-pub(in crate::domains) fn find(engine: &Engine, ticket: &Value, proof: &Value) -> Result<Value> {
-    let id = value(ticket, "id")?;
+/// The kept result of the public cases for exactly this package, if any: the
+/// same content under the same basis, criteria and toolchain need not run again.
+pub(in crate::domains) fn kept_result(
+    engine: &Engine,
+    ticket: &Value,
+    source_tree: &Value,
+    content: &str,
+    toolchain: &Value,
+) -> Result<Option<Value>> {
+    let Some(tree) = source_tree.as_str() else {
+        return Ok(None);
+    };
+    Ok(ledger::get(engine, &key(ticket, tree, toolchain)?)?
+        .filter(|stored| {
+            forward(&stored.value, ticket, source_tree, content, toolchain, "").is_ok()
+        })
+        .map(|stored| stored.value["result"].clone()))
+}
+
+/// The receipt for the delivery `archive` built from `proof`, or why there is none.
+pub(in crate::domains) fn find(
+    engine: &Engine,
+    ticket: &Value,
+    proof: &Value,
+    archive: &[u8],
+) -> Result<Value> {
     let Some(tree) = proof["source_manifest_digest"].as_str() else {
         return Ok(absent("交付缺少源码树摘要"));
     };
-    let toolchain = super::super::trial_toolchain::current()?;
-    let stored = ledger::get(
-        engine,
-        &key(id, tree, acceptance::criteria(ticket)?, &toolchain),
-    )?;
-    let Some(stored) = (match stored {
-        Some(record) => Some(record),
-        None => ledger::get(engine, &format!("receipt:{id}:{tree}"))?,
-    }) else {
-        return Ok(absent("交付源码树没有通过候选核验的验收回执"));
-    };
     let delivered = value(proof, "archive_sha256")?;
-    Ok(
-        match forward(
-            &stored.value,
-            acceptance::criteria(ticket)?,
-            &proof["source_manifest_digest"],
-            &toolchain,
-            delivered,
-        ) {
-            Ok(receipt) => receipt,
-            Err(reason) => absent(reason),
-        },
-    )
+    require(
+        MaterialRef::digest(archive) == delivered,
+        "交付证明与实际归档不符",
+    )?;
+    let toolchain = super::super::trial_toolchain::current()?;
+    let Some(stored) = ledger::get(engine, &key(ticket, tree, &toolchain)?)? else {
+        return Ok(absent(
+            "同一签署、判据和试装规则下，交付源码树没有通过候选核验的验收回执",
+        ));
+    };
+    match forward(
+        &stored.value,
+        ticket,
+        &proof["source_manifest_digest"],
+        &content::digest(archive)?,
+        &toolchain,
+        delivered,
+    ) {
+        Ok(receipt) => {
+            validate(&receipt)?;
+            Ok(receipt)
+        }
+        Err(reason) => Ok(absent(reason)),
+    }
 }
 
 /// Give the delegating project read access to the captured products, so it
@@ -187,48 +270,141 @@ pub(in crate::domains) fn share(
 mod tests {
     use super::*;
 
-    fn toolchain() -> Value {
-        json!({"sdk_version":"1","catalog_sha256":"c","runner_sha256":"r","host_sha256":"h"})
-    }
+    const ARCHIVE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const DELIVERED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const TREE: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+    const CONTENT: &str = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
-    fn stored(criteria: &Value) -> Value {
+    fn toolchain() -> Value {
+        json!({"rules_version":"1.0.0","runner_sha256":"e".repeat(64)})
+    }
+    fn ticket() -> Value {
+        json!({"id":"f".repeat(64),"request":{"revision":2,"destination":"project"},
+            "source_basis":{"confirmation_id":"signed","digest":"d","contract":{"goal":"g"},
+                "acceptance_criteria":{"package_id":"demo","verification":{"cases":[{"kind":"positive"}]}}}})
+    }
+    fn stored() -> Value {
+        let result = json!({"archive_sha256":ARCHIVE,"trial":{"passed":true,"cases":[{"kind":"positive","passed":true}]}});
+        let rules: Vec<Value> = acceptance::RULES
+            .iter()
+            .map(|rule| json!({"rule":rule,"result":"passed"}))
+            .collect();
         issue(
-            criteria,
-            &json!("tree"),
-            toolchain(),
-            json!({"archive_sha256":"candidate","trial":{"passed":true,"cases":[]}}),
+            &ticket(),
+            &Checked {
+                source_tree: &json!(TREE),
+                content: CONTENT,
+                rules: json!(rules),
+                result: &result,
+                captured: Path::new("/none"),
+                toolchain: &toolchain(),
+            },
             json!({}),
+        )
+        .unwrap()
+    }
+    fn sent(stored: &Value, ticket: &Value) -> std::result::Result<Value, &'static str> {
+        forward(
+            stored,
+            ticket,
+            &json!(TREE),
+            CONTENT,
+            &toolchain(),
+            DELIVERED,
         )
     }
 
     #[test]
-    fn a_receipt_follows_a_delivery_of_the_same_tree_criteria_and_platform() {
-        let criteria = json!({"package_id":"report","verification":{"cases":[]}});
-        let receipt = forward(
-            &stored(&criteria),
-            &criteria,
-            &json!("tree"),
-            &toolchain(),
-            "delivered",
-        )
-        .unwrap();
-        assert_eq!(receipt["delivered_archive_sha256"], "delivered");
-        assert_eq!(receipt["candidate_archive_sha256"], "candidate");
-        assert_eq!(receipt["criteria_sha256"], configuration_hash(&criteria));
+    fn a_receipt_follows_an_unchanged_delivery_and_matches_its_schema() {
+        let receipt = sent(&stored(), &ticket()).unwrap();
+        assert_eq!(receipt["delivered_archive_sha256"], DELIVERED);
+        assert_eq!(receipt["candidate_archive_sha256"], ARCHIVE);
+        assert_eq!(receipt["rules"].as_array().unwrap().len(), 11);
+        validate(&receipt).unwrap();
+        validate(&absent("reason")).unwrap();
     }
 
     #[test]
     fn a_receipt_is_withheld_when_anything_it_was_bound_to_changed() {
-        let criteria = json!({"package_id":"report","verification":{"cases":[]}});
-        let receipt = stored(&criteria);
-        let changed = json!({"package_id":"report","verification":{"cases":[{"kind":"positive"}]}});
-        assert!(forward(&receipt, &changed, &json!("tree"), &toolchain(), "d").is_err());
-        assert!(forward(&receipt, &criteria, &json!("merged"), &toolchain(), "d").is_err());
-        let mut host = toolchain();
-        host["host_sha256"] = json!("rebuilt");
-        assert!(forward(&receipt, &criteria, &json!("tree"), &host, "d").is_err());
-        let mut old = receipt.clone();
-        old["version"] = json!(0);
-        assert!(forward(&old, &criteria, &json!("tree"), &toolchain(), "d").is_err());
+        for (pointer, change) in [
+            ("/id", json!("another")),
+            ("/request/revision", json!(3)),
+            ("/source_basis/confirmation_id", json!("signed-again")),
+            ("/source_basis/digest", json!("other")),
+            ("/source_basis/contract/goal", json!("other")),
+            (
+                "/source_basis/acceptance_criteria/verification/cases",
+                json!([{"kind":"negative"}]),
+            ),
+            (
+                "/source_basis/acceptance_criteria/verification/cases",
+                json!([]),
+            ),
+        ] {
+            let mut other = ticket();
+            *other.pointer_mut(pointer).unwrap() = change;
+            assert!(sent(&stored(), &other).is_err(), "{pointer}");
+        }
+        let check = |tree: &str, content: &str, tools: &Value| {
+            forward(
+                &stored(),
+                &ticket(),
+                &json!(tree),
+                content,
+                tools,
+                DELIVERED,
+            )
+        };
+        assert!(check(CONTENT, CONTENT, &toolchain()).is_err(), "code");
+        assert!(check(TREE, TREE, &toolchain()).is_err(), "permissions");
+        for key in ["rules_version", "runner_sha256"] {
+            let mut tools = toolchain();
+            tools[key] = json!("9.9.9");
+            assert!(check(TREE, CONTENT, &tools).is_err(), "{key}");
+        }
+        let mut old = stored();
+        old["version"] = json!(1);
+        assert!(sent(&old, &ticket()).is_err());
+    }
+
+    #[test]
+    fn an_incomplete_or_altered_receipt_does_not_match_its_schema() {
+        let good = sent(&stored(), &ticket()).unwrap();
+        for key in [
+            "basis",
+            "criteria_sha256",
+            "source_manifest_digest",
+            "content_sha256",
+            "toolchain",
+            "rules",
+            "candidate_archive_sha256",
+            "delivered_archive_sha256",
+            "result",
+            "products",
+        ] {
+            let mut partial = good.clone();
+            partial.as_object_mut().unwrap().remove(key);
+            assert!(validate(&partial).is_err(), "{key}");
+        }
+        for (pointer, change) in [
+            ("/rules", json!([{"rule":"R1","result":"passed"}])),
+            ("/rules/3/result", json!("failed")),
+            ("/rules/3/rule", json!("R1")),
+            ("/content_sha256", json!("short")),
+            ("/result/trial/passed", json!(false)),
+        ] {
+            let mut altered = good.clone();
+            *altered.pointer_mut(pointer).unwrap() = change;
+            assert!(validate(&altered).is_err(), "{pointer}");
+        }
+    }
+
+    #[test]
+    fn a_version_one_receipt_stays_readable() {
+        validate(&json!({"status":"issued","version":1,"criteria_sha256":"c",
+            "source_manifest_digest":TREE,"candidate_archive_sha256":ARCHIVE,"delivered_archive_sha256":DELIVERED,
+            "toolchain":{"sdk_version":"0.6.0","catalog_sha256":TREE,"runner_sha256":"r","host_sha256":TREE},
+            "result":{"archive_sha256":ARCHIVE,"trial":{}},"products":{}}))
+        .unwrap();
     }
 }

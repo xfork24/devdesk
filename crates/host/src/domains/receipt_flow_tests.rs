@@ -5,12 +5,10 @@
 //! (ledger, materials, cross-project grants, binding) is the real code.
 use super::*;
 use crate::workspace::Workspace;
-use devdesk_core::workflow_delegation as ledger;
 use devdesk_domain::MaterialRef;
 use protocol::Trust;
 
 const CANDIDATE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const DELIVERED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const TREE: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
 fn create(w: &Workspace, title: &str) -> String {
@@ -27,7 +25,7 @@ fn create(w: &Workspace, title: &str) -> String {
 fn trial_result(product: &str) -> Value {
     json!({"archive_sha256":CANDIDATE,"domain":{"id":"report","version":"1.0.0"},
         "trial":{"kind":"service","archive_sha256":CANDIDATE,"digest":CANDIDATE,"passed":true,
-            "cases":[{"digest":CANDIDATE,"status":"completed",
+            "cases":[{"digest":CANDIDATE,"kind":"positive","passed":true,"status":"completed",
                 "actual":{"report":{"name":"日报.xlsx","sha256":product}}}]}})
 }
 
@@ -43,7 +41,7 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
         "verification":{"kind":"service","cases":[{"kind":"positive"}]}});
     let id = "d".repeat(64);
     let ticket = json!({"id":id,"request":{"destination":implementing},
-        "source_basis":{"acceptance_criteria":criteria}});
+        "source_basis":{"confirmation_id":"signed","digest":"d","acceptance_criteria":criteria}});
 
     // The candidate check captured one product file.
     let scratch = tempfile::tempdir().unwrap();
@@ -54,29 +52,56 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     std::fs::write(captured.join(&product), &bytes).unwrap();
     let tree = json!(TREE);
     let toolchain = trial_toolchain::current().unwrap();
-    let stale = json!({"runner_sha256":"old"});
-    handoff::receipt::keep(&target, &ticket, &tree, &json!({}), &captured, &stale).unwrap();
-    let query = json!({"source_manifest_digest":TREE,"archive_sha256":DELIVERED});
-    assert_eq!(
-        handoff::receipt::find(&target, &ticket, &query).unwrap()["status"],
-        "absent"
-    );
-    handoff::receipt::keep(
-        &target,
-        &ticket,
-        &tree,
-        &trial_result(&product),
-        &captured,
-        &toolchain,
-    )
-    .unwrap();
-    // A second check of the same tree keeps the first receipt.
-    handoff::receipt::keep(&target, &ticket, &tree, &json!({}), &captured, &toolchain).unwrap();
+    let archive = |commit: &str, code: &str| {
+        let manifest = json!({"id":"report","source":{"commit":commit}}).to_string();
+        handoff::content::package(&[("domain.json", &manifest), ("services/a/handler.mjs", code)])
+    };
+    let (candidate, delivered) = (archive("candidate", "a"), archive("merged", "a"));
+    let content = handoff::content::digest(&candidate).unwrap();
+    let rules: Vec<Value> = handoff::acceptance::RULES
+        .iter()
+        .map(|rule| {
+            json!({"rule":rule,"result":if matches!(*rule, "R8" | "R10" | "R11") { "not_applicable" } else { "passed" }})
+        })
+        .collect();
+    let result = trial_result(&product);
+    let keep = |result: &Value, content: &str, toolchain: &Value| {
+        handoff::receipt::keep(
+            &target,
+            &ticket,
+            &handoff::receipt::Checked {
+                source_tree: &tree,
+                content,
+                rules: json!(rules),
+                result,
+                captured: &captured,
+                toolchain,
+            },
+        )
+    };
+    let delivery = |tree: &str, bytes: &[u8]| json!({"source_manifest_digest":tree,"archive_sha256":MaterialRef::digest(bytes)});
+    let proof = delivery(TREE, &delivered);
+    let find = |proof: &Value, bytes: &[u8]| {
+        handoff::receipt::find(&target, &ticket, proof, bytes).unwrap()
+    };
+    // A receipt of other verdict logic, or a partial one, answers nothing.
+    let stale = json!({"rules_version":"0.0.1","runner_sha256":TREE});
+    keep(&result, &content, &stale).unwrap();
+    assert_eq!(find(&proof, &delivered)["status"], "absent");
+    assert!(keep(&json!({}), &content, &toolchain).is_err());
+    assert_eq!(find(&proof, &delivered)["status"], "absent");
+    keep(&result, &content, &toolchain).unwrap();
+    // A second check of the same package keeps the first receipt and needs no trial.
+    keep(&json!({}), &content, &toolchain).unwrap();
+    let kept = |content: &str| {
+        handoff::receipt::kept_result(&target, &ticket, &tree, content, &toolchain).unwrap()
+    };
+    assert_eq!(kept(&content), Some(result.clone()));
+    assert_eq!(kept(TREE), None);
 
     // The delivery is built from the same tree.
-    let proof = json!({"source_manifest_digest":TREE,"archive_sha256":DELIVERED});
     let mut package = proof.clone();
-    package["acceptance_receipt"] = handoff::receipt::find(&target, &ticket, &proof).unwrap();
+    package["acceptance_receipt"] = find(&proof, &delivered);
     assert_eq!(package["acceptance_receipt"]["status"], "issued");
     handoff::receipt::share(&target, &source, &id, &mut package).unwrap();
     let grant: MaterialRef =
@@ -85,35 +110,40 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     assert_eq!(grant.project_id, delegating);
 
     // The delegating side adopts it and gets the product without a trial.
-    let build =
-        release::receipt::adopt(&package, &criteria, DELIVERED, &toolchain, Trust::External)
-            .unwrap();
-    assert_eq!(build["trial"]["digest"], DELIVERED);
+    let sha = MaterialRef::digest(&delivered);
+    let adopted = release::receipt::adopt_delivery(
+        &package,
+        &ticket,
+        &delivered,
+        &toolchain,
+        Trust::External,
+    )
+    .unwrap();
+    assert_eq!(adopted.build["trial"]["digest"], json!(sha));
+    assert_eq!(adopted.rules, json!(rules));
+    assert_eq!(
+        release::receipt::adopt(&package, &criteria, &sha, &toolchain, Trust::External).unwrap(),
+        adopted.build
+    );
     let local = tempfile::tempdir().unwrap();
     let products = local.path().join("products");
     release::receipt::materialize(&source, &delegating, &package, &products).unwrap();
     assert_eq!(std::fs::read(products.join(&product)).unwrap(), bytes);
 
-    // A delivery from a different tree carries no receipt, only the reason.
-    let merged = json!({"source_manifest_digest":"e".repeat(64),"archive_sha256":DELIVERED});
-    let absent = handoff::receipt::find(&target, &ticket, &merged).unwrap();
-    assert_eq!(absent["status"], "absent");
-    let mut other = merged.clone();
-    other["acceptance_receipt"] = absent;
-    assert!(
-        release::receipt::adopt(&other, &criteria, DELIVERED, &toolchain, Trust::External)
-            .unwrap_err()
-            .contains("源码树")
-    );
-    assert!(
-        ledger::get(
-            &target,
-            &format!(
-                "receipt:{id}:{TREE}:{}",
-                devdesk_domain::configuration_hash(&(&criteria, &toolchain))
-            )
-        )
-        .unwrap()
-        .is_some()
-    );
+    // A delivery from a different tree, or one that packs other content, carries
+    // no receipt, only the reason.
+    let changed = archive("merged", "b");
+    for (proof, bytes, why) in [
+        (delivery(&"e".repeat(64), &delivered), &delivered, "源码树"),
+        (delivery(TREE, &changed), &changed, "内容"),
+    ] {
+        let mut other = proof.clone();
+        other["acceptance_receipt"] = find(&proof, bytes);
+        assert_eq!(other["acceptance_receipt"]["status"], "absent");
+        assert!(
+            release::receipt::adopt_delivery(&other, &ticket, bytes, &toolchain, Trust::External)
+                .unwrap_err()
+                .contains(why)
+        );
+    }
 }

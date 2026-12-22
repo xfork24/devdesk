@@ -2,8 +2,377 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "delegation-acceptance-receipt.schema.json",
   "title": "Delegation acceptance receipt",
-  "description": "report.package.acceptance_receipt of a managed package delivery. The Host issues it when the implementing side's candidate passes every case of the delegation's acceptance criteria, and forwards it only when the delivered package was built from the same source tree under the same criteria on the same platform. The delegating side adopts an issued receipt that binds to what it received instead of running the public cases again; otherwise it runs them itself. Hold-out cases are never part of a receipt.",
+  "description": "report.package.acceptance_receipt of a managed package delivery. The Host issues it when the implementing side's candidate meets every delivery rule of the delegation's acceptance criteria (R1–R11, docs/design/service-package-acceptance.md), and forwards it only when the delegation, its signature basis, the criteria, the source tree, the package content and the trial runner with its case rules are unchanged. The delegating side adopts an issued receipt that binds to what it received instead of comparing the contract and running the public cases again; otherwise it runs them itself. Hold-out cases and the quality policy are never part of a receipt. Version 1 receipts answer the public cases only and stay readable.",
   "oneOf": [
+    {
+      "title": "Version 2",
+      "type": "object",
+      "required": [
+        "status",
+        "version",
+        "basis",
+        "criteria_sha256",
+        "source_manifest_digest",
+        "content_sha256",
+        "toolchain",
+        "rules",
+        "candidate_archive_sha256",
+        "delivered_archive_sha256",
+        "result",
+        "products"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "const": "issued"
+        },
+        "version": {
+          "const": 2
+        },
+        "basis": {
+          "description": "The request and the signature the verdict was reached under.",
+          "type": "object",
+          "required": [
+            "delegation_id",
+            "request_revision",
+            "confirmation_id",
+            "definition_digest",
+            "contract_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "delegation_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "request_revision": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "confirmation_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "definition_digest": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "contract_sha256": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "criteria_sha256": {
+          "description": "configuration_hash of source_basis.acceptance_criteria.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source_manifest_digest": {
+          "description": "Digest of the exported package source tree, the same for the checked candidate and the delivery.",
+          "$ref": "#/$defs/sha256"
+        },
+        "content_sha256": {
+          "description": "Digest of the package files, including the permissions its manifest requests, without the source stamp and the signature. The same for the checked candidate and the delivery.",
+          "$ref": "#/$defs/sha256"
+        },
+        "toolchain": {
+          "description": "The version of the case rules and the content of the trial runner. The Host binary is not part of it.",
+          "type": "object",
+          "required": [
+            "rules_version",
+            "runner_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "rules_version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "runner_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "rules": {
+          "description": "One answer per delivery rule, in order. not_applicable: the criteria do not use the rule.",
+          "type": "array",
+          "minItems": 11,
+          "maxItems": 11,
+          "prefixItems": [
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R1"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R2"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R3"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R4"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R5"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R6"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R7"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R8"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R9"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R10"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "rule",
+                "result"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rule": {
+                  "const": "R11"
+                },
+                "result": {
+                  "enum": [
+                    "passed",
+                    "not_applicable"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "candidate_archive_sha256": {
+          "description": "The archive the trial ran on: the unsigned candidate.",
+          "$ref": "#/$defs/sha256"
+        },
+        "delivered_archive_sha256": {
+          "description": "The signed archive delivered from the same source tree.",
+          "$ref": "#/$defs/sha256"
+        },
+        "result": {
+          "description": "The SDK trial runner's result for the candidate; every case passed.",
+          "type": "object",
+          "required": [
+            "archive_sha256",
+            "trial"
+          ],
+          "properties": {
+            "archive_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "trial": {
+              "type": "object",
+              "required": [
+                "passed",
+                "cases"
+              ],
+              "properties": {
+                "passed": {
+                  "const": true
+                },
+                "cases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "passed"
+                    ],
+                    "properties": {
+                      "passed": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "products": {
+          "description": "Captured product files by content digest, granted read-only to the delegating project.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
     {
       "type": "object",
       "required": [
@@ -80,7 +449,8 @@
             "pattern": "^[0-9a-f]{64}$"
           }
         }
-      }
+      },
+      "title": "Version 1"
     },
     {
       "type": "object",
