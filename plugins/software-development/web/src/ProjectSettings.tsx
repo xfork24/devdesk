@@ -145,8 +145,10 @@ export function ProjectSettings({
     setProjects(workspace.projects || []);
     const source = configuration.configuration?.id || "";
     if (orchestrationSource.current !== source) {
+      // A choice made while the page was still loading is kept.
+      if (orchestrationSource.current !== undefined)
+        orchestrationEdited.current = false;
       orchestrationSource.current = source;
-      orchestrationEdited.current = false;
     }
     if (!orchestrationEdited.current)
       setOrchestration(

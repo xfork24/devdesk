@@ -167,6 +167,21 @@ export function DecisionCard({
   const others = has("return") || has("explain") || has("answer");
   // An opinion that asks for an answer cannot simply be accepted.
   const accepts = has("approve") && opinion?.conclusion !== "reject";
+  const reasonField = (
+    <label>
+      {reasonLabel}
+      <textarea
+        name="reason"
+        aria-label={reasonLabel}
+        value={reason}
+        maxLength={2000}
+        onChange={(event) => {
+          onEdit?.();
+          setReason(event.target.value);
+        }}
+      />
+    </label>
+  );
   return (
     <form
       className="decision-card"
@@ -201,6 +216,8 @@ export function DecisionCard({
       {opinion && <DecisionOpinion opinion={opinion} />}
       {grants && <p className="decision-grants">{grants}</p>}
       {notice}
+      {/* Without a way to return, the reason of an acceptance needs its own place. */}
+      {accepts && !others && (expanded || reasonRequired) && reasonField}
       {accepts && (
         <div className="actions">
           <button
@@ -222,19 +239,7 @@ export function DecisionCard({
                 ? "退回或要求说明"
                 : "填写意见或退回"}
           </summary>
-          <label>
-            {reasonLabel}
-            <textarea
-              name="reason"
-              aria-label={reasonLabel}
-              value={reason}
-              maxLength={2000}
-              onChange={(event) => {
-                onEdit?.();
-                setReason(event.target.value);
-              }}
-            />
-          </label>
+          {reasonField}
           {has("return") && fields}
           <div className="actions">
             {has("answer") && (
