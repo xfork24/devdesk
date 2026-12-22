@@ -356,3 +356,32 @@ fn an_older_enabled_package_is_a_gap_and_a_start_cannot_skip_the_check() {
     admit(&site.workspace, &bench, &request).unwrap();
     assert_eq!(stored(&engine, "r2").unwrap(), Value::Null);
 }
+
+/// The person who authorizes the delegation grants these bindings in the same step, so
+/// they stop only a request that nobody will attend.
+#[test]
+fn bindings_a_person_grants_later_stop_only_a_silent_request() {
+    let mut site = Site::open();
+    site.prepare_images();
+    let calls = "software-development.intake";
+    site.service["id"] = json!(calls);
+    let bench = Bench::default();
+    let check = |input: &Value, id: &str| {
+        let receipt = run(&site.workspace, &bench, &site.request(id, id, input)).unwrap();
+        site.valid(&receipt);
+        let found = receipt["items"].as_array().unwrap().iter();
+        let item = found
+            .filter(|item| item["id"] == "service.bindings")
+            .find(|item| item["detail"].as_str().unwrap().contains("没有授权"))
+            .unwrap()
+            .clone();
+        (receipt["passed"].clone(), item)
+    };
+    let (passed, attended) = check(&json!({}), "attended");
+    assert_eq!(attended["status"], "deferred", "{attended}");
+    assert!(attended["when"].as_str().unwrap().contains("研发授权"));
+    assert_eq!(passed, true);
+    let (passed, silent) = check(&json!({"approval_mode":"silent"}), "silent");
+    assert_eq!(silent["status"], "missing", "{silent}");
+    assert_eq!(passed, false);
+}

@@ -1176,7 +1176,11 @@ function SilentGrant({ grant, root, scope, request, refresh }) {
   const [busy, wait] = useState(false);
   if (!grant) return null;
   if (grant.revoked_at)
-    return h("p", { role: "status" }, "静默授权已撤销，之后由人决定。已作出的决定不变。");
+    return h(
+      "p",
+      { role: "status" },
+      "静默授权已撤销，之后由人决定。已作出的决定不变。",
+    );
   async function revoke() {
     wait(true);
     fail("");
@@ -1204,7 +1208,11 @@ function SilentGrant({ grant, root, scope, request, refresh }) {
         grant.granted_by.subject_id +
         " 授权主管按验收意见决定，包括受托研发。",
     ),
-    h("button", { type: "button", disabled: busy, onClick: revoke }, "撤销静默授权"),
+    h(
+      "button",
+      { type: "button", disabled: busy, onClick: revoke },
+      "撤销静默授权",
+    ),
     failure && h("p", { role: "alert" }, failure),
   );
 }
@@ -1968,6 +1976,8 @@ function Case({ request, scope, matter, refreshWork }) {
     let alive = true;
     let timer;
     async function read() {
+      // The list follows requests that move on by themselves.
+      let follow = tab >= 1 && tab <= 4;
       try {
         if (tab === 0) {
           const saved = await request(
@@ -2019,27 +2029,27 @@ function Case({ request, scope, matter, refreshWork }) {
           }
           if (!alive) return;
           setListError(issues.filter(Boolean).join(" · "));
-          setHistory(
-            [...byId.values()]
-              .map((item) => {
-                const [category, summary] = conclusion(item);
-                return {
-                  ...item,
-                  category,
-                  summary: [
-                    ...new Set(
-                      [
-                        summary,
-                        item.business,
-                        item.version && "v" + item.version,
-                        category !== "done" && item.stage,
-                      ].filter(Boolean),
-                    ),
-                  ].join(" · "),
-                };
-              })
-              .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
-          );
+          const rows = [...byId.values()]
+            .map((item) => {
+              const [category, summary] = conclusion(item);
+              return {
+                ...item,
+                category,
+                summary: [
+                  ...new Set(
+                    [
+                      summary,
+                      item.business,
+                      item.version && "v" + item.version,
+                      category !== "done" && item.stage,
+                    ].filter(Boolean),
+                  ),
+                ].join(" · "),
+              };
+            })
+            .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+          setHistory(rows);
+          follow = rows.some((row) => row.category === "active");
         } else if (active?.execution) {
           const result = await request(
             "query.workflow_release",
@@ -2051,7 +2061,7 @@ function Case({ request, scope, matter, refreshWork }) {
       } catch (e) {
         if (alive) setError(e.message);
       }
-      if (alive && tab >= 1 && tab <= 4) timer = setTimeout(read, 4500);
+      if (alive && follow) timer = setTimeout(read, 4500);
     }
     read();
     return () => {

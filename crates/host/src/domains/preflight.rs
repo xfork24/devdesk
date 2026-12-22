@@ -389,8 +389,19 @@ fn delegates(
             gaps.push(format!("领域包换版后需要重新授权 {stale}"));
         }
         let (item, title) = ("service.bindings", "内部服务授权");
+        // The person who authorizes the delegation grants these in the same step; a silent
+        // request has nobody there to do it.
+        let granted_later = declaration["delegation_entry"].is_string()
+            && !crate::services::approval::silent(request.input);
         items.push(if gaps.is_empty() {
             row(item, title, "passed", format!("{} 项有效", bindings.len()))
+        } else if granted_later {
+            deferred(
+                item,
+                title,
+                &gaps.join("；"),
+                "研发授权时由人选定承接项目并一并授权；分析阶段要做技术探索时，操作员需要先授权（service.bind）",
+            )
         } else {
             missing(
                 item,
