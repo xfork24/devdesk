@@ -4,7 +4,28 @@ import {
   recordCorrections,
   recordsReview,
   recordGrid,
+  serviceFileLabel,
 } from "../../../web/src/kit/service-view-data";
+
+test("同名交付按文件类型区分初稿和正式稿，顺序不影响签收标识", () => {
+  const name = "report.xlsx";
+  const draft = { file_id: "d", name, kind: "intermediate" };
+  const final = { file_id: "f", name, kind: "final" };
+  const input = { file_id: "i", name, kind: "input" };
+  for (const files of [
+    [draft, final, input],
+    [input, final, draft],
+  ]) {
+    expect(serviceFileLabel(files, draft)).toBe("初稿 · report.xlsx");
+    expect(serviceFileLabel(files, final)).toBe("正式稿 · report.xlsx");
+    expect(serviceFileLabel(files, input)).toBe("原件 · report.xlsx");
+  }
+  expect(serviceFileLabel([final], final)).toBe(name);
+  const other = { ...final, file_id: "f2" };
+  expect(serviceFileLabel([final, other], other)).toBe(
+    "正式稿 2 · report.xlsx",
+  );
+});
 
 function table(...fields: string[]) {
   return {

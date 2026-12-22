@@ -3,6 +3,7 @@ import { RecordsReview, ResultView } from "./ServiceViews";
 import {
   recordsReview,
   resultLayout,
+  serviceFileLabel,
   type ServiceUi,
 } from "./service-view-data";
 import { useEffect, useState, type ReactNode } from "react";
@@ -307,14 +308,16 @@ export function ServiceRequests({
                     })
                   }
                 >
-                  下载 {file.name}
+                  下载 {serviceFileLabel(item.files, file)}
                 </button>
               ))}
               {item.files
                 ?.filter((file: Row) => file.kind === "final")
                 .map((file: Row) =>
                   item.acknowledged?.[file.file_id] ? (
-                    <span key={"ack-" + file.file_id}>已签收 {file.name}</span>
+                    <span key={"ack-" + file.file_id}>
+                      已签收 {serviceFileLabel(item.files, file)}
+                    </span>
                   ) : (
                     <button
                       type="button"
@@ -329,7 +332,8 @@ export function ServiceRequests({
                         })
                       }
                     >
-                      签收 {file.name}
+                      签收 {serviceFileLabel(item.files, file)}
+                      （可选，仅记录收件）
                     </button>
                   ),
                 )}

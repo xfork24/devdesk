@@ -1,6 +1,26 @@
 import { useEffect, useState } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
 
+/** Keep the original filename and the file reference used by download/ack. */
+export function serviceFileLabel(files: Row[], file: Row): string {
+  const same = files.filter((entry) => entry.name === file.name);
+  if (same.length < 2) return file.name;
+  const versions = same.filter((entry) => entry.kind === file.kind);
+  const stage =
+    file.kind === "final"
+      ? "正式稿"
+      : file.kind === "input"
+        ? "原件"
+        : same.some((entry) => entry.kind === "final")
+          ? "初稿"
+          : "中间文件";
+  const number =
+    versions.length > 1
+      ? ` ${versions.findIndex((entry) => entry.file_id === file.file_id) + 1}`
+      : "";
+  return `${stage}${number} · ${file.name}`;
+}
+
 /** Optional presentation hints a service may carry in its contract
  * (`services[].ui`). Data only: they choose among the platform's standard
  * views and never contain code. Every hint may be left out; the page then
