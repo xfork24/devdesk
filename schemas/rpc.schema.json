@@ -6887,6 +6887,7 @@
         "independent_test_failure": {
           "type": "object"
         },
+        "step_inputs": { "type": "object" },
         "service_results": {
           "type": "array"
         },
