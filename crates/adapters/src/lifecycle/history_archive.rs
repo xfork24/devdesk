@@ -379,11 +379,18 @@ fn rows(conn: &Connection, sql: &str, key: &str) -> Result<Vec<(String, String)>
         .map_err(storage)
 }
 
+// A failed root can still have a live recovery controller. Defer the
+// write transaction's expensive work until that controller has finished.
 fn roots(conn: &Connection) -> Result<Vec<String>> {
     let mut q = conn.prepare(
         "SELECT root.id FROM governance_records root
          WHERE root.type='workflow_instance' AND root.id=json_extract(root.data,'$.root_instance_id')
            AND json_extract(root.data,'$.status') IN ('completed','failed','cancelled')
+           AND (json_extract(root.data,'$.status')!='failed' OR NOT EXISTS (
+                SELECT 1 FROM governance_records controller
+                WHERE controller.type='workflow_controller'
+                  AND json_extract(controller.data,'$.root_instance_id')=root.id
+                  AND coalesce(json_extract(controller.data,'$.status'),'')!='closed'))
            AND NOT EXISTS (SELECT 1 FROM governance_records child
              WHERE child.type='workflow_instance' AND json_extract(child.data,'$.root_instance_id')=root.id
                AND coalesce(json_extract(child.data,'$.status'),'') NOT IN ('completed','failed','cancelled'))
@@ -414,13 +421,16 @@ const TURNS: &str = "
       AND NOT EXISTS (SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND NOT e.writer_revoked)
     ORDER BY t.rowid";
 
+// Keep each lookup scoped to this turn. A status-first index on pending
+// polls would visit every completed poll in the project for each observation.
+// Preserve the driving side with CROSS JOIN, including for ordered results.
 fn turn_entries(conn: &Connection, turn: &str) -> Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for (table, sql) in [
         ("governance_records",
          "WITH settled AS MATERIALIZED (
               SELECT o.id AS poll_id,p.id AS pending_id FROM governance_records o
-              JOIN governance_records p ON p.type='provider_poll_pending' AND p.definition_id=o.id
+              CROSS JOIN governance_records p INDEXED BY idx_governance_type ON p.type='provider_poll_pending' AND p.definition_id=o.id
               WHERE o.type='provider_poll_observation' AND o.definition_id=?1
                 AND json_extract(p.data,'$.status') IN ('completed','rejected')
           ), eligible AS (
@@ -428,7 +438,7 @@ fn turn_entries(conn: &Connection, turn: &str) -> Result<Vec<Entry>> {
               UNION ALL SELECT b.id FROM governance_records b JOIN settled s ON s.poll_id=json_extract(b.data,'$.poll_id')
               WHERE b.type='provider_observation_batch' AND b.definition_id=?1
           )
-          SELECT g.id,g.data FROM eligible JOIN governance_records g ON g.id=eligible.id
+          SELECT g.id,g.data FROM eligible CROSS JOIN governance_records g ON g.id=eligible.id
           WHERE json_type(g.data,'$.\"$devdesk_history_v1\"') IS NULL ORDER BY g.rowid"),
         ("conversation_events",
          "SELECT id,content FROM conversation_events WHERE turn_id=?1 AND kind IN ('assistant','user','tool')
@@ -442,7 +452,7 @@ fn turn_entries(conn: &Connection, turn: &str) -> Result<Vec<Entry>> {
                 AND op.id < 'provider-observe-batch:'||poll.id||';')
           WHERE poll.type='provider_poll_observation' AND poll.definition_id=?1
             AND json_type(op.result,'$.\"$devdesk_history_v1\"') IS NULL
-            AND EXISTS (SELECT 1 FROM governance_records p WHERE p.type='provider_poll_pending'
+            AND EXISTS (SELECT 1 FROM governance_records p INDEXED BY idx_governance_type WHERE p.type='provider_poll_pending'
               AND p.definition_id=poll.id AND json_extract(p.data,'$.status') IN ('completed','rejected'))
           ORDER BY op.id"),
     ] {
@@ -771,6 +781,7 @@ mod tests {
             CREATE TABLE dataset_layout(id INTEGER PRIMARY KEY, contract TEXT);
             INSERT INTO dataset_layout VALUES (1,'single-host-resource-v2');
             CREATE TABLE governance_records(id TEXT PRIMARY KEY,type TEXT,definition_id TEXT,data JSON,immutable INTEGER);
+            CREATE INDEX idx_governance_type ON governance_records(type,definition_id);
             CREATE TABLE turns(id TEXT,session_id TEXT,status TEXT);
             CREATE TABLE executions(session_id TEXT,writer_revoked INTEGER);
             CREATE TABLE conversation_events(id TEXT PRIMARY KEY,turn_id TEXT,kind TEXT,content TEXT,sequence INTEGER,mode TEXT);
@@ -826,6 +837,19 @@ mod tests {
             [],
         )
         .unwrap();
+        for status in ["active", "paused", "closed"] {
+            conn.execute("UPDATE governance_records SET data=json_set(data,'$.status','failed') WHERE id='root'", []).unwrap();
+            conn.execute("UPDATE governance_records SET data=json_set(data,'$.status',?1) WHERE id='controller'", [status]).unwrap();
+            assert_eq!(
+                roots(&conn).unwrap().contains(&"root".to_owned()),
+                status == "closed"
+            );
+            if status != "closed" {
+                assert_eq!(archive(&mut conn).unwrap(), 0);
+            }
+        }
+        conn.execute("UPDATE governance_records SET data=json_set(data,'$.status','running') WHERE id='controller'", []).unwrap();
+        conn.execute("UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id='root'", []).unwrap();
         assert_eq!(archive(&mut conn).unwrap(), 7);
         assert_eq!(archive(&mut conn).unwrap(), 0);
         let chat: String = conn
