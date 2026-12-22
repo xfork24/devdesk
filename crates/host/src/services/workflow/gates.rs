@@ -1010,7 +1010,10 @@ mod tests {
         // Whether a rework is already running is not even asked.
         let held = withheld(&d).unwrap();
         assert_eq!(held["items"][0]["responsible_step"], "implement");
-        assert_eq!(offered(&d, "decide").unwrap_err().code, "interaction_closed");
+        assert_eq!(
+            offered(&d, "decide").unwrap_err().code,
+            "interaction_closed"
+        );
         // An open question is asked, not withheld.
         d["opinion"] = judged("needs_decision", "是否含税");
         assert!(withheld(&d).is_none());
@@ -1021,9 +1024,15 @@ mod tests {
         assert_eq!(offered(&d, "decide").unwrap_err().code, "storage_busy");
         // Somebody else decided meanwhile.
         d["signed"] = json!(true);
-        assert_eq!(offered(&d, "decide").unwrap_err().code, "interaction_closed");
+        assert_eq!(
+            offered(&d, "decide").unwrap_err().code,
+            "interaction_closed"
+        );
         d["authorization"] = json!({"destination":"p"});
-        assert_eq!(offered(&d, "authorize").unwrap_err().code, "interaction_closed");
+        assert_eq!(
+            offered(&d, "authorize").unwrap_err().code,
+            "interaction_closed"
+        );
     }
 
     #[test]

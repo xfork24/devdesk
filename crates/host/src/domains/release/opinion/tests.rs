@@ -18,15 +18,30 @@ fn concluded(found: Findings, point: &str) -> Value {
     opinion
 }
 
+/// The steps of a shipped plan, with the operations of each phase in place of
+/// the phase as a run expands them.
 fn plan(file: &str) -> Vec<StepDefinition> {
     let mut workflow: Value = serde_json::from_str(file).unwrap();
-    let steps = workflow["data"]["steps"].as_array_mut().unwrap();
-    steps.retain(|step| step["executor"]["type"] != "phase");
-    for step in steps {
-        // The catalog's note for readers is not part of a frozen step.
-        step.as_object_mut().unwrap().remove("description");
+    let mut steps = Vec::new();
+    for step in workflow["data"]["steps"].as_array_mut().unwrap() {
+        match step["executor"]["operations"].take() {
+            Value::Array(inner) => steps.extend(inner),
+            _ => {
+                step["executor"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("operations");
+                steps.push(step.take());
+            }
+        }
     }
-    serde_json::from_value(workflow["data"]["steps"].take()).unwrap()
+    for step in &mut steps {
+        let step = step.as_object_mut().unwrap();
+        // The catalog's note for readers is not part of a frozen step.
+        step.remove("description");
+        step.entry("stage").or_insert_with(|| json!("s"));
+    }
+    serde_json::from_value(json!(steps)).unwrap()
 }
 
 fn onboarding() -> Vec<StepDefinition> {

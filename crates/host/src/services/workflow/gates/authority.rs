@@ -80,8 +80,8 @@ pub(super) fn opinion(d: &Value) -> Value {
     json!({"schema_version":1,"decision_point":"authorization",
         "subject":{"root_instance_id":d["instance_id"],"execution_id":d["execution_id"],
             "output_id":d["output"],"revision":1},
-        "criteria":[row("authorization.definition","H1 签署有效","授权绑定本次已签定义"),
-            row("authorization.data","只共享公开说明和合成样例","原件、留验和私有材料不出本项目")],
+        "criteria":[row("development_scope_basis","H1 签署有效","授权绑定本次已签定义"),
+            row("development_scope_data","只共享公开说明和合成样例","原件、留验和私有材料不出本项目")],
         "blocking":[],"deferred":[],"conclusion":"accept",
         "reasons":[if internal {
             "研发范围需要单独确认"
