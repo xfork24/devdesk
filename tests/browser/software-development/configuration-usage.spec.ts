@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { allUsers, currentRevision, revisionOf } from "./catalog";
 import type { Row } from "../../../web/src/sdk/rpc-types";
 
 useMockCodexCatalog();
@@ -74,27 +75,29 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
       path: "/tools/0",
     }),
   ]);
-  const currentTool = await rpc(page, "query.configuration_usage", {
+  const analyst = await currentRevision(
+    page,
+    "capability",
+    "software-development.capability-analyst-gpt-6-2-sol-codex",
+  );
+  const currentTool = await allUsers(page, {
     id: "builtin-tool-codex-native:2",
     view: "current",
   });
-  expect(
-    currentTool.users.some(
-      (user: Row) =>
-        user.reference ===
-        "software-development.capability-analyst-gpt-6-2-sol-codex:7",
+  expect(currentTool.map((user) => user.reference)).toContain(analyst);
+  const reviewSpec = await currentRevision(
+    page,
+    "spec",
+    "software-development.spec-delivery-review",
+  );
+  const packaged = await allUsers(page, { id: reviewSpec, view: "current" });
+  expect(packaged.map((user) => user.reference)).toContain(
+    await currentRevision(
+      page,
+      "delivery_type",
+      "software-development.delivery-review",
     ),
-  ).toBe(true);
-  const packaged = await rpc(page, "query.configuration_usage", {
-    id: "software-development.spec-delivery-review:4",
-    view: "current",
-  });
-  expect(
-    packaged.users.some(
-      (user: Row) =>
-        user.reference === "software-development.delivery-review:5",
-    ),
-  ).toBe(true);
+  );
   await usage
     .getByRole("link", {
       name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
@@ -105,7 +108,7 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
     "Independent Review Capability · Codex · GPT-6.2 Sol High",
   );
   const specLink = page.getByRole("link", {
-    name: "查看 Review Report Specification · v4",
+    name: `查看 Review Report Specification · v${revisionOf(reviewSpec)}`,
     exact: true,
   });
   await expect(specLink).toHaveText("↗");
@@ -125,7 +128,7 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
     expect(Math.abs(gap - referenceGap)).toBeLessThan(1);
   }
   await specLink.click();
-  await expect(page).toHaveURL(/spec-delivery-review%3A4/);
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(reviewSpec)));
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "Review Report Specification",
   );
@@ -135,11 +138,11 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
   );
   await page
     .getByRole("link", {
-      name: "查看 Review Report Specification · v4",
+      name: `查看 Review Report Specification · v${revisionOf(reviewSpec)}`,
       exact: true,
     })
     .click();
-  await expect(page).toHaveURL(/spec-delivery-review%3A4/);
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(reviewSpec)));
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "Review Report Specification",
   );
@@ -196,12 +199,14 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
   ).toHaveAttribute("open", "");
   await expect(
     page.locator('[id="workflow-port:output:result"] > summary > span'),
-  ).toHaveText(["输出：PRD", "类型：PRD v7"]);
+  ).toHaveText(["输出：PRD", `类型：PRD v${revisionOf(prd)}`]);
   await page.evaluate(() => {
     document.body.dataset.configReferenceTest = "same-document";
   });
-  await page.getByRole("link", { name: "查看 PRD · v7", exact: true }).click();
-  await expect(page).toHaveURL(/delivery-prd%3A7/);
+  await page
+    .getByRole("link", { name: `查看 PRD · v${revisionOf(prd)}`, exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(prd)));
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
   await expect(page.locator("body")).toHaveAttribute(
     "data-config-reference-test",
@@ -228,7 +233,7 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
   );
   await expect(
     page.locator('[id="workflow-port:input:work"] > summary > span'),
-  ).toHaveText(["输入：PRD", "类型：PRD v7"]);
+  ).toHaveText(["输入：PRD", `类型：PRD v${revisionOf(prd)}`]);
   await page.getByRole("link", { name: "查看 PRD", exact: true }).click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
 });
@@ -557,6 +562,23 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
       exact: true,
     }),
   ).toBeVisible();
+  // Every combination validates its deliveries with this tool, so its users
+  // fill more than one page; the rest stay one click away.
+  const more = detail.getByRole("button", { name: "加载更多引用" });
+  const users = await allUsers(page, { id: "builtin-tool-spec-lint:2" });
+  const listed = detail.getByLabel("被引用情况").locator(":scope > ul > li");
+  await expect(more).toBeVisible();
+  expect(await listed.count()).toBeLessThan(
+    new Set(users.map((user) => user.reference)).size,
+  );
+  while (await more.isVisible()) {
+    const before = await listed.count();
+    await more.click();
+    await expect.poll(() => listed.count()).toBeGreaterThan(before);
+  }
+  await expect(listed).toHaveCount(
+    new Set(users.map((user) => user.reference)).size,
+  );
   await expect(
     detail.getByLabel("被引用情况").getByRole("link", {
       name: "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
@@ -608,10 +630,11 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   await expect(
     testUsage.getByRole("link", { name: "Task Development", exact: true }),
   ).toBeVisible();
-  for (const skill of [
-    "software-development.skill-code-review:2",
-    "software-development.skill-independent-review:5",
+  for (const identity of [
+    "software-development.skill-code-review",
+    "software-development.skill-independent-review",
   ]) {
+    const skill = await currentRevision(page, "skill", identity);
     await page.goto(
       `/?tab=components&config_tab=skills&config_object=${encodeURIComponent(skill)}`,
     );

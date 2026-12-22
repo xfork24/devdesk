@@ -2,6 +2,7 @@ import { operationCall } from "../support/service-operation";
 import { expect, type Locator } from "@playwright/test";
 import { test } from "./fixtures";
 import { rpc, workbenchCall } from "../support/domain";
+import { currentRevision, revisionOf } from "./catalog";
 import { useMockCodexCatalog } from "../support/model-catalog";
 
 useMockCodexCatalog();
@@ -695,13 +696,18 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
 
   // Revise the agent once, then seed an unmodified stale localStorage draft
   // pointing to the superseded revision to verify automatic head advancement.
+  const reviewer = await currentRevision(
+    page,
+    "agent",
+    "software-development.agent-gpt-6-2-sol-reviewer",
+  );
   const current = (
     await (
       await page.request.post("/rpc", {
         data: await workbenchCall(
           page,
           "query.configuration_records",
-          { refs: ["software-development.agent-gpt-6-2-sol-reviewer:9"] },
+          { refs: [reviewer] },
           1,
         ),
       })
@@ -979,12 +985,19 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
           item.expected,
           item.expected,
         ]);
-        await expect(filtered.filter({ hasText: "v1 · Global" })).toHaveCount(
-          1,
-        );
-        await expect(filtered.filter({ hasText: "v3 · Global" })).toHaveCount(
-          1,
-        );
+        const versions = [];
+        for (const identity of [
+          "software-development.agent-product-project-manager",
+          "software-development.agent-product-project-manager-pi-glm-5-3-flash",
+        ])
+          versions.push(
+            revisionOf(await currentRevision(page, "agent", identity)),
+          );
+        expect(new Set(versions).size).toBe(2);
+        for (const version of versions)
+          await expect(
+            filtered.filter({ hasText: `v${version} · Global` }),
+          ).toHaveCount(1);
         await page.screenshot({
           path: info.outputPath("agent-search-filter.png"),
           fullPage: false,

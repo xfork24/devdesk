@@ -383,16 +383,21 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
     (t: any) =>
       t.target.kind === "harness" && t.provider === "codex" && t.supported,
   );
-  await panel
-    .getByLabel("Harness 组合目标")
-    .selectOption(harness.target.revision_id);
+  const select = panel.getByLabel("Harness 组合目标", { exact: true });
+  await select.selectOption(harness.target.revision_id);
+  // The chosen target is linked beside its label.
+  await expect(
+    panel.getByRole("link", { name: "查看 Harness 组合目标", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    new RegExp(encodeURIComponent(harness.target.revision_id)),
+  );
   const preview = page.waitForRequest(
     (request) =>
       request.url().endsWith("/rpc") &&
       request.postDataJSON()?.method === "permission.binding.preflight" &&
       !!request.postDataJSON().params.selection,
   );
-  const select = panel.getByLabel("Harness 组合目标");
   const previewButton = panel.getByRole("button", { name: "预览两层实际权限" });
   const [selectBox, buttonBox] = await Promise.all([
     select.boundingBox(),

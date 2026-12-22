@@ -1,8 +1,10 @@
 import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { revisionOf } from "./catalog";
 useMockCodexCatalog();
 async function rpc(page: Page, method: string, params: object = {}) {
   const value = await page.request
@@ -1206,12 +1208,29 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_archived: true,
     include_history: true,
   });
-  const history = standardHistory.records.map((row: any) => row.id).sort();
-  expect(history).toEqual(
-    [21, 22, 23, 24, 25].map(
-      (revision) =>
-        "software-development.standard-engineering-delivery:" + revision,
+  const history = standardHistory.records
+    .map((row: any) => row.id)
+    .sort((a: string, b: string) => revisionOf(a) - revisionOf(b));
+  // Every revision the package still ships stays readable, and nothing else.
+  const shipped = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../plugins/software-development/catalog/manifest.json",
+        import.meta.url,
+      ),
+      "utf8",
     ),
+  ).types.standard.map((path: string) =>
+    Number(path.match(/-v(\d+)\.json$/)![1]),
+  );
+  expect(shipped.length).toBeGreaterThan(1);
+  expect(history).toEqual(
+    shipped
+      .sort((a: number, b: number) => a - b)
+      .map(
+        (revision: number) =>
+          "software-development.standard-engineering-delivery:" + revision,
+      ),
   );
   expect(history.at(-1)).toBe(defaults.standard_ref);
   await standard.focus();

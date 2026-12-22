@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { allUsers } from "./catalog";
 useMockCodexCatalog();
 async function setup(page: Page) {
   await page.goto("/");
@@ -136,23 +137,34 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   const defaults = await domainDefaults(page);
   const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
-  expect(administrator).toMatch(
-    /^builtin-devdesk-agent-administrator:[1-9]\d*$/,
+  // The package shares the platform's own administrator.
+  const platform = JSON.parse(
+    readFileSync(
+      new URL("../../../kernel/core/defaults.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  expect(administrator).toBeTruthy();
+  expect(administrator).toBe(
+    platform.role_agent_bindings["builtin-devdesk-role-administrator:2"],
   );
   const expectedRoleBindings = Object.keys(roles);
   expect(expectedRoleBindings).toHaveLength(7);
   expect(expectedRoleBindings).toContain(
     "software-development.role-product-project-manager:1",
   );
+  // The default capability is a current developer one on the default harness and model.
   const developer = defaults.records.find(
-    (row: any) =>
-      row.type === "capability" &&
-      row.id.startsWith(
-        "software-development.capability-developer-gpt-6-2-sol-codex:",
-      ),
+    (row: any) => row.id === defaults.capability_ref,
   );
-  expect(developer).toBeDefined();
-  expect(defaults.capability_ref).toBe(developer.id);
+  expect(developer, defaults.capability_ref).toMatchObject({
+    type: "capability",
+    harness_ref: defaults.harness_ref,
+    model_ref: defaults.model_ref,
+  });
+  expect(developer.id).toMatch(
+    /^software-development\.capability-developer-.+:\d+$/,
+  );
   const completeTools = await rpc(page, "query.configuration_records", {
     refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(
       (driver) => `builtin-tool-${driver}-native:2`,
@@ -332,7 +344,18 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect(native).toContainText("适用 Harness：Codex Harness 0.167.0");
   await expect(native).not.toContainText("Native Codex tool contracts");
-  await expect(native.getByLabel("内容预览")).toHaveCount(0);
+  // The catalogue explains the group in prose; the raw contract stays hidden.
+  const groups = await rpc(page, "query.configuration_records", {
+    refs: ["builtin-tool-codex-native:2", "builtin-tool-dsh-native:2"],
+  });
+  const describes = (id: string) => {
+    const { description } = groups.records.find((r: any) => r.id === id).data;
+    expect(description, id).toBeTruthy();
+    return description;
+  };
+  await expect(native.getByLabel("内容预览")).toHaveText(
+    describes("builtin-tool-codex-native:2"),
+  );
   const listBox = (await list.boundingBox())!;
   const detailBox = (await page
     .getByLabel("原生工具详情", { exact: true })
@@ -356,7 +379,7 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
   );
   await expect(
     page.getByLabel("原生工具详情").getByLabel("内容预览"),
-  ).toHaveCount(0);
+  ).toHaveText(describes("builtin-tool-dsh-native:2"));
   await page.screenshot({
     path: info.outputPath("native-tool-list.png"),
     fullPage: true,
@@ -467,10 +490,16 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     expect(href.searchParams.get("config_object")).toBe(capability.id);
   }
 
-  const codex = await rpc(page, "query.configuration_usage", {
-    id: "builtin-tool-codex-native:2",
-  });
-  expect(codex.users).toContainEqual(
+  // Without a project the workflow is orchestrated by the package's default agent,
+  // so its entry stands under the native tools of that agent's harness.
+  const record = (id: string) =>
+    defaults.records.find((row: { id: string }) => row.id === id);
+  const orchestrator = record(
+    record(defaults.role_agent_bindings[managerRole]).capability_ref,
+  );
+  const orchestratorTool = nativeToolByHarness[orchestrator.harness_ref];
+  expect(orchestratorTool, orchestrator.harness_ref).toBeTruthy();
+  expect(await allUsers(page, { id: orchestratorTool })).toContainEqual(
     expect.objectContaining({
       reference: defaults.workflow_ref,
       kind: "workflow_agent",
@@ -502,23 +531,23 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       },
     },
   });
-  const manager = await rpc(page, "query.configuration_usage", {
+  const manager = await allUsers(page, {
     ...scope,
     id: "builtin-tool-mcode-native:2",
   });
   expect(
-    manager.users.filter((entry: any) => entry.kind === "workflow_agent"),
+    manager.filter((entry: any) => entry.kind === "workflow_agent"),
   ).toEqual([
     expect.objectContaining({
       reference: defaults.workflow_ref,
       path: "/data/orchestrator_role_ref",
     }),
   ]);
-  const reviewer = await rpc(page, "query.configuration_usage", {
+  const reviewer = await allUsers(page, {
     ...scope,
     id: "builtin-tool-pi-native:2",
   });
-  expect(reviewer.users).toEqual(
+  expect(reviewer).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         reference: defaults.workflow_ref,
