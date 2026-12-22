@@ -5,6 +5,8 @@ cd "$(dirname "$0")/../.."
 ./scripts/check/check-permissions.sh
 python3 tests/entrypoints/permission_schema.py
 ./scripts/check/check-defaults.sh
+python3 tests/entrypoints/test_role_coverage.py
+python3 tests/entrypoints/test_review_criteria.py
 ./scripts/check/check-architecture.sh
 python3 tests/entrypoints/test_architecture_checker.py
 node scripts/check/check-web-boundaries.mjs

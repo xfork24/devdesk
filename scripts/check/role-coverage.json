@@ -1,31 +1,38 @@
 {
-  "about": "What every Harness/Model combination of a role must carry, at least at this revision. check-defaults.py enforces it on the newest revision of each combination and `catalog-cascade.py --cover` fills the gaps. It lives here because no Host reads it. Specialists share a role with the regular agents and carry a narrower set, so they are matched by identity and checked on their own.",
+  "about": "What every Harness/Model combination of a role must carry, at least at this revision. check-defaults.py enforces it on the newest revision of each combination and `catalog-cascade.py --cover` fills the gaps. It lives here because no Host reads it. Specialists share a role with the regular agents and carry a narrower set, so they are matched by identity and checked on their own. A platform tool named in a carried skill or in a workflow step's instructions must be held too; `not_its_call` lists tools a skill only describes another role using.",
   "roles": {
     "software-development.role-analyst": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-requirements-analysis:1", "software-development.skill-deliverable-validation:1"]
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-requirements-analysis:1", "software-development.skill-deliverable-validation:1"],
+      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-architect": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-software-design:1", "software-development.skill-task-planning:1", "software-development.skill-deliverable-validation:1"]
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-software-design:1", "software-development.skill-task-planning:1", "software-development.skill-deliverable-validation:1"],
+      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-developer": {
       "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:1", "software-development.skill-deliverable-validation:1", "software-development.skill-domain-package-authoring:13"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-process:4"]
     },
     "software-development.role-tester": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-design:5", "software-development.skill-release-verification:3", "software-development.skill-deliverable-validation:1"]
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-design:5", "software-development.skill-release-verification:3", "software-development.skill-deliverable-validation:1"],
+      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-reviewer": {
       "skills": ["software-development.skill-engineering-context:4", "software-development.skill-code-review:2", "software-development.skill-independent-review:7", "software-development.skill-deliverable-validation:1"],
-      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2"]
+      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-team-manager": {
       "skills": ["software-development.skill-engineering-context:4", "software-development.skill-task-planning:1", "software-development.skill-workflow-coordination:1", "software-development.skill-deliverable-validation:1", "software-development.skill-workflow-orchestration:27", "software-development.skill-project-operations:1", "software-development.skill-service-consultation:1"],
       "tools": ["builtin-tool-workflow-service:1", "builtin-tool-workflow-delegation-inspect:1", "builtin-tool-workflow-delegation-adopt:1"]
     },
     "software-development.role-product-project-manager": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:1", "software-development.skill-product-acceptance:1"]
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:1", "software-development.skill-product-acceptance:1"],
+      "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
-    "domain-onboarding.plan.coordinator": {"skills": ["domain-onboarding.skill.coordinator:21"]},
+    "domain-onboarding.plan.coordinator": {
+      "skills": ["domain-onboarding.skill.coordinator:21"],
+      "not_its_call": ["workflow.delegation.offer"]
+    },
     "domain-onboarding.role.analyst": {"skills": ["domain-onboarding.skill.analyst:8"]},
     "domain-onboarding.role.architect": {"skills": ["domain-onboarding.skill.architect:9"]},
     "domain-onboarding.role.engineer": {"skills": ["domain-onboarding.skill.engineer:11"]},

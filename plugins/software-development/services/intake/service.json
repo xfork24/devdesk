@@ -39,8 +39,7 @@
       },
       "request": {
         "type": "string",
-        "pattern": "\\S",
-        "maxLength": 6000
+        "pattern": "\\S"
       }
     },
     "additionalProperties": false
@@ -450,8 +449,7 @@
         },
         "request": {
           "type": "string",
-          "pattern": "\\S",
-          "maxLength": 6000
+          "pattern": "\\S"
         }
       },
       "additionalProperties": false

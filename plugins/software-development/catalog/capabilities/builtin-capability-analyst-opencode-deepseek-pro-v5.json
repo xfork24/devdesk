@@ -1,0 +1,24 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-analyst-opencode-deepseek-pro",
+  "revision": 5,
+  "name": "Requirements Analysis Capability · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-deepseek-pro:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-requirements-analysis:1",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-material-inspect:1"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-stage-prd:6"
+  ]
+}

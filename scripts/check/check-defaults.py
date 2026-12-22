@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check ownership and reference closure for the core and software catalogs."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -66,9 +67,24 @@ def carried(references, identity):
     return max((r for i, r in map(split, references) if i == identity), default=0)
 
 
-def check_role_coverage(sources, archived, coverage):
+def tool_names(root):
+    """Tool reference -> the name an agent calls, for every platform tool of the kernel."""
+    tools = [json.loads(p.read_text()) for p in sorted((root / "kernel").glob("*/tools/*.json"))]
+    return {f"{t['identity']}:{t['revision']}": t["data"]["qualified_name"]
+            for t in tools if t["data"].get("qualified_name")}
+
+
+def told_to_call(text, names):
+    """The platform tools a piece of guidance names."""
+    words = set(re.findall(r"[A-Za-z_]+(?:\.[A-Za-z_]+)+", text))
+    return words & set(names.values())
+
+
+def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
     """A plan or a runtime switch may pick any combination of a role, so each one carries
-    the role's skills and tools, and exactly the skills the current workflows name."""
+    the role's skills and tools, exactly the skills the current workflows name, and every
+    platform tool its skills (`guidance`: skill reference -> text) and steps tell it to call."""
+    guidance, names = guidance or {}, names or {}
     records = {f"{s['identity']}:{s['revision']}": s for s in sources}
     latest = {}
     for key, s in records.items():
@@ -88,6 +104,10 @@ def check_role_coverage(sources, archived, coverage):
             problems.append(f"{agent['identity']}: specialist of {special['role']} serves {role}")
         if not special:
             regular.setdefault(role, []).append((agent["identity"], capability))
+        held = {names.get(tool) for tool in capability.get("tools", [])} | set(rule.get("not_its_call", []))
+        for skill in capability.get("skills", []):
+            for name in sorted(told_to_call(guidance.get(skill, ""), names) - held):
+                problems.append(f"{agent['identity']}:{agent['revision']} has no {name}, {skill} tells it to call it")
         for field in ("skills", "tools"):
             for identity, minimum in map(split, rule.get(field, [])):
                 found = carried(capability.get(field, []), identity)
@@ -102,7 +122,7 @@ def check_role_coverage(sources, archived, coverage):
 
     def steps(value):
         if isinstance(value, dict):
-            if value.get("required_skill_refs"):
+            if value.get("required_skill_refs") or value.get("task_instructions"):
                 yield (value.get("executor") or value).get("role_ref"), value
             for child in value.values():
                 yield from steps(child)
@@ -113,7 +133,10 @@ def check_role_coverage(sources, archived, coverage):
     for workflow in (s for s in latest.values() if s["type"] == "workflow"):
         for role, step in steps(workflow["data"]):
             for identity, capability in regular.get(split(role)[0], []) if role else []:
-                if missing := set(step["required_skill_refs"]) - set(capability["skills"]):
+                missing = set(step.get("required_skill_refs", [])) - set(capability["skills"])
+                missing |= told_to_call(step.get("task_instructions", ""), names) - {
+                    names.get(tool) for tool in capability.get("tools", [])}
+                if missing:
                     problems.append(f"{workflow['identity']} step {step.get('key')}: {identity} lacks {sorted(missing)}")
     if problems:
         raise ValueError("role coverage:\n  " + "\n  ".join(sorted(set(problems))))
@@ -152,6 +175,7 @@ def check_catalog(directory, dependencies, domain=None):
     identity_types = {}
     revisions = set()
     sources = []
+    guidance = {}
     for kind, paths in manifest["types"].items():
         for relative in paths:
             path = directory / relative
@@ -169,10 +193,14 @@ def check_catalog(directory, dependencies, domain=None):
             revisions.add(revision)
             owned.add(relative)
             sources.append(source)
+            if kind == "skill" and "body" in source["data"]:
+                guidance[f"{identity}:{source['revision']}"] = source["data"]["body"]
             for key, value in source["data"].items():
                 if key.endswith("_file"):
                     body = path.parent / value
-                    body.read_text()
+                    text = body.read_text()
+                    if kind == "skill" and key == "body_file":
+                        guidance[f"{identity}:{source['revision']}"] = text
                     owned.add(body.relative_to(directory).as_posix())
 
     references = dependencies | {f"{s['identity']}:{s['revision']}" for s in sources}
@@ -189,7 +217,7 @@ def check_catalog(directory, dependencies, domain=None):
 
     archived = set(manifest.get("archived_sources", []))
     check_agent_matrix(sources, archived)
-    check_role_coverage(sources, archived, COVERAGE)
+    check_role_coverage(sources, archived, COVERAGE, guidance, tool_names(ROOT.parent))
     defaults = json.loads((directory / manifest["defaults"]).read_text())
     for key, value in defaults.items():
         if key.endswith("_ref"):

@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.87`，出厂目录版本 `software-development-26`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.88`，出厂目录版本 `software-development-27`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -97,11 +97,11 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、267 条 Capability 修订、235 条 Agent 修订、46 条 Skill 修订、20 条 Spec 修订和 34 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、451 条 Capability 修订、419 条 Agent 修订、52 条 Skill 修订、21 条 Spec 修订和 35 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v26`**（`software-development.standard-engineering-delivery:26`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v27`**（`software-development.standard-engineering-delivery:27`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
@@ -109,15 +109,15 @@
 | `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-architect-pi-glm-5-3-flash:7` | Pi · GLM 5.3 Flash |
 | `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-dsh-glm-5-3-flash:16` | DSH · GLM 5.3 Flash |
 | `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-pi-glm-5-3-flash:4` | Pi · GLM 5.3 Flash |
-| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-glm-5-3-flash:6` | OpenCode · GLM 5.3 Flash |
-| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-team-manager-pi-glm-5-3-flash:24` | Pi · GLM 5.3 Flash |
-| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-zcode-glm-5-3-flash:3` | ZCode · GLM 5.3 Flash |
+| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-glm-5-3-flash:8` | OpenCode · GLM 5.3 Flash |
+| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-team-manager-pi-glm-5-3-flash:25` | Pi · GLM 5.3 Flash |
+| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-zcode-glm-5-3-flash:4` | ZCode · GLM 5.3 Flash |
 
 软件开发包与平台全局讨论共用管理员 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1`，默认使用 Pi 与 GLM 5.3 Flash。
 
 ### 岗位职责与运行时选择
 
-每个岗位提供 23 个出厂支持的 Harness 与模型组合，每个组合都有独立的 Agent 和岗位 Capability。目录另提供 23 个通用工程 Capability。可在「角色与代理」浏览这些条目，在项目岗位绑定或角色讨论中选择对应的 Agent。项目配置接口也支持用 `role_runtime_bindings` 覆盖岗位运行时。Host 在流程启动时冻结所选组合。 [运行时与外部接入](../design/reference/integrations.md)
+每个岗位提供 23 个出厂支持的 Harness 与模型组合，每个组合都有独立的 Agent 和岗位 Capability。目录另提供 23 个通用工程 Capability。同一岗位的全部组合携带相同修订的必需技能和技能所需的平台工具，由 `scripts/check/role-coverage.json` 声明、`check-defaults.sh` 检查，换组合不会缺技能。可在「角色与代理」浏览这些条目，在项目岗位绑定或角色讨论中选择对应的 Agent。项目配置接口也支持用 `role_runtime_bindings` 覆盖岗位运行时。Host 在流程启动时冻结所选组合。 [运行时与外部接入](../design/reference/integrations.md)
 
 ### 权限分级与角色讨论/经验
 

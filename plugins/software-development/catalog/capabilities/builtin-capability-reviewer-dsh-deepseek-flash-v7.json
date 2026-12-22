@@ -15,7 +15,8 @@
   "tools": [
     "builtin-tool-dsh-native:2",
     "builtin-tool-workflow-outputs-read:3",
-    "builtin-tool-spec-lint:2"
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-material-inspect:1"
   ],
   "data": {},
   "spec_refs": [
