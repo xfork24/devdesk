@@ -104,7 +104,7 @@
 
 - 内核 `archived/` 下 4 个烟雾测试工作流定义被删，并已从 `manifest.json` 同步，属于预期。
 - 软件开发包和领域接入包的 `catalog-history/`、旧修订（如 Standard v21、Feature v21、Task v17、Team Manager 旧版）被删，只保留最新修订，`check-defaults` 通过。**悬空引用：** `crates/host/src/domains/release/lifecycle.rs:583,888` 的兜底值 `software-development.workflow-feature-development:21`，以及 `tests/support/defaults.rs:9` 的 `standard-engineering-delivery:21`，现在指向已删除的修订。冻结历史"旧修订保持可查"的承诺，对这些已删修订需要再确认。
-- `recover-onboarding-flow.py` 是一次性恢复脚本，删除合理。
+- `recover-onboarding-flow.py` 是一次性恢复脚本，写死了一次已删除运行的实例编号，删除合理。恢复分支曾带回它，2026-12-22 再次移除。
 - `crates/tools/` 在两个分支上都是空目录，`docs/design/layers.md` 仍提到它，属于文档陈旧。
 
 ## 二、被删的保障（测试、检查、CI）
