@@ -10873,19 +10873,38 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
-    assert_eq!(
-        defaults["workflow_ref"],
-        "software-development.workflow-feature-development:25"
-    );
-    assert_eq!(
-        defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:21"
-    );
-    assert_eq!(
-        defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:25"
-    );
     let state = e.store.snapshot().unwrap();
+    // The defaults name the newest revision of each family, and the standard its root workflows.
+    for (key, identity) in [
+        (
+            "workflow_ref",
+            "software-development.workflow-feature-development",
+        ),
+        (
+            "task_workflow_ref",
+            "software-development.workflow-task-development",
+        ),
+        (
+            "standard_ref",
+            "software-development.standard-engineering-delivery",
+        ),
+    ] {
+        let newest = state
+            .governance
+            .iter()
+            .filter(|r| r.definition_id == identity)
+            .map(|r| r.version)
+            .max()
+            .unwrap();
+        assert_eq!(defaults[key], format!("{identity}:{newest}"));
+    }
+    let standard = state
+        .configuration(defaults["standard_ref"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(
+        standard.refs["root_workflow_refs"],
+        json!([defaults["workflow_ref"], defaults["task_workflow_ref"]])
+    );
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
     for (reference, count) in [
         (&defaults["workflow_ref"], 4),
@@ -11118,7 +11137,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:21" && collection.max_concurrency==4)
+        if defaults["task_workflow_ref"]==workflow_ref.as_str() && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),

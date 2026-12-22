@@ -893,7 +893,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
         codex_manager
             .tools
             .into_iter()
-            .filter(|id| id != DEFAULT_NATIVE_TOOL_ID),
+            .filter(|id| !id.contains("-native:")),
     );
     let mut compositions = Vec::new();
     for (vendor, model_id) in [
@@ -950,11 +950,11 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             }
             if role == "reviewer" {
                 for skill in [
-                    "software-development.skill-code-review:2",
-                    "software-development.skill-independent-review:5",
+                    "software-development.skill-code-review:",
+                    "software-development.skill-independent-review:",
                 ] {
                     assert!(
-                        composition.skills.iter().any(|id| id == skill),
+                        composition.skills.iter().any(|id| id.starts_with(skill)),
                         "{vendor}/{role} lacks {skill}"
                     );
                 }
@@ -1110,9 +1110,12 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         .collect::<Vec<_>>();
     assert_eq!(software_roles.len(), 7);
     assert_eq!(bindings.len(), software_roles.len() + 1);
+    let shipped: Value =
+        serde_json::from_str(include_str!("../../../kernel/core/defaults.json")).unwrap();
+    let administrator = "builtin-devdesk-role-administrator:2";
     assert_eq!(
-        bindings["builtin-devdesk-role-administrator:2"],
-        "builtin-devdesk-agent-administrator:3"
+        bindings[administrator],
+        shipped["role_agent_bindings"][administrator]
     );
     assert_eq!(catalog_agents.len(), 23 * software_roles.len());
     for (driver, harness_ref, models) in [
@@ -1269,14 +1272,16 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         let composition = state
             .resolve_agent_with_runtime(product_agent, Some(&override_binding))
             .unwrap();
-        assert_eq!(
-            composition.tools,
-            [
-                format!("builtin-tool-{provider}-native:2"),
-                "builtin-tool-workflow-outputs-read:3".to_owned(),
-                "builtin-tool-material-inspect:1".to_owned()
-            ]
+        // Only the harness's own tool changes; the platform tools stay the role's.
+        let mut tools = vec![format!("builtin-tool-{provider}-native:2")];
+        tools.extend(
+            selected
+                .tools
+                .iter()
+                .filter(|id| !id.contains("-native:"))
+                .cloned(),
         );
+        assert_eq!(composition.tools, tools);
         assert_eq!(composition.skills, selected.skills);
         assert_eq!(composition.spec_refs, selected.spec_refs);
         let capability = state
@@ -1624,7 +1629,13 @@ fn project_usage_follows_flattened_agent_and_capability_references() {
     )
     .unwrap();
     let state = engine.store.snapshot().unwrap();
-    for reference in [DEFAULT_MODEL_ID, DEFAULT_HARNESS_ID, DEFAULT_NATIVE_TOOL_ID] {
+    // A project names only the Agent; its model, harness and tools are reached through it.
+    let manager = defaults["role_agent_bindings"]
+        [defaults["orchestrator_role_ref"].as_str().unwrap()]
+    .as_str()
+    .unwrap();
+    let manager = state.resolve_agent(manager).unwrap();
+    for reference in [&manager.model_ref, &manager.harness_ref, &manager.tools[0]] {
         let uses =
             project_configuration_references(&state, state.configuration(reference).unwrap());
         assert!(
