@@ -157,11 +157,12 @@ fn every_harness_shows_what_the_frozen_permission_allows() {
             serde_json::from_value(config["disallowedTools"].clone()).unwrap();
         assert_eq!(refused.contains(&"Bash".into()), !shell);
         let mut named = unavailable(&view, &p);
-        assert!(refused.contains(&"Task".into()));
-        let mut sorted: Vec<String> = refused.into_iter().filter(|name| name != "Task").collect();
-        named.sort();
-        sorted.sort();
-        assert_eq!(named, sorted, "a tool that stays visible is named: {mode}");
+        assert_eq!(refused.contains(&"Write".into()), !writes);
+        assert!(refused.contains(&"Agent".into()) && refused.contains(&"Task".into()));
+        assert!(
+            unavailable(&view, &p).is_empty(),
+            "hidden, so not named: {mode}"
+        );
 
         let p = plain(HarnessProvider::Mcode, mode);
         let view = derive(HarnessProvider::Mcode, &p);
@@ -260,5 +261,90 @@ fn the_derivation_agrees_with_the_shipped_call_policies() {
                 );
             }
         }
+    }
+}
+
+/// The bridge hands the refused names to the app-server when a session starts
+/// and again when it resumes, so a cold resume cannot bring the tools back.
+#[test]
+fn the_zcode_bridge_sends_the_denylist_on_create_and_resume() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let p = plain(HarnessProvider::Zcode, "read_only");
+    let denied = derive(HarnessProvider::Zcode, &p).zcode_permission()["disallowedTools"].clone();
+    let backend = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../permissions/backends/zcode");
+    let mounted = root.display().to_string();
+    // The container paths, moved into this directory.
+    let bridge = fs::read_to_string(backend.join("bridge.mjs"))
+        .unwrap()
+        .replace("/run/devdesk", &mounted);
+    fs::write(root.join("bridge.mjs"), bridge).unwrap();
+    fs::copy(
+        backend.join("tool-policy.mjs"),
+        root.join("tool-policy.mjs"),
+    )
+    .unwrap();
+    fs::write(root.join("permission"), serde_json::to_string(&p).unwrap()).unwrap();
+    fs::write(root.join("instructions"), "fixture").unwrap();
+    fs::write(root.join("config.json"), json!({"credential":"FIXTURE_KEY","model":"m","toolDenylist":denied,
+        "providers":{"config":{"providerConfigRules":{"providerRules":[{"config":{"access":{}}}]}}}}).to_string()).unwrap();
+    let server = root.join("zcode");
+    fs::write(
+        &server,
+        format!(
+            "#!/usr/bin/env node\n{}",
+            r#"
+        const {appendFileSync}=require('node:fs');
+        require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+            const frame=JSON.parse(line);
+            appendFileSync(process.env.FIXTURE_LOG,line+'\n');
+            console.log(JSON.stringify({id:frame.id,result:{session:{sessionId:'session-1'}}}));
+        });"#
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&server, fs::Permissions::from_mode(0o755)).unwrap();
+    for (method, expected) in [
+        ("session/new", "session/create"),
+        ("session/load", "session/resume"),
+    ] {
+        let log = root.join(expected.replace('/', "-"));
+        let request = root.join("request");
+        fs::write(
+            &request,
+            format!(
+                "{}\n",
+                json!({"jsonrpc":"2.0","id":1,"method":method,
+            "params":{"cwd":"/work","sessionId":"session-1","mcpServers":[]}})
+            ),
+        )
+        .unwrap();
+        let output = std::process::Command::new("sh")
+            .args([
+                "-c",
+                "(cat request; sleep 2) | node bridge.mjs config.json instructions marker",
+            ])
+            .current_dir(root)
+            .env(
+                "PATH",
+                format!("{mounted}:{}", std::env::var("PATH").unwrap()),
+            )
+            .env("FIXTURE_KEY", "fixture")
+            .env("FIXTURE_LOG", &log)
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("session-1"),
+            "{output:?}"
+        );
+        let sent = fs::read_to_string(&log).unwrap();
+        let frame: Value = sent
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .find(|frame| frame["method"] == expected)
+            .unwrap();
+        assert_eq!(frame["params"]["toolDenylist"], denied, "{expected}");
+        assert!(denied.as_array().unwrap().contains(&json!("Write")));
     }
 }

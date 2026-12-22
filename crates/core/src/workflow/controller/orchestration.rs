@@ -269,6 +269,7 @@ mod freeze_tests {
             parent_execution_id: None,
             root_instance_id: "root".into(),
             cancel_requested: false,
+            approval_grant: None,
         };
         let mut first = initial.clone();
         let first_plan = freeze_plan_record(&mut first, &scope, "First task repair").unwrap();

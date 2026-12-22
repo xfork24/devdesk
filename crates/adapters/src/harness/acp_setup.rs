@@ -250,6 +250,7 @@ pub(super) fn prepare(
             let cli_settings = zcode_settings.join("cli");
             private_dir(&cli_settings)?;
             write_private(&private.join("bridge.mjs"), permissions::ZCODE_BRIDGE)?;
+            config["toolDenylist"] = visible.zcode_permission()["disallowedTools"].clone();
             let loaded =
                 format!("node /run/devdesk/tool-policy.mjs --loaded {in_container}/policy-loaded");
             let settings = json!({

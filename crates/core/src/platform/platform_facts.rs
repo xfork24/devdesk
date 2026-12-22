@@ -191,6 +191,11 @@ pub struct EvidenceFact {
     pub human_confirmation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_acknowledgements: Option<Value>,
+    /// A manager's decision under a silent grant. Never present together with a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegate_confirmation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegate_decision: Option<Value>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

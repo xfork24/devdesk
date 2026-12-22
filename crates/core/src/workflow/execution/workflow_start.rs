@@ -503,6 +503,7 @@ impl Engine {
             parent_execution_id: None,
             root_instance_id: instance_id.clone(),
             cancel_requested: false,
+            approval_grant: None,
         };
         let frozen =
             crate::orchestration::freeze_plan_record(&mut instance, &owner.scope, "initial")?;

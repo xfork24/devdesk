@@ -462,6 +462,8 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         platform_operation: Some("git.source.publish".into()),
         platform_call_id: Some("call".into()),
         human_confirmation: Some("confirmation".into()),
+        delegate_confirmation: None,
+        delegate_decision: None,
         human_acknowledgements: Some(
             json!({"subject_id":"reviewer","reason":"accepted","items":[]}),
         ),
@@ -473,6 +475,8 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         platform_call_id: None,
         human_confirmation: None,
         human_acknowledgements: None,
+        delegate_confirmation: None,
+        delegate_decision: None,
         ..bound
     };
     assert!(validator.is_valid(&json!(sealed)), "{sealed:?}");

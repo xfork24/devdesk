@@ -221,8 +221,10 @@ async fn connection(State(app): State<Arc<App>>) -> Response {
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        Json(json!({"product":"devdesk","protocol_version":1,"authentication_required":true,
-            "drain":cfg!(unix)})),
+        Json(
+            json!({"product":"devdesk","protocol_version":1,"authentication_required":true,
+            "drain":cfg!(unix)}),
+        ),
     )
         .into_response()
 }

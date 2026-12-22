@@ -454,6 +454,7 @@ fn historical_outputs_are_read_from_the_source_without_starting_its_workflow() {
         parent_execution_id: None,
         root_instance_id: workflow_id.clone(),
         cancel_requested: false,
+        approval_grant: None,
     };
     let fact = |kind: &str, key: &str, definition: &str, data: Value| ConfigurationRecord {
         id: key.into(),

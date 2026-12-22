@@ -34,6 +34,9 @@ pub struct ConfiguredWorkflowInstance {
     pub root_instance_id: Id,
     #[serde(default)]
     pub cancel_requested: bool,
+    /// Present only on the root of a run a person submitted as silent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_grant: Option<ApprovalGrant>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

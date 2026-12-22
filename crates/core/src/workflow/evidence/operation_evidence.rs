@@ -160,6 +160,8 @@ impl Engine {
                 platform_call_id: None,
                 human_confirmation: None,
                 human_acknowledgements: None,
+                delegate_confirmation: None,
+                delegate_decision: None,
             };
             if let Some(producer) = &evidence.platform_operation {
                 plan.basis = plan.basis.merge(self.witnessed_platform_evidence(
@@ -173,10 +175,22 @@ impl Engine {
                 fact.platform_call_id = execution.tool_call_id.clone();
             }
             if evidence.human_confirmation {
-                let (id, signed) =
-                    self.witnessed_human_confirmation(resources, execution, confirmed_input, plan)?;
-                fact.human_confirmation = Some(id);
-                fact.human_acknowledgements = signed;
+                let saved =
+                    self.witnessed_confirmation(resources, execution, confirmed_input, plan)?;
+                let (id, data) = (text(&saved, "id")?, &saved["data"]);
+                if data["actor"]["kind"] == "delegate" {
+                    fact.delegate_confirmation = Some(id);
+                    fact.delegate_decision = Some(crate::approval::decision::delegated_fact(
+                        &data["opinion"],
+                        &data["actor"]["on_behalf_of"],
+                    ));
+                } else {
+                    fact.human_confirmation = Some(id);
+                    fact.human_acknowledgements = data["acknowledgements"].is_array().then(|| {
+                        json!({"subject_id":data["operator"]["subject_id"],
+                                "reason":data["reason"],"items":data["acknowledgements"]})
+                    });
+                }
             }
             facts.insert(name.clone(), json!(fact));
         }
@@ -359,6 +373,7 @@ impl Engine {
         commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
         resources: &WorkflowResources,
         reason: &Value,
+        delegated: Option<&Value>,
     ) -> Result<()> {
         let execution = &resources.execution;
         for (contract, binding) in &resources.instance.plan.document.operation_evidence {
@@ -382,6 +397,9 @@ impl Engine {
                 .ok_or_else(|| err("blocked", "无法核对本次签署的产物"))?;
             let mut fact = json!({"step":execution.step,"execution_id":execution.id,
                 "input_digest":execution.input_digest,"output_digest":configuration_hash(result),"result":result});
+            if let Some(decision) = delegated {
+                fact["delegate_decision"] = decision.clone();
+            }
             let items = &commit.command.payload["acknowledgements"];
             if !items.is_null() {
                 fact["human_acknowledgements"] = json!({
@@ -433,15 +451,15 @@ impl Engine {
         Ok(decision)
     }
 
-    /// The Human decision that accepted exactly this execution's output, when there is one
-    /// that did not override anything.
-    fn witnessed_human_confirmation(
+    /// The decision that accepted exactly this execution's output without overriding
+    /// anything: a person's signature, or a manager's under a silent grant.
+    fn witnessed_confirmation(
         &self,
         resources: &WorkflowResources,
         execution: &StepExecution,
         confirmed_input: Option<&Value>,
         plan: &mut PlatformPlan,
-    ) -> Result<(String, Option<Value>)> {
+    ) -> Result<Value> {
         require(
             execution.status == StepExecutionStatus::Completed
                 && confirmed_input
@@ -450,18 +468,13 @@ impl Engine {
         )?;
         let confirmations = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
         plan.basis = plan.basis.merge([version(&confirmations)])?;
-        let confirmation = confirmations
-            .value
-            .as_ref()
-            .and_then(Value::as_array)
-            .and_then(|rows| {
-                rows.iter().find(|row| {
-                    row["data"]["actor"]["kind"] == "human"
-                        && row["data"]["input_digest"] == execution.input_digest
-                        && row["data"]["outputs"] == json!(execution.outputs)
-                        && row["data"]["override_completion"] != true
-                })
-            })
+        let confirmation = self
+            .standing_confirmation(
+                &resources.instance.root_instance_id,
+                &confirmations,
+                execution,
+                |row| row["data"]["override_completion"] != true,
+            )?
             .ok_or_else(|| err("permission_denied", "缺少办法核对当前版本的 Human 决定"))?;
         // The accepted decision belongs to this execution in the frozen plan.
         require(
@@ -472,10 +485,32 @@ impl Engine {
                 .any(|step| step.id == execution.id),
             "人工决定执行身份不符",
         )?;
-        let saved = &confirmation["data"];
-        let signed = saved["acknowledgements"].is_array().then(|| json!({
-            "subject_id":saved["operator"]["subject_id"], "reason":saved["reason"], "items":saved["acknowledgements"]
-        }));
-        Ok((text(confirmation, "id")?, signed))
+        Ok(confirmation)
+    }
+
+    /// The first stored confirmation of exactly this output whose authority holds.
+    pub(crate) fn standing_confirmation(
+        &self,
+        root: &str,
+        confirmations: &ResourceSnapshot,
+        execution: &StepExecution,
+        eligible: impl Fn(&Value) -> bool,
+    ) -> Result<Option<Value>> {
+        for row in confirmations
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if row["data"]["input_digest"] == execution.input_digest
+                && row["data"]["outputs"] == json!(execution.outputs)
+                && eligible(row)
+                && self.confirmation_stands(root, &row["data"], execution)?
+            {
+                return Ok(Some(row.clone()));
+            }
+        }
+        Ok(None)
     }
 }

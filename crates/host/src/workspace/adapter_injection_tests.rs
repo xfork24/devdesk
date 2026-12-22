@@ -994,7 +994,9 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     assert_eq!(harness.dispatched.load(Ordering::SeqCst), 2);
     let turns = engine.store.snapshot().unwrap().turns;
     assert!(
-        turns.iter().all(|turn| turn.status == TurnStatus::Completed),
+        turns
+            .iter()
+            .all(|turn| turn.status == TurnStatus::Completed),
         "{turns:?}"
     );
 }

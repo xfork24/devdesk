@@ -247,9 +247,10 @@ impl ToolView {
                     })
             }
             HarnessProvider::Codex => name == "web_search",
-            // The pinned ACP server has no such option, and ZCode's
-            // `permission.disallowedTools` only refuses the call.
-            HarnessProvider::Mcode | HarnessProvider::Zcode => false,
+            // The bridge passes the refused names as the session's `toolDenylist`.
+            HarnessProvider::Zcode => true,
+            // The pinned ACP server has no such option.
+            HarnessProvider::Mcode => false,
         }
     }
 
@@ -308,7 +309,8 @@ impl ToolView {
         patch
     }
 
-    /// ZCode: refused before the call reaches the frozen policy.
+    /// ZCode: `disallowedTools` refuses a call before it reaches the frozen policy.
+    /// The same names form the session's `toolDenylist`, which hides them.
     pub(super) fn zcode_permission(&self) -> Value {
         let mut permission = json!({
             "mode": "build",

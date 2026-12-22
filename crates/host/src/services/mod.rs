@@ -1,12 +1,12 @@
 //! Package-defined L2 operations. Outside callers never acquire a Host session.
 use devdesk_core::ResourceCommitStore;
 mod accounting;
+pub(crate) mod approval;
 mod business;
 mod calls;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
-pub(crate) mod approval;
 mod credentials;
 mod deadline;
 mod feed;

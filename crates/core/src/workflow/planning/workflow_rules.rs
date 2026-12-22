@@ -212,6 +212,15 @@ impl WorkflowCommit<'_> {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let mut standing = false;
+        for row in &matching {
+            standing |= row["data"]["actor"]["kind"] != "delegate"
+                || self.engine.confirmation_stands(
+                    &instance.root_instance_id,
+                    &row["data"],
+                    execution,
+                )?;
+        }
         let overridden = matching
             .iter()
             .any(|r| r["data"]["override_completion"] == true);
@@ -229,7 +238,7 @@ impl WorkflowCommit<'_> {
             return Err(err("completion", "步骤完成条件尚未满足"));
         }
         if step.confirmation == ConfirmationPolicy::Human
-            && matching.is_empty()
+            && !standing
             && !self.waiver(instance, &step.node_id, "confirmation")?
         {
             return Err(err("human_confirmation", "等待实际人类决定"));

@@ -112,8 +112,16 @@ pub fn validate_platform_test_permissions(
             s,
             lock,
             Some(scope.clone()),
-            PermissionRelease::BeforeZcodeToolEvents,
+            PermissionRelease::BeforeZcodeToolDenylist,
         )
+        .or_else(|_| {
+            compile_permission_profiles_at(
+                s,
+                lock,
+                Some(scope.clone()),
+                PermissionRelease::BeforeZcodeToolEvents,
+            )
+        })
         .or_else(|_| {
             compile_permission_profiles_at(
                 s,
@@ -142,6 +150,7 @@ enum PermissionRelease {
     BeforeDshNetworkFix,
     BeforeZcodeWriteFix,
     BeforeZcodeToolEvents,
+    BeforeZcodeToolDenylist,
     Current,
 }
 
@@ -188,7 +197,8 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
             let harness: HarnessDefinition = s.configuration(&target.revision_id)?.decode()?;
             serde_json::from_value(json!(harness.provider)).map_err(storage)?
         };
-        let recognized = saved == &pre_zcode_tool_events_permission_contract(&current, provider)
+        let recognized = saved == &pre_zcode_tool_denylist_permission_contract(&current, provider)
+            || saved == &pre_zcode_tool_events_permission_contract(&current, provider)
             || saved == &pre_zcode_write_fix_permission_contract(&current, provider)
             || saved == &pre_dsh_fix_permission_contract(&current, provider)
             || [PermissionRelease::V24, PermissionRelease::BatchA]
@@ -216,6 +226,8 @@ const DSH_RUNNER: &str = "dsh/bwrap-runner.sh";
 const ORIGINAL_DSH_RUNNER_DIGEST: &str =
     "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766";
 const ZCODE_BRIDGE_ASSET: &str = "zcode/bridge.mjs";
+const ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST: &str =
+    "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203";
 const ZCODE_BRIDGE_BEFORE_TOOL_EVENTS: &str =
     "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502";
 const ORIGINAL_ZCODE_BRIDGE_DIGEST: &str =
@@ -224,16 +236,22 @@ const ZCODE_POLICY_ASSET: &str = "zcode/tool-policy.mjs";
 const ORIGINAL_ZCODE_POLICY_DIGEST: &str =
     "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82";
 
+fn pre_zcode_tool_denylist_permission_contract(current: &str, provider: HarnessProvider) -> String {
+    earlier_zcode_bridge_contract(current, provider, ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST)
+}
+
 fn pre_zcode_tool_events_permission_contract(current: &str, provider: HarnessProvider) -> String {
+    earlier_zcode_bridge_contract(current, provider, ZCODE_BRIDGE_BEFORE_TOOL_EVENTS)
+}
+
+/// The contract of a release that differed from this one only in the ZCode bridge.
+fn earlier_zcode_bridge_contract(current: &str, provider: HarnessProvider, bridge: &str) -> String {
     let mut assets = permissions::asset_digests();
     let current_bridge = assets
-        .insert(
-            ZCODE_BRIDGE_ASSET.into(),
-            ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
-        )
+        .insert(ZCODE_BRIDGE_ASSET.into(), bridge.into())
         .unwrap();
     let manifest = include_str!("../../../../permissions/backends/manifest.json")
-        .replace(&current_bridge, ZCODE_BRIDGE_BEFORE_TOOL_EVENTS);
+        .replace(&current_bridge, bridge);
     let backend = current.split_once(':').unwrap().0;
     format!(
         "{backend}:{}",
@@ -302,6 +320,11 @@ pub(crate) fn restore_permission_profiles(
     assets: Option<&Value>,
 ) -> Result<ExecutionPermissions> {
     let current = permissions::asset_digests();
+    let mut before_zcode_tool_denylist = current.clone();
+    before_zcode_tool_denylist.insert(
+        ZCODE_BRIDGE_ASSET.into(),
+        ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST.into(),
+    );
     let mut before_zcode_tool_events = current.clone();
     before_zcode_tool_events.insert(
         ZCODE_BRIDGE_ASSET.into(),
@@ -325,6 +348,11 @@ pub(crate) fn restore_permission_profiles(
         .collect();
     let (release, assets) = if assets.is_some_and(|assets| *assets == json!(current)) {
         (PermissionRelease::Current, current)
+    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_tool_denylist)) {
+        (
+            PermissionRelease::BeforeZcodeToolDenylist,
+            before_zcode_tool_denylist,
+        )
     } else if assets.is_some_and(|assets| *assets == json!(before_zcode_tool_events)) {
         (
             PermissionRelease::BeforeZcodeToolEvents,
@@ -437,6 +465,13 @@ fn compile_permission_profiles_at(
             format!("direct-profile:{}", bound.binding.target.content_hash)
         } else if release == PermissionRelease::Current {
             current
+        } else if release == PermissionRelease::BeforeZcodeToolDenylist {
+            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
+                HarnessProvider::Codex
+            } else {
+                provider
+            };
+            pre_zcode_tool_denylist_permission_contract(&current, contract_provider)
         } else if release == PermissionRelease::BeforeZcodeToolEvents {
             let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
                 HarnessProvider::Codex
@@ -1060,7 +1095,23 @@ mod contract_tests {
     }
 
     #[test]
-    fn zcode_tool_events_upgrade_refreshes_active_bindings_and_reads_old_snapshots() {
+    fn zcode_bridge_upgrades_refresh_active_bindings_and_read_old_snapshots() {
+        type Earlier = fn(&str, HarnessProvider) -> String;
+        for (contract, bridge) in [
+            (
+                pre_zcode_tool_denylist_permission_contract as Earlier,
+                ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST,
+            ),
+            (
+                pre_zcode_tool_events_permission_contract,
+                ZCODE_BRIDGE_BEFORE_TOOL_EVENTS,
+            ),
+        ] {
+            zcode_bridge_upgrade(contract, bridge);
+        }
+    }
+
+    fn zcode_bridge_upgrade(earlier: fn(&str, HarnessProvider) -> String, bridge: &str) {
         factory_bundle::initialize().unwrap();
         let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
@@ -1085,7 +1136,7 @@ mod contract_tests {
                 "target":target,
                 "expected_revision":0,
                 "permission_revision_id":profile,
-                "enforcement_contract":pre_zcode_tool_events_permission_contract(&contract, provider),
+                "enforcement_contract":earlier(&contract, provider),
             })
         });
         devdesk_core::apply_permission_bindings(&mut state, &changes).unwrap();
@@ -1102,10 +1153,7 @@ mod contract_tests {
             read_only_paths: vec![],
         };
         let mut old_assets = permissions::asset_digests();
-        old_assets.insert(
-            ZCODE_BRIDGE_ASSET.into(),
-            ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
-        );
+        old_assets.insert(ZCODE_BRIDGE_ASSET.into(), bridge.into());
         let restored =
             restore_permission_profiles(&state, &lock, scope, Some(&json!(old_assets))).unwrap();
         assert_eq!(restored.enforcement.asset_digests, old_assets);

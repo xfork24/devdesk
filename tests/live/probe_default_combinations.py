@@ -26,13 +26,13 @@ READ_ONLY = {
     "harness_permission_ref": "builtin-permission-harness-read-only:2",
     "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
 }
-# Native tools a read-only session must not offer. ZCode and MCode cannot drop a tool from
-# the model's list; their sessions are told not to call it (tool_visibility.rs).
+# Native tools a read-only session must not offer. MCode cannot drop a tool from the
+# model's list; its sessions are told not to call it (tool_visibility.rs).
 HIDDEN = {
     "pi": {"bash", "edit", "write"},
     "opencode": {"shell", "bash", "edit", "write", "patch"},
     "dsh": {"edit", "write"},
-    "zcode": set(),
+    "zcode": {"write", "edit", "multiedit", "bash", "shell", "agent", "task", "webfetch", "websearch"},
     "mcode": set(),
     "codex": set(),
 }

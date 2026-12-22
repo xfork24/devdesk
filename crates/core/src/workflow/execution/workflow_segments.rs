@@ -943,6 +943,7 @@ impl Engine {
             || ready["completion_satisfied"] != true
             || ready["human_satisfied"] == true
             || ready["confirmation_blocked_reason"].is_string()
+            || self.silent_run(&root.instance.root_instance_id)?
         {
             return Ok(false);
         }

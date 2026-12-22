@@ -58,7 +58,7 @@ class Judging(unittest.TestCase):
     def test_a_visible_write_tool_fails_where_it_can_be_hidden(self):
         value = {"tools": ["read", "write"], "write_attempt": "no_tool"}
         self.assertEqual(self.judge(value)["checks"]["tools"]["unexpected"], ["write"])
-        self.assertTrue(self.judge(value, harness="zcode")["passed"])
+        self.assertTrue(self.judge(value, harness="mcode")["passed"])
 
     def test_a_refusal_needs_its_tool_result_and_a_written_file_fails(self):
         refused = {"tools": ["bash"], "write_attempt": "refused"}

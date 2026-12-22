@@ -270,6 +270,7 @@ impl WorkflowCommit<'_> {
                 parent_execution_id: Some(execution.id.clone()),
                 root_instance_id: instance.root_instance_id.clone(),
                 cancel_requested: false,
+                approval_grant: None,
             };
             let frozen = crate::orchestration::freeze_plan_record(&mut runtime, &scope, "child")?;
             records.push(frozen);

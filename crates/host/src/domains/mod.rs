@@ -118,6 +118,39 @@ impl DomainReader for ProjectReader {
         release::preconfirm(&workspace, engine, resources, payload)
     }
 
+    fn acceptance_opinion(
+        &self,
+        engine: &devdesk_core::Engine,
+        instance: &str,
+        execution: &str,
+        fresh: bool,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        if fresh {
+            release::opinion::current(&workspace, engine, instance, execution)
+        } else {
+            release::opinion::repeated(&workspace, engine, instance, execution)
+        }
+    }
+
+    fn approval_grant_origin(
+        &self,
+        _engine: &devdesk_core::Engine,
+        origin: &devdesk_domain::GrantOrigin,
+    ) -> devdesk_domain::Result<Option<devdesk_domain::ApprovalGrant>> {
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        workspace.require_listed_project(&origin.project_id)?;
+        workspace
+            .project_engine(Some(&origin.project_id))?
+            .effective_approval_grant(&origin.root_instance_id)
+    }
+
     fn blocked_decision_producer(
         &self,
         engine: &devdesk_core::Engine,

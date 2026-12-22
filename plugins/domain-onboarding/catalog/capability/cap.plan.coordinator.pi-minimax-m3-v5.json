@@ -21,6 +21,7 @@
     "builtin-tool-workflow-step-accept:3",
     "builtin-tool-workflow-outputs-read:3",
     "builtin-tool-workflow-decision-request:5",
+    "builtin-tool-workflow-decision-accept:1",
     "builtin-tool-workflow-step-input:3",
     "builtin-tool-workflow-step-retry:3",
     "builtin-tool-workflow-change-preview:4",

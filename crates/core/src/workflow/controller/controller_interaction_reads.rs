@@ -423,7 +423,23 @@ impl Engine {
                 .filter(|r| r["type"] == "workflow_human_decision" && r["immutable"] == true)
             {
                 value["signed_reason"] = signed["data"]["reason"].clone();
+                value["decided_by"] =
+                    json!({"kind":"human","subject":signed["data"]["operator"]["subject_id"]});
             }
+        }
+        if row.data["decided_by"].is_object() {
+            value["decided_by"] = row.data["decided_by"].clone();
+            value["signed_reason"] = row.data["reason"].clone();
+        }
+        // The page shows the opinion the platform formed; it does not derive its own.
+        if current
+            && row.data["status"] == "pending"
+            && request["operation"] == "workflow.step.confirm"
+            && let (Some(id), Some(reader)) = (execution, &self.domain_reader)
+            && let Ok(Some(opinion)) =
+                reader.acceptance_opinion(self, &row.definition_id, id, false)
+        {
+            value["data"]["request"]["interaction"]["acceptance_opinion"] = opinion;
         }
         if request["operation"] == "workflow.step.approve" {
             let root = WorkflowHeaderFacts::read(self, &row.definition_id)?;

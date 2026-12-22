@@ -447,6 +447,30 @@ pub trait DomainReader: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The acceptance opinion on the output waiting at this step, computed from the
+    /// Host's checks and the independent reviews (`schemas/acceptance-opinion.schema.json`).
+    /// `None` means nobody can judge it but a person; an error means it cannot be formed
+    /// now. `fresh` asks for the live state; repeated reads may take a recent answer.
+    fn acceptance_opinion(
+        &self,
+        _engine: &crate::Engine,
+        _instance: &str,
+        _execution: &str,
+        _fresh: bool,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    /// The approval grant of the run that delegated work from another project, read there
+    /// each time so that a revocation reaches all delegated work at once.
+    fn approval_grant_origin(
+        &self,
+        _engine: &crate::Engine,
+        _origin: &devdesk_domain::GrantOrigin,
+    ) -> Result<Option<devdesk_domain::ApprovalGrant>> {
+        Ok(None)
+    }
+
     /// Exact producer whose frozen result prevents a decision. Returning an
     /// ID permits directed rework only, never overriding a decision.
     fn blocked_decision_producer(

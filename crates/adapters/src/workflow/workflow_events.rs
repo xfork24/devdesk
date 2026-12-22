@@ -401,6 +401,15 @@ pub(super) fn append(
                 facts.push(json!({"kind":field,"value":current["data"][field]}));
             }
         }
+        let grant = &current["data"]["approval_grant"];
+        if grant.is_object() && previous.is_none_or(|old| old["data"]["approval_grant"] != *grant) {
+            let mode = if grant["revoked_at"].is_null() {
+                "silent"
+            } else {
+                "interactive"
+            };
+            facts.push(json!({"kind":"approval_mode","value":mode}));
+        }
         let old: BTreeMap<_, _> = previous
             .into_iter()
             .flat_map(|r| r["data"]["steps"].as_array().into_iter().flatten())
@@ -479,6 +488,15 @@ pub(super) fn append(
             Some(json!({"kind":"material.available","output_id":next["id"],
                 "delivery_ref":next["data"]["delivery_ref"],"value_digest":next["data"]["value_digest"],
                 "read_tool":"workflow.outputs.read","pointer":""}))
+        } else if kind == "workflow_confirmation"
+            && old.is_none()
+            && next["data"]["actor"]["kind"] == "delegate"
+        {
+            Some(
+                json!({"kind":"decision.delegated","execution_id":next["definition_id"],"confirmation_ref":next["id"],
+                    "actor":{"kind":"delegate","agent":next["data"]["actor"]["agent_instance"],
+                        "on_behalf_of":next["data"]["actor"]["on_behalf_of"]["subject_id"]}}),
+            )
         } else if kind == "workflow_confirmation" && old.is_none() {
             Some(
                 json!({"kind":"human.confirmed","execution_id":next["definition_id"],"confirmation_ref":next["id"]}),

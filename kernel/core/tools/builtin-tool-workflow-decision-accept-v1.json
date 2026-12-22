@@ -1,0 +1,80 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-decision-accept",
+  "revision": 1,
+  "name": "Decide Under a Silent Grant",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.decision.accept",
+    "description": "在提交人授权静默审批的流程里，依据结论为接纳的验收意见，代授权人对一个等待决定的步骤作出决定。记为主管受托决定，不是人的签署。没有有效授权时不可用。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "plan_revision_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "step": {
+          "type": "string"
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_digest": {
+          "type": "string"
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expected_step_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "opinion_digest": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "step",
+        "execution_id",
+        "input_digest",
+        "outputs",
+        "expected_revision",
+        "control_version",
+        "expected_step_revision",
+        "opinion_digest",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "Use only when possible_actions offers it, and copy its arguments. The platform checks again that the grant is live, that the acceptance opinion still accepts exactly this output, and that producer, reviewer and manager are three different agents. A rejected opinion goes to rework. An open question stops the run. After the decision, accept the step with workflow.step.accept."
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

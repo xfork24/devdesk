@@ -165,6 +165,7 @@ impl Engine {
             "workflow.materials.import",
             "workflow.decision.request",
             "workflow.decision.resolve",
+            "workflow.decision.accept",
             "workflow.complete",
         ]
         .contains(&method)
@@ -182,6 +183,11 @@ impl Engine {
         if method == "workflow.decision.resolve" {
             return self
                 .native_workflow_decision(c, fingerprint, context)
+                .map(Some);
+        }
+        if method == "workflow.decision.accept" {
+            return self
+                .native_delegate_decision(c, fingerprint, context)
                 .map(Some);
         }
         let root = WorkflowHeaderFacts::read(
@@ -477,6 +483,27 @@ impl Engine {
     // A direct operator signature can land between the manager's inspection
     // and request. Witness the same execution index on both write paths so
     // the losing request cannot leave a permanently pending duplicate.
+    /// Named approvers, a countersignature or a position outside the project operator
+    /// are an outside rule: a grant given by one person does not replace them.
+    pub(crate) fn names_deciders(&self, resources: &WorkflowResources) -> Result<bool> {
+        let c = Command {
+            command_id: "decision-rule-only".into(),
+            target: Some(resources.record.id.clone()),
+            expected_revision: Some(resources.record.revision),
+            payload: json!({}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: resources.record.id.clone(),
+            },
+            Some(resources.instance.project_id.clone()),
+        );
+        let mut reads = WorkflowCommit::new(self, "query.workflow.readiness", &c, &context)?;
+        Ok(countersign::restricted(&countersign::rule(
+            &mut reads, resources,
+        )?))
+    }
+
     fn require_unsigned_output(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -488,7 +515,7 @@ impl Engine {
         )
     }
 
-    fn existing_confirmation(
+    pub(crate) fn existing_confirmation(
         &self,
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,
@@ -592,6 +619,14 @@ impl Engine {
                 return Err(err(
                     "technical_recovery_pending",
                     "当前结果须先走适用的恢复和返工流程",
+                ));
+            }
+            if !matches!(context.actor(), WorkflowActor::Human)
+                && self.silent_run(&root.instance.root_instance_id)?
+            {
+                return Err(err(
+                    "silent_approval",
+                    "本流程由提交人授权静默审批，不向人请求签核。意见为接纳时用 workflow.decision.accept 作出决定；只有人能决定时登记等待，流程会以该原因停下",
                 ));
             }
             if resources.execution.status == StepExecutionStatus::WaitingConfirmation
@@ -1052,7 +1087,7 @@ impl Engine {
         if let Some(domain) = &self.domain_reader {
             commit.witness(domain.confirmation_reads(self, resources, payload)?)?;
         }
-        self.verify_confirmation(commit, resources, &payload["reason"])?;
+        self.verify_confirmation(commit, resources, &payload["reason"], None)?;
         commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"],"acknowledgements":acknowledgements}),true),"workflow-confirmation")?;
         if payload["accept_result"] == true {
             let driver = one(
@@ -1233,7 +1268,7 @@ impl Engine {
         }
         commit.witness(resources.reads.versions().iter().cloned())
     }
-    fn close_execution_human_wait(
+    pub(crate) fn close_execution_human_wait(
         &self,
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,

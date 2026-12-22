@@ -32,6 +32,7 @@ crate::handler_registrations! {
         "workflow.change.apply" => CONTROL_WRITE,
         "workflow.materials.import" => CONTROL_WRITE,
         "workflow.decision.request" => CONTROL_WRITE,
+        "workflow.decision.accept" => CONTROL_WRITE,
         "workflow.execution.reconcile" => CONTROL_WRITE,
         "workflow.complete" => CONTROL_WRITE,
         "workflow.segment.dispatch" => CONTROL_WRITE,

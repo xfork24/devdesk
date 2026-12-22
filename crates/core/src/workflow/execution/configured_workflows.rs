@@ -958,6 +958,7 @@ impl Engine {
                     parent_execution_id: None,
                     root_instance_id: "preview".into(),
                     cancel_requested: false,
+                    approval_grant: None,
                 };
                 let rendered =
                     crate::configured_runtime::task_input(&instance, &step, &execution, None)?;

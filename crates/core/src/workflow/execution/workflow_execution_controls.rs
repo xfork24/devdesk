@@ -111,6 +111,17 @@ impl WorkflowCommit<'_> {
             |_| true,
         )
     }
+    /// The manager decided on this output itself: nobody is asked about it any more.
+    pub(crate) fn withdraw_decided_requests(
+        &mut self,
+        resources: &WorkflowResources,
+    ) -> Result<()> {
+        self.withdraw_step_requests(
+            resources,
+            "主管已按静默授权作出决定，此请求无需再决定",
+            |_| true,
+        )
+    }
     fn withdraw_step_requests(
         &mut self,
         resources: &WorkflowResources,

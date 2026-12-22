@@ -1616,20 +1616,18 @@ impl WorkflowCommit<'_> {
             let mut signature = None;
             if step.confirmation == ConfirmationPolicy::Human {
                 let approvals = one(store, "workflow_confirmations", &execution.id)?;
-                signature = approvals
-                    .value
-                    .as_ref()
-                    .and_then(Value::as_array)
-                    .and_then(|rows| {
-                        rows.iter()
-                            .find(|row| {
-                                row["data"]["actor"]["kind"] == "human"
-                                    && row["data"]["input_digest"] == execution.input_digest
-                                    && row["data"]["outputs"] == json!(execution.outputs)
-                            })
-                            .and_then(|row| row["id"].as_str().map(str::to_owned))
-                    });
-                require(signature.is_some(), "领域交付缺少绑定原产物的人工签署")?;
+                let signed = self
+                    .engine
+                    .standing_confirmation(&root.root_instance_id, &approvals, execution, |_| true)?
+                    .ok_or_else(|| err("blocked", "领域交付缺少绑定原产物的人工签署或受托决定"))?;
+                signature = Some((
+                    if signed["data"]["actor"]["kind"] == "delegate" {
+                        "delegate_decision_id"
+                    } else {
+                        "human_signature_id"
+                    },
+                    text(&signed, "id")?,
+                ));
                 self.witness([version(&approvals)])?;
             }
             let id = self.object_id(&format!("domain-output:{port}"))?;
@@ -1639,15 +1637,18 @@ impl WorkflowCommit<'_> {
                 .iter()
                 .map(|name| (name, [&root.owner_id]))
                 .collect::<BTreeMap<_, _>>();
-            let entity = json!({
+            let mut entity = json!({
                 "relations":links,
                 "id":id,"project_id":root.project_id,"type_ref":target.type_ref,"revision":1,"data":value,
                 "origin":{"owner_id":root.owner_id,"owner_revision":owner.revision,
                     "root_id":root.root_instance_id,"plan_revision_id":root.active_plan_revision_id,
                     "execution_id":execution.id,"output_id":output_id,"artifact_id":artifact,
                     "input_digest":execution.input_digest,"value_digest":configuration_hash(value),
-                    "producer":raw["data"]["provenance"],"decision_id":decision,"human_signature_id":signature}
+                    "producer":raw["data"]["provenance"],"decision_id":decision,"human_signature_id":null}
             });
+            if let Some((kind, id)) = signature {
+                entity["origin"][kind] = json!(id);
+            }
             let stored = storage_record(
                 &root.project_id,
                 &key,

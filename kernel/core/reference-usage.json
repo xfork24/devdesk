@@ -1626,6 +1626,7 @@
     "builtin-tool-workflow-complete:3": [],
     "builtin-tool-workflow-controller-notify:2": [],
     "builtin-tool-workflow-controller-wait:2": [],
+    "builtin-tool-workflow-decision-accept:1": [],
     "builtin-tool-workflow-decision-request:5": [],
     "builtin-tool-workflow-delegation-adopt:1": [],
     "builtin-tool-workflow-delegation-inspect:1": [],

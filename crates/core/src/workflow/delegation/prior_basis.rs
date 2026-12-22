@@ -116,7 +116,7 @@ pub(crate) fn previous_basis(
         || !signed.immutable
         || signed.scope != row.scope
         || signed.data["execution_id"] != source
-        || signed.data["actor"]["kind"] != "human"
+        || !engine.source_confirmation_stands(root, source, &signed.data)?
         || !signed.data["outputs"]
             .as_object()
             .is_some_and(|p| p.values().any(|v| v == id))

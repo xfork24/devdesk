@@ -322,6 +322,9 @@ impl<'a> WorkflowCommit<'a> {
         if !next.input_origins.is_empty() {
             header["input_origins"] = json!(next.input_origins);
         }
+        if let Some(grant) = &next.approval_grant {
+            header["approval_grant"] = json!(grant);
+        }
         let value = self.engine.store.encode_runtime_value(&header)?;
         self.witness([version(&original.header)])?;
         self.change(ResourceChange {

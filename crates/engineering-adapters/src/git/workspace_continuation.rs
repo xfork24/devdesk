@@ -246,9 +246,8 @@ impl CliGit {
                 if !matches!(
                     amendment["kind"].as_str(),
                     Some("timeout_extension" | "runtime_switch")
-                )
-                    || checkpoint["authority"]["plan_revision_id"]
-                        != amendment["from_plan_revision_id"]
+                ) || checkpoint["authority"]["plan_revision_id"]
+                    != amendment["from_plan_revision_id"]
                     || checkpoint["authority"]["contract_digest"]
                         != amendment["from_contract_digest"]
                 {

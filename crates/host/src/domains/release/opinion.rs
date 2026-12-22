@@ -147,6 +147,17 @@ pub(crate) fn current(
     of(workspace, engine, &resources)
 }
 
+/// The same from the short-lived answer that repeated reads share.
+pub(in crate::domains) fn repeated(
+    workspace: &Workspace,
+    engine: &Engine,
+    root: &str,
+    execution: &str,
+) -> Result<Option<Value>> {
+    let resources = WorkflowResources::read(engine.store.as_ref(), root, execution)?;
+    recent(workspace, engine, &resources)
+}
+
 pub(super) fn of(
     workspace: &Workspace,
     engine: &Engine,

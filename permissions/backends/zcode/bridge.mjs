@@ -10,6 +10,9 @@ const probe = process.argv.includes('--probe');
 const config = probe ? null : JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const instructions = probe ? '' : readFileSync(process.argv[3], 'utf8');
 const marker = process.argv[4];
+// Tools the frozen permission refuses. The app-server leaves them out of the
+// session's tool list; a resumed session needs the same list again.
+const toolset = config?.toolDenylist?.length ? { toolDenylist: config.toolDenylist } : {};
 const frozenPolicy = probe ? null : JSON.parse(readFileSync('/run/devdesk/permission', 'utf8'));
 const { permitted } = probe ? { permitted: () => false } : await import('/run/devdesk/tool-policy.mjs');
 const scratch = mkdtempSync(join(tmpdir(), 'devdesk-zcode-'));
@@ -207,8 +210,8 @@ async function dispatch({ id, method, params = {} }) {
     const workspace = { workspacePath: '/work', workspaceKey: 'devdesk' };
     await request('provider/refreshRegistry', { reason: 'devdesk' });
     const response = method === 'session/load'
-      ? await request('session/resume', { sessionId: params.sessionId, workspace })
-      : await request('session/create', { workspace, titleGenerationEnabled: false });
+      ? await request('session/resume', { sessionId: params.sessionId, workspace, ...toolset })
+      : await request('session/create', { workspace, titleGenerationEnabled: false, ...toolset });
     session = response.session?.sessionId;
     if (!session || (method === 'session/load' && session !== params.sessionId)) throw Error('Invalid session identity');
     await request('session/subscribe', { sessionId: session, deliveryKind: 'web-remote-replayable' });

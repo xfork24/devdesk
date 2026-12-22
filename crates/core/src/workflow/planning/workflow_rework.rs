@@ -452,11 +452,15 @@ impl Engine {
                 require(
                     confirmation.r#type == "workflow_confirmation"
                         && confirmation.immutable
-                        && confirmation.data["actor"]["kind"] == "human"
+                        && self.confirmation_stands(
+                            &root.instance.root_instance_id,
+                            &confirmation.data,
+                            &anchor.execution,
+                        )?
                         && anchor.execution.status == StepExecutionStatus::Completed
                         && confirmation.data["input_digest"] == anchor.execution.input_digest
                         && confirmation.data["outputs"] == json!(anchor.execution.outputs),
-                    "确认锚点已过期或并非真实人工确认",
+                    "确认锚点已过期，或并非有效的人工确认或受托决定",
                 )?;
                 commit.witness(anchor.reads.versions().iter().cloned())?;
                 let mut affected = root

@@ -347,6 +347,9 @@ impl Engine {
         session: Option<&Session>,
     ) -> Result<Idle> {
         let actions = self.manager_actions(&row.id, controller, session)?;
+        if let Some(reason) = actions.stop {
+            return Ok(Idle::Stalled(reason));
+        }
         if actions.due == 0 && actions.held > 0 {
             return Ok(Idle::Wait);
         }
@@ -413,7 +416,8 @@ impl Engine {
         let id = format!("controller-stalled:{}:{basis}", row.id);
         let existing = one(self.store.as_ref(), "governance", &id)?;
         commit.witness([version(&existing)])?;
-        if existing.value.is_some() {
+        // Nobody attends a silent run: its state carries the reason.
+        if existing.value.is_some() || self.silent_run(root)? {
             return Ok(());
         }
         let workflow = WorkflowHeaderFacts::read(self, root)?;

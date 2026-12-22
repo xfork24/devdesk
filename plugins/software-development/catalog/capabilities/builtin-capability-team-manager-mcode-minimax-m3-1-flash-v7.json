@@ -35,6 +35,7 @@
     "builtin-tool-workflow-change-apply:5",
     "builtin-tool-workflow-materials-import:3",
     "builtin-tool-workflow-decision-request:5",
+    "builtin-tool-workflow-decision-accept:1",
     "builtin-tool-workflow-execution-reconcile:3",
     "builtin-tool-workflow-complete:3",
     "builtin-tool-workflow-segment-dispatch:5",
