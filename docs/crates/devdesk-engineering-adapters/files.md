@@ -7,6 +7,7 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/engineering-adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`/`engineering`/`adapters`，含 `test-fixtures` feature） |
+| [src/environment.rs](../../../crates/engineering-adapters/src/environment.rs) | What this extension tells an Agent about its container: whether version control works there, and how a local test run differs from the managed one. |
 | [src/execution/command_tests.rs](../../../crates/engineering-adapters/src/execution/command_tests.rs) | Credential-free, fixed-revision tests in owned Docker containers. Never infer test success from LLM output. |
 | [src/git/delivery_projection/package_source.rs](../../../crates/engineering-adapters/src/git/delivery_projection/package_source.rs) | Attach the SDK's source helpers to the candidate before its regression and review. Operate on Git objects only. Never run code from the repository. |
 | [src/git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | Construct a code-only commit without checking out, editing, or advancing the source Feature, its Tasks, or main. No remote effect happens here. |
@@ -20,10 +21,12 @@
 | [src/github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`CheckedAuth` |
 | [src/github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
 | [src/github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
+| [src/github/preflight.rs](../../../crates/engineering-adapters/src/github/preflight.rs) | Read-only checks of the GitHub side before a request is accepted. They ask the questions `repositories::prepare` asks later, so a request that would stop there is refused with a reason while nothing has been started yet. |
 | [src/github/publication.rs](../../../crates/engineering-adapters/src/github/publication.rs) | Rule and actor verification for remote GitHub publication writes. |
 | [src/github/repositories.rs](../../../crates/engineering-adapters/src/github/repositories.rs) | Host-credential repository creation with durable intent and replay receipts. |
 | [src/handoff.rs](../../../crates/engineering-adapters/src/handoff.rs) | Verify terminal delivery provenance before exporting a clean tree for the SDK. |
 | [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
+| [src/preflight.rs](../../../crates/engineering-adapters/src/preflight.rs) | The engineering part of the pre-flight a Host runs before it accepts a request. The Host calls it once per project that will take part, with that project's store, and adds the returned rows to its own. |
 | [src/storage/migration.rs](../../../crates/engineering-adapters/src/storage/migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
 | [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器](test-runner.md)（`CommandTests` 集成测试） |
 | [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器](test-runner.md)（扩展组准入与配置工作流集成测试） |

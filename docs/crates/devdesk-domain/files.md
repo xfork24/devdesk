@@ -32,6 +32,7 @@
 | [src/execution/execution.rs](../../../crates/domain/src/execution/execution.rs) | Versioned runtime definitions and concrete execution instances. |
 | [src/execution/execution_recipe.rs](../../../crates/domain/src/execution/execution_recipe.rs) | Configurable immutable runtime inputs; labels never determine protocol compatibility. |
 | [src/execution/integrations.rs](../../../crates/domain/src/execution/integrations.rs) | Versioned integration contracts. No network, filesystem or provider calls. |
+| [src/execution/provider_limit.rs](../../../crates/domain/src/execution/provider_limit.rs) | A model provider's refusal, as the Harness adapter observed it, and the wait the Host holds for it. Pure values and time arithmetic; the caller supplies the clock. |
 | [src/execution/runtime.rs](../../../crates/domain/src/execution/runtime.rs) | Shared runtime identities. Registering an artifact does not certify authentication or execution. |
 | [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`ProjectState`、`Error`、`valid_dag`） |
 | [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | Model routing is independent of the Harness identity. No credentials or I/O live here. Provider rosters, endpoints and capacities are configuration instances resolved from state; this module only defines the concepts and the pure rules over supplied facts. |
@@ -39,6 +40,7 @@
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
 | [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
+| [src/workflow/approval_grant.rs](../../../crates/domain/src/workflow/approval_grant.rs) | Whose authority a silent run carries, and what a decision taken under it has to prove. A person grants it once; it has no expiry and ends only when a person revokes it. A decision under a grant is a manager's own act on someone's behalf: it is never stored, read or shown as that person's signature. |
 | [src/workflow/auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs) | A planner proposes a graph. Only the trusted compiler supplies executors and authority. |
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/improvement_data.rs](../../../crates/domain/src/workflow/improvement_data.rs) | The typed view of an improvement request's stored facts. |
@@ -54,6 +56,7 @@
 | [src/workflow/workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | Data policies for the installed workflow scheduling primitive. |
 | [src/workflow/workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | Failure facts describe a trusted boundary observation, never a model's retry suggestion. |
 | [src/workflow/workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | Explicit v1 limits for logical execution wall time and Human waiting. Legacy activity time remains a separate budget. No clock or environment I/O. |
+| [src/workflow/workspace_mounts.rs](../../../crates/domain/src/workflow/workspace_mounts.rs) | A workspace snapshot in a step's inputs is a reference: without a mount the Agent sees an identifier and an empty directory. The base workflow shows which deliveries are mountable, so the compiler supplies the mount a planner left out instead of letting a step judge files it never received. |
 | [tests/auto_plan.rs](../../../crates/domain/tests/auto_plan.rs) | `proposal`、`compose`、`goal_graph_is_closed_and_bounded` |
 | [tests/structural_improvement.rs](../../../crates/domain/tests/structural_improvement.rs) | `scenario`、`node`、`preview` |
 

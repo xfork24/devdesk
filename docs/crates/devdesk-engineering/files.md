@@ -28,6 +28,8 @@
 | [src/rpc_contracts.json](../../../crates/engineering/src/rpc_contracts.json) | src/rpc_contracts.json |
 | [src/testing/candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
 | [src/testing/mod.rs](../../../crates/engineering/src/testing/mod.rs) | Frozen test commands are explicit engineering input, independent of a model's success claim. |
+| [src/testing/regression.rs](../../../crates/engineering/src/testing/regression.rs) | What a project regression was judged on, and when one execution may answer two requests. |
+| [src/testing/regression_pair_cases.json](../../../crates/engineering/src/testing/regression_pair_cases.json) | src/testing/regression_pair_cases.json |
 | [src/testing/report.rs](../../../crates/engineering/src/testing/report.rs) | Trusted interpretation of the engineering.tests/1 receipt. |
 | [src/workspace/trial_workspaces.rs](../../../crates/engineering/src/workspace/trial_workspaces.rs) | A bounded role evaluation borrows a task's original commit, never its writable checkout. |
 | [src/workspace/workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) | Preserve quiescent, uncommitted work between Turns of the same execution. |
