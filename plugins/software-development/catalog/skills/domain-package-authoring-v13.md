@@ -1,6 +1,10 @@
 # 领域包源码编写（domain-package-authoring）
 
-仅软件包交付委托适用。设计、实现、独立评审须逐项对照同一份 facts.acceptance_criteria（R1–R10）。设计先核对清单可安装性、字段、文件上下限、操作与公开用例。entity_types 键和 domain.state 的 fixed.type_ref 必须是完整的 包ID.实体名:版本，name 保留短名。实现先做 SDK check 和 ci。评审读取工作区检查点 acceptance_report，引用同一源码的 Host 已通过项，不重跑同项。失败按原因定点修正，环境故障报主管，未通过不得声称已通过。
+<!-- shared:delegated-package -->
+受托交付领域包时，设计、实现和独立评审对照同一份 `facts.acceptance_criteria`：交付规则 R1–R11、公开用例和编号附录 `addenda`。附录解释已签条款，不新增要求，引用时照抄编号。失败按原因定点修正，拒绝信息以 `[编号]` 开头。`dependency_unavailable` 是外部依赖故障，报主管在恢复后重试，不当作交付缺陷返工。没有通过的内容不得写成已通过。
+<!-- /shared:delegated-package -->
+
+实现先做 SDK `check` 和 `ci`，再核对下文的规则和公开用例。
 
 你的仓库里没有 DevDesk 文档。Host 会在合并后的提交上用自带 SDK 构建你的源码。构建或候选核验失败，交付就被打回。按本文逐步做，不要凭想象设计目录。
 
@@ -42,24 +46,35 @@
 
 ### 验收标准（facts.acceptance_criteria）
 
-委托里随需求描述一起给出**验收标准**，在任务说明的 `facts.acceptance_criteria` 里。它由 Host 按已签契约写出，不可更改。委托方构建时和你交付前的候选核验，都按它验收：你交付的包满足它，委托方就通过并继续往下走。包里写的不能少于，也不能多于它。
+任务说明的 `facts.acceptance_criteria` 就是这次交付的全部判据。它由 Host 按已签契约写出，不可更改。交付前的候选核验和委托方构建都按它验收，包里写的不能少于，也不能多于它：
 
-| 验收标准字段 | 包里怎么写 |
-|---|---|
-| `package_id` | `domain.json` 的顶层 `id` |
-| `business` | `businesses[]` 登记签署的业务和服务版本，省略业务的 `entry` |
-| `service.id`、`service.version` | `services/<服务短名>/service.json`；验收标准里的 `"handler":"string"` 表示 `handler` 写成字符串，`"internal":false` 表示 `internal` 不得为 `true`（写 `false` 或不写均可） |
-| `service.modes` | `service.json` 的 `modes`，集合相同 |
-| `service.input_schema`、`service.output_schema` | 原样写入同名字段（`description`、`title`、`$comment`、`examples` 不参与比对，`required` 顺序无关） |
-| `service.materials`、`service.dependencies` | 原样写入；验收标准里是空数组就不写 |
-| `service.ocr` | 原样写入（有序的识别引擎列表，顺序也要相同）；验收标准里没有就不写，平台默认只用 GLM-OCR（`ocr.local/1`） |
-| `service.operations`、`service.resources` | 原样写入；验收标准里是 `null` 就不写 |
-| `service.min_files`、`service.max_files` | 原样写入整数（没有上限）。`max_files` 不写则 Host 不接收任何文件 |
-| `service.interactions` | 原样写入（交互协议）。处理器按它发起交互：同一 `role`、同样的 `actions`，答复按 `answer_schema` 解析；验收用例的 `responses` 就按它作答 |
-| `requires_rpc` | `domain.json` 的 `requires.rpc`，集合相同 |
-| `requires_extensions` | `domain.json` 的 `requires.extensions`，集合相同；验收标准里没有或是空数组就不写 |
-| `first_package` | 首次交付才有：只有一个业务、只有这一个服务，`has_ui` 为 `first_package.has_ui` |
-| `unchanged_services` | 修改已有包时才有（R10），见下 |
+<!-- shared:rules -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 怎样做到 |
+|---|---|---|---|---|
+| R1 | 包标识 | id | 交付包的 id 与 package_id 不同 | 把 domain.json 顶层 id 改成 package_id，处理器键沿用同一前缀 |
+| R2 | 服务存在且可调用 | services[] | 没有已签 id 和版本的服务，handler 不是字符串，或 internal 为 true | 登记已签的 id 与 version，handler 填运行时处理器名，不写 internal: true |
+| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | modes 逐项照抄 acceptance_criteria.service.modes |
+| R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | businesses[].services 写 {id, version}，省略业务 entry |
+| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、min_files、max_files | 授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 出现的字段照抄，没有出现的字段不写，不写空列表 |
+| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
+| R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
+| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 把每条公开用例写成测试，在本地全部通过后再提交 |
+| R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 从基线提交开始修改，只动 changed 列出的服务 |
+| R11 | 显示名称 | naming | 申请人指定的包名或服务名没有原样写进清单 | naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title |
+
+提交前自检 R1、R2、R3、R4、R5、R6、R7、R8、R9、R10、R11：逐条确认满足，有一条不满足就先改正，不提交。
+<!-- /shared:rules -->
+
+照抄时注意：
+
+- `package_id` 对应 `domain.json` 的 `id`。`business` 登记到 `businesses[]`。`service` 的各字段写进 `services/<服务短名>/service.json` 的同名字段。
+- `"handler":"string"` 只表示 `handler` 写成字符串，`"internal":false` 只表示 `internal` 不为 `true`。
+- `ocr` 是有序列表，顺序也要相同，没有就不写。`max_files` 不写时 Host 不接收任何文件。
+- `interactions` 是交互协议：发起交互时用同一 `role` 和同样的 `actions`，答复按 `answer_schema` 解析。
+- `required_cases` 列出必须写测试的类别和契约里的依据，具体取值由你按契约补齐。
+- `addenda` 是编号的澄清和场景，解释已签条款。修复 `holdout_scenario` 时，按场景描述的提交形态和不符的字段自己造公开样例复现，不索取原材料。
+- `quality_policy` 是委托方判断能否上线的门槛，不决定这次交付是否合格。
 
 **修改已有包（R10，`unchanged_services`）**：基线包（`baseline_digest`）里除 `changed` 列出的服务以外，每个服务都必须原样保留：契约摘要（`services[]` 条目逐字不变）和代码摘要（它的 `services/<服务短名>/handler.mjs` 逐字节不变）都不能变，也不得删除。所以：
 
@@ -67,8 +82,6 @@
 - 共享库的改动会改变所有使用它的服务的代码摘要。受影响的服务若不在 `changed` 里，这次交付就会被拒；这时不要改共享库，把改动放进 `changed` 服务自己的目录。
 - 用 `devdesk-domain ci . --baseline <基线 ZIP 或基线目录> --changed <服务短名,…>` 自查：它列出每个服务的两个摘要，共享库变更影响到哪些服务，未列出的服务有变化时失败。
 - **评审口径**：改动不得超出委托列出的服务目录，以及显式升级的共享库。
-
-把 `facts.acceptance_criteria.service` 存成仓库外的 JSON 文件（例如 `/tmp/service_schema.json`），逐项与 `service.json` 对照。
 
 ### 验收用例（facts.acceptance_criteria.verification）
 
@@ -90,7 +103,9 @@
 - 包级测试入口 `tests/package.test.mjs`（托管文件）用 SDK 的测试夹具回放全部样例，源码和链接后的单文件各跑一遍，并按 Host 的规则校验每一步的 effect。
 - 需要更细的断言时，在 `services/<服务短名>/tests/*.test.mjs` 里用 `node:test`，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`；不要自己写一个“假 Host”。
 
-本地全部通过再提交。验收标准之外不会有别的验收；留验用例不决定这次交付是否合格。
+候选核验会在请求等待作答时重启一次 Host，同一请求须原样恢复并按同一答复办完。状态只能放在处理器返回的 `state` 或平台存储里。
+
+本地全部通过再提交。验收标准之外不会有别的验收。
 
 ## 3. 离线自检（交付前必须跑）
 
@@ -98,7 +113,7 @@
    - SDK 由平台离线提供，不要用 npm install 或 npx 下载。自定义测试沿用 tests/package.test.mjs 的动态导入方式 `await import(process.env.DEVDESK_SDK_TESTING ?? "@devdesk/domain-sdk/testing")`。开发容器及 SDK 测试命令会设置此变量。
 2. 在包根目录运行 `devdesk-domain ci .`，必须 exit 0。它依次做 check（含导入边界和托管文件检查）、test（握手、样例回放和全部 `node:test` 测试）、build，并打印每个服务的契约摘要和代码摘要。修改已有包时加 `--baseline <基线> --changed <服务短名,…>`（见第 2 节 R10）。
 3. 找不到 `devdesk-domain` 时，明确说明"SDK 不可用，未运行 ci/check/build"，并按第 2 节逐项手工核对；这不能代替 SDK 的 `ci`，候选核验仍会用 SDK 构建。
-4. 使用平台材料操作时，请求形状、单次数量上限和回执结构以文末 SDK 编写规则为准。输入可能有多件时，按件保持顺序和对应关系，某件没有结果也要保留它的位置。测试至少覆盖多件输入、其中一件无结果、超过单次上限的分批。只有明确授权的原件才可交给 material.process 做真实校准。缺少原件时先核对委托提供的公开参数，必要时向委托方询问。禁止索要封存用例或真值，也不能把夹具等同于真实处理结果。
+4. 使用平台材料操作时，请求形状、单次数量和回执结构以文末 SDK 编写规则为准。输入可能有多件时，按件保持顺序和对应关系，某件没有结果也保留它的位置。测试至少覆盖多件输入、其中一件无结果、需要分批的操作怎样分批。只有明确授权的原件才可用于真实校准，缺少时按委托公开的参数处理，必要时向委托方询问，不索要封存用例或真值，也不把夹具当成真实处理结果。
 5. state_put 有并发重读逻辑时，须明确请求 `on_conflict: "receipt"` 才能收到 conflict 回执。用实际的冲突回执验证重读、旧答复和重复写入的处理。
 
 
@@ -121,7 +136,7 @@
 2. **结果**：按 `output_schema` 原样输出，表格类结果用对象数组。交付文件按两步文件协议（`file` 效果 `content_base64` → `receipt.file_id` → `complete.files`）。委托写了 `ui` 就原样写进 `service.json` 的 `ui`。
 3. **人工参与**：只在契约写明的情形发起交互，不需要人时直接 `complete`。交互 `data` 提供作答所需的内容，`prefill` 是一份符合 `answer_schema` 的预填答复。答复按 `answer_schema` 解析。
 4. **跨请求的业务状态**：通过服务 `operations` 声明的领域实体读写持久化，**不得放在模块级变量或 worker 内存**（进程会被回收，状态会丢）。实体类型的定义写在 `configurations/entity-types/<名称>.json`（以 `<id>:<修订>` 为键的对象，每个值是 `{"name": "<名称>", "schema": {"type": "object", …}}`），`domain.json` 的 `entity_types` 只写这个路径，不能把定义内联进去。
-5. **平台记录复核页（仅当契约要求输出逐格置信度时适用）**：置信度列表元素为 `{row, field, confidence, box, file}`。`row` 默认从 1 起，`confidence` 可为 `null`，`box` 是对象 `{x,y,w,h}`（材料回执里的 `rect` 数组须转换），`file` 是本次提交文件的序号，从 0 起，试装会核对它没有越界。交互 `data` 默认用 `rows` 给出各行当前值，用 `keys` 给出待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`，可选 `cells` 给出全部格。契约的 `ui` 改了字段名时以契约为准。答复是文本映射，只含需更正的格，未出现的格按当前值确认。
+5. **平台记录复核页（仅当契约要求输出逐格置信度时适用）**：置信度列表元素为 `{row, field, confidence, box, file}`。`row` 默认从 1 起，`confidence` 可为 `null`，`box` 是对象 `{x,y,w,h}`（材料回执里的 `rect` 数组须转换），`file` 是本次提交文件的序号，从 0 起，试装会核对它没有越界。交互 `data` 默认用 `rows` 给出各行当前值，用 `keys` 给出待确认格 `{key:"<行号>:<字段>", current, confidence, box, file}`，可选 `cells` 给出全部格。没有把握的格必须让人看得出来：列入待确认格、列入该行的标记列表，或给出低置信度。没有给置信度的格按确定值验收，须与签署逐字相等。契约的 `ui` 改了字段名时以契约为准。答复是文本映射，只含需更正的格，未出现的格按当前值确认。
 6. **本地测试**：逐条断言已签契约的输出、人工参与条件和跨请求规则。
 
 ## 附：SDK 编写规则

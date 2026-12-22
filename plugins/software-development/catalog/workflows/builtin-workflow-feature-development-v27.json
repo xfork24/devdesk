@@ -1530,7 +1530,7 @@
               "required_skill_refs": [
                 "software-development.skill-engineering-context:4",
                 "software-development.skill-deliverable-validation:1",
-                "software-development.skill-product-acceptance:1"
+                "software-development.skill-product-acceptance:2"
               ],
               "spec_refs": [
                 "software-development.spec-product-acceptance-opinion:1"

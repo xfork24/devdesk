@@ -10,9 +10,7 @@
   "model_ref": "builtin-model-deepseek-flash:1",
   "harness_ref": "builtin-harness-dsh-multi-provider:3",
   "skills": [
-    "domain-onboarding.skill.analyst:8",
-    "domain-onboarding.skill.analyst:7",
-    "domain-onboarding.skill.analyst:6"
+    "domain-onboarding.skill.analyst:8"
   ],
   "tools": [
     "builtin-tool-material-process:4",

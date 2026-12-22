@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.engineer.codex-gpt-6-2-sol-high",
+  "revision": 5,
+  "scope": "global",
+  "name": "Domain Package Engineer · Codex · GPT-6.2 Sol High",
+  "role_ref": "domain-onboarding.role.engineer:1",
+  "capability_ref": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:5",
+  "data": {}
+}

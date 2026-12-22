@@ -10,9 +10,7 @@
   "model_ref": "builtin-model-minimax-m3-1-flash:1",
   "harness_ref": "builtin-harness-mcode-managed:2",
   "skills": [
-    "domain-onboarding.skill.architect:9",
-    "domain-onboarding.skill.architect:8",
-    "domain-onboarding.skill.architect:7"
+    "domain-onboarding.skill.architect:9"
   ],
   "tools": [
     "builtin-tool-material-process:4",

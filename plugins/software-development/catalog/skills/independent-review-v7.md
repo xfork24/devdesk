@@ -1,7 +1,5 @@
 # 独立评审（Independent Review）
 
-仅软件包交付委托适用。设计、实现、独立评审须逐项对照同一份 facts.acceptance_criteria（R1–R10）。设计先核对清单可安装性、字段、文件上下限、操作与公开用例。entity_types 键和 domain.state 的 fixed.type_ref 必须是完整的 包ID.实体名:版本，name 保留短名。实现先做 SDK check 和 ci。评审读取工作区检查点 acceptance_report，引用同一源码的 Host 已通过项，不重跑同项。失败按原因定点修正，环境故障报主管，未通过不得声称已通过。
-
 ## 适用场景
 
 独立审核研发流程各阶段的交付物（PRD、设计文档、任务计划、代码变更等），在确保核心质量底线的前提下高效放行，避免过度吹毛求疵。
@@ -24,12 +22,36 @@
 
 ### 对全部判据逐条给出结论
 
-- 动手前列出本次适用的全部验收判据。委托任务取 `facts.acceptance_criteria` 及其附录里带编号的条目和用例，加上需求文档的验收条目。没有编号时把用户请求拆成 `REQ-1`、`REQ-2`。
-- 每轮都在 `criteria` 里给全部判据各一条结论：`id` 照抄原编号，`verdict` 取 `passed`、`failed` 或 `not_reviewed`，`evidence` 写可定位的依据。
-- 发现第一处不通过后继续审完其余判据，一次列全缺陷。只报新发现、留到下一轮再说，会让每个缺陷多花一轮返工。
-- 状态、边界值、反例、批次和缺失项类判据，要沿代码推演到最终结果，不能因为测试通过就写 `passed`。
-- 本步骤材料判断不了的写 `not_reviewed`，注明缺什么、由后面哪一步核对。没读过的内容不得写 `passed`。
-- 有 `failed` 时 `approve` 必须为 `false`。此前写过 `passed` 的判据现在不通过，注明是新改动引入还是此前漏判。
+- 动手前列出本次适用的全部判据。委托任务取 `facts.acceptance_criteria.review_ids`：R 开头是交付规则，`A<编号>` 是判据附录，`C<序号>` 是公开用例（`C1` 是 `verification.cases` 的第一条）。平台在步骤开始时给出更新的编号和附录时，以最新的为准。需求文档的验收条目一并计入。没有编号时把用户请求拆成 `REQ-1`、`REQ-2`。
+- 每轮都在 `criteria` 里给全部判据各写一条：`id` 照抄原编号，`verdict` 取 `passed`、`failed` 或 `not_reviewed`，`evidence` 写可定位的依据。
+- 发现第一处不通过后继续审完其余判据，一次列全。只报新发现、留到下一轮再说，会让每个缺陷多花一轮返工。
+- 状态、边界值、反例、批次和缺失项类判据，沿代码推演到最终结果，不因为测试通过就写 `passed`。
+- 本步骤材料判断不了的写 `not_reviewed`，注明缺什么、由后面哪一步核对。没读过的内容不写 `passed`。
+- 有 `failed` 时 `approve` 为 `false`。此前写过 `passed` 的判据现在不通过，注明是新改动引入还是此前漏判。
+
+<!-- shared:rules -->
+| 编号 | 规则 | 字段 | 不通过的情形 | 怎样做到 |
+|---|---|---|---|---|
+| E6 | 评审逐条结论 | delivery_review.criteria | 没有对每条验收标准给出结论和依据 | criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因 |
+
+提交前自检 E6：逐条确认满足，有一条不满足就先改正，不提交。
+<!-- /shared:rules -->
+
+### 受托交付领域包
+
+<!-- shared:delegated-package -->
+受托交付领域包时，设计、实现和独立评审对照同一份 `facts.acceptance_criteria`：交付规则 R1–R11、公开用例和编号附录 `addenda`。附录解释已签条款，不新增要求，引用时照抄编号。失败按原因定点修正，拒绝信息以 `[编号]` 开头。`dependency_unavailable` 是外部依赖故障，报主管在恢复后重试，不当作交付缺陷返工。没有通过的内容不得写成已通过。
+<!-- /shared:delegated-package -->
+
+- 委托评审要核对的交付规则：
+
+<!-- shared:rules-checked delivery -->
+R1 包标识、R2 服务存在且可调用、R3 交付模式、R4 业务列出服务、R5 输入输出结构、R6 资源与文件数、R7 平台 RPC 与扩展、R8 首次交付范围、R9 公开用例、R10 未改动的服务、R11 显示名称。
+<!-- /shared:rules-checked -->
+
+- 工作区检查点的 `acceptance_report` 是 Host 对同一源码的核验结果。引用它已经通过的项目，不重跑。`passed` 为 `false` 时按所列编号判不通过。`passed` 为 null 表示核验没有跑完，不是候选缺陷，相关条目写 `not_reviewed` 并报主管。
+- 合入候选的源码树与源版本相同时，候选回归是附 `reuse` 记录的源回归回执（原执行、两个提交、相同的树摘要）。这是有效证据，不要求重跑。树不同时必须有单独的执行。
+- 设计评审先核对契约能否装成清单：字段、文件份数范围、状态操作与公开用例。
 
 ### 批处理与有状态服务的反例检查
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check ownership and reference closure for the core and software catalogs."""
+import importlib.util
 import json
 import re
 import sys
@@ -57,6 +58,15 @@ def check_agent_matrix(sources, archived):
         print(f"check-defaults: {len(roles)} roles x {len(expected)} Harness/Model pairs")
 
 
+def script(relative):
+    """A sibling script, loaded by path because this check runs isolated."""
+    path = ROOT.parent / relative
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
 def split(reference):
     identity, _, revision = reference.rpartition(":")
     return identity, int(revision)
@@ -105,6 +115,10 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
         if not special:
             regular.setdefault(role, []).append((agent["identity"], capability))
         held = {names.get(tool) for tool in capability.get("tools", [])} | set(rule.get("not_its_call", []))
+        carried_ids = [split(s)[0] for s in capability.get("skills", [])]
+        for identity in sorted({i for i in carried_ids if carried_ids.count(i) > 1}):
+            # The agent reads all of them, so an old rule contradicts the current one.
+            problems.append(f"{agent['identity']}:{agent['revision']} carries several revisions of {identity}")
         for skill in capability.get("skills", []):
             for name in sorted(told_to_call(guidance.get(skill, ""), names) - held):
                 problems.append(f"{agent['identity']}:{agent['revision']} has no {name}, {skill} tells it to call it")
@@ -296,8 +310,11 @@ if __name__ == "__main__":
         engineering = check_catalog(ROOT.parent / "kernel/engineering", set())
         check_catalog(ROOT / "software-development/catalog", core | engineering, "software-development")
         check_catalog(ROOT / "domain-onboarding/catalog", core | engineering, "domain-onboarding")
+        skeletons, blocks = script("scripts/check/plan-skeletons.py"), script("scripts/release/skill-blocks.py")
         for package in ("software-development", "domain-onboarding"):
             check_workflow_bindings(ROOT / package)
+            skeletons.check(ROOT.parent, package)
+        blocks.check(ROOT.parent)
         check_neutral(ROOT.parent)
     except (OSError, KeyError, ValueError) as error:
         raise SystemExit(f"check-defaults: {error}") from error

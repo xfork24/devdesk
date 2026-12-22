@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.dsh-glm-5-3",
+  "revision": 2,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · DSH · GLM 5.3",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.dsh-glm-5-3:2",
+  "data": {}
+}

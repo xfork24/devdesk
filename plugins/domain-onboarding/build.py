@@ -33,15 +33,21 @@ def check_package_contracts() -> None:
     """Fail before packaging if the Host cannot review or register a new matter."""
     catalog = ROOT / "catalog"
     manifest = json.loads((catalog / "manifest.json").read_text())
-    bindings = json.loads((catalog / manifest["defaults"]).read_text())["role_agent_bindings"]
+    defaults = json.loads((catalog / manifest["defaults"]).read_text())
+    bindings = defaults["role_agent_bindings"]
     records = {}
     for kind in ("agent", "capability", "workflow"):
         for relative in manifest["types"][kind]:
             record = json.loads((catalog / relative).read_text())
             records[f"{record['identity']}:{record['revision']}"] = record
-    for ref, workflow in records.items():
-        if workflow["type"] != "workflow":
-            continue
+    # New work starts only these. Work on an older workflow keeps the agents it froze, and
+    # an agent carries one revision of each skill, so the defaults do not serve old revisions.
+    started = {defaults["workflow_ref"]}
+    for path in ROOT.glob("services/*/service.json"):
+        operations = json.loads(path.read_text()).get("operations", {}).values()
+        started |= {o["fixed"]["workflow_ref"] for o in operations if "workflow_ref" in o.get("fixed", {})}
+    for ref in sorted(started):
+        workflow = records[ref]
         for step in workflow["data"]["steps"]:
             if step["executor"]["type"] != "agent":
                 continue

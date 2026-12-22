@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.tester.codex-gpt-6-2-sol-high",
+  "revision": 3,
+  "scope": "global",
+  "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
+  "role_refs": [
+    "domain-onboarding.role.tester:1"
+  ],
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": [
+    "domain-onboarding.skill.tester:4"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

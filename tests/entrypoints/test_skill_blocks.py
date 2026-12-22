@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Shared skill text and rule tables come from one source, every rule reaches the role that
+answers for it, and plan skeletons follow the default workflow.
+python3 tests/entrypoints/test_skill_blocks.py"""
+import importlib.util
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RULES = "schemas/service-acceptance-rules.json"
+ONBOARDING = "plugins/domain-onboarding/catalog"
+SOFTWARE = "plugins/software-development/catalog"
+
+
+def module(relative):
+    path = ROOT / relative
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+blocks = module("scripts/release/skill-blocks.py")
+skeletons = module("scripts/check/plan-skeletons.py")
+
+
+class SkillBlocks(unittest.TestCase):
+    """Each case edits its own copy of the shipped catalogs, without their agent matrix."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.shipped = Path(directory.name)
+        matrix = shutil.ignore_patterns("agent", "agents", "capability", "capabilities")
+        for folder in (ONBOARDING, SOFTWARE, "plugins/software-development/runtime", "kernel/core",
+                       "kernel/engineering", "scripts/release/skill-text"):
+            shutil.copytree(ROOT / folder, cls.shipped / folder, ignore=matrix)
+        for file in (RULES, "scripts/check/role-coverage.json"):
+            (cls.shipped / file).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / file, cls.shipped / file)
+        for manifest in cls.shipped.rglob("manifest.json"):
+            value = json.loads(manifest.read_text())
+            value["types"] = {k: v for k, v in value["types"].items() if k not in ("agent", "capability")}
+            manifest.write_text(json.dumps(value))
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name) / "repository"
+        shutil.copytree(self.shipped, self.root)
+
+    def refused(self, call):
+        with self.assertRaises(ValueError) as error:
+            call()
+        return str(error.exception)
+
+    def skill(self, identity):
+        return blocks.Package(self.root, "domain-onboarding").skills()[identity]
+
+    def edit_skill(self, identity, old, new):
+        path, text = self.skill(identity)
+        self.assertIn(old, text)
+        blocks.write(path, text, text.replace(old, new))
+
+    def add_rule(self, **changed):
+        path = self.root / RULES
+        registry = json.loads(path.read_text())
+        registry["rules"].append({**registry["rules"][11], "id": "S99", "title": "新规则", **changed})
+        path.write_text(json.dumps(registry, ensure_ascii=False))
+
+    def write(self):
+        for path, old, new, _ in blocks.regenerate(self.root)[0]:
+            blocks.write(path, old, new)
+
+    def test_the_shipped_skills_are_current(self):
+        blocks.check(self.root)
+        for package in ("domain-onboarding", "software-development"):
+            skeletons.check(self.root, package)
+
+    def test_a_new_rule_reaches_its_producer_through_the_write_mode(self):
+        self.add_rule(owner="接入 outline")
+        self.assertIn("skill.architect: shared text is stale", self.refused(lambda: blocks.check(self.root)))
+        self.write()
+        blocks.check(self.root)
+        self.assertIn("| S99 | 新规则 |", self.skill("domain-onboarding.skill.architect")[1])
+        self.assertNotIn("S99", self.skill("domain-onboarding.skill.tester")[1])
+
+    def test_a_tool_step_leaves_its_rule_to_the_manager(self):
+        self.add_rule(owner="接入 build")
+        self.write()
+        self.assertIn("| S99 |", self.skill("domain-onboarding.skill.coordinator")[1])
+
+    def test_an_owner_no_workflow_knows_is_refused(self):
+        self.add_rule(owner="接入 nowhere")
+        self.assertIn("S99", self.refused(lambda: blocks.check(self.root)))
+
+    def test_a_skill_without_its_rules_or_self_check_is_refused(self):
+        path, text = self.skill("domain-onboarding.skill.engineer")
+        begin, end = text.index("<!-- shared:rules -->"), text.index("<!-- /shared:rules -->")
+        blocks.write(path, text, text[:begin] + text[end + len("<!-- /shared:rules -->"):])
+        self.assertIn("E3 留验达到质量政策: no skill of domain-onboarding.role.engineer states it",
+                      self.refused(lambda: blocks.check(self.root)))
+        untold = {"domain-onboarding.skill.engineer": "<!-- shared:rules -->\n| E3 | x |\n<!-- /shared:rules -->"}
+        coverage = json.loads((self.root / "scripts/check/role-coverage.json").read_text())["roles"]
+        rule = {"id": "E3", "title": "x"}
+        self.assertIn("asks to check it", blocks.unread({"domain-onboarding.role.engineer": [rule]}, coverage, untold)[0])
+
+    def test_hand_edited_shared_text_is_refused(self):
+        self.edit_skill("domain-onboarding.skill.analyst", "合计 64 MiB", "合计 1 MiB")
+        self.assertIn("skill.analyst: shared text is stale", self.refused(lambda: blocks.check(self.root)))
+
+    def test_an_outdated_skeleton_or_reference_is_refused(self):
+        check = lambda: skeletons.check(self.root, "domain-onboarding")  # noqa: E731
+        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:2", "trial_acceptance:1")
+        said = self.refused(check)
+        self.assertIn("skeleton node acceptance has delivery_ref domain-onboarding.trial_acceptance:1", said)
+        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:1", "trial_acceptance:2")
+        self.edit_skill("domain-onboarding.skill.reviewer", "onboarding_outline:6", "onboarding_outline:4")
+        self.assertIn("skill.reviewer names domain-onboarding.onboarding_outline:4", self.refused(check))
+
+
+if __name__ == "__main__":
+    unittest.main()

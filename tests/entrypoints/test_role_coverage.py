@@ -94,6 +94,13 @@ class RoleCoverage(unittest.TestCase):
         workflow = {"type": "workflow", "identity": "d.workflow", "revision": 1, "data": {"steps": [step]}}
         self.assertIn("d.agent-late lacks ['d.skill-other:1']", self.problems([workflow]))
 
+    def test_a_combination_carries_one_revision_of_each_skill(self):
+        cascade.cover(self.catalog, COVERAGE, [], False)
+        self.write("capability", "d.capability-one", 2, skills=["d.skill-filing:3", "d.skill-filing:2"], tools=["t-read:3"])
+        self.write("agent", "d.agent-one", 2, role_ref="d.role-clerk:1", capability_ref="d.capability-one:2")
+        (self.catalog / "manifest.json").write_text(json.dumps({"types": self.types}))
+        self.assertIn("d.agent-one:2 carries several revisions of d.skill-filing", self.problems())
+
     def test_every_workflow_the_package_starts_is_bound(self):
         package = self.catalog / "package"
         for folder in ("catalog", "types", "services/one"):

@@ -9,7 +9,7 @@
   "skills": [
     "software-development.skill-engineering-context:4",
     "software-development.skill-deliverable-validation:1",
-    "software-development.skill-product-acceptance:1"
+    "software-development.skill-product-acceptance:2"
   ],
   "tools": [
     "builtin-tool-opencode-native:2",

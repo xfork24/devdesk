@@ -1,0 +1,28 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.operations.zcode-glm-5-3",
+  "revision": 2,
+  "scope": "global",
+  "name": "Deployment & Operations Capability · ZCode · GLM 5.3",
+  "role_refs": [
+    "domain-onboarding.role.operations:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3:1",
+  "harness_ref": "builtin-harness-zcode-managed:3",
+  "skills": [
+    "domain-onboarding.skill.operations:3"
+  ],
+  "tools": [
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}
