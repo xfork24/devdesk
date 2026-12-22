@@ -54,7 +54,12 @@ def process(request, local=False):
     if operation == "recognize":
         options = request.get("document") or {}
         require(isinstance(options, dict), "识别版面选项无效")
-        return recognize(materials, request.get("regions"), options.get("form_frame"))
+        return recognize(
+            materials,
+            request.get("regions"),
+            options.get("form_frame"),
+            request.get("batch"),
+        )
     if operation == "workbook_read":
         require(len(materials) == 1, "每次读取一个工作簿")
         name, data = materials[0]

@@ -1,0 +1,10 @@
+{
+  "recognize": {
+    "why": "一次引擎调用是一个受管进程。图片数和区域数限定一次失败要重做的工作量和进程内存，时间按待识别的区域数计算，用来结束没有响应的引擎。它们只约束单次引擎调用：平台自动分批，服务可以提交任意数量。",
+    "images_per_call": 8,
+    "regions_per_call": 12,
+    "startup_seconds": 80,
+    "region_seconds": 15,
+    "exit_seconds": 20
+  }
+}

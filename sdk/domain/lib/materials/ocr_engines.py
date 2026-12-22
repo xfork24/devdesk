@@ -8,13 +8,12 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 from documents import decode
+from engine_failures import EngineFailed
 from inputs import MAX_FILE, Invalid, digest, external, ocr, require
 from PIL import Image, ImageOps
 
@@ -547,7 +546,11 @@ def candidate(row, kind):
 
 
 def tesseract(path):
-    result = ocr(path.read_bytes())
+    # The crop is a valid PNG made here, so a refusal is the engine's failure.
+    try:
+        result = ocr(path.read_bytes())
+    except (Invalid, OSError) as error:
+        raise EngineFailed("Tesseract") from error
     words = [
         {**w, "confidence": w["confidence"] / 100 if w["confidence"] >= 0 else None}
         for w in result["words"]
@@ -556,6 +559,19 @@ def tesseract(path):
         "text": " ".join(w["text"] for w in words),
         "words": words,
     }
+
+
+def apple_vision(paths):
+    """Read every crop in one Vision run."""
+    try:
+        rows = json.loads(external(["swift", _SWIFT, *(str(path) for path in paths)]))
+        require(
+            isinstance(rows, list) and len(rows) == len(paths),
+            "Vision 返回的区域数量不符",
+        )
+    except (Invalid, ValueError, OSError) as error:
+        raise EngineFailed("Apple Vision") from error
+    return rows
 
 
 def align_form_regions(image, regions, reference):
@@ -638,176 +654,3 @@ def crops(name, data, regions, directory, form_frame=None):
             })
         paths.append(path)
     return paths, meta
-
-
-def recognize_page(page, paths, profile, usage, local, deadline, batch, index):
-    regions = page["regions"]
-    pending = list(range(len(regions)))
-    for sequence, provider in enumerate(profile["engines"]):
-        if not pending:
-            break
-        kind = provider["kind"]
-        key = engine_key(provider)
-        if kind in _LOCAL and key not in local:
-            local[key] = local_engine(kind)
-        elif kind == _MODEL_KIND and key not in local:
-            local[key] = load_local_model(model_engine(_MODELS[key]), deadline)
-        engine = local.get(key, provider)
-        source = {
-            k: engine.get(k)
-            for k in (
-                "provider",
-                "model",
-                "revision",
-                "deployment",
-                "model_ref",
-                "harness_ref",
-            )
-        }
-        if engine.get("extension"):
-            source["extension"] = engine["extension"]
-        source["engine"] = kind
-        swift = None
-        started = time.monotonic()
-        if kind == "apple_vision" and engine["available"] and started < deadline:
-            try:
-                swift = json.loads(
-                    external(["swift", _SWIFT, *(str(paths[i]) for i in pending)])
-                )
-                require(
-                    isinstance(swift, list) and len(swift) == len(pending),
-                    "Vision 返回的区域数量不符",
-                )
-            except (Invalid, ValueError, OSError):
-                swift = None
-        retry = []
-        for offset, i in enumerate(pending):
-            region = regions[i]
-            request_id = digest(f"{batch}/{index}/{sequence}/{i}".encode())
-            receipt = {
-                **source,
-                "request_id": request_id,
-                "key": region["key"],
-                "usage": {},
-                "reserved_micros": 0,
-            }
-            page["attempts"].append(receipt)
-            start = (
-                started if kind == "apple_vision" and offset == 0 else time.monotonic()
-            )
-            cost = engine.get("cost_micros", 0)
-            reason = None
-            if not engine.get("available", True):
-                reason = "engine_unavailable"
-            elif time.monotonic() >= deadline:
-                reason = "deadline_exceeded"
-            elif usage["reserved_micros"] + cost > usage["budget_micros"]:
-                reason = "budget_exceeded"
-            else:
-                try:
-                    if kind == "apple_vision":
-                        require(
-                            swift is not None and not swift[offset].get("error"),
-                            "Vision 调用失败",
-                        )
-                        row = swift[offset]
-                    elif kind == "tesseract":
-                        row = tesseract(paths[i])
-                    else:
-                        usage["reserved_micros"] += cost
-                        receipt["reserved_micros"] = cost
-                        row, receipt["usage"] = post_crop(
-                            engine,
-                            paths[i],
-                            request_id,
-                            max(0.1, min(15, deadline - time.monotonic())),
-                        )
-                    item = {**source, **candidate(row, kind), "request_id": request_id}
-                    region["candidates"].append(item)
-                    if not item["text"].strip():
-                        reason = "no_text"
-                    elif item["confidence"] is None and profile.get(
-                        "review_missing_confidence"
-                    ):
-                        reason = "missing_confidence"
-                    elif item["confidence"] is not None and item[
-                        "confidence"
-                    ] < profile.get("min_confidence", 0):
-                        reason = "low_confidence"
-                except urllib.error.HTTPError as failure:
-                    reason = f"http_{failure.code}"
-                except (OSError, TimeoutError):
-                    reason = "connection_failed"
-                except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-                    reason = "invalid_response"
-            receipt.update(
-                reason=reason, elapsed_ms=round((time.monotonic() - start) * 1000)
-            )
-            if reason:
-                retry.append(i)
-        pending = retry
-    for region in regions:
-        options = [item for item in region["candidates"] if item["text"].strip()]
-        region["disagreement"] = len({v["text"] for v in options}) > 1
-        # Keep all readings; the domain or human decides on conflicting values.
-        chosen = next(iter(options), None)
-        if chosen:
-            for field in (
-                "text",
-                "confidence",
-                "confidence_source",
-                "engine",
-                "request_id",
-            ):
-                region[field] = chosen[field]
-    actual = {row["engine"] for row in regions if row.get("engine")}
-    page["engine"] = (
-        next(iter(actual)) if len(actual) == 1 else "mixed" if actual else None
-    )
-    if not actual:
-        page["error"] = "未能识别此页，请查看引擎回执、补充配置或人工录入"
-
-
-def transcribe(images, regions, *, form_frame=None):
-    selected = _CONTEXT.get("selected", "local")
-    require(form_frame is None or selected == "local", "表格边框定位只支持本机默认识别")
-    profile = next((p for p in profiles() if p["id"] == selected), None)
-    require(profile and profile["engines"], "OCR 配置不可用")
-    batch = _CONTEXT.get("batch_id") or digest(os.urandom(32))
-    usage = {"budget_micros": profile.get("budget_micros", 0), "reserved_micros": 0}
-    output = []
-    local = {}
-    deadline = time.monotonic() + 68
-    for index, (name, data) in enumerate(images):
-        page = {
-            "name": name,
-            "sha256": digest(data),
-            "page": 1,
-            "attempts": [],
-            "regions": [
-                {
-                    **r,
-                    "text": "",
-                    "confidence": None,
-                    "confidence_source": "unavailable",
-                    "candidates": [],
-                }
-                for r in regions
-            ],
-        }
-        try:
-            with tempfile.TemporaryDirectory(prefix="devdesk-ocr-") as directory:
-                paths, page["image"] = crops(name, data, page["regions"], directory, form_frame)
-                recognize_page(
-                    page, paths, profile, usage, local, deadline, batch, index
-                )
-        except (Invalid, OSError, ValueError):
-            page.update(error="无法识别此图片，请检查原件或人工录入", regions=[])
-        output.append(page)
-    return {
-        "materials": output,
-        "usage": usage,
-        "profile": selected,
-        "policy_revision": _CONTEXT.get("policy_revision", "offline"),
-        "batch_id": batch,
-    }

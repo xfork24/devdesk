@@ -121,7 +121,6 @@ def workbook(data, name):
     require(name.lower().endswith(".xlsx"), "只接受 .xlsx 工作簿", name)
     check_archive(data, name)
     wb = load_workbook(io.BytesIO(data), keep_links=False)
-    require(len(wb.worksheets) <= 32, "工作表过多", name)
     for ws in wb.worksheets:
         require(
             ws.max_row <= MAX_ROWS + 512
@@ -204,10 +203,16 @@ def external(command, data=None):
         )
     except FileNotFoundError:
         raise Invalid(
-            f"缺少本机解析器 {command[0]}", code="missing_dependency"
+            f"缺少本机解析器 {command[0]}，请安装后重试", code="missing_dependency"
         ) from None
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        raise Invalid(f"{command[0]} 不能解析文件或已超时") from None
+    except subprocess.TimeoutExpired:
+        raise Invalid(
+            f"{command[0]} 没有在 15 秒内完成，本次未产生任何结果。请稍后重试；"
+            "反复超时请检查该工具或拆分文件",
+            code="dependency_unavailable",
+        ) from None
+    except subprocess.CalledProcessError:
+        raise Invalid(f"{command[0]} 不能解析文件") from None
     return run.stdout
 
 

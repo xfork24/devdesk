@@ -320,14 +320,14 @@ def read_sheet(book, data, opts):
 
 def write_sheets(book, opts):
     sheets = opts["sheets"]
-    require(isinstance(sheets, list) and 1 <= len(sheets) <= 32, "工作表数量超限")
+    require(isinstance(sheets, list) and sheets, "没有要写入的工作表")
     changes = []
     touched = set()
     for spec in sheets:
         name = text(spec["name"])
         require(1 <= len(name) <= 31, "工作表名称过长")
         sheet = book[name] if name in book.sheetnames else book.create_sheet(name)
-        require(name == sheet.title and len(book.worksheets) <= 32, "工作表重名或超限")
+        require(name == sheet.title, "工作表重名")
         require(not ("columns" in spec and "ranges" in spec), "表头须与同一区域的 rows 一起声明")
         for area in spec.get("ranges", [spec]):
             top, left = coordinate_to_tuple(area.get("start", "A1"))

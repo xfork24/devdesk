@@ -8,10 +8,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from inputs import digest, require
 from inputs import workbook as open_input_workbook
-from ocr_engines import transcribe
+from limits import RECOGNIZE
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles.numbers import is_date_format
 from openpyxl.utils import get_column_letter
+from recognition import transcribe
 
 
 def location(rect):
@@ -34,14 +35,15 @@ def location(rect):
     return rect
 
 
-def recognize(images, regions, form_frame=None):
+def recognize(images, regions, form_frame=None, batch=None):
+    """Check the whole region list, then read the part this call is given."""
     if form_frame is not None:
         location(form_frame)
     if regions is None:
         regions = [{"key": "image", "rect": [0, 0, 1, 1]}]
     require(
-        isinstance(regions, list) and 1 <= len(regions) <= 12,
-        "每张图片需指定 1 至 12 个区域",
+        isinstance(regions, list) and len(regions) >= 1,
+        "每张图片需指定至少一个区域",
     )
     names = set()
     for region in regions:
@@ -60,7 +62,15 @@ def recognize(images, regions, form_frame=None):
         )
         names.add(key)
         location(region["rect"])
-    return transcribe(images, regions, form_frame=form_frame)
+    if batch is not None:
+        first = batch["first_region"]
+        regions = regions[first : first + batch["regions"]]
+    require(
+        1 <= len(images) <= RECOGNIZE["images_per_call"]
+        and 1 <= len(regions) <= RECOGNIZE["regions_per_call"],
+        "单次引擎调用的图片或区域过多，应由平台分批",
+    )
+    return transcribe(images, regions, form_frame=form_frame, batch=batch)
 
 
 def read_workbook(name, data, selection):
@@ -136,7 +146,7 @@ def workbook(spec):
     require(isinstance(spec, dict) and set(spec) == {"sheets"}, "工作簿需要工作表定义")
     sheets = spec["sheets"]
     require(
-        isinstance(sheets, list) and 1 <= len(sheets) <= 8, "工作簿支持 1 至 8 张工作表"
+        isinstance(sheets, list) and len(sheets) >= 1, "工作簿至少需要一张工作表"
     )
     book = Workbook()
     book.remove(book.active)

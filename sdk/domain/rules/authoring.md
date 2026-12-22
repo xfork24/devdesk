@@ -45,7 +45,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
 - `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
 - 在设计、编码、独立评审使用同一份已签的 `acceptance_criteria`。跨请求状态操作 `state_get` 用 `query/query.domain.entity`，`state_put` 用 `command/domain.entity.put`，`fixed.type_ref` 须逐字等于 `entity_types` 文件中的完整键（如包 `demo` 的 `demo.batch:1`）。不能只写本地名、文件路径或省略版本。此前首次建包的签署稿若仅含裸名，只能对应同名、唯一的本包首版类型；代码与测试均使用全名。不要改变权限和业务字段。
-- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 单次 1–8 张图共用 1–12 个区域，按页序读取结果，不能按文件数重复区域。
+- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。

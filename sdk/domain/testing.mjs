@@ -88,11 +88,13 @@ export function effectProblems(effect, contract = null, mode = "none") {
         `服务契约没有授权材料操作 ${effect.operation}`);
       if (effect.operation === "recognize") {
         const { materials, regions } = effect;
-        need(Array.isArray(materials) && materials.length >= 1 && materials.length <= 8 && materials.every(text),
-          "recognize 每次需要 1–8 个输入文件 id，超出请分批");
+        // 数量没有上限：平台按引擎的单次容量分批，并按传入顺序合并结果。
+        need(Array.isArray(materials) && materials.length >= 1 && materials.every(text),
+          "recognize 需要至少一个输入文件 id");
         if (regions != null) {
-          need(Array.isArray(regions) && regions.length >= 1 && regions.length <= 12,
-            "recognize 每次共用 1–12 个区域，请按材料顺序解析各页，不要按图片数重复区域");
+          const keys = Array.isArray(regions) ? regions.map((region) => region?.key) : [];
+          need(keys.length >= 1 && keys.every(text) && new Set(keys).size === keys.length,
+            "recognize 的 regions 至少一个，key 是互不相同的文本；所有图片共用这份列表，不要按图片数重复区域");
         }
       }
       break;

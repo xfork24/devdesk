@@ -3,18 +3,17 @@ import test from "node:test";
 import { effectProblems, loadService, runService } from "../testing.mjs";
 import { contract, declaration, writePackage } from "./helpers.mjs";
 
-test("recognize 的区域表在每页复用，拒绝超出 Host 限额的效果", () => {
-  const materials = Array.from({ length: 8 }, (_, i) => "f" + i);
-  const regions = Array.from({ length: 12 }, (_, i) => ({ key: "k" + i, rect: [0, 0, 1, 1] }));
+test("recognize 接受任意数量的图片和区域，区域表在每张图复用且 key 不重复", () => {
+  const materials = Array.from({ length: 20 }, (_, i) => "f" + i);
+  const regions = Array.from({ length: 30 }, (_, i) => ({ key: "k" + i, rect: [0, 0, 1, 1] }));
   const check = (files, boxes) => effectProblems({
     kind: "material", operation: "recognize", materials: files, regions: boxes,
   });
   assert.deepEqual(check(materials, regions), []);
   assert.deepEqual(check(["f"], undefined), []);
-  assert.match(check([], regions).join(), /1–8/);
-  assert.match(check([...materials, "f8"], regions).join(), /1–8/);
-  assert.match(check(["f"], []).join(), /1–12/);
-  assert.match(check(["a", "b"], [...regions, ...regions.slice(0, 6)]).join(), /1–12/);
+  assert.match(check([], regions).join(), /至少一个输入文件/);
+  assert.match(check(["f"], []).join(), /至少一个/);
+  assert.match(check(["a", "b"], [...regions, ...regions.slice(0, 6)]).join(), /互不相同/);
 });
 
 test("测试夹具按两步文件协议逐步运行并校验 effect", async () => {
