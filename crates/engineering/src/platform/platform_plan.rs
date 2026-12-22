@@ -1383,6 +1383,27 @@ fn unaccepted_report(revision: &str, error: &Error) -> Value {
     report
 }
 
+pub(crate) fn augment_controller_recovery_guidance(snapshot: &mut Value, instances: &[Value]) {
+    if snapshot.get("failure_reporting").is_some() {
+        snapshot["failure_reporting"] = json!(
+            "执行或核对失败时，读取实际阻塞的最深子步骤，报告最新错误码、诊断、核对结果、实际尝试次数和下一步。确定未写入的技术故障按步骤额度重试。结果未知时先检查原操作。源发布例外：workflow.inspect 返回 source_publication_recovery.retry_allowed=true 时，用原 execution_id 和同一次读取的版本调用 workflow.step.retry，等待结果事件后再读取状态。该重试只允许创建绑定原提交且不存在的开发分支。pending=true 时等待；human_required=true 时停止重试，说明额度、最后一次错误及原分支和提交，让用户从团队主管待办或流程步骤确认返工。其他未知结果仅核对原操作。涉及凭据助手版本、签名、钥匙串权限或 GitHub Token 时按 Host 诊断报告，禁止索取凭据。"
+        );
+    }
+    if instances.iter().any(|i| {
+        i["delivery_reworked"] == true
+            || i["steps"].as_array().into_iter().flatten().any(|s| {
+                matches!(
+                    s["recovery"]["kind"].as_str(),
+                    Some("delivery_conflict" | "delivery_target_refresh")
+                )
+            })
+    }) {
+        snapshot["delivery_recovery"] = json!(
+            "Use the exact failed execution and current versions from workflow.inspect. For delivery_target_refresh, call workflow.step.retry to reread the target, preserve the owned PR, test the new candidate and obtain new approval. If Git then proves a conflict, the Software Architect owns impact assessment. For delivery_conflict with architect_assessment absent, call workflow.step.rework on the failed PR step without a rework object to request the original Software Architect's read-only assessment. Wait for the assessment to finish using a deadline and then inspect the same failed execution. If an authorized rework operation appears, use it and dispatch the returned execution in its workflow instance. Follow architect_assessment.verdict.plan for the approved strategy, assigned role, entry step and requested tests. A conflict or unknown external effect can stop the earlier delegation. After rework or reconciliation, inspect the current ready steps in that same instance. If there is no current active delegation covering them, grant a new segment or dispatch them before waiting. A recovered source publication does not itself dispatch the next target check. Once all steps are accepted, complete the recovered instance with workflow.complete unless an active full delegation owns completion. The parent cannot advance from finished steps alone. Follow the original test and approval gates. If ownership or business intent is still unclear, report the Architect's rationale and obtain the exact missing decision. Never retry an unchanged conflict, reuse candidate approvals, or bypass reconciliation of an unknown write."
+        );
+    }
+}
+
 #[cfg(test)]
 mod candidate_report_tests {
     use super::*;
@@ -1427,26 +1448,5 @@ mod candidate_report_tests {
         let refused = unaccepted_report("r", &err("invalid_params", "[R3] service.modes"));
         assert_eq!(refused["passed"], false);
         assert_eq!(refused["reason"], "[R3] service.modes");
-    }
-}
-
-pub(crate) fn augment_controller_recovery_guidance(snapshot: &mut Value, instances: &[Value]) {
-    if snapshot.get("failure_reporting").is_some() {
-        snapshot["failure_reporting"] = json!(
-            "执行或核对失败时，读取实际阻塞的最深子步骤，报告最新错误码、诊断、核对结果、实际尝试次数和下一步。确定未写入的技术故障按步骤额度重试。结果未知时先检查原操作。源发布例外：workflow.inspect 返回 source_publication_recovery.retry_allowed=true 时，用原 execution_id 和同一次读取的版本调用 workflow.step.retry，等待结果事件后再读取状态。该重试只允许创建绑定原提交且不存在的开发分支。pending=true 时等待；human_required=true 时停止重试，说明额度、最后一次错误及原分支和提交，让用户从团队主管待办或流程步骤确认返工。其他未知结果仅核对原操作。涉及凭据助手版本、签名、钥匙串权限或 GitHub Token 时按 Host 诊断报告，禁止索取凭据。"
-        );
-    }
-    if instances.iter().any(|i| {
-        i["delivery_reworked"] == true
-            || i["steps"].as_array().into_iter().flatten().any(|s| {
-                matches!(
-                    s["recovery"]["kind"].as_str(),
-                    Some("delivery_conflict" | "delivery_target_refresh")
-                )
-            })
-    }) {
-        snapshot["delivery_recovery"] = json!(
-            "Use the exact failed execution and current versions from workflow.inspect. For delivery_target_refresh, call workflow.step.retry to reread the target, preserve the owned PR, test the new candidate and obtain new approval. If Git then proves a conflict, the Software Architect owns impact assessment. For delivery_conflict with architect_assessment absent, call workflow.step.rework on the failed PR step without a rework object to request the original Software Architect's read-only assessment. Wait for the assessment to finish using a deadline and then inspect the same failed execution. If an authorized rework operation appears, use it and dispatch the returned execution in its workflow instance. Follow architect_assessment.verdict.plan for the approved strategy, assigned role, entry step and requested tests. A conflict or unknown external effect can stop the earlier delegation. After rework or reconciliation, inspect the current ready steps in that same instance. If there is no current active delegation covering them, grant a new segment or dispatch them before waiting. A recovered source publication does not itself dispatch the next target check. Once all steps are accepted, complete the recovered instance with workflow.complete unless an active full delegation owns completion. The parent cannot advance from finished steps alone. Follow the original test and approval gates. If ownership or business intent is still unclear, report the Architect's rationale and obtain the exact missing decision. Never retry an unchanged conflict, reuse candidate approvals, or bypass reconciliation of an unknown write."
-        );
     }
 }
