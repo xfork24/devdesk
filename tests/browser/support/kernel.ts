@@ -1,5 +1,5 @@
 import { type BrowserContext, test as base } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +7,36 @@ import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { coreWeb, domainSdk, hostBinary } from "./artifacts";
+
+function removeTestDataset(directory: string) {
+  try {
+    rmSync(directory, { recursive: true, force: true });
+  } catch (error) {
+    if (
+      process.platform !== "darwin" ||
+      !["ENOTEMPTY", "EACCES", "EPERM"].includes(
+        (error as NodeJS.ErrnoException).code ?? "",
+      )
+    )
+      throw error;
+    // Docker Desktop can leave deny-delete ACLs on mount points. Only
+    // clear leftover runtime directories in this stopped test Host, never links.
+    execFileSync("/usr/bin/find", [
+      "-P",
+      directory,
+      "-type",
+      "d",
+      "-path",
+      "*/tool-executions/*/state/runtime/*",
+      "-exec",
+      "/bin/chmod",
+      "-N",
+      "{}",
+      "+",
+    ]);
+    rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
 
 type Reply = {
   result?: Record<string, unknown>;
@@ -225,7 +255,7 @@ export const test = base.extend<Fixtures>({
           body: `${directory}\n${diagnostics}`,
           contentType: "text/plain",
         });
-      } else rmSync(directory, { recursive: true, force: true });
+      } else removeTestDataset(directory);
     }
   },
   baseURL: async ({ kernel }, use) => use(kernel.origin),
