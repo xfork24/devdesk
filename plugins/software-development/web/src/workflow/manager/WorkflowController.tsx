@@ -12,6 +12,8 @@ import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
 import { RuntimeApproval } from "./RuntimeApproval";
 import {
   InteractionQuestions,
+  ManagerResume,
+  type ResumeRuntime,
   WorkflowStepInput,
   WorkflowReasonText,
   useRuntimeRefresh,
@@ -277,7 +279,7 @@ export function WorkflowController({
       command_id: attempts.current.get(key)!.id,
     });
   }
-  async function act(method: string) {
+  async function act(method: string, runtime?: ResumeRuntime) {
     setBusy(true);
     setError("");
     try {
@@ -320,6 +322,7 @@ export function WorkflowController({
             : {}),
           ...(method === "orchestration.resume"
             ? {
+                ...(runtime ? { runtime } : {}),
                 ...(managerAgent ? { agent_ref: managerAgent } : {}),
                 ...(managerPermission
                   ? { harness_permission_ref: managerPermission }
@@ -1322,13 +1325,13 @@ export function WorkflowController({
                 仍在停止核对中，请稍候刷新，完全结束后将显示“恢复团队主管”。
               </p>
             ) : (
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => void act("orchestration.resume")}
-              >
-                恢复团队主管
-              </ActionButton>
+              <ManagerResume
+                projectId={projectId}
+                controllerId={data?.record?.id ?? ""}
+                request={request}
+                busy={busy}
+                onResume={(runtime) => act("orchestration.resume", runtime)}
+              />
             ))}
         </>
       )}

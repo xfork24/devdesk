@@ -2245,6 +2245,10 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   await page.route("**/rpc", async (route) => {
     const call = operationCall(route.request());
     if (call.method === "query.orchestration") {
+      if (call.params.view === "runtime")
+        return route.fulfill({
+          json: { jsonrpc: "2.0", id: call.id, result: { changed: false } },
+        });
       expect(call.params.root_instance_id).toBe("read-instance");
       if (failRead)
         return route.fulfill({
@@ -2317,7 +2321,7 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   await expect(manager).toContainText("协作中");
 });
 
-test("paused root manager resumes its frozen sources without configuration controls", async ({
+test("paused root manager shows the changed model before it resumes, without configuration controls", async ({
   page,
 }) => {
   const url = await fixture(page);
@@ -2325,7 +2329,30 @@ test("paused root manager resumes its frozen sources without configuration contr
   await page.route("**/rpc", async (route) => {
     const call = operationCall(route.request());
     let result: any;
-    if (call.method === "query.orchestration") {
+    if (
+      call.method === "query.orchestration" &&
+      call.params.view === "runtime"
+    ) {
+      expect(call.params.id).toBe("controller");
+      result = {
+        changed: true,
+        plan: { plan_revision_id: "plan-a" },
+        project_configuration: { id: "configuration:2" },
+        roles: [
+          {
+            role_ref: "manager-role:1",
+            role_name: "主管岗",
+            orchestrator: true,
+            changed: true,
+            from: { model_ref: "model-old:1", harness_ref: "harness-old:1" },
+            to: { model_ref: "model-new:1", harness_ref: "harness-new:1" },
+          },
+        ],
+        refusals: [],
+        waiting_for: [],
+        sessions: [],
+      };
+    } else if (call.method === "query.orchestration") {
       result = {
         record: {
           id: "controller",
@@ -2394,7 +2421,18 @@ test("paused root manager resumes its frozen sources without configuration contr
   await panel
     .getByRole("button", { name: "恢复团队主管", exact: true })
     .click();
-  await expect.poll(() => adopted).toEqual({ epoch: 3 });
+  const choice = panel.getByRole("group", { name: "选择恢复后使用的模型" });
+  await expect(choice.getByRole("row", { name: /主管岗/ })).toContainText(
+    "model-new:1 · harness-new:1",
+  );
+  expect(adopted).toBeUndefined();
+  await expect(
+    choice.getByRole("button", { name: "保持原模型恢复", exact: true }),
+  ).toBeEnabled();
+  await choice
+    .getByRole("button", { name: "按项目当前配置恢复", exact: true })
+    .click();
+  await expect.poll(() => adopted).toEqual({ epoch: 3, runtime: "project" });
   await expect(
     panel.getByRole("button", { name: "人工接管", exact: true }),
   ).toBeVisible();
