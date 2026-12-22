@@ -9,7 +9,7 @@ const PROPOSAL: &str = "software-development.workflow-platform-improvement-propo
 const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
 
 /// The Feature workflow the package ships as its default.
-fn delivery() -> &'static str {
+fn default_delivery() -> &'static str {
     static REFERENCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let defaults: Value = serde_json::from_str(include_str!(
             "../../../../plugins/software-development/catalog/defaults.json"
@@ -51,7 +51,7 @@ impl ports::DomainReader for Catalog {
         workflow: &str,
     ) -> Result<Option<DomainWorkflowBinding>> {
         assert_eq!(kind, FEATURE);
-        assert_eq!(workflow, delivery());
+        assert_eq!(workflow, default_delivery());
         Ok(Some(DomainWorkflowBinding {
             digest: "fixture-digest".into(),
             owner_type: FEATURE.into(),
@@ -210,7 +210,7 @@ fn platform_proposal_preserves_feature_attachments() {
     let policy = json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":ADMIN,
         "proposal_workflow_ref":PROPOSAL,"feedback_workflow_ref":"software-development.workflow-platform-improvement-feedback:2",
         "required_skill_refs":["builtin-devdesk-skill-platform-improvement:1"],"max_attempts":1,"failure_step":"register","failure_code":"invalid_params",
-        "platform":{"delivery_workflow_ref":delivery(),"entity_type_ref":FEATURE},"verification_cases":[]});
+        "platform":{"delivery_workflow_ref":default_delivery(),"entity_type_ref":FEATURE},"verification_cases":[]});
     e.execute_in_context(
         "workflow.improvement.configure",
         Command {
@@ -368,7 +368,7 @@ fn platform_proposal_preserves_feature_attachments() {
     let dest = runtime(&e, delivery);
     let shipment = &dest["runtime"];
     assert_eq!(shipment["owner_id"], work);
-    assert_eq!(shipment["workflow_ref"], delivery());
+    assert_eq!(shipment["workflow_ref"], default_delivery());
     assert_eq!(shipment["inputs"]["feature"], feature(&files));
     assert_eq!(
         shipment["plan"]["document"]["inputs"]["feature"]["delivery_ref"],
@@ -417,13 +417,13 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
         .unwrap()
         .to_owned();
     let defaults = &runtime::software_package_sources().1;
-    assert_eq!(defaults["workflow_ref"], delivery());
-    cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":delivery(),
+    assert_eq!(defaults["workflow_ref"], default_delivery());
+    cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":default_delivery(),
         "role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],
         "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":"rust"},
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
     let binding = Catalog
-        .workflow_binding(&project, FEATURE, delivery())
+        .workflow_binding(&project, FEATURE, default_delivery())
         .unwrap()
         .unwrap();
     let schema = Catalog
@@ -492,7 +492,7 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
                     command_id: id(),
                     target: Some(work.clone()),
                     expected_revision: Some(revision),
-                    payload: json!({"workflow_ref":delivery(),"orchestration":{"mode":"rust"}}),
+                    payload: json!({"workflow_ref":default_delivery(),"orchestration":{"mode":"rust"}}),
                 },
                 &binding,
             )
