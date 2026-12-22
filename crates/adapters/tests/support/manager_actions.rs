@@ -215,7 +215,11 @@ impl ports::Harness for Script {
     }
 }
 
-pub(super) fn managed(path: &std::path::Path, script: &Arc<Script>, graph: Value) -> (Engine, Id, Id) {
+pub(super) fn managed(
+    path: &std::path::Path,
+    script: &Arc<Script>,
+    graph: Value,
+) -> (Engine, Id, Id) {
     let mut e = engine(path);
     e.harness = script.clone();
     let root = start(&e, graph);
@@ -905,4 +909,142 @@ fn an_archived_execution_is_named_with_its_successor() {
     let error = refusal().expect("the archived execution is refused by name");
     let current = only_step(&e, &root)["id"].as_str().unwrap().to_owned();
     assert!(error["message"].as_str().unwrap().contains(&current));
+}
+
+/// The receiver stopped: the issuing step runs again and carries the receiver's reason.
+#[test]
+fn a_stopped_delegation_wakes_its_manager_with_the_reason_and_a_corrected_request() {
+    use devdesk_core::workflow_delegation::NAMESPACE;
+    let directory = tempfile::tempdir().unwrap();
+    let script = Script::new(
+        |turn| {
+            let actions = offered(turn);
+            let entry = actions["available"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["step"] == "issue")
+                .cloned();
+            match (turn.replies.len() % 2, entry) {
+                (1, _) if last_was(turn, "execution") => inspect(turn),
+                (_, Some(entry)) => call(
+                    &entry,
+                    json!({"reason":"停因是用例预期与已签规则矛盾，按已签规则改预期后重发"}),
+                ),
+                (_, None) if last_was(turn, "cursor") => Move::End,
+                (_, None) => call(&actions["wait"], json!({"summary":"等待受托方"})),
+            }
+        },
+        |_, _| {
+            json!({"status":"completed","summary":"已发出","outputs":{"result":{"sent":true}}})
+                .to_string()
+        },
+    );
+    let (e, root, _) = managed(
+        directory.path(),
+        &script,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            agent_step("issue", ANALYST, json!({})),
+            {"key":"join","name":"join","stage":"work","executor":{"type":"control"},
+                "dependencies":["issue"],"tags":["delegation-join"]}]}),
+    );
+    let first = only_step(&e, &root)["id"].clone();
+    let ticket = |status: &str, report: Value| {
+        json!({"id":"ticket","root":root,"member":root,"execution":first,"status":status,
+            "request":{"request_key":"build","revision":1,"entry":"receiver"},
+            "report":report,"deadline":u64::MAX})
+    };
+    let row = e
+        .store
+        .extension_state_put(
+            NAMESPACE,
+            "out:ticket",
+            Some(0),
+            &ticket("running", Value::Null),
+        )
+        .unwrap();
+    e.store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("root:{root}"),
+            Some(0),
+            &json!({"pending":["ticket"],"latest_by_key":{"build":{"id":"ticket","revision":1}}}),
+        )
+        .unwrap();
+    let id = records(&e, "workflow_controller")[0].id.clone();
+    drive_until(&e, || {
+        controller(&e, &id)["run_state"] == "waiting"
+            && only_step(&e, &root)["status"] == "completed"
+    });
+    e.store
+        .extension_state_put(
+            NAMESPACE,
+            "out:ticket",
+            Some(row.revision),
+            &ticket(
+                "failed",
+                json!({"status":"failed","reason":"第 3 条用例预期与已签规则矛盾"}),
+            ),
+        )
+        .unwrap();
+    drive_until(&e, || only_step(&e, &root)["round"] == 2);
+    assert_eq!(only_step(&e, &root)["round"], 2);
+    let offer = script
+        .wakeups()
+        .into_iter()
+        .flat_map(|wakeup| {
+            wakeup["possible_actions"]["available"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .find(|entry| entry["kind"] == "delegation_stopped")
+        .expect("the stop reaches the manager with its next move");
+    assert_eq!(
+        offer["corrected_request"]["previous_attempt"]["stopped_because"],
+        "第 3 条用例预期与已签规则矛盾"
+    );
+}
+
+#[test]
+fn an_unread_message_stops_an_apply_that_rests_on_an_older_preview() {
+    let directory = tempfile::tempdir().unwrap();
+    let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let open = released.clone();
+    let script = Script::new(
+        move |turn| {
+            if !open.load(std::sync::atomic::Ordering::SeqCst) || !turn.replies.is_empty() {
+                return Move::Hold;
+            }
+            let mut arguments = offered(turn)["available"][0]["arguments"].clone();
+            for key in ["step", "execution_id", "expected_step_revision"] {
+                arguments.as_object_mut().unwrap().remove(key);
+            }
+            arguments["preview_hash"] = json!("preview");
+            arguments["changeset"] = json!({"plan_revision_id":arguments["plan_revision_id"],"reason":"r","operations":[{"type":"remove_step","node_id":"node"}]});
+            Move::Call("workflow.change.apply".into(), arguments)
+        },
+        |_, _| unreachable!(),
+    );
+    let (e, _, id) = managed(directory.path(), &script, document());
+    drive_until(&e, || !script.wakeups().is_empty());
+    drive(&e, 4);
+    let row = controller(&e, &id);
+    cmd(
+        &e,
+        "orchestration.input",
+        Some(&id),
+        json!({"epoch":row["epoch"],"input":"范围有变"}),
+    )
+    .unwrap();
+    released.store(true, std::sync::atomic::Ordering::SeqCst);
+    script.release();
+    let refusal = || {
+        let turns = script.turns.lock().unwrap();
+        turns.values().next()?.replies.first()?.error.clone()
+    };
+    drive_until(&e, || refusal().is_some());
+    let error = refusal().unwrap();
+    assert_eq!(error["code"], "preview_outdated", "{error}");
+    assert_eq!(error["waiting_messages"]["count"], 1);
 }

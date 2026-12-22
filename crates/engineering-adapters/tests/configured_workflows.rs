@@ -2148,6 +2148,8 @@ fn an_unparseable_agent_reply_leaves_a_bounded_diagnostic_and_a_resume_hint() {
                 {"key":"prepare","name":"撰写方案","stage":"work",
                  "executor":{"type":"agent","role_ref":role["id"]},
                  "task_instructions":"撰写方案。",
+                 // One turn only, so the reply fails instead of being corrected in the session.
+                 "budget":{"timeout_seconds":300,"max_turns":1,"retry_limit":2},
                  "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
             ]
         }),

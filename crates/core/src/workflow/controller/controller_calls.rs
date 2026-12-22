@@ -471,6 +471,15 @@ impl Engine {
             // The operation may have completed between inspection and wait.
             result["service_status"] = current;
         }
+        if status == "waiting"
+            && let Some(reason) = self.manager_actions(&row.id, &controller, None)?.stop
+        {
+            controller.run_state = "needs_attention".into();
+            controller.reason.clone_from(&reason);
+            controller.wait_deadline = None;
+            result["status"] = json!("stopped");
+            result["reason"] = json!(reason);
+        }
         if !pending_dispatch.is_empty() {
             result["pending_dispatch"] = json!(pending_dispatch);
             result["guidance"] = json!(
@@ -1181,13 +1190,30 @@ impl Engine {
             } else {
                 call.data["error"].clone()
             };
+            // Calls refused before they became actions carry no notice yet. Sample it with
+            // the first reply and keep it, so that a repeated delivery is the same reply.
+            let notice = match &call.data["waiting_messages"] {
+                Value::Null => {
+                    let id = format!("controller-reply-grant:{}", call.id);
+                    let replied = one(self.store.as_ref(), "governance", &id)?;
+                    if replied.value.is_some() {
+                        let receipt = restored(self, &replied)?.data["receipt"].clone();
+                        receipt[if success {
+                            "structured_content"
+                        } else {
+                            "error"
+                        }]["waiting_messages"]
+                            .clone()
+                    } else {
+                        crate::controller_messages::waiting_notice(self, &call)?
+                    }
+                }
+                sampled => sampled.clone(),
+            };
             if let Some(result) = value.as_object_mut()
-                && !call.data["waiting_messages"].is_null()
+                && !notice.is_null()
             {
-                result.insert(
-                    "waiting_messages".into(),
-                    call.data["waiting_messages"].clone(),
-                );
+                result.insert("waiting_messages".into(), notice);
             }
             let receipt = ToolReceipt {
                 invocation_id: call.id.clone(),

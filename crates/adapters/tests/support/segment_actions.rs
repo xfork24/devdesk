@@ -982,6 +982,8 @@ fn step_session_resumes_after_restart_with_two_failures_and_their_feedback() {
     step["executor"] = json!({"type":"agent","role_ref":"software-development.role-analyst:2"});
     step["task_instructions"] = json!("Verify the source reference and submit the result.");
     step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    // One turn per session: a defective reply ends the round instead of being corrected in it.
+    step["budget"] = json!({"timeout_seconds":600,"max_turns":1,"retry_limit":5});
     let root = start(&e, doc);
     let mut logical = Value::Null;
     let mut sessions = BTreeSet::new();
