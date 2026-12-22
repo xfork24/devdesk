@@ -81,33 +81,18 @@ test("主管单轮协调超时位于编排 Agent 右侧并随项目配置保存"
   await expect(timeout).toHaveValue("45");
 });
 
-test("D09 探索豁免要重新确认改过的理由，签署回执绑定当前项目", async ({
-  page,
-}) => {
+test("没有回归入口的项目写明会跳过回归，保存和重载后一致", async ({ page }) => {
   await page.goto("/");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
-    payload: { title: "探索回归", repository: "fixture/review-waiver" },
+    payload: { title: "没有回归入口", repository: "fixture/no-regression" },
   });
   await page.goto(`/?tab=projects&project_id=${project.id}`);
   const panel = page.getByRole("region", { name: "项目配置" });
   const tests = panel.getByRole("group", { name: "项目测试", exact: true });
   const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
-  await expect(tests).toContainText("未配置，正式交付无法启动");
-  await tests.getByRole("checkbox", { name: /仅申请项目回归豁免/ }).check();
-  const reason = tests.getByRole("textbox", { name: "豁免理由", exact: true });
-  const consent = tests.getByRole("checkbox", {
-    name: /我确认签署此探索项目的回归豁免/,
-  });
-  await reason.fill("试验新仓库");
-  await consent.check();
-  await reason.fill("仅验证空仓库集成");
-  await expect(consent).not.toBeChecked();
-  await save.click();
-  await expect(
-    page.getByText(/请为本项目明确签署探索回归豁免及理由/).first(),
-  ).toBeVisible();
-  await consent.check();
+  const skipped = "未配置（执行时将自动跳过回归步骤）";
+  await expect(tests).toContainText(skipped);
   await save.click();
   await expect(save.locator("..").getByRole("status")).toContainText(
     "项目配置已保存",
@@ -117,19 +102,9 @@ test("D09 探索豁免要重新确认改过的理由，签署回执绑定当前�
   });
   expect(saved.configuration.data.test_configuration).toMatchObject({
     regression: null,
-    waiver: {
-      mode: "exploration",
-      reason: "仅验证空仓库集成",
-      authorization: {
-        project_id: project.id,
-        subject_id: expect.stringMatching(/\S/),
-        command_id: expect.stringMatching(/\S/),
-      },
-    },
   });
   await page.reload();
-  await expect(tests).toContainText("探索回归豁免，未执行");
-  await expect(consent).not.toBeChecked();
+  await expect(tests).toContainText(skipped);
 });
 
 test("Standard 决定入口，项目覆盖保存来源与差异并在重载后恢复", async ({
@@ -195,7 +170,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   await expect(save).toBeEnabled();
   await expect(
     panel.getByRole("group", { name: "项目测试", exact: true }),
-  ).toContainText("未配置，正式交付无法启动");
+  ).toContainText("未配置（执行时将自动跳过回归步骤）");
   await expect(
     panel.getByLabel("项目测试配置", { exact: true }),
   ).not.toBeVisible();
@@ -207,7 +182,8 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     page.getByText("可恢复领域默认配置", { exact: true }),
   ).toHaveCount(0);
   const statusLine = page.locator(".sd-project-status");
-  await expect(statusLine).toContainText("项目配置：待保存或调整");
+  // A project without a regression entry is complete: the step is skipped.
+  await expect(statusLine).toContainText("项目配置：已保存且有效");
   await expect(statusLine).toHaveCSS("margin-top", "0px");
   await expect(statusLine).toHaveCSS("margin-bottom", "0px");
   await expect(panel.getByText(/^当前 Standard：/)).toHaveCount(0);
@@ -238,12 +214,14 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   );
   await save.click();
   await expect(statusLine).toContainText("项目配置：已保存且有效");
-  const configured = await rpc(page, "query.project_configuration", {
-    project_id: project.id,
-  });
-  expect(
-    configured.configuration.data.test_configuration.regression,
-  ).toMatchObject(regression);
+  await expect
+    .poll(async () => {
+      const { configuration } = await rpc(page, "query.project_configuration", {
+        project_id: project.id,
+      });
+      return configuration.data.test_configuration.regression;
+    })
+    .toMatchObject(regression);
   const sandbox = await rpc(page, "query.configuration_index", {
     kind: "sandbox",
     project_id: project.id,
@@ -372,9 +350,13 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     defaults.standard_ref,
   );
   await panel.getByText("项目覆盖（1 项）", { exact: true }).click();
-  await expect(
-    panel.getByText(`${spec.id} → ${replacement.id}`, { exact: true }),
-  ).toBeVisible();
+  // Each side of the override names its revision and links to it.
+  for (const text of [spec.id, `→ ${replacement.id}`])
+    await expect(panel.getByText(text).first()).toBeVisible();
+  for (const reference of [spec.id, replacement.id])
+    await expect(
+      panel.getByRole("link", { name: `查看 ${reference}`, exact: true }),
+    ).toBeVisible();
   await expect(save).toBeEnabled();
   await expect(panel.getByText(/^当前项目快照：/)).toHaveCount(0);
   await expect(panel.getByLabel("默认启动入口")).toHaveCount(0);

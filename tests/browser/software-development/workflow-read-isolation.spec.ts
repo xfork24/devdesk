@@ -1252,11 +1252,13 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   await childCollaboration
     .getByRole("button", { name: "恢复团队主管", exact: true })
     .click();
-  expect(commands.at(-1).params).toMatchObject({
-    target: "shared-controller",
-    expected_revision: 3,
-    payload: { epoch: 7 },
-  });
+  await expect
+    .poll(() => commands.at(-1)?.params)
+    .toMatchObject({
+      target: "shared-controller",
+      expected_revision: 3,
+      payload: { epoch: 7 },
+    });
   await expect(
     mainCollaboration.getByRole("button", { name: "人工接管", exact: true }),
   ).toBeVisible();
