@@ -348,6 +348,18 @@ pub trait PullRequests: Send + Sync {
     fn delivery_merge_ready(&self, _request: &ChangeRequestMergeRequest) -> Result<bool> {
         Err(err("unsupported", "PR 适配器未实现远端门禁观察"))
     }
+    /// Only for delegated domain deliveries. Pending runs have no receipt yet.
+    fn domain_delivery_ci(
+        &self,
+        _repository: &str,
+        _branch: &str,
+        _revision: &str,
+    ) -> Result<Option<Value>> {
+        Err(err(
+            "unsupported",
+            "PR 适配器未实现领域交付的目标分支 CI 核验",
+        ))
+    }
     fn identity(&self) -> String;
     fn ensure(&self, request: &ChangeRequestParams) -> Result<ChangeRequestReceipt>;
     fn read(&self, request: &ChangeRequestParams) -> Result<ChangeRequestReceipt>;

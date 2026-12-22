@@ -137,7 +137,47 @@ pub(super) fn validate_regression(test: &Value, revision: &str) -> Result<()> {
     Ok(())
 }
 
-fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
+// Reused archives and deliveries started before the CI gate was installed
+// must also have an actual successful run on the published revision.
+pub(super) fn require_published_ci(
+    root: &Path,
+    repo: &str,
+    branch: &str,
+    revision: &str,
+) -> Result<Value> {
+    github::GitHubPullRequests::new(root)?
+        .final_domain_ci(repo, branch, revision)?
+        .ok_or_else(|| err("blocked",format!("尚未取得 {repo} {branch} {revision} 的 GitHub Actions 成功回执，请检查托管工作流并在完成后重试")))
+}
+
+fn check_published_ci(root: &Path, merge: &Value, commit: &str) -> Result<()> {
+    let pr = &merge["pull_request"];
+    let repository = value(pr, "repository")?;
+    let branch = value(pr, "base_branch")?;
+    if let Some(ci) = merge.get("github_actions") {
+        require(
+            ci["sha"] == commit
+                && ci["repository"] == repository
+                && ci["branch"] == branch
+                && ci["workflow"] == github_delivery::actions::WORKFLOW
+                && ci["runs"].as_array().is_some_and(|runs| {
+                    runs.iter().any(|run| {
+                        run["event"] == "push"
+                            && run["conclusion"] == "success"
+                            && run["run_id"].is_u64()
+                            && run["attempt"].is_u64()
+                            && run["job_id"].is_u64()
+                    })
+                }),
+            "领域 CI 回执与已合入的仓库、分支或提交不符",
+        )?;
+    } else {
+        require_published_ci(root, repository, branch, commit)?;
+    }
+    Ok(())
+}
+
+fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
     let h = WorkflowHeaderFacts::read(target, value(report, "root")?)?;
     let runtime = &h.instance;
     require(
@@ -148,6 +188,7 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
     )?;
     let merge = receipt(target, &report["outputs"]["result"], "git.delivery.merge")?;
     let commit = validate_merge(&merge)?;
+    check_published_ci(root, &merge, commit)?;
     let regression = |kind: &str, revision: &str| -> Result<Value> {
         // A workflow composed at run time declares no evidence table. Its regressions are the
         // platform `tests.project` receipts, found by the exact revision each one tested.
@@ -212,7 +253,7 @@ pub(super) fn export(
     directory: &str,
     destination: &Path,
 ) -> Result<Value> {
-    let mut proof = evidence(engine, ticket, report)?;
+    let mut proof = evidence(root, engine, ticket, report)?;
     let project = value(&ticket["request"], "destination")?;
     let commit = value(&proof, "commit")?;
     let export = export_tree(root, project, commit, directory, destination)?;
@@ -277,6 +318,25 @@ pub(super) fn export_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn handoff_requires_ci_proof_for_the_actual_merged_commit() {
+        let sha = "b".repeat(40);
+        let mut merge = json!({
+            "pull_request":{"repository":"owner/repo","base_branch":"main"},
+            "github_actions":{"repository":"owner/repo","branch":"main","sha":sha,
+                "workflow":".github/workflows/devdesk.yml",
+                "runs":[{"event":"push","conclusion":"success","run_id":1,"attempt":2,"job_id":3}]}
+        });
+        let root = Path::new(".");
+        check_published_ci(root, &merge, &sha).unwrap();
+        assert!(check_published_ci(root, &merge, &"a".repeat(40)).is_err());
+        merge["github_actions"]["runs"][0]["event"] = json!("pull_request");
+        assert!(check_published_ci(root, &merge, &sha).is_err());
+        merge["github_actions"]["runs"][0]["event"] = json!("push");
+        merge["github_actions"]["runs"][0]["conclusion"] = json!("skipped");
+        assert!(check_published_ci(root, &merge, &sha).is_err());
+    }
+
     #[test]
     fn a_signed_baseline_must_equal_the_recorded_mainline_head() {
         let head = "a".repeat(40);

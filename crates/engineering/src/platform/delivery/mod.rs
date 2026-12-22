@@ -57,6 +57,12 @@ pub(crate) enum DeliveryAction {
         operation: Id,
     },
 }
+impl DeliveryAction {
+    pub(crate) fn requires_domain_ci(&self) -> bool {
+        matches!(self, Self::Merge { publication, .. } | Self::Sync { publication, .. }
+            if publication.projection.as_ref().is_some_and(|p| p.domain_package_path.is_some()))
+    }
+}
 /// The SDK refused the candidate before any external action. Nothing was applied, and the
 /// refusal is deterministic, so reconciliation may settle it as not applied.
 pub(crate) const CANDIDATE_REFUSED: &str = "candidate_check_failed";
@@ -978,6 +984,16 @@ impl Eng<'_> {
                     "源工作版本已变化，旧交付失效",
                 )?;
                 let request = delivery_merge_request(context, publication)?;
+                // After a grant only observe its original receipt. Do not mistake a
+                // later candidate check for proof that a prior merge never happened.
+                let granted = action.requires_domain_ci()
+                    && one(
+                        self.store.as_ref(),
+                        "governance",
+                        &format!("platform-publish-stage:{}:merge", effect.id),
+                    )?
+                    .value
+                    .is_some();
                 // Never repeat validation during reconciliation of an already
                 // granted merge. Inspecting its remote effect must remain possible.
                 // Nothing is staged before the first remote stage. A candidate the SDK refuses
@@ -989,7 +1005,9 @@ impl Eng<'_> {
                 )?
                 .value
                 .is_none();
-                if (!inspect || untouched)
+                // The test-status grant already proves SDK validation for this
+                // frozen candidate. Polling Actions must not rebuild the package.
+                if (untouched || (!inspect && !action.requires_domain_ci()))
                     && let Some(reader) = &self.domain_reader
                 {
                     reader
@@ -1008,10 +1026,12 @@ impl Eng<'_> {
                 {
                     return Ok(None);
                 }
-                let adapter = self
-                    .pull_requests()
-                    .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?;
-                if !adapter.delivery_merge_ready(&request)? {
+                if !granted
+                    && !self
+                        .pull_requests()
+                        .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?
+                        .delivery_merge_ready(&request)?
+                {
                     return Ok(None);
                 }
                 let Some(value) = stage("merge", PublishAction::DeliveryMerge(request))? else {
@@ -1049,6 +1069,30 @@ impl Eng<'_> {
                     .merge_commit
                     .as_ref()
                     .ok_or_else(|| err("adapter_contract", "远端缺少合入 SHA"))?;
+                let ci = if action.requires_domain_ci() {
+                    // Rebase can change the SHA. Even for a fast-forward, the candidate
+                    // push and target push are different runs. Preserve the merge receipt
+                    // on failure so reconciliation can resume here without another write.
+                    let result = self
+                        .pull_requests()
+                        .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?
+                        .domain_delivery_ci(&receipt.repository, &receipt.base_branch, revision)
+                        .map_err(|error| {
+                            err(
+                                "needs_reconciliation",
+                                format!(
+                                    "远端已合入 {revision}，交付暂停。{}。请核对原合入并继续同步",
+                                    error.message
+                                ),
+                            )
+                            .technical_unknown()
+                            .with_context("domain target CI", json!({"cause":error}))
+                        })?;
+                    let Some(proof) = result else { return Ok(None) };
+                    Some(proof)
+                } else {
+                    None
+                };
                 let id = stable_object_id(self.store.as_ref(), op, "sync")?;
                 if !self.git().delivery_sync_ready(
                     context,
@@ -1091,9 +1135,11 @@ impl Eng<'_> {
                     synchronized["synchronized"] == true && synchronized["revision"] == *revision,
                     "本地同步未完成",
                 )?;
-                Ok(Some(
-                    json!({"revision":revision,"publication":publication,"pull_request":receipt,"synchronized":true,"sync":synchronized,"operation_id":op}),
-                ))
+                let mut completion = json!({"revision":revision,"publication":publication,"pull_request":receipt,"synchronized":true,"sync":synchronized,"operation_id":op});
+                if let Some(proof) = ci {
+                    completion["github_actions"] = proof;
+                }
+                Ok(Some(completion))
             }
         }
     }

@@ -255,7 +255,14 @@ impl PlatformExtension for EngineeringPlatformExtension {
         revision: &str,
     ) -> Result<Value> {
         let branch = connection["mainline"].as_str().unwrap_or("main");
-        handoff::verify_published(root, project, branch, revision)
+        let mut published = handoff::verify_published(root, project, branch, revision)?;
+        if published["contains"] == true {
+            let repository =
+                normalize_repository_name(connection["repository"].as_str().unwrap_or_default())?;
+            published["github_actions"] =
+                handoff::require_published_ci(root, &repository, branch, revision)?;
+        }
+        Ok(published)
     }
 
     fn id(&self) -> &str {

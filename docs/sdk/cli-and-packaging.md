@@ -111,6 +111,10 @@ node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-model
 - 示例服务、共享库不放进模板，用 `add-service`、`add-shared` 按需生成。`add-service` 生成 `service.json`、`src/handler.mjs`、`fixtures/ok.json` 与 `fixtures/empty.json`、`tests/handler.test.mjs` 和 `CHANGELOG.md`，并在 `domain.json` 登记 `runtime.handlers.<id>.process.entry` 和业务。
 - 模板的托管文件与包 id 无关，所以哈希固定。领域接入新建 GitHub 仓库时，Host 把同一份模板作为首个提交写入（`engineering-adapters` 内嵌 `sdk/domain/templates/package-v3/`，仓库名作为临时包 id）。改了模板或规则后，维护者运行 `devdesk-domain template refresh-sdk` 刷新模板目录里的 `AGENTS.md` 和 `.devdesk/template.json`，然后运行 `./scripts/release/package.sh sdk-template` 刷新构建 SDK 和校验文件。将这两个文件一同提交。SDK 测试和 Rust 测试会核对模板和建仓内容。
 
+领域接入或修改服务时，平台在合入前核对候选分支的 `push` 和 `pull_request` 两次 GitHub Actions。合入后，平台按目标分支和实际合入 SHA 再核对一次 `push`。每次都要求托管工作流 `.github/workflows/devdesk.yml` 和本次运行的 `ci` 作业成功。发布凭据需要 Actions 读取权限。仓库的其他分支保护规则继续生效。
+
+运行排队或执行期间，流程等待原提交的结果。合入前 CI 失败可在 GitHub 重跑后重试原步骤。目标分支 CI 失败会暂停交付，重跑成功后核对原合入并继续同步。复用历史成果也会核对目标提交。首次建仓可单独提交模板，每次申请在主干合入一个业务提交。
+
 克隆 v3 仓库后，使用 Bash、Node.js 24+ 和 Python 3.12+ 直接运行 `./build.sh`。若缺少 Python 校验依赖，脚本在临时虚拟环境中按锁定哈希安装，需要访问包索引或镜像。预装校验依赖后可离线运行。显式设置的 `DEVDESK_SDK` 优先。详见 [v3 构建说明](../../sdk/domain/templates/package-v3/BUILD.md)。
 
 v3 的构建：

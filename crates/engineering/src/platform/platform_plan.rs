@@ -792,7 +792,16 @@ impl Eng<'_> {
                 Ok(terminal(self.drive_platform_publish(effect, &action)))
             }
             EngineeringPlatformAction::Delivery(delivery) => {
-                Ok(terminal(self.drive_delivery(effect, delivery, false)))
+                let result =
+                    self.drive_delivery(effect, delivery, delivery.requires_domain_ci() && !active);
+                // A terminal null observation would be replayed forever by recovery.
+                if delivery.requires_domain_ci() && matches!(result, Ok(None)) {
+                    return Ok(EnginePlatformOutcome {
+                        phase: "start",
+                        result,
+                    });
+                }
+                Ok(terminal(result))
             }
             EngineeringPlatformAction::Test { request: test, .. } => {
                 if fresh {
@@ -1178,7 +1187,7 @@ impl Eng<'_> {
         };
         let delivery = matches!(&action, EngineeringPlatformAction::Delivery(action) if matches!(
             (action.as_ref(), error.code.as_str()),
-            (DeliveryAction::Merge { .. }, "stale_target" | CANDIDATE_REFUSED)
+            (DeliveryAction::Merge { .. }, "stale_target" | CANDIDATE_REFUSED | "domain_ci_blocked")
                 | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
                 | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
                 | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)

@@ -7,6 +7,8 @@ use crate::github::{
 };
 use std::time::Duration;
 use std::{cell::RefCell, process::Command};
+#[path = "actions.rs"]
+pub(crate) mod actions;
 const CHECK: &str = "devdesk/merge-regression";
 fn rejected_by_remote_gate(value: &Value) -> bool {
     let code = value["status"]
@@ -330,6 +332,14 @@ impl GitHubPullRequests {
             client.delivery_merge(request, inspect)
         })?;
         attach_evidence(receipt, evidence, true)
+    }
+    pub(crate) fn final_domain_ci(
+        &self,
+        repository: &str,
+        branch: &str,
+        revision: &str,
+    ) -> Result<Option<Value>> {
+        self.with_delivery(|client| client.domain_ci(repository, branch, revision, None))
     }
     fn with_delivery<T>(
         &self,
@@ -811,7 +821,8 @@ impl DeliveryClient<'_> {
                 err("stale_target", "目标已推进，必须重新合并回归及审核").technical_not_applied()
             );
         }
-        Ok(row["mergeable"] == true
+        Ok(self.candidate_ci_ready(&r.request)?
+            && row["mergeable"] == true
             && ["clean", "unstable"].contains(&row["mergeable_state"].as_str().unwrap_or("")))
     }
     pub(crate) fn delivery_merge(
@@ -844,6 +855,14 @@ impl DeliveryClient<'_> {
             }
             if inspect {
                 return Ok(None);
+            }
+            // A new run can supersede a green result between polling and the write grant.
+            if !self.candidate_ci_ready(&r.request)? {
+                return Err(err(
+                    "domain_ci_blocked",
+                    "GitHub Actions 已重新运行，待通过后重试本次合入",
+                )
+                .technical_not_applied());
             }
             require(row["mergeable"] == true && ["clean","unstable"].contains(&row["mergeable_state"].as_str().unwrap_or("")),"GitHub 现有合并规则尚未满足；等待 required checks、评审或其他仓库门禁")
                 .map_err(|error|error.technical_not_applied().with_context("GitHub PR merge gates",json!({"repository":r.request.repository,"number":receipt.number,"mergeable":row["mergeable"],"mergeable_state":row["mergeable_state"]})))?;
@@ -1011,6 +1030,164 @@ mod tests {
     }
     fn candidate(request: &ChangeRequestParams) -> Value {
         json!({"parents":[{"sha":request.expected_target}],"tree":{"sha":"tested-tree"}})
+    }
+    fn domain_merge() -> ChangeRequestMergeRequest {
+        let mut request = request();
+        request.projection = Some(DeliveryProjection {
+            source_revision: "f".repeat(40),
+            target_revision: request.expected_target.clone(),
+            validation_paths: vec![],
+            domain_package_path: Some(".".into()),
+        });
+        ChangeRequestMergeRequest {
+            request,
+            tree: "tested-tree".into(),
+            merge_revision: None,
+        }
+    }
+    fn ci_run(id: u64, branch: &str, sha: &str, event: &str) -> Value {
+        json!({"id":id,"run_attempt":2,"status":"completed","conclusion":"success",
+          "event":event,"head_branch":branch,"head_sha":sha,"pull_requests":[],
+          "head_repository":{"full_name":"owner/repo"},"path":".github/workflows/devdesk.yml"})
+    }
+    fn ci_job(run: u64, sha: &str) -> Value {
+        json!({"id":42,"name":"ci","run_id":run,"run_attempt":2,"head_sha":sha,"status":"completed","conclusion":"success"})
+    }
+
+    #[test]
+    fn domain_ci_requires_both_events_and_rechecks_before_writing_even_on_unprotected_main() {
+        let merge = domain_merge();
+        let r = &merge.request;
+        let push = ci_run(1, &r.head_branch, &r.candidate, "push");
+        let pull = ci_run(2, &r.head_branch, &r.candidate, "pull_request");
+        let runs = RefCell::new(vec![push.clone()]);
+        let api = |method: &str, path: &str, _: Option<Value>| {
+            assert_eq!(method, "GET", "no remote write permitted: {path}");
+            match path {
+                p if p.contains("/git/commits/") => Ok(candidate(r)),
+                "repos/owner/repo/pulls/7" => Ok(pr(r, false, "unstable")),
+                "repos/owner/repo/branches/main" => {
+                    Ok(json!({"protected":false,"commit":{"sha":r.expected_target}}))
+                }
+                p if p.contains("/actions/runs?") => {
+                    assert!(p.contains(&format!(
+                        "head_sha={}&branch=devdesk%2Fcandidates%2F",
+                        r.candidate
+                    )));
+                    Ok(json!({"total_count":runs.borrow().len(),"workflow_runs":*runs.borrow()}))
+                }
+                "repos/owner/repo/actions/runs/1/attempts/2/jobs" => {
+                    Ok(json!({"jobs":[ci_job(1,&r.candidate)]}))
+                }
+                "repos/owner/repo/actions/runs/2/attempts/2/jobs" => {
+                    Ok(json!({"jobs":[ci_job(2,&r.candidate)]}))
+                }
+                _ => panic!("unexpected {path}"),
+            }
+        };
+        let client = DeliveryClient { api: &api };
+        assert!(!client.delivery_ready(&merge).unwrap());
+        runs.borrow_mut().push(pull.clone());
+        assert!(client.delivery_ready(&merge).unwrap());
+        let mut newer = pull;
+        newer["id"] = json!(3);
+        newer["status"] = json!("in_progress");
+        runs.borrow_mut().push(newer.clone());
+        assert!(!client.delivery_ready(&merge).unwrap());
+        assert_eq!(
+            client.delivery_merge(&merge, false).unwrap_err().code,
+            "domain_ci_blocked"
+        );
+        for conclusion in ["failure", "cancelled", "skipped", "timed_out", "neutral"] {
+            newer["status"] = json!("completed");
+            newer["conclusion"] = json!(conclusion);
+            runs.borrow_mut()[2] = newer.clone();
+            let e = client.delivery_ready(&merge).unwrap_err();
+            assert!(e.message.contains(conclusion));
+            assert_eq!(
+                e.execution_failure.unwrap().effect,
+                ExecutionFailureEffect::NotApplied
+            );
+            assert_eq!(
+                client.delivery_merge(&merge, false).unwrap_err().code,
+                "domain_ci_blocked"
+            );
+        }
+        runs.borrow_mut().pop();
+        runs.borrow_mut()[0]["conclusion"] = json!("failure");
+        assert!(client.delivery_ready(&merge).is_err());
+        runs.borrow_mut()[0] = push;
+        assert!(client.delivery_ready(&merge).unwrap());
+    }
+
+    #[test]
+    fn domain_target_ci_binds_actual_sha_branch_workflow_and_latest_job_attempt() {
+        let revision = "e".repeat(40);
+        let run = ci_run(9, "main", &revision, "push");
+        let job = ci_job(9, &revision);
+        let check = |row: Value, job: Value| {
+            let api = |method: &str, path: &str, _: Option<Value>| {
+                assert_eq!(method, "GET");
+                if path
+                    == format!(
+                        "repos/owner/repo/actions/runs?head_sha={revision}&branch=main&per_page=100"
+                    )
+                {
+                    return Ok(json!({"workflow_runs":[row],"total_count":1}));
+                }
+                assert_eq!(path, "repos/owner/repo/actions/runs/9/attempts/2/jobs");
+                Ok(json!({"jobs":[job]}))
+            };
+            DeliveryClient { api: &api }.domain_ci("owner/repo", "main", &revision, None)
+        };
+        for (key, value) in [
+            ("head_sha", json!("a".repeat(40))),
+            ("head_branch", json!("devdesk/candidates/a")),
+            ("event", json!("pull_request")),
+            ("path", json!(".github/workflows/unrelated.yml")),
+            ("head_repository", json!({"full_name":"fork/repo"})),
+            ("status", json!("queued")),
+        ] {
+            let mut row = run.clone();
+            row[key] = value;
+            assert!(check(row, job.clone()).unwrap().is_none());
+        }
+        for (key, value) in [
+            ("name", json!("other")),
+            ("conclusion", json!("skipped")),
+            ("head_sha", json!("a".repeat(40))),
+            ("run_id", json!(8)),
+            ("run_attempt", json!(1)),
+        ] {
+            let mut invalid = job.clone();
+            invalid[key] = value;
+            assert!(check(run.clone(), invalid).is_err());
+        }
+        let proof = check(run, job).unwrap().unwrap();
+        assert_eq!(proof["sha"], revision);
+        assert_eq!(proof["runs"][0]["attempt"], 2);
+    }
+
+    #[test]
+    fn unreadable_domain_ci_fails_closed_but_does_not_block_merge_observation_or_generic_delivery()
+    {
+        let merge = domain_merge();
+        let r = &merge.request;
+        let api = |method: &str, path: &str, _: Option<Value>| match (method, path) {
+            ("GET", p) if p.contains("/actions/") => Err(err("forbidden", "denied")),
+            ("GET", p) if p.contains("/git/commits/") => Ok(candidate(r)),
+            ("GET", "repos/owner/repo/pulls/7") => Ok(pr(r, true, "clean")),
+            _ => panic!("unexpected {method} {path}"),
+        };
+        let client = DeliveryClient { api: &api };
+        assert_eq!(
+            client.candidate_ci_ready(r).unwrap_err().code,
+            "domain_ci_blocked"
+        );
+        assert!(client.delivery_merge(&merge, true).unwrap().unwrap().merged);
+        let mut ordinary = r.clone();
+        ordinary.projection.as_mut().unwrap().domain_package_path = None;
+        assert!(client.candidate_ci_ready(&ordinary).unwrap());
     }
     #[test]
     fn d10_ambiguous_or_inactive_pr_details_never_reach_a_write() {

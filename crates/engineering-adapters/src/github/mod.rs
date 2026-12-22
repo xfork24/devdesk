@@ -349,6 +349,14 @@ impl ports::PullRequests for GitHubPullRequests {
     fn delivery_merge_ready(&self, r: &ChangeRequestMergeRequest) -> Result<bool> {
         self.delivery_ready(r)
     }
+    fn domain_delivery_ci(
+        &self,
+        repository: &str,
+        branch: &str,
+        revision: &str,
+    ) -> Result<Option<Value>> {
+        self.final_domain_ci(repository, branch, revision)
+    }
     fn identity(&self) -> String {
         "github-pr/v1:indirect-merge-only".into()
     }
