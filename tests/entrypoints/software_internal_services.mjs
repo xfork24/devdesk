@@ -1,12 +1,22 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handlers } from "../../plugins/software-development/runtime/worker.mjs";
 
-const manifest = JSON.parse(
-  readFileSync(
-    new URL("../../plugins/software-development/domain.json", import.meta.url),
+const services = new URL("../../plugins/software-development/services/", import.meta.url);
+const names = readdirSync(services).sort();
+const manifest = {
+  services: names.map((name) =>
+    JSON.parse(readFileSync(new URL(`${name}/service.json`, services))),
   ),
+};
+const handlers = Object.assign(
+  {},
+  ...(await Promise.all(
+    names.map(async (name) => {
+      const entry = new URL(`${name}/src/handler.mjs`, services);
+      return existsSync(entry) ? (await import(entry)).handlers : {};
+    }),
+  )),
 );
 const id = (name) => "software-development." + name;
 const scope = {
@@ -67,8 +77,8 @@ test("each operation has a separate permission and no technical worker can start
       ],
     );
   }
-  assert.equal(manifest.services[0].id, id("intake"));
-  assert(!manifest.services[0].internal);
+  const open = manifest.services.filter((s) => !s.internal);
+  assert.deepEqual(open.map((s) => s.id), [id("intake")]);
 });
 test("separate feasibility and design tasks retain unknowns and actual counterexamples", async () => {
   const examples = ["007", "7"];
@@ -144,7 +154,7 @@ test("only the verified original assignment can progress to a signed delivery", 
       ["planning", "研发规划中"],
       ["planning", "等待研发恢复", true],
       ["running", "研发执行中"],
-      ["needs_reconciliation", "等待核对研发执行结果"],
+      ["needs_reconciliation", "研发步骤中断，可在工作流程中重试"],
       ["failed", "等待研发恢复"],
       ["running", "等待研发恢复", true],
       ["running", "研发执行中"],

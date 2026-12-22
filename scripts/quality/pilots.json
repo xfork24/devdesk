@@ -1370,7 +1370,7 @@
       "required_names": [
         "配置页保留未保存草稿，导航与事件更新不重置输入",
         "已有的历史规范修订可以通过链接查看且项目草稿继续使用确切版本",
-        "paused root manager resumes its frozen sources without configuration controls",
+        "paused root manager shows the changed model before it resumes, without configuration controls",
         "配置目录按名称排序，Workflow 默认停留在列表",
         "Agent 与 Capability 列表展示岗位、改进职责和模型，未修改的旧修订本地草稿自动更新到最新版本",
         "内置 Delivery 全部关联内容标准并可查看确切规范",

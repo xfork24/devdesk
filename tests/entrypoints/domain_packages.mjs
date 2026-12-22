@@ -585,10 +585,19 @@ try {
     (await rpc(page, "query.project_directory", scope)).total_projects,
     0,
   );
-  const index = await rpc(page, "query.configuration_index", {
-    ...scope,
-    include_history: true,
-  });
+  const index = { records: [] };
+  let total, version;
+  do {
+    const batch = await rpc(page, "query.configuration_index", {
+      ...scope,
+      include_history: true,
+      offset: index.records.length,
+      ...(version && { index_version: version }),
+    });
+    index.records.push(...batch.records);
+    total = batch.total;
+    version = batch.index_version;
+  } while (index.records.length < total);
   // Only the current entity workflows and their private tool are hidden.
   // Earlier revisions still reference the shared deliveries and specification.
   const automation = new Set([
