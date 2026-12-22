@@ -1169,6 +1169,45 @@ function DefinitionPanel({
       h("p", null, "无工程缺口，可用 SDK 核对配置并构建。"),
   );
 }
+// Who authorised the manager to decide, and the one way to take it back.
+function SilentGrant({ grant, root, scope, request, refresh }) {
+  const [command] = useState(() => crypto.randomUUID());
+  const [failure, fail] = useState("");
+  const [busy, wait] = useState(false);
+  if (!grant) return null;
+  if (grant.revoked_at)
+    return h("p", { role: "status" }, "静默授权已撤销，之后由人决定。已作出的决定不变。");
+  async function revoke() {
+    wait(true);
+    fail("");
+    try {
+      await request("workflow.approval.revoke", {
+        project_id: scope.project_id,
+        domain_epoch: scope.epoch,
+        target: root,
+        command_id: command,
+      });
+      await refresh();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return h(
+    "section",
+    { style: panel },
+    h(
+      "p",
+      null,
+      "静默审批：由 " +
+        grant.granted_by.subject_id +
+        " 授权主管按验收意见决定，包括受托研发。",
+    ),
+    h("button", { type: "button", disabled: busy, onClick: revoke }, "撤销静默授权"),
+    failure && h("p", { role: "alert" }, failure),
+  );
+}
 function Decision({
   baseline,
   request,
@@ -1227,6 +1266,28 @@ function Decision({
     acceptance: "确认本次业务验收结果",
     release: "批准此版本上线",
   }[kind];
+  // Accepting H1 also grants the default development scope: the named internal project,
+  // the managed environment and synthetic data. The grant is written once the step is
+  // accepted, for this exact round only. A wider scope is asked for separately.
+  const delegates =
+    kind === "definition" &&
+    decision.unified &&
+    data.delivery_route === "delegated" &&
+    Boolean(handoff);
+  const [team, setTeam] = useState(data.extension?.engineering ?? "");
+  const [included, include] = useState(null);
+  const signedNow =
+    decision.signed &&
+    status === "completed" &&
+    decision.confirmation_id &&
+    !withdrawn &&
+    !decision.authorization;
+  useEffect(() => {
+    if (!delegates || !signedNow || launching) return;
+    if (included?.execution !== decision.execution_id) return;
+    include(null);
+    handoff(decision, included.team, "managed");
+  }, [delegates, signedNow, launching, included, decision.execution_id]);
   async function confirm() {
     if (issues.length) return;
     wait(true);
@@ -1246,6 +1307,8 @@ function Decision({
           reason: label,
         },
       });
+      if (delegates && team.trim())
+        include({ execution: decision.execution_id, team: team.trim() });
       markSent(true);
       await refresh();
     } catch (e) {
@@ -1301,14 +1364,37 @@ function Decision({
     typeof decision.accept_result === "boolean" &&
     label &&
     decision.execution_id
-      ? h(DecisionCard, {
-          opinion: decision.opinion ?? undefined,
-          actions: ["approve"],
-          acceptLabel: sent ? "确认已提交" : label,
-          busy,
-          blocked,
-          onDecide: confirm,
-        })
+      ? h(
+          "div",
+          null,
+          delegates &&
+            h(
+              "label",
+              null,
+              "研发项目编号",
+              h("input", {
+                value: team,
+                readOnly: Boolean(data.extension?.engineering) || sent,
+                style: control,
+                onChange: (e) => setTeam(e.target.value),
+              }),
+              team.trim()
+                ? "接纳后同时授权该内部项目研发：受管环境，只共享公开说明和合成样例。"
+                : "不填写时只接纳定义，研发授权稍后单独办理。",
+            ),
+          h(DecisionCard, {
+            opinion: decision.opinion ?? undefined,
+            actions: ["approve"],
+            acceptLabel: sent
+              ? "确认已提交"
+              : delegates && team.trim()
+                ? "接纳并授权研发"
+                : label,
+            busy,
+            blocked,
+            onDecide: confirm,
+          }),
+        )
       : undecided && decision.opinion
         ? h(DecisionOpinion, { opinion: decision.opinion })
         : undecided && decision.opinion_error
@@ -2589,6 +2675,13 @@ function Case({ request, scope, matter, refreshWork }) {
             release,
             onChange: poll,
           }),
+        h(SilentGrant, {
+          grant: release.approval_grant,
+          root: active.execution,
+          scope,
+          request,
+          refresh: poll,
+        }),
         ...(release.decisions ?? []).map((decision) =>
           h(Decision, {
             key: decision.output,

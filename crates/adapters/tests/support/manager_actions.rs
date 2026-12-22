@@ -36,16 +36,21 @@ pub(super) struct Turn {
     pub(super) replies: Vec<ToolReceipt>,
     holding: bool,
 }
+impl Turn {
+    pub(super) fn holding(&self) -> bool {
+        self.holding
+    }
+}
 type Decide = Box<dyn Fn(&Turn) -> Move + Send + Sync>;
 type Work = Box<dyn Fn(usize, &Value) -> String + Send + Sync>;
 
 pub(super) struct Script {
     decide: Decide,
     work: Work,
-    turns: Mutex<BTreeMap<Id, Turn>>,
+    pub(super) turns: Mutex<BTreeMap<Id, Turn>>,
     frames: Mutex<BTreeMap<Id, Vec<O>>>,
     log: Mutex<Vec<Value>>,
-    worked: Mutex<Vec<Value>>,
+    pub(super) worked: Mutex<Vec<Value>>,
     serial: std::sync::atomic::AtomicU64,
 }
 impl Script {
@@ -99,7 +104,7 @@ impl Script {
             .or_default()
             .push(frame);
     }
-    fn release(&self) {
+    pub(super) fn release(&self) {
         let held = self
             .turns
             .lock()
@@ -220,10 +225,30 @@ pub(super) fn managed(
     script: &Arc<Script>,
     graph: Value,
 ) -> (Engine, Id, Id) {
+    managed_by(
+        path,
+        script,
+        graph,
+        "software-development.agent-gpt-6-2-sol-team-manager:13",
+    )
+}
+/// The same run under another revision of the manager, for the tools only that one holds.
+pub(super) fn managed_by(
+    path: &std::path::Path,
+    script: &Arc<Script>,
+    graph: Value,
+    agent: &str,
+) -> (Engine, Id, Id) {
     let mut e = engine(path);
     e.harness = script.clone();
     let root = start(&e, graph);
-    let open = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    let open = cmd(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":agent}),
+    )
+    .unwrap();
     cmd(
         &e,
         "workflow.driver.select",
@@ -240,7 +265,7 @@ pub(super) fn drive(e: &Engine, cycles: usize) {
     }
 }
 /// Cycles share a short time slice each, so a loaded machine needs more of them.
-fn drive_until(e: &Engine, reached: impl Fn() -> bool) {
+pub(super) fn drive_until(e: &Engine, reached: impl Fn() -> bool) {
     for _ in 0..80 {
         if reached() {
             return;
@@ -294,12 +319,10 @@ fn last_was(turn: &Turn, key: &str) -> bool {
     })
 }
 
-/// Every entry satisfies the declared schema of its tool: the fixed arguments and the
-/// fields the manager is asked to write cover what is required, and nothing else is there.
-/// This is what the recorded wrong calls got wrong.
-fn assert_offers_are_callable(script: &Script, root: &str) {
+/// The declared input of every kernel tool, by its qualified name.
+pub(super) fn tool_schemas() -> BTreeMap<String, Value> {
     let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kernel/core/tools");
-    let schemas = std::fs::read_dir(tools)
+    std::fs::read_dir(tools)
         .unwrap()
         .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
         .map(|text| serde_json::from_str::<Value>(&text).unwrap())
@@ -307,7 +330,39 @@ fn assert_offers_are_callable(script: &Script, root: &str) {
             let name = tool["data"]["qualified_name"].as_str().unwrap().to_owned();
             (name, tool["data"]["input_schema"].clone())
         })
-        .collect::<BTreeMap<_, _>>();
+        .collect()
+}
+/// An entry satisfies the declared schema of its tool: the fixed arguments and the fields
+/// the manager is asked to write cover what is required, and nothing else is there. This
+/// is what the recorded wrong calls got wrong.
+pub(super) fn assert_callable(schemas: &BTreeMap<String, Value>, entry: &Value, root: &str) {
+    let schema = &schemas[entry["operation"].as_str().unwrap()];
+    let arguments = entry["arguments"].as_object().unwrap();
+    let filled = entry["fill"].as_object();
+    for required in schema["required"].as_array().into_iter().flatten() {
+        let key = required.as_str().unwrap();
+        assert!(
+            arguments.contains_key(key)
+                || filled.is_some_and(|fill| fill
+                    .keys()
+                    .any(|name| name.split('.').next() == Some(key))),
+            "{key} is missing: {entry}"
+        );
+    }
+    for key in arguments.keys() {
+        assert!(schema["properties"][key].is_object(), "{key}: {entry}");
+    }
+    assert!(
+        !arguments.contains_key("decision_ref"),
+        "a signature is never made up: {entry}"
+    );
+    assert!(
+        arguments["instance_id"] == root,
+        "only this root's own steps: {entry}"
+    );
+}
+fn assert_offers_are_callable(script: &Script, root: &str) {
+    let schemas = tool_schemas();
     let mut checked = 0;
     for wakeup in script.wakeups() {
         let actions = &wakeup["possible_actions"];
@@ -317,30 +372,7 @@ fn assert_offers_are_callable(script: &Script, root: &str) {
             .iter()
             .chain([&actions["wait"]])
         {
-            let schema = &schemas[entry["operation"].as_str().unwrap()];
-            let arguments = entry["arguments"].as_object().unwrap();
-            let filled = entry["fill"].as_object();
-            for required in schema["required"].as_array().unwrap() {
-                let key = required.as_str().unwrap();
-                assert!(
-                    arguments.contains_key(key)
-                        || filled.is_some_and(|fill| fill
-                            .keys()
-                            .any(|name| name.split('.').next() == Some(key))),
-                    "{key} is missing: {entry}"
-                );
-            }
-            for key in arguments.keys() {
-                assert!(schema["properties"][key].is_object(), "{key}: {entry}");
-            }
-            assert!(
-                !arguments.contains_key("decision_ref"),
-                "a signature is never made up: {entry}"
-            );
-            assert!(
-                arguments["instance_id"] == root,
-                "only this root's own steps: {entry}"
-            );
+            assert_callable(&schemas, entry, root);
             checked += 1;
         }
     }
@@ -600,7 +632,7 @@ pub(super) fn agent_step(key: &str, role: &str, extra: Value) -> Value {
     }
     step
 }
-const ANALYST: &str = "software-development.role-analyst:2";
+pub(super) const ANALYST: &str = "software-development.role-analyst:2";
 
 fn dispatched(
     path: &std::path::Path,
@@ -630,7 +662,7 @@ fn dispatched(
 fn only_step(e: &Engine, root: &str) -> Value {
     runtime(e, root)["runtime"]["steps"][0].clone()
 }
-fn corpus(name: &str) -> String {
+pub(super) fn corpus(name: &str) -> String {
     std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/replay/arch-utilities")

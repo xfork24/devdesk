@@ -1,7 +1,7 @@
 //! Runs a person submitted as silent. The manager script only copies what the platform
 //! offers; the opinion comes from a stand-in Host whose answer each test sets.
 use super::manager_actions::{
-    Move, Script, agent_step, call, controller, drive, inspect, managed, offered, records,
+    Move, Script, agent_step, call, controller, drive, inspect, managed_by, offered, records,
 };
 use super::*;
 use devdesk_core::extension_runtime::WorkflowHeaderFacts;
@@ -14,6 +14,7 @@ type During = Box<dyn FnOnce(&Engine) + Send>;
 struct Judge {
     overlay: Mutex<Value>,
     during: Mutex<Option<During>>,
+    origin: Mutex<Option<ApprovalGrant>>,
 }
 impl ports::DomainReader for Judge {
     fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
@@ -50,6 +51,9 @@ impl ports::DomainReader for Judge {
             opinion[key] = value.clone();
         }
         Ok(Some(opinion))
+    }
+    fn approval_grant_origin(&self, _: &Engine, _: &GrantOrigin) -> Result<Option<ApprovalGrant>> {
+        Ok(self.origin.lock().unwrap().clone())
     }
     fn confirmation_block_reason(
         &self,
@@ -130,7 +134,12 @@ impl Case {
         let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
             agent_step("write", analyst, json!({})), step,
             agent_step("after", analyst, json!({"dependencies":["review"]}))]});
-        let (mut e, root, manager) = managed(directory.path(), script, document);
+        let (mut e, root, manager) = managed_by(
+            directory.path(),
+            script,
+            document,
+            "software-development.agent-gpt-6-2-sol-team-manager:26",
+        );
         let judge = Arc::new(Judge::default());
         e.domain_reader = Some(judge.clone());
         Self {
@@ -183,6 +192,15 @@ impl Case {
             if resting && self.step("review")["status"] == "waiting_confirmation" {
                 return;
             }
+        }
+        panic!("{}", self.trace());
+    }
+    fn until(&self, reached: impl Fn(&Self) -> bool) {
+        for _ in 0..300 {
+            if reached(self) {
+                return;
+            }
+            drive(&self.e, 1);
         }
         panic!("{}", self.trace());
     }
@@ -412,11 +430,13 @@ fn a_message_that_arrives_during_the_decision_is_read_first() {
         )
         .unwrap();
     });
-    case.settle();
-    assert_eq!(
-        case.refusals().first().map(String::as_str),
-        Some("unread_messages")
-    );
+    case.until(|case| !case.refusals().is_empty());
+    // The message also changes the manager's own record, so either check may see it first.
+    assert!(matches!(
+        case.refusals()[0].as_str(),
+        "revision_conflict" | "unread_messages"
+    ));
+    assert!(records(&case.e, "workflow_confirmation").is_empty());
 }
 
 #[test]
@@ -448,7 +468,7 @@ fn a_decision_on_an_older_opinion_or_output_is_refused() {
     ] {
         let script = copying(move |entry| entry["arguments"][key] = value.clone());
         let case = Case::new(&script, json!({})).silent();
-        case.settle();
+        case.until(|case| !case.refusals().is_empty());
         case.undecided();
         assert_eq!(
             case.refusals().first().map(String::as_str),
@@ -479,7 +499,16 @@ fn only_an_accepting_opinion_reaches_the_manager_as_a_decision() {
         let script = copying(|_| {});
         let case = Case::new(&script, json!({})).silent();
         case.say(overlay.clone());
-        case.settle();
+        if reason.is_some() {
+            case.settle();
+        } else {
+            case.until(|case| {
+                let calls = records(&case.e, "controller_tool_call");
+                calls
+                    .iter()
+                    .any(|row| row.data["method"] == "workflow.step.rework")
+            });
+        }
         assert!(
             records(&case.e, "workflow_confirmation").is_empty(),
             "{overlay}"
@@ -501,12 +530,7 @@ fn only_an_accepting_opinion_reaches_the_manager_as_a_decision() {
                     "{state}"
                 );
             }
-            None => assert!(
-                records(&case.e, "controller_tool_call")
-                    .iter()
-                    .any(|row| row.data["method"] == "workflow.step.rework"),
-                "a rejected output goes back to its producer"
-            ),
+            None => assert_eq!(state["status"], "active", "{state}"),
         }
     }
 }
@@ -552,4 +576,55 @@ fn a_reviewer_who_also_produced_the_work_cannot_support_a_decision() {
         case.refusals().first().map(String::as_str),
         Some("separation_of_duties")
     );
+}
+
+#[test]
+fn delegated_work_decides_under_its_delegators_grant_until_that_is_revoked() {
+    for revoked in [false, true] {
+        let script = copying(|_| {});
+        let case = Case::new(&script, json!({}));
+        let owner = runtime(&case.e, &case.root)["runtime"]["owner_id"].clone();
+        let put = |key: String, value: Value| {
+            case.e
+                .store
+                .extension_state_put(workflow_delegation::NAMESPACE, &key, None, &value)
+                .unwrap();
+        };
+        put(
+            format!("parent:{}", owner.as_str().unwrap()),
+            json!({"id":"ticket"}),
+        );
+        put(
+            "in:ticket".into(),
+            json!({"id":"ticket","source":"delegator","root":"delegating-root","status":"running"}),
+        );
+        *case.judge.origin.lock().unwrap() = Some(grant("request"));
+        let seen = case
+            .e
+            .effective_approval_grant(&case.root)
+            .unwrap()
+            .unwrap();
+        assert_eq!(seen.inherited_from.unwrap().project_id, "delegator");
+        if revoked {
+            let judge = case.judge.clone();
+            case.during(move |_| {
+                let mut ended = grant("request");
+                ended.revoked_at = Some(now_ms());
+                *judge.origin.lock().unwrap() = Some(ended);
+            });
+        }
+        case.until(|case| {
+            !case.refusals().is_empty() || !records(&case.e, "workflow_confirmation").is_empty()
+        });
+        if revoked {
+            case.undecided();
+            assert_eq!(case.refusals(), ["approval_grant_inactive"]);
+            let here = case.e.revoke_approval(&case.root, "r", &person(&case.e));
+            assert_eq!(here.unwrap_err().code, "approval_grant_inherited");
+        } else {
+            let decided = records(&case.e, "workflow_confirmation").remove(0);
+            let origin = &decided.data["actor"]["grant"]["inherited_from"];
+            assert_eq!(origin["root_instance_id"], "delegating-root");
+        }
+    }
 }

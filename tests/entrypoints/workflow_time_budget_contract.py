@@ -81,23 +81,17 @@ def run(args):
             initial = client.rpc('query.workflow_control', {'id': root})
             execution = initial['runtime']['steps'][0]
             assert execution['time_budget']['origin_execution_id'] == execution['id']
-            assert execution['time_budget']['next_deadline_at'] is not None
-            ended = client.wait(lambda: client.rpc('query.workflow_control', {'id': root}),
-                lambda view: view['runtime']['steps'][0].get('failure', {}).get('code') == 'human_wait_timeout', 10)
-            try:
-                client.command('workflow.step.confirm', root, ended['record']['revision'],
-                    {'execution_id': execution['id'], 'step': 'confirm', 'input_digest': execution['input_digest'],
-                     'outputs': execution['outputs'], 'reason': 'Expired fixture must reject',
-                     'control_version': ended['runtime']['control_version'],
-                     'plan_revision_id': ended['runtime']['active_plan_revision_id'],
-                     'expected_step_revision': ended['steps'][0]['step_revision']})
-            except RuntimeError as rejected:
-                # A coordinator may finish the stop/header commit after the read.
-                # Preserve the exact rejected command; never rebase or retry it.
-                assert any(code in str(rejected) for code in ['human_wait_timeout', 'revision_conflict']), rejected
-                summary['late_signature_rejection'] = str(rejected)
-            else:
-                raise AssertionError('Expired Human signature was accepted')
+            # A person has no deadline: past the old limit the step still waits and signs.
+            assert execution['time_budget']['next_deadline_at'] is None
+            time.sleep(3)
+            ended = client.rpc('query.workflow_control', {'id': root})
+            assert ended['runtime']['steps'][0]['status'] == 'waiting_confirmation', ended['runtime']['steps'][0]
+            client.command('workflow.step.confirm', root, ended['record']['revision'],
+                {'execution_id': execution['id'], 'step': 'confirm', 'input_digest': execution['input_digest'],
+                 'outputs': execution['outputs'], 'reason': 'A late answer still counts',
+                 'control_version': ended['runtime']['control_version'],
+                 'plan_revision_id': ended['runtime']['active_plan_revision_id'],
+                 'expected_step_revision': ended['steps'][0]['step_revision']})
             summary['deadline_root'] = {'project_id': project, 'root_id': root, 'before': initial, 'after': ended}
             if args.idle_seconds:
                 project, root = gate(client, args.idle_seconds + 30, args.idle_seconds + 60)

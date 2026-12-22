@@ -27,6 +27,8 @@ mod improvement_matching;
 mod join_amendment;
 #[path = "support/manager_actions.rs"]
 mod manager_actions;
+#[path = "support/manager_replay.rs"]
+mod manager_replay;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
 #[path = "support/provider_waits.rs"]

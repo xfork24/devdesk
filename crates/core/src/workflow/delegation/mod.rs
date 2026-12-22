@@ -1662,8 +1662,8 @@ mod tests {
         r.budget = Some(3);
         assert!(validate(&r, &[], 2, 1, Some(10)).is_err());
         assert_eq!(
-            validate(&r, &[], 1, 1, None).unwrap(),
-            (1, None),
+            validate(&r, &[], 3, 1, None).unwrap().1,
+            None,
             "no deadline of the platform's own"
         );
         r.deadline = Some(11);

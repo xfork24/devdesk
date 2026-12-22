@@ -82,7 +82,7 @@ flowchart TD
 配置 `time_limits` 后，内核为步骤维护 `ExecutionTimeBudget` 与单调时钟锚点 `ExecutionClockAnchor`：
 
 - **总墙钟期限（`wall_seconds`）**：自首个执行（`origin_execution_id`）启动时刻起算，**人工等待与技术重试均不重置**；超时返回 `execution_wall_timeout`。
-- **单次人类等待期限（`human_wait_seconds`）**：约束进入 `needs_input` 或 `waiting_confirmation` 后的单段等待时长；超时返回 `human_wait_timeout`。
+- **等待人没有期限**：进入 `needs_input` 或 `waiting_confirmation` 后执行时钟停住，人答复后按剩余时间继续。旧计划里的 `human_wait_seconds` 仍可读取，不再使步骤失败。决定请求只在依据变化时撤回，`decision_deadline` 到期后可另由升级人处理，原审批人仍可决定。委托票据没有平台自设的期限；委托方写明的期限在任一方等人期间停住。
 - **时钟一致性保护**：同一进程周期内使用单调时钟推进；跨 Host 重启若检测到系统墙钟早于已持久化锚点，返回 `execution_clock_uncertain` 要求先核对原执行，防止时钟回拨破坏期限判定。
 
 ## 重试草稿、返工与计划变更

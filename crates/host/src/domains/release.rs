@@ -1918,8 +1918,17 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
     } else {
         Vec::new()
     };
+    let approval_grant = p["root"]
+        .as_str()
+        .map(|root| match engine.effective_approval_grant(root) {
+            Err(error) if error.code == "not_found" => Ok(None),
+            other => other,
+        })
+        .transpose()?
+        .flatten();
     Ok(
-        json!({"progress":progress,"items":items,"builds":builds,"decisions":decisions,"questions":questions,"unavailable_outputs":unavailable_outputs,"holdout":holdout_view}),
+        json!({"progress":progress,"items":items,"builds":builds,"decisions":decisions,"questions":questions,"unavailable_outputs":unavailable_outputs,"holdout":holdout_view,
+            "approval_grant":approval_grant}),
     )
 }
 
