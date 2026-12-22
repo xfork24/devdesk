@@ -434,8 +434,9 @@ fn offered(d: &Value, binding: &str) -> Result<()> {
     Ok(())
 }
 
-/// Why a waiting decision is with the manager instead of a person.
-fn withheld(d: &Value) -> Option<Value> {
+/// Why a waiting decision is with the manager instead of a person. The opinion says that
+/// it is; the manager's own list says who moves next.
+fn withheld(d: &Value, manager: &Value) -> Option<Value> {
     let kind = &d["kind"];
     if let Some(error) = d["opinion_error"].as_str() {
         return Some(json!({"kind":kind,"reason":error,"items":[]}));
@@ -443,8 +444,36 @@ fn withheld(d: &Value) -> Option<Value> {
     let opinion = &d["opinion"];
     domains::release::opinion::rejects(opinion).then(|| {
         let shown = domains::release::opinion::public(opinion);
-        json!({"kind":kind,"reason":"验收意见为不接纳，主管正在安排返工","items":shown["blocking"]})
+        let (by, next) = next_move(&d["execution_id"], manager);
+        json!({"kind":kind,"reason":format!("验收意见为不接纳，{next}"),"by":by,"items":shown["blocking"]})
     })
+}
+
+/// Who has to move for one execution, in the words of the manager's list.
+fn next_move(execution: &Value, manager: &Value) -> (&'static str, String) {
+    let rows = |key: &str| manager[key].as_array().into_iter().flatten();
+    let about = |row: &&Value| {
+        row["execution_id"] == *execution || row["blocked_execution_id"] == *execution
+    };
+    if rows("next").any(|row| row["optional"] != true && about(&row)) {
+        return ("manager", "主管正在安排返工".into());
+    }
+    if manager["run_state"] == "needs_attention"
+        || manager["status"].as_str().is_some_and(|s| s != "active")
+    {
+        let reason = manager["reason"].as_str().unwrap_or_default();
+        return (
+            "person",
+            format!("主管已停下，请在主管页恢复。停因：{reason}"),
+        );
+    }
+    match rows("waiting").find(about) {
+        Some(row) => (
+            "others",
+            format!("正在等{}", row["missing"].as_str().unwrap_or("流程事件")),
+        ),
+        None => ("manager", "主管正在安排返工".into()),
+    }
 }
 
 fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
@@ -460,6 +489,7 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     }
     let questions=v["questions"].as_array().ok_or_else(invalid)?.iter().map(|q|
         json!({"text":q["text"],"proof":hash(&(&q["execution_id"],&q["turn_id"],&q["text"]))})).collect::<Vec<_>>();
+    let manager = authority::controller(w, r)?;
     let mut held = Vec::new();
     let mut decisions = Vec::new();
     for d in v["decisions"].as_array().ok_or_else(invalid)? {
@@ -473,7 +503,7 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
         if d["signed"] != true {
             // Rejected output never reaches a person, whether or not the
             // manager already has a rework running.
-            if let Some(reason) = withheld(d) {
+            if let Some(reason) = withheld(d, &manager) {
                 held.push(reason);
                 continue;
             }
@@ -533,7 +563,7 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     .unwrap_or_default();
     Ok(
         json!({"bindings":bindings,"stale_bindings":stale,"progress":v["progress"],"questions":questions,"decisions":decisions,"held":held,"jobs":jobs,
-            "controller":authority::controller(w, r)?}),
+            "controller":manager}),
     )
 }
 /// A private consultation may return only an explicitly exported, completed
@@ -1011,12 +1041,13 @@ mod tests {
 
     #[test]
     fn a_rejected_output_is_never_offered_and_an_open_offer_is_withdrawn() {
+        let manager = json!({"status":"active","run_state":"running","next":[{"execution_id":"run"}],"waiting":[]});
         let mut d = json!({"kind":"acceptance","signed":false,"opinion":judged("accept","通过")});
-        assert!(withheld(&d).is_none());
+        assert!(withheld(&d, &manager).is_none());
         offered(&d, "decide").unwrap();
         d["opinion"] = judged("reject", "留验未达标");
         // Whether a rework is already running is not even asked.
-        let held = withheld(&d).unwrap();
+        let held = withheld(&d, &manager).unwrap();
         assert_eq!(held["items"][0]["responsible_step"], "implement");
         assert_eq!(
             offered(&d, "decide").unwrap_err().code,
@@ -1024,11 +1055,11 @@ mod tests {
         );
         // An open question is asked, not withheld.
         d["opinion"] = judged("needs_decision", "是否含税");
-        assert!(withheld(&d).is_none());
+        assert!(withheld(&d, &manager).is_none());
         // Unreadable now: nobody is asked, and an open offer is kept.
         d["opinion"] = Value::Null;
         d["opinion_error"] = json!("存储忙");
-        assert!(withheld(&d).is_some());
+        assert!(withheld(&d, &manager).is_some());
         assert_eq!(offered(&d, "decide").unwrap_err().code, "storage_busy");
         // Somebody else decided meanwhile.
         d["signed"] = json!(true);
@@ -1041,6 +1072,24 @@ mod tests {
             offered(&d, "authorize").unwrap_err().code,
             "interaction_closed"
         );
+    }
+
+    #[test]
+    fn a_withheld_decision_says_who_moves_next_from_the_managers_list() {
+        let run = json!("run");
+        let manager = |next: Value, waiting: Value| json!({"status":"active","run_state":"waiting","next":next,"waiting":waiting});
+        let rework = manager(json!([{"blocked_execution_id":"run"}]), json!([]));
+        assert_eq!(next_move(&run, &rework).0, "manager");
+        let held = manager(
+            json!([{"execution_id":"run","optional":true}]),
+            json!([{"execution_id":"run","missing":"人工签核"}]),
+        );
+        assert_eq!(next_move(&run, &held), ("others", "正在等人工签核".into()));
+        let mut stopped = manager(json!([]), json!([]));
+        stopped["run_state"] = json!("needs_attention");
+        stopped["reason"] = json!("状态没有变化");
+        let (by, text) = next_move(&run, &stopped);
+        assert!(by == "person" && text.contains("状态没有变化"));
     }
 
     #[test]

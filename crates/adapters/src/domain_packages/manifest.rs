@@ -466,7 +466,23 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
         ValidationErrorKind::MaxItems { limit } => format!("，{location} 最多 {limit} 项"),
         ValidationErrorKind::MinItems { limit } => format!("，{location} 至少 {limit} 项"),
         ValidationErrorKind::AdditionalProperties { .. } => {
-            format!("，{location} 包含契约未声明的字段")
+            // The undeclared name is the caller's data; the declared ones are the contract's.
+            let declared: Vec<_> = schema
+                .pointer(parent)
+                .and_then(|object| object["properties"].as_object())
+                .into_iter()
+                .flat_map(|properties| properties.keys())
+                .map(String::as_str)
+                .filter(|key| contract_key(key))
+                .collect();
+            if declared.is_empty() {
+                format!("，{location} 包含契约未声明的字段")
+            } else {
+                format!(
+                    "，{location} 包含契约未声明的字段。可用字段为 {}",
+                    declared.join("、")
+                )
+            }
         }
         ValidationErrorKind::Type { .. } => {
             let expected = schema.pointer(parent)?.get("type")?.as_str()?;

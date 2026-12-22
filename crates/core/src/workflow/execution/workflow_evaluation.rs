@@ -915,6 +915,7 @@ impl Engine {
         if json!(next) == json!(execution) && !commit.has_changes() {
             return Ok(());
         }
+        self.note_reported_gap(&mut commit, resources, &next)?;
         commit.step(resources, &mut next)?;
         // Target metadata is part of this derived observation's identity. No
         // business command, supplier request or original callback is rebased.

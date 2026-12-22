@@ -727,6 +727,9 @@ impl Engine {
             ));
         }
         let same_execution = next.id == resources.execution.id;
+        if phase == "manager" {
+            self.require_new_basis(commit, resources, same_execution)?;
+        }
         let source_failure = if let Some(report) = diagnosis {
             json!({"code":"self_repair","source_ref":resources.execution.turn_id,"kind":"agent_report","effect":"unknown","message":report.chars().take(4096).collect::<String>()})
         } else {

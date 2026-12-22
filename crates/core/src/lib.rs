@@ -414,8 +414,8 @@ mod workflow_readiness;
 #[path = "workflow/recovery/mod.rs"]
 mod workflow_recovery;
 pub use workflow_recovery::{
-    ProviderWaitEntry, controller_provider_wait, provider_wait_view, step_operation,
-    step_provider_wait,
+    DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, controller_provider_wait, provider_wait_view,
+    step_operation, step_provider_wait,
 };
 #[path = "workflow/evidence/workflow_resources.rs"]
 mod workflow_resources;

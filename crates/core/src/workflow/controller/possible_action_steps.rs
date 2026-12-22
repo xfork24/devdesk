@@ -400,6 +400,16 @@ impl StepScene<'_> {
                 } else { REPAIR_REASON }}),
             ));
         }
+        let limits = self.engine.same_cause_limits(resources)?;
+        if limits.words
+            && let Some(entry) = entries.first_mut()
+        {
+            entry["kind"] = json!("new_fact");
+            entry["optional"] = json!(true);
+            entry["why"] = json!("只在取得新材料后使用，说明文字不算新依据");
+            entry["fill"] =
+                json!({"input":"workflow.outputs.read 对新材料返回的 input_ref，原样填入"});
+        }
         entries.extend(self.contradicted_review(resources, &ready["contradicts_review"])?);
         let status = recovery["status"].as_str().unwrap_or_default();
         if status != "needs_manager" {
@@ -453,7 +463,9 @@ impl StepScene<'_> {
                 let operation = recovery["operation"]
                     .as_str()
                     .unwrap_or("workflow.step.retry");
-                if operation != "workflow.step.input" {
+                if operation != "workflow.step.input"
+                    && !(limits.retry && operation == "workflow.step.retry")
+                {
                     let why = if kind == "reconciliation" {
                         "执行结果未知。平台先核对原调用和外部回执：已生效就收回结果，确证未生效才重发"
                     } else {

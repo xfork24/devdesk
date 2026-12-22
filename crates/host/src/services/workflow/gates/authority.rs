@@ -3,7 +3,6 @@
 //! synthetic data only; accepting H1 grants it. Anything wider is asked for
 //! separately.
 use super::*;
-use devdesk_core::extension_runtime::one;
 
 const SCOPE: &str = "synthetic_only";
 const ENVIRONMENT: &str = "managed";
@@ -91,29 +90,14 @@ pub(super) fn opinion(d: &Value) -> Value {
         "reviewers":[],"computed_at":now()})
 }
 
-/// What the service may know about the manager of its workflow: enough to wait
-/// for its next state instead of guessing how long a recovery takes.
+/// What the service may know about the manager of its workflow: the same list the
+/// manager works from, so that both agree on who moves next.
 pub(super) fn controller(w: &Workspace, r: &Value) -> Result<Value> {
     let Some(root) = r["workflows"].as_array().and_then(|v| v.first()?.as_str()) else {
         return Ok(Value::Null);
     };
     let engine = w.project_engine(Some(text(r, "project_id")?))?;
-    let driver = one(engine.store.as_ref(), "workflow_driver_root", root)?;
-    let Some(id) = driver
-        .value
-        .as_ref()
-        .and_then(|row| row["data"]["controller_id"].as_str())
-    else {
-        return Ok(Value::Null);
-    };
-    let row = one(engine.store.as_ref(), "governance", id)?;
-    let Some(data) = row.value.as_ref().map(|v| &v["data"]) else {
-        return Ok(Value::Null);
-    };
-    Ok(
-        json!({"id":id,"revision":row.revision,"epoch":data["epoch"],
-        "status":data["status"],"run_state":data["run_state"],"reason":data["diagnostic"]}),
-    )
+    engine.manager_outlook(root)
 }
 
 /// Writes the development grant once and tells the workflow about it.

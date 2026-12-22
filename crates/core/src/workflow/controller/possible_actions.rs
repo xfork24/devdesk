@@ -4,7 +4,7 @@
 //! cannot move yet is listed with what is missing, who holds it and which event frees it.
 //! The list is advice: every command repeats its own authorization.
 use crate::{
-    platform_facts::one,
+    platform_facts::{one, restored},
     possible_action_steps::{StepOutlook, StepScene},
     workflow_commits::WorkflowHeaderFacts,
     *,
@@ -302,6 +302,120 @@ impl Engine {
             stop,
             basis,
         })
+    }
+
+    /// The calls that work now, for a reply that refuses one: those of the same step when it
+    /// has any, otherwise all of them. A refused read gets the ids this root can read.
+    pub(crate) fn refusal_alternatives(&self, call: &ConfigurationRecord) -> Result<Value> {
+        let data = &call.data;
+        let code = data["error"]["code"].as_str().unwrap_or_default();
+        if TRANSIENT_CODES.contains(&code) {
+            return Ok(Value::Null);
+        }
+        let row = restored(
+            self,
+            &one(self.store.as_ref(), "governance", &call.definition_id)?,
+        )?;
+        let controller: WorkflowController = row.decode()?;
+        if controller.workspace_only || controller.status != "active" {
+            return Ok(Value::Null);
+        }
+        let Some(root) = controller.root_instance_id.as_deref() else {
+            return Ok(Value::Null);
+        };
+        let method = data["method"].as_str().unwrap_or_default();
+        if matches!(
+            method,
+            "workflow.outputs.read" | "workflow.execution.inspect"
+        ) {
+            let root = WorkflowHeaderFacts::read(self, root)?;
+            let steps = root
+                .instance
+                .steps
+                .iter()
+                .map(|step| json!({"step":step.step,"execution_id":step.id,"output_ids":step.outputs.values().collect::<Vec<_>>()}))
+                .collect::<Vec<_>>();
+            return Ok(json!({"readable":steps,
+                "how":"workflow.outputs.read 的 ids 只填 output_ids 里的编号，pointer 只填 JSON 指针，读全文时省略。workflow.execution.inspect 只填 execution_id。其他项目的进度用 query.workflow_delegation"}));
+        }
+        let (_, _, session) = self.controller_instance_session(&controller)?;
+        let actions = self
+            .manager_actions(&call.definition_id, &controller, session.as_ref())?
+            .view;
+        let execution = &data["arguments"]["execution_id"];
+        let of_step = |key: &str| {
+            actions[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    execution.is_string()
+                        && (entry["execution_id"] == *execution
+                            || entry["blocked_execution_id"] == *execution)
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let (own, held) = (of_step("available"), of_step("waiting"));
+        if !own.is_empty() || !held.is_empty() {
+            return Ok(json!({"available":own,"waiting":held}));
+        }
+        Ok(
+            json!({"available":actions["available"],"waiting":actions["waiting"],
+            "wait":actions["wait"],"not_a_plan_change":actions["not_a_plan_change"]}),
+        )
+    }
+
+    /// Whether the manager of `root` has a move, or what the run waits for: the same list
+    /// the manager works from, for a service that reports the state of the run.
+    pub fn manager_outlook(&self, root: &str) -> Result<Value> {
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        let Some(id) = driver
+            .value
+            .as_ref()
+            .and_then(|row| row["data"]["controller_id"].as_str())
+        else {
+            return Ok(Value::Null);
+        };
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let controller: WorkflowController = restored(self, &selected)?.decode()?;
+        let mut outlook = json!({"id":id,"revision":selected.revision,"epoch":controller.epoch,
+            "status":controller.status,"run_state":controller.run_state,"reason":controller.reason});
+        if controller.root_instance_id.as_deref() != Some(root) {
+            return Ok(outlook);
+        }
+        let (_, _, session) = self.controller_instance_session(&controller)?;
+        let actions = self.manager_actions(id, &controller, session.as_ref())?;
+        let brief = |key: &str, fields: &[&str]| {
+            actions.view[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|entry| {
+                    fields
+                        .iter()
+                        .filter(|field| !entry[**field].is_null())
+                        .map(|field| ((*field).to_owned(), entry[*field].clone()))
+                        .collect::<serde_json::Map<_, _>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        outlook["next"] = json!(brief(
+            "available",
+            &[
+                "kind",
+                "step",
+                "execution_id",
+                "blocked_execution_id",
+                "optional"
+            ]
+        ));
+        outlook["waiting"] = json!(brief(
+            "waiting",
+            &["kind", "step", "execution_id", "missing", "source"]
+        ));
+        outlook["turn"] = json!(if actions.due > 0 { "manager" } else { "others" });
+        Ok(outlook)
     }
 
     /// Entries of the instance itself. Returns whether its steps are worth listing.

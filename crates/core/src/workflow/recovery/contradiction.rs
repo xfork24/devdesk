@@ -35,7 +35,8 @@ fn machine_failure(instance: &ConfiguredWorkflowInstance, checker: &StepExecutio
     };
     checker.status == StepExecutionStatus::Failed
         && (crate::names_upstream_defect(&failure.code)
-            || (failure.effect == ExecutionFailureEffect::Applied
+            // The verifier calls a rejected assertion business and a broken runtime technical.
+            || (failure.kind == ExecutionFailureKind::Business
                 && instance
                     .plan
                     .definitions

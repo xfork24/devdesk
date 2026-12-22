@@ -87,6 +87,24 @@ fn label(ticket: &Value) -> Value {
 }
 
 impl Delegations {
+    /// Moves when any delegation of the root does.
+    pub(crate) fn fingerprint(&self) -> String {
+        let states = self
+            .0
+            .iter()
+            .map(|ticket| {
+                (
+                    &ticket.id,
+                    &ticket.value["status"],
+                    &ticket.value["report_digest"],
+                    &ticket.value["question"]["id"],
+                    &ticket.value["last_answer"]["question_id"],
+                )
+            })
+            .collect::<Vec<_>>();
+        configuration_hash(&states)
+    }
+
     /// What a repair of the issuing step has to carry about the stopped request.
     pub(crate) fn previous_attempt(&self, execution: &str) -> Option<Value> {
         self.0

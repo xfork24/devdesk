@@ -424,6 +424,20 @@ impl Engine {
                 "fixture_repair":if external_reason.is_none() && fixture.is_some() {Some("workflow.step.rework")} else {None},
             });
         }
+        // The same report on the same basis: what it lacks has to come first.
+        if result["recovery"]["kind"] == "agent_diagnosis"
+            && result["recovery"]["status"] == "needs_manager"
+            && let Some(failure) = &e.failure
+            && self.same_cause_limits(resources)?.words
+        {
+            result["recovery"]["status"] = json!("external_blocked");
+            result["recovery"]["kind"] = json!("same_cause");
+            result["recovery"]["operation"] = Value::Null;
+            result["recovery"]["human_required"] = json!(true);
+            result["recovery"]["reason"] = json!(crate::workflow_recovery::same_cause_refusal(
+                &failure.message
+            ));
+        }
         if matches!(
             e.status,
             StepExecutionStatus::Queued | StepExecutionStatus::Failed

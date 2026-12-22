@@ -8,7 +8,8 @@ use super::*;
 use devdesk_core::extension_runtime::WorkflowResources;
 use devdesk_domain::{StepDefinition, StepExecution, StepExecutor};
 
-const TAG: &str = "dispatch-evidence:";
+/// Core leaves the steps of this tag to this gate, so a repeat is refused once.
+const TAG: &str = devdesk_core::DISPATCH_EVIDENCE_TAG;
 const TRUSTED: &str = "acceptance.trust";
 
 pub(super) struct Held {

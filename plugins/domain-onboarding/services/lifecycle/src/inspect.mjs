@@ -15,11 +15,16 @@ function managed(controller) {
 function interrupted(c) {
   const { receipt, s, wait } = c;
   const { controller } = receipt;
+  // 主管清单里已没有它能做的动作时，写明在等什么，不说成正在恢复。
+  const others =
+    controller?.turn === "others" ? controller.waiting?.[0]?.missing : undefined;
   if (managed(controller))
     return wait(
-      s.status === "failed"
-        ? "原步骤未完成，主管正在恢复"
-        : "正在核对结果未知的操作",
+      s.status !== "failed"
+        ? "正在核对结果未知的操作"
+        : others
+          ? "原步骤未完成，正在等" + others
+          : "原步骤未完成，主管正在恢复",
     );
   if (controller)
     return wait("主管已停下，等待恢复", 600, {
@@ -172,8 +177,7 @@ export function inspect(c) {
   const held = receipt.held?.[0];
   if (held)
     return wait(
-      kinds[held.kind] +
-        (held.silent ? " 由主管按静默授权决定" : " 验收意见为不接纳，主管正在安排返工"),
+      `${kinds[held.kind]} ${held.reason}`,
       60,
       { held: receipt.held },
     );

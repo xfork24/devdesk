@@ -1143,6 +1143,47 @@ impl Engine {
                 .with_authority(frozen)?,
         )
     }
+    /// What every reply adds to the result itself: the state of the inbox and, for a
+    /// refusal, the calls that work instead. Sampled with the first reply and read back
+    /// from it afterwards, so that a repeated delivery is the same reply.
+    fn reply_context(
+        &self,
+        call: &ConfigurationRecord,
+        success: bool,
+    ) -> Result<Vec<(&'static str, Value)>> {
+        let id = format!("controller-reply-grant:{}", call.id);
+        let replied = one(self.store.as_ref(), "governance", &id)?;
+        let (messages, alternatives) = if replied.value.is_some() {
+            let receipt = restored(self, &replied)?.data["receipt"].clone();
+            let body = &receipt[if success {
+                "structured_content"
+            } else {
+                "error"
+            }];
+            (
+                body["waiting_messages"].clone(),
+                body["alternatives"].clone(),
+            )
+        } else {
+            let messages = match &call.data["waiting_messages"] {
+                Value::Null => crate::controller_messages::waiting_notice(self, call)?,
+                sampled => sampled.clone(),
+            };
+            let alternatives = if success {
+                Value::Null
+            } else {
+                self.refusal_alternatives(call)?
+            };
+            (messages, alternatives)
+        };
+        Ok([
+            ("waiting_messages", messages),
+            ("alternatives", alternatives),
+        ]
+        .into_iter()
+        .filter(|(_, part)| !part.is_null())
+        .collect())
+    }
     fn reply_native_controller_calls(&self) -> Result<()> {
         let began = std::time::Instant::now();
         for (visited, work) in self
@@ -1190,30 +1231,10 @@ impl Engine {
             } else {
                 call.data["error"].clone()
             };
-            // Calls refused before they became actions carry no notice yet. Sample it with
-            // the first reply and keep it, so that a repeated delivery is the same reply.
-            let notice = match &call.data["waiting_messages"] {
-                Value::Null => {
-                    let id = format!("controller-reply-grant:{}", call.id);
-                    let replied = one(self.store.as_ref(), "governance", &id)?;
-                    if replied.value.is_some() {
-                        let receipt = restored(self, &replied)?.data["receipt"].clone();
-                        receipt[if success {
-                            "structured_content"
-                        } else {
-                            "error"
-                        }]["waiting_messages"]
-                            .clone()
-                    } else {
-                        crate::controller_messages::waiting_notice(self, &call)?
-                    }
+            for (key, part) in self.reply_context(&call, success)? {
+                if let Some(result) = value.as_object_mut() {
+                    result.insert(key.into(), part);
                 }
-                sampled => sampled.clone(),
-            };
-            if let Some(result) = value.as_object_mut()
-                && !notice.is_null()
-            {
-                result.insert("waiting_messages".into(), notice);
             }
             let receipt = ToolReceipt {
                 invocation_id: call.id.clone(),

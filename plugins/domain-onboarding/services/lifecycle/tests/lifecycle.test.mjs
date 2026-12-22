@@ -68,6 +68,18 @@ test("意见为不接纳时没有待办，写明由主管返工", () => {
   assert.equal(out.effect.person, undefined);
 });
 
+test("步骤失败时按主管清单说明是在恢复还是在等待", () => {
+  const failed = (controller) =>
+    step(base(), snapshot({ progress: { status: "failed" }, controller }));
+  const active = { status: "active", run_state: "waiting" };
+  assert.match(JSON.stringify(failed({ ...active, turn: "manager" })), /主管正在恢复/);
+  const waiting = [{ step: "check", missing: "新的取件凭据" }];
+  assert.match(
+    JSON.stringify(failed({ ...active, turn: "others", waiting })),
+    /正在等新的取件凭据/,
+  );
+});
+
 test("需要决定的意见列出问题，答复交回原步骤，不能直接接纳", () => {
   const open = h1();
   open.document.content.opinion = opinion("needs_decision", ["金额含税还是不含税"]);
