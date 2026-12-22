@@ -9,6 +9,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from inputs import Invalid, digest, require
+from progress import beat
 from trial import isolated_host, service_host
 
 
@@ -140,6 +141,7 @@ def exercise(client, scope, contract, port, sample, capture=None):
     root = run["execution_id"]
     until = time.monotonic() + 30
     while True:
+        beat()
         view = client.call("query.domain.workflow", **args, execution_id=root)[
             "runtime"
         ]

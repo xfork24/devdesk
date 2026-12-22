@@ -1,52 +1,21 @@
 """Exercise an untrusted service through an isolated Host, with no admin cookie."""
 
-import base64
-import io
 import json
-import os
-import subprocess
+import math
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from uuid import uuid4
 
-from inputs import Invalid, digest, get_input, require, workbook
-from openpyxl.utils.cell import coordinate_to_tuple
-
-
-def verify_headers(data, name, headers):
-    """Compare downloaded cells against the original area declarations."""
-    book = workbook(data, name)
-    try:
-        for entry in headers:
-            sheet = entry["sheet"]
-            require(sheet in book.sheetnames, "下载文件缺少约定工作表", sheet)
-            row, col = coordinate_to_tuple(entry["start"])
-            cells = [book[sheet].cell(row, col + i) for i in range(entry["width"])]
-            require(all(cell.data_type == "s" for cell in cells), "表头必须为文本", sheet)
-            raw = json.dumps([cell.value for cell in cells], ensure_ascii=False, separators=(",", ":"))
-            require(digest(raw.encode()) == entry["sha256"], "下载文件与声明的表头或列顺序不同", sheet)
-        return sum(entry["width"] for entry in headers)
-    finally:
-        book.close()
-
-
-PREVIEW_TYPES = ("image/png", "image/jpeg", "image/webp")
-
-
-def page_layout(described):
-    """Names the service's own contract gives the parts the standard page reads
-    (services[].ui). The defaults are the ones the page falls back to."""
-    ui = (described or {}).get("ui") or {}
-    result, interaction = ui.get("result") or {}, ui.get("interaction") or {}
-    return {
-        "table": result.get("table", "rows"),
-        "confidence": result.get("confidence", "confidence"),
-        "rows": interaction.get("rows", "rows"),
-        "keys": interaction.get("cells", "keys"),
-    }
+import page_review
+import quality
+from inputs import Invalid, digest, get_input, require
+from limits import RECOGNIZE, call_seconds
+from page_layout import page_layout
+from page_review import page_cell_problems
+from progress import beat
+from workbook_check import follows_table, verify_headers, verify_signed
 
 
 def keeps_state(manifest, key):
@@ -58,38 +27,6 @@ def keeps_state(manifest, key):
     )
 
 
-def review_page(row, sample, described):
-    """Opt-in trusted browser probe. No grant or signed answer is sent to the page."""
-    task, files = row["interaction"], sample.get("files", [])
-    layout = page_layout(described)
-    data = task.get("data") or {}
-    rows, keys = data.get(layout["rows"]), data.get(layout["keys"])
-    if not (os.environ.get("DEVDESK_TRIAL_WEB_ROOT") and len(files) == 1
-            and len(rows or []) == 1 and isinstance(data.get("cells"), list)
-            and isinstance(keys, list) and "confirm" in task.get("actions", [])
-            and all(isinstance(c, dict) and c.get("box") for c in data["cells"])):
-        return None
-    inputs = [f for f in row["files"] if f["kind"] == "input"]
-    if len(inputs) != 1 or inputs[0].get("media_type") not in PREVIEW_TYPES:
-        return None
-    _, content = get_input(files[0])
-    require(digest(content) == inputs[0]["sha256"], "工作台预览与提交图片不符")
-    payload = {
-        "item": {"request_id": row["request_id"], "interaction": task, "files": inputs},
-        "keys": layout["keys"],
-        "preview": {"file_id": inputs[0]["file_id"], "media_type": inputs[0]["media_type"], "data": base64.b64encode(content).decode()},
-        "ui": described.get("ui"), "contract": described, "input": sample["input"],
-    }
-    try:
-        result = subprocess.run(
-            ["node", str(Path(__file__).with_name("trial-records.mjs"))],
-            input=json.dumps(payload).encode(), capture_output=True, timeout=30, check=True,
-        )
-        return json.loads(result.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise Invalid("工作台复核失败，检查浏览器配置、原图区域、待确认格与预填回传", "interaction.data") from None
-
-
 def trial_mode(sample, modes):
     if "interaction_mode" in sample:
         return sample["interaction_mode"]
@@ -98,62 +35,25 @@ def trial_mode(sample, modes):
     return "none" if "none" in modes else modes[0]
 
 
-def trial_seconds(manifest, key):
-    # service.describe hides material permissions. Use the installed manifest.
-    # A single L1 recognition call has a 68 s budget including model load.
-    for service in manifest.get("services", []):
-        if (service["id"], service["version"]) == key:
-            if "recognize" in service.get("materials", []):
-                return 100
-    return 40
+# How long a request may go without any change. The Host already bounds every step it
+# runs; this only ends the wait for a Host that stopped getting anywhere.
+_STALL_SECONDS = 60
 
 
-def page_cell_problems(value, files, table="rows", groups=("keys", "cells", "confidence")):
-    """Cells the platform page draws on images[file]: every cell with a
-    confidence that names a file must name a 0-based index of the submitted
-    images (service-page.md). Lists of such cells anywhere at the top level of
-    a result or of interaction data (rows, keys, cells) are checked."""
-    problems = []
-    rows = (value or {}).get(table)
-    # A records grid with explicit row IDs and a values map must be able
-    # to address every annotated field. Flat tables keep the default layout.
-    if isinstance(rows, list) and rows and all(
-        isinstance(row, dict) and type(row.get("row")) is int and isinstance(row.get("values"), dict)
-        for row in rows
-    ):
-        first = rows[0]["row"]
-        addresses = {
-            f"{row['row']}:{field}"
-            for pos, row in enumerate(rows)
-            if first in (0, 1) and row["row"] == first + pos
-            for field in row["values"]
-        }
-        for group in groups:
-            entries = value.get(group)
-            if not isinstance(entries, list):
-                continue
-            for i, cell in enumerate(entries):
-                if not isinstance(cell, dict) or "confidence" not in cell:
-                    continue
-                if isinstance(cell.get("key"), str):
-                    name = cell["key"]
-                elif type(cell.get("row")) is int and isinstance(cell.get("field"), str):
-                    name = f"{cell['row']}:{cell['field']}"
-                else:
-                    continue
-                if name not in addresses:
-                    problems.append(f"{group}[{i}] 的 {name!r} 无法定位到 {table} 的 values，核对行号起点和字段名")
-    for key, items in (value or {}).items():
-        if not isinstance(items, list):
-            continue
-        for i, cell in enumerate(items):
-            if isinstance(cell, dict) and "confidence" in cell and "file" in cell:
-                index = cell["file"]
-                if not (isinstance(index, int) and not isinstance(index, bool) and 0 <= index < files):
-                    problems.append(
-                        f"{key}[{i}].file={index!r}：须为本次提交图片的序号，从 0 起，小于 {files}（平台页面按此取图）"
-                    )
-    return problems
+def stall_seconds(manifest, key, files):
+    """Recognition reports nothing until all of its engine calls have returned."""
+    recognizes = any(
+        (service["id"], service["version"]) == key
+        and "recognize" in service.get("materials", [])
+        for service in manifest.get("services", [])
+    )
+    if not recognizes:
+        return _STALL_SECONDS
+    images, regions = RECOGNIZE["images_per_call"], RECOGNIZE["regions_per_call"]
+    calls = max(1, math.ceil(files / images))
+    return _STALL_SECONDS + calls * (
+        call_seconds(images, regions) + RECOGNIZE["exit_seconds"]
+    )
 
 
 def outcome(row, sample):
@@ -178,13 +78,29 @@ def outcome(row, sample):
     return "；".join(parts)
 
 
-def mismatch(key, expected, actual):
-    """Say which public field differs and how. Public cases are part of the
-    signed criteria the implementer already holds, so both values are shown."""
+def mismatch(key, expected, actual, reveal=True):
+    """Say which field differs and how. Public cases are part of the signed
+    criteria the implementer already holds, so both values are shown. The
+    values of a hold-out case are not."""
+    if not reveal:
+        return f"试装返回值与独立预期不符：字段 {key}"
     shown = lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True)[:300]
     if key not in actual:
         return f"试装返回值与预期不符：结果缺少字段 {key}，期望 {shown(expected)}"
     return f"试装返回值与预期不符：字段 {key} 期望 {shown(expected)}，实际 {shown(actual[key])}"
+
+
+def require_available(row, location=""):
+    """A dependency that was down says nothing about the delivered service, in
+    a positive or in a negative case."""
+    error = row.get("error")
+    if isinstance(error, dict) and error.get("kind") == "technical":
+        raise Invalid(
+            "试装没有完成，外部依赖不可用：" + str(error.get("message") or "")[:1500],
+            location,
+            str(error.get("code") or "dependency_unavailable"),
+        )
+
 
 class ServiceClient:
     def __init__(self, host, target, scope, role="requester"):
@@ -195,7 +111,7 @@ class ServiceClient:
             source="isolated-trial",
             subject="test-" + role,
             role=role,
-            ttl_seconds=300,
+            ttl_seconds=24 * 3600,
         )["token"]
         self.operations = []
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -214,7 +130,9 @@ class ServiceClient:
             with self.opener.open(request, timeout=40) as response:
                 return response.read(64 * 1024 * 1024 + 1)
         except urllib.error.URLError as error:
-            raise Invalid("隔离服务请求未完成", path.split("?")[0]) from error
+            raise Invalid(
+                "隔离服务请求未完成", path.split("?")[0], "trial_transport"
+            ) from error
 
     def call(self, method, **params):
         name = "service." + method
@@ -272,6 +190,17 @@ class ServiceClient:
             "file_id"
         ]
 
+    def download(self, request_id, file, location=""):
+        query = urllib.parse.urlencode({**self.scope, "request_id": request_id,
+            "file_id": file["file_id"], "revision": file["revision"]})
+        self.operations.append("service.file")
+        data = self.request("/service/file?" + query)
+        require(
+            len(data) == file["size"] and digest(data) == file["sha256"],
+            "下载内容与服务登记的文件不符", location,
+        )
+        return data
+
     def verify_downloads(self, request_id, row, stage, checks):
         for fact in row.get("trial_materials", []):
             if fact["operation"] != "sheet_write":
@@ -283,71 +212,176 @@ class ServiceClient:
                     continue
                 if any(c["stage"] == stage and c["sha256"] == file["sha256"] for c in checks):
                     continue
-                query = urllib.parse.urlencode({**self.scope, "request_id": request_id,
-                    "file_id": file["file_id"], "revision": file["revision"]})
-                self.operations.append("service.file")
-                data = self.request("/service/file?" + query)
-                require(len(data) == file["size"] and digest(data) == file["sha256"], "工作簿下载内容不符")
+                data = self.download(request_id, file)
                 count = verify_headers(data, file["name"], fact["headers"])
                 checks.append({"stage": stage, "sha256": file["sha256"], "verified_header_cells": count})
 
-    def collect(self, request_id, result, expected, capture):
+    def signed_file(self, result, field, matches):
+        """The one final file a signed result field stands for."""
+        ref = field.get("file_id") if isinstance(field, dict) else field
+        return [
+            f
+            for f in result["files"]
+            if f["kind"] == "final" and (ref is None or f["file_id"] == ref) and matches(f)
+        ]
+
+    def collect(self, request_id, result, expected, capture, *, reveal=True, measured=()):
+        """Check the signed result fields. `measured` ones are judged elsewhere."""
         actual = dict(result["result"])
         for key, value in expected.items():
+            if key in measured:
+                continue
             if isinstance(value, dict) and "$sha256" in value:
-                field = actual.get(key)
-                ref = field.get("file_id") if isinstance(field, dict) else field
-                files = [
-                    f
-                    for f in result["files"]
-                    if f["kind"] == "final"
-                    and (ref is None or f["file_id"] == ref)
-                    and f["sha256"] == value["$sha256"]
-                ]
+                files = self.signed_file(
+                    result, actual.get(key), lambda f: f["sha256"] == value["$sha256"]
+                )
                 require(len(files) == 1, "未交付唯一的约定文件", key)
-                file = files[0]
-                query = urllib.parse.urlencode(
-                    {
-                        **self.scope,
-                        "request_id": request_id,
-                        "file_id": file["file_id"],
-                        "revision": file["revision"],
-                    }
-                )
-                self.operations.append("service.file")
-                data = self.request("/service/file?" + query)
-                require(
-                    digest(data) == value["$sha256"] and len(data) == file["size"],
-                    "试装下载内容与已签摘要不符",
-                    key,
-                )
+                data = self.download(request_id, files[0], key)
                 if capture is not None:
                     destination = capture / digest(data)
                     if not destination.exists():
                         with destination.open("xb") as out:
                             out.write(data)
-                actual[key] = file
+                actual[key] = files[0]
+            elif isinstance(value, dict) and "$workbook" in value:
+                files = self.signed_file(result, actual.get(key), lambda _: True)
+                require(len(files) == 1, "未交付唯一的约定工作簿", key)
+                data = self.download(request_id, files[0], key)
+                cells = verify_signed(data, files[0]["name"], value["$workbook"], reveal=reveal)
+                # The cells read back equal these; the file itself is new on each run.
+                actual[key] = value
+                result.setdefault("signed_workbooks", []).append(
+                    {"field": key, "sha256": files[0]["sha256"], "verified_cells": cells}
+                )
             else:
                 require(
                     key in actual
                     and json.dumps(actual[key], sort_keys=True)
                     == json.dumps(value, sort_keys=True),
-                    mismatch(key, value, actual),
+                    mismatch(key, value, actual, reveal),
                     key,
                 )
         return actual
 
-    def exercise(self, admin, sample, capture, first=None, *, timeout=40):
+    def compare_table(self, request_id, row, described, expected, downloads):
+        """Note for the reviewer whether each delivered workbook repeats the
+        signed result table. Only a signed `$workbook` decides."""
+        layout = page_layout(described)
+        rows = expected.get(layout["table"])
+        if not isinstance(rows, list):
+            return
+        labels = ((described.get("ui") or {}).get("result") or {}).get("labels") or {}
+        for check in downloads:
+            if check["stage"] != "final":
+                continue
+            file = next(f for f in row["files"] if f["sha256"] == check["sha256"])
+            data = self.download(request_id, file)
+            check["signed_table"] = follows_table(data, file["name"], rows, labels)
+
+    def answer(self, admin, request_id, task, response):
+        """Give the signed answer to this interaction, as its role."""
+        # Owner-bound interactions must use the exact submitting grant.
+        responder = self if task["role"] == "requester" else ServiceClient(
+            admin, self.target, self.scope, task["role"]
+        )
+        responder.call(
+            "respond",
+            request_id=request_id,
+            command_id=uuid4().hex,
+            interaction_id=task["interaction_id"],
+            revision=task["revision"],
+            action=response["action"],
+            answer=response["answer"],
+            sha256=(task.get("data") or {}).get("sha256"),
+        )
+        if responder is not self:
+            self.operations.extend(responder.operations)
+
+    def observe(self, row, sample, described, response, with_page):
+        """Evidence of one interaction, taken before it is answered."""
+        task = row["interaction"]
+        layout, data = page_layout(described), task.get("data") or {}
+        if not isinstance(data.get(layout["rows"]), list):
+            return None
+        trace = {
+            "action": response["action"],
+            "role": task["role"],
+            "interaction_id": task["interaction_id"],
+            "empty_corrections": isinstance(response["answer"], dict)
+            and not any(response["answer"].values()),
+            "rows_match_expected": data[layout["rows"]]
+            == sample["expected"].get(layout["table"]),
+            "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
+            "pending": len(data[layout["keys"]])
+            if isinstance(data.get(layout["keys"]), list)
+            else None,
+        }
+        view = page_review.review_page(row, sample, described) if with_page else None
+        if view:
+            trace["workbench"] = view
+        return trace
+
+    def next_response(self, replies, task):
+        require(
+            replies
+            and replies[0]["role"] in ("requester", "reviewer", "approver")
+            and replies[0]["role"] == task["role"],
+            "缺少约定的试装答复",
+        )
+        response = replies.pop(0)
+        require(
+            response["action"] in task.get("actions", []),
+            "试装答复的动作不在服务交互允许的动作中："
+            + str(response["action"])
+            + " 不属于 "
+            + str(task.get("actions", [])),
+        )
+        return response
+
+    def resume(self, recover, args, created, row):
+        """Restart the Host while this request waits. The same request, not a
+        new one, must still be there with the same question."""
+        admin = recover()
+        again = self.call("submit", **args)
+        saved = self.call("get", request_id=created["request_id"])
+        kept = ("status", "digest", "input", "files")
+        asked = ("interaction_id", "role", "actions", "data", "schema")
+        require(
+            again == created
+            and all(saved.get(k) == row.get(k) for k in kept)
+            and all(
+                (saved.get("interaction") or {}).get(k) == row["interaction"].get(k)
+                for k in asked
+            ),
+            "重启后没有恢复同一个请求，或待确认的内容发生变化",
+        )
+        return admin, saved
+
+    def exercise(
+        self,
+        admin,
+        sample,
+        capture,
+        first=None,
+        *,
+        timeout=_STALL_SECONDS,
+        recover=None,
+        page=False,
+        policy=None,
+    ):
+        """Run one case. `recover` restarts the Host once while the request waits
+        for a person, `page` checks the standard page, and `policy` leaves the
+        uncertain cells of a hold-out case to the signed quality policy."""
         self.operations = []
+        reveal = sample["kind"] != "holdout"
         described = self.call("describe")
         require(described["id"] == self.scope["service"], "隔离服务目录不匹配")
         # A signed answer requires an interaction even on a dual-mode service.
-        modes = described.get("modes") or ["none"]
         args = {
             "request_key": uuid4().hex,
             "input": sample["input"],
             "files": [self.upload(f) for f in sample.get("files", [])],
-            "interaction_mode": trial_mode(sample, modes),
+            "interaction_mode": trial_mode(sample, described.get("modes") or ["none"]),
         }
         created = self.call("submit", **args)
         require(
@@ -355,70 +389,41 @@ class ServiceClient:
             "试装请求未绑定原候选或重放不一致",
         )
         request_id = created["request_id"]
-        until = time.monotonic() + timeout
-        interactions, downloads = [], []
+        interactions, downloads, asked = [], [], []
         layout = page_layout(described)
         replies = list(sample.get("responses", []))
+        resumed = False
+        seen, until = None, time.monotonic() + timeout
         while True:
+            beat()
             row = self.call("get", request_id=request_id)
             if row["status"] in ("failed", "completed", "blocked", "cancelled"):
                 break
             if row["status"] == "waiting_interaction":
-                task = row["interaction"]
                 self.verify_downloads(request_id, row, "draft", downloads)
                 cells = page_cell_problems(
-                    task.get("data"), len(sample.get("files", [])), layout["rows"],
-                    (layout["keys"], "cells"),
+                    row["interaction"].get("data"), len(sample.get("files", [])),
+                    layout["rows"], (layout["keys"], "cells"),
                 )
                 require(not cells, "试装交互的图片或单元格定位不符：" + "；".join(cells[:3]))
-                require(
-                    replies
-                    and replies[0]["role"] in ("requester", "reviewer", "approver")
-                    and replies[0]["role"] == task["role"],
-                    "缺少约定的试装答复",
-                )
-                response = replies.pop(0)
-                require(
-                    response["action"] in task.get("actions", []),
-                    "试装答复的动作不在服务交互允许的动作中："
-                    + str(response["action"])
-                    + " 不属于 "
-                    + str(task.get("actions", [])),
-                )
-                data = task.get("data") or {}
-                if isinstance(data.get(layout["rows"]), list):
-                    interactions.append({
-                        "action": response["action"], "role": task["role"],
-                        "interaction_id": task["interaction_id"],
-                        "empty_corrections": isinstance(response["answer"], dict)
-                        and not any(response["answer"].values()),
-                        "rows_match_expected": data[layout["rows"]] == sample["expected"].get(layout["table"]),
-                        "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
-                        "pending": len(data[layout["keys"]]) if isinstance(data.get(layout["keys"]), list) else None,
-                    })
-                    view = review_page(row, sample, described)
-                    if view:
-                        interactions[-1]["workbench"] = view
-                # Owner-bound interactions must use the exact submitting grant.
-                responder = self if task["role"] == "requester" else ServiceClient(
-                    admin, self.target, self.scope, task["role"]
-                )
-                responder.call(
-                    "respond",
-                    request_id=request_id,
-                    command_id=uuid4().hex,
-                    interaction_id=task["interaction_id"],
-                    revision=task["revision"],
-                    action=response["action"],
-                    answer=response["answer"],
-                    sha256=task["data"].get("sha256"),
-                )
-                if responder is not self:
-                    self.operations.extend(responder.operations)
+                response = self.next_response(replies, row["interaction"])
+                if recover and not resumed:
+                    admin, row = self.resume(recover, args, created, row)
+                    resumed = True
+                asked.append(row["interaction"].get("data") or {})
+                trace = self.observe(row, sample, described, response, page)
+                if trace:
+                    interactions.append(trace)
+                self.answer(admin, request_id, row["interaction"], response)
+            state = (row.get("revision"), row["status"])
+            if state != seen:
+                seen, until = state, time.monotonic() + timeout
             require(time.monotonic() < until, "试装服务超时", request_id)
             time.sleep(0.15)
+        require_available(row, request_id)
+        # With a policy the service may be surer than the signed answers assumed.
         require(
-            not replies
+            (not replies or policy is not None)
             and row["digest"] == self.target
             and row["input"] == sample["input"],
             "试装交互、输入或候选与签署不符",
@@ -437,6 +442,8 @@ class ServiceClient:
             "status": row["status"],
             "passed": True,
         }
+        if resumed:
+            evidence["resumed_after_restart"] = True
         if sample["kind"] == "negative":
             require(
                 row["status"] == "failed"
@@ -446,56 +453,76 @@ class ServiceClient:
                 "反例未按约定拒绝：" + outcome(row, sample),
             )
             evidence["reason"] = row["error"]["message"]
+            return evidence
+        require(
+            row["status"] == "completed" and isinstance(row["result"], dict),
+            "服务未成功交付：" + outcome(row, sample),
+            request_id,
+        )
+        expected = dict(sample["expected"])
+        # A file ID is allocated on each run. Only a public, matching
+        # trial can supply a digest for the next two independent gates.
+        if first is not None:
+            evidence.update(first_expectation(row, first, expected))
+        cells = page_cell_problems(
+            row["result"], len(sample.get("files", [])), layout["table"], (layout["confidence"],)
+        )
+        require(not cells, "试装结果的图片或单元格定位不符：" + "；".join(cells[:3]))
+        evidence["input_sha256"] = [f["sha256"] for f in row["files"] if f["kind"] == "input" and "sha256" in f]
+        if interactions:
+            answers = {d["interaction_id"]: d for d in row.get("decisions", [])}
+            for trace in interactions:
+                if answer := answers.get(trace["interaction_id"]):
+                    trace["answered_at"] = answer["at"]
+                    trace["answer_digest"] = answer.get("answer_digest")
+            evidence["interactions"] = interactions
+        recognition = [f for f in row.get("trial_materials", []) if f["operation"] == "recognize"]
+        if recognition:
+            evidence["recognition"] = recognition
+        self.verify_downloads(request_id, row, "final", downloads)
+        measured = quality.annotations(described) if policy is not None else ()
+        evidence["actual"] = self.collect(
+            request_id, row, expected, capture, reveal=reveal, measured=measured
+        )
+        if policy is not None:
+            evidence["quality"] = quality.evaluate(expected, row["result"], described, asked)
+            evidence["passed"] = (
+                evidence["quality"]["matched"] == evidence["quality"]["fields"]
+                and not evidence["quality"]["unflagged_errors"]
+            )
         else:
-            require(
-                row["status"] == "completed" and isinstance(row["result"], dict),
-                "服务未成功交付：" + outcome(row, sample),
-                request_id,
-            )
-            expected = dict(sample["expected"])
-            # A file ID is allocated on each run. Only a public, matching
-            # trial can supply a digest for the next two independent gates.
-            if first is not None:
-                for key, value in first["expected"].items():
-                    require(
-                        key not in expected or expected[key] == value,
-                        "首单与同输入公开正例的预期不一致",
-                        key,
-                    )
-                    expected[key] = value
-                # A digest on the sample alone is not yet part of the pilot.
-                # Preserve it as a reviewed field and still check its value.
-                extra = first_file_digests(row, first["expected"])
-                if extra:
-                    evidence["first_files"] = extra
-                    for key, sha in extra.items():
-                        value = {"$sha256": sha}
-                        require(
-                            key not in expected or expected[key] == value,
-                            "首单文件与公开正例的预期不一致",
-                            key,
-                        )
-                        expected[key] = value
-            cells = page_cell_problems(
-                row["result"], len(sample.get("files", [])), layout["table"], (layout["confidence"],)
-            )
-            require(not cells, "试装结果的图片或单元格定位不符：" + "；".join(cells[:3]))
-            evidence["input_sha256"] = [f["sha256"] for f in row["files"] if f["kind"] == "input" and "sha256" in f]
-            if interactions:
-                answers = {d["interaction_id"]: d for d in row.get("decisions", [])}
-                for trace in interactions:
-                    if answer := answers.get(trace["interaction_id"]):
-                        trace["answered_at"] = answer["at"]
-                        trace["answer_digest"] = answer.get("answer_digest")
-                evidence["interactions"] = interactions
-            recognition = [f for f in row.get("trial_materials", []) if f["operation"] == "recognize"]
-            if recognition:
-                evidence["recognition"] = recognition
-            self.verify_downloads(request_id, row, "final", downloads)
-            if downloads:
-                evidence["workbooks"] = downloads
-            evidence["actual"] = self.collect(request_id, row, expected, capture)
+            self.compare_table(request_id, row, described, expected, downloads)
+        if downloads or row.get("signed_workbooks"):
+            evidence["workbooks"] = [
+                *downloads,
+                *({"stage": "final", "basis": "signed", **w} for w in row.get("signed_workbooks", [])),
+            ]
+        if page and (form := page_review.review_form(row, sample, described)):
+            evidence["page_form"] = form
         return evidence
+
+
+def first_expectation(row, first, expected):
+    """Merge what the first order signs into the matching public case."""
+    for key, value in first["expected"].items():
+        require(
+            key not in expected or expected[key] == value,
+            "首单与同输入公开正例的预期不一致",
+            key,
+        )
+        expected[key] = value
+    # A digest on the sample alone is not yet part of the pilot.
+    # Preserve it as a reviewed field and still check its value.
+    extra = first_file_digests(row, first["expected"])
+    for key, sha in extra.items():
+        value = {"$sha256": sha}
+        require(
+            key not in expected or expected[key] == value,
+            "首单文件与公开正例的预期不一致",
+            key,
+        )
+        expected[key] = value
+    return {"first_files": extra} if extra else {}
 
 
 def first_file_digests(row, expected):
@@ -557,7 +584,24 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
     )["id"]
     services = {}
     cases = []
+    policy = verification.get("quality_policy")
+    page = verification.get("page") == "platform"
+    page_cases = 0
+    resumable = hasattr(admin, "restart")
     restarted = False
+
+    def restart():
+        nonlocal admin
+        admin = admin.restart()
+        for client in services.values():
+            client.origin = admin.origin
+        return admin
+
+    def resume():
+        nonlocal resumable
+        resumable = False
+        return restart()
+
     for pos, sample in enumerate(verification["cases"]):
         entry = sample.get("entry", verification)
         key = (entry["service"], entry["version"])
@@ -575,13 +619,20 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
             and not sample.get("files")
             and not first.get("file_sha256")
         )
+        # The page is part of what the developer delivers against, so public
+        # cases prove it; a hold-out case is only measured.
+        with_page = page and key == primary and sample["kind"] in ("positive", "regression")
         try:
             cases.append(
                 services[key].exercise(
                     admin, sample, capture, first if same else None,
-                    timeout=trial_seconds(manifest, key),
+                    timeout=stall_seconds(manifest, key, len(sample.get("files", []))),
+                    recover=resume if resumable and sample["kind"] == "positive" else None,
+                    page=with_page,
+                    policy=policy if sample["kind"] == "holdout" else None,
                 )
             )
+            page_cases += with_page
             # A service that declares persistent writes must find them again in a
             # fresh process. Once per trial, before a later case of that service.
             if (sample["kind"] == "positive" and hasattr(admin, "restart") and not restarted
@@ -591,9 +642,8 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
                             for later in verification["cases"][pos + 1:])):
                 previous = cases[-1]
                 before = services[key].call("get", request_id=previous["request_id"])
-                admin = admin.restart()
+                restart()
                 restarted = True
-                services = {k: ServiceClient(admin, archive_digest, v.scope) for k, v in services.items()}
                 saved = services[key].call("get", request_id=previous["request_id"])
                 require(saved["status"] == "completed" and saved["digest"] == archive_digest
                         and saved["result"] == before["result"],
@@ -608,6 +658,28 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
                 error.details.get("code", "invalid_material"),
             ) from None
     require(primary in services, "没有实际调用签署服务")
+    trial = {
+        "kind": "service",
+        "service": primary[0],
+        "version": primary[1],
+        "business_id": verification["business_id"],
+        "project": project,
+        "archive_sha256": archive_digest,
+        "digest": archive_digest,
+        "cases": cases,
+        "passed": True,
+    }
+    if policy is not None and any(case["kind"] == "holdout" for case in cases):
+        trial["quality"] = quality.summary(
+            policy, [case["quality"] for case in cases if case["kind"] == "holdout"]
+        )
+        trial["passed"] = trial["quality"]["passed"]
+    if page_cases:
+        trial["page"] = (
+            {"status": "verified", "passed": True, "cases": page_cases}
+            if page_review.configured()
+            else page_review.not_verified()
+        )
     return {
         "domain": {"id": domain, "version": manifest["version"]},
         "defaults": {},
@@ -616,15 +688,5 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
         "dependencies": manifest["requires"],
         "services": manifest["services"],
         "businesses": manifest["businesses"],
-        "trial": {
-            "kind": "service",
-            "service": primary[0],
-            "version": primary[1],
-            "business_id": verification["business_id"],
-            "project": project,
-            "archive_sha256": archive_digest,
-            "digest": archive_digest,
-            "cases": cases,
-            "passed": True,
-        },
+        "trial": trial,
     }

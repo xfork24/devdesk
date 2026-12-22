@@ -95,11 +95,15 @@ def run_child(executable, arguments):
     return status if status >= 0 else 128 - status
 
 
+TRIAL_WORKBENCH = ("DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN")
+
+
 def configure_trial_workbench(arguments):
-    """Discover the checkout's own test browser, never a trial package's runtime."""
-    if "--port" not in arguments or any(key in os.environ for key in (
-        "DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN",
-    )):
+    """Fill in the two Host settings of the page check when the operator left them out.
+
+    An operator who runs the Host another way sets them directly. Without them a trial
+    reports its page as not verified. A trial package never names a browser."""
+    if "--port" not in arguments or any(os.environ.get(key) for key in TRIAL_WORKBENCH):
         return
     web = Path(__file__).resolve().parents[2] / "web"
     if not (web / "src/kit/ServiceWorkbench.tsx").is_file():
@@ -120,9 +124,9 @@ def configure_trial_workbench(arguments):
     except (OSError, subprocess.SubprocessError):
         lifecycle("trial_browser_unavailable", reason="chromium")
         return
-    os.environ["DEVDESK_TRIAL_WEB_ROOT"] = str(web)
-    os.environ["DEVDESK_TRIAL_BROWSER_BIN"] = str(browser)
-    lifecycle("trial_browser_ready")
+    settings = dict(zip(TRIAL_WORKBENCH, (str(web), str(browser)), strict=True))
+    os.environ.update(settings)
+    lifecycle("trial_browser_ready", settings=settings)
 
 
 def main():

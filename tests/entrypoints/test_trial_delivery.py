@@ -11,7 +11,7 @@ sys.path.insert(
 )
 from inputs import Invalid, digest
 from service_trial import (
-    ServiceClient, keeps_state, page_cell_problems, page_layout, run_services, trial_mode, trial_seconds,
+    ServiceClient, keeps_state, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
 )
 
 
@@ -97,10 +97,68 @@ class TrialFiles(unittest.TestCase):
         self.assertEqual(trial_mode({}, ["interactive"]), "interactive")
         self.assertEqual(trial_mode(dict(sample, interaction_mode="none"), modes), "none")
 
-    def test_recognition_can_finish_within_its_l1_budget(self):
+    def test_recognition_may_take_as_long_as_its_engine_calls(self):
+        from limits import RECOGNIZE, call_seconds
+
         manifest = {"services": [{"id": "read", "version": 2, "materials": ["recognize"]}]}
-        self.assertGreater(trial_seconds(manifest, ("read", 2)), 68)
-        self.assertEqual(trial_seconds(manifest, ("read", 1)), 40)
+        per_call = call_seconds(RECOGNIZE["images_per_call"], RECOGNIZE["regions_per_call"])
+        one = stall_seconds(manifest, ("read", 2), 1)
+        self.assertGreater(one, per_call)
+        self.assertGreater(stall_seconds(manifest, ("read", 2), 3 * RECOGNIZE["images_per_call"]), 3 * per_call)
+        self.assertLess(stall_seconds(manifest, ("read", 1), 1), one)
+
+    def test_an_unavailable_dependency_is_neither_a_defect_nor_an_expected_refusal(self):
+        self.row.update(status="failed", result=None, error={
+            "code": "dependency_unavailable", "kind": "technical", "message": "识别引擎没有返回结果：连接被拒绝"})
+        for kind in ("positive", "negative"):
+            case = {"kind": kind, "input": self.row["input"], "expected": {}, "reason": "连接被拒绝"}
+            with self.subTest(kind=kind), self.assertRaises(Invalid) as caught:
+                self.client.exercise(None, case, None)
+            self.assertEqual(caught.exception.details["code"], "dependency_unavailable")
+
+    def test_a_hold_out_mismatch_does_not_disclose_its_values(self):
+        case = {"kind": "holdout", "input": self.row["input"], "expected": {"total": 6}}
+        with self.assertRaises(Invalid) as caught:
+            self.client.exercise(None, case, None)
+        self.assertIn("total", caught.exception.details["message"])
+        self.assertNotIn("6", caught.exception.details["message"])
+
+    def waiting(self, **changes):
+        task = {"interaction_id": "i", "revision": 1, "data": {"rows": []}, "role": "requester",
+                "actions": ["confirm"], **changes}
+        return {**self.row, "status": "waiting_interaction", "files": [], "interaction": task}
+
+    def resume_with(self, after):
+        """A Host restart while the request waits; `after` is what it then reports."""
+        states = iter([self.waiting(), after, self.row])
+        self.row["files"] = []
+        calls = []
+
+        def call(op, **kwargs):
+            calls.append(op)
+            return {
+                "describe": lambda: {"id": self.client.scope["service"], "modes": ["interactive"]},
+                "submit": lambda: {"digest": "current", "request_id": "req"},
+                "get": lambda: next(states),
+                "respond": lambda: None,
+            }[op]()
+
+        self.client.call = call
+        case = {"input": self.row["input"], "kind": "positive", "expected": {"total": 5},
+                "responses": [{"role": "requester", "action": "confirm", "answer": {}}]}
+        restart = Mock(return_value="restarted")
+        return self.client.exercise("first", case, None, recover=restart), restart, calls
+
+    def test_the_same_request_continues_after_a_restart_while_it_waits(self):
+        evidence, restart, calls = self.resume_with(self.waiting())
+        restart.assert_called_once_with()
+        self.assertTrue(evidence["resumed_after_restart"])
+        self.assertEqual(calls[-4:], ["submit", "get", "respond", "get"])
+
+    def test_a_request_that_is_lost_or_asks_something_else_after_a_restart_fails(self):
+        for after in (self.waiting(interaction_id="other"), self.waiting(data={"rows": [1]}), self.row):
+            with self.assertRaisesRegex(Invalid, "重启后"):
+                self.resume_with(after)
 
     def test_requester_answers_from_the_submitting_client(self):
         self.row["files"] = []
@@ -302,6 +360,153 @@ class PageCells(unittest.TestCase):
         # Cells without a file default to row - 1; nothing to check.
         self.assertEqual(page_cell_problems({"confidences": [{"row": 1, "confidence": 0.5}]}, 1), [])
         self.assertEqual(page_cell_problems({"rows": [{"a": "x"}]}, 0), [])
+
+
+class SignedWorkbook(unittest.TestCase):
+    """The delivered file is judged by the signed cells, not by its writer."""
+
+    SIGNED = {"sheets": [{"name": "明细", "columns": ["品名", "数量", "日期"], "start": "B2",
+                          "rows": [["螺栓", 3, {"date": "2026-01-02"}], ["垫片", None, None]]}]}
+
+    def book(self, change=None):
+        from datetime import datetime
+        from io import BytesIO
+        from openpyxl import Workbook
+
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "明细"
+        rows = [["品名", "数量", "日期"], ["螺栓", 3, datetime(2026, 1, 2)], ["垫片", None, None]]
+        for y, row in enumerate(rows, 2):
+            for x, value in enumerate(row, 2):
+                sheet.cell(y, x, value)
+        if change:
+            change(sheet)
+        out = BytesIO()
+        book.save(out)
+        return out.getvalue()
+
+    def test_equal_cells_pass_and_every_kind_of_difference_is_found(self):
+        from workbook_check import verify_signed
+
+        self.assertEqual(verify_signed(self.book(), "a.xlsx", self.SIGNED), 9)
+        put = lambda place, value: lambda sheet: sheet.__setitem__(place, value)
+        for reason, change in {
+            "列顺序": lambda s: (put("B2", "数量")(s), put("C2", "品名")(s)),
+            "C3": put("C3", "3"),
+            "数值 4": put("C3", 4),
+            "公式": put("C3", "=1+2"),
+            "多 1 行": put("B5", "多出"),
+            "空": put("B4", None),
+            "多出未签署的列": put("E2", "备注"),
+        }.items():
+            with self.subTest(reason=reason), self.assertRaisesRegex(Invalid, reason):
+                verify_signed(self.book(change), "a.xlsx", self.SIGNED)
+        with self.assertRaises(Invalid) as caught:
+            verify_signed(self.book(put("C3", 4)), "a.xlsx", self.SIGNED, reveal=False)
+        self.assertNotIn("4", caught.exception.details["message"].split("!C3")[1])
+
+    def test_a_workbook_may_repeat_the_signed_table_under_shown_names(self):
+        from workbook_check import follows_table
+
+        rows = [{"item": "螺栓", "count": 3}, {"item": "垫片", "count": None}]
+        labels = {"item": "品名", "count": "数量"}
+        self.assertEqual(follows_table(self.book(), "a.xlsx", rows, labels), {"columns": ["count", "item"], "same": True})
+        self.assertFalse(follows_table(self.book(), "a.xlsx", rows[::-1], labels)["same"])
+        self.assertIsNone(follows_table(self.book(), "a.xlsx", [{"other": 1}], {}))
+
+
+class QualityPolicy(unittest.TestCase):
+    """Hold-out cells the service is uncertain about are measured, all else is exact."""
+
+    UI = {"ui": {"result": {"table": "lines", "confidence": "scores", "threshold": 0.6},
+                 "interaction": {"cells": "doubts"}}}
+    SIGNED = {"lines": [{"code": "A1", "weight": 2, "unit": "kg"}, {"code": "B2", "weight": 5, "unit": "kg"}]}
+
+    def measure(self, lines, low=(), asked=(), **result):
+        from quality import evaluate
+
+        scores = [{"row": r, "field": f, "confidence": 0.5 if (r, f) in low else 0.95}
+                  for r in range(1, len(lines) + 1) for f in ("code", "weight")]
+        found = evaluate(self.SIGNED, {"lines": lines, "scores": scores, **result}, self.UI, list(asked))
+        return found["fields"], found["matched"], found["unflagged_errors"]
+
+    def test_matched_flagged_and_silent_errors(self):
+        first, second = self.SIGNED["lines"]
+        wrong = {**second, "code": "82"}
+        self.assertEqual(self.measure([first, second]), (4, 4, 0))
+        self.assertEqual(self.measure([first, wrong]), (4, 3, 1))
+        self.assertEqual(self.measure([first, wrong], low=[(2, "code")]), (4, 3, 0))
+        self.assertEqual(self.measure([first, {**wrong, "unsure": ["code"]}]), (4, 3, 0))
+        self.assertEqual(self.measure([first, wrong], pending=[{"row": 2, "field": "code"}]), (4, 3, 0))
+        self.assertEqual(self.measure([first, wrong], asked=[{"doubts": [{"key": "2:code"}]}]), (4, 3, 0))
+        # The flag must be on the wrong cell, and a number is not its text.
+        self.assertEqual(self.measure([first, wrong], low=[(1, "code")]), (4, 3, 1))
+        self.assertEqual(self.measure([first, {**second, "weight": "5"}]), (4, 3, 1))
+
+    def test_missing_and_extra_rows_count_every_field_as_a_silent_error(self):
+        first, second = self.SIGNED["lines"]
+        self.assertEqual(self.measure([second]), (4, 2, 2))
+        self.assertEqual(self.measure([first, {"code": "X", "weight": 0, "unit": "kg"}, second]), (6, 4, 2))
+        self.assertEqual(self.measure([])[1], 0)
+
+    def test_a_certain_cell_must_be_equal(self):
+        first, second = self.SIGNED["lines"]
+        with self.assertRaisesRegex(Invalid, "unit"):
+            self.measure([first, {**second, "unit": "g"}])
+
+    def test_rows_that_number_themselves_from_zero(self):
+        from quality import evaluate
+
+        signed = {"rows": [{"row": 0, "values": {"code": "A"}}]}
+        result = {"rows": [{"row": 0, "values": {"code": "B"}}],
+                  "confidence": [{"row": 0, "field": "code", "confidence": None}]}
+        self.assertEqual(evaluate(signed, result, {}, []), {"fields": 1, "matched": 0, "unflagged_errors": 0})
+
+    def test_the_signed_limits_decide_over_all_cases(self):
+        from quality import summary
+
+        policy = {"min_samples": 2, "min_field_accuracy": 0.75, "max_unflagged_errors": 1}
+        good = {"fields": 4, "matched": 4, "unflagged_errors": 0}
+        half = {"fields": 4, "matched": 2, "unflagged_errors": 1}
+        total = summary(policy, [good, half])
+        self.assertEqual((total["samples"], total["fields"], total["matched"], total["accuracy"]), (2, 8, 6, 0.75))
+        self.assertTrue(total["passed"])
+        self.assertFalse(summary(policy, [good])["passed"])
+        self.assertFalse(summary(policy, [half, half])["passed"])
+        self.assertFalse(summary({**policy, "max_unflagged_errors": 0}, [good, half])["passed"])
+        nothing = summary(policy, [{"fields": 0, "matched": 0, "unflagged_errors": 0}] * 2)
+        self.assertEqual((nothing["accuracy"], nothing["passed"]), (None, False))
+
+    def trial(self, policy, kind):
+        client = object.__new__(ServiceClient)
+        client.target, client.origin = "candidate", "http://trial"
+        client.scope = {"service": "goods.read", "version": 1, "project_id": "p"}
+        row = {"status": "completed", "digest": "candidate", "input": {}, "files": [], "result": {
+            "lines": [{"code": "A7"}], "scores": [{"row": 1, "field": "code", "confidence": 0.9}]}}
+        client.call = lambda op, **_: {
+            "describe": {"id": "goods.read", **self.UI},
+            "submit": {"digest": "candidate", "request_id": "r"}, "get": row}[op]
+        service = {"id": "goods.read", "version": 1}
+        manifest = {"id": "goods", "version": "1.0.0", "requires": {}, "services": [service],
+                    "businesses": [{"id": "read", "services": [service]}]}
+        plan = {**{"service": "goods.read", "version": 1, "business_id": "read"},
+                **({"quality_policy": policy} if policy else {}),
+                "cases": [{"kind": kind, "input": {}, "expected": {"lines": [{"code": "A1"}]}}]}
+        admin = Mock(spec=["call"])
+        admin.call.side_effect = lambda op, **_: {"id": "p"} if op == "domain.project.create" else {"digest": "candidate"}
+        with patch("service_trial.ServiceClient", return_value=client):
+            return run_services(admin, manifest, plan, "candidate", 1, None)["trial"]
+
+    def test_only_hold_out_cases_are_measured_and_only_with_a_policy(self):
+        policy = {"min_samples": 1, "min_field_accuracy": 0, "max_unflagged_errors": 1}
+        result = self.trial(policy, "holdout")
+        self.assertEqual(result["quality"], {"policy": policy, "samples": 1, "fields": 1, "matched": 0,
+                                             "accuracy": 0.0, "unflagged_errors": 1, "passed": True})
+        self.assertFalse(self.trial({**policy, "max_unflagged_errors": 0}, "holdout")["passed"])
+        for kind, given in (("positive", policy), ("holdout", None)):
+            with self.subTest(kind=kind), self.assertRaisesRegex(Invalid, "lines"):
+                self.trial(given, kind)
 
 
 if __name__ == "__main__":
