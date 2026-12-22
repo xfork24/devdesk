@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "source": "python",
+    "package": "pillow",
+    "version": "13.0.0",
+    "advisory": "CVE-2026-137940",
+    "expires": "2027-01-31",
+    "owner": "material-document maintainers",
+    "reason": "Pillow 13.1.0 is not yet published on PyPI. The material runner does not use ImageMath, the audit guards this constraint, and release packaging strips the Python wrapper and its native module. Upgrade the hash-locked wheel and remove this exception when 13.1.0 is available."
+  }
+]

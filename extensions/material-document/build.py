@@ -71,6 +71,15 @@ def prune(root: Path) -> None:
     shutil.rmtree(root / "include", ignore_errors=True)
 
 
+def prune_pillow_image_math(site: Path) -> None:
+    # The document runner does not use ImageMath. Remove both the wrapper and
+    # the native module from shipped runtimes while the fixed wheel is pending.
+    pillow = site / "PIL"
+    (pillow / "ImageMath.py").unlink(missing_ok=True)
+    for binary in pillow.glob("_imagingmath.*"):
+        binary.unlink()
+
+
 def install_packages(runtime_copy: Path, wheelhouse: Path | None, work: Path) -> None:
     lock = work / "requirements.txt"
     # The SDK's lock includes the runner's lock by relative path; both are read here directly.
@@ -130,6 +139,13 @@ def smoke(runtime_copy: Path, payload_root: Path) -> None:
                "TESSDATA_PREFIX": str(payload_root / "native/share/tessdata")}
         if sys.platform.startswith("linux"):
             env["LD_LIBRARY_PATH"] = str(payload_root / "native/lib")
+
+        subprocess.run(
+            [str(python_of(runtime_copy)), "-I", "-B", "-c",
+             "from importlib.util import find_spec; "
+             "assert find_spec('PIL.ImageMath') is None and find_spec('PIL._imagingmath') is None"],
+            env=env, check=True, timeout=10,
+        )
 
         def run(request: dict) -> dict:
             done = subprocess.run(
@@ -224,6 +240,7 @@ def main() -> None:
         payload = work / "payload"
         shutil.copytree(args.runtime, payload / "python", symlinks=True)
         install_packages(payload / "python", args.wheelhouse, work)
+        prune_pillow_image_math(next((payload / "python").glob("lib/python3*/site-packages")))
         prune(payload / "python")
         native.bundle(tools, languages, payload / "native")
         shutil.copytree(

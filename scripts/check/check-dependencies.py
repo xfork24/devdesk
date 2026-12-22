@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply release advisory criteria to the Rust, Node and Python lockfiles."""
 
+import ast
 from datetime import date, timedelta, timezone, datetime
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = datetime.now(timezone.utc).date()
 LOCKS = ('web', 'plugins/software-development/web')
+PILLOW_IMAGE_MATH = ('python', 'pillow', '13.0.0', 'CVE-2026-137940')
 
 
 def report(command, root=ROOT):
@@ -84,6 +86,17 @@ def exceptions():
             raise SystemExit(f'Invalid or duplicate dependency exception: {key}')
         if not TODAY < expiry <= TODAY + timedelta(days=90):
             raise SystemExit(f'Dependency exception expired or exceeds 90 days: {key} ({expiry})')
+        if key == PILLOW_IMAGE_MATH:
+            material_sources = (
+                *ROOT.glob('sdk/domain/lib/materials/*.py'),
+                *ROOT.glob('extensions/material-document/extension/**/*.py'),
+            )
+            for path in material_sources:
+                tree = ast.parse(path.read_text(), filename=str(path))
+                if any(isinstance(node, (ast.Name, ast.alias, ast.Attribute, ast.Constant))
+                       and any(name in ast.unparse(node) for name in ('ImageMath', '_imagingmath'))
+                       for node in ast.walk(tree)):
+                    raise SystemExit(f'{PILLOW_IMAGE_MATH} is reachable in {path.relative_to(ROOT)}')
         result[key] = expiry
     return result
 
