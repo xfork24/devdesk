@@ -143,7 +143,7 @@ pub(super) fn merge(
     for (port, title, revision) in [
         (
             "source_regression",
-            "源分支回归",
+            "源版本回归",
             &publication["source_revision"],
         ),
         ("merge_regression", "合入候选回归", &publication["revision"]),
