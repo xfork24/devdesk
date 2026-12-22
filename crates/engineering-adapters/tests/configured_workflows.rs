@@ -5855,6 +5855,12 @@ fn unconfigured_project_regression_is_rejected_and_configured_tests_execute() {
     actual_git_candidate(false, true, false, false, false, Some("assertion"));
 }
 
+/// The review passed, then the project's own tests failed on the same work.
+#[test]
+fn a_failed_test_run_sends_the_reviewed_work_back_without_a_signature() {
+    actual_git_candidate(false, true, false, false, false, Some("contradicted"));
+}
+
 #[test]
 fn equal_trees_share_one_regression_unless_the_first_receipt_is_partial() {
     actual_git_candidate(false, true, false, false, false, Some("equal-tree"));
@@ -6125,7 +6131,7 @@ fn actual_git_candidate(
     candidate_tests.1.store(
         match regression {
             Some("failed") => 1,
-            Some("assertion") => 2,
+            Some("assertion" | "contradicted") => 2,
             Some("preflight-cancel") => 3,
             Some("equal-tree") => 5,
             _ => 0,
@@ -6354,6 +6360,18 @@ fn actual_git_candidate(
     if regression.is_some() {
         document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:3","provided_by":"engineering.tests/1"}});
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        if regression == Some("contradicted") {
+            let steps = document["steps"].as_array_mut().unwrap();
+            for (key, after) in [("design", json!(["current"])), ("review", json!(["design"]))] {
+                steps.push(json!({"key":key,"name":key,"stage":"work","dependencies":after,
+                    "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"核对本项工作。",
+                    "outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
+            }
+            steps[1]["dependencies"] = json!(["current", "review"]);
+            document["review_policies"] = json!({"review":{"review_step":"review","rework_policy":"repair","allow_human_approval":false,
+                "rejected_when":{"op":"equals","source":{"step":"review","port":"risks","pointer":"/approve"},"value":false}}});
+            document["rework_policies"] = json!({"repair":{"entry_step":"design","allowed_targets":["producer_step"],"max_reworks":2}});
+        }
         if matches!(regression, Some("equal-tree" | "partial")) {
             // The same tree under the source commit, checked before the candidate.
             let steps = document["steps"].as_array_mut().unwrap();
@@ -6541,6 +6559,9 @@ fn actual_git_candidate(
             .iter()
             .find(|r| r.r#type == "platform_call" && r.data["handler"] == "tests.project")
             .unwrap();
+        if outcome == "contradicted" {
+            return assert_machine_contradiction(&mut engine, &run["id"], &runtime);
+        }
         let failed = matches!(outcome, "failed" | "assertion");
         assert_eq!(
             call.data["receipt"]["status"],
@@ -8980,20 +9001,21 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
         .iter()
         .filter_map(|request| {
             let snapshot: Value = serde_json::from_str(&request.turn.input).ok()?;
-            snapshot.get("recovery_reminder").cloned()
+            let reminder = snapshot.get("recovery_reminder")?;
+            Some((reminder.clone(), snapshot.clone()))
         })
         .collect::<Vec<_>>();
     assert_eq!(reminders.len(), 1);
-    assert_eq!(reminders[0]["executions"][0][0], e_review["id"]);
-    let state = e.store.snapshot().unwrap();
+    let (reminder, snapshot) = &reminders[0];
+    assert_eq!(reminder["executions"][0][0], e_review["id"]);
+    assert_eq!(snapshot["unfinished_turn"]["unchanged_turns"], 1);
+    let offered = &snapshot["possible_actions"]["available"][0];
+    assert_eq!(offered["operation"], "workflow.rework.preview");
     assert_eq!(
-        state
-            .governance
-            .iter()
-            .filter(|record| record.r#type == "controller_recovery_wakeup")
-            .count(),
-        1
+        offered["arguments"]["rework"]["review_execution_id"],
+        e_review["id"]
     );
+    let state = e.store.snapshot().unwrap();
     assert!(
         !state.governance.iter().any(
             |r| r.r#type == "workflow_pending_decision" || r.r#type == "controller_interaction"
@@ -10347,6 +10369,69 @@ fn selected_rework(engine: &Engine, run: &Value, target: &str) -> Value {
         .unwrap();
     json!({"policy":"repair","target":target,"review_instance_id":run["id"],"review_execution_id":review["id"],"report_output_id":review["outputs"]["report"],"producer_output_id":author["outputs"]["doc"],"checkpoint_ref":checkpoint.id,"assessment":"上游确认有效；责任文档缺少实际浏览器观察，只重做依赖链并保留无关分支","acceptance_requirements":"实际执行 M-001 至 M-004 浏览器观察，关联当前候选、测试及封存证据"})
 }
+fn assert_machine_contradiction(engine: &mut Engine, run: &Value, runtime: &Value) {
+    let step = |runtime: &Value, key: &str| {
+        let steps = runtime["steps"].as_array().unwrap();
+        steps.iter().find(|s| s["step"] == key).unwrap().clone()
+    };
+    let (design, review) = (step(runtime, "design"), step(runtime, "review"));
+    let failed = step(runtime, "project_regression");
+    assert_eq!(review["status"], "completed", "the review was accepted");
+    assert_eq!(failed["failure"]["code"], "project_regression_assertion");
+    let root = run.as_str().unwrap();
+    // A sibling that still works on the same candidate has to end before its input changes.
+    for _ in 0..40 {
+        if step(&instance(engine, run), "inspect")["status"] != "running" {
+            break;
+        }
+        drive(engine, 1);
+    }
+    let (_, manager) = open_autonomous_manager(engine, root);
+    let view = engine
+        .query("workflow.inspect", &json!({"id":root,"limit":16}), 4)
+        .unwrap();
+    let ready = |key: &str| {
+        let steps = view["steps"].as_array().unwrap();
+        steps.iter().find(|s| s["step"] == key).unwrap().clone()
+    };
+    let found = &ready("project_regression")["contradicts_review"];
+    assert_eq!(found["evidence"]["kind"], "machine_failure", "{found}");
+    assert_eq!(found["producers"][0]["execution_id"], design["id"]);
+    let receipt = run_manager_call(
+        engine,
+        &manager,
+        "workflow.step.rework",
+        json!({"instance_id":root,"step":"design","execution_id":design["id"],
+            "expected_step_revision":ready("design")["step_revision"],
+            "expected_revision":view["record"]["revision"],
+            "plan_revision_id":view["runtime"]["active_plan_revision_id"],
+            "control_version":view["runtime"]["control_version"],
+            "reason":"项目测试的断言失败：空输入预期返回空表，实际报错。保留其余行为"}),
+    );
+    assert!(receipt.success, "{:?}", receipt.error);
+    let after = instance(engine, run);
+    let reworked = step(&after, "design");
+    assert_eq!(reworked["round"], 2);
+    let evidence = &reworked["rework"]["assessment"]["contradicts_review"];
+    assert_eq!(evidence["kind"], "machine_failure");
+    assert_eq!(evidence["execution_id"], failed["id"]);
+    assert_eq!(evidence["accepted_review"]["execution_id"], review["id"]);
+    assert_eq!(
+        step(&after, "review")["status"],
+        "queued",
+        "the review runs again and states its own verdict"
+    );
+    assert!(
+        !engine
+            .store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|row| row.r#type == "workflow_human_decision")
+    );
+}
+
 fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<RecordingAgent>) {
     let manager = Arc::new(RecordingAgent::default());
     engine.harness = manager.clone();
@@ -13006,7 +13091,7 @@ fn timed_control(e: &Engine, limits: Value) -> String {
 }
 
 #[test]
-fn explicit_human_deadline_expires_without_heartbeat_writes_or_late_signature() {
+fn a_person_who_answers_after_days_still_decides_and_nothing_is_written_meanwhile() {
     let clock = Arc::new(BudgetClock::new("a", 1_000_000));
     with_application_environment(clock.clone(), || {
         let dir = tempfile::tempdir().unwrap();
@@ -13035,60 +13120,26 @@ fn explicit_human_deadline_expires_without_heartbeat_writes_or_late_signature() 
         );
         let execution = before["steps"][0].clone();
         schemas::SCHEMAS.assert_valid("rpc.schema.json#/$defs/StepExecution", &execution);
-        clock.advance(2999);
-        e.evaluate_workflows().unwrap();
+        assert!(execution["time_budget"]["next_deadline_at"].is_null());
+        clock.advance(5 * 86_400_000);
+        for _ in 0..4 {
+            e.evaluate_workflows().unwrap();
+        }
         assert!(
             !e.scheduling_hints()
                 .unwrap()
                 .stages
                 .contains(&SchedulingStage::Workflows)
         );
-        assert_eq!(
-            instance(&e, &json!(root))["steps"][0]["status"],
-            "waiting_confirmation"
-        );
-        clock.advance(1);
-        assert!(
-            e.scheduling_hints()
-                .unwrap()
-                .stages
-                .contains(&SchedulingStage::Workflows)
-        );
-        let error=command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":execution["id"],"input_digest":execution["input_digest"],"outputs":execution["outputs"],"reason":"too late"})).unwrap_err();
-        assert_eq!(error.code, "human_wait_timeout");
-        e.evaluate_workflows().unwrap();
-        let after = instance(&e, &json!(root));
-        assert_eq!(after["steps"][0]["status"], "needs_reconciliation");
-        assert_eq!(after["steps"][0]["failure"]["code"], "human_wait_timeout");
-        assert_eq!(
-            after["steps"][0]["time_budget"]["origin_execution_id"],
-            execution["id"]
-        );
-        let state = e.store.snapshot().unwrap();
-        assert_eq!(
-            state
-                .governance
-                .iter()
-                .filter(|r| r.r#type == "workflow_stop")
-                .count(),
-            1
-        );
-        assert!(
-            !state
-                .governance
-                .iter()
-                .any(|r| r.r#type == "workflow_confirmation")
-        );
-        // The stop/reconciliation projection may still need finite follow-up
-        // commits. Once those settle, observation must remain read-only.
-        for _ in 0..8 {
-            e.evaluate_workflows().unwrap();
-        }
-        let cursor = e.store.event_cursor().unwrap();
-        for _ in 0..4 {
-            e.evaluate_workflows().unwrap();
-        }
         assert_eq!(e.store.event_cursor().unwrap(), cursor);
+        let waiting = instance(&e, &json!(root));
+        assert_eq!(waiting["steps"][0]["status"], "waiting_confirmation");
+        command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":execution["id"],"input_digest":execution["input_digest"],"outputs":execution["outputs"],"reason":"after a week away"})).unwrap();
+        let after = instance(&e, &json!(root))["steps"][0].clone();
+        assert!(after["failure"].is_null());
+        // The work keeps the time it had left when the wait began.
+        let left = after["time_budget"]["next_deadline_at"].as_u64().unwrap();
+        assert!(left > 1_000_000 + 5 * 86_400_000);
     });
 }
 
