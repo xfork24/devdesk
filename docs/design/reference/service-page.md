@@ -35,8 +35,8 @@
 
 ```json
 "ui": {
-  "fields": {"operation": {"label": "操作", "order": 1}, "batch_id": {"label": "要撤销的批次", "order": 2}},
-  "files": {"label": "打桩记录图片", "accept": ["image/png"]},
+  "fields": {"operation": {"label": "操作", "order": 1}, "reference": {"label": "关联编号", "order": 2}},
+  "files": {"label": "待处理材料", "accept": ["application/pdf", "image/jpeg"]},
   "result": {"view": "table", "table": "rows", "confidence": "confidences",
              "flags": {"pending_review": "待复核", "unchecked": "待核"}, "threshold": 0.9},
   "interaction": {"view": "records", "rows": "rows", "cells": "keys"}
@@ -52,7 +52,7 @@
 | `result.fields` | 需要显示的标量结果字段；不写则不显示（避免罗列内部字段） |
 | `result.confidence` | 置信度列表字段，元素为 `{row, field, confidence, box?, file?}`，`row` 默认从 1 起。若记录明确连续标号为 0 至 n−1，使用相同的零基行号 |
 | `result.flags` | 每行的标记列表字段及其中文名，列表内是该行需提示的字段名 |
-| `result.threshold` | 低于等于该置信度的格高亮，缺省 0.9 |
+| `result.threshold` | 低于等于该置信度的格高亮。阈值是业务规则，不写时页面只高亮服务标记为待确认的格 |
 | `interaction.view` | `records`（记录复核网格）或 `form`（通用表单） |
 | `interaction.rows` / `cells` / `columns` | 交互数据里行数组、待确认格列表的字段名，网格列 |
 
@@ -84,7 +84,7 @@
 - 每行一条记录，列为记录的字段。支持平铺行或带连续 `row` 的 `{row, file, values: {...}}`。后者依据格元数据展开业务列。行号默认从 1 起，显式零基行沿用零基的格键和答复键，图片索引始终从 0 起。结果的 `pending` 若给出 `{row, field}` 列表，对应格显示待人工复核。
 - 待确认格：交互数据 `data.keys`（可由 `ui.interaction.cells` 改名）列出的格，元素为 `{key: "<行号>:<字段>", current, confidence, box?, file?}`；或 `data.prefill.<答复属性>` 的键。待确认格高亮、可编辑，显示置信度。
 - 全部格（可选）：`data.cells`，元素为 `{key, confidence, box?, file?}`，用于在图上画出高置信的框。也可用 `row` 与 `field` 代替 `key`。
-- 预填：`data.prefill` 是一份符合答复 schema 的答复（例如 `{"values": {"1:pile_id_1": "TTF3-21940"}}`），优先于 `keys` 里的 `current`。
+- 预填：`data.prefill` 是一份符合答复 schema 的答复（例如 `{"values": {"1:<字段>": "<当前值>"}}`），优先于 `keys` 里的 `current`。
 - 提交的答复为 `{<答复属性>: {"<行号>:<字段>": 值}}`，与签署的答复 schema 一致。逐格复核有明确 current 时，只提交与原值不同的更正，原值确认提交空映射。清空非空值保留空字符串。映射要求必填键或最少条目时保留完整作答。可选枚举未指定时省略该输入键，显式选择时传入所选值。
 
 其他交互按通用表单作答，同样读取 `data.prefill` 作为初值。

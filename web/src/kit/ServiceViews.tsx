@@ -113,7 +113,7 @@ function RecordsBoard({
   request: Request;
   scope: Row;
   labels: Record<string, string>;
-  threshold: number;
+  threshold?: number;
   values?: Record<string, string>;
   onChange?: (key: string, value: string) => void;
 }) {
@@ -128,7 +128,9 @@ function RecordsBoard({
     !!cell &&
     (cell.pending ||
       cell.flags.length > 0 ||
-      (cell.confidence != null && cell.confidence <= threshold));
+      (threshold != null &&
+        cell.confidence != null &&
+        cell.confidence <= threshold));
   const fileOf = (r: number) => {
     const first = columns
       .map((c) => cells.get(keyOf(r, c))?.file)
@@ -455,7 +457,7 @@ export function RecordsReview({
         request={request}
         scope={scope}
         labels={labels}
-        threshold={ui?.result?.threshold ?? 0.9}
+        threshold={ui?.result?.threshold}
         values={values}
         onChange={(key, value) => setValues({ ...values, [key]: value })}
       />

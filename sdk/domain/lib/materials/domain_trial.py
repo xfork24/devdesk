@@ -237,7 +237,6 @@ def run(request):
 
             return run_services(
                 client, manifest, contract, digest(raw), epoch, capture,
-                review_ocr=capture is None and request.get("ocr_review_archive_sha256") == digest(raw),
             )
         defaults = client.call("query.domain.active")["defaults"]
         require(

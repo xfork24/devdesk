@@ -8,7 +8,7 @@ const root = process.env.DEVDESK_TRIAL_WEB_ROOT;
 const require = createRequire(join(root, "package.json"));
 const body = [];
 for await (const chunk of process.stdin) body.push(chunk);
-const { item, preview, ui, contract, input } = JSON.parse(Buffer.concat(body));
+const { item, preview, keys: pending, ui, contract, input } = JSON.parse(Buffer.concat(body));
 const { outputFiles } = require("esbuild").buildSync({
   stdin: {
     resolveDir: root,
@@ -31,7 +31,7 @@ import {RecordsReview} from "./src/kit/ServiceViews";
 window.render = ({item,preview,ui}) => {
   const request = async (method,p) => {
     if (method !== 'bridge.service.preview' || p.file_id !== preview.file_id) throw Error('unexpected file');
-    return {media_type:"image/png",bytes:Uint8Array.from(atob(preview.data), c=>c.charCodeAt(0))};
+    return {media_type:preview.media_type,bytes:Uint8Array.from(atob(preview.data), c=>c.charCodeAt(0))};
   };
   createRoot(document.getElementById("root")).render(
     <RecordsReview item={item} request={request} scope={{}} labels={{}} ui={ui} busy={false}
@@ -71,7 +71,7 @@ try {
     .evaluateAll((items) => items.map((e) => e.style.borderColor));
   const red = colors.filter((c) => c === "rgb(217, 48, 37)").length;
   const green = colors.filter((c) => c === "rgb(30, 142, 62)").length;
-  const { keys, cells } = item.interaction.data;
+  const { [pending]: keys, cells } = item.interaction.data;
   const fields = page.locator("table input");
   assert.equal(await page.locator("td[data-cell]").count(), cells.length);
   assert.equal(red, keys.length);
@@ -117,8 +117,8 @@ try {
   ) {
     await page.evaluate((value) => window.form(value), contract);
     await page.locator("#form input[type=file]").setInputFiles({
-      name: "preview.png",
-      mimeType: "image/png",
+      name: `preview.${preview.media_type.split("/")[1]}`,
+      mimeType: preview.media_type,
       buffer: Buffer.from(preview.data, "base64"),
     });
     await page.locator("#form form button[type=submit]").first().click();

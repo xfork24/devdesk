@@ -4,13 +4,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "sdk/domain/lib/materials")
 )
 from inputs import Invalid, digest
-from service_trial import ServiceClient, page_cell_problems, run_services, trial_mode, trial_seconds
+from service_trial import (
+    ServiceClient, keeps_state, page_cell_problems, page_layout, run_services, trial_mode, trial_seconds,
+)
 
 
 class FormFrameTests(unittest.TestCase):
@@ -161,49 +163,6 @@ class TrialFiles(unittest.TestCase):
         }[op]
         self.client.request = lambda _: self.body
 
-    def test_only_opted_in_ocr_holdout_drafts_can_report_reviewable_errors(self):
-        def rows(value):
-            return [{"row": 0, "file": 0, "values": {"a": "ok", "b": value}}]
-
-        expected = {"rows": rows("correct"), "status": "draft", "sequence": 1}
-        case = {"kind": "holdout", "input": self.row["input"], "files": [{}], "expected": expected}
-        self.client.upload = lambda _: "image"
-        result = self.row["result"] = {
-            **expected, "rows": rows("misread"),
-            "pending": [{"row": 0, "field": "b"}],
-            "confidence": [
-                {"file": 0, "row": 0, "field": field, "confidence": score,
-                 "box": {"x": 0, "y": 0, "w": 0.3, "h": 0.2}}
-                for field, score in [("a", 0.91), ("b", 0.9)]
-            ],
-        }
-
-        def check(enabled=True, **changes):
-            return self.client.exercise(None, {**case, **changes}, None, review_ocr=enabled)
-
-        self.assertEqual(check()["ocr"], {"matched": 1, "total": 2, "unflagged_errors": 0})
-        self.assertEqual(check()["expected"]["rows"], rows("correct"))
-        self.assertEqual(check()["actual"]["rows"], rows("misread"))
-        self.row["result"] = {**result, "rows": rows("")}
-        self.assertEqual(check()["ocr"]["matched"], 1)
-        self.row["result"] = result
-        with self.assertRaises(Invalid):
-            check(False)
-        with self.assertRaises(Invalid):
-            check(kind="positive")
-        with self.assertRaises(Invalid):
-            check(expected={**expected, "sequence": 2})
-        for field, bad in [("pending", []), ("rows", []), ("rows", rows(None)),
-                           ("confidence", result["confidence"] * 2)]:
-            with self.subTest(field=field), self.assertRaises(Invalid):
-                self.row["result"] = {**result, field: bad}
-                check()
-        self.row["result"] = result
-        result["confidence"][1]["confidence"] = 0.99
-        result["pending"] = []
-        with self.assertRaises(Invalid):
-            check()
-
     def exercise(self, sample_sha=None, pilot_sha=None):
         def expected(sha):
             return {"total": 5, **({"receipt": {"$sha256": sha}} if sha else {})}
@@ -271,6 +230,41 @@ class PlatformDirectory(unittest.TestCase):
                 admin.call.assert_called_once_with("query.domain.active")
 
 
+class RestartProof(unittest.TestCase):
+    """Persistence is proven for any service that declares a write to storage."""
+
+    def run_trial(self, operations, after=None):
+        service = {"id": "orders.ledger", "version": 1, "operations": operations}
+        manifest = {"id": "orders", "version": "0.1.0", "requires": {}, "services": [service],
+                    "businesses": [{"id": "ledger", "services": [{"id": "orders.ledger", "version": 1}]}]}
+        case = {"kind": "positive", "input": {}, "expected": {"balance": 5}}
+        plan = {"service": "orders.ledger", "version": 1, "business_id": "ledger",
+                "cases": [case, {**case, "kind": "regression", "expected": {"balance": 7}}]}
+        results = iter([{"balance": 5}, after or {"balance": 5}])
+        client = Mock()
+        client.exercise.side_effect = lambda _a, sample, *_, **__: {"kind": sample["kind"], "request_id": "r"}
+        client.call.side_effect = lambda *_, **__: {
+            "status": "completed", "digest": "candidate", "result": next(results)}
+        admin = Mock()
+        admin.call.side_effect = lambda op, **_: {"id": "p"} if op == "domain.project.create" else {"digest": "candidate"}
+        admin.restart.return_value = admin
+        with patch("service_trial.ServiceClient", return_value=client):
+            return admin, run_services(admin, manifest, plan, "candidate", 1, None)["trial"]["cases"]
+
+    def test_declared_writes_are_read_back_after_a_restart(self):
+        admin, cases = self.run_trial({"save": {"kind": "command", "target": "t", "effect": "state_put"}})
+        admin.restart.assert_called_once()
+        self.assertTrue(cases[0]["restart_verified"])
+        with self.assertRaisesRegex(Invalid, "重启后"):
+            self.run_trial({"save": {"kind": "command", "target": "t", "effect": "state_put"}}, {"balance": 0})
+
+    def test_a_service_without_writes_is_not_restarted(self):
+        admin, cases = self.run_trial({"get": {"kind": "query", "target": "t", "effect": "state_get"}})
+        admin.restart.assert_not_called()
+        self.assertNotIn("restart_verified", cases[0])
+        self.assertFalse(keeps_state({"services": [{"id": "a", "version": 1}]}, ("a", 1)))
+
+
 class PageCells(unittest.TestCase):
     """The platform page draws cell boxes on images[file]: file is 0-based."""
 
@@ -286,6 +280,15 @@ class PageCells(unittest.TestCase):
             self.assertIn("keys[0]", page_cell_problems(data, 1)[0])
             data["cells"][0]["field"] = "unknown"
             self.assertEqual(len(page_cell_problems(data, 1)), 2)
+
+    def test_names_come_from_the_service_contract(self):
+        layout = page_layout({"ui": {"result": {"table": "invoices", "confidence": "scores"},
+                                     "interaction": {"rows": "drafts", "cells": "doubts"}}})
+        self.assertEqual(layout, {"table": "invoices", "confidence": "scores", "rows": "drafts", "keys": "doubts"})
+        self.assertEqual(page_layout(None), {"table": "rows", "confidence": "confidence", "rows": "rows", "keys": "keys"})
+        data = {"drafts": [{"row": 1, "values": {"vendor": "A"}}],
+                "doubts": [{"key": "2:vendor", "confidence": 0.4, "file": 0}]}
+        self.assertIn("drafts", page_cell_problems(data, 1, "drafts", ("doubts", "cells"))[0])
 
     def test_file_is_a_zero_based_index_of_the_submitted_images(self):
         cells = [{"row": 1, "field": "a", "confidence": 0.95, "file": 0}]

@@ -132,7 +132,7 @@ export function resultLayout(
     fields: hint.fields ?? [],
     labels: hint.labels ?? {},
     flagLabels: hint.flags ?? {},
-    threshold: hint.threshold ?? 0.9,
+    threshold: hint.threshold,
   };
 }
 

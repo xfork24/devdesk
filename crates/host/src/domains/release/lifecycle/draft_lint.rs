@@ -120,31 +120,43 @@ pub(super) fn issues(d: &Value) -> Vec<String> {
         .chain(verification.get("first").map(|c| ("first".to_owned(), c)))
     {
         if answer_supplies_expected_cell(c) {
-            notes.push(format!(r#"{label} 把应由 OCR 识别的预期格值写进了确认答复。请用 {{"values":{{}}}} 确认实际待核格，真值只写在 expected，实际更正另用独立回归用例。"#));
+            notes.push(format!(r#"{label} 把应由 OCR 识别的预期格值写进了确认答复。待确认格按原值确认时提交空的更正，真值只写在 expected，实际更正另用独立回归用例。"#));
         }
     }
     notes
 }
 
+/// Whether a signed answer already carries a value the trial expects the service
+/// to read. Cell answers are text maps keyed `row:field` (service-page.md); the
+/// names of the map and of the result table are the service's own.
 fn answer_supplies_expected_cell(case: &Value) -> bool {
-    let Some(rows) = case["expected"]["rows"].as_array() else {
-        return false;
+    let tables: Vec<&Vec<Value>> = case["expected"]
+        .as_object()
+        .into_iter()
+        .flat_map(|fields| fields.values())
+        .filter_map(Value::as_array)
+        .collect();
+    let expects = |index: u64, field: &str, value: &Value| {
+        tables.iter().any(|rows| {
+            rows.iter().enumerate().any(|(at, row)| {
+                row["row"].as_u64().unwrap_or(at as u64 + 1) == index
+                    && [&row["values"][field], &row[field]].contains(&value)
+            })
+        })
     };
     case["responses"].as_array().into_iter().flatten().any(|r| {
-        r["role"] == "requester"
-            && r["action"] == "confirm"
-            && r["answer"]["values"].as_object().is_some_and(|values| {
-                values.iter().any(|(key, value)| {
-                    let Some((index, field)) = key.split_once(':') else {
-                        return false;
-                    };
-                    let Ok(index) = index.parse::<usize>() else {
-                        return false;
-                    };
+        r["answer"]
+            .as_object()
+            .into_iter()
+            .flat_map(|answer| answer.values())
+            .filter_map(Value::as_object)
+            .flatten()
+            .any(|(key, value)| {
+                key.split_once(':').is_some_and(|(index, field)| {
                     value.as_str().is_some_and(|s| !s.is_empty())
-                        && rows
-                            .get(index)
-                            .is_some_and(|row| row["values"][field] == *value)
+                        && index
+                            .parse()
+                            .is_ok_and(|index| expects(index, field, value))
                 })
             })
     })
@@ -157,7 +169,7 @@ mod tests {
     fn design() -> Value {
         json!({"blueprint":{"items":[]},"verification":{"kind":"service","cases":[
             {"kind":"positive","expected":{"rows":[{}]},"files":[{}]}, {"kind":"holdout","expected":{"rows":[{}]},"files":[]}],
-            "first":{"expected":{"rows":[{"values":{"a":"X"}}]},"responses":[{"role":"requester","action":"confirm","answer":{"values":{"0:a":"X"}}}]}},
+            "first":{"expected":{"rows":[{"values":{"a":"X"}}]},"responses":[{"role":"requester","action":"confirm","answer":{"values":{"1:a":"X"}}}]}},
             "contract":{"requires_rpc":["domain.entity.put"],"service_schema":{"materials":["recognize"]}}})
     }
 
@@ -222,12 +234,21 @@ mod tests {
         assert!(answer_supplies_expected_cell(&c));
         for corrections in [
             json!({}),
-            json!({"1:a":"X"}),
-            json!({"0:b":"X"}),
-            json!({"0:a":""}),
+            json!({"2:a":"X"}),
+            json!({"1:b":"X"}),
+            json!({"1:a":""}),
         ] {
             c["responses"][0]["answer"]["values"] = corrections;
             assert!(!answer_supplies_expected_cell(&c));
         }
+        // The names of the result table, the answer map, the role and the
+        // action belong to each service. Rows may be flat or number themselves.
+        let mut other = json!({"expected":{"items":[{"vendor":"Acme"}]},"responses":[
+            {"role":"reviewer","action":"accept","answer":{"fixes":{"1:vendor":"Acme"}}}]});
+        assert!(answer_supplies_expected_cell(&other));
+        other["expected"]["items"][0]["row"] = json!(0);
+        assert!(!answer_supplies_expected_cell(&other));
+        other["responses"][0]["answer"] = json!({"decision":"approve","note":"1:vendor"});
+        assert!(!answer_supplies_expected_cell(&other));
     }
 }

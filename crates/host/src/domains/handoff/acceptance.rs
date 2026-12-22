@@ -299,7 +299,7 @@ pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
         })
         .map(|c| {
             json!({"request_id":c["request_id"],"kind":c["kind"],"recognition":c["recognition"],
-        "interactions":c["interactions"],"workbooks":c["workbooks"],"restart_verified":c["restart_verified"],"scaled_public":c["scaled_public"]})
+        "interactions":c["interactions"],"workbooks":c["workbooks"],"restart_verified":c["restart_verified"]})
         })
         .collect();
     if !receipts.is_empty() {

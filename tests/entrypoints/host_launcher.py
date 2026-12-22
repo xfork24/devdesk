@@ -27,7 +27,7 @@ with patch('pathlib.Path.home', return_value=Path(home)), patch('subprocess.run'
 class TrialWorkbench(unittest.TestCase):
     def test_discover_only_for_server_and_keep_explicit_configuration(self):
         configure = runpy.run_path(str(LAUNCHER))["configure_trial_workbench"]
-        with patch.dict(os.environ, {"DEVDESK_TRIAL_OCR_SCALE_PERCENT": "85"}, clear=True), \
+        with patch.dict(os.environ, {}, clear=True), \
                 patch("pathlib.Path.is_file", return_value=True), \
                 patch("subprocess.run", return_value=subprocess.CompletedProcess(
                     [], 0, stdout=sys.executable + "\n")) as run:
@@ -35,7 +35,6 @@ class TrialWorkbench(unittest.TestCase):
             run.assert_not_called()
             configure(["--port", "4317"])
             self.assertEqual(os.environ["DEVDESK_TRIAL_BROWSER_BIN"], sys.executable)
-            self.assertEqual(os.environ["DEVDESK_TRIAL_OCR_SCALE_PERCENT"], "85")
             self.assertTrue(Path(os.environ["DEVDESK_TRIAL_WEB_ROOT"]).is_absolute())
             configure(["--port", "4317"])
             run.assert_called_once()

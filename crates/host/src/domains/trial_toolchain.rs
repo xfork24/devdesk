@@ -116,9 +116,6 @@ fn runner_digest(sdk: &Path) -> Result<String> {
         }
         files.push(("web/browser".into(), file_digest(Path::new(&browser))?));
     }
-    if let Some(scale) = std::env::var_os("DEVDESK_TRIAL_OCR_SCALE_PERCENT") {
-        files.push(("ocr/scale".into(), scale.to_string_lossy().into_owned()));
-    }
     files.sort();
     Ok(configuration_hash(&files))
 }
@@ -126,11 +123,7 @@ fn runner_digest(sdk: &Path) -> Result<String> {
 /// Only configuration from the trusted operator is forwarded, never package paths.
 pub(in crate::domains) fn browser_env() -> impl Iterator<Item = (&'static str, std::ffi::OsString)>
 {
-    [
-        "DEVDESK_TRIAL_WEB_ROOT",
-        "DEVDESK_TRIAL_BROWSER_BIN",
-        "DEVDESK_TRIAL_OCR_SCALE_PERCENT",
-    ]
+    ["DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN"]
     .into_iter()
     .filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
 }

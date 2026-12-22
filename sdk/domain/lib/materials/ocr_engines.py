@@ -305,7 +305,7 @@ def table_text(markup):
 
 def plain_text(content):
     """LightOnOCR (and GLM-OCR at times) writes a math-like reading as LaTeX,
-    e.g. `300 \\times 300` or `\\mathrm{TT} \\mathrm{F} 3-21940`. A form field
+    e.g. `300 \\times 300` or `\\mathrm{AB} 3-120`. A form field
     needs the characters on the page, so simple math markup is unwrapped and
     math-mode spacing dropped. A reading that is not LaTeX is kept as read."""
     text, label = fenced(content)

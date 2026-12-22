@@ -122,7 +122,6 @@ def configure_trial_workbench(arguments):
         return
     os.environ["DEVDESK_TRIAL_WEB_ROOT"] = str(web)
     os.environ["DEVDESK_TRIAL_BROWSER_BIN"] = str(browser)
-    os.environ.setdefault("DEVDESK_TRIAL_OCR_SCALE_PERCENT", "75")
     lifecycle("trial_browser_ready")
 
 

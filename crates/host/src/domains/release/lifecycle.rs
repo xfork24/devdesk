@@ -1466,19 +1466,13 @@ fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
             let Some(cases) = result["trial"]["cases"].as_array() else {
                 return json!({"passed":false,"reason":"缺少留验结果"});
             };
-            let scores: Vec<_> = cases.iter().filter_map(|c| c.get("ocr")).collect();
             let mut proof = json!({"passed":result["trial"]["passed"] == true,"cases":cases.len()});
             proof["project"] = result["trial"]["project"].clone();
             proof["receipts"] = Value::Array(cases.iter().map(|case|json!({
                 "request_id":case["request_id"],"input_sha256":case["input_sha256"],
-                "sequence":case["actual"]["sequence"].as_u64(),"recognition":case["recognition"],
+                "recognition":case["recognition"],
                 "passed":case["passed"]
             })).collect());
-            if !scores.is_empty() {
-                proof["ocr"] = json!(scores);
-                proof["quality_review_required"] =
-                    json!(scores.iter().any(|s| s["matched"] != s["total"]));
-            }
             proof
         }
         Err(error) => json!({"passed": false, "reason": error.message}),
@@ -1506,7 +1500,6 @@ fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result
         cmd.env("DOCKER_HOST", endpoint);
     }
     let request = json!({"archive":archive,"capture":capture,"host":std::env::current_exe().map_err(storage)?,
-        "ocr_review_archive_sha256": std::env::var("DEVDESK_OCR_REVIEW_ARCHIVE_SHA256").ok(),
         "domain":definition["blueprint"]["domain"],"verification":definition["verification"]});
     let reply: Value = serde_json::from_slice(&crate::material_processor::execute_with_timeout(
         cmd,
