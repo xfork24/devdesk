@@ -2877,6 +2877,13 @@
         "precondition": "resource_read_set",
         "scope": "explicit"
       },
+      "workflow.decision.accept": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
       "workflow.decision.reconcile": {
         "access": "mutation",
         "extension": null,
@@ -3286,6 +3293,24 @@
       ],
       "hooks": [],
       "id": "core.workspace",
+      "provided_inputs": [],
+      "satisfies": [],
+      "version": 1
+    },
+    {
+      "core_inputs": [],
+      "handlers": [],
+      "hooks": [],
+      "id": "ocr.local",
+      "provided_inputs": [],
+      "satisfies": [],
+      "version": 1
+    },
+    {
+      "core_inputs": [],
+      "handlers": [],
+      "hooks": [],
+      "id": "ocr.lighton",
       "provided_inputs": [],
       "satisfies": [],
       "version": 1
@@ -3739,6 +3764,7 @@
     "workflow.controller.notify",
     "workflow.controller.wait",
     "workflow.create",
+    "workflow.decision.accept",
     "workflow.decision.reconcile",
     "workflow.decision.request",
     "workflow.decision.resolve",
