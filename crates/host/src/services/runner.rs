@@ -90,6 +90,27 @@ fn retry_later(app: &App, id: &str, code: &str) {
     }
 }
 
+/// Something outside the platform did not answer: an OCR engine, a document tool, Docker.
+/// Neither the input nor the service is at fault, and nothing was changed.
+fn external_failure(error: &Error) -> bool {
+    matches!(
+        error.code.as_str(),
+        material_processor::DEPENDENCY_UNAVAILABLE
+            | "domain_worker_unavailable"
+            | devdesk_adapters::docker::DAEMON_UNAVAILABLE
+    )
+}
+
+/// What a request keeps about the step that stopped it.
+fn step_failure(error: &Error, step: &Value) -> Value {
+    let mut detail = json!({"code":error.code,"message":public_step_error(error),"step":step});
+    if external_failure(error) {
+        detail["kind"] = json!("technical");
+        detail["retryable"] = json!(true);
+    }
+    detail
+}
+
 fn public_step_error(error: &Error) -> String {
     let refusal = error.code == "domain_handler_rejected"
         && error.context.iter().any(|item| {
@@ -101,10 +122,13 @@ fn public_step_error(error: &Error) -> String {
     if refusal
         || matches!(
             error.code.as_str(),
-            "domain_service_rejected" | PROTOCOL_CODE
+            "domain_service_rejected" | PROTOCOL_CODE | material_processor::DEPENDENCY_UNAVAILABLE
         )
     {
         return error.message.clone();
+    }
+    if external_failure(error) {
+        return "服务的运行环境不可用，本步骤未产生结果。请启动 Docker 后重新提交".to_owned();
     }
     "服务步骤未完成，请检查输入及执行记录".to_owned()
 }
@@ -119,6 +143,29 @@ fn expose_explicit_handler_refusals_but_not_runtime_errors() {
     assert_ne!(public_step_error(&refusal("handler_failed")), "请求被拒绝");
     let internal = err("domain_worker_failed", "internal detail");
     assert!(!public_step_error(&internal).contains("internal detail"));
+}
+
+#[test]
+fn an_external_dependency_that_is_down_is_a_technical_failure_with_its_recovery() {
+    let down = err(
+        material_processor::DEPENDENCY_UNAVAILABLE,
+        "识别引擎没有返回结果：连接被拒绝。请启动后重试",
+    );
+    let detail = step_failure(&down, &json!(3));
+    assert_eq!(detail["code"], "dependency_unavailable");
+    assert_eq!(
+        (&detail["kind"], &detail["retryable"]),
+        (&json!("technical"), &json!(true))
+    );
+    assert!(detail["message"].as_str().unwrap().contains("连接被拒绝"));
+    let worker = step_failure(
+        &err("domain_worker_unavailable", "socket /private/x"),
+        &json!(0),
+    );
+    assert_eq!(worker["kind"], "technical");
+    assert!(!worker["message"].as_str().unwrap().contains("/private/x"));
+    let refused = err("domain_service_rejected", "日期无效");
+    assert!(step_failure(&refused, &json!(1)).get("kind").is_none());
 }
 
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
@@ -281,8 +328,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 } else {
                     current["status"] = json!("failed");
                 }
-                let message = public_step_error(&e);
-                let detail = json!({"code":e.code,"message":message,"step":r["step"]});
+                let detail = step_failure(&e, &r["step"]);
                 current["error"] = detail.clone();
                 if current["status"] == "failed"
                     && (calls::edges(&current).next().is_some()

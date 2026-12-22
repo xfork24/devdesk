@@ -357,6 +357,15 @@ pub(super) fn resolve(
     Ok(context)
 }
 
+/// The processor proved that no request left this machine, so nothing can be charged and the
+/// same command may be tried again.
+pub(super) fn withdraw_intent(engine: &Engine, key: &str) -> Result<()> {
+    engine
+        .store
+        .extension_state_delete("devdesk.ocr.intent.v1", key, None)
+        .map(|_| ())
+}
+
 // An interrupted, metered call may already have been accepted by the provider.
 // Reconciliation reads detached, provider-signed receipts. It never repeats OCR,
 // trusts a service-supplied charge, or manufactures a material.process result.
@@ -422,7 +431,7 @@ fn verified_charges(
     let regions = intent["regions"].as_u64()?;
     let attempts = profile["max_attempts"].as_u64()?;
     let engines = profile["engines"].as_array()?.get(..attempts as usize)?;
-    if !(1..=8).contains(&images) || !(1..=12).contains(&regions) || !(1..=4).contains(&attempts) {
+    if images == 0 || regions == 0 || !(1..=4).contains(&attempts) {
         return None;
     }
     let mut proofs = vec![];

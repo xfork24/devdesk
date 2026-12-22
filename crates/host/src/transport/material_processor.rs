@@ -2,14 +2,15 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_core::Engine;
 use devdesk_domain::{
-    ExecutionFailureDisposition, ExecutionFailureEffect, ExecutionFailureKind, MaterialRef, Result,
-    configuration_hash, err, require,
+    Error, ExecutionFailureDisposition, ExecutionFailureEffect, ExecutionFailureKind, MaterialRef,
+    Result, configuration_hash, err, require,
 };
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
     path::PathBuf,
     process::{Command, Stdio},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -19,6 +20,9 @@ mod material_delegate;
 mod material_v4;
 #[path = "ocr_policy.rs"]
 pub(crate) mod ocr_policy;
+#[path = "recognition_batches.rs"]
+mod recognition_batches;
+pub(crate) use recognition_batches::DEPENDENCY_UNAVAILABLE;
 
 /// Only the managed, deterministic report writer can resume an interrupted
 /// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
@@ -190,6 +194,31 @@ fn local_docker_endpoint(endpoint: String) -> Option<String> {
 }
 
 #[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    fn shell(script: &str) -> Result<Vec<u8>> {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        execute_with_timeout(command, vec![], 64, Duration::from_millis(1500))
+    }
+
+    #[test]
+    fn a_run_that_reports_progress_may_outlast_the_limit_and_a_silent_one_may_not() {
+        let working = "for i in 1 2 3 4; do echo devdesk-progress >&2; sleep 0.7; done; echo done";
+        assert_eq!(shell(working).unwrap(), b"done\n");
+        let error = shell("echo other >&2; sleep 6; echo late").unwrap_err();
+        assert_eq!(error.code, "timeout");
+    }
+
+    #[test]
+    fn a_failed_start_still_reports_its_first_diagnostic_bytes() {
+        let error = shell("echo broken >&2; exit 3").unwrap_err();
+        assert!(error.message.contains("broken"), "{}", error.message);
+    }
+}
+
+#[cfg(test)]
 mod docker_endpoint_tests {
     use super::local_docker_endpoint;
 
@@ -206,6 +235,25 @@ pub(crate) fn execute(command: Command, input: Vec<u8>, limit: u64) -> Result<Ve
     execute_with_timeout(command, input, limit, Duration::from_secs(90))
 }
 
+/// A long managed run writes this line to stderr each time it got further (progress.py in the
+/// SDK). The time limit then only ends a run that has stopped, however much work it was given.
+const PROGRESS: &[u8] = b"devdesk-progress\n";
+
+/// Keeps the first bytes of stderr for a diagnosis and notes when progress was reported.
+fn read_diagnostic(mut pipe: impl Read, last: &Mutex<Instant>) -> Vec<u8> {
+    let (mut kept, mut chunk) = (Vec::new(), [0u8; 4096]);
+    while let Ok(count @ 1..) = pipe.read(&mut chunk) {
+        let part = &chunk[..count];
+        if part.windows(PROGRESS.len()).any(|w| w == PROGRESS) {
+            *last.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+        }
+        let room = 4096usize.saturating_sub(kept.len());
+        kept.extend_from_slice(&part[..count.min(room)]);
+    }
+    kept
+}
+
+/// Runs a managed process. `timeout` counts from its start or its last reported progress.
 pub(crate) fn execute_with_timeout(
     mut command: Command,
     input: Vec<u8>,
@@ -222,15 +270,22 @@ pub(crate) fn execute_with_timeout(
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
     let writer = std::thread::spawn(move || stdin.write_all(&input));
-    let read = |pipe: Box<dyn Read + Send>, cap: u64| {
-        std::thread::spawn(move || {
-            let mut out = vec![];
-            pipe.take(cap + 1).read_to_end(&mut out).map(|_| out)
-        })
+    let out = std::thread::spawn(move || {
+        let mut out = vec![];
+        stdout
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut out)
+            .map(|_| out)
+    });
+    let progress = Arc::new(Mutex::new(Instant::now()));
+    let diagnostic = {
+        let progress = progress.clone();
+        std::thread::spawn(move || read_diagnostic(stderr, &progress))
     };
-    let out = read(Box::new(stdout), limit);
-    let diagnostic = read(Box::new(stderr), 4096);
-    let deadline = Instant::now() + timeout;
+    let expired = || {
+        let last = *progress.lock().unwrap_or_else(|e| e.into_inner());
+        last.elapsed() >= timeout
+    };
     let status = loop {
         if STOP.with_borrow(|v| {
             v.as_ref()
@@ -245,7 +300,7 @@ pub(crate) fn execute_with_timeout(
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) if !expired() => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -259,11 +314,7 @@ pub(crate) fn execute_with_timeout(
         .ok()
         .and_then(|v| v.ok())
         .ok_or_else(|| err("storage", "处理器输出不可读"))?;
-    let details = diagnostic
-        .join()
-        .ok()
-        .and_then(|v| v.ok())
-        .unwrap_or_default();
+    let details = diagnostic.join().unwrap_or_default();
     require(bytes.len() as u64 <= limit, "处理器输出超过限额")?;
     if !status.success() && bytes.is_empty() {
         return Err(err(
@@ -299,7 +350,7 @@ impl OperationExecutor for SdkProcessor {
 }
 
 #[cfg(test)]
-type SharedExecutor = std::sync::Arc<dyn OperationExecutor>;
+type SharedExecutor = Arc<dyn OperationExecutor>;
 
 #[cfg(test)]
 thread_local! {
@@ -375,17 +426,36 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
         // Never forward credentials in the tool request, audit or response.
         cmd.env("DEVDESK_OCR_CONTEXT", context.to_string());
     }
-    let bytes = execute(
+    let recognizing = input["operation"] == "recognize";
+    let timeout = if recognizing {
+        recognition_batches::process_timeout(input)
+    } else {
+        Duration::from_secs(90)
+    };
+    let bytes = execute_with_timeout(
         cmd,
         serde_json::to_vec(input).map_err(|_| err("invalid_params", "无法编码材料"))?,
         96 * 1024 * 1024,
-    )?;
+        timeout,
+    )
+    .map_err(|error| match error.code.as_str() {
+        "timeout" if recognizing => err(
+            DEPENDENCY_UNAVAILABLE,
+            "识别引擎没有在限定时间内返回，本次识别未产生任何结果。请确认识别引擎正常后重试",
+        ),
+        _ => error,
+    })?;
     let mut value: Value = serde_json::from_slice(&bytes)
         .map_err(|_| err("invalid_response", "材料处理器响应格式错误"))?;
     if value["ok"] != true {
         let failure = &value["error"];
+        // A tool or engine that is missing or silent says nothing about the material.
+        let code = match failure["code"].as_str() {
+            Some("dependency_unavailable" | "missing_dependency") => DEPENDENCY_UNAVAILABLE,
+            _ => "invalid_params",
+        };
         return Err(err(
-            "invalid_params",
+            code,
             failure["message"].as_str().unwrap_or("材料处理失败"),
         )
         .with_context("material.process", failure.clone()));
@@ -564,7 +634,8 @@ fn process_scoped(
         .as_str()
         .ok_or_else(|| err("invalid_params", "需要材料操作"))?;
     let (minimum, maximum, extension) = match operation {
-        "inspect" | "preview" | "render" | "recognize" => (1, 8, None),
+        "recognize" => (1, usize::MAX, None),
+        "inspect" | "preview" | "render" => (1, 8, None),
         "layout" | "extract" | "workbook_read" | "image_info" | "pdf_read" | "sheet_read"
         | "word_read" => (1, 1, None),
         "ocr_options" | "document_capabilities" => (0, 0, None),
@@ -641,7 +712,8 @@ fn process_scoped(
                 input: json!({"operation":operation,"materials":[]}),
                 context: context.as_ref(),
             },
-        );
+        )
+        .map_err(|error| unapplied(error, false));
     }
     let evidence = if matches!(operation, "layout" | "extract") {
         Some(material_v4::evidence(
@@ -822,26 +894,35 @@ fn process_scoped(
     // The isolated processor has no access to project storage. A rejected
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
-    let result = serve(
-        engine,
-        project,
-        &key,
-        delegate.as_ref(),
-        &Operation {
-            name: operation,
-            input,
-            context: context.as_ref(),
-        },
-    )
-    .map_err(|mut error| {
-        if !metered && error.code == "invalid_params" && error.execution_failure.is_none() {
-            error.execution_failure = Some(ExecutionFailureDisposition {
-                kind: ExecutionFailureKind::Business,
-                effect: ExecutionFailureEffect::NotApplied,
-            });
+    let call = |input: Value| {
+        serve(
+            engine,
+            project,
+            &key,
+            delegate.as_ref(),
+            &Operation {
+                name: operation,
+                input,
+                context: context.as_ref(),
+            },
+        )
+    };
+    let served = if operation == "recognize" {
+        let sizes: Vec<u64> = refs.iter().map(|item| item.size).collect();
+        recognition_batches::run(&input, &sizes, call)
+    } else {
+        call(input).map_err(|error| (error, false))
+    };
+    let result = match served {
+        Ok(result) => result,
+        Err((error, earlier)) => {
+            let billable = metered && (earlier || may_have_been_sent(&error));
+            if metered && !billable {
+                ocr_policy::withdraw_intent(engine, &key)?;
+            }
+            return Err(unapplied(error, billable));
         }
-        error
-    })?;
+    };
     let result = seal_result(
         engine,
         project,
@@ -887,6 +968,43 @@ fn process_scoped(
         ),
         Err(error) => Err(error),
     }
+}
+
+/// Whether a metered provider may have received a request. Only the processor can rule it out.
+fn may_have_been_sent(error: &Error) -> bool {
+    error.code != DEPENDENCY_UNAVAILABLE
+        || !error
+            .context
+            .iter()
+            .any(|item| item.operation == "material.process" && item.details["sent"] == false)
+}
+
+/// States that a failed operation left nothing behind, and whose failure it was: the input's
+/// (business) or something outside the platform's (technical, worth retrying). A request a
+/// provider may charge for keeps an unknown effect until its receipt is reconciled.
+fn unapplied(mut error: Error, billable: bool) -> Error {
+    if billable {
+        return if error.code == DEPENDENCY_UNAVAILABLE {
+            error.technical_unknown()
+        } else {
+            error
+        };
+    }
+    if error.execution_failure.is_some() {
+        return error;
+    }
+    let kind = match error.code.as_str() {
+        "invalid_params" => ExecutionFailureKind::Business,
+        DEPENDENCY_UNAVAILABLE | "extension_unavailable" | "timeout" => {
+            ExecutionFailureKind::Technical
+        }
+        _ => return error,
+    };
+    error.execution_failure = Some(ExecutionFailureDisposition {
+        kind,
+        effect: ExecutionFailureEffect::NotApplied,
+    });
+    error
 }
 
 /// What the Host requires of an executor's result before it becomes a receipt: the report
@@ -953,8 +1071,11 @@ fn seal_result(
         result["output"] = json!(output);
     }
     require(result.get("output_base64").is_none(), "意外的二进制输出")?;
+    // Recognition is not bounded here: its size follows the images and regions that were asked
+    // for, and each engine call already bounds what it returns.
     require(
-        serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
+        operation == "recognize"
+            || serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
         "分析结果超过限额，请拆分材料",
     )?;
     Ok(result)
@@ -1046,3 +1167,6 @@ mod material_recovery;
 #[cfg(test)]
 #[path = "material_seam_tests.rs"]
 mod material_seam;
+#[cfg(test)]
+#[path = "recognition_tests.rs"]
+mod recognition_tests;
