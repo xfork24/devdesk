@@ -106,6 +106,11 @@ impl Engine {
         Ok(controller.planning.clone().map(|mut request| {
             request["authority_digest"] = json!(planning_digest(state, &owner));
             request["role_runtime_bindings"] = json!(bindings);
+            // Saving a configuration also moves the revision of a project that owns the
+            // work. An entity keeps its own: a changed entity is another request.
+            if owner.id == owner.project {
+                request["expected_revision"] = json!(owner.owner.revision);
+            }
             request
         }))
     }

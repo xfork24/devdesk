@@ -539,6 +539,59 @@ fn child_workflows_of_the_root_are_switched_with_it() {
     });
 }
 
+/// A planning request of a project that has saved its configuration.
+fn planning(e: &Engine) -> Value {
+    let planned = auto_plan::reserved(e);
+    // That request was made before the project saved anything.
+    let manager = planned["data"]["controller_id"].as_str();
+    let cancel = json!({"cancel_planning":true});
+    cmd(e, "orchestration.takeover", manager, cancel).unwrap();
+    save(e, &[]);
+    let state = e.store.snapshot().unwrap();
+    let project = &state.projects[0];
+    let command = Command {
+        command_id: id(),
+        target: Some(project.id.clone()),
+        expected_revision: Some(project.revision),
+        payload: json!({"orchestration":{"mode":"agent_auto"},"user_request":"整理结论"}),
+    };
+    e.execute("workflow.start", command).unwrap()
+}
+
+/// The plan is admitted and its workflow starts on the runtime chosen while planning.
+#[test]
+fn a_plan_made_after_the_switch_launches_on_the_new_model() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let mut e = engine(directory.path());
+        let planned = planning(&e);
+        let manager = planned["data"]["controller_id"].as_str().unwrap();
+        let role = controller(&e, manager)["role_ref"].clone();
+        save(&e, &[role.as_str().unwrap(), ANALYST]);
+        let result = resume(&e, manager, json!({})).unwrap();
+        assert_eq!(result["runtime"]["status"], "applied", "{result}");
+        e.harness = Arc::new(NativeManager {
+            plan_change: Some(json!({"reason":"形成结论","result":"report","nodes":[
+                {"key":"report","role_ref":ANALYST,"task":"整理结论","dependencies":[]}]})),
+            ..Default::default()
+        });
+        let root = planned["id"].as_str().unwrap();
+        for _ in 0..20 {
+            drive(&e, 1);
+            if !records(&e, "workflow_plan_admission").is_empty() {
+                break;
+            }
+        }
+        let calls = records(&e, "controller_tool_call");
+        let calls = calls.iter().map(|row| &row.data).collect::<Vec<_>>();
+        assert_eq!(records(&e, "workflow_plan_admission").len(), 1, "{calls:?}");
+        let launched = controller(&e, root);
+        assert!(on_glm(&launched["plan"]["role_runtime_bindings"][ANALYST]));
+        assert_eq!(controller(&e, manager)["root_instance_id"], root);
+        assert_eq!(shown(&e, manager)["changed"], false);
+    });
+}
+
 #[test]
 fn a_planning_manager_without_a_workflow_adopts_the_new_configuration() {
     with_clock(|_| {
@@ -546,26 +599,7 @@ fn a_planning_manager_without_a_workflow_adopts_the_new_configuration() {
         let provider = Arc::new(Provider::default());
         let mut e = engine(directory.path());
         e.harness = provider.clone();
-        let planned = auto_plan::reserved(&e);
-        let manager = planned["data"]["controller_id"].as_str().unwrap();
-        // The request above was made before the project saved anything.
-        cmd(
-            &e,
-            "orchestration.takeover",
-            Some(manager),
-            json!({"cancel_planning":true}),
-        )
-        .unwrap();
-        save(&e, &[]);
-        let state = e.store.snapshot().unwrap();
-        let project = &state.projects[0];
-        let command = Command {
-            command_id: id(),
-            target: Some(project.id.clone()),
-            expected_revision: Some(project.revision),
-            payload: json!({"orchestration":{"mode":"agent_auto"},"user_request":"整理结论"}),
-        };
-        let planned = e.execute("workflow.start", command).unwrap();
+        let planned = planning(&e);
         let manager = planned["data"]["controller_id"].as_str().unwrap();
         let original = controller(&e, manager);
         let role = original["role_ref"].as_str().unwrap();
