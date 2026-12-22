@@ -420,8 +420,8 @@ pub struct ContentCheckResult {
     pub passed: bool,
     pub evidence: String,
 }
+/// The delivery's own schema decides which other fields a report may carry.
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ContentCheckReport {
     pub approve: bool,
     pub summary: String,

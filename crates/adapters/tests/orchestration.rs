@@ -27,6 +27,8 @@ mod improvement_matching;
 mod join_amendment;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
+#[path = "support/review_fields.rs"]
+mod review_fields;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
 #[path = "support/superseded_decisions.rs"]
