@@ -421,6 +421,13 @@ class ServiceClient:
             require(time.monotonic() < until, "试装服务超时", request_id)
             time.sleep(0.15)
         require_available(row, request_id)
+        if sample["kind"] != "negative":
+            # Say why it stopped before noting that an answer was left over.
+            require(
+                row["status"] == "completed" and isinstance(row["result"], dict),
+                "服务未成功交付：" + outcome(row, sample),
+                request_id,
+            )
         # With a policy the service may be surer than the signed answers assumed.
         require(
             (not replies or policy is not None)
@@ -454,11 +461,6 @@ class ServiceClient:
             )
             evidence["reason"] = row["error"]["message"]
             return evidence
-        require(
-            row["status"] == "completed" and isinstance(row["result"], dict),
-            "服务未成功交付：" + outcome(row, sample),
-            request_id,
-        )
         expected = dict(sample["expected"])
         # A file ID is allocated on each run. Only a public, matching
         # trial can supply a digest for the next two independent gates.

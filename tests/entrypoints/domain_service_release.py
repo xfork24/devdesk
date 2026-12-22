@@ -167,9 +167,8 @@ def build(work):
         page,
     )
     ui = json.loads((page / "domain.json").read_text())
-    assert (
-        ui["businesses"][0]["entry"] == ui["ui"]["targets"][0]["bindings"][0]["entry"]
-    )
+    # The platform provides the page; a package carries none.
+    assert "entry" not in ui["businesses"][0] and "ui" not in ui
     archives = []
     for version in range(1, 4):
         if version > 1:
