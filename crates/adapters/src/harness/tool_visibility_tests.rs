@@ -156,7 +156,7 @@ fn every_harness_shows_what_the_frozen_permission_allows() {
         let refused: Vec<String> =
             serde_json::from_value(config["disallowedTools"].clone()).unwrap();
         assert_eq!(refused.contains(&"Bash".into()), !shell);
-        let mut named = unavailable(&view, &p);
+        let named = unavailable(&view, &p);
         assert_eq!(refused.contains(&"Write".into()), !writes);
         assert!(refused.contains(&"Agent".into()) && refused.contains(&"Task".into()));
         assert!(
