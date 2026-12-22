@@ -7,6 +7,7 @@
 //! `docs/design/service-package-acceptance.md`); neither adds a rule the
 //! document does not state, and the two do not share code.
 use super::*;
+use crate::domains::release::{acceptance_criteria, rules::Rule};
 
 fn same_set(actual: &Value, expected: &Value) -> bool {
     let values = |v: &Value| {
@@ -76,11 +77,13 @@ fn count(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
 }
 
-/// The criteria stored with the request when it was made. The Host wrote them
-/// once from the signed contract; nothing here recomputes or changes them.
+/// The criteria stored with the request when it was made, checked against their
+/// published schema (E7). The Host wrote them once from the signed contract;
+/// nothing here recomputes or changes them.
 pub(super) fn criteria(ticket: &Value) -> Result<&Value> {
     let stored = &ticket["source_basis"]["acceptance_criteria"];
-    require(stored.is_object(), "委托缺少验收标准，请重新发起委托")?;
+    Rule::E7.require(stored.is_object(), "委托缺少验收标准，请重新发起委托")?;
+    acceptance_criteria::validate(stored)?;
     Ok(stored)
 }
 
@@ -101,22 +104,26 @@ pub(super) fn stated(ticket: &Value) -> Result<Value> {
         }
     }
     strip(&mut stated["verification"]["first"]["files"]);
+    let addenda = crate::domains::release::addenda::current(ticket);
+    if !addenda.is_empty() {
+        stated["addenda"] = json!(addenda);
+    }
     Ok(stated)
 }
 
 /// The registered delivery rule a differing field belongs to.
-fn rule_of(field: &str) -> &'static str {
+fn rule_of(field: &str) -> Rule {
     match field.split_once(':').map_or(field, |(name, _)| name) {
-        "domain_id" => "R1",
-        "service_version" | "handler" | "internal" => "R2",
-        "service.modes" => "R3",
-        "businesses" => "R4",
-        "service.input_schema" | "service.output_schema" => "R5",
-        "requires_rpc" => "R7",
-        "has_ui" | "business_count" | "unauthorized_services" => "R8",
-        "unchanged_services" => "R10",
-        "package_title" | "service.title" => "R11",
-        _ => "R6",
+        "domain_id" => Rule::R1,
+        "service_version" | "handler" | "internal" => Rule::R2,
+        "service.modes" => Rule::R3,
+        "businesses" => Rule::R4,
+        "service.input_schema" | "service.output_schema" => Rule::R5,
+        "requires_rpc" => Rule::R7,
+        "has_ui" | "business_count" | "unauthorized_services" => Rule::R8,
+        "unchanged_services" => Rule::R10,
+        "package_title" | "service.title" => Rule::R11,
+        _ => Rule::R6,
     }
 }
 
@@ -125,7 +132,7 @@ fn rule_of(field: &str) -> &'static str {
 pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> {
     Ok(differences(criteria(ticket)?, manifest)
         .into_iter()
-        .map(|field| format!("[{}] {field}", rule_of(&field)))
+        .map(|field| rule_of(&field).issue(field))
         .collect())
 }
 
@@ -199,7 +206,7 @@ fn differences(want: &Value, manifest: &Value) -> Vec<String> {
             found.push("unauthorized_services".into());
         }
     }
-    found.extend(crate::domains::release::acceptance_criteria::naming_mismatches(manifest, want));
+    found.extend(acceptance_criteria::naming_mismatches(manifest, want));
     let Some(service) = manifest["services"]
         .as_array()
         .and_then(|items| items.iter().find(|s| declared(s)))
@@ -240,7 +247,7 @@ fn differences(want: &Value, manifest: &Value) -> Vec<String> {
     );
     differ(
         "operations",
-        !crate::domains::release::acceptance_criteria::operations_match(manifest, want, service),
+        !acceptance_criteria::operations_match(manifest, want, service),
     );
     differ(
         "resources",
@@ -311,29 +318,42 @@ pub(super) fn tests_request(
     ))
 }
 
-/// The verdict of a trial run: every stored case passed, or the reason it did not.
+/// The verdict of a trial run: every stored case passed, or the reason it did
+/// not. Only the runner's own refusal (`invalid_material`) judges the package,
+/// the same rule the delegating side's build applies. Any other failure means no
+/// verdict was reached: it stays technical, is retried and never sends the
+/// candidate back for rework.
 pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
     if reply["ok"] != true {
+        let error = &reply["error"];
+        let message = error["message"].as_str().or_else(|| error.as_str());
+        if let Some(code) = error["code"].as_str().filter(|c| *c != "invalid_material") {
+            return Err(err(
+                code,
+                format!(
+                    "候选的公开用例没有跑完，未得出结论：{}。恢复后重试本步骤",
+                    message.unwrap_or("试装环境不可用")
+                ),
+            )
+            .technical_not_applied());
+        }
         // Keep the trial's own words and the field it names, so the rework that
         // follows sees exactly what failed.
         return Err(err(
             "invalid_params",
-            format!(
+            Rule::R9.issue(format!(
                 "候选未通过委托契约中的验收用例：{}。按 facts.acceptance_criteria.verification 逐条修正后重新提交",
-                reply["error"]["message"]
-                    .as_str()
-                    .or_else(|| reply["error"].as_str())
-                    .unwrap_or("试装失败")
-            ),
+                message.unwrap_or("试装失败")
+            )),
         )
         .with_context(
             "acceptance_case",
-            json!({"location":reply["error"]["location"],"code":reply["error"]["code"]}),
+            json!({"location":error["location"],"code":error["code"]}),
         ));
     }
     let trial = &reply["result"]["trial"];
     let cases = trial["cases"].as_array().map(Vec::len).unwrap_or(0);
-    require(
+    Rule::R9.require(
         trial["passed"] == true
             && trial["cases"]
                 .as_array()
@@ -359,6 +379,19 @@ pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
         verdict["receipts"] = json!(receipts);
     }
     Ok(verdict)
+}
+
+/// Valid criteria with one public case per given kind.
+#[cfg(test)]
+pub(in crate::domains) fn example(kinds: &[&str]) -> Value {
+    let cases: Vec<Value> = kinds
+        .iter()
+        .map(|kind| json!({"kind":kind,"input":{},"expected":{},"reason":"请至少上传一张"}))
+        .collect();
+    json!({"package_id":"demo","business":{"id":"b","entry":"none"},"requires_rpc":[],
+        "service":{"id":"demo.s","version":1,"handler":"string","internal":false,"modes":["none"],
+            "input_schema":{"type":"object"},"output_schema":{"type":"object"}},
+        "verification":{"kind":"service","service":"demo.s","version":1,"business_id":"b","cases":cases}})
 }
 
 #[cfg(test)]
@@ -396,7 +429,8 @@ mod tests {
         }
         assert_eq!(rules[0]["result"], "passed");
         let mut policed = ticket.clone();
-        policed["source_basis"]["acceptance_criteria"]["quality_policy"] = json!({"min_samples":3});
+        policed["source_basis"]["acceptance_criteria"]["quality_policy"] =
+            json!({"min_samples":3,"min_field_accuracy":0.9,"max_unflagged_errors":0});
         assert_eq!(
             passed_rules(&policed, &accepted["manifest"]).unwrap(),
             rules
@@ -415,7 +449,7 @@ mod tests {
             ("service.max_files", "R6"),
             ("unchanged_services:demo.other:1", "R10"),
         ] {
-            assert_eq!(rule_of(field), rule);
+            assert_eq!(rule_of(field).id(), rule);
         }
     }
 
@@ -423,13 +457,15 @@ mod tests {
     fn a_request_without_stored_criteria_is_refused_not_guessed() {
         let ticket = json!({"request":{"request_key":"demo"},"source_basis":{"contract":{}}});
         assert!(refusals(&ticket, &json!({})).is_err());
+        let mut altered = json!({"source_basis":{"acceptance_criteria":example(&["positive"])}});
+        criteria(&altered).unwrap();
+        altered["source_basis"]["acceptance_criteria"]["extra_rule"] = json!(true);
+        assert!(criteria(&altered).unwrap_err().message.starts_with("[E7]"));
     }
 
     #[test]
     fn the_stored_tests_are_run_and_any_failure_refuses_the_candidate() {
-        let ticket = json!({"source_basis":{"acceptance_criteria":{"package_id":"demo",
-            "verification":{"kind":"service","service":"demo.s","version":1,"business_id":"b",
-                "cases":[{"kind":"negative","input":{},"expected":{},"reason":"请至少上传一张"}]}}}});
+        let ticket = json!({"source_basis":{"acceptance_criteria":example(&["negative"])}});
         let request = tests_request(
             &ticket,
             std::path::Path::new("/tmp/p.zip"),
@@ -444,7 +480,30 @@ mod tests {
         assert_eq!(request["domain"], "demo");
         let failed =
             tests_verdict(&json!({"ok":false,"error":{"message":"反例未按约定拒绝"}})).unwrap_err();
-        assert!(failed.message.contains("反例未按约定拒绝"));
+        assert!(failed.message.starts_with("[R9]") && failed.message.contains("反例未按约定拒绝"));
+        assert!(failed.execution_failure.is_none());
+        let judged = tests_verdict(
+            &json!({"ok":false,"error":{"code":"invalid_material","message":"结果不符"}}),
+        )
+        .unwrap_err();
+        assert_eq!(judged.code, "invalid_params");
+        for code in ["dependency_unavailable", "internal"] {
+            let down = tests_verdict(
+                &json!({"ok":false,"error":{"code":code,"message":"识别引擎没有应答"}}),
+            )
+            .unwrap_err();
+            assert_eq!(down.code, code);
+            let failure = down.execution_failure.unwrap();
+            assert_eq!(
+                failure.kind,
+                devdesk_domain::ExecutionFailureKind::Technical
+            );
+            assert_eq!(
+                failure.effect,
+                devdesk_domain::ExecutionFailureEffect::NotApplied
+            );
+            assert!(down.message.contains("未得出结论"));
+        }
         let passed = json!({"ok":true,"result":{"archive_sha256":"z","trial":{"passed":true,"cases":[{"passed":true}]}}});
         assert_eq!(tests_verdict(&passed).unwrap()["cases"], 1);
         let mut evidenced = passed.clone();
@@ -460,7 +519,11 @@ mod tests {
             3
         );
         assert!(!summary.to_string().contains("private"));
-        let without = json!({"source_basis":{"acceptance_criteria":{"package_id":"demo"}}});
+        let mut without = ticket.clone();
+        without["source_basis"]["acceptance_criteria"]
+            .as_object_mut()
+            .unwrap()
+            .remove("verification");
         assert!(
             tests_request(
                 &without,

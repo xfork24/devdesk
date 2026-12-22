@@ -281,7 +281,7 @@ mod tests {
     fn ticket() -> Value {
         json!({"id":"f".repeat(64),"request":{"revision":2,"destination":"project"},
             "source_basis":{"confirmation_id":"signed","digest":"d","contract":{"goal":"g"},
-                "acceptance_criteria":{"package_id":"demo","verification":{"cases":[{"kind":"positive"}]}}}})
+                "acceptance_criteria":acceptance::example(&["positive"])}})
     }
     fn stored() -> Value {
         let result = json!({"archive_sha256":ARCHIVE,"trial":{"passed":true,"cases":[{"kind":"positive","passed":true}]}});
@@ -334,7 +334,7 @@ mod tests {
             ("/source_basis/contract/goal", json!("other")),
             (
                 "/source_basis/acceptance_criteria/verification/cases",
-                json!([{"kind":"negative"}]),
+                acceptance::example(&["negative"])["verification"]["cases"].clone(),
             ),
             (
                 "/source_basis/acceptance_criteria/verification/cases",

@@ -2,7 +2,7 @@
 //! admission, unapplied-error verification, and controller recovery guidance.
 use crate::{
     platform_delivery::{
-        CANDIDATE_REFUSED, DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction,
+        CANDIDATE_REFUSED, CANDIDATE_UNDECIDED, DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction,
         PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
     },
     runtime_support::*,
@@ -968,8 +968,7 @@ impl Eng<'_> {
                         Ok(Some(report)) => out["acceptance_report"] = report,
                         Ok(None) => (),
                         Err(error) => {
-                            out["acceptance_report"] = json!({"passed":false,"revision":revision,
-                            "code":error.code,"reason":error.message.chars().take(2000).collect::<String>()})
+                            out["acceptance_report"] = unaccepted_report(&revision, &error)
                         }
                     }
                 }
@@ -1254,6 +1253,11 @@ impl Eng<'_> {
                 | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
                 | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict" | CANDIDATE_REFUSED)
         ));
+        let undecided = matches!(&action, EngineeringPlatformAction::Delivery(_))
+            && error
+                .context
+                .iter()
+                .any(|c| c.operation == CANDIDATE_UNDECIDED);
         let checkpoint = matches!(&action, EngineeringPlatformAction::Snapshot { operation, .. }
             if matches!(&operation.action, RepositoryAction::Checkpoint { .. })
                 && error.code == "checkpoint_not_applied");
@@ -1262,7 +1266,7 @@ impl Eng<'_> {
                 error.code.as_str(),
                 "repository_creation_rejected" | "repository_prepare_not_applied"
             );
-        (delivery || checkpoint || repository)
+        (delivery || undecided || checkpoint || repository)
             && error.execution_failure.as_ref().is_some_and(|failure| {
                 failure.kind == ExecutionFailureKind::Technical
                     && failure.effect == ExecutionFailureEffect::NotApplied
@@ -1304,7 +1308,11 @@ impl Eng<'_> {
                 "原封存的未应用证明已变化，请重新核对",
             )?;
         }
-        if error.code == CANDIDATE_REFUSED
+        if (error.code == CANDIDATE_REFUSED
+            || error
+                .context
+                .iter()
+                .any(|c| c.operation == CANDIDATE_UNDECIDED))
             && let EngineeringPlatformAction::Delivery(delivery) = &action
             && matches!(delivery.as_ref(), DeliveryAction::Source { .. })
         {
@@ -1350,6 +1358,75 @@ impl Eng<'_> {
             proof = proof.merge(verified.versions().iter().cloned())?;
         }
         Ok(proof)
+    }
+}
+
+/// What a checkpoint states when its candidate has no passed report. `passed` is
+/// null when the check could not finish: that is no finding about the candidate.
+fn unaccepted_report(revision: &str, error: &Error) -> Value {
+    let verdict = if crate::platform_delivery::undecided(error) {
+        Value::Null
+    } else {
+        json!(false)
+    };
+    let mut report = json!({"passed":verdict,"revision":revision,"code":error.code,
+        "reason":error.message.chars().take(2000).collect::<String>()});
+    for note in error
+        .context
+        .iter()
+        .filter(|c| c.operation == "acceptance_notes")
+    {
+        for (key, value) in note.details.as_object().into_iter().flatten() {
+            report[key] = value.clone();
+        }
+    }
+    report
+}
+
+#[cfg(test)]
+mod candidate_report_tests {
+    use super::*;
+
+    #[test]
+    fn an_undecided_check_is_retried_and_a_refusal_goes_back() {
+        let context: RepositoryContext = serde_json::from_value(json!({"project":"p",
+            "workspace":{"repository":"o/r","path":"r","mainline":"main"},"origin":"external",
+            "source":{"owner":"o","branch":"b","worktree":"w"},"target":{"owner":"p","branch":"main","worktree":"t"}}))
+        .unwrap();
+        let plan = json!(EngineeringPlatformAction::Delivery(Box::new(
+            DeliveryAction::Source {
+                context,
+                revision: "a".repeat(40),
+                expected_remote: None,
+                operation: "op".into(),
+            }
+        )));
+        let down = crate::platform_delivery::candidate_refused(
+            err("dependency_unavailable", "no answer").technical_not_applied(),
+        );
+        assert_eq!(down.code, "dependency_unavailable");
+        assert!(Eng::is_unapplied_engineering_error(&plan, &down));
+        let refused =
+            crate::platform_delivery::candidate_refused(err("invalid_params", "[R3] modes"));
+        assert_eq!(refused.code, CANDIDATE_REFUSED);
+        assert!(Eng::is_unapplied_engineering_error(&plan, &refused));
+        // The same code from another cause proves nothing about this action.
+        let other = err("dependency_unavailable", "remote").technical_not_applied();
+        assert!(!Eng::is_unapplied_engineering_error(&plan, &other));
+    }
+
+    #[test]
+    fn an_unfinished_check_is_no_finding_and_a_refusal_is() {
+        let notes = json!({"review_ids":["R1"],"addenda":[{"version":1}]});
+        let down = err("dependency_unavailable", "未得出结论")
+            .technical_not_applied()
+            .with_context("acceptance_notes", notes.clone());
+        let report = unaccepted_report("r", &down);
+        assert!(report["passed"].is_null());
+        assert_eq!(report["addenda"], notes["addenda"]);
+        let refused = unaccepted_report("r", &err("invalid_params", "[R3] service.modes"));
+        assert_eq!(refused["passed"], false);
+        assert_eq!(refused["reason"], "[R3] service.modes");
     }
 }
 

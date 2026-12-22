@@ -67,10 +67,26 @@ impl DeliveryAction {
 /// refusal is deterministic, so reconciliation may settle it as not applied.
 pub(crate) const CANDIDATE_REFUSED: &str = "candidate_check_failed";
 
-fn candidate_refused(error: Error) -> Error {
+/// Marks a candidate check that reached no verdict.
+pub(crate) const CANDIDATE_UNDECIDED: &str = "candidate_check_undecided";
+
+/// A refusal is about the candidate and sends it back. A check that could not
+/// finish keeps its own code: the step fails as technical and is retried.
+pub(crate) fn candidate_refused(error: Error) -> Error {
+    if undecided(&error) {
+        return error
+            .with_context(CANDIDATE_UNDECIDED, json!({"retry":"this step"}))
+            .technical_not_applied();
+    }
     let mut refused = err(CANDIDATE_REFUSED, error.message.clone()).technical_not_applied();
     refused.context = error.context;
     refused
+}
+
+pub(crate) fn undecided(error: &Error) -> bool {
+    error
+        .execution_failure
+        .is_some_and(|failure| failure.kind == ExecutionFailureKind::Technical)
 }
 
 pub(crate) fn delivery_merge_request(

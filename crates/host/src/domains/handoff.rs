@@ -13,6 +13,7 @@ pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
 pub(super) mod repair;
 pub(super) mod reuse;
+mod reviews;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
@@ -360,8 +361,13 @@ mod build {
         fs::read(out).map_err(storage)
     }
 
-    // Preview and final packaging execute the same SDK against separately
-    // exported immutable trees. Only the synchronized result may be signed.
+    /// The reply carries the captured evidence of every case, so its size follows
+    /// the signed cases. This only bounds a runner that writes without end.
+    const TRIAL_REPLY_BYTES: u64 = 96 * 1024 * 1024;
+    /// A hang guard, not a time limit: it counts from the last progress the
+    /// runner reported, so a long trial that keeps working never reaches it.
+    const TRIAL_SILENCE: std::time::Duration = std::time::Duration::from_secs(300);
+
     /// Runs the SDK trial runner on a candidate and returns its raw reply.
     fn run_trial(request: &Value) -> Result<Value> {
         let sdk = sdk_root()?;
@@ -387,11 +393,14 @@ mod build {
         let reply = crate::material_processor::execute_with_timeout(
             cmd,
             serde_json::to_vec(request).map_err(storage)?,
-            4 * 1024 * 1024,
-            std::time::Duration::from_secs(300),
+            TRIAL_REPLY_BYTES,
+            TRIAL_SILENCE,
         )?;
         serde_json::from_slice(&reply).map_err(storage)
     }
+
+    // Preview and final packaging execute the same SDK against separately
+    // exported immutable trees. Only the synchronized result may be signed.
 
     fn build_tree(
         w: &Workspace,
@@ -486,6 +495,25 @@ mod build {
                 && ticket["service_stop"] != true,
             "受托任务已停止或候选与原票不符",
         )?;
+        let notes = super::reviews::notes(ticket);
+        let mut report = super::reviews::check(engine, ticket, revision)
+            .and_then(|()| report(w, engine, id, &incoming, revision))
+            .map_err(|e| e.with_context("acceptance_notes", notes.clone()))?;
+        report["review_ids"] = notes["review_ids"].clone();
+        report["addenda"] = notes["addenda"].clone();
+        Ok(Some(report))
+    }
+
+    /// The Host's verdict on the package at `revision`.
+    fn report(
+        w: &Workspace,
+        engine: &Engine,
+        id: &str,
+        incoming: &devdesk_core::ExtensionRecord,
+        revision: &str,
+    ) -> Result<Value> {
+        let ticket = &incoming.value;
+        let project = value(&ticket["request"], "destination")?;
         let root = std::path::PathBuf::from(w.global.root());
         let directory = path(&ticket["request"]["data"])?;
         let scratch = crate::materials::scratch(engine)?;
@@ -527,7 +555,8 @@ mod build {
                 let ran = kept.is_none();
                 let reply = match kept {
                     Some(result) => json!({"ok":true,"result":result}),
-                    None => run_trial(&request)?,
+                    // A runner that did not answer says nothing about the package.
+                    None => run_trial(&request).map_err(|e| e.technical_not_applied())?,
                 };
                 proof["acceptance_tests"] =
                     super::acceptance::tests_verdict(&reply).map_err(|e| {
@@ -585,7 +614,7 @@ mod build {
             "候选核验期间委托状态变化，请重新核对",
         )?;
         report["revision"] = json!(revision);
-        Ok(Some(report))
+        Ok(report)
     }
 
     fn report_basis(

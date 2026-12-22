@@ -37,8 +37,7 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     let implementing = create(&w, "软件开发");
     let source = w.project_engine(Some(&delegating)).unwrap();
     let target = w.project_engine(Some(&implementing)).unwrap();
-    let criteria = json!({"package_id":"report",
-        "verification":{"kind":"service","cases":[{"kind":"positive"}]}});
+    let criteria = handoff::acceptance::example(&["positive"]);
     let id = "d".repeat(64);
     let ticket = json!({"id":id,"request":{"destination":implementing},
         "source_basis":{"confirmation_id":"signed","digest":"d","acceptance_criteria":criteria}});
