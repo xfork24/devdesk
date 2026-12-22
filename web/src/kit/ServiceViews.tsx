@@ -3,6 +3,7 @@ import type { Request, Row } from "../sdk/rpc-types";
 import {
   asBox,
   percent,
+  recordCorrections,
   recordsReview,
   resultLayout,
   useInputPreview,
@@ -425,7 +426,14 @@ export function RecordsReview({
             revision: interaction.revision,
             action,
             command_id: attempt + "-" + action,
-            answer: { [review.answer]: values },
+            answer: {
+              [review.answer]: recordCorrections(
+                interaction,
+                review,
+                values,
+                ui,
+              ),
+            },
             sha256: interaction.data?.sha256,
           });
         } catch (e) {

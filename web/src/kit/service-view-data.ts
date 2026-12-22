@@ -293,3 +293,27 @@ export function recordsReview(interaction: Row, ui?: ServiceUi) {
   );
   return { answer, ...grid, prefill, cells };
 }
+
+/** A confirmation accepts the current reading. Send corrections only,
+ * preserving explicit blanks and form fields without a known reading. */
+export function recordCorrections(
+  interaction: Row,
+  review: NonNullable<ReturnType<typeof recordsReview>>,
+  values: Record<string, string>,
+  ui?: ServiceUi,
+) {
+  const spec = interaction.schema?.properties?.[review.answer];
+  if (spec?.minProperties || spec?.required?.length) return values;
+  const keys = interaction.data?.[ui?.interaction?.cells ?? "keys"];
+  if (!Array.isArray(keys)) return values;
+  const readings = new Map(
+    keys
+      .filter((c) => c && typeof c.key === "string" && "current" in c)
+      .map((c) => [c.key, String(c.current ?? "")]),
+  );
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([key, value]) => readings.get(key) !== value,
+    ),
+  );
+}

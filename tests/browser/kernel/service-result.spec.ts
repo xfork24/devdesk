@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   resultLayout,
+  recordCorrections,
   recordsReview,
   recordGrid,
 } from "../../../web/src/kit/service-view-data";
@@ -119,4 +120,35 @@ test("原有平铺行、一基键与显示顺序保持兼容", () => {
   expect(review?.columns).toEqual(["code", "extra"]);
   expect(review?.prefill).toEqual({ "1:code": "X" });
   expect(review?.cells.get("1:code")?.pending).toBe(true);
+});
+
+test("原值确认只提交更正，允许清空，保留不同的预填建议和要求全量的契约", () => {
+  const interaction = {
+    schema,
+    data: {
+      rows: [{ row: 0, values: { name: "A", code: "12" } }],
+      keys: [
+        { key: "0:name", current: "A" },
+        { key: "0:code", current: "12" },
+      ],
+    },
+  };
+  const review = recordsReview(interaction)!;
+  expect(recordCorrections(interaction, review, review.prefill)).toEqual({});
+  expect(
+    recordCorrections(interaction, review, { ...review.prefill, "0:name": "" }),
+  ).toEqual({ "0:name": "" });
+  expect(
+    recordCorrections(interaction, review, {
+      ...review.prefill,
+      "0:code": "34",
+    }),
+  ).toEqual({ "0:code": "34" });
+  const full = {
+    ...interaction,
+    schema: { properties: { values: { minProperties: 2 } } },
+  };
+  expect(recordCorrections(full, review, review.prefill)).toEqual(
+    review.prefill,
+  );
 });

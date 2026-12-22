@@ -150,7 +150,18 @@ export function ServiceWorkbench({
                 defaultValue={schema.default}
               />
             ) : schema.enum ? (
-              <select name={"input:" + key} defaultValue={schema.default}>
+              <select
+                name={"input:" + key}
+                required={required.includes(key)}
+                defaultValue={required.includes(key) ? schema.default : ""}
+              >
+                {!required.includes(key) && (
+                  <option value="">
+                    {schema.default == null
+                      ? "未指定"
+                      : "默认（" + schema.default + "）"}
+                  </option>
+                )}
                 {(schema.enum as string[]).map((value) => (
                   <option key={value} value={value}>
                     {value}

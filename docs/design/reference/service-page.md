@@ -85,7 +85,7 @@
 - 待确认格：交互数据 `data.keys`（可由 `ui.interaction.cells` 改名）列出的格，元素为 `{key: "<行号>:<字段>", current, confidence, box?, file?}`；或 `data.prefill.<答复属性>` 的键。待确认格高亮、可编辑，显示置信度。
 - 全部格（可选）：`data.cells`，元素为 `{key, confidence, box?, file?}`，用于在图上画出高置信的框。也可用 `row` 与 `field` 代替 `key`。
 - 预填：`data.prefill` 是一份符合答复 schema 的答复（例如 `{"values": {"1:pile_id_1": "TTF3-21940"}}`），优先于 `keys` 里的 `current`。
-- 提交的答复为 `{<答复属性>: {"<行号>:<字段>": 值}}`，与签署的答复 schema 一致。
+- 提交的答复为 `{<答复属性>: {"<行号>:<字段>": 值}}`，与签署的答复 schema 一致。逐格复核有明确 current 时，只提交与原值不同的更正，原值确认提交空映射。清空非空值保留空字符串。映射要求必填键或最少条目时保留完整作答。可选枚举未指定时省略该输入键，显式选择时传入所选值。
 
 其他交互按通用表单作答，同样读取 `data.prefill` 作为初值。
 
