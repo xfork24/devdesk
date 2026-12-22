@@ -97,12 +97,19 @@ impl StepScene<'_> {
             Status::AwaitingAcceptance | Status::WaitingConfirmation => {
                 self.accepting(&resources, &ready)
             }
-            Status::WaitingInput => Ok(StepOutlook::Held(self.held(
-                execution,
-                &execution.reason,
-                "人",
-                "人答复本步骤，或签署已提交的补充请求",
-            ))),
+            Status::WaitingInput => {
+                let mut held = self.held(
+                    execution,
+                    &execution.reason,
+                    "人",
+                    "人答复本步骤，或签署已提交的补充请求",
+                );
+                if self.unattended()? {
+                    held["missing"] = json!(format!("需申请人答复：{}", execution.reason));
+                    held["stops_silent_run"] = json!(true);
+                }
+                Ok(StepOutlook::Held(held))
+            }
             _ if ready["actions"]["retry"]["allowed"] == true => Ok(self.open(
                 &resources,
                 vec![self.call(
@@ -333,6 +340,11 @@ impl StepScene<'_> {
         }
     }
 
+    fn unattended(&self) -> Result<bool> {
+        self.engine
+            .silent_run(&self.member.instance.root_instance_id)
+    }
+
     /// Under a silent grant nobody is asked: the manager decides, or the run says why not.
     fn silent(&self, resources: &WorkflowResources, ready: &Value) -> Result<Option<StepOutlook>> {
         use crate::approval::SilentOutlook as Silent;
@@ -458,7 +470,17 @@ impl StepScene<'_> {
                     json!({"input":"先用 workflow.outputs.read 读到该材料，再把返回的 input_ref 原样填入。没有这份材料时改用 workflow.decision.request 请人补充"}),
                 ));
             }
-            "input_review" => entries.extend(self.input_review(resources)),
+            "input_review" => {
+                let mut offers = self.input_review(resources);
+                if self.unattended()? {
+                    offers[0]["why"] =
+                        json!("申请、已交材料或已签契约里有答案时，代申请人作答。不得自拟业务取值");
+                    offers[0]["fill"]["reason"] = json!(crate::approval::SOURCE_FORM);
+                    offers[1]["why"] =
+                        json!("这些来源里没有答案时使用。提交后流程以“需申请人答复”停下");
+                }
+                entries.extend(offers);
+            }
             kind => {
                 let operation = recovery["operation"]
                     .as_str()

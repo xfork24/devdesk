@@ -29,36 +29,13 @@ impl Engine {
                 reads: vec![version(&root.header)],
             }));
         }
-        let store = self.store.as_ref();
-        let parent = store
-            .read_resources(&[ledger(&format!("parent:{}", root.instance.owner_id))])?
-            .remove(0);
-        let Some(id) = parent
-            .value
-            .as_ref()
-            .and_then(|row| row["value"]["id"].as_str())
-        else {
-            return Ok(None);
-        };
-        let received = store
-            .read_resources(&[ledger(&format!("in:{id}"))])?
-            .remove(0);
-        let ticket = received
-            .value
-            .as_ref()
-            .map_or(&Value::Null, |row| &row["value"]);
-        let (Some(project), Some(source)) = (ticket["source"].as_str(), ticket["root"].as_str())
-        else {
-            return Ok(None);
-        };
-        if matches!(ticket["status"].as_str(), Some("cancelled" | "rejected")) {
-            return Ok(None);
-        }
-        let origin = GrantOrigin {
-            project_id: project.into(),
-            root_instance_id: source.into(),
-        };
         let Some(reader) = &self.domain_reader else {
+            return Ok(None);
+        };
+        let Some(origin) = (match self.delegator(root)? {
+            None => reader.service_caller(self, root)?,
+            found => found,
+        }) else {
             return Ok(None);
         };
         let granted = reader
@@ -70,6 +47,29 @@ impl Engine {
             grant,
             reads: vec![version(&root.header)],
         }))
+    }
+
+    /// The run that delegated this root, from the ticket it was received under.
+    fn delegator(&self, root: &WorkflowHeaderFacts) -> Result<Option<GrantOrigin>> {
+        let read = |key: String| -> Result<Value> {
+            let row = self.store.read_resources(&[ledger(&key)])?.remove(0);
+            Ok(row.value.map_or(Value::Null, |row| row["value"].clone()))
+        };
+        let parent = read(format!("parent:{}", root.instance.owner_id))?;
+        let Some(id) = parent["id"].as_str() else {
+            return Ok(None);
+        };
+        let ticket = read(format!("in:{id}"))?;
+        if matches!(ticket["status"].as_str(), Some("cancelled" | "rejected")) {
+            return Ok(None);
+        }
+        Ok(ticket["source"]
+            .as_str()
+            .zip(ticket["root"].as_str())
+            .map(|(project, source)| GrantOrigin {
+                project_id: project.into(),
+                root_instance_id: source.into(),
+            }))
     }
 
     /// The grant of a root as any reader may see it, with its provenance.

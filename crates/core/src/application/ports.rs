@@ -461,6 +461,15 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// The run whose service call started this root, when it holds no delegation ticket.
+    fn service_caller(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::extension_runtime::WorkflowHeaderFacts,
+    ) -> Result<Option<devdesk_domain::GrantOrigin>> {
+        Ok(None)
+    }
+
     /// The approval grant of the run that delegated work from another project, read there
     /// each time so that a revocation reaches all delegated work at once.
     fn approval_grant_origin(

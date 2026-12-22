@@ -196,7 +196,7 @@ impl Case {
         panic!("{}", self.trace());
     }
     fn until(&self, reached: impl Fn(&Self) -> bool) {
-        for _ in 0..300 {
+        for _ in 0..40 {
             if reached(self) {
                 return;
             }
@@ -627,4 +627,101 @@ fn delegated_work_decides_under_its_delegators_grant_until_that_is_revoked() {
             assert_eq!(origin["root_instance_id"], "delegating-root");
         }
     }
+}
+
+/// A reviewer that asks the applicant once, and a manager that answers as `reason` says.
+fn asking(reason: Option<Arc<Mutex<String>>>) -> Arc<Script> {
+    let copy = move |turn: &super::manager_actions::Turn| {
+        let ended = turn.replies.last().is_some_and(|reply| {
+            let status = reply
+                .structured_content
+                .as_ref()
+                .map(|value| &value["status"]);
+            status.is_some_and(|s| {
+                matches!(s.as_str(), Some("waiting" | "stopped" | "pending_events"))
+            })
+        });
+        if ended {
+            return Move::End;
+        }
+        if turn.replies.len() % 2 == 1 {
+            return inspect(turn);
+        }
+        let actions = offered(turn);
+        let entries = actions["available"].as_array().cloned().unwrap_or_default();
+        let ask = entries.iter().find(|entry| entry["kind"] == "human_input");
+        let answer = entries.iter().find(|entry| entry["kind"] == "input_answer");
+        // The kernel wants the question read before a person is asked about it.
+        if let (None, Some(entry)) = (&reason, ask)
+            && turn.replies.len() < 2
+        {
+            return Move::Call(
+                "workflow.execution.inspect".into(),
+                json!({"instance_id":entry["instance_id"],"execution_id":entry["execution_id"]}),
+            );
+        }
+        match (answer, ask, &reason) {
+            (Some(entry), _, Some(reason)) => call(
+                entry,
+                json!({"reason":*reason.lock().unwrap(),"input":"devdesk-repair: 按申请原文，编号以年份开头"}),
+            ),
+            (_, Some(entry), None) => call(
+                entry,
+                json!({"reason":"来源里没有答案","arguments.input":"待申请人答复",
+                "interaction.requested_action":"答复","interaction.completed_work":"已核对申请","interaction.review_summary":"没有答案"}),
+            ),
+            _ => match entries.first() {
+                Some(entry) => call(entry, json!({"reason":"K1 有依据"})),
+                None => call(&actions["wait"], json!({"summary":"没有可做的动作"})),
+            },
+        }
+    };
+    Script::new(copy, |n, _| {
+        if n == 1 {
+            return json!({"status":"needs_input","input_kind":"human_fact","summary":"编号怎样开头","outputs":{}}).to_string();
+        }
+        json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":true}}})
+            .to_string()
+    })
+}
+
+#[test]
+fn the_manager_answers_an_applicant_question_only_from_a_named_source() {
+    let script = asking(Some(Arc::new(Mutex::new(
+        "依据 request:/nowhere：猜的".into(),
+    ))));
+    let case = Case::new(&script, json!({})).silent();
+    case.until(|case| {
+        let calls = records(&case.e, "controller_tool_call");
+        calls.iter().any(|row| {
+            row.data["method"] == "workflow.step.input" && row.data["status"] == "failed"
+        })
+    });
+    assert!(records(&case.e, "workflow_delegate_answer").is_empty());
+
+    let reason = Arc::new(Mutex::new(String::new()));
+    let script = asking(Some(reason.clone()));
+    let case = Case::new(&script, json!({})).silent();
+    let plan = runtime(&case.e, &case.root)["runtime"]["active_plan_revision_id"].clone();
+    let material = cmd(&case.e, "workflow.materials.import", Some(&case.root), json!({"plan_revision_id":plan,
+        "delivery_ref":"fixture-delivery-object:1","value":{"rule":"编号以年份开头"},"source":"申请附件","reason":"随申请提交"})).unwrap()["id"].clone();
+    let material = material.as_str().unwrap().to_owned();
+    *reason.lock().unwrap() = format!("依据 {material}：附件写明");
+    case.until(|case| !records(&case.e, "workflow_delegate_answer").is_empty());
+    let given = records(&case.e, "workflow_delegate_answer").remove(0).data;
+    assert_eq!(given["actor"]["kind"], "delegate");
+    assert_eq!(given["actor"]["on_behalf_of"]["subject_id"], "keeper");
+    assert_eq!(given["source"], material);
+    assert!(given["question"].as_str().unwrap().contains("编号怎样开头"));
+}
+
+#[test]
+fn a_question_without_an_answer_in_the_sources_stops_with_that_question() {
+    let script = asking(None);
+    let case = Case::new(&script, json!({})).silent();
+    case.until(|case| controller(&case.e, &case.manager)["run_state"] == "needs_attention");
+    let state = controller(&case.e, &case.manager);
+    let reason = state["reason"].as_str().unwrap();
+    assert!(reason.contains("需申请人答复：编号怎样开头"), "{reason}");
+    assert!(records(&case.e, "workflow_delegate_answer").is_empty());
 }

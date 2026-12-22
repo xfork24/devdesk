@@ -633,6 +633,7 @@ impl Engine {
             }
             "workflow.execution.stop" => commit.stop_execution(resources, reason)?,
             "workflow.step.input" => {
+                commit.record_delegate_answer(&root, &resources)?;
                 let step = resources
                     .instance
                     .plan

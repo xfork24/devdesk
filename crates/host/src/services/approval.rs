@@ -68,11 +68,41 @@ pub(super) fn ensure(w: &Workspace, r: &Value, root: &str) -> Result<()> {
 
 /// Whether the manager of this request's workflow decides in the person's place.
 pub(super) fn unattended(w: &Workspace, r: &Value, root: &str) -> Result<bool> {
-    if !silent(&r["input"]) {
-        return Ok(false);
+    let engine = w.project_engine(Some(text(r, "project_id")?))?;
+    match engine.silent_run(root) {
+        Err(error) if error.code == "not_found" => Ok(false),
+        other => other,
     }
-    w.project_engine(Some(text(r, "project_id")?))?
-        .silent_run(root)
+}
+
+/// The workflow whose manager called the service that owns `request`. A chain of
+/// calls leads back to the one that started it.
+pub(crate) fn caller(w: &Workspace, request: &str) -> Result<Option<devdesk_domain::GrantOrigin>> {
+    let db = Ledger::open(w)?;
+    let tx = db.read();
+    let row = |id: &str| match tx.load(id) {
+        Err(error) if error.code == "permission_denied" => Ok(None),
+        other => other.map(Some),
+    };
+    let Some(own) = row(request)? else {
+        return Ok(None);
+    };
+    let Some(first) = own["root_request_id"]
+        .as_str()
+        .map(row)
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    Ok((first["source"] == "workflow")
+        .then(|| first["subject"].as_str()?.strip_prefix("workflow:"))
+        .flatten()
+        .zip(first["project_id"].as_str())
+        .map(|(root, project)| devdesk_domain::GrantOrigin {
+            project_id: project.into(),
+            root_instance_id: root.into(),
+        }))
 }
 
 #[cfg(test)]

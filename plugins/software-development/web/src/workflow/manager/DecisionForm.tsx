@@ -5,7 +5,7 @@ import {
   useReading,
 } from "@devdesk/web-kit";
 import { useState } from "react";
-import { deliveryReview, packetOpinion } from "./delivery-review";
+import { deliveryReview } from "./delivery-review";
 
 // The manager and the step card submit the same candidate-bound decisions.
 // Each caller owns the frozen command baseline and supplies a fresh output key.
@@ -61,16 +61,11 @@ export function DecisionForm({
   const review = delivery
     ? deliveryReview(delivery.outputId, packet.value, readable, reasons)
     : undefined;
-  const opinion =
-    recorded ??
-    (review && readable
-      ? packetOpinion(review, packet.value?.output?.value?.inputs)
-      : undefined);
   const unsettled = (review?.issues ?? []).filter((issue) => !settled(issue));
   if (!active) return null;
   return (
     <DecisionCard
-      opinion={opinion}
+      opinion={recorded}
       actions={canReject ? ["approve", "return"] : ["approve"]}
       acceptLabel={title}
       returnLabel="退回并反馈意见"

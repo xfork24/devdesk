@@ -136,6 +136,18 @@ impl DomainReader for ProjectReader {
         }
     }
 
+    fn service_caller(
+        &self,
+        _engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+    ) -> devdesk_domain::Result<Option<devdesk_domain::GrantOrigin>> {
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        crate::services::approval::caller(&workspace, &root.instance.owner_id)
+    }
+
     fn approval_grant_origin(
         &self,
         _engine: &devdesk_core::Engine,
