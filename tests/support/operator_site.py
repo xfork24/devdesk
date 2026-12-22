@@ -7,7 +7,8 @@
   delegated work.
 
 Nothing here changes what the Host checks. The `gh` stand-in answers reads only and fails on
-any other call, so a test that would write to GitHub stops.
+any other call, so a test that would write to GitHub stops. Of the account's repositories only
+those named `existing-…` exist.
 """
 import json
 import os
@@ -33,6 +34,10 @@ assert method == "GET", ("the GitHub stand-in never writes", args)
 endpoint = rest[0]
 if endpoint == "user":
     print(ACCOUNT if "--jq" in rest else json.dumps({"login": ACCOUNT}))
+elif endpoint.startswith(f"repos/{ACCOUNT}/existing-"):
+    print(json.dumps({"sha": "a" * 40} if "/commits/" in endpoint else {
+        "full_name": endpoint.removeprefix("repos/"), "default_branch": "main",
+        "permissions": {"push": True}}))
 elif endpoint.startswith("repos/") or endpoint.startswith("orgs/"):
     print(json.dumps({"message": "Not Found", "status": "404"}))
     print("gh: Not Found (HTTP 404)", file=sys.stderr)
@@ -149,3 +154,10 @@ def delegate_project(client, archive: Path, install, activate) -> str:
     epoch = activate(client, install(client, archive))
     return client.call("domain.project.create", epoch=epoch, title="承接研发",
                        command_id=uuid4().hex)["id"]
+
+
+if __name__ == "__main__":  # For the browser fixtures: one JSON answer per call.
+    command, *paths = sys.argv[1:]
+    answers = {"environment": lambda: environment(Path(paths[0])),
+               "harnesses": lambda: sorted(set().union(*map(harnesses, map(Path, paths))))}
+    print(json.dumps(answers[command]()))

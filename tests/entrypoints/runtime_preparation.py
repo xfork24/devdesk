@@ -231,6 +231,16 @@ sys.exit(3)
     package_archive = base64.b64encode(package_path.read_bytes()).decode()
     with ZipFile(package_path) as package:
         software_defaults = json.loads(package.read('configurations/defaults.json'))
+        packaged_sources = [json.loads(package.read(name)) for name in package.namelist()
+                            if name.startswith('configurations/') and name.endswith('.json')]
+    source_id = lambda row: f"{row['identity']}:{row['revision']}"
+    codex_capabilities = {source_id(row): row['harness_ref'] for row in packaged_sources
+                          if row.get('type') == 'capability' and row['harness_ref'].startswith('builtin-harness-codex')}
+    # The Docker stand-in speaks the Codex handshake, so this scene picks a Codex manager.
+    manager = max((row for row in packaged_sources if row.get('type') == 'agent'
+        and row['role_ref'] == software_defaults['orchestrator_role_ref']
+        and row['capability_ref'] in codex_capabilities), key=lambda row: row['revision'])
+    codex_manager, codex_harness = source_id(manager), codex_capabilities[manager['capability_ref']]
     def host_process(dataset, *options, dotenv=None):
         process_env = dict(env)
         if dotenv:
@@ -291,7 +301,8 @@ sys.exit(3)
         configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())
         packaged_defaults = json.loads((configuration/manifest['defaults']).read_text())
-        assert defaults['model_ref'] == packaged_defaults['model_ref']
+        # An active package's own default comes before the kernel's.
+        assert defaults['model_ref'] == software_defaults.get('model_ref', packaged_defaults['model_ref'])
         packaged_models = [json.loads((configuration/name).read_text()) for name in manifest['types']['model']]
         expected_model = next(source for source in packaged_models if f"{source['identity']}:{source['revision']}" == defaults['model_ref'])
         assert model['data'] == expected_model['data']
@@ -362,7 +373,7 @@ sys.exit(3)
         # Harness before reporting missing credentials, without sending any model input.
         pid = raw_rpc('domain.project.create', {'epoch': epoch, 'command_id':'preparation-fixture', 'title':'Runtime preparation fixture'})['result']['id']
         revision = rpc('query.workspace', {'project_id':pid})['result']['active_project']['revision']
-        agent = defaults['role_agent_bindings'][software_defaults['orchestrator_role_ref']]
+        agent = codex_manager
         # Pin a shared instance first. This scene measures concurrent runtime
         # preparation, not simultaneous independent catalog publications.
         selected = rpc('agent.instance.create', {'project_id':pid,'command_id':'preparation-agent',
@@ -378,10 +389,13 @@ sys.exit(3)
         installations = rpc('query.runtime_installations')['result']['installations']
         assert len(installations) == 1 and installations[0]['key']['provider'] == 'codex'
         assert rpc('runtime.prepare', {'provider':'codex'})['result']['id'] == installations[0]['id']
-        assert rpc('runtime.prepare_harness', {'id':defaults['harness_ref']})['result']['id'] == installations[0]['id']
-        assert rpc('runtime.prepare_harness', {'id':defaults['harness_ref']})['result']['id'] == installations[0]['id']
-        materialized = rpc('query.configuration_defaults')['result']['materializations']
-        assert len(materialized) == 1 and materialized[0]['data']['installation_id'] == installations[0]['id']
+        assert rpc('runtime.prepare_harness', {'id':codex_harness})['result']['id'] == installations[0]['id']
+        assert rpc('runtime.prepare_harness', {'id':codex_harness})['result']['id'] == installations[0]['id']
+        def codex_materializations():
+            targets = rpc('query.permission_resources', {'target_ref':codex_harness})['result']['targets']
+            return next(row for row in targets if row['target']['revision_id'] == codex_harness)['materializations']
+        materialized = codex_materializations()
+        assert len(materialized) == 1 and materialized[0]['installation_id'] == installations[0]['id']
         # Losing the pinned image cannot silently materialize this revision again.
         image = installations[0]['artifact']['image_id']
         import hashlib
@@ -397,8 +411,8 @@ sys.exit(3)
         assert json.loads(legacy_file.read_text())['id'] == image
         assert json.loads(pinned_file.read_text())['tags'] == sorted([managed, legacy])
         previous_image = pinned_file.read_bytes();pinned_file.unlink()
-        assert 'error' in rpc('runtime.prepare_harness', {'id':defaults['harness_ref']})
-        assert rpc('query.configuration_defaults')['result']['materializations'] == materialized
+        assert 'error' in rpc('runtime.prepare_harness', {'id':codex_harness})
+        assert codex_materializations() == materialized
         pinned_file.write_bytes(previous_image)
         calls = [json.loads(line) for line in (root/'calls').read_text().splitlines()]
         assert sum(c[0] == 'build' for c in calls) == 1

@@ -8,6 +8,7 @@ import { expect, test } from "../support/kernel";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 test.use({
   forceDomainIframe: true,
+  operatorSite: true,
   domainPackages: async ({ browserName }, use) => {
     const output = mkdtempSync(
       resolve(tmpdir(), "services-" + browserName + "-"),
@@ -34,9 +35,12 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
     expect(result.error).toBeUndefined();
     return result.result!;
   };
-  const { epoch, defaults } = await invoke("query.domain.active");
+  const { epoch, defaults } = await invoke("query.domain.active", {
+    domain_id: "domain-onboarding",
+  });
   const project_id = (
     await invoke("domain.project.create", {
+      domain_id: "domain-onboarding",
       epoch,
       title: "接入服务",
       command_id: crypto.randomUUID(),

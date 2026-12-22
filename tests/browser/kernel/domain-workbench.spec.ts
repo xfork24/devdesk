@@ -92,92 +92,99 @@ test("非工程包通过声明装配岗位、项目设置并保留深链", async
   expect(errors).toEqual([]);
 });
 
-test("已有包保留业务草稿并从来源项目打开接入申请", async ({ page, kernel }) => {
-  page.on("dialog", (d) => void d.accept());
-  const active = await kernel.rpc("query.domain.active", {
-    domain_id: "production",
+test.describe("平台已备齐", () => {
+  test.use({ offlineDocker: false, operatorSite: true });
+
+  test("已有包保留业务草稿并从来源项目打开接入申请", async ({
+    page,
+    kernel,
+  }) => {
+    page.on("dialog", (d) => void d.accept());
+    const active = await kernel.rpc("query.domain.active", {
+      domain_id: "production",
+    });
+    const directory = active.result as {
+      domains: { id: string; epoch: number }[];
+    };
+    const epoch = directory.domains.find((d) => d.id === "production")!.epoch;
+    const created = await kernel.rpc("domain.project.create", {
+      domain_id: "production",
+      epoch,
+      title: "原业务",
+      command_id: "p21-project",
+    });
+    const project = (created.result as { id: string }).id;
+    await page.goto("/?domain=production&project_id=" + project);
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    const nav = page.getByRole("navigation", { name: "制版导航" });
+    await expect(frame.getByRole("tab", { name: "业务总览" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(frame.getByRole("button", { name: "进入制版" })).toBeVisible();
+    await expect(
+      frame.getByRole("button", { name: "进入审校登记" }),
+    ).toBeVisible();
+    await frame.getByRole("tab", { name: "审校登记" }).click();
+    const draft = frame.getByLabel("proof / production.print:1");
+    await draft.fill("保留的登记草稿");
+    await nav.getByRole("button", { name: "角色与代理" }).click();
+    await expect(
+      frame.getByRole("tab", { name: "Role", exact: true }),
+    ).toBeVisible();
+    await nav.getByRole("button", { name: "业务总览" }).click();
+    await frame.getByRole("tab", { name: "审校登记" }).click();
+    await expect(draft).toBeVisible();
+    await expect(draft).toHaveValue("保留的登记草稿");
+    await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
+    await page.reload();
+    await expect(draft).toBeVisible();
+    await frame.getByRole("button", { name: "添加新业务" }).click();
+    await frame.getByLabel("项目名称").fill("新增业务验收");
+    const creation = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/rpc") &&
+        response.request().postDataJSON()?.method === "domain.project.create",
+    );
+    await frame.getByRole("button", { name: "新建接入项目" }).click();
+    const reply = await (await creation).json();
+    expect(reply.error).toBeUndefined();
+    await expect(page).toHaveURL(new RegExp("project_id=" + reply.result.id));
+    const target = await kernel.rpc("service.target", {
+      project_id: reply.result.id,
+      service: "domain-onboarding.lifecycle",
+      version: 1,
+      source: "host",
+      target_domain: "production",
+      enabled: true,
+    });
+    expect(target.error).toBeUndefined();
+    await expect(frame.getByLabel("接入目标")).toHaveValue("expansion");
+    await expect(
+      frame.getByText("未取得可信源码来源", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      frame.getByText("审校登记 (proof)", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      frame.getByText("来源项目 " + project, { exact: false }),
+    ).toBeVisible();
+    await frame.getByLabel("事项名称").fill("打样登记");
+    await frame.getByLabel("新增业务标识").fill("printing");
+    await frame.getByLabel("仓库方式").selectOption("reuse");
+    await frame
+      .getByLabel("GitHub 账号或组织 / 仓库名")
+      .fill("fixture-operator/existing-production");
+    await frame
+      .getByLabel("平时怎么做", { exact: false })
+      .fill("新增独立的打样登记，复用审批条件");
+    await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+    await expect(frame.getByText(/^已提交 打样登记/)).toBeVisible();
+    await frame.getByRole("button", { name: "返回接入列表" }).click();
+    await expect(
+      frame.getByText("production · 新增业务 printing", { exact: false }),
+    ).toBeVisible();
   });
-  const directory = active.result as {
-    domains: { id: string; epoch: number }[];
-  };
-  const epoch = directory.domains.find((d) => d.id === "production")!.epoch;
-  const created = await kernel.rpc("domain.project.create", {
-    domain_id: "production",
-    epoch,
-    title: "原业务",
-    command_id: "p21-project",
-  });
-  const project = (created.result as { id: string }).id;
-  await page.goto("/?domain=production&project_id=" + project);
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  const nav = page.getByRole("navigation", { name: "制版导航" });
-  await expect(frame.getByRole("tab", { name: "业务总览" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(frame.getByRole("button", { name: "进入制版" })).toBeVisible();
-  await expect(
-    frame.getByRole("button", { name: "进入审校登记" }),
-  ).toBeVisible();
-  await frame.getByRole("tab", { name: "审校登记" }).click();
-  const draft = frame.getByLabel("proof / production.print:1");
-  await draft.fill("保留的登记草稿");
-  await nav.getByRole("button", { name: "角色与代理" }).click();
-  await expect(
-    frame.getByRole("tab", { name: "Role", exact: true }),
-  ).toBeVisible();
-  await nav.getByRole("button", { name: "业务总览" }).click();
-  await frame.getByRole("tab", { name: "审校登记" }).click();
-  await expect(draft).toBeVisible();
-  await expect(draft).toHaveValue("保留的登记草稿");
-  await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
-  await page.reload();
-  await expect(draft).toBeVisible();
-  await frame.getByRole("button", { name: "添加新业务" }).click();
-  await frame.getByLabel("项目名称").fill("新增业务验收");
-  const creation = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/rpc") &&
-      response.request().postDataJSON()?.method === "domain.project.create",
-  );
-  await frame.getByRole("button", { name: "新建接入项目" }).click();
-  const reply = await (await creation).json();
-  expect(reply.error).toBeUndefined();
-  await expect(page).toHaveURL(new RegExp("project_id=" + reply.result.id));
-  const target = await kernel.rpc("service.target", {
-    project_id: reply.result.id,
-    service: "domain-onboarding.lifecycle",
-    version: 1,
-    source: "host",
-    target_domain: "production",
-    enabled: true,
-  });
-  expect(target.error).toBeUndefined();
-  await expect(frame.getByLabel("接入目标")).toHaveValue("expansion");
-  await expect(
-    frame.getByText("未取得可信源码来源", { exact: false }),
-  ).toBeVisible();
-  await expect(
-    frame.getByText("审校登记 (proof)", { exact: false }),
-  ).toBeVisible();
-  await expect(
-    frame.getByText("来源项目 " + project, { exact: false }),
-  ).toBeVisible();
-  await frame.getByLabel("事项名称").fill("打样登记");
-  await frame.getByLabel("新增业务标识").fill("printing");
-  await frame.getByLabel("仓库方式").selectOption("reuse");
-  await frame
-    .getByLabel("GitHub 账号或组织 / 仓库名")
-    .fill("example-owner/production");
-  await frame
-    .getByLabel("平时怎么做", { exact: false })
-    .fill("新增独立的打样登记，复用审批条件");
-  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-  await expect(frame.getByText(/^已提交 打样登记/)).toBeVisible();
-  await frame.getByRole("button", { name: "返回接入列表" }).click();
-  await expect(
-    frame.getByText("production · 新增业务 printing", { exact: false }),
-  ).toBeVisible();
 });
 
 test("软件开发包保留工程导航，启用接入包后也不插入新增业务", async ({

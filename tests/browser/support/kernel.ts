@@ -1,4 +1,4 @@
-import { type BrowserContext, test as base } from "@playwright/test";
+import { type BrowserContext, chromium, test as base } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +6,24 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { coreWeb, domainSdk, hostBinary } from "./artifacts";
+import { fileURLToPath } from "node:url";
+import {
+  coreWeb,
+  domainSdk,
+  hostBinary,
+  python,
+  softwarePackage,
+  webRoot,
+} from "./artifacts";
+
+function askOperatorSite<T>(command: string, ...paths: string[]): T {
+  const script = fileURLToPath(
+    new URL("../../support/operator_site.py", import.meta.url),
+  );
+  return JSON.parse(
+    execFileSync(python, [script, command, ...paths], { encoding: "utf8" }),
+  );
+}
 
 function removeTestDataset(directory: string) {
   try {
@@ -58,6 +75,11 @@ type Fixtures = {
   trustedInlinePackages: boolean;
   forceDomainIframe: boolean;
   offlineDocker: boolean;
+  /**
+   * What an operator prepares before requests are accepted: a GitHub identity, the Harness
+   * images, the browser of the page check and a project that takes delegated work. Local stand-ins; see operator_site.py.
+   */
+  operatorSite: boolean;
 };
 
 async function inlineSigner(
@@ -123,8 +145,15 @@ export const test = base.extend<Fixtures>({
   trustedInlinePackages: [false, { option: true }],
   forceDomainIframe: [false, { option: true }],
   offlineDocker: [false, { option: true }],
+  operatorSite: [false, { option: true }],
   kernel: async (
-    { domainPackages, trustedInlinePackages, forceDomainIframe, offlineDocker },
+    {
+      domainPackages,
+      trustedInlinePackages,
+      forceDomainIframe,
+      offlineDocker,
+      operatorSite,
+    },
     use,
     info,
   ) => {
@@ -136,6 +165,15 @@ export const test = base.extend<Fixtures>({
     // processing dependency that the archive builder uses.
     kernelEnv.DEVDESK_SDK = domainSdk;
     if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
+    if (operatorSite)
+      Object.assign(
+        kernelEnv,
+        askOperatorSite<Record<string, string>>("environment", directory),
+        {
+          DEVDESK_TRIAL_WEB_ROOT: webRoot,
+          DEVDESK_TRIAL_BROWSER_BIN: chromium.executablePath(),
+        },
+      );
     if (offlineDocker)
       kernelEnv.PATH = [directory, kernelEnv.PATH].join(delimiter);
     const child = spawn(
@@ -209,7 +247,11 @@ export const test = base.extend<Fixtures>({
       const packageBytes = trustedInlinePackages
         ? await inlineSigner(rpc)
         : (archive: Buffer) => archive;
-      for (const file of domainPackages) {
+      const packages =
+        operatorSite && !domainPackages.includes(softwarePackage)
+          ? [...domainPackages, softwarePackage]
+          : domainPackages;
+      for (const file of packages) {
         const active = await rpc("query.domain.active");
         const installed = await rpc("domain.install", {
           archive: packageBytes(readFileSync(file)).toString("base64"),
@@ -226,6 +268,27 @@ export const test = base.extend<Fixtures>({
           throw new Error(
             `domain.activate ${file}: ${JSON.stringify(activated.error)}`,
           );
+      }
+      if (operatorSite) {
+        const required = async (method: string, params: object) => {
+          const reply = await rpc(method, params);
+          if (reply.error)
+            throw new Error(`${method}: ${JSON.stringify(reply.error)}`);
+          return reply.result!;
+        };
+        const domain_id = "software-development";
+        const { epoch } = await required("query.domain.active", { domain_id });
+        await required("domain.project.create", {
+          domain_id,
+          epoch,
+          title: "承接研发",
+          command_id: randomUUID(),
+        });
+        for (const provider of askOperatorSite<string[]>(
+          "harnesses",
+          ...packages,
+        ))
+          await required("runtime.prepare", { provider });
       }
       if (offlineDocker) {
         writeFileSync(join(directory, "docker"), "#!/bin/sh\nexit 1\n", {

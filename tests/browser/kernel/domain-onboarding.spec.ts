@@ -2,7 +2,7 @@ import { captureWorkbench } from "../support/execution-pages";
 import { operationCall } from "../support/service-operation";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,54 @@ function catalogRevision(kind: string, ref: string) {
 const capability = catalogRevision("agent", analyst).capability_ref;
 const skill = catalogRevision("capability", capability).skills[0];
 let files: string;
+
+/** The entry before the current one, with the agent revisions that carry its skills. */
+function previousEntry() {
+  const [identity, revision] = defaults.standard_ref.split(":");
+  const standard_ref = `${identity}:${Number(revision) - 1}`;
+  const workflow_ref = catalogRevision("standard", standard_ref)
+    .root_workflow_refs[0];
+  const required = new Map<string, Set<string>>();
+  const collect = (value: unknown) => {
+    if (!value || typeof value !== "object") return;
+    const step = value as {
+      executor?: { role_ref?: string };
+      required_skill_refs?: string[];
+    };
+    const role = step.executor?.role_ref;
+    if (role && step.required_skill_refs)
+      required.set(
+        role,
+        new Set([...(required.get(role) ?? []), ...step.required_skill_refs]),
+      );
+    Object.values(value).forEach(collect);
+  };
+  collect(catalogRevision("workflow", workflow_ref));
+  const agents = readdirSync(
+    resolve(repo, "plugins/domain-onboarding/catalog/agent"),
+  ).map((file) => catalog("agent/" + file.replace(/\.json$/, "")));
+  const role_agent_bindings = Object.fromEntries(
+    Object.entries(bindings as Record<string, string>).map(([role, agent]) => {
+      const skills = [...(required.get(role) ?? [])];
+      const fitting = agents
+        .filter(
+          (row) =>
+            row.identity === agent.split(":")[0] &&
+            skills.every((skill) =>
+              catalogRevision("capability", row.capability_ref).skills.includes(
+                skill,
+              ),
+            ),
+        )
+        .sort((a, b) => b.revision - a.revision)[0];
+      return [
+        role,
+        fitting ? `${fitting.identity}:${fitting.revision}` : agent,
+      ];
+    }),
+  );
+  return { standard_ref, workflow_ref, role_agent_bindings };
+}
 test.use({
   forceDomainIframe: true,
   offlineDocker: true,
@@ -595,273 +643,281 @@ test.describe("接入工作台", () => {
   });
 });
 
-test("通用接入支持多批异构材料、清单回读和窄屏换行", async ({
-  page,
-  kernel,
-}) => {
-  page.on("dialog", (d) => void d.accept());
-  await page.goto("/?domain=domain-onboarding");
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await frame.getByLabel("项目名称").fill("打桩");
-  const fits = async () =>
-    expect(
-      await frame
-        .locator(".intake-page")
-        .evaluate((el) => el.scrollWidth - el.clientWidth),
-    ).toBeLessThanOrEqual(1);
-  await fits();
-  await frame.getByRole("button", { name: "新建接入项目" }).click();
-  await frame.getByLabel("事项名称").fill("打桩报告");
-  await frame.getByLabel("仓库方式").selectOption("create");
-  await frame
-    .getByLabel("GitHub 账号或组织 / 仓库名")
-    .fill("example-owner/new-domain-package");
-  await expect(frame.getByLabel("创建私有仓库")).toBeChecked();
-  await expect(frame.getByLabel("接入目标").locator("option")).toHaveText([
-    "新建领域包 · 梳理业务并定义领域包",
-    "向已有领域包新增业务",
-    "修改已有业务规则",
-  ]);
-  await frame
-    .getByLabel("平时怎么做")
-    .fill("整理手写数据为文本报告，请核对日期和异常。");
-  await expect(frame.getByLabel("示例业务日")).toHaveCount(0);
-  const picker = frame.getByLabel("业务材料（可选）", { exact: true });
-  const raw = Buffer.from([255, 0, 4, 9, 21]);
-  await picker.setInputFiles([
-    { name: "现场.dwg", mimeType: "application/octet-stream", buffer: raw },
-  ]);
-  await expect(frame.getByText("已添加 1 份材料")).toBeVisible();
-  await frame
-    .getByRole("button", { name: "下载 现场.dwg" })
-    .scrollIntoViewIfNeeded();
-  await fits();
-  if (process.env.DEVDESK_CAPTURE_INTAKE)
-    await page.screenshot({
-      path: resolve(repo, "target/intake-review/narrow.png"),
-    });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await picker.setInputFiles(
-    Array.from({ length: 35 }, (_, i) => ({
-      name: "现场" + i + ".log",
-      mimeType: "text/plain",
-      buffer: Buffer.from("记录" + i),
-    })),
-  );
-  await expect(frame.getByText("已添加 36 份材料")).toBeVisible({
-    timeout: 30000,
-  });
-  await picker.setInputFiles(resolve(files, "口径示例.png"));
-  await expect(frame.getByText("已添加 37 份材料")).toBeVisible();
-  if (process.env.DEVDESK_CAPTURE_INTAKE)
-    await page.screenshot({
-      path: resolve(repo, "target/intake-review/many.png"),
-    });
-  await frame.getByRole("button", { name: "移除" }).nth(2).click();
-  await expect(frame.getByText("已添加 36 份材料")).toBeVisible();
-  await frame.getByRole("button", { name: "检查材料" }).click();
-  await frame.getByText("查看识别的内容和位置").click();
-  await expect(frame.getByText(/已检查 36 份材料/)).toBeVisible();
-  await expect(frame.locator("pre")).toContainText("仅保存原件");
-  await expect(frame.locator("pre")).toContainText("记录34");
-  const submitted = page.waitForResponse(
-    (res) =>
-      res.url().endsWith("/rpc") &&
-      res.request().postDataJSON()?.method === "service.submit",
-  );
-  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-  const receipt = await submitted;
-  const { project_id, service, version, input } = receipt
-    .request()
-    .postDataJSON().params;
-  const { request_id } = (await receipt.json()).result;
-  expect(service).toBe("domain-onboarding.lifecycle");
-  expect(input.repository_request).toEqual({
-    mode: "create",
-    repository: "example-owner/new-domain-package",
-    private: true,
-  });
-  await expect(
-    frame.getByText("已提交 打桩报告 · " + request_id),
-  ).toBeVisible();
-  await expect
-    .poll(async () => {
-      const view = (
-        await kernel.rpc("service.get", {
-          project_id,
-          service,
-          version,
-          request_id,
-        })
-      ).result;
-      return (
-        view?.status !== "failed" &&
-        !!(view?.progress as { workflow_status?: string })?.workflow_status
-      );
-    })
-    .toBe(true);
-  const active = await kernel.rpc("query.domain.active", {
-    domain_id: "domain-onboarding",
-  });
-  const current = await kernel.rpc("query.project_configuration", {
-    project_id,
-    domain_epoch: active.result!.epoch,
-    view: "selection",
-  });
-  expect(current.error).toBeUndefined();
-  expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: defaults.workflow_ref },
-  });
-  // An older execution of the same matter can appear further down the list.
-  let latest = "";
-  await page.route("**/rpc", async (route) => {
-    const request = route.request().postDataJSON();
-    if (
-      request.method !== "service.query" ||
-      request.params.operation !== "matter.list"
-    )
-      return route.continue();
-    const response = await route.fetch();
-    const json = await response.json();
-    const records = json.result.records;
-    const link = records.find(
-      (r: { type_ref: string }) =>
-        r.type_ref === "domain-onboarding.tracking:1",
-    );
-    if (link) {
-      latest = link.data.execution;
-      records.push({
-        ...link,
-        id: "previous",
-        creation_order: link.creation_order - 1,
-        data: { ...link.data, execution: "previous" },
-      });
-    }
-    await route.fulfill({ response, json });
-  });
-  await page
-    .getByRole("navigation", { name: "领域接入导航" })
-    .getByRole("button", { name: "领域接入", exact: true })
-    .click();
-  await expect(frame.getByRole("button", { name: "继续办理" })).toBeVisible();
-  await page.reload();
-  const release = page.waitForRequest(
-    (req) =>
-      req.url().endsWith("/rpc") &&
-      req.postDataJSON()?.method === "service.query" &&
-      req.postDataJSON()?.params.operation === "matter.execution.release",
-  );
-  await frame.getByRole("button", { name: "继续办理" }).click();
-  expect((await release).postDataJSON().params.input.root).toBe(latest);
-  expect(latest).toBeTruthy();
-  await expect(frame.getByRole("heading", { name: "打桩报告" })).toBeVisible();
-  await expect(
-    frame.getByRole("region", { name: "接入进度" }).locator("li"),
-  ).toHaveCount(4);
-  await expect(frame.getByRole("region", { name: "接入进度" })).toContainText(
-    "实现与工程交付",
-  );
-  await expect(
-    frame.getByRole("heading", { name: "尚未提交上线" }),
-  ).toBeVisible();
-  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
-  await expect(frame.getByRole("heading", { name: "业务原文" })).toBeVisible();
-  await expect(
-    frame
-      .getByRole("heading", { name: /^原始材料 · 36 份/ })
-      .locator("..")
-      .getByRole("button", { name: /^下载 / }),
-  ).toHaveCount(36);
-  await expect(
-    frame.getByRole("button", { name: "下载 现场1.log" }),
-  ).toHaveCount(0);
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    frame.getByRole("button", { name: "下载 现场.dwg" }).click(),
-  ]);
-  expect(readFileSync(await download.path())).toEqual(raw);
-  await expect(frame.getByRole("alert")).toHaveCount(0);
-});
+test.describe("平台已备齐", () => {
+  test.use({ offlineDocker: false, operatorSite: true });
 
-test("接入服务沿用项目显式选择的服务入口和规范", async ({ page, kernel }) => {
-  const domain_id = "domain-onboarding";
-  const { epoch, defaults } = (
-    await kernel.rpc("query.domain.active", { domain_id })
-  ).result as {
-    epoch: number;
-    defaults: Record<string, unknown>;
-  };
-  const project_id = (
-    await kernel.rpc("domain.project.create", {
-      domain_id,
-      epoch,
-      title: "显式选择项目",
-      command_id: crypto.randomUUID(),
-    })
-  ).result!.id;
-  const scope = { project_id, domain_epoch: epoch };
-  const project = (await kernel.rpc("query.workspace", scope)).result!
-    .active_project as { revision: number };
-  const payload = {
-    workflow_ref: "domain-onboarding.onboarding:13",
-    standard_ref: "domain-onboarding.standard:19",
-    orchestration: defaults.orchestration,
-    orchestrator_role_ref: defaults.orchestrator_role_ref,
-    role_agent_bindings: defaults.role_agent_bindings,
-  };
-  const configured = await kernel.rpc("project.configuration.update", {
-    ...scope,
-    target: project_id,
-    expected_revision: project.revision,
-    command_id: crypto.randomUUID(),
-    payload,
-  });
-  expect(configured.error).toBeUndefined();
-  const current = async () =>
-    (
-      await kernel.rpc("query.project_configuration", {
-        ...scope,
-        view: "selection",
+  test("通用接入支持多批异构材料、清单回读和窄屏换行", async ({
+    page,
+    kernel,
+  }) => {
+    page.on("dialog", (d) => void d.accept());
+    await page.goto("/?domain=domain-onboarding");
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await frame.getByLabel("项目名称").fill("打桩");
+    const fits = async () =>
+      expect(
+        await frame
+          .locator(".intake-page")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    await fits();
+    await frame.getByRole("button", { name: "新建接入项目" }).click();
+    await frame.getByLabel("事项名称").fill("打桩报告");
+    await frame.getByLabel("仓库方式").selectOption("create");
+    await frame
+      .getByLabel("GitHub 账号或组织 / 仓库名")
+      .fill("fixture-operator/new-domain-package");
+    await expect(frame.getByLabel("创建私有仓库")).toBeChecked();
+    await expect(frame.getByLabel("接入目标").locator("option")).toHaveText([
+      "新建领域包 · 梳理业务并定义领域包",
+      "向已有领域包新增业务",
+      "修改已有业务规则",
+    ]);
+    await frame
+      .getByLabel("平时怎么做")
+      .fill("整理手写数据为文本报告，请核对日期和异常。");
+    await expect(frame.getByLabel("示例业务日")).toHaveCount(0);
+    const picker = frame.getByLabel("业务材料（可选）", { exact: true });
+    const raw = Buffer.from([255, 0, 4, 9, 21]);
+    await picker.setInputFiles([
+      { name: "现场.dwg", mimeType: "application/octet-stream", buffer: raw },
+    ]);
+    await expect(frame.getByText("已添加 1 份材料")).toBeVisible();
+    await frame
+      .getByRole("button", { name: "下载 现场.dwg" })
+      .scrollIntoViewIfNeeded();
+    await fits();
+    if (process.env.DEVDESK_CAPTURE_INTAKE)
+      await page.screenshot({
+        path: resolve(repo, "target/intake-review/narrow.png"),
+      });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await picker.setInputFiles(
+      Array.from({ length: 35 }, (_, i) => ({
+        name: "现场" + i + ".log",
+        mimeType: "text/plain",
+        buffer: Buffer.from("记录" + i),
+      })),
+    );
+    await expect(frame.getByText("已添加 36 份材料")).toBeVisible({
+      timeout: 30000,
+    });
+    await picker.setInputFiles(resolve(files, "口径示例.png"));
+    await expect(frame.getByText("已添加 37 份材料")).toBeVisible();
+    if (process.env.DEVDESK_CAPTURE_INTAKE)
+      await page.screenshot({
+        path: resolve(repo, "target/intake-review/many.png"),
+      });
+    await frame.getByRole("button", { name: "移除" }).nth(2).click();
+    await expect(frame.getByText("已添加 36 份材料")).toBeVisible();
+    await frame.getByRole("button", { name: "检查材料" }).click();
+    await frame.getByText("查看识别的内容和位置").click();
+    await expect(frame.getByText(/已检查 36 份材料/)).toBeVisible();
+    await expect(frame.locator("pre")).toContainText("仅保存原件");
+    await expect(frame.locator("pre")).toContainText("记录34");
+    const submitted = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/rpc") &&
+        res.request().postDataJSON()?.method === "service.submit",
+    );
+    await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+    const receipt = await submitted;
+    const { project_id, service, version, input } = receipt
+      .request()
+      .postDataJSON().params;
+    const { request_id } = (await receipt.json()).result;
+    expect(service).toBe("domain-onboarding.lifecycle");
+    expect(input.repository_request).toEqual({
+      mode: "create",
+      repository: "fixture-operator/new-domain-package",
+      private: true,
+    });
+    await expect(
+      frame.getByText("已提交 打桩报告 · " + request_id),
+    ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const view = (
+          await kernel.rpc("service.get", {
+            project_id,
+            service,
+            version,
+            request_id,
+          })
+        ).result;
+        return (
+          view?.status !== "failed" &&
+          !!(view?.progress as { workflow_status?: string })?.workflow_status
+        );
       })
-    ).result?.configuration;
-  const before = await current();
-  expect(before).toMatchObject({
-    data: {
-      workflow_ref: payload.workflow_ref,
-      standard_ref: payload.standard_ref,
-    },
+      .toBe(true);
+    const active = await kernel.rpc("query.domain.active", {
+      domain_id: "domain-onboarding",
+    });
+    const current = await kernel.rpc("query.project_configuration", {
+      project_id,
+      domain_epoch: active.result!.epoch,
+      view: "selection",
+    });
+    expect(current.error).toBeUndefined();
+    expect(current.result?.configuration).toMatchObject({
+      data: { workflow_ref: defaults.workflow_ref },
+    });
+    // An older execution of the same matter can appear further down the list.
+    let latest = "";
+    await page.route("**/rpc", async (route) => {
+      const request = route.request().postDataJSON();
+      if (
+        request.method !== "service.query" ||
+        request.params.operation !== "matter.list"
+      )
+        return route.continue();
+      const response = await route.fetch();
+      const json = await response.json();
+      const records = json.result.records;
+      const link = records.find(
+        (r: { type_ref: string }) =>
+          r.type_ref === "domain-onboarding.tracking:1",
+      );
+      if (link) {
+        latest = link.data.execution;
+        records.push({
+          ...link,
+          id: "previous",
+          creation_order: link.creation_order - 1,
+          data: { ...link.data, execution: "previous" },
+        });
+      }
+      await route.fulfill({ response, json });
+    });
+    await page
+      .getByRole("navigation", { name: "领域接入导航" })
+      .getByRole("button", { name: "领域接入", exact: true })
+      .click();
+    await expect(frame.getByRole("button", { name: "继续办理" })).toBeVisible();
+    await page.reload();
+    const release = page.waitForRequest(
+      (req) =>
+        req.url().endsWith("/rpc") &&
+        req.postDataJSON()?.method === "service.query" &&
+        req.postDataJSON()?.params.operation === "matter.execution.release",
+    );
+    await frame.getByRole("button", { name: "继续办理" }).click();
+    expect((await release).postDataJSON().params.input.root).toBe(latest);
+    expect(latest).toBeTruthy();
+    await expect(
+      frame.getByRole("heading", { name: "打桩报告" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("region", { name: "接入进度" }).locator("li"),
+    ).toHaveCount(4);
+    await expect(frame.getByRole("region", { name: "接入进度" })).toContainText(
+      "实现与工程交付",
+    );
+    await expect(
+      frame.getByRole("heading", { name: "尚未提交上线" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("region", { name: "全自动规划" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("heading", { name: "业务原文" }),
+    ).toBeVisible();
+    await expect(
+      frame
+        .getByRole("heading", { name: /^原始材料 · 36 份/ })
+        .locator("..")
+        .getByRole("button", { name: /^下载 / }),
+    ).toHaveCount(36);
+    await expect(
+      frame.getByRole("button", { name: "下载 现场1.log" }),
+    ).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      frame.getByRole("button", { name: "下载 现场.dwg" }).click(),
+    ]);
+    expect(readFileSync(await download.path())).toEqual(raw);
+    await expect(frame.getByRole("alert")).toHaveCount(0);
   });
-  const changes: string[] = [];
-  page.on("request", (req) => {
-    if (!req.url().endsWith("/rpc")) return;
-    const { method } = operationCall(req);
-    if (
-      [
-        "project.configuration.update",
-        "service.bind",
-        "service.target",
-        "service.grant",
-        "service.publish",
-      ].includes(method)
-    )
-      changes.push(method);
+
+  test("接入服务沿用项目显式选择的服务入口和规范", async ({ page, kernel }) => {
+    const domain_id = "domain-onboarding";
+    const { epoch, defaults } = (
+      await kernel.rpc("query.domain.active", { domain_id })
+    ).result as {
+      epoch: number;
+      defaults: Record<string, unknown>;
+    };
+    const project_id = (
+      await kernel.rpc("domain.project.create", {
+        domain_id,
+        epoch,
+        title: "显式选择项目",
+        command_id: crypto.randomUUID(),
+      })
+    ).result!.id;
+    const scope = { project_id, domain_epoch: epoch };
+    const project = (await kernel.rpc("query.workspace", scope)).result!
+      .active_project as { revision: number };
+    const payload = {
+      ...previousEntry(),
+      orchestration: defaults.orchestration,
+      orchestrator_role_ref: defaults.orchestrator_role_ref,
+    };
+    const configured = await kernel.rpc("project.configuration.update", {
+      ...scope,
+      target: project_id,
+      expected_revision: project.revision,
+      command_id: crypto.randomUUID(),
+      payload,
+    });
+    expect(configured.error).toBeUndefined();
+    const current = async () =>
+      (
+        await kernel.rpc("query.project_configuration", {
+          ...scope,
+          view: "selection",
+        })
+      ).result?.configuration;
+    const before = await current();
+    expect(before).toMatchObject({
+      data: {
+        workflow_ref: payload.workflow_ref,
+        standard_ref: payload.standard_ref,
+      },
+    });
+    const changes: string[] = [];
+    page.on("request", (req) => {
+      if (!req.url().endsWith("/rpc")) return;
+      const { method } = operationCall(req);
+      if (
+        [
+          "project.configuration.update",
+          "service.bind",
+          "service.target",
+          "service.grant",
+          "service.publish",
+        ].includes(method)
+      )
+        changes.push(method);
+    });
+    await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    await expect(
+      frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
+    ).toBeVisible();
+    await frame.getByLabel("事项名称").fill("入口核对");
+    await frame.getByLabel("仓库方式").selectOption("reuse");
+    await frame
+      .getByLabel("GitHub 账号或组织 / 仓库名")
+      .fill("fixture-operator/existing-package");
+    await frame.getByLabel("平时怎么做").fill("收集一份业务说明。");
+    await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+    await expect(frame.getByText(/^已提交 入口核对/)).toBeVisible();
+    expect(await current()).toEqual(before);
+    expect(changes).toEqual([]);
   });
-  await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await expect(
-    frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
-  ).toBeVisible();
-  await frame.getByLabel("事项名称").fill("入口核对");
-  await frame.getByLabel("仓库方式").selectOption("reuse");
-  await frame
-    .getByLabel("GitHub 账号或组织 / 仓库名")
-    .fill("example-owner/existing-package");
-  await frame.getByLabel("平时怎么做").fill("收集一份业务说明。");
-  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-  await expect(frame.getByText(/^已提交 入口核对/)).toBeVisible();
-  expect(await current()).toEqual(before);
-  expect(changes).toEqual([]);
 });
 
 for (const missing of [true, false])

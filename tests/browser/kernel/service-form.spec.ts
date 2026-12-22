@@ -26,6 +26,7 @@ window.show = (contract) => {
     },
     write: false,
     bundle: true,
+    loader: { ".css": "empty" },
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
   });
