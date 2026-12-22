@@ -53,14 +53,21 @@ pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result
             Ok(ledger::item(source, &format!("out:{id}"))?.value)
         })?;
         if entry["name"] == SERVICE_ENTRY {
-            require(
-                old["source_basis"] == ticket["source_basis"]
-                    && old["report"]["package"]["commit"].is_string(),
-                "修复必须沿用已交付候选、原授权和原 H1",
-            )?;
+            check_repair_basis(ticket, &old)?;
         }
     }
     Ok(())
+}
+
+/// A repair continues the delivered candidate under the same signature,
+/// authorization and contract. Its acceptance criteria are its own: a returned
+/// retest or a newly found scenario is stated there.
+fn check_repair_basis(ticket: &Value, old: &Value) -> Result<()> {
+    require(
+        super::release::same_basis(&old["source_basis"], &ticket["source_basis"])
+            && old["report"]["package"]["commit"].is_string(),
+        "修复必须沿用已交付候选、原授权和原 H1",
+    )
 }
 
 fn ensure_current(engine: &Engine, root: &str, execution: &str, ticket: &Value) -> Result<()> {
@@ -222,8 +229,8 @@ fn validate_repair(
                 && skipped["id"] == id
                 && skipped["root"] == ticket["root"]
                 && skipped["source"] == ticket["source"]
-                && skipped["source_basis"] == old["source_basis"]
-                && skipped["source_basis"] == ticket["source_basis"]
+                && super::release::same_basis(&skipped["source_basis"], &old["source_basis"])
+                && super::release::same_basis(&skipped["source_basis"], &ticket["source_basis"])
                 && previous["entry"] == req["entry"]
                 && previous["destination"] == req["destination"]
                 && previous["request_key"] == req["request_key"]
@@ -773,6 +780,45 @@ mod tests {
         }
         next["request"]["revision"] = json!(5);
         assert!(validate_repair(&next, &old, |_| Ok(skipped.clone())).is_err());
+    }
+    #[test]
+    fn a_repair_may_add_acceptance_cases_but_not_change_what_was_signed() {
+        let mut old = json!({"id":"original","source":"a","root":"r","status":"accepted",
+            "source_basis":{"confirmation_id":"h1","output_id":"o","digest":"d","authorization":{"step":"implement"},
+                "contract":{"goal":"g"},"acceptance_criteria":{"verification":{"cases":[{"kind":"positive"}]}}},
+            "report":{"package":{"commit":"main"}},
+            "request":{"entry":SERVICE_ENTRY,"destination":"b","request_key":"k","revision":1}});
+        old["report_digest"] = json!(configuration_hash(&old["report"]));
+        let mut repair = old.clone();
+        repair["request"]["revision"] = json!(3);
+        repair["request"]["data"] = json!({"service":"repair","repair_of":{
+            "delegation_id":"original","report_digest":old["report_digest"],"defect":"empty input"}});
+        repair["source_basis"]["acceptance_criteria"]["verification"]["cases"] =
+            json!([{"kind":"positive"},{"kind":"negative","reason":"nothing to process"}]);
+        // The cancelled planning attempt between them was asked with one more case, too.
+        let mut skipped = json!({"source":"a","root":"r","request":repair["request"],
+            "source_basis":old["source_basis"],"id":ledger::ticket_id("a","r","k",2),
+            "status":"cancelled","delivery":"planning_cancelled","service_baseline":"main","service_stop":true});
+        skipped["request"]["revision"] = json!(2);
+        validate_repair(&repair, &old, |_| Ok(skipped.clone())).unwrap();
+        check_repair_basis(&repair, &old).unwrap();
+        for key in [
+            "confirmation_id",
+            "output_id",
+            "digest",
+            "authorization",
+            "contract",
+        ] {
+            let mut other = repair.clone();
+            other["source_basis"][key] = json!("replaced");
+            assert!(check_repair_basis(&other, &old).is_err(), "{key}");
+            assert!(
+                validate_repair(&other, &old, |_| Ok(skipped.clone())).is_err(),
+                "{key}"
+            );
+        }
+        old["report"]["package"] = json!({});
+        assert!(check_repair_basis(&repair, &old).is_err());
     }
     #[test]
     fn repair_pins_previous_response_and_revision() {
