@@ -3,6 +3,7 @@
 - 只做 `available` 里的条目。`arguments` 原样照抄，只补 `fill` 列出的字段。清单之外只做读取。
 - `waiting` 里的事项由所写的事件唤醒，不催办、不预演、不重试。带 `provider_wait` 的在等模型额度，平台到时续跑原执行，不占用重试次数。先推进其他分支。
 - 工具结果的 `waiting_messages.count` 大于 0 时，立即调用 `workflow.controller.wait` 读取正文。返回 `messages` 表示还没有登记等待，按消息核对计划和待办后继续本轮。
+- 调用被拒时，从返回的 `alternatives` 里选可用的调用。步骤报告缺口后先补它所缺的内容，同一依据只能在原会话说明一次，返回 `same_cause_unchanged` 时不换说法重试。
 - 返回 `preview_outdated` 时先读新内容，仍需要再重新预演。
 - `available` 处理完后调用一次 `workflow.controller.wait`，登记成功就结束本轮。不用计时器或循环查询。
 
