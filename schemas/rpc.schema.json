@@ -6827,6 +6827,7 @@
         "retry_drafts": {
           "type": "array"
         },
+        "rework_scope": { "type": "object" },
         "rework_failure": {
           "type": [
             "object",
@@ -6889,6 +6890,7 @@
         },
         "step_inputs": { "type": "object" },
         "clarifications": { "type": "object" },
+        "rework_scope": { "type": "object" },
         "service_results": {
           "type": "array"
         },

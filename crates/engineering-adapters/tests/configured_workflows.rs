@@ -909,9 +909,11 @@ fn custom_agent_executes_actual_task_through_ports_and_persists_typed_artifact()
     let calls = recorder.calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     let task = calls[0].configured_task.as_ref().unwrap();
-    assert_eq!(
-        task.task["task_instructions"],
-        "只调查当前材料，提交风险清单。"
+    // The Host states how to read the inputs first; the author's own text follows unchanged.
+    assert!(
+        task.task["task_instructions"]
+            .as_str()
+            .is_some_and(|text| text.ends_with("\n\n只调查当前材料，提交风险清单。"))
     );
     assert!(task.task["outputs"]["risks"]["definition"]["data"]["content_schema"].is_object());
     assert!(
@@ -13287,46 +13289,15 @@ fn manual_retry_restarts_the_wall_budget_on_dispatch_after_host_restart() {
         assert_ne!(current["id"], original);
         assert_eq!(current["time_budget"]["origin_execution_id"], current["id"]);
         assert_eq!(current["time_budget"]["started_at"], 1_006_000);
-        assert_eq!(current["time_budget"]["next_deadline_at"], 1_015_000);
-        // A backwards wall jump in this process cannot extend the deadline.
-        restarted.wall.store(5, std::sync::atomic::Ordering::SeqCst);
-        restarted
-            .mono
-            .store(10_000, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":current["id"],"input_digest":current["input_digest"],"outputs":current["outputs"]})).unwrap_err().code,"execution_wall_timeout");
+        // The gate waits for a person, so nothing counts down while it is open.
+        assert!(current["time_budget"]["next_deadline_at"].is_null());
+        restarted.advance(24 * 3600 * 1000);
         e.evaluate_workflows().unwrap();
-        assert_eq!(
-            instance(&e, &json!(root))["steps"][0]["failure"]["code"],
-            "execution_wall_timeout"
-        );
-        assert_eq!(
-            e.store
-                .snapshot()
-                .unwrap()
-                .governance
-                .iter()
-                .filter(|r| r.r#type == "workflow_execution_history")
-                .count(),
-            1
-        );
-        // Retry after the budget is already exhausted, without a UI
-        // dispatch. The archived execution retains the real timeout.
-        restarted.wall.store(1_016_100, Ordering::SeqCst);
-        let response = command(
-            &e,
-            "workflow.step.retry",
-            Some(&root),
-            json!({"execution_id":current["id"]}),
-        )
-        .unwrap();
-        assert_eq!(response["dispatch_scheduled"], true);
-        e.evaluate_workflows().unwrap();
-        let fresh = instance(&e, &json!(root))["steps"][0].clone();
-        schemas::SCHEMAS.assert_valid("rpc.schema.json#/$defs/StepExecution", &fresh);
-        assert_eq!(fresh["retry_of"], current["id"]);
-        assert_eq!(fresh["status"], "waiting_confirmation");
-        assert_eq!(fresh["time_budget"]["started_at"], 1_016_100);
-        assert_eq!(fresh["time_budget"]["origin_execution_id"], fresh["id"]);
+        let waiting = instance(&e, &json!(root))["steps"][0].clone();
+        schemas::SCHEMAS.assert_valid("rpc.schema.json#/$defs/StepExecution", &waiting);
+        assert_eq!(waiting["id"], current["id"]);
+        assert_eq!(waiting["status"], "waiting_confirmation");
+        command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":waiting["id"],"input_digest":waiting["input_digest"],"outputs":waiting["outputs"]})).unwrap();
     });
 }
 
@@ -13414,7 +13385,7 @@ fn project_59_is_rejected_without_rewriting_the_previous_dataset() {
 }
 
 #[test]
-fn explicit_input_wait_deadline_rejects_supplement_before_sending_another_turn() {
+fn a_supplement_is_accepted_long_after_the_question_was_asked() {
     let clock = Arc::new(BudgetClock::new("a", 1_000_000));
     with_application_environment(clock.clone(), || {
         let dir = tempfile::tempdir().unwrap();
@@ -13436,25 +13407,22 @@ fn explicit_input_wait_deadline_rejects_supplement_before_sending_another_turn()
         drive(&e, 8);
         let current = instance(&e, &run["id"])["steps"][0].clone();
         assert_eq!(current["status"], "waiting_input");
-        let before = e.store.snapshot().unwrap().turns.len();
-        clock.advance(3000);
-        assert_eq!(
-            command(
-                &e,
-                "workflow.step.input",
-                run["id"].as_str(),
-                json!({"step":"study","input":"late supplement"})
-            )
-            .unwrap_err()
-            .code,
-            "human_wait_timeout"
-        );
+        // Older plans still carry `human_wait_seconds`; a person is never timed out.
+        clock.advance(3 * 24 * 3600 * 1000);
         e.evaluate_workflows().unwrap();
         assert_eq!(
-            instance(&e, &run["id"])["steps"][0]["failure"]["code"],
-            "human_wait_timeout"
+            instance(&e, &run["id"])["steps"][0]["status"],
+            "waiting_input"
         );
-        assert_eq!(e.store.snapshot().unwrap().turns.len(), before);
+        let answered = command(
+            &e,
+            "workflow.step.input",
+            run["id"].as_str(),
+            json!({"step":"study","input":"late supplement"}),
+        )
+        .unwrap();
+        assert_eq!(answered["accepted"], true);
+        assert!(instance(&e, &run["id"])["steps"][0]["failure"].is_null());
     });
 }
 

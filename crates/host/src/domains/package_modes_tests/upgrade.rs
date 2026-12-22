@@ -190,6 +190,12 @@ impl Run {
     }
 }
 
+fn first_failed(view: &Value) -> bool {
+    view["runtime"]["steps"]
+        .as_array()
+        .is_some_and(|steps| steps.iter().any(|step| step["status"] == "failed"))
+}
+
 /// The Agent, its capability and its skills an open session runs with.
 fn runs_with(run: &Run, project: &str, dispatch: &Dispatch) -> Vec<String> {
     let engine = run.workspace().project_engine(Some(project)).unwrap();
@@ -258,9 +264,16 @@ fn running_work_keeps_its_revisions_when_a_newer_package_is_enabled() {
     assert!(owned.iter().all(|r| !is_new(r)), "{owned:?}");
 
     // Retry: a failed step opens the same Agent again.
-    // Ending without a result is a failure whose outcome is known.
-    run.end_turn(&by_hand, ports::ProviderTerminal::Completed);
-    let view = run.view(&by_hand, &hand_root);
+    // Ending without a result is a failure whose outcome is known, once the session
+    // has used the turns it gets to complete its reply.
+    let mut view = run.view(&by_hand, &hand_root);
+    for _ in 0..30 {
+        run.end_turn(&by_hand, ports::ProviderTerminal::Completed);
+        view = run.view(&by_hand, &hand_root);
+        if first_failed(&view) {
+            break;
+        }
+    }
     let failed = view["runtime"]["steps"]
         .as_array()
         .unwrap()

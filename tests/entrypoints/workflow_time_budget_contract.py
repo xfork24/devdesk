@@ -137,7 +137,7 @@ def run(args):
             if 'executions' in tables:
                 item['unrevoked_writers'] = connection.execute('SELECT count(*) FROM executions WHERE writer_revoked=0').fetchone()[0]
                 item['human_signatures'] = connection.execute("SELECT count(*) FROM governance_records WHERE type='workflow_confirmation'").fetchone()[0]
-                assert item['unrevoked_writers'] == 0 and item['human_signatures'] == 0
+                assert item['unrevoked_writers'] == 0 and item['human_signatures'] == 1, item
             summary['databases'].append(item)
             assert item['quick_check'] == [('ok',)] and not item['foreign_keys']
     (output / 'summary.json').write_text(json.dumps(summary, indent=2))

@@ -59,7 +59,9 @@ fn invalid_turn(e: &mut Engine) -> (Value, Value) {
         e,
         &role,
         &agent,
-        json!({"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        // One turn: a defective reply ends the step instead of being completed in its session.
+        json!({"budget":{"max_turns":1,"timeout_seconds":60,"retry_limit":3},
+            "outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}),
     );
     drive(e, 8);
     let step = instance(e, &run["id"])["steps"][0].clone();

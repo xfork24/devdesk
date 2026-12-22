@@ -247,11 +247,10 @@ def exercise(client, config, provider, batch=0):
     regions = [{"key": "code", "rect": [0, 0, 0.5, 1]}]
     options = call()
     assert options["default_profile"] == "local"
-    assert {p["id"] for p in options["profiles"]} == {
-        "apple_vision",
-        "tesseract",
-        "local",
-    }
+    offered = {p["id"] for p in options["profiles"]}
+    assert {"apple_vision", "tesseract", "local"} <= offered, offered
+    # Whatever else is offered is an engine this Host registered as an extension.
+    assert all(name.startswith("ocr.") for name in offered - {"apple_vision", "tesseract", "local"}), offered
     attrs = {
         "provider": "synthetic",
         "revision": "v2",
@@ -383,7 +382,8 @@ def exercise(client, config, provider, batch=0):
             result = read(p["id"])["materials"][0]
             text = result["regions"][0]["text"]
             print("Local", p["id"], repr(text))
-            assert text and result["engine"] == p["id"]
+            # Engines registered as extensions all run through the local model adapter.
+            assert text and result["engine"] in (p["id"], "local_model"), result["engine"]
             assert 0 <= result["regions"][0]["confidence"] <= 1
     assert len(Provider.events) == 8
     command = uuid4().hex
