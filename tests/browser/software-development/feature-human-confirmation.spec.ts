@@ -1086,6 +1086,7 @@ async function confirmationFixture(
   page: Page,
   delivery = false,
   failedManager = false,
+  managerRuntime: Record<string, unknown> = { changed: false },
 ) {
   const gate = delivery ? "approval" : "requirements_review";
   const name = delivery ? "正式交付审批" : "PRD 验收与人工确认";
@@ -1309,6 +1310,10 @@ async function confirmationFixture(
         result = { records: [] };
         break;
       case "query.orchestration":
+        if (failedManager && call.params.view === "runtime") {
+          result = managerRuntime;
+          break;
+        }
         if (!failedManager || call.params.root_instance_id !== instance.id)
           return route.fallback();
         result = {
@@ -1379,7 +1384,59 @@ test("人工确认后主管中断可单独重试主管，不会再签署步骤",
   expect(resumed()).toMatchObject({
     target: "manager",
     expected_revision: 11,
-    payload: { epoch: 2 },
+    payload: { epoch: 2, runtime: "project" },
+  });
+});
+
+test("项目改了模型后，恢复主管前先列出差异并由人选择", async ({ page }) => {
+  const runtime = (model: string, harness: string) => ({
+    model_ref: `${model}:1`,
+    model_name: model,
+    harness_ref: `${harness}:1`,
+    harness_name: harness,
+  });
+  const { review, resumed } = await confirmationFixture(page, false, true, {
+    changed: true,
+    plan: { plan_revision_id: "plan-a", configuration_ref: "configuration:1" },
+    project_configuration: { id: "configuration:2" },
+    roles: [
+      {
+        role_ref: "manager:1",
+        role_name: "主管岗",
+        orchestrator: true,
+        changed: true,
+        from: runtime("模型甲", "工具甲"),
+        to: runtime("模型乙", "工具乙"),
+      },
+      {
+        role_ref: "writer:1",
+        role_name: "撰写岗",
+        changed: false,
+        from: runtime("模型甲", "工具甲"),
+        to: runtime("模型甲", "工具甲"),
+      },
+    ],
+    refusals: [],
+    waiting_for: [{ kind: "step", name: "整理材料", reason: "步骤正在执行" }],
+    sessions: [],
+  });
+  await review.getByRole("button", { name: /PRD 验收与人工确认/ }).click();
+  await review.getByRole("button", { name: "重试团队主管" }).click();
+  const choice = review.getByRole("group", { name: "选择恢复后使用的模型" });
+  await expect(choice.getByRole("row", { name: /主管岗/ })).toContainText(
+    "模型乙 · 工具乙",
+  );
+  await expect(choice.getByRole("row", { name: /撰写岗/ })).toHaveCount(0);
+  await expect(choice).toContainText("整理材料：步骤正在执行");
+  expect(resumed()).toBeNull();
+  await expect(
+    choice.getByRole("button", { name: "按项目当前配置恢复" }),
+  ).toBeEnabled();
+  await choice.getByRole("button", { name: "保持原模型恢复" }).click();
+  await expect(choice).toHaveCount(0);
+  expect(resumed()).toMatchObject({
+    target: "manager",
+    payload: { epoch: 2, runtime: "frozen" },
   });
 });
 

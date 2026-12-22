@@ -27,6 +27,8 @@ export function DomainTeamSettings({
   const { request, canRequest, epoch } = useDomain();
   const [agents, setAgents] = useState<Row[]>([]);
   const [roles, setRoles] = useState<Row[]>([]);
+  // Capabilities, models and harnesses: what a chosen Agent really runs on.
+  const [runtimes, setRuntimes] = useState<Map<string, Row>>(new Map());
   const [draft, setDraft] = useState<Row>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -62,6 +64,15 @@ export function DomainTeamSettings({
             setAgents(agentRecords);
             setRoles(roleRecords);
           }
+          const runtimeRecords = await Promise.all(
+            ["capability", "model", "harness"].map((type) =>
+              loadCatalog(request, project.id, false, type, false, c.signal),
+            ),
+          );
+          if (!c.signal.aborted)
+            setRuntimes(
+              new Map(runtimeRecords.flat().map((row) => [row.id, row])),
+            );
         }
       } catch (e) {
         if (!c.signal.aborted) setError(String(e));
@@ -71,6 +82,14 @@ export function DomainTeamSettings({
     return () => c.abort();
   }, [saved, request, canRequest, project.id]);
   const bindings: Record<string, string> = draft?.role_agent_bindings ?? {};
+  const runtimeOf = (role: string, agent?: Row) => {
+    const own = draft?.role_runtime_bindings?.[role] ?? {};
+    const capability = runtimes.get(agent?.capability_ref);
+    return ["model_ref", "harness_ref"]
+      .map((key) => own[key] ?? capability?.[key])
+      .map((id) => runtimes.get(id)?.name ?? id ?? "未知")
+      .join(" · ");
+  };
   async function save() {
     if (!draft || busy) return;
     setError("");
@@ -91,6 +110,7 @@ export function DomainTeamSettings({
         "sandbox_ref",
         "sandbox_permission_ref",
         "test_configuration",
+        "role_runtime_bindings",
       ])
         if (draft[key] != null) payload[key] = draft[key];
       const applied = await request("project.configuration.update", {
@@ -138,7 +158,9 @@ export function DomainTeamSettings({
           <>
             <p>
               {project.title} ·{" "}
-              {saved ? "项目已采用" : "包默认配置，尚未保存到项目"}
+              {saved
+                ? `项目已采用配置 ${saved.id}`
+                : "包默认配置，尚未保存到项目"}
             </p>
             <p>
               {draft.standard_ref ?? "尚未选择标准"}
@@ -192,13 +214,14 @@ export function DomainTeamSettings({
             )}
             <p className="muted">
               在「角色与代理」配置模型与能力，在这里选择每个岗位采用的 Agent
-              版本。已启动的工作保留原配置。
+              版本。已启动的工作保留原配置，恢复它的团队主管时可以改用这里保存的模型。
             </p>
             <table>
               <thead>
                 <tr>
                   <th>岗位</th>
                   <th>当前 Agent</th>
+                  <th>模型与 Harness</th>
                 </tr>
               </thead>
               <tbody>
@@ -261,6 +284,7 @@ export function DomainTeamSettings({
                           </>
                         ) : null}
                       </td>
+                      <td>{runtimeOf(role, selectedAgent)}</td>
                     </tr>
                   );
                 })}
