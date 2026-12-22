@@ -9,6 +9,7 @@ default = ["builtin-engineering"]
 builtin-engineering = ["dep:devdesk-engineering", "dep:devdesk-engineering-adapters"]
 
 [dependencies]
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
 devdesk-engineering = { path = "../engineering", optional = true }
@@ -30,4 +31,3 @@ rusqlite = { version = "0.42", features = ["bundled", "fallible_uint"] }
 devdesk-adapters = { path = "../adapters", default-features = false, features = ["test-fixtures"] }
 devdesk-core = { path = "../core", features = ["test-fixtures"] }
 ed25519-dalek = { version = "3.0.0", default-features = false }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
