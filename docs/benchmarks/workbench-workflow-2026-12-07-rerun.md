@@ -1,6 +1,6 @@
 # DevDesk 工作台与 Feature 工作流性能复测（2026-12-07）
 
-场景清单、逐次样本、RPC、审批和执行时间戳保存在 [JSON 基准](workbench-workflow-2026-12-07-rerun.json)。
+场景清单、逐次样本、RPC、审批和执行时间戳保存在 JSON 基准（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07-rerun.json` 读取）。
 
 本轮与首轮共用比较口径，首轮完整工作流净耗时留空，两轮可对照到 GitHub 合入的独立里程碑。观察到的差值涵盖模型运行、实际测试和失败恢复耗时。 [首轮报告](workbench-workflow-2026-12-07.md)
 

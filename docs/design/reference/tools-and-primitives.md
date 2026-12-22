@@ -6,7 +6,7 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 61 个 `builtin-` 工具定义，其中 **55 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 62 个 `builtin-` 工具定义，其中 **56 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **13 个** `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
 - **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -14,7 +14,7 @@
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（55 个）
+## 1. 内核平台工具（56 个）
 
 ### 同一 Host 内的 Agent 讨论（1 个）
 
@@ -132,6 +132,7 @@
 | `workflow.execution.reconcile` | [Reconcile Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-reconcile-v3.json) | `plan_revision_id`、`step`、`expected_revision`、`control_version`、`expected_step_revision`、`execution_id` |
 | `workflow.complete` | [Complete Workflow](../../../kernel/core/tools/builtin-tool-workflow-complete-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |
 | `workflow.segment.dispatch` | [Dispatch Workflow Segment](../../../kernel/core/tools/builtin-tool-workflow-segment-dispatch-v5.json) | `plan_revision_id`、`reason`、`steps`、`expected_revision`、`control_version`。显式启用 `complete_instance` 时须覆盖所有未结束节点。续派可省略已完成或跳过的节点，系统绑定其原执行编号，不授予重派权。收尾仍核验整体合同、证据和人审签署 |
+| `workflow.decision.accept` | [Decide Under a Silent Grant](../../../kernel/core/tools/builtin-tool-workflow-decision-accept-v1.json) | `plan_revision_id`、`step`、`execution_id`、`input_digest`、`outputs`、`expected_revision`、`control_version`、`expected_step_revision`、`opinion_digest`、`reason`。只在申请人授权静默审批、且 `possible_actions` 列出时可用，记为主管受托决定 |
 | `workflow.decision.request` | [Request Human Decision](../../../kernel/core/tools/builtin-tool-workflow-decision-request-v5.json) | `plan_revision_id`、`reason`、`operation`、`arguments`、`interaction`、`expected_revision`、`control_version` |
 | `workflow.rework.preview` | [Preview Workflow Rework](../../../kernel/core/tools/builtin-tool-workflow-rework-preview-v2.json) | `instance_id`、`plan_revision_id`、`rework` |
 

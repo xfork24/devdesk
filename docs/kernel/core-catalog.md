@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v20"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、162 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v20"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、163 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -16,7 +16,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 162 条）
+## 2. 分类总览（15 类 / 163 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -34,8 +34,8 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 61 | 6 条 `harness.native` 原生工具 + 55 条通用 `platform` 平台工具 |
-| **合计** | **162** | |
+| `tool` | 62 | 6 条 `harness.native` 原生工具 + 56 条通用 `platform` 平台工具 |
+| **合计** | **163** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -145,9 +145,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，61 条）
+## 9. 工具定义（`tool`，62 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 51 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 56 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -160,7 +160,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，51 条）
+### 9.2 通用平台工具（`implementation: "platform"`，56 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 
@@ -240,6 +240,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `workflow.change.preview` | `builtin-tool-workflow-change-preview:4` | Preview Workflow Changes |
 | `workflow.change.apply` | `builtin-tool-workflow-change-apply:5` | Apply Workflow Changes |
 | `workflow.materials.import` | `builtin-tool-workflow-materials-import:3` | Import Workflow Artifacts |
+| `workflow.decision.accept` | `builtin-tool-workflow-decision-accept:1` | Decide Under a Silent Grant |
 | `workflow.decision.request` | `builtin-tool-workflow-decision-request:5` | Request Human Decision |
 | `workflow.segment.dispatch` | `builtin-tool-workflow-segment-dispatch:5` | Dispatch Workflow Segment |
 | `workflow.controller.wait` | `builtin-tool-workflow-controller-wait:2` | Wait for Workflow Events |

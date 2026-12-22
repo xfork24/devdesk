@@ -87,7 +87,7 @@ P0 至 P3 阶段验收通过，P4 尚未通过。单浏览器空闲轮次中，�
 
 | 证据 | 位置 |
 | --- | --- |
-| 修复前原始样本与真实工作流 | [基准 JSON](workbench-workflow-2026-12-07-rerun.json) |
+| 修复前原始样本与真实工作流 | 基准 JSON（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07-rerun.json` 读取） |
 | 修复后首轮与两项各 300 次重放 | `target/workbench-p4/smoke`、`target/workbench-p4/critical-combined` |
 | 角色讨论、Standard 和深链补丁前 | `target/workbench-p4/focused-overages` |
 | 深链补丁后 | `target/workbench-p4/scoped-link-30` |

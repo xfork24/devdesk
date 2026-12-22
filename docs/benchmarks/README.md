@@ -4,8 +4,8 @@
 
 ## 工作台延迟
 
-- [工作台与 Feature 工作流性能复测（2026-12-07）](workbench-workflow-2026-12-07-rerun.md) · [复测逐次样本与完整工作流计时](workbench-workflow-2026-12-07-rerun.json)
-- [工作台与 Feature 工作流性能基准（2026-12-07）](workbench-workflow-2026-12-07.md) · [场景清单、原始样本和计时数据](workbench-workflow-2026-12-07.json)
+- [工作台与 Feature 工作流性能复测（2026-12-07）](workbench-workflow-2026-12-07-rerun.md) · 复测逐次样本与完整工作流计时（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07-rerun.json` 读取）
+- [工作台与 Feature 工作流性能基准（2026-12-07）](workbench-workflow-2026-12-07.md) · 场景清单、原始样本和计时数据（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07.json` 读取）
 - [页面延迟、模板重置与存储选型评估](workbench-latency-2026-11-23.md)
 
 ## 优化前后

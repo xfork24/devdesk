@@ -79,7 +79,7 @@
 
 业务方可以在分支队列创建或编辑 Feature，填写标题、原始需求、目标、范围、决定、约束、样例、验收要求、交付物与工程上下文，并上传文件或图片。项目中的材料按项目、ID、版本和 SHA-256 引用。修改请求时递增 `request_revision`。启动后各岗位和子任务共享冻结的请求与材料，测试工程师还会收到已确认的 PRD 和设计文档。只读角色通过 `material.process` 检查材料。缺失和矛盾信息需通过工作流追问解决。
 
-在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、Feature v20、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选分别执行了同一配方，且镜像摘要一致。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
+在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、当前默认的 Feature 工作流、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选用同一配方和镜像通过回归。两者源码树不同时分别执行，相同时沿用同一次执行并附 `reuse` 记录。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
 
 通过 `sdk.domain-package.v2` 受托修复时，冻结的工程说明同时保留原签署口径 `contract.baseline_commit` 和实际修复起点 `service_baseline`。后者取自 `repair_of` 引用的已签收回报。对照工作区和本轮缺陷验证，从原交付提交继续。规划时每个开发任务要能独立验证产品改动。回归、合入后受管构建和接入方留验写入相应验收要求，分别由原有的验证环节执行。
 
@@ -97,7 +97,7 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、451 条 Capability 修订、419 条 Agent 修订、52 条 Skill 修订、21 条 Spec 修订和 35 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、451 条 Capability 修订、419 条 Agent 修订、53 条 Skill 修订、21 条 Spec 修订和 35 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
 
 ### 7 个核心岗位与出厂默认绑定
 
@@ -129,24 +129,24 @@
 
 ## 交付与仓库预检工作流
 
-Engineering Standard `v20` 将 `workflow-feature-development:20` 与 `workflow-task-development:17` 注册为根工作流（默认启动 Feature `v20`）。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+Engineering Standard `v27` 将 `workflow-feature-development:27` 与 `workflow-task-development:23` 注册为根工作流，默认启动 Feature `v27`。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
-### 1. Feature Development v20
+### 1. Feature Development v27
 
 新项目默认启用 `agent_auto`。主管按授权阶段规划、并行派发与返工，默认并发上限为 4。显式启动方式优先，其次采用已保存的工作配置、项目配置及发行包默认值。也可选择 `manual`、`rust` 或工作流式 `agent`。全自动模式缺主管、规划工具或自主权限时会提示补齐。
 
-SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部操作。主管按 4 个 Feature 阶段和 2 个 Task 阶段调度。Host 保留 20 和 15 个内部操作的依赖、权限、重试、回执及确认点。审批、补件或外部结果不明会中止连续推进。原 Standard v19、Feature v19 和 Task v16 仍可供历史工作读取与恢复。
+SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部操作。主管按 4 个 Feature 阶段和 2 个 Task 阶段调度。Host 保留 21 和 15 个内部操作的依赖、权限、重试、回执及确认点。审批、补件或外部结果不明会中止连续推进。较早的修订仍可供历史工作读取与恢复。
 
 | 调度阶段 | 工作内容 | 验收和门禁 |
 | --- | --- | --- |
 | `phase_requirements` 需求 | 分析师检查 Feature Request v2 与公开材料，必要时通过 `needs_input` 补件并提交 PRD | 独立评审 `requirements_review` 后人工确认 |
 | `phase_design` 设计与计划 | 取得只读基线，架构师结合 PRD 与测试配置提交设计和无环任务计划 | `design_review` 和 `plan_review` 各自独立评审与人工确认 |
-| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v17，汇合后封存工作区与差异 | `review` 独立评审并执行源分支回归 |
+| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v23，汇合后封存工作区与差异 | `review` 独立评审并执行源分支回归 |
 | `phase_delivery` PR 合入 | 发布源分支、核对目标、剔除临时验证目录、开 PR 并运行候选回归 | 产品经理出具 `product_acceptance`，人工确认当前候选一次，平台合入并同步 |
 
 需求、设计和计划由软件团队分别签署。最终 PR 同一候选只需一次人工确认。新候选必须重新提交回归与确认。工程审批独立于业务方的需求、业务验收和上线确认。
 
-### 2. Task Development v17
+### 2. Task Development v23
 
 每个 Task 在独立 worktree 内运行。验收角色独立于作者，测试作者与实现者也必须分离。
 
@@ -192,7 +192,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test` 仅接受直接运行 Node 测试且无前后置脚本的项目。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
 
-项目回归由 `engineering-tool-project-tests:3` 在「源分支（`regression`）」与「合入候选（`merge_regression`）」两个阶段分别执行，测试配方来源于仓库预检生成的 `test_configuration`：
+项目回归由 `engineering-tool-project-tests:3` 在「源分支（`regression`）」与「合入候选（`merge_regression`）」两个阶段核对。候选的源码树、配方、镜像和环境与源版本相同时，返回同一次执行的回执并附 `reuse` 记录（原执行、两个提交、相同的树摘要），否则单独执行。测试配方来源于仓库预检生成的 `test_configuration`：
 
 - **显式配置优先（`.devdesk/tests.json`）**：若仓库根目录存在 `.devdesk/tests.json`，`software-development.tests.discover` 直接解析并作为 `source: "repository"` 生效；若包含 `regression.image` 会校验 `sha256:<64位hex>` 格式并在返回前剥离（实际执行镜像由冻结的 Sandbox 决定）；格式非法则分别以 `tests_json_invalid` / `tests_image_invalid` 拒绝。
 - **自动探测降级顺序**（不执行仓库任何脚本，完全在内核提供的 `engineering.git.snapshot` 上纯函数判断）：
@@ -206,7 +206,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:1`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
 
-回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自执行。
+回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自核对。
 
 **提交前离线预检**。仓库发现只读取清单，不执行项目内容。对本仓使用以下显式命令验证已保存的配方。预检在临时项目里通过正式 Git 导出和 Docker 测试执行器运行，检查本地已安装镜像、独立测试运行器、依赖准备、项目入口退出码与实际用例数。只读取当前检出的本地提交，不会推送、触发 PR 或授予豁免。
 
@@ -218,7 +218,7 @@ export DEVDESK_PREFLIGHT_CONFIGURATION="$(python3 -c 'import json;print(json.dum
 cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --test command_tests preflight_saved_project_recipe -- --ignored --nocapture
 ```
 
-不传 `DEVDESK_PREFLIGHT_CONFIGURATION` 时，仅运行隔离样例和本仓最小 Node 回归。预检回执单独标记 `preflight`，后续交付仍要对实际源和合入候选分别测试。容器中缺少依赖或命令不受支持时应先修正配方或环境。
+不传 `DEVDESK_PREFLIGHT_CONFIGURATION` 时，仅运行隔离样例和本仓最小 Node 回归。预检回执单独标记 `preflight`，后续交付仍要对实际源和合入候选核对回归。容器中缺少依赖或命令不受支持时应先修正配方或环境。
 
 项目可在连接时指定与目标分支完全相同的 `branch_namespace`。例如目标为 `test/run-42` 时，仅允许该目标及其 `-features/`、`-tasks/`、`-candidates/` 前缀分支参与本项目交付。未设置时沿用原有命名。
 
@@ -226,9 +226,9 @@ cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --t
 
 ## 交付证据链与受保护分支合并
 
-Feature `v20` 与 Task `v17` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
+Feature `v27` 与 Task `v23` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
 
-| 受控操作 | Feature `v20` 必需证据 | Task `v17` 必需证据 | 验证器校验要点 |
+| 受控操作 | Feature `v27` 必需证据 | Task `v23` 必需证据 | 验证器校验要点 |
 | --- | --- | --- | --- |
 | `workspace.target` | `review` | `review` | 独立评审结果存在且 `facts.review.workspace_revision === source_revision` |
 | `git.source.publish` | `review`、`source_regression` | `review`、`source_regression`、`red`、`green` | 源版本具有真实、已停止（`writer_revoked: true`）且 `candidate === source_revision` 的 `tests.project` 通过回执 |
@@ -236,7 +236,7 @@ Feature `v20` 与 Task `v17` 均在工作流中声明 `operation_evidence["git.d
 | `git.delivery.merge` | 上述全部 + `candidate_regression` + `candidate_advisory` + `approval` | 上述全部 + `candidate_regression` + `candidate_advisory` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
 | `$completion` | `delivery_receipt` | `delivery_receipt` | 内核已见证真实的 `git.delivery.merge` 合并同步回执 |
 
-`hold` 必须先处理和复评。对 `needs_attention` 以及任何未解决风险，签署人逐条填写接受理由并确认当前候选。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
+`hold` 必须先处理和复评。`needs_attention` 的待关注事项不阻止合入：受托交付时，它们成为委托方试装验收（H2）的必查项；没有委托方时，由签署人当场决定是否接受。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
 
 当目标仓库主干开启 GitHub 分支保护规则（如要求线性历史或 PR Rebase Merge）时，平台通过 `engineering-tool-delivery-open:3` 与 `engineering-tool-delivery-merge:2` 驱动真实的 PR 创建、候选试合并与远端合并，并在合并后同步本地工作区，确保既有仓库保护规则与 DevDesk 证据链同时生效。
 
@@ -248,10 +248,10 @@ Feature `v20` 与 Task `v17` 均在工作流中声明 `operation_evidence["git.d
 
 Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**。常规评审可请求人工裁决。Task 的候选验收 `delivery_review` 必须由验收者通过。
 
-- **Feature `v20`**：
+- **Feature `v27`**：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
   - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。
-- **Task `v17`**：
+- **Task `v23`**：
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
 - **增量修订约束**：返工轮次的 Agent 必须先通过 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，在保留已通过部分的基础上做增量修复，严禁重写丢弃已有共识。
 

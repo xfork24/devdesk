@@ -8,7 +8,9 @@
 
 ## 规则登记表
 
-规则只登记一次，登记在 [`schemas/service-acceptance-rules.json`](../../schemas/service-acceptance-rules.json)。本文的规则表由它生成，两者不一致时测试失败。Host 的检查按编号引用规则，拒绝信息以 `[编号]` 开头，例如 `[S4] 服务标识……`。产出岗的技能也从登记表取文字。
+规则只登记一次，登记在 [`schemas/service-acceptance-rules.json`](../../schemas/service-acceptance-rules.json)。本文的规则表由它生成，两者不一致时测试失败。Host 的检查按编号引用规则，拒绝信息以 `[编号]` 开头，例如 `[S4] 服务标识……`。
+
+岗位技能也从登记表取文字。[skill-blocks.py](../../scripts/release/skill-blocks.py) 按 `owner` 写明的步骤和默认流程找到岗位，把该岗位要负责的规则写进它的技能，附一行自检。由工具、试点人员或平台办理的步骤，规则写进接入主管的技能。改了登记表运行 `--write` 重新生成，`check-defaults.sh` 用 `--check` 的同一逻辑核对：区块过期，或有规则没有出现在负责岗位的技能和自检里，检查失败。多个技能共用的文字放在 `scripts/release/skill-text/`，用同一方式生成。
 
 | 规则组 | 编号 | 谁先检查 |
 |---|---|---|

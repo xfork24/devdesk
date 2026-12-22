@@ -1,10 +1,12 @@
 # 领域接入
 
-L2 领域服务负责业务定义、接入流程和交付条件。L3 接入工作台提供访谈、项目配置、审批和交付体验。版本 `0.5.0` 新增 `domain-onboarding.lifecycle` v1，使用同一编号持续跟踪建模与研发往返、签署、试装、发布和试点交接。详见[接入协议](../../docs/design/reference/domain-service-api.md#领域接入与交接)。原 L2 接入服务 `domain-onboarding.intake` 支持外部申请、范围核实和 H1 已签定义交付。自带和外部 L3 可共同接续。详细说明见[接入服务](../../docs/plugins/domain-onboarding.md#接入服务)。
+L2 领域服务负责业务定义、接入流程和交付条件，L3 接入工作台提供访谈、项目配置、审批和交付体验。服务 `domain-onboarding.lifecycle` v1 用同一编号跟踪从申请、设计、签署、研发往返、试装、发布到首单交接的全过程。`domain-onboarding.intake` v1 只交付 H1 已签定义。自带和外部 L3 都可以接续办理。详见[接入协议](../../docs/design/reference/domain-service-api.md#领域接入与交接)和[接入服务](../../docs/plugins/domain-onboarding.md#接入服务)。
 
 用 `python3 build.py /absolute/path/domain-onboarding.zip` 构建接入包。独立构建设置 `DEVDESK_SDK` 为解压后的 SDK 路径，安装其 requirements.txt，使用 Node 24 和对应 Python 环境。
 
-打开接入包后，可在左侧查看「基础组件」「角色与代理」「流程与规范」。从「领域接入」创建项目和事项。默认流程允许文字起步或添加多批混合材料，由分析师、架构师和独立评审协作产出供人确认的定义。如需工作簿试算、试装和上线，在「接入目标」选择「双表制表 · 试装与上线」。
+打开接入包后，可在左侧查看「基础组件」「角色与代理」「流程与规范」。从「领域接入」创建项目和事项，可以文字起步，也可以分批添加混合材料。分析师、架构师和独立评审协作产出供人确认的定义，签署后委托研发或直接装配，再经隔离试装、上线与首单交接。
+
+岗位技能里共用的文字和验收规则表由 [skill-blocks.py](../../scripts/release/skill-blocks.py) 从一处生成，改完运行 `python3 scripts/release/skill-blocks.py --write`。
 
 - [包清单](domain.json) · [声明式目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [领域服务](services/)（每个服务一个目录，[共享库](shared/)由 SDK 构建时链接）
 - [包内导航与配置](../../sdk/domain/lib/workbench.mjs) · [原始材料和分页清单](attachments.mjs)

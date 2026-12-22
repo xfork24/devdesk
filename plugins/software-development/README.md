@@ -1,6 +1,6 @@
 # 软件开发领域 ZIP
 
-软件开发包 `0.6.68` 提供 Engineering Standard v20，包含 Feature v20、Task v17、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+软件开发包 `0.6.88` 提供 Engineering Standard v27，包含 Feature v27、Task v23、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
 
 七项[内部研发服务](../../docs/plugins/software-development.md#内部研发服务)分别授权。调研、设计、原型和验证只接收受限结构化输入。正式交付、修改和修复经 `sdk.domain-package.v2` 绑定原委托，复用 Feature、Task、独立测试和合入流程。原委托入口 v1 继续可用。
 
@@ -8,7 +8,7 @@
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v20 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。Codex 团队主管负责调度，Codex 项目经理负责产品验收与发布意见。架构师默认使用 DSH，需求分析师、开发者、评审者和测试工程师默认使用 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v27 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。团队主管负责调度，项目经理负责产品验收与发布意见。团队主管、需求分析师、架构师和测试工程师默认使用 Pi，开发者使用 DSH，独立评审者使用 OpenCode，项目经理使用 ZCode，模型均为 GLM 5.3 Flash。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 7 个岗位各提供 23 种受支持的 Harness 与模型组合，共 161 个 Agent 和 161 个岗位 Capability。目录另提供 23 个通用工程 Capability。Project Manager 使用对应 Harness 的原生工具，并引用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 

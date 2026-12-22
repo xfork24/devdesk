@@ -1,6 +1,6 @@
 # DevDesk 工作台与 Feature 工作流性能基准（2026-12-07）
 
-场景清单、逐次样本、RPC、审批和执行时间戳保存在 [JSON 基准](workbench-workflow-2026-12-07.json)。
+场景清单、逐次样本、RPC、审批和执行时间戳保存在 JSON 基准（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07.json` 读取）。
 
 ## 环境与样本
 
