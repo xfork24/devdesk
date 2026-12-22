@@ -976,6 +976,10 @@
       "domain-onboarding.onboarding:15": {
         "input": "request",
         "outputs": {}
+      },
+      "domain-onboarding.onboarding:16": {
+        "input": "request",
+        "outputs": {}
       }
     }
   }

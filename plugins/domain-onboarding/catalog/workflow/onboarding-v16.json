@@ -1,0 +1,887 @@
+{
+  "type": "workflow",
+  "identity": "domain-onboarding.onboarding",
+  "revision": 16,
+  "scope": "global",
+  "name": "Domain Service Onboarding & First-Use Handover",
+  "data": {
+    "schema_version": 6,
+    "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
+    "outputs": {
+      "result": {
+        "step": "handover",
+        "port": "result"
+      }
+    },
+    "stages": [
+      {
+        "key": "define",
+        "name": "Business Discovery & Definition",
+        "description": "Triggered by a new domain or package expansion request. Stakeholders sign off the definition (H1); the project owner grants engineering authorization separately before any delegation.",
+        "dispatch": {
+          "primary": "outline",
+          "reviews": [
+            "review"
+          ]
+        }
+      },
+      {
+        "key": "develop",
+        "name": "Implementation & Engineering Delivery",
+        "description": "After definition approval, the coordinator orchestrates direct assembly or the engineer delegates package implementation.",
+        "dispatch": {
+          "primary": "implement",
+          "reviews": [
+            "verify_delivery"
+          ]
+        }
+      },
+      {
+        "key": "trial",
+        "name": "Isolated Trial & Business Acceptance",
+        "description": "Once engineering evidence passes review, the candidate runs in an isolated trial project for independent business acceptance.",
+        "dispatch": {
+          "primary": "build",
+          "reviews": [
+            "acceptance"
+          ]
+        }
+      },
+      {
+        "key": "promote",
+        "name": "Rollout & First-Use Verification",
+        "description": "After rollout approval, the pilot activates and independent acceptance verifies the live first-use delivery.",
+        "dispatch": {
+          "primary": "release",
+          "reviews": [
+            "handover"
+          ]
+        }
+      }
+    ],
+    "inputs": {
+      "request": {
+        "delivery_ref": "domain-onboarding.onboarding_input:3"
+      }
+    },
+    "steps": [
+      {
+        "key": "prepare_repository",
+        "name": "Prepare Development Repository",
+        "stage": "define",
+        "dependencies": [],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.engineer:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
+        "inputs": {
+          "repository_request": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "本步骤仅准备仓库，不是研发委托；按需求表单的选择执行，不等待 H1 或研发委托授权，不查询委托台账。输入端口 repository_request 是接入申请原文。若申请里填写了仓库选择（新建或复用，字段同样叫 repository_request），调用 github.repository.prepare({}) 完成已授权的仓库新建或复用并原样交付实际回执，不再问用户选择。没有选择则返回 {\"status\":\"not_requested\"}，不操作仓库。技术失败交主管排查，不能要求用户或外部助手帮忙建仓。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 2,
+          "timeout_seconds": 600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.repository_receipt:1"
+          }
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.engineer:11"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.repository_receipt:1"
+        ]
+      },
+      {
+        "key": "interview",
+        "name": "Stakeholder Interview & Material Audit",
+        "stage": "define",
+        "dependencies": [],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.analyst:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定分析师 Skill 与访谈规范核对原件、补足指定业务事实；仅当技术方案需要平台先验证再请业务方取舍时，按 Skill 中的 @study 协议发起技术探索。model_revision 记录当前各项技术结论的最大模型修订（未实验从 1 开始），sources 保留问题编号、修订与已核实依据。needs_input 必须填写顶层 input_kind（human_fact 或 business_decision）。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.interview_notes:2"
+          }
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.analyst:8"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.interview_notes:2"
+        ]
+      },
+      {
+        "key": "outline",
+        "name": "Domain Package Design Draft",
+        "stage": "define",
+        "dependencies": [
+          "interview",
+          "prepare_repository"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.architect:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "repository": {
+            "type": "source",
+            "source": {
+              "step": "prepare_repository",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定架构师 Skill、设计规范与已确认访谈 notes 产出业务设计与验收约定（blueprint D01–D12、contract、verification、workflows、delivery_route、model_revision、changes）。优先复用 L0/L1 平台与目录能力，需领域代码实现的条目在 blueprint.items 标明 method=domain 与 delivery_route=delegated。仅在 brief.baseline 存在时附 extension（新建省略）。若 repository 是实际仓库回执，必须沿用其中的仓库、默认分支与 revision 写入合同，不得猜测基线；仓库初始化与项目连接仍需工程岗位分别完成。 本修订以 Delivery :6 为准。本人确认用 requester，独立复核用 reviewer。双模式下有 responses 默认 interactive，无答复默认 none，也可显式写 interaction_mode。按真实交互需要作答，不预填识别真值。expected 和 result_fields 直接比对结果顶层字段，不解释点路径。留验件须有独立的真实材料，未取得须向委托方询问。通过 spec.lint 后可用本次 output_reference 交付。 服务获准使用结果不确定的平台操作时，verification.quality_policy 必填，三项取值只能来自业务方的答复，没有答复就用 needs_input 询问。蓝图条目的 calls 写明平台操作和单次文件数。domain_lint_errors 每条以规则编号开头，与 H1 门禁是同一套检查。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.onboarding_outline:6"
+          }
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.architect:9"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.onboarding_outline:5"
+        ]
+      },
+      {
+        "key": "review",
+        "name": "Independent Business & Counterexample Review",
+        "stage": "define",
+        "dependencies": [
+          "outline"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.reviewer:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定复核岗 Skill 与复核规范独立审查 draft 的 blueprint、contract、verification、正反例与留验预期，反查 negative.reason 与 contract.exceptions 一致性。核对完成用 completed 交付复核报告；存在缺口据实列入 outputs.result.missing 退回修订，交付复核结果不代表批准草稿。 本修订以 Delivery :6 为准。本人确认用 requester，独立复核用 reviewer。双模式下有 responses 默认 interactive，无答复默认 none，也可显式写 interaction_mode。按真实交互需要作答，不预填识别真值。expected 和 result_fields 直接比对结果顶层字段，不解释点路径。留验件须有独立的真实材料，未取得须向委托方询问。通过 spec.lint 后可用本次 output_reference 交付。 预检使用输入草案自身的引用 domain-onboarding.onboarding_outline:6。 findings.checks 对六个主题逐个给出 verdict（passed、failed、not_reviewed）和依据，一次列全缺口。failed 与 not_reviewed 的主题须在 missing 有对应条目。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.findings:2"
+          }
+        },
+        "completion": {
+          "op": "equals",
+          "source": {
+            "step": "review",
+            "port": "result",
+            "pointer": "/missing"
+          },
+          "value": []
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.reviewer:8"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.findings:2"
+        ]
+      },
+      {
+        "key": "definition",
+        "name": "Requirements Sign-off (H1)",
+        "stage": "define",
+        "dependencies": [
+          "review"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.analyst:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "findings": {
+            "type": "source",
+            "source": {
+              "step": "review",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定分析师 Skill 与定义规范，以通过独立复核的 draft 为原文准备 H1 签署稿。原样保留 draft 的 summary、blueprint、contract、verification、model_revision、changes、delivery_route 及已有 extension；在 result 内补齐 coverage、resolutions（逐条沿用 findings.missing 原 id/topic）、complete、open，顶层 summary 与 outputs.result.summary 均必填。 本修订以 Delivery :6 为准。本人确认用 requester，独立复核用 reviewer。双模式下有 responses 默认 interactive，无答复默认 none，也可显式写 interaction_mode。按真实交互需要作答，不预填识别真值。expected 和 result_fields 直接比对结果顶层字段，不解释点路径。留验件须有独立的真实材料，未取得须向委托方询问。通过 spec.lint 后可用本次 output_reference 交付。",
+        "tags": [
+          "business-decision:{\"id\":\"definition\",\"decision_by\":\"project_operator\"}",
+          "required-decision:definition",
+          "decision-audit:findings",
+          "decision-map:blueprint:D01,D02,D03,D04,D05,D06,D07,D08,D09,D10,D11,D12:{\"mode\":\"team\",\"required\":[\"D04\",\"D05\",\"D08\",\"D09\",\"D10\",\"D11\",\"D12\"],\"links\":{\"D05\":[\"D04\"],\"D08\":[\"D05\",\"D09\"],\"D10\":[\"D08\"],\"D11\":[\"D08\"],\"D12\":[\"D08\"]},\"inbound\":{\"D04\":\"D05\",\"D05\":\"D08\"}}",
+          "decision-extension:when-present",
+          "definition-rules:quality-policy"
+        ],
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.onboarding_definition:6"
+          }
+        },
+        "confirmation": "human",
+        "allow_completion_override": false,
+        "completion": {
+          "op": "all",
+          "rules": [
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/blueprint"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/blueprint"
+              }
+            },
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/contract"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/contract"
+              }
+            },
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/model_revision"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/model_revision"
+              }
+            },
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/changes"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/changes"
+              }
+            },
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/delivery_route"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/delivery_route"
+              }
+            },
+            {
+              "op": "same",
+              "left": {
+                "step": "outline",
+                "port": "result",
+                "pointer": "/verification"
+              },
+              "right": {
+                "step": "definition",
+                "port": "result",
+                "pointer": "/verification"
+              }
+            }
+          ]
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.analyst:8"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.onboarding_definition:3"
+        ]
+      },
+      {
+        "key": "implement",
+        "name": "Implement or Delegate Package Development",
+        "stage": "develop",
+        "dependencies": [
+          "definition"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.engineer:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
+        "inputs": {
+          "definition": {
+            "type": "source",
+            "source": {
+              "step": "definition",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定工程岗 Skill 与实现规范执行已签 H1（route=direct 直装或 route=delegated 经 sdk.domain-package.v2 委托研发）。核对 authorization、latest_by_key、retry_instruction.latest_delegations 与 repair_history；在 scope/constraints 中明确可复用的 L0/L1 平台能力及 blueprint.domain 增量范围。修复填 data.defect 由 Host 自动核对并生成 data.repair_of（含原 delegation_id、report_digest、defect）。 因留验未达标退回时（原因以 [E3] 开头），已签收的交付和 H1 都不变，用 package-repair 发修复委托：data.defect 写明判据附录中该脱敏场景的编号、不符的字段和复测要求，不得写入留验材料、预期值或猜测的原因。Host 会把附录写进新委托的验收标准。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.onboarding_implementation:3"
+          }
+        },
+        "tags": [
+          "decision-source:current-definition",
+          "delegation-grant:domain-onboarding.authorization:1"
+        ],
+        "completion": {
+          "op": "same",
+          "left": {
+            "step": "definition",
+            "port": "result",
+            "pointer": "/delivery_route"
+          },
+          "right": {
+            "step": "implement",
+            "port": "result",
+            "pointer": "/route"
+          }
+        },
+        "required_skill_refs": [
+          "domain-onboarding.skill.engineer:11"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.onboarding_implementation:3"
+        ]
+      },
+      {
+        "key": "verify_delivery",
+        "name": "Independent Implementation Review",
+        "stage": "develop",
+        "dependencies": [
+          "implement"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.reviewer:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "definition": {
+            "type": "source",
+            "source": {
+              "step": "definition",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "implementation": {
+            "type": "source",
+            "source": {
+              "step": "implement",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定复核岗 Skill 与工程复核规范核验交付。delegated 路径只核对票据事实与验收回执，不重做技术验收：先读 runtime_context.delegation_receipts，经 query.workflow_delegation 核对 latest_by_key、inputs.implementation.delegation_id、request_revision、status=accepted、report.status=completed、report.package 的合入提交、源/候选回归与受管制品（repair_of 核对原委托与原回报）；如实记录 report.package.acceptance_receipt 的 status 及 criteria_sha256/用例条数或 reason。公开用例由 Host 判定，回执缺失时 build 自行重跑，不据此退回。 outputs.result.criteria 对本次适用的每条验收标准逐条给出 verdict 和依据，编号与口径按复核规范。提交前用 spec.lint 核对是否给全，缺少的编号会列出。有 failed 时 passed 为 false。",
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.delivery_review:2"
+          }
+        },
+        "tags": [
+          "delegation-join",
+          "delegation-accepted",
+          "review-verdicts:criteria"
+        ],
+        "required_skill_refs": [
+          "domain-onboarding.skill.reviewer:8"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.delivery_review:2"
+        ],
+        "completion": {
+          "op": "equals",
+          "source": {
+            "step": "verify_delivery",
+            "port": "result",
+            "pointer": "/passed"
+          },
+          "value": true
+        }
+      },
+      {
+        "key": "build",
+        "name": "Managed Build & Isolated Trial",
+        "stage": "trial",
+        "dependencies": [
+          "verify_delivery"
+        ],
+        "executor": {
+          "type": "tool",
+          "tool_ref": "builtin-tool-package-prepare:2",
+          "arguments": {
+            "definition": {
+              "type": "source",
+              "source": {
+                "step": "definition",
+                "port": "result",
+                "pointer": ""
+              }
+            },
+            "implementation": {
+              "type": "source",
+              "source": {
+                "step": "implement",
+                "port": "result",
+                "pointer": ""
+              }
+            },
+            "review": {
+              "type": "source",
+              "source": {
+                "step": "verify_delivery",
+                "port": "result",
+                "pointer": ""
+              }
+            },
+            "title": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "request",
+                "pointer": "/title"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.candidate:1"
+          }
+        },
+        "tags": [
+          "delegation-join"
+        ],
+        "required_skill_refs": []
+      },
+      {
+        "key": "acceptance",
+        "name": "Business Acceptance of the Trial (H2)",
+        "stage": "trial",
+        "dependencies": [
+          "build"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.tester:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "definition": {
+            "type": "source",
+            "source": {
+              "step": "definition",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "candidate": {
+            "type": "source",
+            "source": {
+              "step": "build",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定测试岗 Skill 与试装验收规范独立核对隔离试装结果、正反例、留验、回归及 candidate.trial.retests（逐项核对原退回凭据、条款与本次修复，缺一不得通过），逐字复制 build_id、archive.sha256 与 sample.sha256。",
+        "tags": [
+          "business-decision:{\"id\":\"acceptance\",\"decision_by\":\"project_operator\"}",
+          "required-decision:acceptance"
+        ],
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.trial_acceptance:1"
+          }
+        },
+        "confirmation": "human",
+        "allow_completion_override": false,
+        "required_skill_refs": [
+          "domain-onboarding.skill.tester:3"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.trial_acceptance:1"
+        ]
+      },
+      {
+        "key": "release",
+        "name": "Rollout Approval (H3)",
+        "stage": "promote",
+        "dependencies": [
+          "acceptance"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.operations:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "definition": {
+            "type": "source",
+            "source": {
+              "step": "definition",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "candidate": {
+            "type": "source",
+            "source": {
+              "step": "build",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "acceptance": {
+            "type": "source",
+            "source": {
+              "step": "acceptance",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定运维岗 Skill 与上线规范，基于 H2 试装候选核对目标领域、试点授权、影响范围、兼容与回退策略，提交 H3 人工审批。",
+        "tags": [
+          "business-decision:{\"id\":\"release\",\"decision_by\":\"project_operator\"}",
+          "required-decision:release"
+        ],
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.publication:1"
+          }
+        },
+        "confirmation": "human",
+        "allow_completion_override": false,
+        "required_skill_refs": [
+          "domain-onboarding.skill.operations:2"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.publication:1"
+        ]
+      },
+      {
+        "key": "publish",
+        "name": "Approved Package Release",
+        "stage": "promote",
+        "dependencies": [
+          "release"
+        ],
+        "executor": {
+          "type": "tool",
+          "tool_ref": "builtin-tool-package-release:1",
+          "arguments": {
+            "candidate": {
+              "type": "source",
+              "source": {
+                "step": "build",
+                "port": "result",
+                "pointer": ""
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.published:1"
+          }
+        },
+        "required_skill_refs": []
+      },
+      {
+        "key": "handover",
+        "name": "Independent Rollout & First-Use Verification",
+        "stage": "promote",
+        "dependencies": [
+          "publish"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.tester:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "definition": {
+            "type": "source",
+            "source": {
+              "step": "definition",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "candidate": {
+            "type": "source",
+            "source": {
+              "step": "build",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "publication": {
+            "type": "source",
+            "source": {
+              "step": "publish",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "按已绑定测试岗 Skill 与首单复核规范，核对 runtime_context.service_status 与 publication.release_id 一致、状态为 handed_over 且 first 含首单标识、摘要与核验时间（publication.approved 不能替代首单凭据），输出最终交接复核结论。",
+        "tags": [
+          "release-handover:verified",
+          "service-status:receipt"
+        ],
+        "budget": {
+          "max_turns": 30,
+          "retry_limit": 5,
+          "timeout_seconds": 3600
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.first_review:2"
+          }
+        },
+        "allow_completion_override": false,
+        "required_skill_refs": [
+          "domain-onboarding.skill.tester:3"
+        ],
+        "spec_refs": [
+          "domain-onboarding.spec.first_review:2"
+        ]
+      }
+    ],
+    "rework_policies": {
+      "definition_review": {
+        "entry_step": "interview",
+        "allowed_targets": [
+          "producer_step"
+        ],
+        "max_reworks": 5
+      },
+      "acceptance_remodel": {
+        "entry_step": "outline",
+        "allowed_targets": [
+          "producer_step"
+        ],
+        "max_reworks": 3
+      },
+      "delivery_rework": {
+        "entry_step": "implement",
+        "allowed_targets": [
+          "producer_step"
+        ],
+        "max_reworks": 5
+      }
+    },
+    "review_policies": {
+      "review": {
+        "review_step": "review",
+        "rejected_when": {
+          "op": "exists",
+          "source": {
+            "step": "review",
+            "port": "result",
+            "pointer": "/missing/0"
+          }
+        },
+        "rework_policy": "definition_review",
+        "allow_human_approval": false
+      },
+      "acceptance": {
+        "review_step": "acceptance",
+        "rejected_when": {
+          "op": "exists",
+          "source": {
+            "step": "acceptance",
+            "port": "result",
+            "pointer": "/remodel"
+          }
+        },
+        "rework_policy": "acceptance_remodel",
+        "allow_human_approval": true
+      },
+      "verify_delivery": {
+        "review_step": "verify_delivery",
+        "rejected_when": {
+          "op": "equals",
+          "source": {
+            "step": "verify_delivery",
+            "port": "result",
+            "pointer": "/passed"
+          },
+          "value": false
+        },
+        "rework_policy": "delivery_rework",
+        "allow_human_approval": false
+      }
+    }
+  }
+}

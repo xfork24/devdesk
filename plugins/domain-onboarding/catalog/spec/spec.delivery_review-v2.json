@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.delivery_review",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Engineering Delivery Review",
+  "data": {
+    "schema_version": 3,
+    "body": "# 独立工程交付复核规范\n\n- **委托路径（`delegated`）**：核对远端合入提交、独立测试与回归报告、以及受管领域包制品来源与摘要。\n- **直装路径（`direct`）**：核对受管构建配方与对外公开接口声明。\n- **逐条结论（`criteria`）**：对本次适用的每条验收标准写一行 `{\"id\",\"verdict\",\"evidence\"}`，每轮给全，不能只报新发现。适用的标准是 `R1`–`R7`，首次交付加 `R8`，有公开用例加 `R9`，修改已有包加 `R10`，申请人指定了名称加 `R11`，验收标准带附录（`addenda`）时每条附录加一行 `A<编号>`。\n- **`verdict`**：`passed` 表示有证据证明达到，`failed` 表示未达到，`not_reviewed` 表示本步骤没有核对。委托路径的 `R1`–`R11` 引用 Host 验收回执作为证据。没有回执时写 `not_reviewed`，原因写“交付未附验收回执，由 build 重跑”，这不是缺陷。`A` 开头的条目引用研发回报中复现与修复该场景或落实该澄清的测试。\n- **`passed`**：有任何一条 `failed` 时为 `false`，否则为 `true`。`false` 会把交付退回实现步骤。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Independent Engineering Delivery Review",
+        "instructions": "委托路径核对合入提交、独立测试与制品来源；直装路径核对配方与公开接口。 对每条适用的验收标准（R 编号与附录 A 编号）各给一个 verdict 和依据，passed 与逐条结论一致。"
+      }
+    ]
+  }
+}

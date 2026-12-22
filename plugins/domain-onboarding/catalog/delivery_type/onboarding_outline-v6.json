@@ -1,0 +1,891 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.onboarding_outline",
+  "revision": 6,
+  "scope": "global",
+  "name": "Business Design & Acceptance Contract",
+  "spec_refs": [
+    "domain-onboarding.spec.onboarding_outline:5"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "acceptance",
+        "capabilities",
+        "deliveries",
+        "objects",
+        "roles",
+        "summary",
+        "workflows",
+        "blueprint",
+        "verification",
+        "delivery_route",
+        "model_revision",
+        "contract",
+        "changes"
+      ],
+      "properties": {
+        "acceptance": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "deliveries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "objects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blueprint": {
+          "type": "object",
+          "required": [
+            "domain",
+            "revision",
+            "mode",
+            "items"
+          ],
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "team",
+                "light"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "minItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "owner",
+                  "method",
+                  "evidence",
+                  "acceptance",
+                  "links",
+                  "refs"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "reference",
+                      "configuration",
+                      "skill",
+                      "workflow",
+                      "domain",
+                      "platform",
+                      "open",
+                      "na"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "acceptance": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "calls": {
+                    "type": "array",
+                    "description": "本条目怎样调用平台材料操作",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "operation",
+                        "files_per_call"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "operation": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "files_per_call": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "extension": {
+          "type": "object",
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "digest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "business": {
+              "type": "string",
+              "minLength": 1
+            },
+            "engineering": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "package_path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workflows": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "retained": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "sharing": {
+              "type": "string",
+              "minLength": 1
+            },
+            "regression": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "intent": {
+              "type": "string",
+              "enum": [
+                "extend",
+                "modify"
+              ]
+            }
+          },
+          "required": [
+            "domain",
+            "version",
+            "digest",
+            "business",
+            "engineering",
+            "repository",
+            "commit",
+            "package_path",
+            "workflows",
+            "retained",
+            "added",
+            "changed",
+            "conflicts",
+            "sharing",
+            "regression",
+            "intent"
+          ],
+          "additionalProperties": false
+        },
+        "verification": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "service"
+              ]
+            },
+            "business_id": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pilot": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ttl_seconds": {
+                  "type": "integer",
+                  "minimum": 60,
+                  "maximum": 86400
+                },
+                "organization": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "source",
+                "subject",
+                "ttl_seconds"
+              ],
+              "additionalProperties": false
+            },
+            "first": {
+              "type": "object",
+              "properties": {
+                "input": {
+                  "type": "object"
+                },
+                "expected": {
+                  "type": "object"
+                },
+                "file_sha256": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "material_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "material_id",
+                      "name",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "responses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "requester",
+                          "reviewer",
+                          "approver"
+                        ]
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "answer": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "action",
+                      "answer"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "interaction_mode": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "interactive"
+                  ]
+                }
+              },
+              "required": [
+                "input",
+                "expected"
+              ],
+              "additionalProperties": false
+            },
+            "result_fields": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "cases": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "positive",
+                      "negative",
+                      "holdout",
+                      "regression"
+                    ]
+                  },
+                  "input": {
+                    "type": "object"
+                  },
+                  "expected": {
+                    "type": "object"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "entry": {
+                    "type": "object",
+                    "properties": {
+                      "service": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "result_fields": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "service",
+                      "version",
+                      "result_fields"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "material_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "material_id",
+                        "name",
+                        "sha256"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "responses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "requester",
+                            "reviewer",
+                            "approver"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "answer": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "action",
+                        "answer"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "interaction_mode": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "interactive"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "input",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "rollback_on_failure": {
+              "type": "boolean"
+            },
+            "quality_policy": {
+              "type": "object",
+              "description": "仅用于留验。三项取值由业务方确认，平台没有默认值。",
+              "required": [
+                "min_samples",
+                "min_field_accuracy",
+                "max_unflagged_errors"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "min_samples": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "至少核对几条留验"
+                },
+                "min_field_accuracy": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "字段准确率下限"
+                },
+                "max_unflagged_errors": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "允许几处没有提示人核对的错误"
+                }
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "business_id",
+            "service",
+            "version",
+            "pilot",
+            "first",
+            "result_fields",
+            "cases"
+          ],
+          "additionalProperties": false
+        },
+        "contract": {
+          "type": "object",
+          "properties": {
+            "business_id": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "baseline_commit": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "frontend": {
+              "type": "string",
+              "enum": [
+                "external",
+                "internal",
+                "workbench",
+                "headless"
+              ]
+            },
+            "delivery_modes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "interactive"
+                ]
+              }
+            },
+            "inputs": {
+              "type": "string",
+              "minLength": 1
+            },
+            "outputs": {
+              "type": "string",
+              "minLength": 1
+            },
+            "permissions": {
+              "type": "string",
+              "minLength": 1
+            },
+            "interactions": {
+              "type": "string",
+              "minLength": 1
+            },
+            "exceptions": {
+              "type": "string",
+              "minLength": 1
+            },
+            "files": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cancellation": {
+              "type": "string",
+              "minLength": 1
+            },
+            "first_use": {
+              "type": "string",
+              "minLength": 1
+            },
+            "service_schema": {
+              "type": "object",
+              "properties": {
+                "input_schema": {
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "min_files": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max_files": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "operations": {
+                  "type": "object"
+                },
+                "dependencies": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "resources": {
+                  "type": "object"
+                },
+                "interactions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "requester",
+                          "reviewer",
+                          "approver"
+                        ]
+                      },
+                      "actions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "answer_schema": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "actions"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "input_schema",
+                "output_schema"
+              ],
+              "additionalProperties": false
+            },
+            "requires_rpc": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "question",
+                  "answer",
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "business_id",
+            "service",
+            "version",
+            "frontend",
+            "delivery_modes",
+            "inputs",
+            "outputs",
+            "permissions",
+            "interactions",
+            "exceptions",
+            "files",
+            "cancellation",
+            "first_use"
+          ],
+          "additionalProperties": false
+        },
+        "delivery_route": {
+          "type": "string",
+          "enum": [
+            "direct",
+            "delegated"
+          ]
+        },
+        "model_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delivery_route": {
+                "const": "delegated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blueprint": {
+                "properties": {
+                  "items": {
+                    "contains": {
+                      "required": [
+                        "method"
+                      ],
+                      "properties": {
+                        "method": {
+                          "const": "domain"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "extension"
+            ]
+          },
+          "then": {
+            "properties": {
+              "contract": {
+                "required": [
+                  "baseline_commit"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

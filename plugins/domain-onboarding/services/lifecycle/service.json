@@ -26,8 +26,7 @@
       },
       "request": {
         "type": "string",
-        "pattern": "\\S",
-        "maxLength": 6000
+        "pattern": "\\S"
       },
       "frontend": {
         "enum": [
@@ -287,8 +286,8 @@
       "target": "domain.workflow.start",
       "effect": "start",
       "fixed": {
-        "workflow_ref": "domain-onboarding.onboarding:15",
-        "standard_ref": "domain-onboarding.standard:21"
+        "workflow_ref": "domain-onboarding.onboarding:16",
+        "standard_ref": "domain-onboarding.standard:22"
       }
     },
     "link": {

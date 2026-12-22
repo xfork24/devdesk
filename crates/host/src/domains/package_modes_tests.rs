@@ -247,7 +247,7 @@ fn cases() -> Vec<Case> {
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.onboarding:11",
-            workflow: "domain-onboarding.onboarding:14",
+            workflow: "domain-onboarding.onboarding:16",
             data: json!({"title":"桩基日报","request":"把桩基施工日报接入为领域服务",
                 "materials":[], "naming":{"package_title":"示例包","service_title":"日报"}}),
         },

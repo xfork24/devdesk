@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.dsh-deepseek-flash",
+  "revision": 5,
+  "scope": "global",
+  "name": "Onboarding Coordinator · DSH · DeepSeek Flash",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:5",
+  "data": {}
+}

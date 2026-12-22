@@ -1,0 +1,71 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.delivery_review",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Engineering Delivery Review",
+  "spec_refs": [
+    "domain-onboarding.spec.delivery_review:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "verdict",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[RA][1-9][0-9]*$"
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_reviewed"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "summary",
+        "passed",
+        "checks",
+        "criteria"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
