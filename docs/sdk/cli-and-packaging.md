@@ -88,6 +88,26 @@ node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-model
 
 [隔离试装](../../sdk/domain/lib/materials/domain_trial.py)读取定义的 `verification`。提供正式 `workflow_ref`、`input_type`、`output_type`、`result_fields` 和 `cases`。每例包含 `kind`、`input`、`expected` 和 `reason`。正例和独立留样比对实际值，反例必须按指定原因拒绝且没有结果。原业务回归可用 `entry` 指定原规范、工作流、输入输出及核验字段。正式入口由 Agent 调度时，另需声明 `trial_entry`，包含固定试装用的 `standard_ref`、`workflow_ref`、`input_type` 和 `output_type`，保留正式项目的调度配置。文件输入用 `{"$file":{"name":"…","content_base64":"…","sha256":"…"}}`，文件预期用 `{"$sha256":"…"}`。平台从隔离项目回读实际字节核验并封存。参阅[登记示例和反例](../../tests/entrypoints/domain_trial.py)。
 
+### 领域服务的隔离试装
+
+服务类定义（`verification.kind = "service"`）由[服务试装器](../../sdk/domain/lib/materials/service_trial.py)执行：
+
+- **结果字段**逐字比较。文件字段可以写 `{"$sha256":"…"}`。成品是工作簿且内容可以预知时，写 `{"$workbook":{"sheets":[{"name":"…","columns":["…"],"rows":[["…",1]],"start":"A1"}]}}`，试装器下载正式文件，逐格核对表头、列顺序、行数、行顺序、值和类型。日期写 `{"date":"2026-01-02"}`，`start` 缺省为 `A1`，没有签署的工作表不核对。`$workbook` 只用于 `cases`，首单 `first` 用 `$sha256` 或省略。
+- 没有签 `$workbook` 时，试装记录的 `workbooks[].signed_table` 说明成品是否重复了已签结果表，供复核参考，不影响结论。写表操作自己的声明只能证明平台照写，不能证明写对了。
+- **重启**：第一条走到交互的正例在等待作答时重启隔离 Host，同一个请求必须原样恢复并继续完成。声明了跨请求状态的服务，另在办结后重启并核对原结果。
+- **留验质量政策**：`verification.quality_policy` 存在时，只对 `holdout` 用例按政策判定。结果表中带置信度的格计为一个字段，与已签值相等为命中。不相等的格若列在该行的标记列表、`pending` 或交互的待确认列表里，或置信度为空、不高于 `ui.result.threshold`，算已提示，否则算未提示的错误。缺少或多出的行，其字段全部算未提示的错误。结果表里没有置信度的格，以及表以外的已签字段，仍须逐字相等。汇总写入 `trial.quality`：`policy`、`samples`、`fields`、`matched`、`accuracy`、`unflagged_errors`、`passed`。
+- **技术失败**：外部依赖不可用时，试装以该错误码结束（`dependency_unavailable`、`trial_transport`、`trial_unavailable`），反例也不例外。恢复依赖后重试，不算交付缺陷。
+- **时限**：单条用例没有总时限，请求长时间没有任何变化才判为超时。试装器定期向 Host 报告进展，Host 的时限从最近一次进展算起。
+
+### 隔离试装的 Host 设置
+
+| 设置 | 含义 |
+|---|---|
+| `DEVDESK_TRIAL_WEB_ROOT` | 网页源码目录的绝对路径，已执行 `npm ci` |
+| `DEVDESK_TRIAL_BROWSER_BIN` | Chromium 可执行文件的绝对路径 |
+
+两项都要设置，由 Host 传给试装器，领域包和用例不能指定。开发启动脚本 `scripts/dev/run-host.py` 在两项都没有设置时，填入当前仓库的 `web/` 和 Playwright 的 Chromium。其他方式启动的 Host 由操作者设置。没有设置时页面核对结论为“未验证”。
+
 ## 2. 子命令详解
 
 ### 2.0 包结构 v3、基础模板与托管文件
