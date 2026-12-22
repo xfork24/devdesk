@@ -205,15 +205,23 @@ impl Engine {
         root.guard_request(c, None)?;
         let changes: WorkflowChangeSet = serde_json::from_value(c.payload["changeset"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        if changes
-            .operations
-            .iter()
-            .any(|op| matches!(op, WorkflowChangeOperation::SetRuntime { .. }))
-        {
+        if changes.operations.iter().any(|op| {
+            matches!(
+                op,
+                WorkflowChangeOperation::SetRuntime { .. }
+                    | WorkflowChangeOperation::AdoptProjectRuntime { .. }
+            )
+        }) {
             require(
                 matches!(context.actor(), WorkflowActor::Human),
                 "只有人类可切换当前流程运行环境",
             )?;
+            changes.validate()?;
+        }
+        if let [WorkflowChangeOperation::AdoptProjectRuntime { configuration_ref }] =
+            changes.operations.as_slice()
+        {
+            return self.apply_project_runtime(c, fingerprint, context, &root, configuration_ref);
         }
         let (preview, facts) = self.prepare_native_change_preview(&root, &changes)?;
         require(
@@ -313,51 +321,63 @@ impl Engine {
     pub fn drive_workflow_changes(&self) -> Result<()> {
         let began = std::time::Instant::now();
         let mut visited = 0;
+        // One change that cannot be advanced must not stop the others.
+        let mut unexpected = None;
         for status in ["prepared", "waiting_quiescence"] {
             for selected in self.pending_runtime_records("workflow_change", status)? {
                 if visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
-                    return Ok(());
+                    return unexpected.map_or(Ok(()), Err);
                 }
                 visited += 1;
-                match self.advance_native_workflow_change(&selected) {
-                    Ok(()) => {}
-                    Err(error)
-                        if matches!(
-                            error.code.as_str(),
-                            "storage_busy" | "workflow_tool_suspended"
-                        ) =>
-                    {
-                        continue;
-                    }
-                    Err(error) => {
-                        let current =
-                            one(self.store.as_ref(), "governance", &selected.resource.id)?;
-                        if current.revision != selected.revision {
-                            continue;
-                        }
-                        let mut row = restored(self, &current)?;
-                        let mut data = row.data.clone();
-                        data["status"] = json!("conflicted");
-                        data["error"] = json!(error);
-                        update_record(&mut row, data);
-                        self.store.commit_changes(&PreparedChangeSet {
-                            command_id: format!(
-                                "workflow-change-conflict:{}:{}",
-                                row.id, current.revision
-                            ),
-                            fingerprint: configuration_hash(&row.data),
-                            read_set: ReadSet::new(vec![version(&current)])?,
-                            changes: vec![ResourceChange {
-                                resource: current.resource,
-                                value: self.store.encode_runtime_record(&row)?,
-                            }],
-                            result: json!({"id":row.id}),
-                            time: now() as i64,
-                        })?;
-                    }
+                let adoption = selected
+                    .value
+                    .as_ref()
+                    .is_some_and(|row| row["data"]["adoption"].is_object());
+                let advanced = if adoption {
+                    self.advance_runtime_adoption(&selected)
+                } else {
+                    self.advance_or_refuse_change(&selected)
+                };
+                if let Err(error) = advanced {
+                    unexpected.get_or_insert(error);
                 }
             }
         }
+        unexpected.map_or(Ok(()), Err)
+    }
+    fn advance_or_refuse_change(&self, selected: &ResourceSnapshot) -> Result<()> {
+        let error = match self.advance_native_workflow_change(selected) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if matches!(
+                    error.code.as_str(),
+                    "storage_busy" | "workflow_tool_suspended"
+                ) =>
+            {
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        let current = one(self.store.as_ref(), "governance", &selected.resource.id)?;
+        if current.revision != selected.revision {
+            return Ok(());
+        }
+        let mut row = restored(self, &current)?;
+        let mut data = row.data.clone();
+        data["status"] = json!("conflicted");
+        data["error"] = json!(error);
+        update_record(&mut row, data);
+        self.store.commit_changes(&PreparedChangeSet {
+            command_id: format!("workflow-change-conflict:{}:{}", row.id, current.revision),
+            fingerprint: configuration_hash(&row.data),
+            read_set: ReadSet::new(vec![version(&current)])?,
+            changes: vec![ResourceChange {
+                resource: current.resource,
+                value: self.store.encode_runtime_record(&row)?,
+            }],
+            result: json!({"id":row.id}),
+            time: now() as i64,
+        })?;
         Ok(())
     }
     fn native_change_subtree(
@@ -761,6 +781,16 @@ impl Engine {
             commit.insert_record(&handoff)?;
         }
         frozen.data["plan"] = json!(next.plan);
+        // The plan keeps naming the selection its roles run on.
+        let selection = self.plan_runtime_source(&root)?;
+        if runtime_change {
+            frozen.data["runtime_switch"] = json!(change.id);
+            frozen.data["runtime_configuration"] = json!({"configuration_ref":selection["configuration_ref"],
+                "change_id":change.id,"temporary":true});
+        } else if selection["change_id"].is_string() {
+            frozen.data["runtime_configuration"] = json!({"configuration_ref":selection["configuration_ref"],
+                "change_id":selection["change_id"],"temporary":selection["temporary"]});
+        }
         frozen.content_hash = content_digest(&frozen.refs, &frozen.data);
         register_template_members(&mut catalog, template_catalog_generation(&before.state));
         let candidate =
@@ -986,6 +1016,13 @@ impl Engine {
                         Some(&budget),
                     )?;
                     controller.policy_digest = configuration_hash(&controller.policy);
+                    if runtime_change {
+                        controller.role_runtime_binding = next
+                            .plan
+                            .role_runtime_bindings
+                            .get(&controller.role_ref)
+                            .cloned();
+                    }
                     let actual = ResourceSnapshot {
                         resource: ResourceKey::new("governance", &row.id),
                         revision: selected.revision,

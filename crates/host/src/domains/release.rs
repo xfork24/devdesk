@@ -38,7 +38,8 @@ fn confirmation(
         .and_then(|rows| {
             rows.iter()
                 .find(|r| {
-                    r["data"]["actor"]["kind"] == "human"
+                    (r["data"]["actor"]["kind"] == "human"
+                        || delegate::valid(engine, step, &r["data"]))
                         && r["data"]["input_digest"] == step.input_digest
                         && r["data"]["outputs"] == json!(step.outputs)
                         && r["data"]["override_completion"] != true
@@ -105,9 +106,12 @@ fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<
         .iter()
         .find(|s| s.step == step.key && s.status == StepExecutionStatus::Completed)
         .ok_or_else(|| err("permission_denied", "人审尚未完成"))?;
-    let proof = confirmation(engine, execution)?
-        .1
-        .ok_or_else(|| err("permission_denied", "未找到与输入和完整交付一致的真人签署"))?;
+    let proof = confirmation(engine, execution)?.1.ok_or_else(|| {
+        err(
+            "permission_denied",
+            "未找到与输入和完整交付一致的真人签署或受托决定",
+        )
+    })?;
     decisions::active(engine, text(&proof, "id")?)?;
     let output = execution
         .outputs
@@ -134,14 +138,17 @@ mod case_files;
 mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
+mod delegate;
 mod delivered;
 mod dispatch;
 mod evidence;
 pub(super) mod extension;
 pub(crate) mod feedback;
+mod first_order;
 pub(crate) mod holdout;
 mod impact;
-pub(super) mod lifecycle;
+pub(crate) mod lifecycle;
+pub(crate) mod opinion;
 mod quality;
 pub(super) mod receipt;
 pub(crate) mod retests;
@@ -181,8 +188,8 @@ fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value)
     )
 }
 
-/// The step a missed hold-out goes back to: the one that delegated the work.
-/// The delivery itself was accepted, so the build has nothing to repeat.
+/// The finished step whose result keeps a decision from being offered: what the
+/// evidence list of a held step names, or what the opinion holds responsible.
 pub(super) fn failed_trial_producer(
     workspace: &Workspace,
     engine: &Engine,
@@ -192,12 +199,15 @@ pub(super) fn failed_trial_producer(
     if step.status == StepExecutionStatus::Queued {
         return dispatch::producer(workspace, engine, resources);
     }
-    if !(step.status == StepExecutionStatus::WaitingConfirmation
-        || (step.status == StepExecutionStatus::Failed
-            && step
-                .failure
-                .as_ref()
-                .is_some_and(|f| f.code == "needs_manager")))
+    if step.status == StepExecutionStatus::WaitingConfirmation {
+        let judged = opinion::recent(workspace, engine, resources).ok()??;
+        return opinion::producer(&judged, &resources.instance);
+    }
+    if !(step.status == StepExecutionStatus::Failed
+        && step
+            .failure
+            .as_ref()
+            .is_some_and(|f| f.code == "needs_manager"))
         || !resources.instance.plan.document.steps.iter().any(|s| {
             s.key == step.step
                 && s.tags
@@ -216,6 +226,7 @@ pub(super) fn failed_trial_producer(
     if quality::passed(&candidate.value) {
         return None;
     }
+    // The delivery itself was accepted, so the build has nothing to repeat.
     implementing(
         &h.instance.plan.document.steps,
         h.instance
@@ -263,80 +274,25 @@ fn a_missed_hold_out_goes_back_to_the_step_that_delegated_the_work() {
     assert_eq!(implementing(&steps[1..], std::iter::empty()), None);
 }
 
+/// Why a waiting decision may not be offered to anyone. The manager gets the
+/// items to rework instead, whether or not a rework is already running.
 pub(super) fn confirmation_block_reason(
     workspace: &Workspace,
     engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Option<String> {
-    let h = WorkflowHeaderFacts {
-        record: resources.record.clone(),
-        instance: resources.instance.clone(),
-        header: resources.header.clone(),
-    };
-    let step = &resources.execution;
-    if step.status != StepExecutionStatus::WaitingConfirmation {
+    if resources.execution.status != StepExecutionStatus::WaitingConfirmation {
         return None;
     }
-    let tag = h
-        .instance
-        .plan
-        .document
-        .steps
-        .iter()
-        .find(|s| s.key == step.step)
-        .and_then(|s| {
-            s.tags
-                .iter()
-                .find_map(|tag| tag.strip_prefix("required-decision:"))
-        })?;
-    let needs_audit = matches!(tag, "requirements" | "definition") && coverage::required(&h, step);
-    if tag == "acceptance"
-        && let Ok(candidate) = candidates::bound(engine, &h, step)
-        && !quality::passed(&candidate.value)
-    {
-        return Some(quality::refusal(&candidate.value));
+    match opinion::recent(workspace, engine, resources) {
+        Ok(judged) => judged
+            .filter(opinion::rejects)
+            .map(|judged| opinion::rework(&judged)),
+        Err(error) => Some(format!(
+            "验收意见暂时无法生成，请稍后重新读取，不要返工：{}",
+            error.message
+        )),
     }
-    if !needs_audit {
-        return None;
-    }
-    let check = (|| -> Result<()> {
-        let out = step
-            .outputs
-            .get("result")
-            .ok_or_else(|| err("storage", "缺少待签署的验收或上线输出"))?;
-        let value = restored(engine, &one(engine.store.as_ref(), "governance", out)?)?;
-        let decision = &value.data["value"];
-        require(
-            decision["complete"] == true
-                && decision["open"].as_array().is_some_and(Vec::is_empty)
-                && decision["coverage"].as_array().is_some_and(|rows| {
-                    !rows.is_empty()
-                        && rows.iter().all(|row| match row {
-                            Value::String(line) => !line.trim().is_empty(),
-                            Value::Object(item) => !item.is_empty(),
-                            _ => false,
-                        })
-                }),
-            "请核对本次完整需求的依据、未决事项及签署版本",
-        )?;
-        coverage::check(engine, &h, step, decision)?;
-        if lifecycle::managed(&h) {
-            lifecycle::validate_definition(
-                workspace,
-                engine,
-                &h.instance.plan.document.steps,
-                step,
-                decision,
-            )?;
-        }
-        if h.instance.plan.document.steps.iter().any(|s| {
-            s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
-        }) {
-            extension::preconfirm(workspace, engine, step, decision)?;
-        }
-        Ok(())
-    })();
-    check.err().map(|e| e.message)
 }
 
 pub(super) fn step_external_block_reason(
@@ -1429,7 +1385,7 @@ fn verified(engine: &Engine, root: &str, candidate: &Value) -> Result<Value> {
         "三次签署与受测版本、成品、项目或影响范围不匹配",
     )?;
     let decision = restored(engine, &one(engine.store.as_ref(), "governance", &h3)?)?;
-    let operator = &decision.data["operator"];
+    let operator = delegate::authority(&decision.data);
     require(
         decision.r#type == "workflow_confirmation"
             && decision.immutable
@@ -1514,6 +1470,11 @@ pub(super) fn controller_status(
             // original signed decision here, even when recovering an old plan.
             let (proof, report) = signed_output(engine, root, "required-decision:acceptance")?;
             attach_signed_acceptance(&mut view, &row.value, &proof, &report)?;
+        }
+        if view["state"] == "awaiting_first" && first_order::unattended(engine, &root.record.id)? {
+            view["guidance"] = json!(
+                "正式版本已生效，平台正以已签试点身份按已签输入和答复办理首单，并会取回全部正式文件。登记 workflow.controller.wait 等待，不要代为提交或补充未签的答案。"
+            );
         }
         view["execution_id"] = json!(step.id);
         view["output_id"] = json!(output);
@@ -1668,6 +1629,9 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
             )?;
             view["first"] = json!({"root":first["root"], "entity":first["entity"], "sha256":first["sha256"],
                 "received_at":first["received_at"],"verified_at":first["verified_at"]});
+            if first["executor"].is_object() {
+                view["first"]["executor"] = first["executor"].clone();
+            }
             // verify_first checks every signed field and each download, then
             // the original requester must rediscover the published digest.
             // Carry those facts, never the requester, grants or field values.
@@ -1732,11 +1696,13 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
             json!("发布受阻或已回退，勿宣称交接完成。请告知用户在发布页核对并处理。")
         }
         Some("awaiting_discovery") => {
-            json!("首单核验完成，请用原试点账号从正式服务目录重新发现当前版本。")
+            json!(
+                "首单核验完成，等待原试点账号从正式服务目录再次看到当前版本。登记 workflow.controller.wait 等待，没有期限。"
+            )
         }
-        Some("awaiting_first") if job["candidate"]["plan"]["kind"] == "service" => {
-            json!("请获准的试点人员在网站提交约定首单，读取结果并下载全部正式文件。")
-        }
+        Some("awaiting_first") if job["candidate"]["plan"]["kind"] == "service" => json!(
+            "正式版本已生效，等待已签的试点人员亲手办理首单：按约定输入提交，读取结果并下载全部正式文件。本机工作台和外部提交同样认定，只核对提交身份，没有期限。登记 workflow.controller.wait 等待，首单办结时平台会唤醒主管。不要轮询、催办、代办或重复发布。"
+        ),
         Some("awaiting_first") => json!(
             "发布已生效，首单尚待核验，交付文件时还须取件。请告知用户在投产项目办理首单，登记 workflow.controller.wait 等待交接状态变更。不要重复发布或轮询。"
         ),
@@ -1745,6 +1711,15 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
         ),
     };
     Ok(view)
+}
+
+/// The state of the releases of one workflow, to notice that one moved.
+pub(crate) fn release_revisions(engine: &Engine, root: &str) -> Result<Value> {
+    Ok(decisions::jobs(engine)?
+        .iter()
+        .filter(|row| row.value["root"] == root)
+        .map(|row| json!([row.key, row.revision]))
+        .collect())
 }
 
 pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
@@ -1884,9 +1859,22 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                     } else {
                         Value::Null
                     };
+                    // What a person sees first, and what decides whether they are
+                    // asked at all.
+                    let (judged, judge_error) = if id.is_none()
+                        && step.status == StepExecutionStatus::WaitingConfirmation
+                    {
+                        match opinion::current(workspace, &engine, root, &step.id) {
+                            Ok(judged) => (judged.unwrap_or(Value::Null), Value::Null),
+                            Err(error) => (Value::Null, json!(error.message)),
+                        }
+                    } else {
+                        (Value::Null, Value::Null)
+                    };
                     let withdrawable =
                         signed && !items.iter().any(|r| r.value["state"] == "handed_over");
-                    decisions.push(json!({"signed":signed,"confirmation_id":id,"withdrawable":withdrawable,"withdrawn":withdrawal.is_some(),"withdrawal":withdrawal,"audit":audit,"accept_result":accept_result,"kind":tag,"name":definition.name,"output":output,"status":step.status,"data":doc.data["value"],
+                    decisions.push(json!({"signed":signed,"confirmation_id":id,"withdrawable":withdrawable,"withdrawn":withdrawal.is_some(),"withdrawal":withdrawal,"opinion":judged,"opinion_error":judge_error,
+                        "decided_by":proof.as_ref().map(delegate::shown),"audit":audit,"accept_result":accept_result,"kind":tag,"name":definition.name,"output":output,"status":step.status,"data":doc.data["value"],
                         "instance_id":root,"revision":h.record.revision,"execution_id":step.id,
                         "step":step.step,"input_digest":step.input_digest,"outputs":step.outputs}));
                 }
@@ -2162,6 +2150,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
         }
         if service {
             crate::services::release::restore(&workspace, job)?;
+            crate::services::pilot_run::close(&workspace, release)?;
         }
         let result = fingerprint(&workspace, domain, title)?;
         require(
@@ -2371,6 +2360,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 impact::check_scope(&current, baseline, project, &job["adopted"])?;
                 packages.release_gate(domain, release, Some(project))?;
                 if state == "awaiting_discovery" {
+                    first_order::attend(app, engine, root, job)?;
                     if let Some(discovery) = crate::services::release::discovered(&workspace, job)?
                     {
                         require(
@@ -2378,6 +2368,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                             "正式交接前上线凭证已变化",
                         )?;
                         save(engine, row, "handed_over", json!({"discovery":discovery}))?;
+                        crate::services::pilot_run::close(&workspace, release)?;
                         return packages.finish_release(domain, release);
                     }
                     return Ok(());
@@ -2387,6 +2378,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     verified(engine, root, candidate)? == job["approvals"],
                     "首单交接前上线凭证已变化",
                 )?;
+                first_order::attend(app, engine, root, job)?;
                 if let Some(first) = crate::services::release::first(&workspace, job)? {
                     save(
                         engine,

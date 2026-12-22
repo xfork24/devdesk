@@ -85,6 +85,7 @@ impl Workspace {
         let completed = self.background.poll();
         drop(poll);
         let maintain = self.background.maintenance_due()?;
+        let draining = self.draining();
         let opened: Vec<_> = self.opened.lock().unwrap().values().cloned().collect();
         let mut failures = vec![];
         let mut report = |project: Option<&str>, operation: &str, error: Error| {
@@ -125,7 +126,8 @@ impl Workspace {
                 },
             )?;
         }
-        if maintain && !should_stop() && !opened.is_empty() {
+        // A delivered delegation can start a workflow, so it waits for the restart.
+        if maintain && !draining && !should_stop() && !opened.is_empty() {
             let workspace = self.clone();
             let engines = opened.clone();
             self.background.spawn(
@@ -416,6 +418,20 @@ impl Workspace {
                 if phase < stages.len() && !ready.contains(&stages[phase]) {
                     continue;
                 }
+                // Prepared intents are durable: a drained Host leaves them for the next
+                // one. Running turns still get their polls, tool results and replies.
+                if draining
+                    && (phase == stages.len() + 1
+                        || matches!(
+                            stages.get(phase),
+                            Some(
+                                devdesk_core::SchedulingStage::Drivers
+                                    | devdesk_core::SchedulingStage::Segments
+                            )
+                        ))
+                {
+                    continue;
+                }
                 if phase == stages.len() + 1
                     && !ready.iter().any(|s| {
                         matches!(
@@ -445,7 +461,7 @@ impl Workspace {
                     let new = share.min(free).min(project_limit.saturating_sub(actual));
                     // A poll can free an occupied slot. Do not immediately refill
                     // that slot from the same queue ahead of a waiting project.
-                    allowance = if new == 0 && engines.len() > 1 {
+                    allowance = if draining || (new == 0 && engines.len() > 1) {
                         0
                     } else {
                         actual + new

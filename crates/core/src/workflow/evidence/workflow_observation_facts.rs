@@ -236,6 +236,9 @@ impl Engine {
                 "source_failure":resources.execution.runtime_context["rework_failure"],
                 "phase":"rework","action":rework.reason
             }));
+            if let Some(scope) = resources.execution.runtime_context.get("rework_scope") {
+                context["rework_scope"] = scope.clone();
+            }
         }
         context["review_human_input"] = json!(true);
         let history = self.workflow_repair_history(resources)?;

@@ -125,6 +125,14 @@
           "private"
         ],
         "additionalProperties": false
+      },
+      "approval_mode": {
+        "enum": [
+          "interactive",
+          "silent"
+        ],
+        "default": "interactive",
+        "description": "审批方式。interactive 由人接纳每个必要审批；silent 授权主管按验收意见决定，提交人即授权人，可随时撤销"
       }
     },
     "required": [
@@ -338,6 +346,14 @@
           "definition": "draft",
           "acceptance:model": "draft"
         }
+      }
+    },
+    "askManager": {
+      "target": "orchestration.input",
+      "kind": "command",
+      "effect": "workflow",
+      "fixed": {
+        "binding": "notify"
       }
     },
     "approveDefinition": {

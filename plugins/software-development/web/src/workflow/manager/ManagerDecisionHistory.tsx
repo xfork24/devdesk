@@ -19,6 +19,7 @@ type HistoryItem = {
   status: string;
   created_at: number;
   signed_decision_id?: string;
+  decided_by?: Row;
   material_count?: number;
 };
 
@@ -74,6 +75,7 @@ function DecisionDetail({
             : undefined,
         exception: decision.data.request.operation === "workflow.step.approve",
       }}
+      decidedBy={decision.decided_by}
       projectId={projectId}
       ownerId={decision.scope?.task_id || decision.scope?.feature_id || ownerId}
       status={decision.data.status}
@@ -141,7 +143,11 @@ function History({ request, projectId, rootId, ownerId, revision }: Scope) {
             <span>
               {displayText(statuses[item.status] || item.status)} ·{" "}
               {new Date(item.created_at).toLocaleString()}
-              {item.signed_decision_id ? " · 已签署" : ""}
+              {item.decided_by?.kind === "delegate"
+                ? " · 主管受托决定"
+                : item.signed_decision_id
+                  ? " · 已签署"
+                  : ""}
               {item.material_count != null
                 ? ` · ${item.material_count} 项材料`
                 : ""}

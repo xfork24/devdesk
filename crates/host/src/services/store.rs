@@ -144,6 +144,16 @@ impl Tx<'_> {
             .transpose()?
             .ok_or_else(denied)
     }
+    /// Host bookkeeping on a request nobody is told about: no revision, no event.
+    pub(super) fn replace(&self, r: &Value) -> Result<()> {
+        self.0
+            .execute(
+                "UPDATE requests SET body=? WHERE id=?",
+                params![r.to_string(), text(r, "id")?],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
     pub(super) fn defer(&self, id: &str, until: u64) -> Result<()> {
         self.0
             .execute(
@@ -267,6 +277,7 @@ impl Tx<'_> {
             EVENT_TYPES.contains(&kind),
             "unregistered service event type: {kind}"
         );
+        deadline::track(self, r)?;
         let n = r["revision"].as_u64().unwrap_or_default() + 1;
         r["revision"] = json!(n);
         let id = text(r, "id")?;
@@ -284,11 +295,6 @@ impl Tx<'_> {
             ready.min(ts + 5000)
         } else if r["status"] == "waiting_interaction" && r["route"].is_object() {
             ready.min(ts + 2000)
-        } else {
-            ready
-        };
-        let ready = if r["status"] == "waiting_interaction" {
-            ready.min(r["deadline"].as_u64().unwrap_or(u64::MAX))
         } else {
             ready
         };

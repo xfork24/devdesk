@@ -51,6 +51,31 @@ pub(crate) fn controller_definition(
     p: &Value,
     domain_manager: Option<&str>,
 ) -> Result<WorkflowController> {
+    controller_definition_on(
+        catalog,
+        project,
+        owner,
+        root,
+        workspace_only,
+        p,
+        domain_manager,
+        None,
+    )
+}
+
+/// `frozen` is the runtime a manager without a workflow was admitted with. It wins over
+/// the configuration the project has saved since then.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn controller_definition_on(
+    catalog: &ProjectState,
+    project: &str,
+    owner: &str,
+    root: Option<(&str, &ConfiguredWorkflowInstance)>,
+    workspace_only: bool,
+    p: &Value,
+    domain_manager: Option<&str>,
+    frozen: Option<Option<AgentRuntimeBinding>>,
+) -> Result<WorkflowController> {
     require(
         p.get("policy").is_none(),
         "控制授权必须选择不可变 Permission Profile",
@@ -136,6 +161,7 @@ pub(crate) fn controller_definition(
     let agent = catalog.configuration(agent)?;
     let runtime = match root {
         Some((_, instance)) => instance.plan.role_runtime_bindings.get(&role.id).cloned(),
+        None if frozen.is_some() => frozen.flatten(),
         None => pending_work
             .or(config)
             .map(|row| crate::standards::role_runtime_bindings(&row.data["role_runtime_bindings"]))
@@ -195,6 +221,7 @@ pub(crate) fn controller_definition(
         root_instance_id: root.map(|(id, _)| id.into()),
         agent_revision_id: agent.id.clone(),
         role_runtime_binding: runtime,
+        runtime_change: None,
         role_ref: role.id.clone(),
         harness_permission_ref: profile,
         policy_digest: configuration_hash(&policy),

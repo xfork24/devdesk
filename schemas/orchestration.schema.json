@@ -193,6 +193,22 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "adopt_project_runtime"
+            },
+            "configuration_ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "configuration_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "set_bindings"
             },
             "bindings": {
@@ -707,6 +723,15 @@
         },
         "resume_at": { "type": "integer", "minimum": 0 },
         "provider_wait": { "$ref": "#/$defs/ProviderWait" },
+        "role_runtime_binding": {
+          "type": "object",
+          "properties": {
+            "harness_ref": { "type": "string" },
+            "model_ref": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "runtime_change": { "type": "string" },
         "run_state": {
           "type": "string"
         },

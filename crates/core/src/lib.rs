@@ -133,6 +133,8 @@ mod agent_output;
 mod configured_runtime;
 #[path = "workflow/execution/configured_workflows.rs"]
 mod configured_workflows;
+#[path = "workflow/controller/controller_event_ledger.rs"]
+mod controller_event_ledger;
 #[cfg(test)]
 #[path = "workflow/controller/controller_event_tests.rs"]
 mod controller_event_tests;
@@ -142,8 +144,18 @@ mod controller_events;
 mod controller_interaction_reads;
 #[path = "workflow/controller/controller_interactions.rs"]
 mod controller_interactions;
+#[path = "workflow/controller/controller_messages.rs"]
+mod controller_messages;
+#[path = "workflow/controller/controller_progress.rs"]
+mod controller_progress;
 #[path = "workflow/controller/controllers.rs"]
 mod controllers;
+#[path = "workflow/controller/possible_action_delegations.rs"]
+mod possible_action_delegations;
+#[path = "workflow/controller/possible_action_steps.rs"]
+mod possible_action_steps;
+#[path = "workflow/controller/possible_actions.rs"]
+mod possible_actions;
 pub use controller_events::append_workflow_events;
 #[path = "workflow/controller/manager_workspace.rs"]
 mod manager_workspace;
@@ -196,6 +208,14 @@ pub use agent_messages::is_agent_message_tool;
 pub use controllers::{control_tools, is_control_tool};
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};
 pub use workflow_readiness::{WorkflowActionEligibility, WorkflowStepActions};
+#[path = "workflow/planning/runtime_adoption.rs"]
+mod runtime_adoption;
+#[path = "workflow/planning/runtime_members.rs"]
+mod runtime_members;
+#[path = "workflow/planning/runtime_planning.rs"]
+mod runtime_planning;
+#[path = "workflow/planning/runtime_targets.rs"]
+mod runtime_targets;
 #[path = "workflow/planning/workflow_change_commit.rs"]
 mod workflow_change_commit;
 #[path = "workflow/planning/workflow_change_preview.rs"]

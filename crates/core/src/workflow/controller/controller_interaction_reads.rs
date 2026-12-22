@@ -145,6 +145,10 @@ impl Engine {
         let current = match p.get("view").and_then(Value::as_str) {
             None if p.get("view").is_none() => false,
             Some("current") => true,
+            Some("runtime") => {
+                fields(p, &["project_id", "view", "id"])?;
+                return self.controller_runtime_view(&identifier(p, "id")?);
+            }
             Some("history") => {
                 fields(
                     p,

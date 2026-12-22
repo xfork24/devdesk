@@ -536,6 +536,29 @@ impl Engine {
                 "门禁阻断返工需要团队主管说明核查结论与修订要求",
             )?;
         }
+        // The review passed, and a machine or another role has since shown otherwise.
+        let contradiction = if rework
+            && scope.is_none()
+            && !confirmation_blocked_rework
+            && !upstream_defect_rework
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+        {
+            let reason = commit.command.payload["reason"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            self.contradicting_evidence(commit, root, execution, &impacted, &reason)?
+        } else {
+            None
+        };
+        if contradiction.is_some() {
+            require(
+                commit.command.payload["reason"]
+                    .as_str()
+                    .is_some_and(|reason| !reason.trim().is_empty()),
+                "依据反证返工需要写明反例、预期、实际和可保留的内容",
+            )?;
+        }
         // The delegation this step issued stopped without a delivery: run the
         // issuing step again under the same signed requirements and grant.
         let delegation_stopped = rework
@@ -558,10 +581,11 @@ impl Engine {
                 || confirmation_blocked_rework
                 || upstream_defect_rework
                 || review_challenge
+                || contradiction.is_some()
                 || delegation_stopped
                 || root.instance.plan.document.rework_policies.is_empty()
                 || matches!(commit.context.actor(), WorkflowActor::Human),
-            "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演。若评审交付失败，先按评审步骤的 recovery 修正原报告。已有拒绝依据时，用 workflow.rework.preview 的原选择及 preview_hash 返工",
+            "此 Workflow 的业务返工需要评审驳回及其确切预演，或能推翻已通过评审的反证。反证是运行后失败的验证工具，或另一岗位的否定结论，后者须在 reason 引用其执行或产物编号。若评审交付失败，先按评审步骤的 recovery 修正原报告。已有拒绝依据时，用 workflow.rework.preview 的原选择及 preview_hash 返工",
         )?;
         if !manual_technical_retry {
             self.require_execution_time(resources)?;
@@ -817,7 +841,15 @@ impl Engine {
                 next.inputs.clear();
                 next.input_digest.clear();
                 let verbatim = if current.id == execution.id {
-                    self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?
+                    let mut verbatim =
+                        self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?;
+                    if let Some(evidence) = &contradiction {
+                        if !verbatim.is_object() {
+                            verbatim = json!({});
+                        }
+                        verbatim["contradicts_review"] = evidence.clone();
+                    }
+                    verbatim
                 } else {
                     Value::Null
                 };
@@ -856,12 +888,29 @@ impl Engine {
                 if !definition.access.writable_paths.is_empty()
                     && crate::workflow_recovery::interrupted_agent_retry_safe(current)
                 {
+                    // A runtime switch gives the plan a new revision and leaves the step,
+                    // its contract and its permissions as they were.
+                    let switched = next.plan_revision_id != current.plan_revision_id
+                        && self.runtime_successor(
+                            &root.record.id,
+                            &current.plan_revision_id,
+                            &next.plan_revision_id,
+                        )?;
                     require(
-                        next.plan_revision_id == current.plan_revision_id
+                        (switched || next.plan_revision_id == current.plan_revision_id)
                             && next.node_id == current.node_id
                             && next.contract_digest == current.contract_digest,
                         "含工作区改动的重试必须沿用原冻结步骤",
                     )?;
+                    let mut kept = json!({"previous_execution_id":current.id,
+                        "checkpoint_id":current.failure.as_ref().unwrap().source_ref});
+                    if switched {
+                        kept["amendment"] = json!({"kind":"runtime_switch",
+                            "from_plan_revision_id":current.plan_revision_id,
+                            "to_plan_revision_id":next.plan_revision_id,
+                            "from_contract_digest":current.contract_digest,
+                            "to_contract_digest":next.contract_digest});
+                    }
                     let mut handoff = record(
                         "workflow_retry_workspace",
                         next.id.clone(),
@@ -869,8 +918,7 @@ impl Engine {
                         "重试保留原工作区".into(),
                         1,
                         None,
-                        json!({"previous_execution_id":current.id,
-                            "checkpoint_id":current.failure.as_ref().unwrap().source_ref}),
+                        kept,
                         true,
                     );
                     handoff.id = format!("workflow-retry-workspace:{}", next.id);
@@ -913,6 +961,20 @@ impl Engine {
             if rework && current.failure.is_some() && next.rework.is_some() {
                 next.runtime_context =
                     json!({"rework_failure":crate::workflow_recovery::failure_evidence(current)});
+            }
+            if rework
+                && current.id == execution.id
+                && let Some(context) = &next.rework
+            {
+                if !next.runtime_context.is_object() {
+                    next.runtime_context = json!({});
+                }
+                next.runtime_context["rework_scope"] = super::contradiction::rework_scope(
+                    &root.instance,
+                    &impacted,
+                    &current.step,
+                    &context.outputs,
+                );
             }
             if !rework && current.id == execution.id {
                 super::retry_drafts::freeze(

@@ -878,3 +878,123 @@ fn x08_two_local_projects_require_matching_agreements_and_review_x16_x17() {
     assert!(!local(1)["suggestions"].to_string().contains("hidden_cases"));
     assert_eq!(read()["delegations"][0]["status"], "signed");
 }
+
+/// A redeploy: the running turn finishes, nothing new starts, and the next Host goes on
+/// with what was queued.
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successor() {
+    use ports::ConversationObservation as Observed;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    #[derive(Default)]
+    struct Slow {
+        dispatched: AtomicUsize,
+        finish: AtomicBool,
+        turns: Mutex<BTreeMap<String, String>>,
+    }
+    impl ports::Harness for Slow {
+        fn open_session(&self, request: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+            ports::Harness::open_session(&crate::test_runtime::IdleHarness, request)
+        }
+        fn dispatch_turn(&self, request: &ports::TurnDispatch) -> Result<()> {
+            self.dispatched.fetch_add(1, Ordering::SeqCst);
+            let mut turns = self.turns.lock().unwrap();
+            turns.insert(request.session.id.clone(), request.turn.id.clone());
+            Ok(())
+        }
+        fn poll_session(&self, session: &Session) -> Result<Vec<Observed>> {
+            if !self.finish.load(Ordering::SeqCst) {
+                return Ok(vec![]);
+            }
+            let Some(turn) = self.turns.lock().unwrap().remove(&session.id) else {
+                return Ok(vec![]);
+            };
+            Ok(vec![
+                Observed::Admitted {
+                    turn: turn.clone(),
+                    message: Some(id()),
+                    external_turn: Some(id()),
+                },
+                Observed::Consumed {
+                    turn: turn.clone(),
+                    message: None,
+                },
+                Observed::Terminal {
+                    turn,
+                    outcome: ports::ProviderTerminal::Completed,
+                    reason: "fixture".into(),
+                    quiescent: true,
+                },
+            ])
+        }
+        fn stop_session(
+            &self,
+            _: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<ports::WorkerStop> {
+            Ok(ports::WorkerStop {
+                operation_id: execution.operation_id.clone(),
+                writer_revoked: true,
+                mode: "drain-test".into(),
+                requires_successor: true,
+            })
+        }
+        fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
+            Ok(())
+        }
+        fn session_log(&self, _: &RuntimeExecution) -> Result<Option<String>> {
+            Ok(Some("synthetic drain protocol".into()))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let harness = Arc::new(Slow::default());
+    let open = || {
+        let mut providers = crate::test_runtime::adapters();
+        providers.harness = harness.clone();
+        Workspace::open_with_adapters(dir.path(), providers).unwrap()
+    };
+    let w = open();
+    let project = create(&w, "A");
+    let engine = w.project_engine(Some(&project)).unwrap();
+    crate::test_runtime::queue_conversation(&engine, &project);
+    for _ in 0..4 {
+        w.tick_fixture(|| false).unwrap();
+    }
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 1);
+    assert!(w.set_draining(true));
+    assert!(!w.set_draining(true), "a repeated request changes nothing");
+    crate::test_runtime::queue_conversation(&engine, &project);
+    for _ in 0..4 {
+        w.tick_fixture(|| false).unwrap();
+    }
+    let busy = w.drain_status().unwrap();
+    assert_eq!(busy["idle"], false, "{busy}");
+    assert_eq!(busy["running"].as_array().unwrap().len(), 1);
+    assert_eq!(busy["running"][0]["project_id"], project);
+    harness.finish.store(true, Ordering::SeqCst);
+    for _ in 0..8 {
+        w.tick_fixture(|| false).unwrap();
+    }
+    let done = w.drain_status().unwrap();
+    assert_eq!(done["idle"], true, "{done}");
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 1);
+    let turns = engine.store.snapshot().unwrap().turns;
+    let count = |status| turns.iter().filter(|turn| turn.status == status).count();
+    assert_eq!(count(TurnStatus::Completed), 1, "{turns:?}");
+    assert_eq!(count(TurnStatus::Queued), 1);
+    w.stop_owned_runtime().unwrap();
+    drop((engine, w));
+
+    let w = open();
+    let engine = w.project_engine(Some(&project)).unwrap();
+    assert_eq!(w.drain_status().unwrap()["draining"], false);
+    for _ in 0..8 {
+        w.tick_fixture(|| false).unwrap();
+    }
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 2);
+    let turns = engine.store.snapshot().unwrap().turns;
+    assert!(
+        turns.iter().all(|turn| turn.status == TurnStatus::Completed),
+        "{turns:?}"
+    );
+}

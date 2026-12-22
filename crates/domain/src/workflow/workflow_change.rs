@@ -53,6 +53,12 @@ pub enum WorkflowChangeOperation {
         harness_ref: Id,
         model_ref: Id,
     },
+    /// Operator-only. Every role takes the harness and model this saved project
+    /// configuration selects, in the root and its live child workflows. Agents,
+    /// skills, permissions, inputs, decisions and deliveries stay as frozen.
+    AdoptProjectRuntime {
+        configuration_ref: Id,
+    },
     SetBindings {
         bindings: BTreeMap<Id, Id>,
     },
@@ -82,11 +88,13 @@ impl StepDefinition {
 
 impl WorkflowChangeSet {
     pub fn validate(&self) -> Result<()> {
-        if self
-            .operations
-            .iter()
-            .any(|op| matches!(op, WorkflowChangeOperation::SetRuntime { .. }))
-        {
+        if self.operations.iter().any(|op| {
+            matches!(
+                op,
+                WorkflowChangeOperation::SetRuntime { .. }
+                    | WorkflowChangeOperation::AdoptProjectRuntime { .. }
+            )
+        }) {
             require(self.operations.len() == 1, "实例运行环境只能单独变更")?;
         }
         require(

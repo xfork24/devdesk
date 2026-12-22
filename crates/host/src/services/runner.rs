@@ -177,13 +177,10 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
         }
         let mut r = db.read().load(id)?;
         let project = text(&r, "project_id")?.to_owned();
-        if !terminal(&r)
-            && r["status"] != "cancelling"
-            && r["deadline"].as_u64().is_some_and(|t| t <= now())
-        {
+        if !terminal(&r) && r["status"] != "cancelling" && deadline::expired(&db.read(), &r)? {
             return db.write(|tx| {
                 let mut r = tx.load(id)?;
-                if terminal(&r) || r["status"] == "cancelling" {
+                if terminal(&r) || r["status"] == "cancelling" || !deadline::expired(tx, &r)? {
                     return Ok(());
                 }
                 r["error"] = json!({"code":"deadline_exceeded","message":"请求期限已到"});
@@ -277,8 +274,17 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 Ok(())
             })?;
         }
-        if r["status"] != "running" || r["wake_at"].as_u64().is_some_and(|v| v > now()) {
+        if r["status"] != "running" {
             break;
+        }
+        if r["wake_at"].as_u64().is_some_and(|v| v > now()) {
+            if !watching::changed(&w, &r)? {
+                if r["watch"].is_string() {
+                    db.write(|tx| tx.defer(id, watching::next_look(&r)))?;
+                }
+                break;
+            }
+            r["wake_at"] = Value::Null;
         }
         let attempt = advance(app, &w, &mut db, &r, &project, stop.clone());
         if attempt.is_ok() && (r["step_errors"].is_u64() || r["pending"] == "binding_stale") {
@@ -549,7 +555,10 @@ fn advance(
     let effect = &next["effect"];
     let kind = text(effect, "kind")?;
     let step = r["step"].as_u64().ok_or_else(invalid)?;
-    require(step < 20000, "服务步骤超出限额")?;
+    // Fuel against a handler that loops. Waiting is not looping: someone may
+    // take a month to answer.
+    let idle = r["idle_steps"].as_u64().unwrap_or(0);
+    require(step.saturating_sub(idle) < 20000, "服务步骤超出限额")?;
     let cmd = command(r, kind)?;
     let ready = db.write(|tx| {
         let mut current = tx.load(id)?;
@@ -659,6 +668,8 @@ fn advance(
         r["intent"]=Value::Null;
         r["state"]=next["state"].clone();
         r["wake_at"]=Value::Null;
+        r["person_wait"]=Value::Null;
+        r["watch"]=Value::Null;
         match kind{
             "call"|"observe"|"adopt"|"cancel_call"|"answer"|"forward"=>receipt=calls::execute(tx,w,r,effect)?,
             "workflow"=>receipt=workflow::execute(app,r,effect)?,
@@ -678,6 +689,10 @@ fn advance(
             }
             "material"|"file"|"continue"=>(),
             "wait"=>{
+                r["person_wait"]=json!(effect["person"]==true);
+                // The wait and the look it ends with.
+                r["idle_steps"]=json!(r["idle_steps"].as_u64().unwrap_or(0)+2);
+                if effect["until"]=="workflow" { r["watch"]=json!(watching::state(w,r)?) }
                 r["wake_at"]=json!(now()+effect["seconds"].as_u64().unwrap_or(1).clamp(1,600)*1000);
                 receipt=r["receipt"].clone();
             }
@@ -710,7 +725,9 @@ fn advance(
             ("request.completed",json!({"files":effect["files"]}))
         }else{("progress",r["progress"].clone())};
         tx.save(r,event,detail)?;
-        if let Some(until)=r["wake_at"].as_u64(){tx.defer(id,until)?}
+        if let Some(until)=r["wake_at"].as_u64(){
+            tx.defer(id,if r["watch"].is_string(){watching::next_look(r)}else{until})?
+        }
         Ok(())
     })
 }
@@ -757,7 +774,10 @@ fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     }
     r["status"] = json!("waiting_interaction");
     let mut prompt = effect.clone();
-    if let Some(ttl) = effect["ttl_seconds"].as_u64() {
+    // A signature waits as long as the person needs.
+    if let Some(ttl) = effect["ttl_seconds"].as_u64()
+        && !requests::signer(text(effect, "role")?)
+    {
         prompt["expires_at"] = json!(now() + ttl.clamp(1, 2592000) * 1000);
     }
     if let Some(quorum) = effect.get("quorum") {

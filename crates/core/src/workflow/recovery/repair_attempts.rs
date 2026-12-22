@@ -45,12 +45,13 @@ fn only_explicit_review_notes_leave_the_repair_session() {
 
 // An invalid output may still contain a perfectly valid business decision.
 // Conversely, a schema failure or a rejected review can require real work.
-fn correction_scope(failure: &Value) -> (&'static str, &'static str) {
+pub(super) fn correction_scope(failure: &Value) -> (&'static str, &'static str) {
     let message = failure["message"].as_str().unwrap_or_default();
     if failure["code"] == "output_invalid" {
         if message.starts_with("实际 Agent 输出不是声明的 JSON 封套")
             || message.starts_with("outputs 下出现未声明端口")
             || message.starts_with("failure_resolutions 位于错误")
+            || message.starts_with("执行结论缺少实际摘要")
             || message == "outputs 必须是对象"
         {
             return (
@@ -130,6 +131,23 @@ pub(crate) fn failure_evidence(step: &StepExecution) -> Value {
         "message":diagnostic.as_deref().unwrap_or(&f.message).chars().take(2048).collect::<String>()})
 }
 
+/// An unknown effect that nothing trustworthy can settle stops here, with the reason.
+fn unverifiable(error: &Value) -> String {
+    format!(
+        "无法核对上次操作是否已生效，未重发。核对时返回：{}。请人确认外部结果后裁定，或人工重试此步骤",
+        error["message"]
+            .as_str()
+            .unwrap_or("没有可信的回执或查询路径")
+    )
+}
+
+#[test]
+fn an_unverifiable_effect_names_what_the_check_returned() {
+    let reason = unverifiable(&json!({"message":"查询接口不可用"}));
+    assert!(reason.contains("查询接口不可用") && reason.contains("未重发"));
+    assert!(unverifiable(&Value::Null).contains("没有可信的回执"));
+}
+
 /// Pending (execution id, step revision) and exhausted recovery executions.
 pub(crate) type RecoveryAttention = (Vec<(Id, u64)>, Vec<Id>);
 
@@ -179,6 +197,17 @@ impl WorkflowCommit<'_> {
             return Ok(false);
         };
         let latest = one(self.engine.store.as_ref(), "session_latest_turn", session)?;
+        // A role that writes no files leaves nothing to preserve but its session.
+        let writes = resources.instance.plan.document.steps.iter().any(|step| {
+            step.node_id == execution.node_id && !step.access.writable_paths.is_empty()
+        });
+        if !writes && !interrupted {
+            self.witness([version(&latest)])?;
+            return Ok(latest
+                .value
+                .as_ref()
+                .is_some_and(|latest| latest["id"] == *turn && latest["status"] == "completed"));
+        }
         let checkpoint = one(
             self.engine.store.as_ref(),
             "governance",
@@ -353,7 +382,7 @@ impl Engine {
                 "status":"external_blocked","kind":"reconciliation","human_required":true,
                 "attempts":attempts,
                 "reconciliation_id":execution.runtime_context["reconciliation_request_id"],
-                "error":data["error"],"reason":"上次操作未返回完整结果，可重试此步骤"
+                "error":data["error"],"reason":unverifiable(&data["error"])
             }),
             _ => json!({
                 "status":"needs_manager","kind":"reconciliation","human_required":false,
@@ -563,6 +592,23 @@ impl Engine {
         diagnosis: &str,
         action: &str,
     ) -> Result<Option<String>> {
+        let request = json!({"origin":"agent_self_repair","diagnosis":diagnosis,"action":action,
+            "instructions":"Read prior attempts and execute this distinct repair in the original authorized scope. Verify a new result before declaring completion."});
+        self.schedule_session_repair(commit, resources, next, diagnosis, action, "agent", request)
+    }
+
+    /// Continues the same session with one more turn. Returns why it could not.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn schedule_session_repair(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+        diagnosis: &str,
+        action: &str,
+        phase: &str,
+        request: Value,
+    ) -> Result<Option<String>> {
         let step = resources
             .instance
             .plan
@@ -588,7 +634,7 @@ impl Engine {
             resources,
             &resumed,
             action,
-            "agent",
+            phase,
             Some(diagnosis),
         ) {
             Ok(history) => history,
@@ -612,8 +658,7 @@ impl Engine {
             &mut resumed.runtime_context["retry_instruction"],
         )?;
         crate::step_sessions::refresh(commit, resources, step, &mut resumed.runtime_context)?;
-        let supplemental = json!({"origin":"agent_self_repair","diagnosis":diagnosis,"action":action,
-            "instructions":"Read prior attempts and execute this distinct repair in the original authorized scope. Verify a new result before declaring completion."}).to_string();
+        let supplemental = request.to_string();
         let input = render_source_task(&resources.instance, step, &resumed, Some(&supplemental))?;
         commit.runtime_intent(
             resources,
@@ -623,7 +668,12 @@ impl Engine {
             Some(session.revision),
             json!({"client_message_id":format!("{}:{}",resumed.id,resumed.sequence),"input":input}),
         )?;
-        resumed.reason = "Agent 正在按原权限自修".into();
+        resumed.reason = if phase == super::output_repair::PHASE {
+            "原岗位正在补正交付格式"
+        } else {
+            "Agent 正在按原权限自修"
+        }
+        .into();
         *next = resumed;
         Ok(None)
     }

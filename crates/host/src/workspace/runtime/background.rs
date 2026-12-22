@@ -320,6 +320,16 @@ impl Background {
             })
             .sum())
     }
+    /// Whether a stage that may start a new turn is still running.
+    pub fn admitting(&self) -> Result<bool> {
+        let jobs = self
+            .jobs
+            .lock()
+            .map_err(|e| err("scheduler", e.to_string()))?;
+        Ok(jobs
+            .values()
+            .any(|job| job.reserved_conversations.is_some_and(|allowed| allowed > 0)))
+    }
     pub fn spawn(
         &self,
         key: String,

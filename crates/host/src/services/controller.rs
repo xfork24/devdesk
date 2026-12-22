@@ -260,7 +260,7 @@ pub(crate) fn drive(w: &Workspace, source: &Engine, row: &ExtensionRecord) -> Re
         || root.instance.cancel_requested
         || root.instance.status == StepExecutionStatus::Cancelled
         || !devdesk_core::workflow_delegation::issuer_alive(&root.instance, o)
-        || o["deadline"].as_u64().is_none_or(|t| t <= now());
+        || (state != "waiting_input" && o["deadline"].as_u64().is_none_or(|t| t <= now()));
     if state == "failed"
         && ledger::get(source, &format!("root:{}", root.record.id))?.is_some_and(|gate| {
             gate.value["pending"]

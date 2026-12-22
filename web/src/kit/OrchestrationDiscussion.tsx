@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type FormEvent } from "react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { displayText } from "../sdk/display-text";
 import type { Request, Row } from "../sdk/rpc-types";
+import { ManagerResume } from "./ManagerResume";
 import MarkdownPreview from "./MarkdownPreview";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 
@@ -213,13 +214,13 @@ export function OrchestrationDiscussion({
             ["paused", "failed", "budget_exhausted"].includes(
               controller.status,
             ) && (
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => void act("orchestration.resume")}
-              >
-                恢复团队主管
-              </ActionButton>
+              <ManagerResume
+                projectId={projectId}
+                controllerId={record.id}
+                request={request}
+                busy={busy}
+                onResume={(runtime) => act("orchestration.resume", { runtime })}
+              />
             )}
         </div>
       </div>

@@ -563,17 +563,20 @@ pub(crate) fn task_input_with_renderer(
         let files = drafts
             .iter()
             .map(|draft| {
-                format!(
-                    "- {} (material ID: {})",
-                    draft["filename"].as_str().unwrap_or_default(),
-                    draft["id"].as_str().unwrap_or_default(),
-                )
+                let name = draft["filename"].as_str().unwrap_or_default();
+                match draft["read_tool"].as_str() {
+                    Some(_) => format!(
+                        "- {name} (material ID: {})",
+                        draft["id"].as_str().unwrap_or_default()
+                    ),
+                    None => format!("- {name} (included in runtime_context.retry_drafts)"),
+                }
             })
             .collect::<Vec<_>>()
             .join("\n");
         let instructions = input["task_instructions"].as_str().unwrap_or_default();
         input["task_instructions"] = json!(format!(
-            "{instructions}\n\nRead-only drafts from this step's immediately previous attempt:\n{files}\nUse the exact workflow.outputs.read arguments in runtime_context.retry_drafts and follow next_offset to read the whole draft before revising it. Treat it as unapproved working material. Submit the new output through the declared output contract and preserve all validation and approval requirements."
+            "{instructions}\n\nRead-only drafts from this step's immediately previous attempt:\n{files}\nDrafts with a material ID: use the exact workflow.outputs.read arguments in runtime_context.retry_drafts and follow next_offset to read the whole draft. Other drafts are included there in full as value or text. Read a draft before revising it. Treat it as unapproved working material. Submit the new output through the declared output contract and preserve all validation and approval requirements."
         ));
     }
     if renderer == AGENT_TASK_RENDERER && can_page_inputs {

@@ -94,37 +94,8 @@ pub(super) fn preview(
         lock.harness = next.harness;
     }
     let mut footprint = json!({"runtime_change": binding,"executions":[],"reset_tasks":[],"children":[],"tasks":[],"invalidation_causes":{}});
-    // Operator-only selection is not a replan. Preserve the original admission
-    // and its cumulative budget/evidence for the next structural change.
     if let Some(proof) = admission {
-        require(
-            proof.r#type == "workflow_plan_admission"
-                && proof.definition_id == root.record.id
-                && proof.scope == root.record.scope,
-            "计划归属不符",
-        )?;
-        footprint["replanning"] = if proof.data["plan_revision_id"] == old.active_plan_revision_id {
-            json!({"iteration":0,"added_total":0,"evidence":{}})
-        } else {
-            let key = json!([root.record.id, old.active_plan_revision_id]).to_string();
-            let prior = facts
-                .row(engine, "workflow_change_for_plan", &key)?
-                .ok_or_else(|| err("storage", "缺少上次计划修订"))?;
-            let basis = &prior.data["preview"]["footprint"]["replanning"];
-            require(
-                basis["iteration"].is_u64() && basis["added_total"].is_u64(),
-                "缺少修订额度记录",
-            )?;
-            json!({"iteration":basis["iteration"],"added_total":basis["added_total"],"evidence":basis["evidence"]})
-        };
-        let trace = &mut footprint["replanning"];
-        trace["admission_id"] = json!(proof.id);
-        trace["admission_digest"] = json!(proof.content_hash);
-        trace["request_digest"] = proof.data["request"]["request_digest"].clone();
-        trace["base"] = json!(old.active_plan_revision_id);
-        trace["proposal_digest"] = json!(configuration_hash(&json!(change)));
-        trace["added"] = json!([]);
-        trace["changed"] = json!([]);
+        footprint["replanning"] = replanning_trace(engine, root, facts, change, proof)?;
     }
     let preview_hash = configuration_hash(&(
         change,
@@ -148,4 +119,61 @@ pub(super) fn preview(
         restored_executions: vec![],
         reverted_change_id: None,
     })
+}
+
+/// Operator-only selection is not a replan. Preserve the original admission and its
+/// cumulative budget/evidence for the next structural change.
+fn replanning_trace(
+    engine: &Engine,
+    root: &WorkflowHeaderFacts,
+    facts: &mut ChangeFacts,
+    change: &WorkflowChangeSet,
+    proof: &ConfigurationRecord,
+) -> Result<Value> {
+    let old = &root.instance;
+    require(
+        proof.r#type == "workflow_plan_admission"
+            && proof.definition_id == root.record.id
+            && proof.scope == root.record.scope,
+        "计划归属不符",
+    )?;
+    let mut trace = if proof.data["plan_revision_id"] == old.active_plan_revision_id {
+        json!({"iteration":0,"added_total":0,"evidence":{}})
+    } else {
+        let key = json!([root.record.id, old.active_plan_revision_id]).to_string();
+        let prior = facts
+            .row(engine, "workflow_change_for_plan", &key)?
+            .ok_or_else(|| err("storage", "缺少上次计划修订"))?;
+        let basis = &prior.data["preview"]["footprint"]["replanning"];
+        require(
+            basis["iteration"].is_u64() && basis["added_total"].is_u64(),
+            "缺少修订额度记录",
+        )?;
+        json!({"iteration":basis["iteration"],"added_total":basis["added_total"],"evidence":basis["evidence"]})
+    };
+    trace["admission_id"] = json!(proof.id);
+    trace["admission_digest"] = json!(proof.content_hash);
+    trace["request_digest"] = proof.data["request"]["request_digest"].clone();
+    trace["base"] = json!(old.active_plan_revision_id);
+    trace["proposal_digest"] = json!(configuration_hash(&json!(change)));
+    trace["added"] = json!([]);
+    trace["changed"] = json!([]);
+    Ok(trace)
+}
+
+impl Engine {
+    /// The trace an operator's runtime switch leaves in a planned workflow, or None for a
+    /// workflow nobody planned.
+    pub(crate) fn operator_change_trace(
+        &self,
+        root: &WorkflowHeaderFacts,
+        change: &WorkflowChangeSet,
+    ) -> Result<Option<Value>> {
+        let mut facts = self.native_change_facts(root, change)?;
+        let receipt = format!("workflow-plan-admission:{}", root.instance.root_instance_id);
+        let Some(proof) = facts.row(self, "governance", &receipt)? else {
+            return Ok(None);
+        };
+        replanning_trace(self, root, &mut facts, change, &proof).map(Some)
+    }
 }

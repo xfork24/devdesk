@@ -6,6 +6,10 @@ use super::*;
 pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Result<()> {
     gates::validate_response(w, r, prompt)
 }
+/// The manager of the request's own workflow, as the service may see it.
+pub(super) fn manager(w: &Workspace, r: &Value) -> Result<Value> {
+    gates::manager(w, r)
+}
 pub(super) fn validate_retest(
     w: &Workspace,
     r: &Value,

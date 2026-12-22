@@ -66,6 +66,7 @@ pub struct Workspace {
     directory_next: std::sync::atomic::AtomicUsize,
     runtime_reads: runtime_reads::RuntimeReadCache,
     background: background::Background,
+    drain: drain::Drain,
 }
 pub struct RpcOutcome {
     pub value: Value,
@@ -99,6 +100,7 @@ pub(super) fn engine(
 
 #[cfg(test)]
 mod adapter_injection_tests;
+mod drain;
 mod global_discussion;
 #[cfg(test)]
 mod global_discussion_tests;
@@ -178,6 +180,7 @@ impl Workspace {
             directory_next: Default::default(),
             runtime_reads: Default::default(),
             background: Default::default(),
+            drain: Default::default(),
         }))
     }
 }

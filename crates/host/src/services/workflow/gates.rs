@@ -1,6 +1,12 @@
 //! Service interactions are offers of an existing workflow decision. A caller
 //! supplies neither a workflow id nor an operator identity or execution version.
 use super::*;
+mod authority;
+mod notify;
+
+pub(super) fn manager(w: &Workspace, r: &Value) -> Result<Value> {
+    authority::controller(w, r)
+}
 
 fn release(w: &Workspace, r: &Value) -> Result<Value> {
     let root = r["workflows"]
@@ -107,6 +113,11 @@ fn review(view: &Value, d: &Value, role: &str) -> Value {
                         "service":data["contract"]["service"],"version":data["contract"]["version"]});
                 }
                 _ if d["kind"] == "definition" || d["kind"] == "release" => {
+                    if let Some(scope) = d.get("development").filter(|s| s.is_object()) {
+                        // Accepting H1 grants exactly this scope, so the
+                        // signature covers its text.
+                        doc["content"]["development"] = scope.clone();
+                    }
                     let pilot = &plan["pilot"];
                     doc["content"]["pilot"] = json!({"service":plan["service"],"version":plan["version"],
                         "subject":pilot["subject"],"source":pilot["source"],"organization":pilot["organization"],
@@ -150,6 +161,9 @@ fn review_for(r: &Value, view: &Value, d: &Value, role: &str) -> Value {
             .collect::<Vec<_>>();
         doc["content"]["resolutions"] = json!(visible);
     }
+    if d["opinion"].is_object() {
+        doc["content"]["opinion"] = domains::release::opinion::public(&d["opinion"]);
+    }
     doc
 }
 // A previously issued decision may still be pending on upgrade. Compare the
@@ -158,6 +172,15 @@ fn matches_review(r: &Value, view: &Value, d: &Value, role: &str, digest: &Value
     let current = review_for(r, view, d, role);
     if *digest == hash(&current) {
         return true;
+    }
+    if d["opinion"].is_object() {
+        // A prompt issued before opinions existed shows none. One that showed
+        // another opinion is outdated.
+        let mut bare = d.clone();
+        for key in ["opinion", "development"] {
+            bare[key] = Value::Null;
+        }
+        return matches_review(r, view, &bare, role, digest);
     }
     if !matches!(d["kind"].as_str(), Some("acceptance" | "release")) {
         return false;
@@ -287,13 +310,19 @@ pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Res
     let data = &prompt["data"];
     match data["binding"].as_str() {
         Some("decide" | "authorize") => {
-            let view = release(w, r)?;
+            let view = decided(w, r)?;
             let d = open(&view, &data["proof"])?;
             let binding = text(data, "binding")?;
             let signer = role(r, d, binding)?;
+            offered(d, binding)?;
+            if !matches_review(r, &view, d, signer, &data["sha256"]) {
+                return Err(err(
+                    "interaction_closed",
+                    "验收意见或审批稿已变化，请按最新内容决定",
+                ));
+            }
             require(
                 prompt["role"] == signer
-                    && matches_review(r, &view, d, signer, &data["sha256"])
                     && if binding == "authorize" {
                         d["signed"] == true && d["authorization"].is_null()
                     } else {
@@ -365,15 +394,61 @@ fn repair_target<'a>(runtime: &'a Value, gate: &Value) -> Result<&'a str> {
     text(target, "id")
 }
 
-fn manager_repair_pending(recovery: &Value) -> bool {
-    recovery["kind"] == "confirmation_blocked"
-        && recovery["status"] == "needs_manager"
-        && recovery["operation"] == "workflow.step.rework"
-        && recovery["human_required"] != true
+/// The release view with the development scope an H1 acceptance would grant.
+fn decided(w: &Workspace, r: &Value) -> Result<Value> {
+    let mut view = release(w, r)?;
+    for d in view["decisions"].as_array_mut().into_iter().flatten() {
+        if d["kind"] == "definition" && d["data"]["delivery_route"] == "delegated" {
+            d["development"] = authority::development(w, r, d)?;
+            if d["signed"] == true && d["authorization"].is_null() && !authority::granted(r, d) {
+                d["opinion"] = authority::opinion(d);
+            }
+        }
+    }
+    Ok(view)
+}
+
+/// Whether anyone may be asked. A rejected output goes back to the manager, and
+/// a decision that somebody else has already taken is not offered again.
+fn offered(d: &Value, binding: &str) -> Result<()> {
+    let closed = |message: &str| Err(err("interaction_closed", message));
+    if binding == "authorize" {
+        return if d["authorization"].is_object() {
+            closed("研发授权已经给出")
+        } else {
+            Ok(())
+        };
+    }
+    if d["signed"] == true {
+        return closed("本项已经有决定");
+    }
+    if let Some(reason) = d["opinion_error"].as_str() {
+        return Err(err(
+            "storage_busy",
+            format!("验收意见暂时无法核对：{reason}"),
+        ));
+    }
+    if domains::release::opinion::rejects(&d["opinion"]) {
+        return closed("验收意见已变为不接纳，由主管安排返工");
+    }
+    Ok(())
+}
+
+/// Why a waiting decision is with the manager instead of a person.
+fn withheld(d: &Value) -> Option<Value> {
+    let kind = &d["kind"];
+    if let Some(error) = d["opinion_error"].as_str() {
+        return Some(json!({"kind":kind,"reason":error,"items":[]}));
+    }
+    let opinion = &d["opinion"];
+    domains::release::opinion::rejects(opinion).then(|| {
+        let shown = domains::release::opinion::public(opinion);
+        json!({"kind":kind,"reason":"验收意见为不接纳，主管正在安排返工","items":shown["blocking"]})
+    })
 }
 
 fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
-    let mut v = release(w, r)?;
+    let mut v = decided(w, r)?;
     if v["progress"].is_null() {
         let root = r["workflows"][0].as_str().ok_or_else(denied)?;
         let engine = w.project_engine(Some(text(r, "project_id")?))?;
@@ -382,6 +457,7 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     }
     let questions=v["questions"].as_array().ok_or_else(invalid)?.iter().map(|q|
         json!({"text":q["text"],"proof":hash(&(&q["execution_id"],&q["turn_id"],&q["text"]))})).collect::<Vec<_>>();
+    let mut held = Vec::new();
     let mut decisions = Vec::new();
     for d in v["decisions"].as_array().ok_or_else(invalid)? {
         if !active(d) {
@@ -389,20 +465,16 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
         }
         let mut row = json!({"kind":d["kind"],"proof":proof(d),"signed":d["signed"],"authorized":d["authorization"].is_object(),
             "confirmation_id":d["confirmation_id"],"status":d["status"],"contract":d["data"]["contract"],"model_revision":d["data"]["model_revision"],
-            "mode":d["data"]["delivery_route"],"domain":d["data"]["blueprint"]["domain"]});
+            "mode":d["data"]["delivery_route"],"domain":d["data"]["blueprint"]["domain"],
+            "decided_by":d["decided_by"]});
         if d["signed"] != true {
-            // Do not race the supervisor by creating a return-only human
-            // interaction while the controller still owns a bounded repair.
-            if d["audit"]["ready"] == false && d["kind"] == "definition" {
-                let engine = w.project_engine(Some(text(r, "project_id")?))?;
-                let execution = text(d, "execution_id")?;
-                let current = engine.query("query.workflow_instance", &json!({
-                    "project_id":text(r,"project_id")?, "id":text(d,"instance_id")?, "execution_id":execution, "view":"qualification"
-                }), 1)?;
-                if manager_repair_pending(&current["completion_status"][execution]["recovery"]) {
-                    continue;
-                }
+            // Rejected output never reaches a person, whether or not the
+            // manager already has a rework running.
+            if let Some(reason) = withheld(d) {
+                held.push(reason);
+                continue;
             }
+            row["opinion"] = domains::release::opinion::public(&d["opinion"]);
             let signer = role(r, d, "decide")?;
             row["audit_ready"] = d["audit"]["ready"].clone();
             // The exact refusal, so the coordinator and the signer act on the
@@ -415,6 +487,7 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
         } else if d["authorization"].is_null()
             && let Ok(signer) = role(r, d, "authorize")
         {
+            row["development_granted"] = json!(authority::granted(r, d));
             row["document"] = review_for(r, &v, d, signer);
         }
         decisions.push(row);
@@ -451,7 +524,8 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     })
     .unwrap_or_default();
     Ok(
-        json!({"bindings":bindings,"stale_bindings":stale,"progress":v["progress"],"questions":questions,"decisions":decisions,"jobs":jobs}),
+        json!({"bindings":bindings,"stale_bindings":stale,"progress":v["progress"],"questions":questions,"decisions":decisions,"held":held,"jobs":jobs,
+            "controller":authority::controller(w, r)?}),
     )
 }
 /// A private consultation may return only an explicitly exported, completed
@@ -615,13 +689,20 @@ pub(super) fn execute(
         ("authorize", "domain.entity.put")
         | ("decide", "workflow.step.confirm")
         | ("rework", "workflow.step.rework") => (),
+        ("notify", "orchestration.input") => return notify::execute(app, r, target, p),
         _ => return Err(denied()),
     }
-    let view = release(&w, r)?;
+    let view = decided(&w, r)?;
     let gate = open(&view, &p["proof"])?;
+    if binding == "authorize" && authority::granted(r, gate) {
+        // The person who accepted H1 granted the default scope with it.
+        let signer = authority::signer(r, gate)?;
+        return authority::authorize(app, r, target, fixed, p, gate, &signer);
+    }
     let approval = r["decisions"]
         .as_array()
         .and_then(|a| a.last())
+        .cloned()
         .ok_or_else(denied)?;
     let signer = role(
         r,
@@ -642,14 +723,12 @@ pub(super) fn execute(
     {
         return Err(denied());
     }
-    // Older prompts can predate the release preflight. No dispatch has
-    // happened here. Close this offer and let the reducer offer a return
-    // against the same proof instead of retrying an impossible approval.
+    // The output may have been rejected between the answer and now. No dispatch
+    // has happened: close this offer instead of retrying an impossible approval.
     if binding == "decide"
-        && gate["kind"] == "release"
-        && gate["audit"]["ready"] == false
         && gate["status"] == "waiting_confirmation"
         && gate["signed"] != true
+        && (gate["audit"]["ready"] == false || domains::release::opinion::rejects(&gate["opinion"]))
     {
         return Ok(json!({"closed":true,"applied":false}));
     }
@@ -663,85 +742,24 @@ pub(super) fn execute(
             "当前业务定义的试点来源或组织与原申请不符，请退回重审",
         )?;
     }
-    let actor = principal(app, r, text(approval, "subject")?)?;
+    let actor = principal(app, r, text(&approval, "subject")?)?;
     let command = super::super::runner::command(r, target)?;
     let origin = RequestOrigin::Operator(&actor);
-    let (domain, epoch) = w
+    let (_, epoch) = w
         .domain_packages()?
         .project_binding(project)?
         .ok_or_else(denied)?;
     if binding == "authorize" {
-        require(
-            gate["signed"] == true
-                && gate["authorization"].is_null()
-                && gate["data"]["delivery_route"] == "delegated"
-                && fixed["services"][text(&r["input"], "intent")?] == p["service"],
-            "未签署或已有授权",
-        )?;
-        let dest = super::super::registry::destination(&w, r, text(p, "service")?, 1)?;
-        let id = text(gate, "confirmation_id")?;
-        domains::dispatch(
-            app,
-            target,
-            json!({"project_id":project,"domain_id":domain,"epoch":epoch,
-            "entity_id":id,"expected_revision":0,"command_id":command,"type_ref":text(fixed,"type_ref")?,
-            "data":{"root":root,"confirmation":id,"destination":dest,"environment":"managed",
-            "scope":"synthetic_only","kind":"workflow.delegation.authorization"}}),
-            origin,
-        )?;
-        let engine = w.project_engine(Some(project))?;
-        let event_command = format!("delegation-authorized:{id}");
-        let detail = json!({
-            "root_instance_id": root,
-            "instance_id": root,
-            "change": {
-                "kind": "delegation.authorized",
-                "confirmation": id,
-                "destination": dest,
-                "environment": "managed",
-                "scope": "synthetic_only"
-            }
-        });
-        let fingerprint = hash(&(&event_command, &detail));
-        if engine
-            .store
-            .replay_commit(&event_command, &fingerprint)?
-            .is_none()
-        {
-            let event = devdesk_core::concurrency::ResourceKey::new(
-                "event_entry",
-                format!("delegation-authorized:{id}"),
-            );
-            let now_ms = now();
-            let commit = devdesk_core::concurrency::PreparedChangeSet {
-                command_id: event_command,
-                fingerprint,
-                read_set: devdesk_core::concurrency::ReadSet::new(vec![
-                    devdesk_core::concurrency::ResourceVersion {
-                        resource: event.clone(),
-                        revision: 0,
-                    },
-                ])?,
-                changes: vec![devdesk_core::concurrency::ResourceChange {
-                    resource: event,
-                    value: json!({
-                        "target": root,
-                        "kind": "workflow.runtime",
-                        "time": now_ms,
-                        "detail": detail.to_string(),
-                    }),
-                }],
-                result: json!({"authorized": true, "confirmation": id, "destination": dest}),
-                time: now_ms as i64,
-            };
-            let _ = engine.store.commit_changes(&commit)?;
-        }
+        let subject = text(&approval, "subject")?.to_owned();
+        authority::authorize(app, r, target, fixed, p, gate, &subject)?;
     } else {
         if gate["signed"] == true || gate["status"] != "waiting_confirmation" {
             return Err(denied());
         }
         let payload = if binding == "rework" {
-            if approval["action"] != "return"
+            // An answer to the open question of a `needs_decision` opinion goes
+            // back to the step that asked, like a return.
+            if !matches!(approval["action"].as_str(), Some("return" | "answer"))
                 || approval["answer_digest"] != hash(&r["receipt"]["answer"])
             {
                 return Err(denied());
@@ -759,7 +777,7 @@ pub(super) fn execute(
                     root.as_str().ok_or_else(denied)?,
                     gate,
                     answer,
-                    Some(approval),
+                    Some(&approval),
                 )?;
                 (step, reason)
             } else {
@@ -784,6 +802,13 @@ pub(super) fn execute(
             "expected_revision":gate["revision"],"command_id":command,"payload":payload}),
             origin,
         )?;
+        if binding == "decide" {
+            // Only a signature on a document that showed the scope grants it.
+            let shown = approval["sha256"] == hash(&review_for(r, &view, gate, signer));
+            if shown {
+                authority::record(r, gate, text(&approval, "subject")?);
+            }
+        }
     }
     r["signed"] = approval["interaction_id"].clone();
     Ok(json!({"applied":true}))
@@ -964,15 +989,60 @@ mod tests {
         stale["input_digest"] = json!("new");
         assert_ne!(hash(&a), hash(&document(&stale, "approver")));
     }
-}
 
-#[test]
-fn only_actionable_manager_repair_defers_a_blocked_decision() {
-    let mut r = json!({"kind":"confirmation_blocked","status":"needs_manager","operation":"workflow.step.rework","human_required":false});
-    assert!(manager_repair_pending(&r));
-    r["human_required"] = json!(true);
-    assert!(!manager_repair_pending(&r));
-    r["status"] = json!("exhausted");
-    assert!(!manager_repair_pending(&r));
-    assert!(!manager_repair_pending(&Value::Null));
+    fn judged(conclusion: &str, reason: &str) -> Value {
+        let blocking = if conclusion == "reject" {
+            json!([{"id":"E3","reason":reason,"responsible_step":"implement"}])
+        } else {
+            json!([])
+        };
+        json!({"schema_version":1,"decision_point":"acceptance","subject":{},"criteria":[],
+            "blocking":blocking,"deferred":[],"conclusion":conclusion,"reasons":[reason],
+            "reviewers":[],"computed_at":1})
+    }
+
+    #[test]
+    fn a_rejected_output_is_never_offered_and_an_open_offer_is_withdrawn() {
+        let mut d = json!({"kind":"acceptance","signed":false,"opinion":judged("accept","通过")});
+        assert!(withheld(&d).is_none());
+        offered(&d, "decide").unwrap();
+        d["opinion"] = judged("reject", "留验未达标");
+        // Whether a rework is already running is not even asked.
+        let held = withheld(&d).unwrap();
+        assert_eq!(held["items"][0]["responsible_step"], "implement");
+        assert_eq!(offered(&d, "decide").unwrap_err().code, "interaction_closed");
+        // An open question is asked, not withheld.
+        d["opinion"] = judged("needs_decision", "是否含税");
+        assert!(withheld(&d).is_none());
+        // Unreadable now: nobody is asked, and an open offer is kept.
+        d["opinion"] = Value::Null;
+        d["opinion_error"] = json!("存储忙");
+        assert!(withheld(&d).is_some());
+        assert_eq!(offered(&d, "decide").unwrap_err().code, "storage_busy");
+        // Somebody else decided meanwhile.
+        d["signed"] = json!(true);
+        assert_eq!(offered(&d, "decide").unwrap_err().code, "interaction_closed");
+        d["authorization"] = json!({"destination":"p"});
+        assert_eq!(offered(&d, "authorize").unwrap_err().code, "interaction_closed");
+    }
+
+    #[test]
+    fn a_decision_is_bound_to_the_opinion_it_was_made_on() {
+        let (r, view) = (json!({}), json!({}));
+        let mut d = json!({"kind":"definition","input_digest":"a","data":{"summary":"s"},
+            "opinion":judged("accept","通过"),"development":{"included":true,"team":"internal"}});
+        let shown = json!(hash(&review_for(&r, &view, &d, "approver")));
+        assert!(matches_review(&r, &view, &d, "approver", &shown));
+        // Computed again later with the same findings: the same document.
+        d["opinion"]["computed_at"] = json!(2);
+        assert!(matches_review(&r, &view, &d, "approver", &shown));
+        d["opinion"]["reasons"] = json!(["又多了一项说明"]);
+        assert!(!matches_review(&r, &view, &d, "approver", &shown));
+        // A prompt issued before opinions existed is still answered.
+        let mut older = d.clone();
+        older["opinion"] = Value::Null;
+        older["development"] = Value::Null;
+        let old = json!(hash(&review_for(&r, &view, &older, "approver")));
+        assert!(matches_review(&r, &view, &d, "approver", &old));
+    }
 }

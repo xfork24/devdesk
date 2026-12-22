@@ -66,6 +66,14 @@ pub(super) fn issues(
                 "contract 与 verification 的 business_id、service、version 必须完全一致",
             ),
         );
+        // A local operator belongs to no customer organization; whether the
+        // named account is one is checked with the request's own submitter.
+        let pilot = &value["verification"]["pilot"];
+        check(Rule::S5.require(
+            pilot["source"] != crate::services::release::LOCAL_SOURCE
+                || pilot["organization"].is_null(),
+            "试点人员在本机工作台办理时，verification.pilot 写 source=\"host\" 和操作员账号，不写 organization",
+        ));
         check(check_brief(brief, value));
         check(check_baseline_commit(value, extend));
         found.extend(draft_lint::issues(value));

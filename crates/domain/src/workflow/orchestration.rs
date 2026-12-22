@@ -154,6 +154,9 @@ pub struct WorkflowController {
     pub agent_revision_id: Id,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_runtime_binding: Option<AgentRuntimeBinding>,
+    /// The runtime switch this paused manager waits for before it resumes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_change: Option<Id>,
     pub role_ref: Id,
     pub harness_permission_ref: Id,
     pub policy: WorkflowControlPolicy,

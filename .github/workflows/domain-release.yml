@@ -139,6 +139,33 @@ jobs:
           path: ${{ matrix.domain }}.zip
           if-no-files-found: error
 
+  # Every entry workflow of the archives to be released starts and reaches its first unit
+  # of work in each driver mode, planned from the skeleton the package's own skill teaches.
+  driver-modes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    needs: independent-build
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          cache: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: independent-domain-archive-*
+          path: independent
+          merge-multiple: true
+      - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
+      - run: python3 tests/entrypoints/package_driver_modes.py --packages independent --out "$RUNNER_TEMP/driver-modes"
+
   workbench:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -231,7 +258,7 @@ jobs:
     uses: ./.github/workflows/dependency-audit.yml
 
   publish:
-    needs: [release-source, release-audit, core-host, domain-sdk, independent-build, workbench]
+    needs: [release-source, release-audit, core-host, domain-sdk, independent-build, driver-modes, workbench]
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'xfork24/devdesk'
     runs-on: ubuntu-latest
     environment: official-release

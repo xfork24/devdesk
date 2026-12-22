@@ -79,6 +79,105 @@ fn inactive_pilot_requires_drained_calls_and_no_prior_access() -> Result<()> {
     check()
 }
 
+fn local_job() -> Value {
+    let mut job = fixture();
+    job["candidate"]["plan"]["pilot"] =
+        json!({"source":"host","subject":"keeper","ttl_seconds":60});
+    // Two days ago: the signed `ttl_seconds` ran out long since.
+    job["opened_at"] = json!(now() - 2 * 86_400_000);
+    job
+}
+
+#[test]
+fn a_local_pilot_counts_like_an_external_one_and_is_never_hurried() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut job = local_job();
+    let (key, channel) = pilot_spec(&job)?;
+    let file = json!({"file_id":"file","kind":"final","reference":{"sha256":"content"}});
+    let request = |owner: &str| {
+        json!({"id":"first","project_id":"pilot","scope":key,"digest":"candidate","owner":owner,
+            "source":"host","service":"demo.record","version":1,"input":{"name":"trial"},
+            "result":{"name":"trial","detail":"file"},"files":[file],"status":"completed",
+            "created_at":now()})
+    };
+    let spec = json!({"project_id":"pilot","service":"demo.record","version":1});
+    let mut db = Ledger::open(&w)?;
+    let who = |tx: &Tx<'_>, name: &str| {
+        Access::authorize(tx, &Credential::Local(name.into(), true), &spec)
+    };
+    let pilot = db.write(|tx| {
+        tx.put("published", "retained", &json!("previous"))?;
+        tx.put("pilot", &key, &channel)?;
+        // Another operator of the same Host is another person.
+        let other = who(tx, "visitor")?;
+        let refused = bind_request(tx, &other, &mut request(&other.owner)).unwrap_err();
+        assert!(
+            refused.message.contains("keeper") && refused.message.contains("visitor"),
+            "{}",
+            refused.message
+        );
+        who(tx, "keeper")
+    })?;
+    db.write(|tx| {
+        let mut placed = request(&pilot.owner);
+        bind_request(tx, &pilot, &mut placed)?;
+        assert_eq!(placed["pilot_release"], "release");
+        tx.save(&mut placed, "request.completed", json!({}))?;
+        readback(tx, &pilot, &placed)?;
+        let other = who(tx, "visitor")?;
+        download(tx, &other, &placed, &file)
+    })?;
+    assert!(
+        first(&w, &job)?.is_none(),
+        "only the pilot's own download counts"
+    );
+    db.write(|tx| {
+        let placed = tx.load("first")?;
+        download(tx, &pilot, &placed, &file)
+    })?;
+    let evidence = first(&w, &job)?.expect("the local pilot finished the first order");
+    assert_eq!(evidence["downloads"].as_array().unwrap().len(), 1);
+    assert!(evidence.get("executor").is_none(), "a person placed it");
+    job["first"] = evidence;
+    discover(&db.read(), &who(&db.read(), "visitor")?, "candidate")?;
+    assert!(discovered(&w, &job)?.is_none());
+    discover(&db.read(), &pilot, "candidate")?;
+    assert!(discovered(&w, &job)?.is_some());
+    // The channel closed with the first order.
+    assert_eq!(db.read().get("pilot", &key)?, Some(Value::Null));
+    Ok(())
+}
+
+#[test]
+fn a_channel_opened_by_an_earlier_host_stays_the_same_channel() -> Result<()> {
+    let (_, channel) = pilot_spec(&fixture())?;
+    let mut stored = channel.clone();
+    stored["expires_at"] = json!(1);
+    stored.as_object_mut().unwrap().remove("subject");
+    assert!(same_channel(&stored, &channel));
+    stored["owner"] = json!("someone else");
+    assert!(!same_channel(&stored, &channel));
+    Ok(())
+}
+
+#[test]
+fn a_pilot_nobody_can_be_is_refused_before_h1() {
+    let local = json!({"source":"host","subject":"keeper"});
+    let site = json!({"source":"site","organization":"org","subject":"buyer"});
+    let named = |pilot: Value| pilot_mismatch(&local, &pilot);
+    assert!(named(json!({"source":"host","subject":"keeper"})).is_none());
+    let told = named(json!({"source":"host","subject":"张三"})).unwrap();
+    assert!(told.contains("subject=\"keeper\""), "{told}");
+    assert!(named(json!({"source":"host","subject":"keeper","organization":"o"})).is_some());
+    // An operator may name an external pilot; an external client only its own.
+    assert!(named(json!({"source":"site","subject":"buyer"})).is_none());
+    let outside = |pilot: Value| pilot_mismatch(&site, &pilot);
+    assert!(outside(json!({"source":"site","organization":"org","subject":"x"})).is_none());
+    assert!(outside(json!({"source":"site","organization":"other","subject":"x"})).is_some());
+    assert!(outside(json!({"source":"other","organization":"org","subject":"x"})).is_some());
+}
+
 fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     let dir = tempfile::tempdir().unwrap();
     let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
@@ -125,9 +224,6 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     second["id"] = json!("second");
     assert!(db.write(|tx| bind_request(tx, &a, &mut second)).is_err());
     assert!(!matching(&channel, &a, "other"));
-    let mut expired = channel.clone();
-    expired["expires_at"] = json!(0);
-    assert!(!matching(&expired, &a, "candidate"));
     let other = db.write(|tx| {
         let mut different = grant.clone();
         different["organization"] = json!("other");

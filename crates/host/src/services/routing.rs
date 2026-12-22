@@ -10,9 +10,7 @@ fn live(r: &Value, p: &Value) -> Result<()> {
     {
         return Err(err("interaction_closed", "交互已关闭或版本已变化"));
     }
-    if i["expires_at"].as_u64().is_some_and(|v| v <= now())
-        || r["deadline"].as_u64().is_some_and(|v| v <= now())
-    {
+    if i["expires_at"].as_u64().is_some_and(|v| v <= now()) {
         return Err(err("interaction_expired", "待办已过期，不能继续签署"));
     }
     Ok(())

@@ -54,6 +54,29 @@ pub(crate) struct Proposal {
 // Opening a native session advances the catalog clock and can materialize
 // an agent instance. Those runtime identities do not alter the planning grant.
 pub(crate) fn planning_digest(state: &ProjectState, owner: &WorkOwnerFacts) -> String {
+    planning_digest_until(state, owner, u64::MAX)
+}
+
+/// The saved project configuration a planning request was admitted under, when nothing
+/// but the project configuration changed since then.
+pub(crate) fn planning_configuration<'a>(
+    state: &'a ProjectState,
+    owner: &WorkOwnerFacts,
+    request: &Value,
+) -> Option<&'a ConfigurationRecord> {
+    let mut saved = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "project_configuration" && r.definition_id == owner.project)
+        .collect::<Vec<_>>();
+    saved.sort_by_key(|r| std::cmp::Reverse(r.version));
+    saved
+        .into_iter()
+        .find(|r| request["authority_digest"] == planning_digest_until(state, owner, r.version))
+}
+
+/// The authority of a project as it was while `latest` was its newest saved configuration.
+fn planning_digest_until(state: &ProjectState, owner: &WorkOwnerFacts, latest: u64) -> String {
     let authorities = state
         .governance
         .iter()
@@ -65,7 +88,9 @@ pub(crate) fn planning_digest(state: &ProjectState, owner: &WorkOwnerFacts) -> S
                     "work_configuration" => {
                         r.definition_id == owner.id && r.data["execution_only"] != true
                     }
-                    "project_configuration" => r.definition_id == owner.project,
+                    "project_configuration" => {
+                        r.definition_id == owner.project && r.version <= latest
+                    }
                     _ => true,
                 }
         })
@@ -741,6 +766,9 @@ impl Engine {
         command.payload = stored.data["payload"].clone();
         command.payload["workflow_ref"] = request["workflow_ref"].clone();
         command.payload["role_agent_bindings"] = request["role_agent_bindings"].clone();
+        if request["role_runtime_bindings"].is_object() {
+            command.payload["role_runtime_bindings"] = request["role_runtime_bindings"].clone();
+        }
         Ok(Some(Proposal {
             command,
             domain,

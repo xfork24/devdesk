@@ -1,6 +1,11 @@
 //! Scoped pilot and release facts in the same ledger as service submissions.
-//! Only publication mappings are changed. Grants never leave this ledger and
-//! are never copied, prolonged or recreated by a release or a rollback.
+//! Only publication mappings are changed. Grants of clients never leave this
+//! ledger and are never copied, prolonged or recreated by a release or a
+//! rollback; the platform's own first-order grant lives in `pilot_run.rs`.
+//!
+//! The first order counts by who submits it: the signed pilot identity, through
+//! the local workbench or from outside. The channel has no deadline. It closes
+//! when the first order is done or the release is withdrawn.
 use super::*;
 use std::collections::BTreeMap;
 use store::{db_error, decode};
@@ -166,16 +171,105 @@ fn pilot_spec(job: &Value) -> Result<(String, Value)> {
         "service":plan["service"],"version":plan["version"],"release":job["release_id"],
         "digest":job["installed_digest"],"epoch":job["epoch"],"opened_at":job["opened_at"]});
     let key = scope(&channel)?;
+    require(job["opened_at"].is_u64(), "发布缺少试点开放时间")?;
     channel["owner"] = json!(grant_owner(&key, &plan["pilot"])?);
-    channel["expires_at"] = json!(
-        job["opened_at"].as_u64().ok_or_else(invalid)?
-            + plan["pilot"]["ttl_seconds"]
-                .as_u64()
-                .unwrap_or(1800)
-                .clamp(60, 86400)
-                * 1000
-    );
+    // A signed `ttl_seconds` stays readable in older contracts. Nobody is
+    // hurried by it: waiting for a person has no deadline.
+    channel["source"] = plan["pilot"]["source"].clone();
+    channel["subject"] = plan["pilot"]["subject"].clone();
     Ok((key, channel))
+}
+
+/// The same opened channel. One stored by an earlier Host also kept an expiry
+/// and did not name the pilot.
+fn same_channel(stored: &Value, channel: &Value) -> bool {
+    [
+        "project_id",
+        "domain",
+        "service",
+        "version",
+        "release",
+        "digest",
+        "epoch",
+        "opened_at",
+        "owner",
+    ]
+    .iter()
+    .all(|key| stored[*key] == channel[*key])
+}
+
+/// `source` of an operator who works in this Host's own workbench.
+pub(crate) const LOCAL_SOURCE: &str = "host";
+
+/// The operator a local pilot is named after: whoever submitted this request in
+/// the workbench, otherwise the operator this Host was started for.
+fn local_operator(request: &Value) -> String {
+    if request["source"] == LOCAL_SOURCE
+        && let Some(subject) = request["subject"].as_str()
+    {
+        return subject.to_owned();
+    }
+    std::env::var("DEVDESK_OPERATOR_ID").unwrap_or_else(|_| "local-owner".into())
+}
+
+/// A pilot who works in the local workbench holds a Host session, not a grant.
+fn local_pilot(pilot: &Value) -> bool {
+    pilot["source"] == LOCAL_SOURCE && pilot["organization"].is_null()
+}
+
+/// Whether the signed pilot may still act: a live requester grant, or the local
+/// operator.
+fn authorized(tx: &Tx<'_>, key: &str, job: &Value, channel: &Value) -> Result<bool> {
+    if local_pilot(&job["candidate"]["plan"]["pilot"]) {
+        return Ok(true);
+    }
+    Ok(live_grants(tx, key)?.iter().any(|(_, grant)| {
+        grant["role"] == "requester"
+            && grant_owner(key, grant).is_ok_and(|owner| channel["owner"] == owner)
+    }))
+}
+
+/// Why the pilot written into a definition could never submit the first order
+/// of this request, before anyone is asked to sign it.
+pub(crate) fn pilot_refusal(
+    w: &Workspace,
+    request: &str,
+    definition: &Value,
+) -> Result<Option<String>> {
+    let submitted = if std::path::Path::new(&w.global.root())
+        .join("domain-services.sqlite3")
+        .exists()
+    {
+        match Ledger::open(w)?.read().load(request) {
+            Err(error) if error.code == "permission_denied" => Value::Null,
+            other => other?,
+        }
+    } else {
+        Value::Null
+    };
+    Ok(pilot_mismatch(
+        &submitted,
+        &definition["verification"]["pilot"],
+    ))
+}
+
+fn pilot_mismatch(request: &Value, pilot: &Value) -> Option<String> {
+    if pilot["source"] == LOCAL_SOURCE {
+        let operator = local_operator(request);
+        return (!pilot["organization"].is_null() || pilot["subject"] != operator).then(|| {
+            format!(
+                "[S5] 试点人员在本机工作台办理时，verification.pilot 写 source=\"{LOCAL_SOURCE}\"、subject=\"{operator}\"，不写 organization。按当前写法没有人能提交首单"
+            )
+        });
+    }
+    (request["source"].is_string()
+        && request["source"] != LOCAL_SOURCE
+        && (pilot["source"] != request["source"]
+            || pilot["organization"] != request["organization"]))
+        .then(|| {
+            "[S5] verification.pilot 的 source 或 organization 与本次申请的来源不符，首单无法提交"
+                .into()
+        })
 }
 
 pub(crate) fn open(w: &Workspace, job: &Value) -> Result<()> {
@@ -201,13 +295,12 @@ pub(crate) fn open(w: &Workspace, job: &Value) -> Result<()> {
     {
         return Ok(());
     }
-    require(
-        channel["expires_at"].as_u64().is_some_and(|t| t > now()),
-        "试点授权已过期",
-    )?;
     Ledger::open(w)?.write(|tx| {
         let prior = tx.get("pilot", &key)?.unwrap_or(Value::Null);
-        require(prior.is_null() || prior == channel, "试点范围已变化")?;
+        require(
+            prior.is_null() || same_channel(&prior, &channel),
+            "试点范围已变化",
+        )?;
         if prior != channel {
             tx.put("pilot", &key, &channel)?
         }
@@ -240,15 +333,11 @@ pub(super) fn pilot(
     )? && packages.service_catalog(text(p, "project_id")?)?.1 == channel["epoch"])
 }
 fn matching(channel: &Value, a: &Access, digest: &str) -> bool {
-    !a.local
-        && a.role == "requester"
-        && channel["owner"] == a.owner
-        && channel["digest"] == digest
-        && channel["expires_at"].as_u64().is_some_and(|t| t > now())
+    (a.local || a.role == "requester") && channel["owner"] == a.owner && channel["digest"] == digest
 }
 
 fn received(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<()> {
-    if r["status"] != "completed" || a.local || r["owner"] != a.owner {
+    if r["status"] != "completed" || r["owner"] != a.owner {
         return Ok(());
     }
     let Some(channel) = tx.get("pilot", &a.scope)? else {
@@ -286,7 +375,7 @@ fn prior_services(job: &Value) -> impl Iterator<Item = &Value> {
 }
 
 fn publish(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<()> {
-    let mut authorized = false;
+    require(authorized(tx, key, job, channel)?, "首单试点授权已失效")?;
     let grants = live_grants(tx, key)?;
     let identity = &job["candidate"]["plan"]["pilot"];
     for (_, grant) in grants {
@@ -295,11 +384,7 @@ fn publish(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<()> {
                 && grant["organization"] == identity["organization"],
             "首单授权范围已变化",
         )?;
-        if grant["role"] == "requester" && grant_owner(key, &grant)? == channel["owner"] {
-            authorized = true
-        }
     }
-    require(authorized, "首单试点授权已失效")?;
     for old in prior_services(job) {
         let scope = text(old, "scope")?;
         let current = tx.get("published", scope)?.unwrap_or(Value::Null);
@@ -324,16 +409,22 @@ fn publish(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<()> {
 // The submission transaction commits this relation with the request. Retried
 // request keys are resolved before this hook, while a second key is rejected.
 pub(super) fn bind_request(tx: &Tx<'_>, a: &Access, r: &mut Value) -> Result<()> {
-    if a.local {
-        return Ok(());
-    }
     let Some(channel) = tx.get("pilot", &a.scope)?.filter(Value::is_object) else {
         return Ok(());
     };
-    require(
-        matching(&channel, a, text(r, "digest")?) && channel["owner"] == r["owner"],
-        "试点范围已变化",
-    )?;
+    let mine = matching(&channel, a, text(r, "digest")?) && channel["owner"] == r["owner"];
+    if a.local && !mine {
+        return Err(err(
+            "permission_denied",
+            format!(
+                "首单只认已签的试点身份（来源 {}，账号 {}），当前操作员是 {}",
+                channel["source"].as_str().unwrap_or("未知"),
+                channel["subject"].as_str().unwrap_or("未知"),
+                a.subject
+            ),
+        ));
+    }
+    require(mine, "试点范围已变化")?;
     let release = text(&channel, "release")?;
     require(
         tx.get("pilot_request", release)?.is_none(),
@@ -356,9 +447,6 @@ fn bound_pilot(tx: &Tx<'_>, request: &Value, epoch: u64, digest: &str) -> Result
     Ok(channel["release"] == release
         && channel["epoch"] == epoch
         && channel["digest"] == digest
-        && channel["expires_at"]
-            .as_u64()
-            .is_some_and(|expires| expires > now())
         && ["owner", "project_id", "service", "version", "digest"]
             .iter()
             .all(|k| request[*k] == channel[*k])
@@ -469,7 +557,8 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         return Ok(Some(saved));
     }
     require(
-        tx.get("pilot", key)?.as_ref() == Some(channel),
+        tx.get("pilot", key)?
+            .is_some_and(|stored| same_channel(&stored, channel)),
         "试点凭证未生效",
     )?;
     let Some(r) = linked(tx, key, channel)? else {
@@ -574,9 +663,14 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         )?;
         downloads.push(download);
     }
-    let first = json!({"root":r["id"],"entity":r["id"],"request_id":r["id"],"digest":r["digest"],"service":r["service"],
+    let mut first = json!({"root":r["id"],"entity":r["id"],"request_id":r["id"],"digest":r["digest"],"service":r["service"],
             "version":r["version"],"received_at":view["at"],"sha256":sha,"result_sha256":view["result"],
             "downloads":downloads,"verified_at":now()});
+    if let Some(run) = pilot_run::of(tx, release)?
+        && run["request_id"] == r["id"]
+    {
+        first["executor"] = run["executor"].clone();
+    }
     publish(tx, job, key, channel)?;
     tx.put("pilot_first", release, &first)?;
     Ok(Some(first))
@@ -615,9 +709,6 @@ pub(crate) fn restore(w: &Workspace, job: &Value) -> Result<()> {
 
 // A pilot-only listing is not evidence of discovery after publication.
 pub(super) fn discover(tx: &Tx<'_>, a: &Access, digest: &str) -> Result<()> {
-    if a.local {
-        return Ok(());
-    }
     let Some(channel) = tx.get("pending_discovery", &a.scope)? else {
         return Ok(());
     };
@@ -641,9 +732,8 @@ pub(crate) fn discovered(w: &Workspace, job: &Value) -> Result<Option<Value>> {
     let release = text(job, "release_id")?;
     Ledger::open(w)?.write(|tx| {
         require(
-            channel["expires_at"].as_u64().is_some_and(|t| t > now())
-                && tx.get("published", &key)?.as_ref() == Some(&job["installed_digest"]),
-            "正式服务未开放或试点已经过期",
+            tx.get("published", &key)?.as_ref() == Some(&job["installed_digest"]),
+            "正式服务未开放",
         )?;
         let Some(proof) = tx.get("discovery", release)? else {
             return Ok(None);
@@ -652,13 +742,13 @@ pub(crate) fn discovered(w: &Workspace, job: &Value) -> Result<Option<Value>> {
             proof["owner"] == channel["owner"]
                 && proof["digest"] == job["installed_digest"]
                 && tx.get("pilot_first", release)?.as_ref() == Some(&job["first"])
-                && live_grants(tx, &key)?.iter().any(|(_, grant)| {
-                    grant["role"] == "requester"
-                        && grant_owner(&key, grant).is_ok_and(|owner| channel["owner"] == owner)
-                }),
+                && authorized(tx, &key, job, &channel)?,
             "试点取件、正式目录与授权不一致",
         )?;
-        if tx.get("pending_discovery", &key)?.as_ref() == Some(&channel) {
+        if tx
+            .get("pending_discovery", &key)?
+            .is_some_and(|stored| same_channel(&stored, &channel))
+        {
             tx.put("pending_discovery", &key, &Value::Null)?;
         }
         Ok(Some(proof))

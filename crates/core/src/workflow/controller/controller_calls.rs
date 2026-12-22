@@ -12,16 +12,11 @@ use crate::{
 
 const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id，或委托派发回执的 id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
 
-fn preview_recovery_hint(error: &mut Error, pending: Option<&Value>) {
-    if pending
-        .and_then(Value::as_array)
-        .is_some_and(|rows| !rows.is_empty())
-    {
-        error.message.push_str("。预演未改变计划。有新的用户输入等待投递，请结束本轮，下一轮先阅读新消息再决定是否需要变更。");
-    } else if error.message == "评审未被拒绝" {
+fn preview_recovery_hint(error: &mut Error) {
+    if error.message == "评审未被拒绝" {
         error.message.push_str("。不可据此退回上游。已暂停、尚待接纳且自动确认的首轮只读评审，如有具体新反例，可对评审本身一次性调用 workflow.step.rework，reason 引用本轮报告的完整输出 ID 并说明反例。省略 rework、preview_hash、decision_ref。核对结果后恢复调度，独立复审，不能指定结论。");
     } else {
-        error.message.push_str("。预演未改变计划。先核对 workflow.inspect 的当前计划和冻结节点。仅有核验建议时按原计划继续，缺少新依据时不要重复提交同一变更。");
+        error.message.push_str("。预演未改变计划。先核对 workflow.inspect 返回的 possible_actions。核验建议和措辞意见不走计划变更，缺少新依据时不要重复提交同一变更。");
     }
 }
 
@@ -156,8 +151,21 @@ impl Engine {
             .with_authority(authority)?;
         let mut commit = crate::workflow_commits::WorkflowCommit::new(self, method, &c, &context)?;
         commit.witness([version(selected), version(&original)])?;
-        let root = controller
-            .root_instance_id
+        // Whatever the turn wanted to wait for, a person has said something newer.
+        if method == "workflow.controller.wait"
+            && let Some(result) = crate::controller_messages::hand_over(
+                self,
+                &mut commit,
+                &row.id,
+                &mut controller,
+                call,
+            )?
+        {
+            commit.replace_record(&original, row, json!(controller))?;
+            return commit.finish(&fingerprint, result);
+        }
+        let root = controller.root_instance_id.clone();
+        let root = root
             .as_deref()
             .ok_or_else(|| err("not_found", "经理没有工作流根"))?;
         let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
@@ -412,8 +420,12 @@ impl Engine {
             "runnable"
         }
         .into();
+        let carried = crate::controller_progress::carried(&controller.checkpoint);
         controller.checkpoint =
             json!({"summary":summary,"waiting_for":waiting,"turn_id":call.data["turn_id"]});
+        for (key, value) in carried {
+            controller.checkpoint[key] = value;
+        }
         if !watches.is_empty() && status == "waiting" {
             controller.checkpoint["delegations"] =
                 json!(crate::workflow_delegation::observed_watches(
@@ -628,6 +640,8 @@ impl Engine {
                 }
             }
             data["observation_id"] = json!(observed.id);
+            // Sampled once with the result: replaying the receipt never re-reads the inbox.
+            data["waiting_messages"] = crate::controller_messages::waiting_notice(self, &call)?;
             let mut next = call.clone();
             update_record(&mut next, data);
             let mut update = PreparedChangeSet {
@@ -651,7 +665,7 @@ impl Engine {
                 result: json!({"id":call.id}),
                 time: now() as i64,
             };
-            self.observe_plan_result(&next, &mut update)?;
+            self.observe_call_result(&next, &mut update)?;
             if let Err(error) = self.store.commit_changes(&update)
                 && !matches!(error.code.as_str(), "revision_conflict" | "storage_busy")
             {
@@ -660,19 +674,13 @@ impl Engine {
         }
         Ok(())
     }
-    // Keep the counter and the accepted call observation in one transaction.
-    // Duplicate delivery, stale epochs and an expected signature challenge cost
-    // no attempts. Only a committed change or operator action resets the bound.
-    fn observe_plan_result(
+    // Keep the manager's own record and the accepted call observation in one transaction.
+    fn observe_call_result(
         &self,
         call: &ConfigurationRecord,
         update: &mut PreparedChangeSet,
     ) -> Result<()> {
         let data = &call.data;
-        let Some(method) = plan_submission(data) else {
-            return Ok(());
-        };
-        let failed = data["status"] == "failed";
         let selected = one(self.store.as_ref(), "governance", &call.definition_id)?;
         if selected.value.is_none() {
             return Ok(());
@@ -686,6 +694,34 @@ impl Engine {
         {
             return Ok(());
         }
+        let before = json!(controller);
+        self.count_plan_rejection(call, &mut controller)?;
+        if !controller.workspace_only {
+            self.note_manager_call(call, &mut controller)?;
+        }
+        if json!(controller) == before {
+            return Ok(());
+        }
+        update_record(&mut record, json!(controller));
+        update.read_set = update.read_set.clone().merge([version(&selected)])?;
+        update.changes.push(ResourceChange {
+            resource: selected.resource,
+            value: self.store.encode_runtime_record(&record)?,
+        });
+        Ok(())
+    }
+
+    // Duplicate delivery, stale epochs and an expected signature challenge cost
+    // no attempts. Only a committed change or operator action resets the bound.
+    fn count_plan_rejection(
+        &self,
+        call: &ConfigurationRecord,
+        controller: &mut WorkflowController,
+    ) -> Result<()> {
+        let data = &call.data;
+        let Some(method) = plan_submission(data) else {
+            return Ok(());
+        };
         if method == "workflow.start" {
             if controller.planning.is_none() {
                 return Ok(());
@@ -705,19 +741,11 @@ impl Engine {
                 return Ok(());
             }
         }
-        if failed {
+        if data["status"] == "failed" {
             controller.plan_rejections.push(call.id.clone());
-        } else if controller.plan_rejections.is_empty() {
-            return Ok(());
         } else {
             controller.plan_rejections.clear();
         }
-        update_record(&mut record, json!(controller));
-        update.read_set = update.read_set.clone().merge([version(&selected)])?;
-        update.changes.push(ResourceChange {
-            resource: selected.resource,
-            value: self.store.encode_runtime_record(&record)?,
-        });
         Ok(())
     }
 
@@ -957,16 +985,7 @@ impl Engine {
                         "workflow.change.preview" | "workflow.rework.preview"
                     ) && matches!(error.code.as_str(), "blocked" | "invalid_params")
                     {
-                        // Record the hint with the original rejection. Replaying the receipt
-                        // must never re-read the manager's changing inbox.
-                        let pending = one(
-                            self.store.as_ref(),
-                            "controller_pending_inputs",
-                            &call.definition_id,
-                        )
-                        .ok()
-                        .and_then(|page| page.value);
-                        preview_recovery_hint(&mut error, pending.as_ref());
+                        preview_recovery_hint(&mut error);
                     }
                     error
                 })?;
@@ -991,6 +1010,7 @@ impl Engine {
                 {
                     result["service_status"] = status;
                 }
+                self.attach_possible_actions(call, &controller, target, &mut result)?;
                 let request = configuration_hash(&params);
                 let projection = configuration_hash(&result);
                 let key = json!([
@@ -1027,8 +1047,14 @@ impl Engine {
                 Some(actual.instance.root_instance_id.as_str()) == root,
                 "原控制命令跨流程根",
             )?;
+            if previous.value.is_none() {
+                self.require_live_execution(&actual, args)?;
+            }
             id.into()
         };
+        if previous.value.is_none() {
+            self.require_current_preview(&call.definition_id, &controller, &method, args)?;
+        }
         let command = if previous.value.is_some() {
             serde_json::from_value(restored(self, &previous)?.data["command"].clone())
                 .map_err(|e| err("storage", e.to_string()))?
@@ -1107,18 +1133,6 @@ impl Engine {
             &InvocationContext::workflow(actor, Some(controller.project_id))
                 .with_authority(frozen)?,
         )
-        .map_err(|mut error| {
-            if matches!(method.as_str(), "workflow.decision.request" | "workflow.controller.notify" | "workflow.step.rework")
-                && matches!(error.code.as_str(), "blocked" | "not_found" | "conflict" | "invalid_params")
-            {
-                let pending = one(self.store.as_ref(), "controller_pending_inputs", &call.definition_id)
-                    .ok().and_then(|page| page.value);
-                if pending.as_ref().and_then(Value::as_array).is_some_and(|v| !v.is_empty()) {
-                    error.message.push_str("。另有新输入等待投递，请结束本轮。下一轮先阅读新输入并检查当前步骤及版本，不要重复操作已归档的执行。");
-                }
-            }
-            error
-        })
     }
     fn reply_native_controller_calls(&self) -> Result<()> {
         let began = std::time::Instant::now();
@@ -1158,7 +1172,7 @@ impl Engine {
                 )
                 .ok();
             let success = call.data["status"] == "succeeded";
-            let value = if success {
+            let mut value = if success {
                 native_reply_value(
                     call.data["method"].as_str().unwrap_or(""),
                     &call.id,
@@ -1167,6 +1181,14 @@ impl Engine {
             } else {
                 call.data["error"].clone()
             };
+            if let Some(result) = value.as_object_mut()
+                && !call.data["waiting_messages"].is_null()
+            {
+                result.insert(
+                    "waiting_messages".into(),
+                    call.data["waiting_messages"].clone(),
+                );
+            }
             let receipt = ToolReceipt {
                 invocation_id: call.id.clone(),
                 success,
@@ -1321,20 +1343,15 @@ fn plan_submission(data: &Value) -> Option<&str> {
 }
 
 #[test]
-fn preview_recovery_preserves_the_error_and_does_not_leak_queued_input() {
+fn a_refused_preview_says_where_to_look_and_that_remarks_change_no_plan() {
     let mut error = err("blocked", "冻结节点");
-    preview_recovery_hint(&mut error, Some(&json!([{"data":{"input":"private"}}])));
+    preview_recovery_hint(&mut error);
     assert_eq!(error.code, "blocked");
     assert!(error.message.starts_with("冻结节点"));
-    assert!(error.message.contains("结束本轮"));
-    assert!(!error.message.contains("private"));
+    assert!(error.message.contains("possible_actions") && error.message.contains("不走计划变更"));
     let mut error = err("blocked", "评审未被拒绝");
-    preview_recovery_hint(&mut error, None);
+    preview_recovery_hint(&mut error);
     assert!(error.message.contains("不可据此退回上游"));
-    let mut error = err("invalid_params", "missing field");
-    preview_recovery_hint(&mut error, Some(&json!([])));
-    assert!(error.message.contains("按原计划继续"));
-    assert!(!error.message.contains("结束本轮"));
 }
 
 #[test]

@@ -85,6 +85,8 @@ impl Engine {
                     messages.push(recorded.unwrap_or_else(|| json!({"text":text,"sender":sender})));
                 }
             }
+            // The operator's words this turn read while it ran belong to the same place.
+            messages.extend(self.controller_messages_read_in_turn(controller, event)?);
             if input["recovery_reminder"].is_object() {
                 messages.push(json!({
                     "text":"提醒团队主管核对待恢复步骤。",
@@ -165,6 +167,37 @@ impl Engine {
             event["controller_messages"] = json!(messages);
         }
         Ok(())
+    }
+
+    fn controller_messages_read_in_turn(
+        &self,
+        controller: &str,
+        event: &Value,
+    ) -> Result<Vec<Value>> {
+        let (Some(turn), Some(since)) = (event["turn_id"].as_str(), event["time"].as_u64()) else {
+            return Ok(vec![]);
+        };
+        let selected = one(
+            self.store.as_ref(),
+            "controller_user_inputs",
+            &json!([controller, since]).to_string(),
+        )?;
+        let mut messages = vec![];
+        for row in selected
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let row = self.store.restore_runtime_value(row)?;
+            if row["data"]["consumed_turn_id"] == turn
+                && let (Some(id), Some(text)) = (row["id"].as_str(), row["data"]["input"].as_str())
+            {
+                messages.extend(self.controller_input_message(controller, id, text, None)?);
+            }
+        }
+        Ok(messages)
     }
 
     fn controller_message_input_refs(

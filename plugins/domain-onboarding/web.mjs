@@ -14,6 +14,9 @@ import {
   useEffect,
 } from "/assets/devdesk-ui.mjs";
 import {
+  DecisionAuthor,
+  DecisionCard,
+  DecisionOpinion,
   MaterialPicker,
   MaterialDownload,
   WorkflowDelegations,
@@ -316,6 +319,7 @@ function NewMatter({
   const [repositoryName, setRepositoryName] = useState("");
   const [repositoryPrivate, setRepositoryPrivate] = useState(true);
   const [mode, setMode] = useState("none");
+  const [approval, setApproval] = useState("interactive");
 
   const [baseline, setBaseline] = useState(null);
   const [business, setBusiness] = useState("");
@@ -429,6 +433,7 @@ function NewMatter({
             frontend,
             repository_request: repositoryRequest,
             delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
+            ...(approval === "silent" && { approval_mode: approval }),
             ...((packageTitle.trim() && !expanding) || serviceTitle.trim()
               ? {
                   naming: {
@@ -705,8 +710,39 @@ function NewMatter({
             ),
           ),
         ),
+      unified &&
+        !draft &&
+        !report &&
+        h(
+          "label",
+          null,
+          "审批方式",
+          h(
+            "select",
+            {
+              value: approval,
+              disabled,
+              onChange: (e) => {
+                setApproval(e.target.value);
+                changed();
+              },
+            },
+            h("option", { value: "interactive" }, "由我接纳每个必要审批"),
+            h("option", { value: "silent" }, "静默 · 授权主管按验收意见决定"),
+          ),
+        ),
       report && input("day", "示例业务日（可选）", "date"),
     ),
+    unified &&
+      !draft &&
+      !report &&
+      h(
+        "p",
+        null,
+        approval === "silent"
+          ? "提交即由你授权主管代为决定本申请及其研发委托的审批，没有期限，可随时撤销。每次决定都记为主管受托决定，不记为你的签署。"
+          : "每个必要审批都先由平台检查和独立评审给出意见。意见为接纳时才请你决定，首单由试点人员亲手办理，都没有期限。",
+      ),
     expanding &&
       route.params.from_project &&
       baseline?.id === route.params.from_domain &&
@@ -1243,6 +1279,41 @@ function Decision({
       wait(false);
     }
   }
+  const blocked =
+    sent ||
+    (kind === "release" && data.open?.length > 0) ||
+    decision.audit?.ready === false ||
+    (kind === "acceptance" &&
+      holdout?.required &&
+      holdout.state !== "passed") ||
+    (kind === "requirements"
+      ? !view
+      : kind === "definition"
+        ? issues.length > 0 || !decision.audit?.ready
+        : !candidate);
+  // The same card as on the service page and the manager's page. A matter that
+  // runs as a service request is decided in that request's own todo.
+  const undecided =
+    status === "waiting_confirmation" && !decision.signed && !withdrawn;
+  const pending =
+    undecided &&
+    handoff &&
+    typeof decision.accept_result === "boolean" &&
+    label &&
+    decision.execution_id
+      ? h(DecisionCard, {
+          opinion: decision.opinion ?? undefined,
+          actions: ["approve"],
+          acceptLabel: sent ? "确认已提交" : label,
+          busy,
+          blocked,
+          onDecide: confirm,
+        })
+      : undecided && decision.opinion
+        ? h(DecisionOpinion, { opinion: decision.opinion })
+        : undecided && decision.opinion_error
+          ? h("p", { role: "status" }, decision.opinion_error)
+          : null;
   return h(
     "article",
     { style: panel },
@@ -1251,6 +1322,10 @@ function Decision({
       null,
       name,
       " · ",
+      decision.decided_by?.kind === "delegate" &&
+        !withdrawn &&
+        h(DecisionAuthor, { by: decision.decided_by }),
+      decision.decided_by?.kind === "delegate" && !withdrawn ? " · " : "",
       decision.withdrawn
         ? "已撤回"
         : decision.invalidated
@@ -1262,6 +1337,7 @@ function Decision({
               : "待确认",
     ),
     h("p", { style: { whiteSpace: "pre-wrap" } }, data.summary),
+    pending,
     kind === "definition" &&
       h(
         "section",
@@ -1443,35 +1519,6 @@ function Decision({
           "确认撤回本次签署",
         ),
       ),
-
-    handoff &&
-      status === "waiting_confirmation" &&
-      !decision.signed &&
-      !withdrawn &&
-      typeof decision.accept_result === "boolean" &&
-      label &&
-      decision.execution_id &&
-      h(
-        "button",
-        {
-          type: "button",
-          disabled:
-            busy ||
-            sent ||
-            (kind === "release" && data.open?.length > 0) ||
-            decision.audit?.ready === false ||
-            (kind === "acceptance" &&
-              holdout?.required &&
-              holdout.state !== "passed") ||
-            (kind === "requirements"
-              ? !view
-              : kind === "definition"
-                ? issues.length > 0 || !decision.audit?.ready
-                : !candidate),
-          onClick: confirm,
-        },
-        sent ? "确认已提交" : label,
-      ),
     status === "waiting_confirmation" &&
       kind === "requirements" &&
       !decision.signed &&
@@ -1552,6 +1599,55 @@ function Recovery({ request, projectId, record, refresh }) {
         "申请恢复上线前版本",
       ),
     error && h("p", { role: "alert" }, error),
+  );
+}
+/** What the pilot does by hand after the release, exactly as signed in H1. */
+function FirstOrder({ job }) {
+  const { plan } = job.candidate;
+  if (plan.kind !== "service") return null;
+  if (job.first?.executor?.kind === "platform")
+    return h(
+      "p",
+      null,
+      "首单由平台试点执行者按已签输入办理",
+      " · ",
+      h(DecisionAuthor, {
+        by: {
+          kind: "delegate",
+          on_behalf_of: job.first.executor.on_behalf_of,
+        },
+      }),
+    );
+  if (job.state === "awaiting_discovery")
+    return h(
+      "p",
+      { role: "status" },
+      "首单已核验。请试点人员再打开一次服务目录，看到当前版本后完成交接。",
+    );
+  if (job.state !== "awaiting_first") return null;
+  const { pilot, first } = plan;
+  const local = pilot.source === "host" && !pilot.organization;
+  return h(
+    "section",
+    { "aria-label": "首单办理" },
+    h("h4", null, "等待试点人员办理首单"),
+    h(
+      "p",
+      null,
+      (local
+        ? "由本机工作台的操作员 " + pilot.subject + " 办理"
+        : "由 " + pilot.source + " 的试点账号 " + pilot.subject + " 办理") +
+        "。进入项目 " +
+        job.project +
+        " 的「" +
+        plan.service +
+        "」服务页，按下面的约定提交，读取结果并下载全部正式文件。没有期限。",
+    ),
+    h("p", null, "本机工作台提交与外部提交同样认定，只核对提交身份。"),
+    show("约定的首单输入", first.input),
+    first.files?.length > 0 &&
+      h("p", null, "上传文件 " + first.files.map((f) => f.name).join("、")),
+    first.responses?.length > 0 && show("约定的答复", first.responses),
   );
 }
 function nextStep(progress) {
@@ -2578,6 +2674,7 @@ function Case({ request, scope, matter, refreshWork }) {
                 : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
               : "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
           ),
+        job && h(FirstOrder, { job }),
         job && show("签署和执行记录", job),
         job &&
           h(Recovery, {

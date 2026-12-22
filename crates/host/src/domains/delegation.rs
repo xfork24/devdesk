@@ -1132,6 +1132,14 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         }
         return Ok(());
     }
+    // The receiver's provider wait stops the clock. A receiver that cannot be
+    // opened has no wait to report, so the plain deadline still applies.
+    if status != "cancelling"
+        && let Ok(target) = w.project_engine(Some(field(&o["request"], "destination")?))
+        && ledger::hold_for_provider(source, &target, &out)?.revision != out.revision
+    {
+        return Ok(());
+    }
     if status != "cancelling" && now() >= o["deadline"].as_u64().unwrap_or_default() {
         ledger::update(
             source,

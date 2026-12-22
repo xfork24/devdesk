@@ -29,14 +29,15 @@ pub(crate) fn freeze(
     if previous.node_id != next.node_id
         || previous.workflow_instance_id != next.workflow_instance_id
         || !matches!(step.executor, StepExecutor::Agent { .. })
-        || !instance.plan.definitions.values().any(|row| {
-            row.r#type == "tool"
-                && row.data["qualified_name"] == "workflow.outputs.read"
-                && step.access.tool_refs.contains(&row.id)
-        })
     {
         return Ok(());
     }
+    // A role without the read tool gets the draft itself instead of a call it cannot make.
+    let reads_outputs = instance.plan.definitions.values().any(|row| {
+        row.r#type == "tool"
+            && row.data["qualified_name"] == "workflow.outputs.read"
+            && step.access.tool_refs.contains(&row.id)
+    });
 
     let ports = step
         .outputs
@@ -107,6 +108,7 @@ pub(crate) fn freeze(
     }
 
     let mut submitted = None;
+    let mut unparsed = None;
     if ports
         .iter()
         .any(|(_, port)| !checked.contains_key(&port.delivery_ref))
@@ -120,9 +122,12 @@ pub(crate) fn freeze(
             && raw["task_source"]["data"]["source"]["execution_id"] == previous.id
             && raw["task_source"]["data"]["source"]["instance_id"] == previous.workflow_instance_id
             && let Some(reply) = raw["assistant"].as_str()
-            && let Ok(output) = crate::agent_output::agent_output_envelope(reply)
         {
-            submitted = Some(output.value);
+            match crate::agent_output::agent_output_envelope(reply) {
+                Ok(output) => submitted = Some(output.value),
+                Err(_) if !reply.trim().is_empty() => unparsed = Some(reply.to_owned()),
+                Err(_) => {}
+            }
         }
     }
 
@@ -180,11 +185,24 @@ pub(crate) fn freeze(
         );
         row.id = id.clone();
         commit.insert_record(&row)?;
-        drafts.push(json!({"id":id,"name":name,"filename":row.data["filename"],
+        let mut draft = json!({"id":id,"name":name,"filename":row.data["filename"],
             "delivery_ref":row.data["delivery_ref"],"value_digest":row.data["value_digest"],"delivery":row.data["delivery"],
-            "previous_execution_id":previous.id,
-            "read_tool":"workflow.outputs.read","arguments":{"instance_id":next.workflow_instance_id,
-                "ids":[id],"pointer":"","offset":0,"max_bytes":65536}}));
+            "previous_execution_id":previous.id});
+        if reads_outputs {
+            draft["read_tool"] = json!("workflow.outputs.read");
+            draft["arguments"] = json!({"instance_id":next.workflow_instance_id,
+                "ids":[id],"pointer":"","offset":0,"max_bytes":65536});
+        } else {
+            draft["value"] = value.clone();
+        }
+        drafts.push(draft);
+    }
+    // Nothing could be taken apart: the words themselves are still the finished work.
+    if let Some(reply) = unparsed.filter(|_| drafts.is_empty()) {
+        drafts.push(
+            json!({"name":"上一轮未能解析的回复","filename":"上一轮回复.txt",
+            "previous_execution_id":previous.id,"text":reply}),
+        );
     }
     if !drafts.is_empty() {
         next.runtime_context["retry_drafts"] = json!(drafts);

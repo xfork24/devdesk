@@ -60,7 +60,7 @@ pub(super) fn active(tx: &Tx<'_>, w: &Workspace, r: &Value) -> Result<()> {
             .ok_or_else(denied)?;
         require(
             !terminal(&parent)
-                && parent["deadline"].as_u64().is_none_or(|t| t > now())
+                && !deadline::expired(tx, &parent)?
                 && parent["status"] != "cancelling"
                 && parent["organization"] == r["organization"],
             "上级请求已停止",

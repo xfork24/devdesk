@@ -1,0 +1,41 @@
+.decision-card {
+  display: grid;
+  gap: 10px;
+}
+.decision-opinion {
+  border-left: 3px solid #64748b;
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.decision-opinion-accept {
+  border-left-color: #15803d;
+}
+.decision-opinion-reject {
+  border-left-color: #b91c1c;
+}
+.decision-opinion-needs_decision {
+  border-left-color: #b45309;
+}
+.decision-opinion p,
+.decision-opinion ul {
+  margin: 4px 0;
+}
+.decision-opinion table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.decision-opinion th,
+.decision-opinion td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 8px 4px 0;
+}
+.decision-opinion tr[data-verdict="failed"] td:nth-child(2),
+.decision-opinion tr[data-verdict="not_reviewed"] td:nth-child(2) {
+  color: #b91c1c;
+}
+.decision-author-delegate {
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  padding: 0 6px;
+}

@@ -413,6 +413,7 @@ impl Engine {
             .ok_or_else(|| err("storage", "原执行步骤定义缺失"))?;
         let mut failure_source = execution.id.clone();
         let mut output_diagnostic = None;
+        let mut replied: Option<String> = None;
         let mut observed_effect = None;
         let mut input_admission_pending = false;
         let operation = (|| -> Result<()> {
@@ -571,8 +572,15 @@ impl Engine {
                                         if let Some(wait) = next.provider_wait.as_mut() {
                                             wait.attempts = 0;
                                         }
-                                        let assistant =
-                                            observed["assistant"].as_str().unwrap_or("");
+                                        let original = observed["assistant"].as_str().unwrap_or("");
+                                        replied = Some(original.to_owned());
+                                        let completed = self.complete_repair_reply(
+                                            &mut commit,
+                                            resources,
+                                            &next,
+                                            original,
+                                        )?;
+                                        let assistant = completed.as_deref().unwrap_or(original);
                                         let mut result =
                                             match crate::agent_output::agent_output_envelope(
                                                 assistant,
@@ -841,13 +849,21 @@ impl Engine {
                     effect: observed_effect.unwrap_or(ExecutionFailureEffect::Unknown),
                 });
             }
-            self.native_step_failure(
-                &mut next,
-                &json!(error),
-                &failure_source,
-                "实际执行结果未通过原输出合同",
-                ExecutionFailureKind::Business,
-            );
+            let repairing = match &replied {
+                Some(reply) if error.code == "output_invalid" => {
+                    self.request_output_repair(&mut commit, resources, &mut next, &error, reply)?
+                }
+                _ => false,
+            };
+            if !repairing {
+                self.native_step_failure(
+                    &mut next,
+                    &json!(error),
+                    &failure_source,
+                    "实际执行结果未通过原输出合同",
+                    ExecutionFailureKind::Business,
+                );
+            }
         }
         if let Some((turn, diagnostic)) = output_diagnostic {
             commit.record_agent_output_diagnostic(resources, &turn, diagnostic)?;

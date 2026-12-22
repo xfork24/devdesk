@@ -55,8 +55,21 @@ export function createContext({ request_id, input, files, receipt, state }) {
     input: params,
   });
   const observe = () => produce("inspect", work("snapshot"), "读取办理进度");
-  const wait = (stage, delay = 8, details = {}) =>
-    produce("poll", { kind: "wait", seconds: delay }, stage, details);
+  // The Host wakes this request as soon as the workflow, its manager or its
+  // release moves; `seconds` only bounds what none of them reports. `person`
+  // says that somebody outside this request has to act: that wait has no limit.
+  const wait = (stage, delay = 60, { person, ...details } = {}) =>
+    produce(
+      "poll",
+      {
+        kind: "wait",
+        seconds: delay,
+        until: "workflow",
+        ...(person && { person: true }),
+      },
+      stage,
+      details,
+    );
   const text = { type: "string", pattern: "\\S", maxLength: 4000 };
   const prompt = (phase, question, options = [], more = {}) =>
     produce(
@@ -161,7 +174,7 @@ export function createContext({ request_id, input, files, receipt, state }) {
         x.question_id === s.current.question_id &&
         x.model_revision === s.current.model_revision,
     );
-  const gate = (d, approval = false, blocked = "") => {
+  const gate = (d, { authorization = false, note = "" } = {}) => {
     const { document } = d;
     if (!document?.role || !document?.proof)
       return stop("审批稿缺少原决定依据");
@@ -169,8 +182,10 @@ export function createContext({ request_id, input, files, receipt, state }) {
       kind: d.kind,
       role: document.role,
       proof: document.proof,
-      authorization: approval,
-      blocked,
+      authorization,
+      note,
+      opinion: document.content?.opinion,
+      development: authorization ? undefined : d.development,
     };
     return produce(
       "draft",

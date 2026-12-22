@@ -74,7 +74,8 @@ function humanDecision(event: Row): string | undefined {
   if (event.kind === "human.confirmed" || event.kind === "human.rejected")
     return triggerNames[event.kind];
   if (event.kind === "decision.changed" && event.decision_ref) {
-    if (event.status === "approved") return "收到人工确认";
+    if (event.status === "approved")
+      return event.actor?.kind === "delegate" ? "主管受托决定" : "收到人工确认";
     if (event.status === "rejected") return "收到人工退回";
   }
 }

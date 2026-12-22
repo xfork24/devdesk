@@ -25,6 +25,8 @@ mod decision_principals;
 mod improvement_matching;
 #[path = "support/join_amendment.rs"]
 mod join_amendment;
+#[path = "support/manager_actions.rs"]
+mod manager_actions;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
 #[path = "support/provider_waits.rs"]

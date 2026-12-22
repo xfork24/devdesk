@@ -339,5 +339,8 @@ pub(super) fn check_report(
 }
 
 #[cfg(test)]
+#[path = "dispatch_scene.rs"]
+pub(super) mod scene;
+#[cfg(test)]
 #[path = "dispatch_tests.rs"]
 mod tests;

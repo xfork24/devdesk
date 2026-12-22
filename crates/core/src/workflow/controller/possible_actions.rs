@@ -1,0 +1,510 @@
+//! The one computed list of what a manager can do now. Every wake-up and every
+//! `workflow.inspect` carry it: each entry names its operation, the exact arguments to
+//! copy, what the manager itself still has to write and where that comes from. What
+//! cannot move yet is listed with what is missing, who holds it and which event frees it.
+//! The list is advice: every command repeats its own authorization.
+use crate::{
+    platform_facts::one,
+    possible_action_steps::{StepOutlook, StepScene},
+    workflow_commits::WorkflowHeaderFacts,
+    *,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What a refused offer says and at which event head it was refused.
+const REFUSALS: &str = "refusals";
+/// The refusal names the manager's own words, not the state: other words may pass.
+const WORDING_CODES: &[&str] = &["duplicate_repair_action", "invalid_params"];
+/// Refusals that say nothing about the state the manager acted on.
+const TRANSIENT_CODES: &[&str] = &[
+    "storage_busy",
+    "revision_conflict",
+    "resource_pending",
+    "retry_in_progress",
+    "material_seal_unresolved",
+];
+
+pub(crate) struct ManagerActions {
+    /// What the manager receives.
+    pub view: Value,
+    /// Entries the manager has to deal with before it may wait.
+    pub due: usize,
+    /// Entries someone or something else will move.
+    pub held: usize,
+    /// Changes when the offers, the holds or the workflow's own events change.
+    pub basis: String,
+}
+
+/// Which operations this manager may use: its policy and the tools it actually holds.
+pub(crate) struct Allowance<'a> {
+    pub policy: &'a WorkflowControlPolicy,
+    pub tools: Option<BTreeSet<String>>,
+}
+
+impl Allowance<'_> {
+    fn holds(&self, method: &str) -> bool {
+        self.tools
+            .as_ref()
+            .is_none_or(|tools| tools.contains(method))
+    }
+    fn direct(&self, method: &str) -> bool {
+        let operation = crate::controllers::operation(method);
+        self.holds(method)
+            && self.policy.allowed_operations.contains(operation)
+            && !self.policy.human_operations.contains(operation)
+    }
+    /// The policy keeps this operation for a person: the manager asks for the decision.
+    fn needs_person(&self, method: &str) -> bool {
+        let operation = crate::controllers::operation(method);
+        self.policy.allowed_operations.contains(operation)
+            && self.policy.human_operations.contains(operation)
+            && self.direct("workflow.decision.request")
+    }
+
+    /// The entry as this manager may use it, or `None` when it may not use it at all.
+    pub(crate) fn offer(&self, entry: Value) -> Option<Value> {
+        let method = entry["operation"].as_str().unwrap_or_default().to_owned();
+        if self.direct(&method) || (method == "query.workflow_delegation" && self.holds(&method)) {
+            return Some(entry);
+        }
+        if !self.needs_person(&method) {
+            return None;
+        }
+        let arguments = entry["arguments"].clone();
+        let mut asked = entry.clone();
+        asked["operation"] = json!("workflow.decision.request");
+        asked["arguments"] = json!({"instance_id":arguments["instance_id"],
+            "plan_revision_id":arguments["plan_revision_id"],
+            "expected_revision":arguments["expected_revision"],
+            "control_version":arguments["control_version"],
+            "operation":method,"arguments":arguments});
+        asked["fill"]["interaction"] = json!(
+            "写给签署人的说明，七项齐全：title、background、requested_action、completed_work、review_summary、materials、evidence。evidence 至少引用本执行"
+        );
+        asked["fill"]["reason"] = json!("为什么需要这项决定");
+        asked["why"] = json!(format!(
+            "{}。策略规定 {method} 由人决定，先请求决定",
+            entry["why"].as_str().unwrap_or_default()
+        ));
+        Some(asked)
+    }
+}
+
+/// Every argument the entry fixes is the one the call used.
+fn same_call(entry: &Value, method: &str, arguments: &Value) -> bool {
+    fn covers(expected: &Value, actual: &Value) -> bool {
+        match expected {
+            Value::Object(fields) => fields.iter().all(|(key, value)| {
+                covers(value, &actual[key]) || (key == "instance_id" && actual[key].is_null())
+            }),
+            _ => expected == actual,
+        }
+    }
+    entry["operation"] == method && covers(&entry["arguments"], arguments)
+}
+
+fn offer_key(entry: &Value) -> String {
+    configuration_hash(&(&entry["operation"], &entry["arguments"]))
+}
+
+/// Remarks and plan changes are different acts. A remark belongs to the acceptance or to
+/// a repair and leaves the plan alone.
+fn remarks_and_plan(allowance: &Allowance<'_>, root: &WorkflowHeaderFacts) -> Value {
+    let mut value = json!({"remarks":"对产物的意见、核验建议和措辞说明都不改计划。结果可接纳时写进 workflow.step.accept 的 reason。需要修订时写进返工的 reason 或 acceptance_requirements。操作员的澄清由平台随步骤下发，不必转述成新节点。"});
+    if allowance.direct("workflow.change.preview") {
+        let document = &root.instance.plan.document;
+        let reviews: BTreeSet<&str> = document
+            .review_policies
+            .values()
+            .map(|policy| policy.review_step.as_str())
+            .collect();
+        let frozen = document
+            .steps
+            .iter()
+            .filter(|step| {
+                step.confirmation == ConfirmationPolicy::Human
+                    || reviews.contains(step.key.as_str())
+                    || root.instance.steps.iter().any(|execution| {
+                        execution.step == step.key
+                            && execution.status != StepExecutionStatus::Queued
+                    })
+            })
+            .map(|step| step.key.as_str())
+            .collect::<Vec<_>>();
+        value["plan_change"] = json!({"operation":"workflow.change.preview",
+            "arguments":{"instance_id":root.record.id,"plan_revision_id":root.instance.active_plan_revision_id},
+            "fill":{"changeset":"含 plan_revision_id、reason 和 operations。只写要新增或改接的普通步骤"},
+            "only_when":"签署范围内确实缺一个步骤，或依赖接错。必须有上一版计划时还没有的新证据（新完成的产物，或未生效的失败回执）",
+            "cannot_change":frozen});
+    }
+    value
+}
+
+impl Engine {
+    /// The tools a manager session really carries, or `None` while no session is bound.
+    pub(crate) fn manager_tools_held(session: Option<&Session>) -> Option<BTreeSet<String>> {
+        let lock = session?
+            .runtime_binding
+            .as_ref()?
+            .agent_configuration
+            .as_ref()?
+            .integration_lock
+            .as_ref()?;
+        Some(
+            lock.platform_tools
+                .iter()
+                .filter_map(|tool| tool.data["qualified_name"].as_str().map(str::to_owned))
+                .collect(),
+        )
+    }
+
+    /// Computes the list for the whole tree under this manager's root.
+    pub(crate) fn manager_actions(
+        &self,
+        controller_id: &str,
+        controller: &WorkflowController,
+        session: Option<&Session>,
+    ) -> Result<ManagerActions> {
+        let root_id = controller
+            .root_instance_id
+            .as_deref()
+            .ok_or_else(|| err("not_found", "尚未启动流程"))?;
+        let _scope = self.store.advisory_read_scope();
+        let root = WorkflowHeaderFacts::read(self, root_id)?;
+        let allowance = Allowance {
+            policy: &controller.policy,
+            tools: Self::manager_tools_held(session),
+        };
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root_id)?;
+        let commands = driver.value.as_ref().is_none_or(|row| {
+            agent_driver(&row["data"]["mode"]) && row["data"]["controller_id"] == controller_id
+        });
+        let delegations = crate::possible_action_delegations::read(self, root_id)?;
+        let approvals: BTreeMap<String, Value> = self
+            .controller_step_approvals(root_id)?
+            .into_iter()
+            .filter_map(|gate| {
+                let id = gate["arguments"]["execution_id"].as_str()?.to_owned();
+                Some((id, gate))
+            })
+            .collect();
+        let (mut offers, mut waiting, mut later) = (vec![], vec![], vec![]);
+        let mut cursor = String::new();
+        loop {
+            let page = self.native_workflow_members(root_id, &cursor)?;
+            let Some(last) = page.last() else { break };
+            cursor.clone_from(last);
+            for id in page {
+                let member = if id == root_id {
+                    WorkflowHeaderFacts {
+                        record: root.record.clone(),
+                        instance: root.instance.clone(),
+                        header: root.header.clone(),
+                    }
+                } else {
+                    WorkflowHeaderFacts::read(self, &id)?
+                };
+                if !commands || !self.member_entries(&member, &allowance, &mut offers)? {
+                    continue;
+                }
+                let covered = self.member_segment_nodes(
+                    &member,
+                    driver.value.as_ref(),
+                    controller_id,
+                    controller,
+                )?;
+                let scene = StepScene {
+                    engine: self,
+                    member: &member,
+                    covered: &covered,
+                    approvals: &approvals,
+                    delegations: &delegations,
+                };
+                let mut phases = BTreeSet::new();
+                for execution in &member.instance.steps {
+                    match scene.outlook(execution)? {
+                        StepOutlook::Settled => {}
+                        StepOutlook::Later(item) => later.push(item),
+                        StepOutlook::Held(item) => waiting.push(item),
+                        StepOutlook::Open { entries, held } => {
+                            let mut usable = false;
+                            for entry in entries {
+                                if let Some(phase) = entry["phase"].as_str()
+                                    && !phases.insert(phase.to_owned())
+                                {
+                                    usable = true;
+                                    continue;
+                                }
+                                if let Some(entry) = allowance.offer(entry) {
+                                    usable = true;
+                                    offers.push(entry);
+                                }
+                            }
+                            if !usable {
+                                waiting.push(held);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for entry in delegations.entries(self, &root)? {
+            if let Some(entry) = allowance.offer(entry) {
+                offers.push(entry);
+            }
+        }
+        waiting.extend(delegations.waiting());
+        let head = one(self.store.as_ref(), "workflow_root_event", root_id)?.revision;
+        let refused = withhold_refused(controller, head, &mut offers);
+        let due = offers
+            .iter()
+            .filter(|entry| entry["optional"] != true)
+            .count();
+        let mut view = json!({"available":offers,"waiting":waiting});
+        if !later.is_empty() {
+            view["later"] = json!(later);
+        }
+        if !refused.is_empty() {
+            view["refused"] = json!(refused);
+        }
+        if commands {
+            view["not_a_plan_change"] = remarks_and_plan(&allowance, &root);
+        }
+        view["wait"] = json!({"operation":"workflow.controller.wait",
+            "arguments":{"instance_id":root_id,"plan_revision_id":root.instance.active_plan_revision_id,
+                "delivery_id":controller.delivery_id},
+            "fill":{"summary":"本轮处理了什么，在等什么"},
+            "only_when":if due == 0 {"现在就登记，然后结束本轮"} else {"available 逐项处理完之后"}});
+        view["instruction"] = json!(
+            "这是现在允许的全部动作。arguments 原样照抄，只补 fill 列出的字段。waiting 里的事项由 unblocked_by 所写的事件唤醒，不要催办、预演或重试。refused 里的调用在状态变化前会被再次拒绝。"
+        );
+        let held = view["waiting"].as_array().map_or(0, Vec::len);
+        let keys = view["available"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(offer_key)
+            .collect::<Vec<_>>();
+        let basis = configuration_hash(&(head, keys, held));
+        Ok(ManagerActions {
+            view,
+            due,
+            held,
+            basis,
+        })
+    }
+
+    /// Entries of the instance itself. Returns whether its steps are worth listing.
+    fn member_entries(
+        &self,
+        member: &WorkflowHeaderFacts,
+        allowance: &Allowance<'_>,
+        offers: &mut Vec<Value>,
+    ) -> Result<bool> {
+        let instance = &member.instance;
+        if instance.cancel_requested
+            || matches!(
+                instance.status,
+                StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+            )
+        {
+            return Ok(false);
+        }
+        let arguments = json!({"instance_id":member.record.id,
+            "plan_revision_id":instance.active_plan_revision_id,
+            "expected_revision":member.record.revision,"control_version":instance.control_version});
+        if instance.paused {
+            offers.extend(allowance.offer(json!({"kind":"resume","operation":"workflow.resume",
+                "instance_id":member.record.id,"arguments":arguments,"optional":true,
+                "why":"流程已暂停，步骤不会派发。只在暂停是你为处理本流程而发起时恢复。操作员的暂停由操作员恢复"})));
+        } else if self.native_completion_ready(member)? {
+            offers.extend(allowance.offer(
+                json!({"kind":"complete","operation":"workflow.complete",
+                    "instance_id":member.record.id,"arguments":arguments,
+                    "why":"全部步骤已接纳，完成条件已满足"}),
+            ));
+        }
+        Ok(true)
+    }
+
+    fn member_segment_nodes(
+        &self,
+        member: &WorkflowHeaderFacts,
+        driver: Option<&Value>,
+        controller_id: &str,
+        controller: &WorkflowController,
+    ) -> Result<BTreeSet<Id>> {
+        let Some(driver) = driver else {
+            return Ok(BTreeSet::new());
+        };
+        let covered = one(
+            self.store.as_ref(),
+            "workflow_delegated_nodes",
+            &json!([
+                member.record.id,
+                driver["id"],
+                member.instance.active_plan_revision_id,
+                controller_id,
+                controller.epoch,
+                driver["data"]["epoch"]
+            ])
+            .to_string(),
+        )?;
+        serde_json::from_value(
+            covered
+                .value
+                .ok_or_else(|| err("storage", "流程委托范围缺失"))?,
+        )
+        .map_err(|error| err("storage", error.to_string()))
+    }
+
+    /// Remembers an offer the platform refused, so that the same state is not offered
+    /// the same call again. The controller's own record keeps it across restarts.
+    pub(crate) fn remember_refused_offer(
+        &self,
+        controller_id: &str,
+        controller: &mut WorkflowController,
+        method: &str,
+        arguments: &Value,
+        error: &Value,
+    ) -> Result<()> {
+        let code = error["code"].as_str().unwrap_or_default();
+        if TRANSIENT_CODES.contains(&code) || controller.root_instance_id.is_none() {
+            return Ok(());
+        }
+        let actions = self.manager_actions(controller_id, controller, None)?;
+        let Some(entry) = actions.view["available"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| same_call(entry, method, arguments))
+        else {
+            return Ok(());
+        };
+        let root = controller.root_instance_id.as_deref().unwrap_or_default();
+        let head = one(self.store.as_ref(), "workflow_root_event", root)?.revision;
+        let key = offer_key(entry);
+        let mut kept = controller.checkpoint[REFUSALS]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        kept.retain(|row| row["head"] == head && row["offer"] != key);
+        kept.push(json!({"offer":key,"head":head,"code":code,"message":error["message"]}));
+        if !controller.checkpoint.is_object() {
+            controller.checkpoint = json!({});
+        }
+        controller.checkpoint[REFUSALS] = json!(kept);
+        Ok(())
+    }
+}
+
+/// Takes the refused offers out of the list while nothing has changed since.
+fn withhold_refused(
+    controller: &WorkflowController,
+    head: u64,
+    offers: &mut Vec<Value>,
+) -> Vec<Value> {
+    let mut withheld = vec![];
+    for refusal in controller.checkpoint[REFUSALS]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["head"] == head)
+    {
+        let Some(index) = offers
+            .iter()
+            .position(|entry| offer_key(entry) == refusal["offer"])
+        else {
+            continue;
+        };
+        let wording = WORDING_CODES.contains(&refusal["code"].as_str().unwrap_or_default());
+        if wording && offers[index]["fill"].is_object() {
+            offers[index]["last_refusal"] = refusal["message"].clone();
+            continue;
+        }
+        let entry = offers.remove(index);
+        withheld.push(json!({"operation":entry["operation"],"step":entry["step"],
+            "execution_id":entry["execution_id"],"code":refusal["code"],"message":refusal["message"],
+            "unblocked_by":"流程出现新的步骤结果、材料、决定或操作员消息"}));
+    }
+    withheld
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(fill: bool) -> Value {
+        let mut entry = json!({"operation":"workflow.step.retry","step":"check","execution_id":"run",
+            "arguments":{"instance_id":"root","execution_id":"run","expected_step_revision":4}});
+        if fill {
+            entry["fill"] = json!({"reason":"…"});
+        }
+        entry
+    }
+    fn refused(entry: &Value, head: u64, code: &str) -> WorkflowController {
+        let mut controller: WorkflowController = serde_json::from_value(json!({
+            "project_id":"p","owner_id":"o","root_instance_id":"root","agent_revision_id":"a","role_ref":"r",
+            "harness_permission_ref":"h","policy":WorkflowControlPolicy::default(),"policy_digest":"d",
+            "session_id":null,"epoch":1,"status":"active","event_cursor":1,"wakeup_turns":0,"reason":"","bootstrap_epoch":1
+        }))
+        .unwrap();
+        controller.checkpoint = json!({"refusals":[{"offer":offer_key(entry),"head":head,"code":code,"message":"拒绝原因"}]});
+        controller
+    }
+
+    #[test]
+    fn a_refused_call_is_withheld_until_something_changes() {
+        let mut offers = vec![entry(true)];
+        let controller = refused(&offers[0], 7, "blocked");
+        let withheld = withhold_refused(&controller, 7, &mut offers);
+        assert!(offers.is_empty());
+        assert_eq!(withheld[0]["message"], "拒绝原因");
+        let mut offers = vec![entry(true)];
+        assert!(withhold_refused(&controller, 8, &mut offers).is_empty());
+        assert_eq!(offers.len(), 1, "a new event offers it again");
+    }
+
+    #[test]
+    fn a_refusal_of_the_managers_wording_keeps_the_offer_and_quotes_it() {
+        let mut offers = vec![entry(true)];
+        let controller = refused(&offers[0], 7, "duplicate_repair_action");
+        assert!(withhold_refused(&controller, 7, &mut offers).is_empty());
+        assert_eq!(offers[0]["last_refusal"], "拒绝原因");
+    }
+
+    #[test]
+    fn only_a_call_with_the_offered_arguments_counts_as_the_offer() {
+        let offered = entry(true);
+        let mut call =
+            json!({"execution_id":"run","expected_step_revision":4,"reason":"具体的修复动作"});
+        assert!(same_call(&offered, "workflow.step.retry", &call));
+        assert!(!same_call(&offered, "workflow.step.rework", &call));
+        call["expected_step_revision"] = json!(3);
+        assert!(
+            !same_call(&offered, "workflow.step.retry", &call),
+            "a stale revision is the caller's mistake, not the state's"
+        );
+    }
+
+    #[test]
+    fn policy_and_tools_decide_what_is_offered_and_what_a_person_decides() {
+        let mut policy = WorkflowControlPolicy::default();
+        let offered = |policy: &WorkflowControlPolicy, tools: Option<&[&str]>| {
+            Allowance {
+                policy,
+                tools: tools.map(|names| names.iter().map(|name| name.to_string()).collect()),
+            }
+            .offer(entry(true))
+        };
+        assert!(offered(&policy, None).is_some());
+        assert!(offered(&policy, Some(&["workflow.inspect"])).is_none());
+        policy.human_operations.insert("retry".into());
+        let asked = offered(&policy, None).unwrap();
+        assert_eq!(asked["operation"], "workflow.decision.request");
+        assert_eq!(asked["arguments"]["operation"], "workflow.step.retry");
+        assert_eq!(asked["arguments"]["arguments"]["execution_id"], "run");
+        policy.allowed_operations.remove("retry");
+        assert!(offered(&policy, None).is_none());
+    }
+}

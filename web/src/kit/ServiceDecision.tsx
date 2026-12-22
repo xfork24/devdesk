@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
+import { DecisionCard } from "./DecisionOpinion";
 
 const labels: Record<string, string> = {
   input: "补充说明",
@@ -21,6 +22,18 @@ const labels: Record<string, string> = {
   refuted: "反例推翻了假设",
   conditional: "需满足条件",
   insufficient: "依据不足",
+  implementation: "退回实现",
+  model: "退回业务设计",
+  target: "退回到",
+  retest: "复测用例",
+};
+
+type Props = {
+  item: Row;
+  request: Request;
+  scope: Row;
+  busy: boolean;
+  submit: (payload: Row) => Promise<void>;
 };
 
 /** How an answer field is edited: free text, a fixed choice, a table of
@@ -48,6 +61,21 @@ export function ServiceProgress({ item }: { item: Row }) {
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {p.held?.map((row: Row, index: number) => (
+        <div key={index} role="status">
+          <p>{row.reason}</p>
+          <ul>
+            {row.items?.map((item: Row) => (
+              <li key={item.id}>
+                {item.reason}
+                {item.responsible_step
+                  ? "（" + item.responsible_step + "）"
+                  : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {p.milestones?.length > 0 && <p>已完成 {p.milestones.join("、")}</p>}
       {p.changes?.length > 0 && <p>本版变更 {p.changes.join("、")}</p>}
       {p.open_questions?.length > 0 && (
@@ -89,19 +117,83 @@ export function ServiceProgress({ item }: { item: Row }) {
   );
 }
 
-export function ServiceDecision({
-  item,
-  request,
-  scope,
-  busy,
-  submit,
-}: {
-  item: Row;
-  request: Request;
-  scope: Row;
-  busy: boolean;
-  submit: (payload: Row) => Promise<void>;
-}) {
+/** A pending signature that carries the platform's opinion. */
+function OpinionDecision({ item, busy, submit }: Props) {
+  const [attempt] = useState(() => crypto.randomUUID());
+  const i = item.interaction;
+  const properties: Row = i.schema?.properties ?? {};
+  const file = item.files?.find((f: Row) => f.file_id === i.data.file_id);
+  return (
+    <section aria-label={i.data.label}>
+      <h4>
+        {i.data.label} · {labels[i.role] ?? i.role}
+      </h4>
+      <p>{i.data.question}</p>
+      <DecisionCard
+        opinion={i.data.opinion}
+        grants={i.data.grants}
+        actions={i.actions}
+        acceptLabel={i.data.accept_label}
+        reasonLabel="审批意见"
+        busy={busy}
+        fields={
+          <>
+            {properties.target && (
+              <label>
+                {labels.target}
+                <select name="target">
+                  {properties.target.enum.map((v: string) => (
+                    <option key={v} value={v}>
+                      {labels[v] ?? v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {properties.retest && (
+              <label>
+                {labels.retest}（可选，JSON）
+                <textarea name="retest" rows={4} />
+              </label>
+            )}
+          </>
+        }
+        evidence={
+          <p>
+            送审稿 {file?.name ?? ""} · SHA-256 {i.data.sha256}
+          </p>
+        }
+        onDecide={async (action, reason, form) => {
+          const answer: Row = reason ? { reason } : {};
+          if (action === "return") {
+            const target = form.get("target");
+            if (target) answer.target = target;
+            const retest = String(form.get("retest") ?? "").trim();
+            if (retest) answer.retest = JSON.parse(retest);
+          }
+          await submit({
+            interaction_id: i.interaction_id,
+            revision: i.revision,
+            action,
+            command_id: attempt + "-" + action,
+            answer,
+            sha256: i.data.sha256,
+          });
+        }}
+      />
+    </section>
+  );
+}
+
+export function ServiceDecision(props: Props) {
+  return props.item.interaction.data?.opinion ? (
+    <OpinionDecision {...props} />
+  ) : (
+    <InteractionForm {...props} />
+  );
+}
+
+function InteractionForm({ item, request, scope, busy, submit }: Props) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [attempt] = useState(() => crypto.randomUUID());

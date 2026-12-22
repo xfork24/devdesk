@@ -57,6 +57,26 @@ impl Rule {
     }
 }
 
+/// The registered rules of one group, in the order they are reported.
+pub(super) fn group(name: &'static str) -> impl Iterator<Item = &'static Value> {
+    REGISTRY["rules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(move |rule| rule["group"] == name)
+}
+
+/// The registry row of a rule id, or null for an id it does not list.
+pub(super) fn rule_row(id: &str) -> &'static Value {
+    static NONE: Value = Value::Null;
+    REGISTRY["rules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|rule| rule["id"] == id)
+        .unwrap_or(&NONE)
+}
+
 /// What the platform really accepts in one call of a material operation, or
 /// null for a name the platform does not have.
 pub(super) fn platform_operation(name: &str) -> &'static Value {

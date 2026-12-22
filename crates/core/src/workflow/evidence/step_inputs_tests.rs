@@ -214,3 +214,15 @@ fn recorded_read_refusals_are_answered_by_the_context() {
     assert_eq!(count("独立留验材料不可作为普通分析输入"), 2);
     assert!(guide["sealed_materials"].is_string());
 }
+
+/// The published runtime context is a closed object: what a step is told must be declared.
+#[test]
+fn the_published_context_declares_what_a_step_is_told() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../../../../../schemas/rpc.schema.json")).unwrap();
+    let context = &schema["$defs"]["WorkflowRuntimeContext"];
+    assert_eq!(context["additionalProperties"], false);
+    for field in ["step_inputs", "clarifications"] {
+        assert_eq!(context["properties"][field]["type"], "object", "{field}");
+    }
+}

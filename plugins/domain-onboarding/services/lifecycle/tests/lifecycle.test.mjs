@@ -20,3 +20,100 @@ test("未知阶段失败", () => {
   const out = service({ request_id: "r1", input, files: [], receipt: null, state: { phase: "nope", studies: [], findings: [], history: [] } });
   assert.equal(out.effect.kind, "fail");
 });
+
+const opinion = (conclusion, reasons = ["平台检查全部通过"]) => ({
+  conclusion, reasons, criteria: [], blocking: [], deferred: [],
+});
+const h1 = (more = {}) => ({
+  kind: "definition", proof: "p1", signed: false, status: "waiting_confirmation",
+  contract: { service: "demo.s", version: 1 }, model_revision: 1, mode: "delegated",
+  document: { role: "approver", proof: "p1", content: { opinion: opinion("accept"), development: { included: true } } },
+  development: { included: true }, ...more,
+});
+const snapshot = (more = {}) => ({
+  progress: { status: "running" }, bindings: ["software-development.package-delivery"], stale_bindings: [],
+  questions: [], decisions: [], held: [], jobs: [], controller: { status: "active", run_state: "waiting" }, ...more,
+});
+const base = () => ({
+  phase: "inspect", studies: [], findings: [], history: [], milestones: [], model_revision: 1, changes: [], root: "e1",
+});
+const step = (state, receipt) => service({ request_id: "r1", input, files: [], receipt, state });
+
+test("意见为接纳时只问一次：接纳、退回或要求说明，并写明接纳同时授权研发", () => {
+  const sealed = step(base(), snapshot({ decisions: [h1()] }));
+  assert.equal(sealed.effect.kind, "file");
+  const asked = step(sealed.state, { file_id: "f", sha256: "s" });
+  assert.deepEqual(asked.effect.actions, ["approve", "return", "explain"]);
+  assert.equal(asked.effect.data.opinion.conclusion, "accept");
+  assert.equal(asked.effect.data.accept_label, "接纳并授权研发");
+  assert.match(asked.effect.data.grants, /公开说明和合成样例/);
+  const explained = step(asked.state, { action: "explain", answer: { reason: "为什么" } });
+  assert.equal(explained.effect.operation, "askManager");
+  assert.equal(step(explained.state, { sent: true }).effect.operation, "snapshot");
+  const accepted = step(asked.state, { action: "approve", answer: {} });
+  assert.equal(accepted.effect.operation, "approveDefinition");
+});
+
+test("意见为不接纳时没有待办，写明由主管返工", () => {
+  const held = [{ kind: "acceptance", reason: "验收意见为不接纳，主管正在安排返工", items: [] }];
+  const out = step(base(), snapshot({ held }));
+  assert.equal(out.effect.kind, "wait");
+  assert.equal(out.effect.until, "workflow");
+  assert.match(out.progress.stage, /H2 验收意见为不接纳/);
+  assert.equal(out.effect.person, undefined);
+});
+
+test("需要决定的意见列出问题，答复交回原步骤，不能直接接纳", () => {
+  const open = h1();
+  open.document.content.opinion = opinion("needs_decision", ["金额含税还是不含税"]);
+  const sealed = step(base(), snapshot({ decisions: [open] }));
+  const asked = step(sealed.state, { file_id: "f", sha256: "s" });
+  assert.deepEqual(asked.effect.actions, ["answer", "return", "explain"]);
+  assert.match(asked.effect.data.question, /金额含税还是不含税/);
+  const answered = step(asked.state, { action: "answer", answer: { reason: "含税" } });
+  assert.equal(answered.effect.operation, "returnStep");
+  assert.equal(answered.effect.input.reason, "含税");
+});
+
+test("接纳 H1 后直接登记默认范围的授权，更大的范围才另行询问", () => {
+  const signed = h1({ signed: true, status: "completed", confirmation_id: "c", authorized: false });
+  const granted = step(base(), snapshot({ decisions: [{ ...signed, development_granted: true }] }));
+  assert.equal(granted.effect.operation, "authorize");
+  const wider = { ...signed, document: { role: "developer_authorizer", proof: "p1", content: { opinion: opinion("accept") } } };
+  const sealed = step(base(), snapshot({ decisions: [wider] }));
+  const asked = step(sealed.state, { file_id: "f", sha256: "s" });
+  assert.equal(asked.effect.data.binding, "authorize");
+  assert.equal(asked.effect.data.accept_label, undefined);
+});
+
+test("步骤失败后等主管的下一个状态，不数次数，也不让人点重试", () => {
+  let state = base();
+  for (let i = 0; i < 20; i++) {
+    const out = step(state, snapshot({ progress: { status: "failed" } }));
+    assert.equal(out.effect.until, "workflow");
+    assert.equal(out.effect.person, undefined);
+    assert.doesNotMatch(JSON.stringify(out.progress), /点击/);
+    state = { ...out.state, phase: "inspect" };
+  }
+  const stopped = step(base(), snapshot({
+    progress: { status: "failed" }, controller: { status: "paused", run_state: "", reason: "额度用尽" },
+  }));
+  assert.equal(stopped.effect.person, true);
+  assert.match(stopped.progress.waiting_for, /恢复主管.*额度用尽/s);
+});
+
+test("落后于技术结论的签署稿交给主管更新，只通知一次", () => {
+  const state = { ...base(), model_revision: 2 };
+  const told = step(state, snapshot({ decisions: [h1()] }));
+  assert.equal(told.effect.operation, "askManager");
+  assert.match(told.effect.input.message, /第 2 版/);
+  const waited = step({ ...told.state, phase: "inspect" }, snapshot({ decisions: [h1()] }));
+  assert.equal(waited.effect.kind, "wait");
+});
+
+test("等待试点首单由人办理，没有期限", () => {
+  const signed = { ...h1({ signed: true, authorized: true, confirmation_id: "c" }), mode: "delegated" };
+  const out = step(base(), snapshot({ decisions: [signed], jobs: [{ state: "awaiting_first" }] }));
+  assert.equal(out.effect.person, true);
+  assert.equal(out.progress.release_status, "awaiting_first");
+});

@@ -2,6 +2,7 @@
 //! It grants a durable original Session/input intent before Host materialization.
 use crate::{
     concurrency::*,
+    controller_progress::Idle,
     governance::record,
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
@@ -675,6 +676,12 @@ impl Engine {
                         .as_ref()
                         .and_then(Value::as_array)
                         .ok_or_else(|| err("storage", "原用户输入页缺失"))?;
+                    // Read by a turn whose reply never arrived: they are still unread.
+                    let unread = crate::controller_messages::undelivered(
+                        self,
+                        &mut commit,
+                        &mut controller,
+                    )?;
                     if controller.workspace_only && users.is_empty() {
                         if commit.has_changes() {
                             let fp = configuration_hash(&(
@@ -777,69 +784,69 @@ impl Engine {
                         && !bootstrap
                         && events.is_empty()
                         && users.is_empty()
+                        && unread.is_empty()
                         && review_feedback.is_empty()
                         && !deadline;
                     let mut recovery_reminder = None;
                     let mut dispatch_reminder = vec![];
-                    let mut dispatch_stalled = false;
+                    let mut again = false;
+                    let mut after_turn = None;
+                    let ended = latest.value.as_ref().filter(|turn| {
+                        turn["status"] == "completed"
+                            && controller.wait_turn_id.as_deref() != turn["id"].as_str()
+                    });
+                    if let Some(turn) = latest
+                        .value
+                        .as_ref()
+                        .filter(|turn| turn["status"] == "completed")
+                    {
+                        self.settle_event_delivery(&mut commit, &row.id, &controller, turn)?;
+                    }
                     if no_wakeup
                         && controller.run_state != "needs_attention"
-                        && let Some(root_id) = controller.root_instance_id.as_deref()
-                        && let Some(turn) = &latest.value
-                        && turn["status"] == "completed"
-                        && controller.wait_turn_id.as_deref() != turn["id"].as_str()
+                        && let Some(root_id) = controller.root_instance_id.clone()
+                        && let Some(turn) = ended
                     {
-                        let root = WorkflowHeaderFacts::read(self, root_id)?;
-                        let (mut pending, exhausted) =
-                            self.workflow_recovery_attention(&mut commit, &root, false)?;
-                        self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
-                        pending.sort_unstable();
-                        let dispatch =
-                            self.manager_pending_dispatch(root_id, &row.id, &controller)?;
-                        if !pending.is_empty() || !dispatch.is_empty() {
-                            let id = format!(
-                                "controller-recovery-wakeup:{}",
-                                if dispatch.is_empty() {
-                                    configuration_hash(&(&row.id, &pending))
-                                } else {
-                                    configuration_hash(&(
+                        let root = WorkflowHeaderFacts::read(self, &root_id)?;
+                        if !matches!(
+                            root.instance.status,
+                            StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+                        ) {
+                            let turn = text(turn, "id")?;
+                            let (mut pending, exhausted) =
+                                self.workflow_recovery_attention(&mut commit, &root, false)?;
+                            self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
+                            pending.sort_unstable();
+                            let next = self.after_unfinished_turn(
+                                &mut commit,
+                                &row,
+                                &mut controller,
+                                session.as_ref(),
+                            )?;
+                            match &next {
+                                Idle::Again { at } if *at <= now() => {
+                                    again = true;
+                                    dispatch_reminder = self.manager_pending_dispatch(
+                                        &root_id,
                                         &row.id,
-                                        controller.epoch,
-                                        &pending,
-                                        dispatch
-                                            .iter()
-                                            .flat_map(|instance| {
-                                                instance["steps"].as_array().into_iter().flatten()
-                                            })
-                                            .map(|step| {
-                                                (&step["execution_id"], &step["step_revision"])
-                                            })
-                                            .collect::<Vec<_>>(),
-                                    ))
+                                        &controller,
+                                    )?;
+                                    recovery_reminder = (!pending.is_empty()).then_some(pending);
                                 }
-                            );
-                            let prior = one(self.store.as_ref(), "governance", &id)?;
-                            commit.witness([version(&prior)])?;
-                            if prior.value.is_none() {
-                                let mut reminder = record(
-                                    "controller_recovery_wakeup",
-                                    row.id.clone(),
-                                    row.scope.clone(),
-                                    "重新派发经理恢复任务".into(),
-                                    1,
-                                    None,
-                                    json!({"source_turn_id":turn["id"],"pending":pending,"pending_dispatch":dispatch}),
-                                    true,
-                                );
-                                reminder.id = id;
-                                commit.insert_record(&reminder)?;
-                                if !pending.is_empty() {
-                                    recovery_reminder = Some(pending);
+                                Idle::Again { at } => {
+                                    controller.wait_deadline = Some(*at);
+                                    controller.wait_turn_id = Some(turn);
+                                    controller.run_state = "waiting".into();
                                 }
-                                dispatch_reminder = dispatch;
-                            } else {
-                                dispatch_stalled = !dispatch.is_empty();
+                                Idle::Wait => self.wait_for_the_others(
+                                    &mut commit,
+                                    &row,
+                                    &mut controller,
+                                    &turn,
+                                )?,
+                                Idle::Stalled(_) => {}
                             }
+                            after_turn = Some(next);
                         }
                     }
                     if !external_released.is_empty()
@@ -849,7 +856,7 @@ impl Engine {
                         dispatch_reminder =
                             self.manager_pending_dispatch(root_id, &row.id, &controller)?;
                     }
-                    if no_wakeup && recovery_reminder.is_none() && dispatch_reminder.is_empty() {
+                    if no_wakeup && !again {
                         let run = if let Some(root) = controller.root_instance_id.as_deref() {
                             let run = one(self.store.as_ref(), "workflow_run_authority", root)?;
                             commit.witness([version(&run)])?;
@@ -861,17 +868,18 @@ impl Engine {
                             matches!(r["status"].as_str(), Some("completed" | "cancelled"))
                         }) {
                             controller.status = "closed".into();
-                        } else if let Some(turn) = &latest.value
-                            && turn["status"] == "completed"
-                            && controller.wait_turn_id.as_deref() != turn["id"].as_str()
+                        } else if let Some(Idle::Stalled(reason)) = after_turn {
+                            controller.run_state = "needs_attention".into();
+                            controller.reason = reason;
+                        } else if after_turn.is_none()
+                            && latest.value.as_ref().is_some_and(|turn| {
+                                turn["status"] == "completed"
+                                    && controller.wait_turn_id.as_deref() != turn["id"].as_str()
+                            })
                         {
                             controller.run_state = "needs_attention".into();
-                            controller.reason = if dispatch_stalled {
-                                "团队主管已收到派发提醒，仍有就绪分支未派发；请核对本轮待派发清单"
-                            } else {
-                                "团队主管结束本轮但未登记等待；请核对经理工作记录"
-                            }
-                            .into();
+                            controller.reason =
+                                "团队主管结束本轮但未登记等待；请核对经理工作记录".into();
                         }
                     } else {
                         let (root, instances, decisions, hint) =
@@ -891,11 +899,16 @@ impl Engine {
                                 "controller:{}:{}:{}",
                                 row.id, controller.epoch, controller.event_cursor
                             );
-                            let mut snapshot = json!({"renderer_version":ORCHESTRATION_RENDERER,"delivery_id":controller.delivery_id,"controller_id":row.id,"epoch":controller.epoch,"owner_id":controller.owner_id,"root_instance_id":controller.root_instance_id,"project_id":controller.project_id,"workspace_only":controller.workspace_only,"bootstrap":bootstrap,"events":events,"deadline_reached":deadline,"user_messages":users.iter().map(|r|&r["data"]["input"]).collect::<Vec<_>>()});
-                            if !users.is_empty() {
+                            let mut snapshot = json!({"renderer_version":ORCHESTRATION_RENDERER,"delivery_id":controller.delivery_id,"controller_id":row.id,"epoch":controller.epoch,"owner_id":controller.owner_id,"root_instance_id":controller.root_instance_id,"project_id":controller.project_id,"workspace_only":controller.workspace_only,"bootstrap":bootstrap,"events":crate::controller_event_ledger::owned(&events, &row.id),"deadline_reached":deadline,"user_messages":unread.iter().chain(users).map(|r|&r["data"]["input"]).collect::<Vec<_>>()});
+                            if !users.is_empty() || !unread.is_empty() {
+                                crate::controller_progress::void_previews(
+                                    &mut controller,
+                                    "预演之后收到操作员新消息",
+                                );
                                 snapshot["user_message_sources"] = json!(
-                                    users
+                                    unread
                                         .iter()
+                                        .chain(users)
                                         .map(|r| &r["data"]["message_source"])
                                         .collect::<Vec<_>>()
                                 );
@@ -966,7 +979,22 @@ impl Engine {
                                         "instruction":"A prerequisite outside this workflow was met for these queued steps, so they are no longer held. Dispatch what pending_dispatch lists before waiting."
                                     });
                                 }
+                                if !controller.workspace_only {
+                                    snapshot["possible_actions"] = self
+                                        .manager_actions(&row.id, &controller, session.as_ref())?
+                                        .view;
+                                    if (no_wakeup || deadline)
+                                        && let Some(unfinished) =
+                                            crate::controller_progress::unfinished(
+                                                &controller.checkpoint,
+                                            )
+                                    {
+                                        snapshot["unfinished_turn"] = unfinished;
+                                    }
+                                }
                                 snapshot["workflow_tool_guidance"] = json!({
+                                    "possible_actions": "possible_actions is the complete list of what you may do now and what each held step waits for. Copy an entry's arguments verbatim and add only the fields named in fill. Do not call anything outside the list except reads.",
+                                    "messages": "Every tool result carries waiting_messages.count. When it is above 0, call workflow.controller.wait at once: it returns the operator's text inside this turn and registers no wait.",
                                     "inspect": "workflow.inspect returns a bounded first page by default. Copy page.next_arguments to read the next page, or children_page.next_arguments to page children. Do not repeat the same page without a relevant workflow change. For exact step evidence or its input/contract, use workflow.execution.inspect.",
                                     "handoff": "When bootstrap is true, review workflow_tree and the latest pending_dispatch, pending_recovery and human_gates across all branches. Recovery references are exact execution IDs. Diagnose every recoverable branch in the same round using its current receipt and authorized recovery action. Completed, paused, cancelled or already covered work does not need a new dispatch. For a blocker requiring human input or external proof, report the exact receipt and advance the other branches.",
                                     "dispatch": "Process every instance in pending_dispatch before waiting. For action=accept, inspect the new result and accept it if valid or renew the delegation. Do not redispatch it or assume a stopped segment will accept it. For phase workflows, pass dispatch_phases as steps to workflow.segment.dispatch. Only use execution_id for inspection or targeted recovery. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
@@ -1062,6 +1090,9 @@ impl Engine {
                                     checkpoint.remove("external_watch");
                                     checkpoint.remove("delegation_observed");
                                 }
+                                crate::controller_progress::hide_internal(
+                                    &mut snapshot["checkpoint"],
+                                );
                                 snapshot["instances"] = json!(instances);
                                 snapshot["project_tools"] = json!(crate::manager_tools());
 
@@ -1088,7 +1119,14 @@ impl Engine {
                                 "controller:{}:{}:{}",
                                 row.id, controller.epoch, controller.event_cursor
                             );
-                            self.prepare_controller_runtime_intent(&mut commit,&row,&controller,"conversation.send",(&sid,session.revision),json!({"client_message_id":client,"input":snapshot.to_string(),"controller_epoch":controller.epoch,"controller_input_refs":users.iter().map(|r|&r["id"]).collect::<Vec<_>>()}))?;
+                            self.prepare_controller_runtime_intent(&mut commit,&row,&controller,"conversation.send",(&sid,session.revision),json!({"client_message_id":client,"input":snapshot.to_string(),"controller_epoch":controller.epoch,"controller_input_refs":unread.iter().chain(users).map(|r|&r["id"]).collect::<Vec<_>>()}))?;
+                            self.record_event_delivery(
+                                &mut commit,
+                                &row,
+                                &controller,
+                                &client,
+                                &events,
+                            )?;
                             let wakeup = OrchestrationWakeup {
                                 id: client.clone(),
                                 controller_id: row.id.clone(),

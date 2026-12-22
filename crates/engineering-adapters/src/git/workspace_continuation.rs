@@ -240,9 +240,13 @@ impl CliGit {
                 return Ok(false);
             };
             *execution = authority["execution_id"].clone();
-            // A timeout extension moves the kept work to exactly the amended plan and contract.
+            // A timeout extension or a runtime switch moves the kept work to exactly the
+            // amended plan and contract.
             if !amendment.is_null() {
-                if amendment["kind"] != "timeout_extension"
+                if !matches!(
+                    amendment["kind"].as_str(),
+                    Some("timeout_extension" | "runtime_switch")
+                )
                     || checkpoint["authority"]["plan_revision_id"]
                         != amendment["from_plan_revision_id"]
                     || checkpoint["authority"]["contract_digest"]

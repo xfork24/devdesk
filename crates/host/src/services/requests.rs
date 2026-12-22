@@ -84,6 +84,7 @@ pub(super) fn submit(
         "服务不支持该交付模式",
     )?;
     DomainPackages::validate_service(&def["input_schema"], &p["input"])?;
+    approval::admit(a, &p["input"])?;
     let project = text(p, "project_id")?;
     let ids = ids.as_array().ok_or_else(invalid)?;
     require(

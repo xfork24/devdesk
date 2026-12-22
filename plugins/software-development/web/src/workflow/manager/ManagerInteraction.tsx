@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { githubRevisionLinks } from "./github-revision-links";
 import { ManagerDisclosure } from "./ManagerDisclosure";
-import { MarkdownPreview } from "@devdesk/web-kit";
+import { DecisionAuthor, MarkdownPreview } from "@devdesk/web-kit";
 import { ReadingLink, WorkflowMaterialLink } from "@devdesk/web-kit";
 
 type Props = {
@@ -27,6 +27,8 @@ type Props = {
   awaitingInput?: boolean;
   expanded?: boolean;
   feedback?: { id: string; input: string }[];
+  /** Who decided a settled request: the actor of its stored confirmation. */
+  decidedBy?: Row;
 };
 
 function ManagerMarkdown({ text }: { text: string }) {
@@ -47,7 +49,9 @@ export function ManagerInteraction({
   awaitingInput = false,
   expanded = false,
   feedback = [],
+  decidedBy,
 }: Props) {
+  const delegated = decidedBy?.kind === "delegate";
   const [original, setOriginal] = useState<{
     interaction: Row;
     stepOutputs?: Props["stepOutputs"];
@@ -149,9 +153,14 @@ export function ManagerInteraction({
               ))}
             </section>
           )}
+          {decidedBy && (
+            <p>
+              <DecisionAuthor by={decidedBy} />
+            </p>
+          )}
           {interaction.signed_reason ? (
             <>
-              <h5>用户签署意见</h5>
+              <h5>{delegated ? "主管受托决定的理由" : "用户签署意见"}</h5>
               <ManagerMarkdown text={interaction.signed_reason} />
             </>
           ) : null}
@@ -322,6 +331,7 @@ export function ManagerInteraction({
             <DecisionForm
               key={delivery?.outputId}
               active={status === "pending"}
+              opinion={interaction.acceptance_opinion}
               title={`确认：${displayText(interaction.title || "当前事项")}`}
               disabled={busy || !ready}
               canReject
@@ -341,7 +351,11 @@ export function ManagerInteraction({
             </p>
           )}
           {status === "approved" && (
-            <p role="status">你已确认本轮事项，团队主管将依据决定继续处理。</p>
+            <p role="status">
+              {delegated
+                ? "团队主管已按验收意见受托决定本轮事项。"
+                : "你已确认本轮事项，团队主管将依据决定继续处理。"}
+            </p>
           )}
           {status === "rejected" && (
             <p role="status">你已退回本轮事项，团队主管将依据意见继续处理。</p>

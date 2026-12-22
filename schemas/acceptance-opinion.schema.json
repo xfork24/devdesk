@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdesk.dev/schemas/acceptance-opinion.schema.json",
+  "title": "AcceptanceOpinion",
+  "description": "一个决策点在任何人决定之前的验收意见，由 Host 的检查和独立评审的结论组成，绑定被决定的确切输出。结论为 reject 时不向人发出待办。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "decision_point", "subject", "criteria", "blocking", "deferred",
+    "conclusion", "reasons", "reviewers", "computed_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "decision_point": { "type": "string", "minLength": 1, "description": "流程自己的 required-decision 标签取值；没有标签的步骤用步骤 key。" },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root_instance_id", "execution_id", "output_id", "revision"],
+      "properties": {
+        "root_instance_id": { "type": "string", "minLength": 1 },
+        "execution_id": { "type": "string", "minLength": 1 },
+        "output_id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "verdict", "evidence"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "description": "service-acceptance-rules.json 的规则或凭据编号，或评审自己的编号。" },
+          "title": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["passed", "failed", "not_reviewed"] },
+          "evidence": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "blocking": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reason", "responsible_step"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "responsible_step": { "type": "string", "description": "负责重新交付的步骤 key。为空表示没有步骤需要返工，条件满足后自动继续。" }
+        }
+      }
+    },
+    "deferred": {
+      "type": "array",
+      "description": "只能在后续环节验证的事项，是对应步骤的硬条件。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "owner_step"],
+        "properties": {
+          "item": { "type": "string", "minLength": 1 },
+          "owner_step": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "conclusion": { "enum": ["accept", "reject", "needs_decision"] },
+    "reasons": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "reviewers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "agent_revision_id", "execution_id"],
+        "properties": {
+          "role": { "type": "string", "minLength": 1 },
+          "agent_revision_id": { "type": ["string", "null"] },
+          "execution_id": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "computed_at": { "type": "integer", "minimum": 0 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "blocking": { "minItems": 1 } }, "required": ["blocking"] },
+      "then": { "properties": { "conclusion": { "const": "reject" } } },
+      "else": { "properties": { "conclusion": { "enum": ["accept", "needs_decision"] } } }
+    }
+  ]
+}

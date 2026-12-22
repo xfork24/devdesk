@@ -12,6 +12,7 @@ import { ActionButton } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { type Request, type Row } from "../sdk/rpc-types";
 import { ReadState } from "./reading";
+import { decisionAuthor } from "./decision-author";
 import { useReading } from "./reading-state";
 import {
   isWorkflowInputFile,
@@ -21,6 +22,7 @@ import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { DelegationAuthorizationPanel } from "./DelegationAuthorizationPanel";
 import { failureCodeLabel } from "./failure-labels";
+import { ManagerResume, type ResumeRuntime } from "./ManagerResume";
 import { WorkflowReasonText } from "./WorkflowReasonText";
 import { WorkflowReaderContext } from "./workflow-reader-context";
 import { WorkflowReferences } from "./WorkflowReferences";
@@ -666,7 +668,7 @@ export function WorkflowInstanceView({
       .querySelector<HTMLButtonElement>(".workflow-step-toggle")
       ?.focus({ preventScroll: true });
   }, [target.execution_id, open]);
-  async function retryManager(manager: Row) {
+  async function retryManager(manager: Row, runtime: ResumeRuntime) {
     setBusy(true);
     setError("");
     try {
@@ -675,7 +677,7 @@ export function WorkflowInstanceView({
         target: manager.id,
         expected_revision: manager.revision,
         command_id: crypto.randomUUID(),
-        payload: { epoch: manager.data.epoch },
+        payload: { epoch: manager.data.epoch, runtime },
       });
       await load(true);
       await refresh();
@@ -1500,15 +1502,19 @@ export function WorkflowInstanceView({
                               completion?.human_can_accept === false &&
                               !cancellationRequested &&
                               activeData?.failedManager && (
-                                <ActionButton
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void retryManager(activeData.failedManager)
+                                <ManagerResume
+                                  projectId={projectId}
+                                  controllerId={activeData.failedManager.id}
+                                  request={request}
+                                  busy={busy}
+                                  label="重试团队主管"
+                                  onResume={(runtime) =>
+                                    retryManager(
+                                      activeData.failedManager,
+                                      runtime,
+                                    )
                                   }
-                                >
-                                  重试团队主管
-                                </ActionButton>
+                                />
                               )}
                             {readyVersion && !recovery && (
                               <ActionButton
@@ -1670,7 +1676,9 @@ export function WorkflowInstanceView({
                                   ? confirmation.approval_basis
                                     ? "评审未通过，用户已例外批准"
                                     : "已手动批准，原完成条件未满足"
-                                  : "已人工确认",
+                                  : decisionAuthor(confirmation)?.delegate
+                                    ? "主管受托决定"
+                                    : "已人工确认",
                               )}
                               {displayText(
                                 confirmation.reason

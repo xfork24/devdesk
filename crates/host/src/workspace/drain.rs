@@ -1,0 +1,55 @@
+//! Getting ready for a restart: nothing new starts, and what runs may finish.
+//! Queued turns, prepared intents, event cursors and waits for people are stored already,
+//! so they need no time here and simply go on after the restart.
+use super::*;
+
+#[derive(Default)]
+pub(super) struct Drain {
+    requested: AtomicBool,
+}
+
+impl Workspace {
+    /// Starts or ends the drain. Returns whether that changed anything.
+    pub(crate) fn set_draining(&self, draining: bool) -> bool {
+        let changed = self.drain.requested.swap(draining, Ordering::AcqRel) != draining;
+        self.background.wake.notify.notify_one();
+        changed
+    }
+    pub(crate) fn draining(&self) -> bool {
+        self.drain.requested.load(Ordering::Acquire)
+    }
+
+    /// The turns that still run, and whether the Host may stop without interrupting any.
+    pub(crate) fn drain_status(&self) -> Result<Value> {
+        let engines: Vec<_> = self.opened.lock().unwrap().values().cloned().collect();
+        let mut running = vec![];
+        for engine in engines {
+            let project = engine.store.project_id();
+            if project.is_none() || engine.conversation_running()? == 0 {
+                continue;
+            }
+            let mut after = None;
+            loop {
+                let page = engine.store.conversation_page(false, after.as_deref())?;
+                for turn in &page.ids {
+                    let Some(facts) = engine.store.conversation_runtime_facts(turn)? else {
+                        continue;
+                    };
+                    if !facts.worker_active {
+                        continue;
+                    }
+                    running.push(json!({"project_id":project,"session_id":facts.session.id,
+                        "turn_id":turn,"started":facts.turn.started,
+                        "waiting_for_person":facts.turn.status == TurnStatus::WaitingInteraction}));
+                }
+                match page.next_after {
+                    Some(next) if !page.ids.is_empty() => after = Some(next),
+                    _ => break,
+                }
+            }
+        }
+        let draining = self.draining();
+        let idle = draining && running.is_empty() && !self.background.admitting()?;
+        Ok(json!({"draining":draining,"idle":idle,"running":running}))
+    }
+}

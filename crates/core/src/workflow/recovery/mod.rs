@@ -1,6 +1,8 @@
 //! Workflow retry, repair attempts, retained drafts, and effect reconciliation.
 
 mod check_recovery;
+mod contradiction;
+mod output_repair;
 mod provider_waits;
 mod reconciliation;
 mod repair_attempts;

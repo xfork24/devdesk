@@ -1,3 +1,4 @@
+import type { AcceptanceOpinion } from "@devdesk/web-kit";
 import type { Row } from "@devdesk/web-sdk";
 
 function check(label: string, revision: string, receipt?: Row) {
@@ -49,6 +50,72 @@ function check(label: string, revision: string, receipt?: Row) {
     : row("未取得完整通过回执");
 }
 
+// Equal trees may share one execution, with its reuse record; anything else ran
+// twice. The Host and the package apply the full rule before the merge.
+function pairedRegressions(source: Row, merge: Row) {
+  const reuse = merge.reuse ?? source.reuse;
+  return reuse
+    ? Boolean(source.tree) && source.tree === merge.tree
+    : source.operation_id !== merge.operation_id;
+}
+
+/** The same opinion the Host forms for this packet, for a decision whose record
+ * does not carry one yet. */
+export function packetOpinion(
+  review: ReturnType<typeof deliveryReview>,
+  packet: Row | undefined,
+): AcceptanceOpinion | undefined {
+  if (!packet) return undefined;
+  const opinion = packet.product_acceptance;
+  const approved = packet.review?.approve === true;
+  const product =
+    opinion?.recommendation === "ready" ||
+    opinion?.recommendation === "needs_attention";
+  const criteria: AcceptanceOpinion["criteria"] = [
+    {
+      id: "review",
+      title: "独立代码评审",
+      verdict: approved ? "passed" : "failed",
+      evidence: [packet.review?.summary ?? ""],
+    },
+    ...review.rows.map((row, index) => ({
+      id: index ? "merge_regression" : "source_regression",
+      title: row.label + "回归",
+      verdict: row.valid ? ("passed" as const) : ("failed" as const),
+      evidence: [row.text],
+    })),
+    {
+      id: "product_acceptance",
+      title: "产品验收意见",
+      verdict: product ? "passed" : "failed",
+      evidence: [opinion?.summary ?? "缺少产品意见"],
+    },
+  ];
+  const blocking = criteria
+    .filter((row) => row.verdict !== "passed")
+    .map((row) => ({
+      id: row.id,
+      reason: row.title + "：" + row.evidence.join("；"),
+    }));
+  const conclusion = blocking.length
+    ? "reject"
+    : review.issues.length
+      ? "needs_decision"
+      : "accept";
+  return {
+    decision_point: "approval",
+    conclusion,
+    criteria,
+    blocking,
+    deferred: [],
+    reasons: blocking.length
+      ? blocking.map((row) => row.reason)
+      : review.issues.length
+        ? review.issues.map((issue) => "产品意见待关注：" + issue)
+        : ["代码评审和两份回归均通过"],
+  };
+}
+
 export function deliveryReview(
   outputId: string,
   detail: Row | undefined,
@@ -78,8 +145,7 @@ export function deliveryReview(
     pending &&
     rows.every((row) => row.valid) &&
     packet.review?.approve === true &&
-    packet.source_regression.operation_id !==
-      packet.merge_regression.operation_id &&
+    pairedRegressions(packet.source_regression, packet.merge_regression) &&
     packet.source_regression.execution?.recipe_digest ===
       packet.merge_regression.execution?.recipe_digest &&
     Boolean(packet.source_regression.skipped) ===

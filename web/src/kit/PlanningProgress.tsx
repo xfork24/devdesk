@@ -1,6 +1,7 @@
 import { type Handoff, handoffKey, selectedRules } from "./rule-reference";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
+import { ManagerResume } from "./ManagerResume";
 import type { Request, Row } from "../sdk/rpc-types";
 
 /** Look up a reservation by owner even before a business root exists. */
@@ -151,14 +152,23 @@ export function PlanningProgress({
             发送补充
           </ActionButton>
         )}
-        <ActionButton
-          disabled={busy}
-          onClick={() =>
-            void act(paused ? "orchestration.resume" : "orchestration.takeover")
-          }
-        >
-          {paused ? "恢复规划" : "暂停规划"}
-        </ActionButton>
+        {paused ? (
+          <ManagerResume
+            projectId={projectId}
+            controllerId={record.id}
+            request={request}
+            busy={busy}
+            label="恢复规划"
+            onResume={(runtime) => act("orchestration.resume", { runtime })}
+          />
+        ) : (
+          <ActionButton
+            disabled={busy}
+            onClick={() => void act("orchestration.takeover")}
+          >
+            暂停规划
+          </ActionButton>
+        )}
         <ActionButton
           disabled={busy}
           onClick={() =>

@@ -772,7 +772,8 @@ export function WorkflowController({
       <h3>{displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}</h3>
       {data?.history_warnings?.map((warning: Row, index: number) => (
         <p key={index} role="alert">
-          历史记录 {warning.plan || warning.decision} 未能核实，已保留其余记录。{warning.reason}
+          历史记录 {warning.plan || warning.decision} 未能核实，已保留其余记录。
+          {warning.reason}
         </p>
       ))}
       {data?.admission && (
@@ -792,7 +793,10 @@ export function WorkflowController({
           {data.admission.revisions?.map((item: Row) => (
             <details key={item.id}>
               <summary>
-                {item.runtime_change ? "临时切换运行环境" : `第 ${item.iteration} 次调整`} · {item.reason}
+                {item.runtime_change
+                  ? "临时切换运行环境"
+                  : `第 ${item.iteration} 次调整`}{" "}
+                · {item.reason}
               </summary>
               <p>
                 原计划 {item.parent} → {item.plan_revision_id}

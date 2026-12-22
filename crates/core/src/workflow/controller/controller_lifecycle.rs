@@ -2,10 +2,11 @@
 //! Successor snapshots are sealed through the same durable artifact protocol.
 use crate::{
     concurrency::*,
-    controller_definitions::controller_definition,
+    controller_definitions::{controller_definition, controller_definition_on},
     governance::record,
     material_commands::{material_project, stable_object_id},
     platform_facts::{one, restored},
+    runtime_adoption::ResumeRuntime,
     work_owners::WorkOwnerFacts,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_resources::version,
@@ -103,7 +104,7 @@ impl Engine {
                 payload[key] = json!(value);
             }
         }
-        let mut next = controller_definition(
+        let mut next = controller_definition_on(
             catalog,
             &controller.project_id,
             &controller.owner_id,
@@ -112,6 +113,10 @@ impl Engine {
             &payload,
             self.project_orchestrator_role(&controller.project_id)?
                 .as_deref(),
+            controller
+                .planning
+                .is_some()
+                .then(|| controller.role_runtime_binding.clone()),
         )?;
         if let Some(request) = &controller.planning {
             require(
@@ -382,7 +387,7 @@ impl Engine {
             return Ok(Some(result));
         }
         if let Some(r) = self.store.replay_commit(&c.command_id, fingerprint)? {
-            return Ok(Some(r.result));
+            return self.settle_runtime_adoption(r.result).map(Some);
         }
         let target = c
             .target
@@ -400,6 +405,7 @@ impl Engine {
         }])?;
         let mut handoff = None;
         let mut approval = Value::Null;
+        let mut runtime = Value::Null;
         let (id, controller) = if matches!(method, "manager.open" | "orchestration.open") {
             let workspace_only = method == "manager.open";
             let root = if workspace_only {
@@ -667,6 +673,7 @@ impl Engine {
                         json!(now() + controller.policy.timeout_seconds * 3000);
                 }
             } else if method == "orchestration.takeover" {
+                self.withdraw_runtime_adoption(&mut commit, &mut controller)?;
                 controller.epoch += 1;
                 crate::workflow_recovery::release_controller(&mut controller);
                 if c.payload["cancel_planning"] == true {
@@ -686,6 +693,35 @@ impl Engine {
                     c.payload.get("policy").is_none(),
                     "控制策略必须选择确切 Profile 源",
                 )?;
+                let choice = ResumeRuntime::parse(&c.payload)?;
+                let withdrawn = self.withdraw_runtime_adoption(&mut commit, &mut controller)?;
+                // Naming another role, Agent or permission asks for a different manager,
+                // not for the same run on another model.
+                let same_manager = [
+                    ("role_ref", &controller.role_ref),
+                    ("agent_ref", &controller.agent_revision_id),
+                    ("harness_permission_ref", &controller.harness_permission_ref),
+                ]
+                .into_iter()
+                .all(|(key, value)| c.payload[key].as_str().is_none_or(|v| v == value));
+                let kept = choice == ResumeRuntime::Frozen;
+                runtime = json!({"status":if kept { "frozen" } else { "unchanged" }});
+                if kept {
+                    self.keep_planning_runtime(&mut controller, &catalog.state)?;
+                } else if same_manager
+                    && !controller.workspace_only
+                    && let Some(result) = self.begin_runtime_adoption(
+                        &mut commit,
+                        &selected,
+                        &row,
+                        &controller,
+                        &catalog,
+                        withdrawn.as_deref(),
+                    )?
+                {
+                    let receipt = commit.finish(fingerprint, result)?;
+                    return self.settle_runtime_adoption(receipt).map(Some);
+                }
                 let root = controller
                     .root_instance_id
                     .as_ref()
@@ -779,7 +815,7 @@ impl Engine {
         let scope = Scope::project(&controller.project_id);
         let prepared = commit.prepare(
             fingerprint,
-            json!({"id":id,"controller":controller,"approval":approval}),
+            json!({"id":id,"controller":controller,"approval":approval,"runtime":runtime}),
         )?;
         if let Some((seal, body)) = handoff {
             self.seal_command_changes(prepared, seal, &body, scope)

@@ -469,6 +469,19 @@ impl Engine {
                 "operation":available.then_some("workflow.step.retry"),
                 "remaining":delivery_refresh["remaining"],"human_required":!available});
         }
+        if common.is_none()
+            && matches!(
+                e.status,
+                StepExecutionStatus::Failed
+                    | StepExecutionStatus::AwaitingAcceptance
+                    | StepExecutionStatus::WaitingConfirmation
+            )
+            && result["recovery"]["kind"] != "upstream_defect"
+            && let Some(found) = self.review_contradiction(&mut selected, root, resources)?
+        {
+            result["contradicts_review"] = json!({"evidence":found.evidence,
+                "producers":found.producers,"cite":found.cited_as.first()});
+        }
         if e.status == StepExecutionStatus::Failed && result["recovery"].is_object() {
             result["recovery"]["correction"] = crate::workflow_recovery::correction_hint(
                 step,

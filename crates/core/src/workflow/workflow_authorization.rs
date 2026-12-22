@@ -378,17 +378,16 @@ impl WorkflowCommit<'_> {
         {
             return Ok(false);
         }
-        let Some(refs) = payload["controller_input_refs"].as_array() else {
-            return Ok(false);
-        };
+        let controller = one(self.engine.store.as_ref(), "governance", controller_id)?;
+        let refs = crate::controller_messages::turn_inputs(
+            payload,
+            controller.value.as_ref().unwrap_or(&Value::Null),
+            turn_id,
+            *epoch,
+        );
         let mut matching = false;
         for id in refs {
-            let row = one(
-                self.engine.store.as_ref(),
-                "governance",
-                id.as_str()
-                    .ok_or_else(|| err("storage", "原用户输入引用无效"))?,
-            )?;
+            let row = one(self.engine.store.as_ref(), "governance", &id)?;
             if let Some(raw) = &row.value {
                 matching |= raw["type"] == "controller_input"
                     && raw["definition_id"] == *controller_id
@@ -396,7 +395,6 @@ impl WorkflowCommit<'_> {
             }
             self.witness([version(&row)])?;
         }
-        let controller = one(self.engine.store.as_ref(), "governance", controller_id)?;
         self.witness([version(&controller)])?;
         Ok(matching
             && controller.value.as_ref().is_some_and(|r| {
@@ -439,20 +437,19 @@ impl WorkflowCommit<'_> {
                 {
                     return Ok(false);
                 }
-                let Some(refs) = payload["controller_input_refs"].as_array() else {
-                    return Ok(false);
-                };
+                let controller = one(self.engine.store.as_ref(), "governance", controller_id)?;
+                let refs = crate::controller_messages::turn_inputs(
+                    payload,
+                    controller.value.as_ref().unwrap_or(&Value::Null),
+                    turn_id,
+                    *epoch,
+                );
                 if refs.is_empty() {
                     return Ok(false);
                 }
                 let mut has_human_message = false;
                 for id in refs {
-                    let row = one(
-                        self.engine.store.as_ref(),
-                        "governance",
-                        id.as_str()
-                            .ok_or_else(|| err("storage", "原用户输入引用无效"))?,
-                    )?;
+                    let row = one(self.engine.store.as_ref(), "governance", &id)?;
                     if let Some(raw) = &row.value {
                         has_human_message |= raw["type"] == "controller_input"
                             && raw["definition_id"] == *controller_id
@@ -462,7 +459,6 @@ impl WorkflowCommit<'_> {
                     }
                     self.witness([version(&row)])?;
                 }
-                let controller = one(self.engine.store.as_ref(), "governance", controller_id)?;
                 self.witness([version(&controller)])?;
                 Ok(has_human_message
                     && controller.value.as_ref().is_some_and(|r| {

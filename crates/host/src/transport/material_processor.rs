@@ -454,11 +454,10 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
             Some("dependency_unavailable" | "missing_dependency") => DEPENDENCY_UNAVAILABLE,
             _ => "invalid_params",
         };
-        return Err(err(
-            code,
-            failure["message"].as_str().unwrap_or("材料处理失败"),
-        )
-        .with_context("material.process", failure.clone()));
+        return Err(
+            err(code, failure["message"].as_str().unwrap_or("材料处理失败"))
+                .with_context("material.process", failure.clone()),
+        );
     }
     require(value["result"].is_object(), "材料处理器没有返回结果")?;
     let mut result = value["result"].take();

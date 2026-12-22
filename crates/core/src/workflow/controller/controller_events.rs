@@ -327,6 +327,81 @@ pub(crate) fn child_creation_event(source: &Value) -> bool {
             .is_some_and(|id| source["root_instance_id"] != id)
 }
 
+/// Who has to move after this event. A person's signature and a running step are not the
+/// manager's work, so the manager is not asked to push them.
+pub(crate) fn event_owner(change: &Value) -> &'static str {
+    match change["kind"].as_str() {
+        Some("decision.changed") if change["status"] == "pending" => "person",
+        Some("workflow.changed")
+            if change["changes"].as_array().is_some_and(|changes| {
+                !changes.is_empty()
+                    && changes.iter().all(|item| {
+                        item["kind"] == "execution" && item["execution"]["status"] == "running"
+                    })
+            }) =>
+        {
+            "platform"
+        }
+        _ => "manager",
+    }
+}
+
+/// A result or material that did not exist when a preview was made, in plain words.
+pub(crate) fn new_evidence(source: &Value) -> Option<String> {
+    let change = &source["change"];
+    if change["kind"] == "material.available" {
+        return Some(format!(
+            "预演之后出现新材料 {}",
+            change["output_id"].as_str().unwrap_or_default()
+        ));
+    }
+    change["changes"].as_array()?.iter().find_map(|item| {
+        let execution = &item["execution"];
+        matches!(
+            execution["status"].as_str(),
+            Some(
+                "awaiting_acceptance"
+                    | "waiting_confirmation"
+                    | "waiting_input"
+                    | "failed"
+                    | "needs_reconciliation"
+            )
+        )
+        .then(|| {
+            format!(
+                "预演之后步骤 {} 有新结果，状态 {}",
+                execution["step"].as_str().unwrap_or_default(),
+                execution["status"].as_str().unwrap_or_default()
+            )
+        })
+    })
+}
+
+#[test]
+fn events_name_who_moves_next_and_which_of_them_overtake_a_preview() {
+    let step = |status: &str| json!({"kind":"workflow.changed","changes":[{"kind":"execution","execution":{"step":"check","status":status}}]});
+    assert_eq!(event_owner(&step("running")), "platform");
+    assert_eq!(event_owner(&step("failed")), "manager");
+    assert_eq!(
+        event_owner(&json!({"kind":"decision.changed","status":"pending"})),
+        "person"
+    );
+    assert!(
+        new_evidence(&json!({"change":step("failed")}))
+            .unwrap()
+            .contains("check")
+    );
+    assert!(
+        new_evidence(&json!({"change":{"kind":"material.available","output_id":"m"}})).is_some()
+    );
+    for routine in [
+        step("running"),
+        json!({"kind":"decision.changed","status":"approved"}),
+    ] {
+        assert!(new_evidence(&json!({"change":routine})).is_none());
+    }
+}
+
 /// Exact runtime event page and head are sampled together by the adapter.
 pub(crate) fn native_events(
     engine: &Engine,

@@ -27,8 +27,9 @@ pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
 }
 
 /// The plan revision and contract the kept checkpoint must have been taken
-/// under. Without an amendment that is the execution's own; a timeout
-/// extension names the stopped attempt's, and only for exactly this successor.
+/// under. Without an amendment that is the execution's own; a timeout extension
+/// or a runtime switch names the stopped attempt's, and only for exactly this
+/// successor.
 pub(crate) fn frozen_checkpoint_contract(
     execution: &StepExecution,
     amendment: &Value,
@@ -40,8 +41,10 @@ pub(crate) fn frozen_checkpoint_contract(
         ));
     }
     require(
-        amendment["kind"] == "timeout_extension"
-            && amendment["to_plan_revision_id"] == execution.plan_revision_id
+        matches!(
+            amendment["kind"].as_str(),
+            Some("timeout_extension" | "runtime_switch")
+        ) && amendment["to_plan_revision_id"] == execution.plan_revision_id
             && amendment["to_contract_digest"] == execution.contract_digest,
         "原工作区延期记录与本次执行不匹配",
     )?;
@@ -605,13 +608,10 @@ impl Eng<'_> {
             "原失败后已有新的轮次，不能采用旧的未发送证明",
         )?;
         let unsubmitted = if resources.execution.turn_id.is_none() {
-            let key = format!(
-                "workflow:{}",
-                configuration_hash(&(
-                    resources.execution.id.as_str(),
-                    resources.execution.sequence,
-                    "conversation.send"
-                ))
+            let key = devdesk_core::step_operation(
+                &resources.execution,
+                "conversation.send",
+                resources.execution.sequence,
             );
             let intent = one(self.store.as_ref(), "workflow_command_intent", &key)?;
             require(
@@ -901,6 +901,12 @@ mod amendment_tests {
             "from_contract_digest":"c1","to_contract_digest":"c2"});
         assert_eq!(
             frozen_checkpoint_contract(&execution, &amendment).unwrap(),
+            ("plan-1".into(), "c1".into())
+        );
+        let mut switched = amendment.clone();
+        switched["kind"] = json!("runtime_switch");
+        assert_eq!(
+            frozen_checkpoint_contract(&execution, &switched).unwrap(),
             ("plan-1".into(), "c1".into())
         );
         let mut other = amendment.clone();

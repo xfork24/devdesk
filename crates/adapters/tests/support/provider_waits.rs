@@ -19,6 +19,8 @@ enum Turn {
     Rejected(Value),
     /// A tool runs first, then the provider refuses to go on.
     Interrupted(Value),
+    /// The turn runs until the test calls `finish`.
+    Running,
 }
 
 #[derive(Default)]
@@ -26,6 +28,7 @@ struct Provider {
     manager: NativeManager,
     script: Mutex<VecDeque<Turn>>,
     pending: Mutex<BTreeMap<Id, (Id, Option<Turn>)>>,
+    running: Mutex<BTreeMap<Id, Id>>,
     stopped: Mutex<Vec<ports::WorkerStop>>,
     /// Every request that reached the provider, with the step it was for.
     sent: Mutex<Vec<Option<Value>>>,
@@ -34,6 +37,14 @@ struct Provider {
 impl Provider {
     fn refuse(&self, turns: impl IntoIterator<Item = Turn>) {
         self.script.lock().unwrap().extend(turns);
+    }
+    /// Lets every running turn complete.
+    fn finish(&self) {
+        let running = std::mem::take(&mut *self.running.lock().unwrap());
+        let mut pending = self.pending.lock().unwrap();
+        for (session, turn) in running {
+            pending.insert(session, (turn, None));
+        }
     }
     fn requests(&self) -> usize {
         self.sent.lock().unwrap().len()
@@ -100,12 +111,19 @@ impl ports::Harness for Provider {
     }
     fn poll_session(&self, session: &Session) -> Result<Vec<O>> {
         use ConversationEventKind::{Assistant, Status, Tool};
+        if self.running.lock().unwrap().contains_key(&session.id) {
+            return Ok(vec![]);
+        }
         let Some((turn, scripted)) = self.pending.lock().unwrap().remove(&session.id) else {
             return self.manager.poll_session(session);
         };
         let mut frames = admitted(&turn);
         match scripted {
             Some(Turn::Rejected(error)) => return Err(serde_json::from_value(error).unwrap()),
+            Some(Turn::Running) => {
+                let mut running = self.running.lock().unwrap();
+                running.insert(session.id.clone(), turn);
+            }
             Some(Turn::Refused(error)) => {
                 frames.push(message(&turn, Status, &error));
                 frames.push(end(&turn, ports::ProviderTerminal::Failed));
@@ -128,6 +146,7 @@ impl ports::Harness for Provider {
     }
     fn stop_session(&self, s: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
         self.pending.lock().unwrap().remove(&s.id);
+        self.running.lock().unwrap().remove(&s.id);
         let receipt = self.manager.stop_session(s, e)?;
         self.stopped.lock().unwrap().push(receipt.clone());
         Ok(receipt)
@@ -144,12 +163,12 @@ impl ports::Harness for Provider {
     }
 }
 
-struct Clock(AtomicU64);
+pub(super) struct Clock(AtomicU64);
 impl Clock {
     fn now(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }
-    fn advance(&self, by: u64) {
+    pub(super) fn advance(&self, by: u64) {
         self.0.fetch_add(by, Ordering::SeqCst);
     }
     fn set(&self, at: u64) {
@@ -168,7 +187,7 @@ impl ports::ApplicationEnvironment for Clock {
         Some(("provider-fixture".into(), self.now()))
     }
 }
-fn with_clock(work: impl FnOnce(&Clock)) {
+pub(super) fn with_clock(work: impl FnOnce(&Clock)) {
     let start = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -805,3 +824,6 @@ fn a_delegation_shows_the_receivers_wait_and_its_deadline_stands_still() {
         assert_eq!(resumed["deadline"], clock.now() + 2 * HOUR);
     });
 }
+
+#[path = "runtime_adoption.rs"]
+mod runtime_adoption;

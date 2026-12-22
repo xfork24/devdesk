@@ -6,7 +6,9 @@ mod calls;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
+pub(crate) mod approval;
 mod credentials;
+mod deadline;
 mod feed;
 mod feedback;
 mod http;
@@ -15,6 +17,7 @@ mod idp;
 mod idp_tests;
 mod offers;
 mod openapi;
+pub(crate) mod pilot_run;
 mod problem;
 mod purge;
 pub(crate) use purge::purge;
@@ -28,6 +31,7 @@ mod routing;
 mod runner;
 mod store;
 mod throttle;
+mod watching;
 #[cfg(test)]
 mod webhook_tests;
 mod webhooks;

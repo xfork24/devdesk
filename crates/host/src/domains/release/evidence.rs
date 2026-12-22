@@ -11,8 +11,9 @@ use std::collections::BTreeSet;
 #[derive(Debug, Clone)]
 pub(super) struct Gap {
     pub id: &'static str,
+    pub title: &'static str,
     pub detail: String,
-    line: String,
+    pub line: String,
 }
 
 /// The receipts that answer a list and the items nothing answers yet.
@@ -59,6 +60,7 @@ impl Gap {
         };
         Self {
             id: cell("id"),
+            title: cell("title"),
             line: format!(
                 "[{}] {}（{}）{shown}。来源：{}。解除：{}",
                 cell("rule"),

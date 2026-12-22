@@ -162,6 +162,15 @@ fn review_issues(
         .collect())
 }
 
+/// Every H1 rule the signing draft of this step breaks.
+pub(super) fn definition_issues(
+    steps: &[devdesk_domain::StepDefinition],
+    step: &StepExecution,
+    value: &Value,
+) -> Vec<String> {
+    definition_check::issues(steps, &step.step, &step.inputs, value)
+}
+
 pub(super) fn decision_tag(unified: bool) -> &'static str {
     if unified {
         "required-decision:definition"
@@ -318,6 +327,35 @@ fn check_delegation_entry_status(
         type_ref,
         workflow_ref,
     }
+}
+
+/// Whether the project that would do the work belongs to this installation's own
+/// team: its published entry says so, or, before one is published, it runs the
+/// package that provides the entry.
+pub(crate) fn internal_team(
+    workspace: &Workspace,
+    source: &str,
+    destination: &str,
+) -> Result<bool> {
+    let entry = super::super::handoff::SERVICE_ENTRY;
+    let packages = workspace.domain_packages()?;
+    if source == destination {
+        return Ok(false);
+    }
+    let target = workspace.project_engine(Some(destination))?;
+    if let Some(row) = devdesk_core::workflow_delegation::get(&target, &format!("entry:{entry}"))?
+        && row.value["trust"].is_string()
+    {
+        return Ok(super::super::protocol::Trust::of(&row.value["trust"])
+            == super::super::protocol::Trust::Internal);
+    }
+    let Some(provider) = packages.delegation_provider(entry)? else {
+        return Ok(false);
+    };
+    Ok(packages
+        .projects(&provider.domain_id)?
+        .iter()
+        .any(|id| id == destination))
 }
 
 /// Every dependency binding of the project's services with its status
@@ -1318,8 +1356,15 @@ pub(super) fn prepare(
     if judged_here {
         super::evidence::require_complete(&found)?;
     }
-    prepared["evidence"] = json!({"receipts":found.receipts,
-        "open":super::evidence::open_items(&definition, plan_run)});
+    // What the implementing side's product role left open can only be settled
+    // here, so the examiner has to answer it.
+    let mut open = super::evidence::open_items(&definition, plan_run);
+    open.extend(super::opinion::delivery::deferred(
+        workspace,
+        engine,
+        &p["implementation"],
+    )?);
+    prepared["evidence"] = json!({"receipts":found.receipts,"open":open});
     check_baseline(workspace, &definition, &prepared)?;
     let _guard = decisions::guard(run_id)?;
     check_trial(engine, &prepared, &definition)?;

@@ -1,0 +1,689 @@
+//! One step's entries in the manager's list: the readiness the kernel already computes,
+//! turned into exact calls, or into a named wait.
+use crate::{
+    platform_facts::one, possible_action_delegations::Delegations,
+    workflow_commits::WorkflowHeaderFacts, workflow_resources::WorkflowResources, *,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+const REPAIR_REASON: &str =
+    "写明反例、预期、实际、可以保留的内容和修复后的核验方法。与以往处理不同";
+
+pub(crate) enum StepOutlook {
+    /// Nothing left to do.
+    Settled,
+    /// Queued behind steps that have not finished.
+    Later(Value),
+    /// Someone or something else moves it.
+    Held(Value),
+    /// The manager can act. `held` replaces the entries when policy allows none of them.
+    Open { entries: Vec<Value>, held: Value },
+}
+
+pub(crate) struct StepScene<'a> {
+    pub engine: &'a Engine,
+    pub member: &'a WorkflowHeaderFacts,
+    /// Nodes an active segment of this manager already dispatches.
+    pub covered: &'a BTreeSet<Id>,
+    pub approvals: &'a BTreeMap<String, Value>,
+    pub delegations: &'a Delegations,
+}
+
+impl StepScene<'_> {
+    fn document(&self) -> &WorkflowDefinition {
+        &self.member.instance.plan.document
+    }
+
+    fn arguments(&self, execution: &StepExecution, revision: u64) -> Value {
+        let instance = &self.member.instance;
+        json!({"instance_id":self.member.record.id,"plan_revision_id":instance.active_plan_revision_id,
+            "expected_revision":self.member.record.revision,"control_version":instance.control_version,
+            "step":execution.step,"execution_id":execution.id,"expected_step_revision":revision})
+    }
+
+    fn entry(&self, kind: &str, operation: &str, execution: &StepExecution, why: &str) -> Value {
+        json!({"kind":kind,"operation":operation,"instance_id":self.member.record.id,
+            "step":execution.step,"step_name":self.name(&execution.step),"execution_id":execution.id,"why":why})
+    }
+
+    fn name(&self, step: &str) -> String {
+        self.document()
+            .steps
+            .iter()
+            .find(|definition| definition.key == step)
+            .map_or_else(|| step.to_owned(), |definition| definition.name.clone())
+    }
+
+    fn held(
+        &self,
+        execution: &StepExecution,
+        missing: &str,
+        source: &str,
+        unblocked_by: &str,
+    ) -> Value {
+        json!({"instance_id":self.member.record.id,"step":execution.step,
+            "step_name":self.name(&execution.step),"execution_id":execution.id,"status":execution.status,
+            "missing":missing,"source":source,"unblocked_by":unblocked_by})
+    }
+
+    pub(crate) fn outlook(&self, execution: &StepExecution) -> Result<StepOutlook> {
+        use StepExecutionStatus as Status;
+        if matches!(
+            execution.status,
+            Status::Completed | Status::Skipped | Status::Cancelled
+        ) {
+            return Ok(StepOutlook::Settled);
+        }
+        if execution.status == Status::Queued {
+            let open = self.open_dependencies(&execution.step);
+            if !open.is_empty() {
+                return Ok(StepOutlook::Later(
+                    json!({"instance_id":self.member.record.id,"step":execution.step,"waits_for":open}),
+                ));
+            }
+        }
+        if execution.status == Status::Running {
+            return Ok(StepOutlook::Held(self.running(execution)));
+        }
+        let resources = self.member.step(self.engine, &execution.id)?;
+        let ready = self.engine.native_step_readiness(self.member, &resources)?;
+        if ready["recovery"].is_object() || ready["contradicts_review"].is_object() {
+            return self.recovery(&resources, &ready);
+        }
+        match execution.status {
+            Status::Queued => Ok(self.queued(&resources, &ready)),
+            Status::AwaitingAcceptance | Status::WaitingConfirmation => {
+                self.accepting(&resources, &ready)
+            }
+            Status::WaitingInput => Ok(StepOutlook::Held(self.held(
+                execution,
+                &execution.reason,
+                "人",
+                "人答复本步骤，或签署已提交的补充请求",
+            ))),
+            _ if ready["actions"]["retry"]["allowed"] == true => Ok(self.open(
+                &resources,
+                vec![self.call(
+                    "retry",
+                    "workflow.step.retry",
+                    &resources,
+                    "技术失败，未产生业务结果",
+                    json!({"reason":REPAIR_REASON}),
+                )],
+                &ready,
+            )),
+            _ => Ok(StepOutlook::Held(self.blocked(execution, &ready, "retry"))),
+        }
+    }
+
+    fn open_dependencies(&self, step: &str) -> Vec<&str> {
+        let Some(definition) = self.document().steps.iter().find(|s| s.key == step) else {
+            return vec![];
+        };
+        definition
+            .dependencies
+            .iter()
+            .filter(|key| {
+                !self.member.instance.steps.iter().any(|execution| {
+                    &execution.step == *key
+                        && matches!(
+                            execution.status,
+                            StepExecutionStatus::Completed | StepExecutionStatus::Skipped
+                        )
+                })
+            })
+            .map(String::as_str)
+            .collect()
+    }
+
+    fn running(&self, execution: &StepExecution) -> Value {
+        if let Some(wait) = step_provider_wait(execution) {
+            let mut held = self.held(
+                execution,
+                "模型供应商额度恢复",
+                "模型供应商",
+                "到恢复时刻由平台续跑，不消耗重试次数",
+            );
+            held["provider_wait"] = provider_wait_view(wait);
+            return held;
+        }
+        let child = self.document().steps.iter().any(|step| {
+            step.key == execution.step && matches!(step.executor, StepExecutor::Workflow { .. })
+        });
+        if child {
+            self.held(
+                execution,
+                "子流程完成",
+                "子流程各步骤",
+                "子流程步骤的事件。可做的动作列在子流程名下",
+            )
+        } else {
+            self.held(
+                execution,
+                "本轮执行结果",
+                "执行中的岗位或平台工具",
+                "步骤结束时的状态事件",
+            )
+        }
+    }
+
+    fn call(
+        &self,
+        kind: &str,
+        operation: &str,
+        resources: &WorkflowResources,
+        why: &str,
+        fill: Value,
+    ) -> Value {
+        let mut entry = self.entry(kind, operation, &resources.execution, why);
+        entry["arguments"] = self.arguments(&resources.execution, resources.step.revision);
+        entry["fill"] = fill;
+        entry
+    }
+
+    fn blocked(&self, execution: &StepExecution, ready: &Value, action: &str) -> Value {
+        let state = &ready["actions"][action];
+        let missing = ready["input_gap"]
+            .as_str()
+            .or_else(|| state["reason"].as_str())
+            .filter(|text| !text.is_empty())
+            .unwrap_or(&execution.reason);
+        self.held(
+            execution,
+            missing,
+            "平台核对的前置条件",
+            "该条件变化时的流程事件",
+        )
+    }
+
+    fn open(
+        &self,
+        resources: &WorkflowResources,
+        entries: Vec<Value>,
+        ready: &Value,
+    ) -> StepOutlook {
+        let mut held = self.held(
+            &resources.execution,
+            ready["recovery"]["reason"]
+                .as_str()
+                .unwrap_or(&resources.execution.reason),
+            "拥有该操作权限的人",
+            "人处理本步骤，或操作员消息",
+        );
+        held["policy"] = json!("当前主管没有处理本步骤的工具或策略权限");
+        StepOutlook::Open { entries, held }
+    }
+
+    fn queued(&self, resources: &WorkflowResources, ready: &Value) -> StepOutlook {
+        let execution = &resources.execution;
+        if self.covered.contains(&execution.node_id) {
+            return StepOutlook::Held(self.held(
+                execution,
+                "已授权的委托片段推进到本步骤",
+                "平台调度",
+                "平台按片段派发，不需要再次派发",
+            ));
+        }
+        if ready["dispatchable"] != true {
+            return StepOutlook::Held(self.blocked(execution, ready, "dispatch"));
+        }
+        let document = self.document();
+        let mut entry = self.call(
+            "dispatch",
+            "workflow.step.dispatch",
+            resources,
+            "依赖与输入齐备，尚未派发",
+            Value::Null,
+        );
+        if document.has_phases()
+            && let Some(stage) = document
+                .steps
+                .iter()
+                .find(|step| step.key == execution.step)
+                .map(|step| step.stage.clone())
+        {
+            let instance = &self.member.instance;
+            entry["operation"] = json!("workflow.segment.dispatch");
+            entry["phase"] = json!(stage);
+            entry["arguments"] = json!({"instance_id":self.member.record.id,
+                "plan_revision_id":instance.active_plan_revision_id,
+                "expected_revision":self.member.record.revision,
+                "control_version":instance.control_version,"steps":[stage]});
+            entry["fill"] = json!({"reason":"委托本阶段的依据"});
+        }
+        if entry["fill"].is_null() {
+            entry.as_object_mut().unwrap().remove("fill");
+        }
+        self.open(resources, vec![entry], ready)
+    }
+
+    fn accepting(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
+        let execution = &resources.execution;
+        let state = &ready["actions"]["accept"];
+        if state["allowed"] == true {
+            let mut entry = self.call(
+                "accept",
+                "workflow.step.accept",
+                resources,
+                "结果已通过完成条件，等待接纳。先读产物再接纳",
+                Value::Null,
+            );
+            entry["arguments"]["input_digest"] = json!(execution.input_digest);
+            entry["arguments"]["outputs"] = json!(execution.outputs);
+            entry["fill"] = json!({"reason":"可选。核对结论，以及不影响接纳的意见"});
+            return Ok(self.open(resources, vec![entry], ready));
+        }
+        let asked = one(
+            self.engine.store.as_ref(),
+            "workflow_step_decisions",
+            &execution.id,
+        )?;
+        let asked = asked
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|row| row["data"]["request"]["arguments"]["outputs"] == json!(execution.outputs))
+            .cloned();
+        if let Some(request) = asked {
+            let mut held = self.held(
+                execution,
+                "已提交决定请求的签署",
+                "人",
+                "签署后的 decision.changed 事件。不要重复请求",
+            );
+            held["request_ref"] = request["id"].clone();
+            return Ok(StepOutlook::Held(held));
+        }
+        match self.approvals.get(&execution.id) {
+            Some(gate) => {
+                let entry = decision_request(
+                    gate,
+                    self.entry(
+                        "decision",
+                        "workflow.decision.request",
+                        execution,
+                        "本步骤由人签核。材料与执行依据已由平台备齐",
+                    ),
+                );
+                Ok(self.open(resources, vec![entry], ready))
+            }
+            None => Ok(StepOutlook::Held(self.blocked(execution, ready, "accept"))),
+        }
+    }
+
+    fn recovery(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
+        let execution = &resources.execution;
+        let recovery = &ready["recovery"];
+        let reason = recovery["reason"]
+            .as_str()
+            .unwrap_or(&execution.reason)
+            .to_owned();
+        let guidance = recovery["guidance"].as_str();
+        let mut entries = vec![];
+        if let Some("workflow.step.input") = recovery["continue_operation"].as_str()
+            && !matches!(
+                recovery["kind"].as_str(),
+                Some("platform_material" | "input_review")
+            )
+        {
+            entries.push(self.call(
+                "continue",
+                "workflow.step.input",
+                resources,
+                "原会话仍在，保留已完成的工作继续",
+                json!({"input":if recovery["kind"] == "agent_output_repair" {
+                    "指出哪个字段或端口有缺陷、应当怎样改。只要求重交有缺陷的部分"
+                } else { REPAIR_REASON }}),
+            ));
+        }
+        entries.extend(self.contradicted_review(resources, &ready["contradicts_review"])?);
+        let status = recovery["status"].as_str().unwrap_or_default();
+        if status != "needs_manager" {
+            let held = match status {
+                "in_flight" => self.held(
+                    execution,
+                    "原执行的核对结果",
+                    "平台",
+                    "核对结束时的 execution.reconciled 事件",
+                ),
+                "external_blocked" => self.held(
+                    execution,
+                    &reason,
+                    if recovery["human_required"] == true {
+                        "人"
+                    } else {
+                        "流程外的前置条件"
+                    },
+                    guidance.unwrap_or("前置条件满足后由平台唤醒"),
+                ),
+                "exhausted" => self.held(
+                    execution,
+                    &reason,
+                    "自动恢复额度已用完，需要人决定",
+                    "操作员消息，或人工重试本步骤。平台已通知负责人",
+                ),
+                _ => self.blocked(execution, ready, "retry"),
+            };
+            return Ok(if entries.is_empty() {
+                StepOutlook::Held(held)
+            } else {
+                StepOutlook::Open { entries, held }
+            });
+        }
+        match recovery["kind"].as_str().unwrap_or_default() {
+            "review_rework" => entries.extend(self.review_rework(resources, recovery)),
+            "confirmation_blocked" | "upstream_defect" => {
+                entries.extend(self.producer_rework(resources, recovery, guidance)?);
+            }
+            "platform_material" => {
+                entries.push(self.call(
+                    "material",
+                    "workflow.step.input",
+                    resources,
+                    "岗位需要一份平台已有的材料",
+                    json!({"input":"先用 workflow.outputs.read 读到该材料，再把返回的 input_ref 原样填入。没有这份材料时改用 workflow.decision.request 请人补充"}),
+                ));
+            }
+            "input_review" => entries.extend(self.input_review(resources)),
+            kind => {
+                let operation = recovery["operation"]
+                    .as_str()
+                    .unwrap_or("workflow.step.retry");
+                if operation != "workflow.step.input" {
+                    let why = if kind == "reconciliation" {
+                        "执行结果未知。平台先核对原调用和外部回执：已生效就收回结果，确证未生效才重发"
+                    } else {
+                        guidance.unwrap_or("在原授权内恢复本步骤")
+                    };
+                    entries.push(self.call(
+                        kind,
+                        operation,
+                        resources,
+                        why,
+                        json!({"reason":REPAIR_REASON}),
+                    ));
+                }
+                if recovery["fixture_repair"] == "workflow.step.rework"
+                    && operation != "workflow.step.rework"
+                {
+                    entries.push(self.call(
+                        "fixture_repair",
+                        "workflow.step.rework",
+                        resources,
+                        "失败来自测试夹具时使用。平台选定独立测试作者并保留基线",
+                        json!({"reason":REPAIR_REASON}),
+                    ));
+                }
+            }
+        }
+        let attempt = self.delegations.previous_attempt(&execution.id);
+        let tried = recovery["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["started"].is_number())
+            .map(|item| &item["record"]["action"])
+            .collect::<Vec<_>>();
+        for entry in &mut entries {
+            entry["diagnosis"] = json!(reason);
+            if !tried.is_empty() {
+                entry["already_tried"] = json!(tried);
+            }
+            if let Some(attempt) = &attempt {
+                entry["corrected_request"] = attempt.clone();
+            }
+        }
+        Ok(self.open(resources, entries, ready))
+    }
+
+    /// A rejected review: the preview call with the selection already filled in.
+    fn review_rework(&self, resources: &WorkflowResources, recovery: &Value) -> Option<Value> {
+        let execution = &resources.execution;
+        let document = self.document();
+        let policy = document
+            .review_policies
+            .values()
+            .find(|policy| policy.review_step == execution.step)?;
+        let rework = document.rework_policies.get(&policy.rework_policy)?;
+        let review = document
+            .steps
+            .iter()
+            .find(|step| step.key == execution.step)?;
+        let producers = document
+            .ancestors(review)
+            .into_iter()
+            .filter_map(|key| {
+                let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
+                let output = producer.outputs.values().next()?;
+                Some(json!({"step":producer.step,"producer_output_id":output}))
+            })
+            .collect::<Vec<_>>();
+        let entry_step = producers
+            .iter()
+            .find(|item| item["step"] == rework.entry_step)
+            .or_else(|| producers.first());
+        let target = if rework.allowed_targets.contains(&ReworkTarget::ProducerStep) {
+            ReworkTarget::ProducerStep
+        } else {
+            *rework.allowed_targets.iter().next()?
+        };
+        let mut selection = json!({"policy":policy.rework_policy,"target":target,
+            "review_instance_id":self.member.record.id,"review_execution_id":execution.id,
+            "report_output_id":execution.outputs.values().next()});
+        if target == ReworkTarget::ProducerStep {
+            selection["producer_output_id"] = entry_step?["producer_output_id"].clone();
+        }
+        let mut entry = self.entry(
+            "review_rework",
+            "workflow.rework.preview",
+            execution,
+            "评审未通过。先预演返工范围，再用同一 rework 和返回的 preview_hash 调用 workflow.step.rework，不填 decision_ref",
+        );
+        entry["arguments"] = json!({"instance_id":self.member.record.id,
+            "plan_revision_id":self.member.instance.active_plan_revision_id,"rework":selection});
+        entry["fill"] = json!({"rework.assessment":"根因、影响范围和选择该步骤的理由，引用报告原文",
+            "rework.acceptance_requirements":"怎样算修好，逐条可核对"});
+        entry["choices"] = json!({"producer_output_id":producers,"target":rework.allowed_targets});
+        entry["remaining"] = recovery["remaining"].clone();
+        Some(entry)
+    }
+
+    /// The delivered work is wrong upstream: one exact call per step that could have made it.
+    fn producer_rework(
+        &self,
+        resources: &WorkflowResources,
+        recovery: &Value,
+        guidance: Option<&str>,
+    ) -> Result<Vec<Value>> {
+        let named = recovery["upstream_writers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|writer| writer["execution_id"].as_str())
+            .collect::<BTreeSet<_>>();
+        let document = self.document();
+        let ancestors = document
+            .steps
+            .iter()
+            .find(|step| step.key == resources.execution.step)
+            .map(|step| document.ancestors(step))
+            .unwrap_or_default();
+        let mut entries = vec![];
+        for producer in &self.member.instance.steps {
+            let agent = document.steps.iter().any(|step| {
+                step.key == producer.step && matches!(step.executor, StepExecutor::Agent { .. })
+            });
+            let candidate = if named.is_empty() {
+                agent
+                    && ancestors.contains(producer.step.as_str())
+                    && producer.status == StepExecutionStatus::Completed
+            } else {
+                named.contains(producer.id.as_str())
+            };
+            if !candidate {
+                continue;
+            }
+            let source = self.member.step(self.engine, &producer.id)?;
+            let mut entry = self.call(
+                "producer_rework",
+                "workflow.step.rework",
+                &source,
+                guidance.unwrap_or("缺陷由本步骤的产物引起。不需要评审驳回，也不填 decision_ref"),
+                json!({"reason":REPAIR_REASON}),
+            );
+            entry["blocked_step"] = json!(resources.execution.step);
+            entry["blocked_execution_id"] = json!(resources.execution.id);
+            entries.push(entry);
+        }
+        if entries.len() > 1 {
+            for entry in &mut entries {
+                entry["choose_one"] = json!("只退回产生该缺陷的一个步骤");
+            }
+        }
+        Ok(entries)
+    }
+
+    /// The review had passed; what was found since is enough to send its producer back.
+    fn contradicted_review(
+        &self,
+        resources: &WorkflowResources,
+        found: &Value,
+    ) -> Result<Vec<Value>> {
+        if !found.is_object() {
+            return Ok(vec![]);
+        }
+        let recovery = json!({"upstream_writers":found["producers"]});
+        let mut entries = self.producer_rework(
+            resources,
+            &recovery,
+            Some("本步骤的反证推翻了已通过的评审。只在缺陷出自该产物时使用，不改写评审结论，不填 decision_ref"),
+        )?;
+        for entry in &mut entries {
+            entry["kind"] = json!("contradicted_review");
+            entry["evidence"] = found["evidence"].clone();
+            if let Some(cite) = found["cite"].as_str() {
+                entry["fill"]["reason"] = json!(format!("引用反证编号 {cite}。{REPAIR_REASON}"));
+            }
+        }
+        Ok(entries)
+    }
+
+    fn input_review(&self, resources: &WorkflowResources) -> Vec<Value> {
+        let execution = &resources.execution;
+        let base = self.arguments(execution, resources.step.revision);
+        let mut ask = self.entry(
+            "human_input",
+            "workflow.decision.request",
+            execution,
+            "确实只有人能回答时使用",
+        );
+        ask["arguments"] = json!({"instance_id":base["instance_id"],"plan_revision_id":base["plan_revision_id"],
+            "expected_revision":base["expected_revision"],"control_version":base["control_version"],
+            "operation":"workflow.step.input","arguments":base,
+            "interaction":{"title":format!("补充{}所需信息", self.name(&execution.step)),
+                "background":execution.reason,"materials":[],
+                "evidence":[{"instance_id":self.member.record.id,"execution_id":execution.id,
+                    "label":self.name(&execution.step),"purpose":"提出问题的执行"}]}});
+        ask["fill"] = json!({"reason":"为什么只有人能决定","arguments.input":"请人授权转交的确切内容",
+            "interaction.requested_action":"请人做什么","interaction.completed_work":"已核对过哪些材料",
+            "interaction.review_summary":"核对结论"});
+        vec![
+            self.call(
+                "input_answer",
+                "workflow.step.input",
+                resources,
+                "已签条款或已有材料已经回答了这个问题时使用",
+                json!({"input":"以 devdesk-repair: 开头，写明依据和岗位应采取的做法"}),
+            ),
+            ask,
+        ]
+    }
+}
+
+/// The platform's own approval card as a call the manager can copy: only the fields the
+/// tool declares, with the interaction complete.
+fn decision_request(gate: &Value, mut entry: Value) -> Value {
+    let reference = |row: &Value| {
+        let mut kept = json!({});
+        for key in [
+            "label",
+            "purpose",
+            "instance_id",
+            "execution_id",
+            "output_id",
+        ] {
+            if !row[key].is_null() {
+                kept[key] = row[key].clone();
+            }
+        }
+        kept
+    };
+    let mut interaction = json!({});
+    for key in [
+        "title",
+        "background",
+        "requested_action",
+        "completed_work",
+        "review_summary",
+    ] {
+        interaction[key] = gate["interaction"][key].clone();
+    }
+    for key in ["materials", "evidence"] {
+        interaction[key] = gate["interaction"][key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(reference)
+            .collect();
+    }
+    let mut arguments = gate["arguments"].clone();
+    arguments["instance_id"] = gate["instance_id"].clone();
+    arguments["expected_revision"] = gate["revision"].clone();
+    entry["arguments"] = json!({"instance_id":gate["instance_id"],
+        "plan_revision_id":arguments["plan_revision_id"],"expected_revision":gate["revision"],
+        "control_version":arguments["control_version"],"operation":gate["operation"],
+        "arguments":arguments,"interaction":interaction});
+    entry["fill"] = json!({"reason":"请求决定的依据"});
+    if gate["operation"] == "workflow.step.approve" {
+        entry["fill"]["interaction.issues"] = json!("评审提出的问题");
+        entry["fill"]["interaction.recommendation"] = json!("你的建议和风险");
+    }
+    entry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_decision_request_carries_a_complete_interaction_and_only_declared_fields() {
+        let gate = json!({"instance_id":"root","revision":9,"operation":"workflow.step.confirm",
+            "arguments":{"plan_revision_id":"plan","control_version":2,"execution_id":"run","outputs":{}},
+            "interaction":{"source_label":"内部展示","title":"确认设计","background":"b","requested_action":"r",
+                "completed_work":"c","review_summary":"s",
+                "materials":[{"label":"稿","purpose":"p","instance_id":"root","execution_id":"run","output_id":"out","owner_id":"o","session_id":null}],
+                "evidence":[{"label":"设计","purpose":"p","instance_id":"root","execution_id":"run","turn_id":"t"}]}});
+        let entry = decision_request(&gate, json!({"operation":"workflow.decision.request"}));
+        let arguments = &entry["arguments"];
+        for key in [
+            "title",
+            "background",
+            "requested_action",
+            "completed_work",
+            "review_summary",
+            "materials",
+            "evidence",
+        ] {
+            assert!(!arguments["interaction"][key].is_null(), "{key}");
+        }
+        assert!(arguments["interaction"].get("source_label").is_none());
+        assert_eq!(
+            arguments["interaction"]["materials"][0],
+            json!({"label":"稿","purpose":"p","instance_id":"root","execution_id":"run","output_id":"out"})
+        );
+        assert_eq!(arguments["arguments"]["plan_revision_id"], "plan");
+        assert_eq!(arguments["expected_revision"], 9);
+    }
+}

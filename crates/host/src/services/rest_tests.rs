@@ -364,7 +364,7 @@ fn install(w: &Workspace, name: &str) -> Result<String> {
     )
 }
 
-fn app(w: Arc<Workspace>, address: SocketAddr) -> Arc<App> {
+pub(super) fn app(w: Arc<Workspace>, address: SocketAddr) -> Arc<App> {
     Arc::new(App {
         lifecycle: crate::lifecycle::Lifecycle::new(true),
         workspace: std::sync::RwLock::new(Some(w)),
