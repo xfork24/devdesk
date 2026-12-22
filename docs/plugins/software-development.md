@@ -97,7 +97,7 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、451 条 Capability 修订、419 条 Agent 修订、53 条 Skill 修订、21 条 Spec 修订和 35 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、455 条 Capability 修订、423 条 Agent 修订、54 条 Skill 修订、21 条 Spec 修订和 35 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
 
 ### 7 个核心岗位与出厂默认绑定
 
@@ -108,7 +108,7 @@
 | `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-analyst-pi-glm-5-3-flash:5` | Pi · GLM 5.3 Flash |
 | `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-architect-pi-glm-5-3-flash:7` | Pi · GLM 5.3 Flash |
 | `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-dsh-glm-5-3-flash:16` | DSH · GLM 5.3 Flash |
-| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-pi-glm-5-3-flash:4` | Pi · GLM 5.3 Flash |
+| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-pi-glm-5-3-flash:5` | Pi · GLM 5.3 Flash |
 | `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-glm-5-3-flash:8` | OpenCode · GLM 5.3 Flash |
 | `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-team-manager-pi-glm-5-3-flash:25` | Pi · GLM 5.3 Flash |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-zcode-glm-5-3-flash:4` | ZCode · GLM 5.3 Flash |

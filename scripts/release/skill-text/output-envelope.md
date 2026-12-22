@@ -3,3 +3,4 @@
 - `completed`：交齐全部输出端口。提交前用 `spec.lint` 校验，只传 `delivery_ref`（本步骤的完整交付引用）和 `value`（交付对象本身，不是字符串或封套）。
 - `needs_input`：只用于缺业务事实或业务决定，填写 `input_kind`。
 - `needs_manager`：只用于自己解决不了的技术故障或上游问题，附 `recovery`：非空 `diagnosis` 和 1–8 条实际已试的 `attempted_actions`。协议允许 `self_repair` 时，再写一条没试过的 `proposed_action`。不编造尝试、证据或结果。
+- 平台要求补正格式时，只回 `{"repairs":[{"path","value"}]}`，`path` 以整个封套为根。已完成的工作有效，不重做。
