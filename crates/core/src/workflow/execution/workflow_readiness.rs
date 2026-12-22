@@ -436,6 +436,23 @@ impl Engine {
                 &crate::workflow_recovery::failure_evidence(e),
             );
         }
+        if matches!(
+            e.status,
+            StepExecutionStatus::Failed | StepExecutionStatus::WaitingConfirmation
+        ) && let Some(id) = self
+            .domain_reader
+            .as_ref()
+            .and_then(|reader| reader.blocked_decision_producer(self, resources))
+            && let Some(source) = root.instance.steps.iter().find(|s| s.id == id)
+            && self.workflow_has_recovery_manager(&mut selected, root, &e.id)?
+        {
+            let exhausted = result["recovery"]["status"] == "exhausted";
+            result["recovery"] = json!({"kind":"confirmation_blocked","status":if exhausted {"exhausted"}else{"needs_manager"},
+                "operation":(!exhausted).then_some("workflow.step.rework"),"human_required":exhausted,
+                "upstream_writers":[{"step":source.step,"execution_id":id}],
+                "reason":"上游交付未通过独立验收，须更新对应凭据。",
+                "guidance":"查清失败原因。确认已修复后，仅向 upstream_writers 所列的原步骤发送 workflow.step.rework，带当前版本及具体 reason。无需评审预演。不得转发私有验收数据或重做已签部分。"});
+        }
         if e.status == StepExecutionStatus::WaitingInput
             && e.failure
                 .as_ref()

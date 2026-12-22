@@ -172,6 +172,76 @@ fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value)
     )
 }
 
+const FAILED_TRIAL: &str = "受管候选未通过独立留验。保留已签需求和已签收交付，解决原因后仅重做原试装和受影响步骤，不得签署旧结果。";
+
+fn passed_holdouts(candidate: &Value) -> bool {
+    let expected = candidate["plan"]["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["kind"] == "holdout")
+        .count();
+    if expected == 0 || candidate.get("acceptance_criteria").is_none() {
+        return true;
+    }
+    candidate["holdout_cases"]["passed"] == true
+        && candidate["holdout_cases"]
+            .get("cases")
+            .is_none_or(|n| n.as_u64() == Some(expected as u64))
+}
+
+pub(super) fn failed_trial_producer(
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<String> {
+    let step = &resources.execution;
+    if !(step.status == StepExecutionStatus::WaitingConfirmation
+        || (step.status == StepExecutionStatus::Failed
+            && step
+                .failure
+                .as_ref()
+                .is_some_and(|f| f.code == "needs_manager")))
+        || !resources.instance.plan.document.steps.iter().any(|s| {
+            s.key == step.step
+                && s.tags
+                    .iter()
+                    .any(|tag| tag == "required-decision:acceptance")
+        })
+    {
+        return None;
+    }
+    let h = WorkflowHeaderFacts {
+        record: resources.record.clone(),
+        instance: resources.instance.clone(),
+        header: resources.header.clone(),
+    };
+    let candidate = candidates::bound(engine, &h, step).ok()?;
+    if passed_holdouts(&candidate.value) {
+        return None;
+    }
+    h.instance
+        .steps
+        .iter()
+        .find(|s| candidate.key == format!("build:{}:{}", h.record.id, s.id))
+        .map(|s| s.id.clone())
+}
+
+#[cfg(test)]
+#[test]
+fn delegated_holdout_must_pass_independently_of_public_receipt() {
+    let mut candidate = json!({"plan":{"cases":[{"kind":"holdout"}]},"acceptance_criteria":{},"trial":{"passed":true}});
+    assert!(!passed_holdouts(&candidate));
+    for proof in [json!({"passed":false}), json!({"passed":true,"cases":0})] {
+        candidate["holdout_cases"] = proof;
+        assert!(!passed_holdouts(&candidate));
+    }
+    candidate["holdout_cases"] = json!({"passed":true});
+    assert!(passed_holdouts(&candidate));
+    candidate["plan"]["cases"] = json!([{"kind":"positive"}]);
+    candidate["holdout_cases"] = Value::Null;
+    assert!(passed_holdouts(&candidate));
+}
+
 pub(super) fn confirmation_block_reason(
     workspace: &Workspace,
     engine: &Engine,
@@ -199,6 +269,9 @@ pub(super) fn confirmation_block_reason(
                 .find_map(|tag| tag.strip_prefix("required-decision:"))
         })?;
     let needs_audit = matches!(tag, "requirements" | "definition") && coverage::required(&h, step);
+    if tag == "acceptance" && failed_trial_producer(engine, resources).is_some() {
+        return Some(FAILED_TRIAL.into());
+    }
     if !needs_audit {
         return None;
     }
@@ -361,6 +434,7 @@ pub(super) fn preconfirm(
     let (proof, requirements) = approved(engine, root, lifecycle::decision_tag(managed))?;
     let build = candidates::bound(engine, &h, step)?;
     let candidate = &build.value;
+    require(passed_holdouts(candidate), FAILED_TRIAL)?;
     if managed && tag == "release" {
         candidates::release_fields(candidate, decision)?;
     }

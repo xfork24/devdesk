@@ -76,6 +76,67 @@ def page_cell_problems(value, files):
     return problems
 
 
+def ocr_score(actual, expected, files):
+    """Count fields only on a complete review grid. Never discard row metadata."""
+    rows, truth = actual.get("rows"), expected.get("rows")
+    if not (isinstance(rows, list) and rows and isinstance(truth, list) and len(rows) == len(truth)):
+        return None
+    fields = {}
+    for row, target in zip(rows, truth):
+        if not isinstance(row, dict) or not isinstance(target, dict):
+            return None
+        values, wanted = row.get("values"), target.get("values")
+        if not (isinstance(values, dict) and values and isinstance(wanted, dict) and values.keys() == wanted.keys()):
+            return None
+        if json.dumps({**row, "values": wanted}, sort_keys=True) != json.dumps(target, sort_keys=True):
+            return None
+        index, file = row.get("row"), row.get("file")
+        if type(index) is not int or type(file) is not int or not 0 <= file < files:
+            return None
+        for key, value in values.items():
+            if (index, key) in fields or not all(isinstance(v, str) and v.strip() for v in (value, wanted[key])):
+                return None
+            fields[index, key] = (file, value == wanted[key])
+    cells = actual.get("confidence", actual.get("cells"))
+    if not isinstance(cells, list) or len(cells) != len(fields):
+        return None
+    total, matched, pending, missed = len(fields), 0, set(), set()
+    for cell in cells:
+        if not isinstance(cell, dict) or type(cell.get("row")) is not int or not isinstance(cell.get("field"), str):
+            return None
+        key = cell["row"], cell["field"]
+        if key not in fields:
+            return None
+        file, same = fields.pop(key)
+        box, confidence = cell.get("box"), cell.get("confidence", False)
+        if type(cell.get("file")) is not int or cell["file"] != file or not isinstance(box, dict):
+            return None
+        if not all(type(box.get(k)) in (float, int) and 0 <= box[k] <= 1 for k in "xywh"):
+            return None
+        if not box["w"] or not box["h"] or box["x"] + box["w"] > 1.000001 or box["y"] + box["h"] > 1.000001:
+            return None
+        if confidence is not None and not (type(confidence) in (float, int) and 0 <= confidence <= 1):
+            return None
+        if confidence is None or confidence <= 0.9:
+            pending.add(key)
+        if not same:
+            missed.add(key)
+        matched += same
+    if actual.get("status") == "draft":
+        entries = actual.get("pending")
+        if not isinstance(entries, list) or len(entries) != len(pending):
+            return None
+        for entry in entries:
+            if not isinstance(entry, dict) or type(entry.get("row")) is not int or not isinstance(entry.get("field"), str):
+                return None
+            key = entry["row"], entry["field"]
+            if key not in pending:
+                return None
+            pending.remove(key)
+            missed.discard(key)
+    return {"matched": matched, "total": total, "unflagged_errors": len(missed)}
+
+
 def outcome(row, sample):
     """What the trial request actually ended as, so the delivering side gets a
     concrete reason it can fix instead of a bare verdict."""
@@ -238,7 +299,7 @@ class ServiceClient:
                 )
         return actual
 
-    def exercise(self, admin, sample, capture, first=None, *, timeout=40):
+    def exercise(self, admin, sample, capture, first=None, *, timeout=40, review_ocr=False):
         self.operations = []
         described = self.call("describe")
         require(described["id"] == self.scope["service"], "隔离服务目录不匹配")
@@ -257,6 +318,7 @@ class ServiceClient:
         )
         request_id = created["request_id"]
         until = time.monotonic() + timeout
+        interactions = []
         replies = list(sample.get("responses", []))
         while True:
             row = self.call("get", request_id=request_id)
@@ -280,6 +342,15 @@ class ServiceClient:
                     + " 不属于 "
                     + str(task.get("actions", [])),
                 )
+                data = task.get("data") or {}
+                if isinstance(data.get("rows"), list):
+                    interactions.append({
+                        "action": response["action"], "role": task["role"],
+                        "empty_corrections": response["answer"] == {"values": {}},
+                        "rows_match_expected": data["rows"] == sample["expected"].get("rows"),
+                        "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
+                        "pending": len(data["keys"]) if isinstance(data.get("keys"), list) else None,
+                    })
                 # Owner-bound interactions must use the exact submitting grant.
                 responder = self if task["role"] == "requester" else ServiceClient(
                     admin, self.target, self.scope, task["role"]
@@ -359,6 +430,17 @@ class ServiceClient:
                         expected[key] = value
             cells = page_cell_problems(row["result"], len(sample.get("files", [])))
             require(not cells, "试装结果的图片或单元格定位不符：" + "；".join(cells[:3]))
+            if interactions:
+                evidence["interactions"] = interactions
+            # An operator may request aggregate scoring on an isolated private
+            # OCR draft. Public contracts and final files always compare exactly.
+            if (review_ocr and sample["kind"] == "holdout" and args["interaction_mode"] == "none"
+                    and expected.get("status") == row["result"].get("status") == "draft"):
+                score = ocr_score(row["result"], expected, len(sample.get("files", [])))
+                require(score is not None, "留验草稿行、字段、位置或待确认列表不完整")
+                evidence["ocr"] = score
+                if score["matched"] and not score["unflagged_errors"]:
+                    expected.pop("rows")
             evidence["actual"] = self.collect(request_id, row, expected, capture)
         return evidence
 
@@ -389,7 +471,7 @@ def first_file_digests(row, expected):
     return extra
 
 
-def run_services(admin, manifest, verification, archive_digest, epoch, capture):
+def run_services(admin, manifest, verification, archive_digest, epoch, capture, *, review_ocr=False):
     domain = manifest["id"]
     primary = (verification["service"], verification["version"])
     businesses = [
@@ -444,6 +526,10 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
                 services[key].exercise(
                     admin, sample, capture, first if same else None,
                     timeout=trial_seconds(manifest, key),
+                    review_ocr=review_ocr and any(
+                        (s["id"], s["version"]) == key and "recognize" in s.get("materials", [])
+                        for s in manifest["services"]
+                    ),
                 )
             )
         except Invalid as error:

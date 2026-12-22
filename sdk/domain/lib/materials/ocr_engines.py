@@ -594,7 +594,16 @@ def crops(name, data, regions, directory, form_frame=None):
         name = "image.jpg"
     image, meta = decode(name, data, 1)
     width, height = image.size
+    # Keep the source geometry for the service page. A small ruled form
+    # needs a stable sampling grid *before* rounding thin cells to pixels.
+    # Bound the additional raster to 1500 px and 2x per dimension.
+    original_size = image.size
     if form_frame is not None:
+        long_edge = max(original_size)
+        if long_edge < 1500:
+            factor = min(2, 1500 / long_edge)
+            width, height = (round(n * factor) for n in original_size)
+            image = image.resize((width, height), Image.Resampling.LANCZOS)
         align_form_regions(image, regions, form_frame)
     paths = []
     total = 0
@@ -620,6 +629,13 @@ def crops(name, data, regions, directory, form_frame=None):
             "border": 12,
             "crop_sha256": digest(path.read_bytes()),
         }
+        if original_size != image.size:
+            ow, oh = original_size
+            region["transform"].update({
+                "oriented_xyxy": (int(x * ow), int(y * oh), math.ceil((x + rw) * ow), math.ceil((y + rh) * oh)),
+                "sampling_size": image.size,
+                "sampling_xyxy": box,
+            })
         paths.append(path)
     return paths, meta
 

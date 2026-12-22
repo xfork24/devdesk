@@ -440,6 +440,16 @@ pub trait DomainReader: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Exact producer whose frozen result prevents a decision. Returning an
+    /// ID permits directed rework only, never overriding a decision.
+    fn blocked_decision_producer(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        None
+    }
+
     /// Read-only advisory check for whether a waiting confirmation gate is
     /// currently blocked before the operator attempts to approve it.
     fn confirmation_block_reason(

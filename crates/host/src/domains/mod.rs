@@ -109,6 +109,14 @@ impl DomainReader for ProjectReader {
         release::preconfirm(&workspace, engine, resources, payload)
     }
 
+    fn blocked_decision_producer(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        release::failed_trial_producer(engine, resources)
+    }
+
     fn confirmation_block_reason(
         &self,
         engine: &devdesk_core::Engine,

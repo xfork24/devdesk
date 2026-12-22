@@ -466,9 +466,16 @@ impl Engine {
             && self.domain_reader.as_ref().is_some_and(|reader| {
                 root.instance.steps.iter().any(|candidate| {
                     impacted.contains(&candidate.step)
-                        && candidate.status == StepExecutionStatus::WaitingConfirmation
+                        && matches!(
+                            candidate.status,
+                            StepExecutionStatus::WaitingConfirmation | StepExecutionStatus::Failed
+                        )
                         && root.step(self, &candidate.id).ok().is_some_and(|res| {
-                            reader.confirmation_block_reason(self, &res).is_some()
+                            if let Some(producer) = reader.blocked_decision_producer(self, &res) {
+                                return producer == execution.id;
+                            }
+                            candidate.status == StepExecutionStatus::WaitingConfirmation
+                                && reader.confirmation_block_reason(self, &res).is_some()
                         })
                 })
             });

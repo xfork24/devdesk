@@ -127,6 +127,20 @@ class Receiving(unittest.TestCase):
         with self.assertRaises(Invalid):
             call("word_write", template, replace={"missing": "bad"})
 
+    def test_sheet_columns_are_written_as_text_and_checked_against_actual_bytes(self):
+        spec = {"name": "Items", "columns": ["Description", "=Code"], "rows": [["A", "001"]]}
+        result = call("sheet_write", sheets=[spec])
+        data = base64.b64decode(output(result, "items.xlsx")["content_base64"])
+        book = load_workbook(io.BytesIO(data), data_only=False)
+        sheet = book["Items"]
+        self.assertEqual(list(sheet.values), [("Description", "=Code"), ("A", "001")])
+        self.assertEqual(sheet["B1"].data_type, "s")
+        self.assertEqual(spec["rows"], [["A", "001"]])
+        for change in [{"columns": ["X"]}, {"columns": [1, "B"]}, {"columns": []},
+                       {"ranges": [{"rows": [[1]]}]}]:
+            with self.subTest(change=change), self.assertRaises(Invalid):
+                call("sheet_write", sheets=[{**spec, **change}])
+
     def test_sheet(self):
         book = Workbook()
         sheet = book.active

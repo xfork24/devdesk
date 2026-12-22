@@ -14,6 +14,32 @@ from service_trial import ServiceClient, page_cell_problems, run_services, trial
 
 
 class FormFrameTests(unittest.TestCase):
+    def test_form_sampling_preserves_source_coordinates_and_bounds_upscaling(self):
+        from io import BytesIO
+        from PIL import Image
+        from ocr_engines import crops
+
+        frame = [0.05, 0.05, 0.9, 0.9]
+        for size, reference, target in [
+            ((800, 1200), frame, (1000, 1500)),
+            ((1200, 800), frame, (1500, 1000)),
+            ((160, 200), frame, (320, 400)),
+            ((1200, 1600), frame, None),
+            ((800, 1200), None, None),
+        ]:
+            data = BytesIO()
+            Image.new("RGB", size, "white").save(data, format="PNG")
+            regions = [{"rect": [0.25, 0.25, 0.5, 0.5]}]
+            with tempfile.TemporaryDirectory() as tmp:
+                crops("form.png", data.getvalue(), regions, tmp, reference)
+            tr = regions[0]["transform"]
+            self.assertEqual(tr.get("sampling_size"), target)
+            w, h = size
+            self.assertEqual(tr["oriented_xyxy"], (w//4, h//4, 3*w//4, 3*h//4))
+            if target:
+                w, h = target
+                self.assertEqual(tr["sampling_xyxy"], (w//4, h//4, 3*w//4, 3*h//4))
+
     def align(self, x_lines, y_lines, ref=(0.05, 0.05, 0.9, 0.9)):
         from ocr_engines import align_form_regions
 
@@ -114,6 +140,46 @@ class TrialFiles(unittest.TestCase):
             "get": self.row,
         }[op]
         self.client.request = lambda _: self.body
+
+    def test_only_opted_in_ocr_holdout_drafts_can_report_reviewable_errors(self):
+        def rows(value):
+            return [{"row": 0, "file": 0, "values": {"a": "ok", "b": value}}]
+
+        expected = {"rows": rows("correct"), "status": "draft", "sequence": 1}
+        case = {"kind": "holdout", "input": self.row["input"], "files": [{}], "expected": expected}
+        self.client.upload = lambda _: "image"
+        result = self.row["result"] = {
+            **expected, "rows": rows("misread"),
+            "pending": [{"row": 0, "field": "b"}],
+            "confidence": [
+                {"file": 0, "row": 0, "field": field, "confidence": score,
+                 "box": {"x": 0, "y": 0, "w": 0.3, "h": 0.2}}
+                for field, score in [("a", 0.91), ("b", 0.9)]
+            ],
+        }
+
+        def check(enabled=True, **changes):
+            return self.client.exercise(None, {**case, **changes}, None, review_ocr=enabled)
+
+        self.assertEqual(check()["ocr"], {"matched": 1, "total": 2, "unflagged_errors": 0})
+        self.assertEqual(check()["expected"]["rows"], rows("correct"))
+        self.assertEqual(check()["actual"]["rows"], rows("misread"))
+        with self.assertRaises(Invalid):
+            check(False)
+        with self.assertRaises(Invalid):
+            check(kind="positive")
+        with self.assertRaises(Invalid):
+            check(expected={**expected, "sequence": 2})
+        for field, bad in [("pending", []), ("rows", []), ("rows", rows("")),
+                           ("confidence", result["confidence"] * 2)]:
+            with self.subTest(field=field), self.assertRaises(Invalid):
+                self.row["result"] = {**result, field: bad}
+                check()
+        self.row["result"] = result
+        result["confidence"][1]["confidence"] = 0.99
+        result["pending"] = []
+        with self.assertRaises(Invalid):
+            check()
 
     def exercise(self, sample_sha=None, pilot_sha=None):
         def expected(sha):

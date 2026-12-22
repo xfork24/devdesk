@@ -328,9 +328,23 @@ def write_sheets(book, opts):
         require(1 <= len(name) <= 31, "工作表名称过长")
         sheet = book[name] if name in book.sheetnames else book.create_sheet(name)
         require(name == sheet.title and len(book.worksheets) <= 32, "工作表重名或超限")
+        require(not ("columns" in spec and "ranges" in spec), "表头须与同一区域的 rows 一起声明")
         for area in spec.get("ranges", [spec]):
             top, left = coordinate_to_tuple(area.get("start", "A1"))
             rows = area["rows"]
+            if "columns" in area:
+                columns = area["columns"]
+                require(
+                    isinstance(columns, list)
+                    and 1 <= len(columns) <= MAX_COLUMNS
+                    and all(isinstance(c, str) and c.strip() for c in columns)
+                    and isinstance(rows, list)
+                    and all(isinstance(row, list) and len(row) == len(columns) for row in rows),
+                    "表头必须是非空文本，数据行须与列数一致",
+                )
+                # The normal cell loop enforces overlap, formula safety, size
+                # limits and read-back verification for the header as well.
+                rows = [columns, *rows]
             require(
                 isinstance(rows, list)
                 and rows

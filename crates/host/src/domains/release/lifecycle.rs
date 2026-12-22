@@ -1461,7 +1461,20 @@ fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
     // The hold-out run only reports pass/fail; it must not claim the main
     // trial's product directory (a second capture fails on the existing one).
     match trial(archive, &only, false) {
-        Ok(_) => json!({"passed": true}),
+        Ok(result) => {
+            // Never send private inputs or expected values to the developer.
+            let Some(cases) = result["trial"]["cases"].as_array() else {
+                return json!({"passed":false,"reason":"缺少留验结果"});
+            };
+            let scores: Vec<_> = cases.iter().filter_map(|c| c.get("ocr")).collect();
+            let mut proof = json!({"passed":result["trial"]["passed"] == true,"cases":cases.len()});
+            if !scores.is_empty() {
+                proof["ocr"] = json!(scores);
+                proof["quality_review_required"] =
+                    json!(scores.iter().any(|s| s["matched"] != s["total"]));
+            }
+            proof
+        }
         Err(error) => json!({"passed": false, "reason": error.message}),
     }
 }
@@ -1486,6 +1499,7 @@ fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result
         cmd.env("DOCKER_HOST", endpoint);
     }
     let request = json!({"archive":archive,"capture":capture,"host":std::env::current_exe().map_err(storage)?,
+        "ocr_review_archive_sha256": std::env::var("DEVDESK_OCR_REVIEW_ARCHIVE_SHA256").ok(),
         "domain":definition["blueprint"]["domain"],"verification":definition["verification"]});
     let reply: Value = serde_json::from_slice(&crate::material_processor::execute_with_timeout(
         cmd,
