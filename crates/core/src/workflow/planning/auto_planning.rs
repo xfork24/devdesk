@@ -223,6 +223,7 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
                 harness_permission_ref: step.harness_permission_ref.clone(),
                 sandbox_permission_ref: step.sandbox_permission_ref.clone(),
                 required_skill_refs: step.required_skill_refs.clone(),
+                confirmation: step.confirmation.clone(),
             },
         );
     }

@@ -41,6 +41,9 @@ pub use improvement::*;
 #[path = "workflow/workflow_time.rs"]
 mod workflow_time;
 pub use workflow_time::*;
+#[path = "workflow/approval_grant.rs"]
+mod approval_grant;
+pub use approval_grant::*;
 #[path = "workflow/workflow_failure.rs"]
 mod workflow_failure;
 pub use workflow_failure::*;

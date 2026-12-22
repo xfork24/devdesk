@@ -73,6 +73,10 @@ pub struct StepProfile {
     pub sandbox_permission_ref: Option<Id>,
     #[serde(default)]
     pub required_skill_refs: Vec<Id>,
+    /// Who accepts the base step's delivery. A planner may add a person's decision to a
+    /// step, but cannot take away one the base workflow demands.
+    #[serde(default)]
+    pub confirmation: ConfirmationPolicy,
 }
 
 /// Tags that make a base step an obligation of every plan composed from it: a
@@ -529,6 +533,9 @@ impl AgentPlanProposal {
             };
             if !profile.tags.is_empty() {
                 step["tags"] = json!(profile.tags);
+            }
+            if profile.confirmation == ConfirmationPolicy::Human {
+                step["confirmation"] = json!("human");
             }
             if let Some(budget) = &profile.budget {
                 step["budget"] = json!(budget);
@@ -1013,6 +1020,7 @@ mod tests {
                 harness_permission_ref: Some("perm-harness-write:1".into()),
                 sandbox_permission_ref: Some("perm-sandbox-write:1".into()),
                 required_skill_refs: vec!["skill-x:1".into()],
+                confirmation: ConfirmationPolicy::Automatic,
             },
         );
         contract
@@ -1088,6 +1096,64 @@ mod tests {
         let review = &workflow.review_policies["review"];
         assert_eq!(review.review_step, "check");
         assert_eq!(workflow.rework_policies["rework"].entry_step, "build");
+    }
+
+    #[test]
+    fn a_composed_plan_cannot_drop_the_decision_a_base_step_demands() {
+        let mut contract = ComposeContract::default();
+        for (key, confirmation) in [
+            ("scope_review", ConfirmationPolicy::Human),
+            ("text_review", ConfirmationPolicy::Automatic),
+        ] {
+            let id = shared_step_id("d.review:1", key);
+            contract.base_step_deliveries.insert(key.into(), id.clone());
+            contract.step_profiles.insert(
+                id,
+                StepProfile {
+                    confirmation,
+                    ..StepProfile::default()
+                },
+            );
+        }
+        contract.step_profiles.insert(
+            "d.approval:1".into(),
+            StepProfile {
+                confirmation: ConfirmationPolicy::Human,
+                ..StepProfile::default()
+            },
+        );
+        let proposal: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "动态规划",
+            "nodes": [
+                {"key": "scope_review", "dependencies": [], "role_ref": "role-qa:1",
+                 "task": "评审范围", "delivery_ref": "d.review:1"},
+                {"key": "text_review", "dependencies": ["scope_review"], "role_ref": "role-qa:1",
+                 "task": "评审文字", "delivery_ref": "d.review:1"},
+                {"key": "sign_off", "dependencies": ["text_review"], "role_ref": "role-dev:1",
+                 "task": "汇总材料", "delivery_ref": "d.approval:1", "confirmation": "automatic"}
+            ],
+            "result": "sign_off"
+        }))
+        .unwrap();
+        let workflow = proposal
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap();
+        let policy = |key: &str| {
+            let step = workflow.steps.iter().find(|s| s.key == key).unwrap();
+            step.confirmation.clone()
+        };
+        assert_eq!(policy("scope_review"), ConfirmationPolicy::Human);
+        assert_eq!(policy("text_review"), ConfirmationPolicy::Automatic);
+        assert_eq!(
+            policy("sign_off"),
+            ConfirmationPolicy::Human,
+            "the planner's own choice cannot weaken the base step"
+        );
     }
 
     #[test]
