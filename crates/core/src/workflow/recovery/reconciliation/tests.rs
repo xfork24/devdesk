@@ -159,3 +159,23 @@ fn requested_retry_accepts_proven_technical_cancellations_but_not_an_unknown_dec
     failure.code = "provider_unavailable".into();
     assert!(can_retry_after_reconciliation(&execution));
 }
+
+#[test]
+fn unadmitted_tool_requires_original_unconsumed_preparation() {
+    let c = Command {
+        command_id: "cmd".into(),
+        target: Some("target".into()),
+        expected_revision: Some(1),
+        payload: json!({"arg":1}),
+    };
+    let grant = json!({"status":"prepared","command":c,"fingerprint":command_fingerprint("workflow.tool.execute",&c),
+        "request":{"instance_id":"w","execution_id":"e"}});
+    assert!(original_preparation(&grant, &c, "w", "e"));
+    assert!(!original_preparation(&grant, &c, "other", "e"));
+    assert!(!original_preparation(&grant, &c, "w", "other"));
+    for key in ["call_id", "status", "command", "fingerprint", "request"] {
+        let mut changed = grant.clone();
+        changed[key] = json!("committed");
+        assert!(!original_preparation(&changed, &c, "w", "e"));
+    }
+}

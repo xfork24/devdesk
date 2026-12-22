@@ -12,6 +12,37 @@ pub(crate) fn repair_attempt_id(execution: &StepExecution) -> String {
 
 pub(crate) const REPAIR_INPUT_PREFIX: &str = "devdesk-repair:";
 
+// A manager must opt in to sharing a clarification. Never relay the private
+// repair text, regular user messages, references or failed model output.
+fn review_note(action: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Clarification {
+        instruction: String,
+        review_note: String,
+    }
+    let message: Clarification = serde_json::from_str(action).ok()?;
+    let note = message.review_note.trim();
+    (!message.instruction.trim().is_empty() && !note.is_empty()).then(|| note.to_owned())
+}
+
+#[test]
+fn only_explicit_review_notes_leave_the_repair_session() {
+    assert_eq!(
+        review_note(r#"{"instruction":"private","review_note":" public "}"#).as_deref(),
+        Some("public")
+    );
+    for raw in [
+        "private",
+        r#"{"instruction":"private"}"#,
+        r#"{"instruction":"private","review_note":" "}"#,
+        r#"{"instruction":"private","review_note":"a","review_note":"b"}"#,
+        r#"{"instruction":"private","review_note":"x","kind":"platform_material"}"#,
+    ] {
+        assert_eq!(review_note(raw), None);
+    }
+}
+
 // An invalid output may still contain a perfectly valid business decision.
 // Conversely, a schema failure or a rejected review can require real work.
 fn correction_scope(failure: &Value) -> (&'static str, &'static str) {
@@ -649,6 +680,26 @@ impl Engine {
         } else {
             failure_evidence(&resources.execution)
         };
+        let mut data = json!({"phase":phase,"original_execution_id":resources.execution.id,
+                "source_turn_id":resources.execution.turn_id,"execution_id":next.id,
+                "source_failure":source_failure,
+                "session_id":if same_execution {next.session_id.clone()} else {None},
+                "client_message_id":format!("{}:{}",next.id,next.sequence),
+                "action":action,"action_digest":digest,"charge_turn":same_execution});
+        if phase == "manager"
+            && same_execution
+            && commit.method == "workflow.step.input"
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && resources.execution.status == StepExecutionStatus::Failed
+            && resources
+                .execution
+                .failure
+                .as_ref()
+                .is_some_and(|f| f.code == "needs_manager")
+            && let Some(note) = review_note(action)
+        {
+            data["review_note"] = json!(note);
+        }
         let mut attempt = record(
             "workflow_repair_attempt",
             format!("{}:{}", resources.record.id, resources.execution.node_id),
@@ -656,12 +707,7 @@ impl Engine {
             "步骤修复尝试".into(),
             1,
             None,
-            json!({"phase":phase,"original_execution_id":resources.execution.id,
-                "source_turn_id":resources.execution.turn_id,"execution_id":next.id,
-                "source_failure":source_failure,
-                "session_id":if same_execution {next.session_id.clone()} else {None},
-                "client_message_id":format!("{}:{}",next.id,next.sequence),
-                "action":action,"action_digest":digest,"charge_turn":same_execution}),
+            data,
             true,
         );
         attempt.id = repair_attempt_id(next);

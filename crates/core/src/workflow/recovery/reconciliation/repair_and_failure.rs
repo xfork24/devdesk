@@ -162,9 +162,7 @@ impl Engine {
             .ok_or_else(|| err("storage", "原核对步骤定义缺失"))?;
         let method = match definition.executor {
             StepExecutor::Agent { .. } => "session.open",
-            StepExecutor::Tool { .. } if failure.code == "permission_asset_mismatch" => {
-                "workflow.tool.execute"
-            }
+            StepExecutor::Tool { .. } => "workflow.tool.execute",
             _ => return Ok(None),
         };
         let intent = self.observed_workflow_intent(resources, method, 1)?;
@@ -180,8 +178,8 @@ impl Engine {
             return Ok(Some((failure.source_ref.clone(), reads)));
         }
 
-        // The Host checks these permissions after freezing the request and before
-        // committing a call. The original call must still have only that preparation.
+        // Admission consumes the grant atomically with the call. A failed intent
+        // alone (or a particular error code) cannot prove absence of side effects.
         let facts = self
             .store
             .workflow_intent_facts(&failure.source_ref, false)?
@@ -206,10 +204,7 @@ impl Engine {
         let grant = restored(self, &preparation)?;
         if grant.r#type != "platform_call_preparation"
             || grant.definition_id != execution.id
-            || grant.data["status"] != "prepared"
-            || grant.data["command"] != json!(command)
-            || grant.data["request"]["instance_id"] != resources.record.id
-            || grant.data["request"]["execution_id"] != execution.id
+            || !original_preparation(&grant.data, &command, &resources.record.id, &execution.id)
             || self.replay_workflow_tool(&command)?.is_some()
         {
             return Ok(None);

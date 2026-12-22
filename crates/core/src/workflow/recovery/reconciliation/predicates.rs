@@ -1,5 +1,19 @@
 use super::*;
 
+pub(super) fn original_preparation(
+    data: &Value,
+    command: &Command,
+    instance: &str,
+    execution: &str,
+) -> bool {
+    data["status"] == "prepared"
+        && data.get("call_id").is_none()
+        && data["command"] == json!(command)
+        && data["fingerprint"] == command_fingerprint("workflow.tool.execute", command)
+        && data["request"]["instance_id"] == instance
+        && data["request"]["execution_id"] == execution
+}
+
 pub(super) fn kernel_observed_not_applied(call: &Value, observation: &str, error: &Error) -> bool {
     call["issuer"] == "kernel_platform"
         && call["status"] == "needs_reconciliation"

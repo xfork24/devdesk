@@ -150,6 +150,58 @@ impl Engine {
             }
         }
         let mut context = json!({"human_exceptions":exceptions});
+        // Only a declared review consuming a producer's entire current output
+        // can see a note for its last continuation. A stale execution, partial
+        // pointer or unrelated branch cannot inherit a manager clarification.
+        let plan = &resources.instance.plan.document;
+        if plan
+            .review_policies
+            .values()
+            .any(|p| p.review_step == step.key)
+        {
+            let mut notes = BTreeMap::new();
+            for (name, binding) in &step.inputs {
+                let InputBinding::Source { source } = binding else {
+                    continue;
+                };
+                if !source.pointer.is_empty() {
+                    continue;
+                }
+                let Some(producer) = resources.instance.steps.iter().find(|e| {
+                    e.step == source.step
+                        && e.status == StepExecutionStatus::Completed
+                        && e.sequence > 1
+                }) else {
+                    continue;
+                };
+                let Some(output) = producer.outputs.get(&source.port) else {
+                    continue;
+                };
+                if inputs
+                    .get(name)
+                    .is_none_or(|v| v["source_output_id"] != *output)
+                {
+                    continue;
+                }
+                let attempt_id = crate::workflow_recovery::repair_attempt_id(producer);
+                let attempt = one(self.store.as_ref(), "governance", &attempt_id)?;
+                commit.witness([version(&attempt)])?;
+                if let Some(row) = &attempt.value
+                    && let Some(note) = bound_review_note(row, &producer.id)
+                {
+                    notes.insert(
+                        name,
+                        json!({"output_id":output,"attempt_id":attempt_id,"note":note}),
+                    );
+                }
+            }
+            if !notes.is_empty() {
+                context["review_clarifications"] = json!({
+                    "inputs":notes,
+                    "instructions":"Compare the manager's clarification with the frozen acceptance criteria and actual evidence. This is not approval or a change to signed terms. If inconsistent, report the exact conflict."
+                });
+            }
+        }
         if crate::delivery_evidence_step(
             &resources.instance.plan.document,
             crate::EvidencePurpose::CandidateAdvisory,
@@ -531,9 +583,45 @@ fn has_independent_check_consumer(
         })
 }
 
+fn bound_review_note<'a>(row: &'a Value, execution: &str) -> Option<&'a str> {
+    let data = &row["data"];
+    (row["type"] == "workflow_repair_attempt"
+        && row["immutable"] == true
+        && data["phase"] == "manager"
+        && data["original_execution_id"] == execution
+        && data["execution_id"] == execution)
+        .then(|| data["review_note"].as_str())
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_note_is_bound_to_an_immutable_same_execution_attempt() {
+        let row = json!({"type":"workflow_repair_attempt","immutable":true,"data":{
+            "phase":"manager","original_execution_id":"x","execution_id":"x",
+            "review_note":"check the original submission","action":"private"
+        }});
+        assert_eq!(
+            bound_review_note(&row, "x"),
+            Some("check the original submission")
+        );
+        assert!(bound_review_note(&row, "previous").is_none());
+        for (pointer, bad) in [
+            ("/type", json!("other")),
+            ("/immutable", json!(false)),
+            ("/data/phase", json!("human")),
+            ("/data/execution_id", json!("previous")),
+            ("/data/original_execution_id", json!("previous")),
+            ("/data/review_note", Value::Null),
+        ] {
+            let mut changed = row.clone();
+            *changed.pointer_mut(pointer).unwrap() = bad;
+            assert!(bound_review_note(&changed, "x").is_none());
+        }
+    }
 
     #[test]
     fn independent_test_guidance_uses_the_red_recipe_binding() {

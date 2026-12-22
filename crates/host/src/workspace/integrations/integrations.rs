@@ -51,11 +51,15 @@ impl Workspace {
                     .map_err(Error::technical_not_applied)?;
                 }
                 let harness = state.configuration(&runtime.harness_ref)?;
-                let installation = e.materialize_harness_in_sandbox(
-                    &self.session_resources(),
-                    harness,
-                    &runtime.sandbox_ref,
-                )?;
+                // The platform call has not been enqueued. In particular a
+                // missing pinned image never started the requested test.
+                let installation = e
+                    .materialize_harness_in_sandbox(
+                        &self.session_resources(),
+                        harness,
+                        &runtime.sandbox_ref,
+                    )
+                    .map_err(Error::technical_not_applied)?;
                 let image = match installation.artifact {
                     RuntimeArtifact::DockerImage { image_id } => image_id,
                     _ => return Err(err("unsupported", "测试工具需要确切 Docker 镜像")),
