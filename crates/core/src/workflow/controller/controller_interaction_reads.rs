@@ -11,47 +11,133 @@ use std::collections::BTreeMap;
 impl Engine {
     /// Follow only committed changes of this admission, newest first. This
     /// read never asks the planner to reconstruct events or execute a tool.
-    fn applied_revisions(&self, root: &str, proof: &ConfigurationRecord) -> Result<Vec<Value>> {
+    fn applied_revisions(
+        &self,
+        root: &str,
+        proof: &ConfigurationRecord,
+        warnings: &mut Vec<Value>,
+    ) -> Result<Vec<Value>> {
         let header = one(self.store.as_ref(), "workflow_header", root)?;
         let mut plan = text(&header.value.unwrap_or_default(), "active_plan_revision_id")?;
         let mut revisions = Vec::new();
+        let mut visited = std::collections::BTreeSet::new();
         while proof.data["plan_revision_id"] != plan {
-            let source = one(
-                self.store.as_ref(),
-                "workflow_change_for_plan",
-                &json!([root, plan]).to_string(),
-            )?;
-            let row = restored(self, &source)?;
-            let proposal = &row.data["changeset"];
-            let preview = &row.data["preview"];
-            let trace = &preview["footprint"]["replanning"];
-            require(
-                row.definition_id == root
-                    && row.scope == proof.scope
-                    && row.data["new_plan_revision_id"] == plan
-                    && trace["admission_id"] == proof.id
-                    && trace["admission_digest"] == proof.content_hash
-                    && trace["base"] == proposal["plan_revision_id"],
-                "自动修订与接纳记录不符",
-            )?;
-            require(
-                trace["proposal_digest"] == configuration_hash(proposal),
-                "计划差异摘要与申请时不符",
-            )?;
-            let graph = preview["plan"]["document"]["steps"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|s| json!({"key":s["key"],"dependencies":s["dependencies"]}))
-                .collect::<Vec<_>>();
-            let sources=trace["evidence"].as_object().into_iter().flatten().map(|(id,x)|json!({"execution_id":id,"step":x["step"],"outputs":x["outputs"],"failure_code":x["failure"]["code"]})).collect::<Vec<_>>();
-            revisions.push(json!({"id":row.id,"plan_revision_id":plan,"parent":trace["base"],"actor":row.data["actor"],
-                "decision_ref":row.data["origin_command"]["payload"]["decision_ref"],"iteration":trace["iteration"],
-                "reason":proposal["reason"],"added":trace["added"],"changed":trace["changed"],"affected":preview["affected"],
-                "preview_hash":preview["preview_hash"],"graph":graph,"sources":sources}));
-            plan = text(trace, "base")?;
+            if !visited.insert(plan.clone()) {
+                warnings.push(json!({"plan":plan,"reason":"计划历史存在循环，已停止向前读取"}));
+                break;
+            }
+            match self.revision_entry(root, proof, &plan) {
+                Ok(entry) => {
+                    plan = text(&entry, "parent")?;
+                    revisions.push(entry);
+                }
+                Err(error) => {
+                    warnings.push(json!({"plan":plan,"reason":error.message}));
+                    // A bad presentation record cannot hide the controls or
+                    // turn into evidence. Continue only via a sealed parent.
+                    let Ok(sealed) = one(self.store.as_ref(), "governance", &plan)
+                        .and_then(|s| restored(self, &s))
+                    else {
+                        break;
+                    };
+                    if !sealed.immutable
+                        || sealed.r#type != "workflow_plan_revision"
+                        || sealed.definition_id != root
+                        || sealed.scope != proof.scope
+                        || sealed.data["instance_id"] != root
+                    {
+                        break;
+                    }
+                    let Some(parent) = sealed.data["parent_revision_id"].as_str() else {
+                        break;
+                    };
+                    plan = parent.to_owned();
+                }
+            }
         }
         Ok(revisions)
+    }
+
+    fn revision_entry(&self, root: &str, proof: &ConfigurationRecord, plan: &str) -> Result<Value> {
+        let source = one(
+            self.store.as_ref(),
+            "workflow_change_for_plan",
+            &json!([root, plan]).to_string(),
+        )?;
+        let row = restored(self, &source)?;
+        let proposal = &row.data["changeset"];
+        let preview = &row.data["preview"];
+        let trace = &preview["footprint"]["replanning"];
+        // The first release of operator runtime selection recorded only
+        // the zero budget. Recover that first link from the immutable
+        // plan's parent and the original, exact operator command.
+        let recovered;
+        let trace = if trace == &json!({"iteration":0,"added_total":0,"evidence":{}})
+            && proposal["plan_revision_id"] == proof.data["plan_revision_id"]
+            && preview["footprint"]["runtime_change"].is_object()
+        {
+            let sealed = restored(self, &one(self.store.as_ref(), "governance", plan)?)?;
+            let binding = &preview["footprint"]["runtime_change"];
+            let origin = &row.data["origin_command"];
+            require(
+                sealed.immutable
+                    && sealed.r#type == "workflow_plan_revision"
+                    && sealed.definition_id == root
+                    && sealed.scope == proof.scope
+                    && sealed.data["parent_revision_id"] == proposal["plan_revision_id"]
+                    && sealed.data["instance_id"] == root
+                    && row.data["status"] == "applied"
+                    && row.data["actor"] == json!(WorkflowActor::Human)
+                    && origin["target"] == root
+                    && origin["payload"]["changeset"] == *proposal
+                    && origin["payload"]["preview_hash"] == preview["preview_hash"]
+                    && preview["affected"] == json!([])
+                    && proposal["operations"]
+                        == json!([{"type":"set_runtime","harness_ref":binding["harness_ref"],"model_ref":binding["model_ref"]}])
+                    && sealed.data["plan"]["role_runtime_bindings"]
+                        .as_object()
+                        .is_some_and(|m| !m.is_empty() && m.values().all(|b| b == binding)),
+                "运行环境修订与原人类指令不符",
+            )?;
+            recovered = json!({"admission_id":proof.id,"admission_digest":proof.content_hash,
+                    "base":proposal["plan_revision_id"],"proposal_digest":configuration_hash(proposal),
+                    "iteration":0,"added_total":0,"added":[],"changed":[],"evidence":{}});
+            &recovered
+        } else {
+            trace
+        };
+        require(
+            row.definition_id == root
+                && row.scope == proof.scope
+                && row.data["new_plan_revision_id"] == plan
+                && trace["admission_id"] == proof.id
+                && trace["admission_digest"] == proof.content_hash
+                && trace["base"] == proposal["plan_revision_id"],
+            "自动修订与接纳记录不符",
+        )?;
+        require(
+            trace["proposal_digest"] == configuration_hash(proposal),
+            "计划差异摘要与申请时不符",
+        )?;
+        let graph = preview["plan"]["document"]["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| json!({"key":s["key"],"dependencies":s["dependencies"]}))
+            .collect::<Vec<_>>();
+        let sources=trace["evidence"].as_object().into_iter().flatten().map(|(id,x)|json!({"execution_id":id,"step":x["step"],"outputs":x["outputs"],"failure_code":x["failure"]["code"]})).collect::<Vec<_>>();
+        require(
+            trace["base"].is_string()
+                && trace["added"].is_array()
+                && preview["affected"].is_array(),
+            "历史修订缺少父版本或影响列表",
+        )?;
+        Ok(
+            json!({"runtime_change":preview["footprint"]["runtime_change"],"id":row.id,"plan_revision_id":plan,"parent":trace["base"],"actor":row.data["actor"],
+                "decision_ref":row.data["origin_command"]["payload"]["decision_ref"],"iteration":trace["iteration"],
+                "reason":proposal["reason"],"added":trace["added"],"changed":trace["changed"],"affected":preview["affected"],
+                "preview_hash":preview["preview_hash"],"graph":graph,"sources":sources}),
+        )
     }
 
     pub(crate) fn controller_workspace_view(&self, p: &Value) -> Result<Value> {
@@ -124,37 +210,62 @@ impl Engine {
                 );
             }
         }
+        let mut warnings = Vec::new();
         let mut full = Vec::new();
         for decision in decisions {
             let _body = (decision["status"] != "pending"
                 && decision["data"]["status"] != "pending")
                 .then(|| self.store.observe_query("orchestration.history_body"));
-            let selected = one(self.store.as_ref(), "governance", &text(&decision, "id")?)?;
-            let row = restored(self, &selected)?;
-            full.push(self.controller_decision_view(&row)?);
+            let body = (|| {
+                let selected = one(self.store.as_ref(), "governance", &text(&decision, "id")?)?;
+                self.controller_decision_view(&restored(self, &selected)?)
+            })();
+            match body {
+                Ok(body) => full.push(body),
+                Err(error)
+                    if decision["status"] != "pending"
+                        && decision["data"]["status"] != "pending" =>
+                {
+                    warnings.push(json!({"decision":decision["id"],"reason":error.message}))
+                }
+                Err(error) => return Err(error),
+            }
         }
         value["decisions"] = json!(full);
         if let Some(root) = value["record"]["data"]["root_instance_id"].as_str() {
-            let admitted = one(
-                self.store.as_ref(),
-                "governance",
-                &format!("workflow-plan-admission:{root}"),
-            )?;
-            if admitted.value.is_some() {
-                let proof = restored(self, &admitted)?;
-                require(
-                    proof.r#type == "workflow_plan_admission"
-                        && proof.definition_id == root
-                        && proof.immutable,
-                    "规划接纳记录无效",
+            let history = (|| -> Result<Option<Value>> {
+                let admitted = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &format!("workflow-plan-admission:{root}"),
                 )?;
-                let request = &proof.data["request"];
-                let revisions = self.applied_revisions(root, &proof)?;
-                value["admission"] = json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],"revisions":revisions,
+                if admitted.value.is_some() {
+                    let proof = restored(self, &admitted)?;
+                    require(
+                        proof.r#type == "workflow_plan_admission"
+                            && proof.definition_id == root
+                            && proof.immutable,
+                        "规划接纳记录无效",
+                    )?;
+                    let request = &proof.data["request"];
+                    let revisions = self.applied_revisions(root, &proof, &mut warnings)?;
+                    return Ok(Some(
+                        json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],"revisions":revisions,
                     "peer":request["rules"]["peer"],"rules_ref":request["rules"]["reference"],"clarification_id":request["rules"]["clarification"]["answer"]["id"],
                     "reason":proof.data["proposal"]["reason"],"actor":proof.data["actor"],"proposal_digest":proof.data["proposal_digest"],
-                    "plan_revision_id":proof.data["plan_revision_id"],"materials_digest":request["materials_digest"]});
+                    "plan_revision_id":proof.data["plan_revision_id"],"materials_digest":request["materials_digest"]}),
+                    ));
+                }
+                Ok(None)
+            })();
+            match history {
+                Ok(Some(history)) => value["admission"] = history,
+                Ok(None) => (),
+                Err(error) => warnings.push(json!({"plan":root,"reason":error.message})),
             }
+        }
+        if !warnings.is_empty() {
+            value["history_warnings"] = json!(warnings);
         }
         if let Some(id) = value["record"]["id"].as_str() {
             let interactions = one(self.store.as_ref(), "controller_interaction_page", id)?;

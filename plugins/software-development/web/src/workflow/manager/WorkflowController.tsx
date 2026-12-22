@@ -770,6 +770,11 @@ export function WorkflowController({
       className={embedded ? "sd-manager-collaboration" : "panel"}
     >
       <h3>{displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}</h3>
+      {data?.history_warnings?.map((warning: Row, index: number) => (
+        <p key={index} role="alert">
+          历史记录 {warning.plan || warning.decision} 未能核实，已保留其余记录。{warning.reason}
+        </p>
+      ))}
       {data?.admission && (
         <details>
           <summary>全自动规划依据</summary>
@@ -787,14 +792,14 @@ export function WorkflowController({
           {data.admission.revisions?.map((item: Row) => (
             <details key={item.id}>
               <summary>
-                第 {item.iteration} 次调整 · {item.reason}
+                {item.runtime_change ? "临时切换运行环境" : `第 ${item.iteration} 次调整`} · {item.reason}
               </summary>
               <p>
                 原计划 {item.parent} → {item.plan_revision_id}
               </p>
               <p>
                 新增步骤 {item.added.join("、") || "无"} · 受影响步骤{" "}
-                {item.affected.join("、")}
+                {item.affected.join("、") || "无"}
               </p>
               <p>调整依据</p>
               <ul>

@@ -115,8 +115,16 @@ pub(super) fn preview(
                 basis["iteration"].is_u64() && basis["added_total"].is_u64(),
                 "缺少修订额度记录",
             )?;
-            basis.clone()
+            json!({"iteration":basis["iteration"],"added_total":basis["added_total"],"evidence":basis["evidence"]})
         };
+        let trace = &mut footprint["replanning"];
+        trace["admission_id"] = json!(proof.id);
+        trace["admission_digest"] = json!(proof.content_hash);
+        trace["request_digest"] = proof.data["request"]["request_digest"].clone();
+        trace["base"] = json!(old.active_plan_revision_id);
+        trace["proposal_digest"] = json!(configuration_hash(&json!(change)));
+        trace["added"] = json!([]);
+        trace["changed"] = json!([]);
     }
     let preview_hash = configuration_hash(&(
         change,

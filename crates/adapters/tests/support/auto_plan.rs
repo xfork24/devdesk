@@ -838,3 +838,146 @@ fn auto_plan_human_reserved_successor_keeps_its_own_gate_after_a_governed_run() 
     );
     assert_eq!(reserved, e.execute("workflow.start", next).unwrap());
 }
+
+#[test]
+fn operator_runtime_selection_preserves_auto_admission_across_restart_and_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let c = request(&e, false);
+    let result = reserve(&e, c);
+    let controller = result["data"]["controller_id"].as_str();
+    let root = result["id"].as_str().unwrap();
+    let receipt = submit(
+        &mut e,
+        json!({"reason":"形成结论","nodes":[{"key":"report","role_ref":ROLE,"task":"交付分析","dependencies":[]}],"result":"report"}),
+    );
+    assert!(receipt.success, "{receipt:?}");
+    cmd(&e, "orchestration.takeover", controller, json!({})).unwrap();
+    for _ in 0..5 {
+        e.tick_conversations(4).unwrap();
+    }
+    let before = runtime(&e, root)["runtime"].clone();
+    let selection = json!({"model_ref":"builtin-model-gpt-6-2-sol-high:1","harness_ref":"builtin-harness-codex-managed:2"});
+    let mut operation = selection.clone();
+    operation["type"] = json!("set_runtime");
+    let changes = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"授权临时切换运行环境","operations":[operation]});
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(preview["affected"], json!([]));
+    assert_eq!(preview["replanning"]["iteration"], 0);
+    cmd(
+        &e,
+        "workflow.change.apply",
+        Some(root),
+        json!({"changeset":changes,"preview_hash":preview["preview_hash"]}),
+    )
+    .unwrap();
+    drop(e);
+    let e = engine(dir.path());
+    let after = runtime(&e, root)["runtime"].clone();
+    assert_eq!(after["steps"][0]["id"], before["steps"][0]["id"]);
+    assert_ne!(
+        before["active_plan_revision_id"],
+        after["active_plan_revision_id"]
+    );
+    let contents = e.store.snapshot().unwrap();
+    let current = &contents.configuration(root).unwrap().data;
+    assert_eq!(
+        current["plan"]["role_runtime_bindings"][ROLE],
+        selection,
+        "keys: {:?}, bindings: {:?}",
+        current["plan"]
+            .as_object()
+            .map(|m| m.keys().collect::<Vec<_>>()),
+        current["plan"]["role_runtime_bindings"]
+    );
+    let query = || {
+        e.query(
+            "query.orchestration",
+            &json!({"id":controller,"view":"current"}),
+            4,
+        )
+        .unwrap()
+    };
+    let view = query();
+    assert_eq!(view["record"]["data"]["status"], "paused");
+    assert_eq!(view["admission"]["revisions"][0]["iteration"], 0);
+    assert_eq!(
+        view["admission"]["revisions"][0]["parent"],
+        before["active_plan_revision_id"]
+    );
+    let change_id = view["admission"]["revisions"][0]["id"].as_str().unwrap();
+    // Only alter the history read. Never edit the immutable authorization.
+    struct HistoryView {
+        inner: Arc<dyn ports::ProjectStore>,
+        trace: Value,
+    }
+    impl ResourceCommitStore for HistoryView {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!(without_reads);
+        fn read_resources(
+            &self,
+            keys: &[concurrency::ResourceKey],
+        ) -> Result<Vec<concurrency::ResourceSnapshot>> {
+            let mut rows = self.inner.read_resources(keys)?;
+            for row in &mut rows {
+                if row.resource.kind == "workflow_change_for_plan"
+                    && let Some(encoded) = row.value.as_mut()
+                {
+                    let mut item = self.inner.restore_runtime_record(encoded)?;
+                    item["data"]["preview"]["footprint"]["replanning"] = self.trace.clone();
+                    *encoded = item;
+                }
+            }
+            Ok(rows)
+        }
+    }
+    delegate_aux_store_ports!(HistoryView);
+    let fixture = |trace: Value| {
+        let reader = Engine::new(
+            Arc::new(HistoryView {
+                inner: e.store.clone(),
+                trace,
+            }),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            runtime::adapters(),
+        );
+        reader
+            .query(
+                "query.orchestration",
+                &json!({"id":controller,"view":"current"}),
+                4,
+            )
+            .unwrap()
+    };
+    let legacy = fixture(json!({"iteration":0,"added_total":0,"evidence":{}}));
+    assert_eq!(
+        legacy["admission"]["revisions"][0]["id"], change_id,
+        "{:?}",
+        legacy["history_warnings"]
+    );
+    let degraded = fixture(json!({"admission_id":"unverified"}));
+    assert_eq!(degraded["record"]["data"]["status"], "paused");
+    assert_eq!(degraded["admission"]["revisions"], json!([]));
+    assert_eq!(
+        degraded["history_warnings"][0]["plan"],
+        after["active_plan_revision_id"]
+    );
+    let reply = cmd(&e, "orchestration.resume", controller, json!({})).unwrap();
+    assert_eq!(reply["controller"]["role_runtime_binding"], selection);
+    assert_eq!(query()["record"]["data"]["status"], "active");
+    let persisted = e.store.snapshot().unwrap();
+    let manager = persisted.configuration(controller.unwrap()).unwrap();
+    assert_eq!(manager.data["role_runtime_binding"], selection);
+    assert_eq!(manager.data["root_instance_id"], root);
+}
