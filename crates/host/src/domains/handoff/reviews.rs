@@ -16,6 +16,31 @@ pub(super) fn notes(ticket: &Value) -> Value {
     })
 }
 
+/// The same notes for a step of the delegated work, as they stand when the step
+/// starts or resumes. Work nobody delegated has none.
+pub(in crate::domains) fn step_context(engine: &Engine, root: &str) -> Result<Option<Value>> {
+    let facts = WorkflowHeaderFacts::read(engine, root)?;
+    for_owner(engine, &facts.instance.owner_id)
+}
+
+fn for_owner(engine: &Engine, owner: &str) -> Result<Option<Value>> {
+    let Some(parent) = ledger::get(engine, &format!("parent:{owner}"))? else {
+        return Ok(None);
+    };
+    let id = parent.value["id"]
+        .as_str()
+        .ok_or_else(|| err("storage", "委托登记缺少编号"))?;
+    let ticket = ledger::item(engine, &format!("in:{id}"))?.value;
+    let mut notes = notes(&ticket);
+    if notes["review_ids"].is_null() && notes["addenda"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(None);
+    }
+    notes["instructions"] = json!(
+        "委托方在受理后给出的澄清与补测，按 version 编号，是对已签判据的解释。与更早的输入说法不一致时以这里的最新编号为准。实施与评审读同一份；评审结论逐条引用 review_ids。"
+    );
+    Ok(Some(notes))
+}
+
 /// Reviews of exactly `revision` in the delegated workflow.
 fn of_revision(engine: &Engine, ticket: &Value, revision: &str) -> Result<Vec<Value>> {
     let Some(root) = ticket["target_root"].as_str() else {
@@ -146,5 +171,50 @@ mod tests {
         assert_eq!(notes["addenda"][1]["version"], 2);
         assert_eq!(notes["addenda"][1]["answer"], "写空列表");
         assert_eq!(notes["review_ids"], json!(["R1", "A1"]));
+    }
+
+    #[test]
+    fn a_step_that_resumes_later_reads_the_answers_given_since_it_started() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = crate::workspace::Workspace::open_with_adapters(
+            root.path(),
+            crate::test_runtime::adapters(),
+        )
+        .unwrap();
+        let project = workspace
+            .dispatch(
+                "project.create",
+                json!({"command_id":devdesk_core::id(),"payload":{"title":"notes"}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let engine = workspace.project_engine(Some(&project)).unwrap();
+        let put = |key: &str, revision: u64, value: Value| {
+            engine
+                .store
+                .extension_state_put(ledger::NAMESPACE, key, Some(revision), &value)
+                .unwrap();
+        };
+        assert!(for_owner(&engine, "work").unwrap().is_none());
+        put("parent:work", 0, json!({"id":"ticket"}));
+        let mut ticket = json!({"request":{"revision":1},"source_basis":{"acceptance_criteria":{"review_ids":["R1"]}},
+            "thread":{"messages":[]}});
+        put("in:ticket", 0, ticket.clone());
+        let started = for_owner(&engine, "work").unwrap().unwrap();
+        assert_eq!(started["review_ids"], json!(["R1"]));
+        assert_eq!(started["addenda"], json!([]));
+        ticket["thread"]["messages"] = json!([
+            {"from":"target","question_id":"q","body":{"text":"空结果怎么写？"},"at":1},
+            {"from":"source","question_id":"q","intent":"supplement","body":{"text":"写空列表"},"at":2}]);
+        put("in:ticket", 1, ticket);
+        let resumed = for_owner(&engine, "work").unwrap().unwrap();
+        assert_eq!(resumed["addenda"][0]["answer"], "写空列表");
+        assert_eq!(resumed["addenda"][0]["version"], 1);
+        // Delegated work with neither ids nor answers adds nothing.
+        put("parent:plain", 0, json!({"id":"bare"}));
+        put("in:bare", 0, json!({"request":{"revision":1}}));
+        assert!(for_owner(&engine, "plain").unwrap().is_none());
     }
 }

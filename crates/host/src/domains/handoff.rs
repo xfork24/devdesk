@@ -13,7 +13,7 @@ pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
 pub(super) mod repair;
 pub(super) mod reuse;
-mod reviews;
+pub(super) mod reviews;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
