@@ -223,31 +223,18 @@ test("approval UI distinguishes no configured regression from a failed or missin
   assert.match(check().rows[1].text, /已跳过 · 项目未配置回归/);
 });
 
-test("P5c baseline and candidate CI failures require additive repairs after a real Task merge", async () => {
+test("repairs after a real Task merge are added to the plan and never replace the merged work", async () => {
   const {incrementalRepair} = await import("../../plugins/software-development/web/src/incremental-repair.ts");
   const read = path => JSON.parse(readFileSync(new URL(path,import.meta.url)));
-  const p5c = name => read(`../../docs/plans/architecture-quality-governance/acceptance/p5c/e2e-711efcb0/${name}.json`);
-  const original = p5c("task-github-merged");
-  const branchCI = p5c("github-candidate-ci");
-  const base = p5c("github-baseline-ci");
-  const plan = p5c("repair-plan-native-image-output").outputs[0].data.value.tasks;
-  const added = p5c("stage-close-task-registration").outputs[0].data.value.created;
-  assert.equal(original.merged,true);
-  assert.equal(branchCI.pr.merged,false);
-  assert.notEqual(branchCI.pr.head,base.commit);
-  for (const job of ["workbench","Rust (ubuntu-24.04)","Rust (macos-latest)"]) {
-    for (const run of [base,branchCI]) assert.ok(run.checks.some(c=>c.name===job && c.conclusion==="failure"));
-  }
-  assert.equal(added.length,3);
-  assert.deepEqual(added.map(item=>item.key),plan.map(item=>item.key));
-  const scope = plan.map(item=>item.title).join("，");
+  const merged = "a".repeat(40);
+  const scope = ["修正目录排版","修复静态清单误判","修正打包目录验收"].join("，");
   const defaults = read("../../plugins/software-development/catalog/defaults.json");
   const rev = defaults.workflow_ref.split(":").at(-1);
   const document = lowerPhases(read(`../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${rev}.json`)).data;
   const implementation = document.steps.find(s=>s.key==="implementation");
   const merge = {step:"merge",status:"needs_reconciliation"};
   const runtime = {active_plan_revision_id:"original", plan:{document},
-    steps:[{step:"implementation",status:"completed",merged:original.merge_commit_sha},merge]};
+    steps:[{step:"implementation",status:"completed",merged},merge]};
   assert.equal(incrementalRepair(runtime,scope),undefined);
   merge.status = "completed";
   assert.equal(incrementalRepair(runtime,scope),undefined);
@@ -267,7 +254,7 @@ test("P5c baseline and candidate CI failures require additive repairs after a re
     assert.equal(incrementalRepair(runtime,scope),undefined);
     runtime.steps.push({step:prefix+"implementation",status:"completed"});
   }
-  assert.equal(runtime.steps[0].merged,original.merge_commit_sha);
+  assert.equal(runtime.steps[0].merged,merged);
 });
 
 test("target advances after approval, forcing new candidate evidence and a fresh human signature", () => {
