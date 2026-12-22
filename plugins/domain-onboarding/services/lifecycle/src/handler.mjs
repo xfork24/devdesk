@@ -13,6 +13,13 @@ function onboardingService(args) {
   if (receipt?.closed) return observe();
   switch (s.phase) {
     case "new":
+      return produce("preflight", business("preflight"), "受理前检查");
+    case "preflight":
+      // The receipt lists every gap at once; nothing is registered before it.
+      if (receipt?.passed !== true)
+        return stop(
+          receipt?.message || "受理前检查没有给出结果，请重新提交",
+        );
       if (input.intent === "create") return create();
       return produce("baseline", business("inspectBaseline"), "读取已授权基线");
     case "baseline":
