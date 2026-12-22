@@ -11,7 +11,7 @@ use crate::{
     },
     workflow_change_preview::NativePreview,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
-    workflow_resources::{WorkflowResources, version},
+    workflow_resources::version,
     *,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -304,7 +304,7 @@ impl Engine {
             resource: key,
             value: self.store.encode_configuration_record(catalog, &frozen)?,
         })?;
-        self.carry_steps(commit, member, &mut next)?;
+        self.carry_steps(commit, member, &mut next, &change.id)?;
         let mut header = json!(next);
         header
             .as_object_mut()
@@ -323,10 +323,11 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         member: &Member,
         next: &mut ConfiguredWorkflowInstance,
+        change: &str,
     ) -> Result<()> {
         let facts = &member.facts;
         let plan = next.active_plan_revision_id.clone();
-        let control = next.control_version;
+        commit.carry_decisions(facts, &plan, next.control_version, change)?;
         for original in &facts.instance.steps {
             let resources = facts.step(self, &original.id)?;
             let execution = next
@@ -345,7 +346,6 @@ impl Engine {
             } else {
                 commit.witness(resources.reads.versions().iter().cloned())?;
             }
-            commit.rebind_step_requests(&resources, &plan, control)?;
             let data = json!({"from_plan":facts.instance.active_plan_revision_id,"to_plan":plan,
                 "source_plan":original.plan_revision_id,"execution_id":original.id,
                 "contract_digest":original.contract_digest,"input_digest":original.input_digest,
@@ -543,51 +543,4 @@ impl Engine {
 
 pub(crate) fn manager_wait() -> Value {
     json!({"kind":"manager","name":"团队主管","reason":"正在停止主管的当前轮次"})
-}
-
-impl WorkflowCommit<'_> {
-    /// A request a person has not answered yet names the plan it was made under. A runtime
-    /// switch changes nothing of what is signed, so the same request moves along with it.
-    fn rebind_step_requests(
-        &mut self,
-        resources: &WorkflowResources,
-        plan: &str,
-        control_version: u64,
-    ) -> Result<()> {
-        let store = self.engine.store.as_ref();
-        let waiting = one(store, "workflow_step_decisions", &resources.execution.id)?;
-        self.witness([version(&waiting)])?;
-        for raw in waiting
-            .value
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let pending = ConfigurationRecord::from_storage(raw.clone())?;
-            if pending.definition_id != resources.record.id
-                || pending.data["status"] != "pending"
-                || pending.data["plan_revision_id"] != resources.instance.active_plan_revision_id
-            {
-                continue;
-            }
-            let original = ResourceSnapshot {
-                resource: ResourceKey::new("governance", &pending.id),
-                revision: pending.revision,
-                value: Some(raw.clone()),
-            };
-            let mut data = pending.data.clone();
-            data["plan_revision_id"] = json!(plan);
-            for path in ["/request/arguments/", "/request/", "/"] {
-                if let Some(value) = data.pointer_mut(&format!("{path}plan_revision_id")) {
-                    *value = json!(plan);
-                }
-                if let Some(value) = data.pointer_mut(&format!("{path}control_version")) {
-                    *value = json!(control_version);
-                }
-            }
-            self.replace_record(&original, pending, data)?;
-        }
-        Ok(())
-    }
 }

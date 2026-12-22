@@ -208,6 +208,8 @@ pub use agent_messages::is_agent_message_tool;
 pub use controllers::{control_tools, is_control_tool};
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};
 pub use workflow_readiness::{WorkflowActionEligibility, WorkflowStepActions};
+#[path = "workflow/planning/carried_decisions.rs"]
+mod carried_decisions;
 #[path = "workflow/planning/runtime_adoption.rs"]
 mod runtime_adoption;
 #[path = "workflow/planning/runtime_members.rs"]

@@ -122,6 +122,18 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='workflow_pending_decision' AND json_extract(data,'$.status')='pending' AND json_extract(data,'$.request.arguments.execution_id')=?1 ORDER BY rowid LIMIT 33)",&[&key.id])?;
             require(rows.len()<=32,"单个执行待决定项超过预算")?;Ok(Some(json!(rows)))
         }
+        // Every request one plan revision still has, answered or not.
+        "workflow_plan_decisions" => {
+            let (instance, plan): (String, String) =
+                serde_json::from_str(&key.id).map_err(storage)?;
+            let rows = load_table_filtered_params::<Value>(
+                conn,
+                "governance_records",
+                "id IN (SELECT id FROM governance_records WHERE type='workflow_pending_decision' AND definition_id=?1 AND json_extract(data,'$.plan_revision_id')=?2 AND json_extract(data,'$.status') IN ('pending','approved','rejected') AND json_extract(data,'$.confirmation_ref') IS NULL ORDER BY rowid)",
+                &[&instance, &plan],
+            )?;
+            Ok(Some(json!(rows)))
+        }
         "workflow_step_rejected_decision" => Ok(load_table_filtered_params::<Value>(
             conn, "governance_records", r#"id=(
                 SELECT id FROM governance_records WHERE type='workflow_pending_decision'

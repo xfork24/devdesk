@@ -495,10 +495,7 @@ impl WorkflowCommit<'_> {
             raw["type"] == "workflow_human_decision"
                 && raw["immutable"] == true
                 && raw["data"]["actor"]["kind"] == "human"
-                && raw["data"]["approved"] == true
-                && raw["data"]["plan_revision_id"] == root.instance.active_plan_revision_id
-                && raw["data"]["request"]["operation"] == self.method
-                && raw["data"]["request"]["arguments"] == arguments,
+                && raw["data"]["approved"] == true,
             "人类签署不属于该确切请求",
         )?;
         let pending = one(
@@ -515,6 +512,16 @@ impl WorkflowCommit<'_> {
             }),
             "原批准请求已失效",
         )?;
+        let request = pending
+            .value
+            .as_ref()
+            .map_or(&Value::Null, |pending| &pending["data"]);
+        require(
+            request["plan_revision_id"] == root.instance.active_plan_revision_id
+                && crate::carried_decisions::signed_request_matches(&raw["data"], request),
+            "人类签署不属于该确切请求",
+        )?;
+        self.require_signed_arguments(root, request, &arguments)?;
         self.witness([version(&row), version(&pending)])
     }
 }

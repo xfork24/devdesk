@@ -190,6 +190,18 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             ),
         );
     }
+    if key.kind == "workflow_plan_decisions" {
+        let (instance, _): (String, String) = serde_json::from_str(&key.id).map_err(storage)?;
+        let run = value(conn, &ResourceKey::new("workflow_run_authority", instance))?
+            .ok_or_else(|| err("not_found", "原决定根缺失"))?;
+        return current_revision(
+            conn,
+            &ResourceKey::new(
+                "workflow_root_decisions",
+                run["root_instance_id"].as_str().unwrap_or(""),
+            ),
+        );
+    }
     if key.kind == "controller_runtime_events" {
         return Ok(value(conn, key)?
             .and_then(|v| v["head"].as_u64())

@@ -79,8 +79,7 @@ impl Engine {
                 && signed.immutable
                 && signed.scope == pending.scope
                 && signed.definition_id == pending.id
-                && signed.data["plan_revision_id"] == pending.data["plan_revision_id"]
-                && signed.data["request"] == *request
+                && crate::carried_decisions::signed_request_matches(&signed.data, &pending.data)
                 && signed.data["actor"]["kind"] == "human"
                 && signed.data["approved"] == false,
             "返工所依据的人类退回签署与原决定不符",

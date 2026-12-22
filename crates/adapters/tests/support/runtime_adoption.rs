@@ -862,3 +862,184 @@ fn work_kept_by_a_stopped_step_moves_to_the_switched_plan() {
         assert_eq!(kept[0].data["checkpoint_id"], "checkpoint");
     });
 }
+
+/// A person approves the exact arguments of `operation`. Returns the request.
+fn approve(e: &Engine, root: &str, operation: &str, mut arguments: Value) -> Id {
+    let view = runtime(e, root);
+    arguments["instance_id"] = json!(root);
+    arguments["expected_revision"] = view["record"]["revision"].clone();
+    for key in ["plan_revision_id", "control_version"] {
+        let source = key.replace("plan", "active_plan");
+        arguments[key] = view["runtime"][source].clone();
+    }
+    let request = json!({"operation":operation,"reason":"请核对","arguments":arguments});
+    let request = cmd(e, "workflow.decision.request", Some(root), request).unwrap();
+    let request = request["id"].as_str().unwrap().to_owned();
+    let answer = json!({"approved":true,"reason":"同意"});
+    cmd(e, "workflow.decision.resolve", Some(&request), answer).unwrap();
+    request
+}
+fn renamed(e: &Engine, root: &str, name: &str) -> Value {
+    let now = controller(e, root);
+    let mut step = now["plan"]["document"]["steps"][1].clone();
+    step["name"] = json!(name);
+    json!({"plan_revision_id":now["active_plan_revision_id"],"reason":name,
+        "operations":[{"type":"upsert_step","step":step}]})
+}
+fn preview_hash(e: &Engine, root: &str, changeset: &Value) -> Value {
+    let query = json!({"id":root,"changeset":changeset});
+    e.query("workflow.change.preview", &query, 1).unwrap()["preview_hash"].clone()
+}
+/// The manager uses an approval with the arguments its request shows now, and a fresh
+/// preview. Returns what the platform answered.
+fn use_approval(e: &mut Engine, root: &str, request: &str) -> ToolReceipt {
+    let pending = controller(e, request);
+    let mut arguments = pending["request"]["arguments"].clone();
+    let query = json!({"id":root,"changeset":arguments["changeset"]});
+    if let Ok(preview) = e.query("workflow.change.preview", &query, 1) {
+        arguments["preview_hash"] = preview["preview_hash"].clone();
+    }
+    arguments["decision_ref"] = pending["decision_ref"].clone();
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(arguments),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..12 {
+        drive_manager_cycle(e, true, false);
+        if let Some(receipt) = manager.replies.lock().unwrap().first() {
+            return receipt.clone();
+        }
+    }
+    panic!("no reply: {:?}", records(e, "controller_tool_call"));
+}
+
+#[test]
+fn an_approval_given_before_the_switch_is_used_once_after_it() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (mut e, root, manager) = managed_work(directory.path(), &provider, work());
+        takeover(&e, &manager);
+        let changeset = renamed(&e, &root, "Approved name");
+        let hash = preview_hash(&e, &root, &changeset);
+        let arguments = json!({"changeset":changeset,"preview_hash":hash});
+        let request = approve(&e, &root, "workflow.change.apply", arguments);
+        let signed = controller(&e, &request);
+        let signature = controller(&e, signed["decision_ref"].as_str().unwrap());
+
+        // Two switches in a row: the approval follows both.
+        for roles in [&[ANALYST][..], &[ANALYST, MANAGER]] {
+            save(&e, roles);
+            let result = resume(&e, &manager, json!({})).unwrap();
+            assert_eq!(result["runtime"]["status"], "applied", "{result}");
+        }
+        let moved = controller(&e, &request);
+        assert_eq!(moved["status"], "approved");
+        assert_eq!(moved["plan_revision_id"], plan(&e, &root));
+        let carried = &moved["carried"];
+        assert_eq!(
+            carried["signed_plan_revision_id"],
+            signed["plan_revision_id"]
+        );
+        assert_eq!(carried["changes"].as_array().unwrap().len(), 2);
+        assert_eq!(moved["decision_ref"], signed["decision_ref"]);
+        // What the person signed is untouched.
+        assert_eq!(
+            controller(&e, signed["decision_ref"].as_str().unwrap()),
+            signature
+        );
+
+        let receipt = use_approval(&mut e, &root, &request);
+        assert!(receipt.success, "{receipt:?}");
+        for _ in 0..4 {
+            e.drive_workflow_changes().unwrap();
+        }
+        let after = controller(&e, &root);
+        let step = &after["plan"]["document"]["steps"][1];
+        assert_eq!(step["name"], "Approved name");
+        assert!(on_glm(&after["plan"]["role_runtime_bindings"][ANALYST]));
+        // The next session of the manager cannot use it a second time.
+        takeover(&e, &manager);
+        resume(&e, &manager, json!({"runtime":"frozen"})).unwrap();
+        let again = use_approval(&mut e, &root, &request);
+        assert!(!again.success, "{again:?}");
+        assert_eq!(records(&e, "workflow_human_decision").len(), 1);
+    });
+}
+
+#[test]
+fn an_approval_lapses_when_anything_but_the_model_changed() {
+    for before_switch in [true, false] {
+        with_clock(|_| {
+            let directory = tempfile::tempdir().unwrap();
+            let provider = Arc::new(Provider::default());
+            let (mut e, root, manager) = managed_work(directory.path(), &provider, work());
+            takeover(&e, &manager);
+            let changeset = renamed(&e, &root, "Approved name");
+            let hash = preview_hash(&e, &root, &changeset);
+            let arguments = json!({"changeset":changeset,"preview_hash":hash});
+            let request = approve(&e, &root, "workflow.change.apply", arguments);
+            let other = |e: &Engine| {
+                let changeset = renamed(e, &root, "Another name");
+                let hash = preview_hash(e, &root, &changeset);
+                let apply = json!({"changeset":changeset,"preview_hash":hash});
+                cmd(e, "workflow.change.apply", Some(&root), apply).unwrap();
+            };
+            if before_switch {
+                other(&e);
+            }
+            save(&e, &[ANALYST]);
+            let result = resume(&e, &manager, json!({})).unwrap();
+            assert_eq!(result["runtime"]["status"], "applied", "{result}");
+            if !before_switch {
+                other(&e);
+            }
+            let stale = controller(&e, &request);
+            assert_ne!(stale["plan_revision_id"], plan(&e, &root));
+            assert_eq!(stale["carried"].is_null(), before_switch);
+            let receipt = use_approval(&mut e, &root, &request);
+            assert!(!receipt.success, "{receipt:?}");
+            let after = controller(&e, &root);
+            let step = &after["plan"]["document"]["steps"][1];
+            assert_eq!(step["name"], "Another name");
+        });
+    }
+}
+
+/// The switch writes a queued step, so an approval that names its version moves with it.
+/// An approval for work that went on in the meantime does not.
+#[test]
+fn an_approval_for_a_step_names_the_version_the_switch_left() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, root, manager) = managed_work(directory.path(), &provider, work());
+        takeover(&e, &manager);
+        let revision = |key: &str| {
+            let header = extension_runtime::WorkflowHeaderFacts::read(&e, &root).unwrap();
+            header.step(&e, key).unwrap().step.revision
+        };
+        let requests = ["write", "close"].map(|key| {
+            let arguments = json!({"execution_id":execution(&e, &root, key)["id"],"step":key,
+                "expected_step_revision":revision(key)});
+            assert!(
+                arguments["expected_step_revision"].is_number(),
+                "{arguments}"
+            );
+            approve(&e, &root, "workflow.step.dispatch", arguments)
+        });
+        send(&e, &root);
+        drive(&e, 6);
+        save(&e, &[ANALYST]);
+        let result = resume(&e, &manager, json!({})).unwrap();
+        assert_eq!(result["runtime"]["status"], "applied", "{result}");
+        let [used, open] = requests.map(|request| controller(&e, &request));
+        assert_ne!(used["plan_revision_id"], plan(&e, &root));
+        assert_eq!(open["plan_revision_id"], plan(&e, &root));
+        assert_eq!(
+            open["request"]["arguments"]["expected_step_revision"],
+            revision("close")
+        );
+    });
+}
