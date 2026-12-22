@@ -94,6 +94,29 @@ class RoleCoverage(unittest.TestCase):
         workflow = {"type": "workflow", "identity": "d.workflow", "revision": 1, "data": {"steps": [step]}}
         self.assertIn("d.agent-late lacks ['d.skill-other:1']", self.problems([workflow]))
 
+    def test_every_workflow_the_package_starts_is_bound(self):
+        package = self.catalog / "package"
+        for folder in ("catalog", "types", "services/one"):
+            (package / folder).mkdir(parents=True)
+
+        def put(name, value):
+            (package / name).write_text(json.dumps(value))
+
+        for revision in (1, 2):
+            put(f"catalog/flow-v{revision}.json", {"identity": "d.flow", "revision": revision})
+        put("catalog/manifest.json", {"types": {"workflow": ["flow-v1.json", "flow-v2.json"]}})
+        put("catalog/defaults.json", {"workflow_ref": "d.flow:2"})
+        put("domain.json", {"assets": [{"directory": "types", "prefix": "configurations/entity-types"}]})
+        put("services/one/service.json", {"operations": {"launch": {"fixed": {"workflow_ref": "d.flow:2", "type_ref": "d.flow:9"}}}})
+        put("types/all.json", {"d.matter:1": {"workflows": {"d.flow:1": {}}}, "d.note:1": {}})
+        with self.assertRaises(ValueError) as refused:
+            check.check_workflow_bindings(package)
+        self.assertIn("workflow_ref names d.flow:2", str(refused.exception))
+        self.assertIn("services/one/service.json/operations/launch/fixed/workflow_ref names d.flow:2", str(refused.exception))
+        self.assertNotIn("d.flow:9", str(refused.exception))
+        put("types/all.json", {"d.matter:1": {"workflows": {"d.flow:1": {}, "d.flow:2": {}}}})
+        check.check_workflow_bindings(package)
+
 
 if __name__ == "__main__":
     unittest.main()

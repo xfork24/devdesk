@@ -144,6 +144,45 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
         print(f"check-defaults: {len(regular)} roles carry their required skills and tools in every combination")
 
 
+def check_workflow_bindings(package):
+    """A project starts work only through a workflow an entity type binds, so each workflow
+    the defaults or a service name needs a binding. Older bindings stay for running work."""
+    catalog = package / "catalog"
+    defaults = json.loads((catalog / "defaults.json").read_text())
+    manifest = json.loads((catalog / "manifest.json").read_text())
+    published = set()
+    for relative in manifest["types"]["workflow"]:
+        source = json.loads((catalog / relative).read_text())
+        published.add(f"{source['identity']}:{source['revision']}")
+    folder = next((package / a["directory"] for a in json.loads((package / "domain.json").read_text()).get("assets", [])
+                   if a["prefix"] == "configurations/entity-types"), package / "configurations/entity-types")
+    bound = {reference for path in folder.glob("*.json") for kind in json.loads(path.read_text()).values()
+             for reference in kind.get("workflows") or {}}
+    named = {key: defaults[key] for key in ("workflow_ref", "task_workflow_ref") if key in defaults}
+
+    def walk(value, place):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "workflow_ref":
+                    named[f"{place}/{key}"] = child
+                elif key == "workflows":
+                    named.update({f"{place}/{key}/{i}": ref for i, ref in enumerate(child)})
+                else:
+                    walk(child, f"{place}/{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                walk(child, f"{place}/{index}")
+
+    for path in sorted(package.glob("services/*/service.json")):
+        walk(json.loads(path.read_text()), path.relative_to(package).as_posix())
+    problems = [f"{place} names {reference}, which no entity type binds"
+                for place, reference in named.items() if reference not in bound]
+    problems += [f"an entity type binds unpublished {reference}" for reference in bound - published]
+    if problems:
+        raise ValueError(f"{package.name}: workflow bindings:\n  " + "\n  ".join(sorted(problems)))
+    print(f"check-defaults: {package.name} binds the {len(set(named.values()))} workflows it starts")
+
+
 def check_neutral(root):
     """Shared concepts guide every business. Words of an acceptance sample belong
     in that request's signed contract, never in what all agents and packages read."""
@@ -257,6 +296,8 @@ if __name__ == "__main__":
         engineering = check_catalog(ROOT.parent / "kernel/engineering", set())
         check_catalog(ROOT / "software-development/catalog", core | engineering, "software-development")
         check_catalog(ROOT / "domain-onboarding/catalog", core | engineering, "domain-onboarding")
+        for package in ("software-development", "domain-onboarding"):
+            check_workflow_bindings(ROOT / package)
         check_neutral(ROOT.parent)
     except (OSError, KeyError, ValueError) as error:
         raise SystemExit(f"check-defaults: {error}") from error
