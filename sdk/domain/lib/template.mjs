@@ -156,6 +156,7 @@ export function managedProblems(directory) {
 
 function diff(name, before, after) {
   if (before && Buffer.compare(before, after) === 0) return "";
+  if (name === ".devdesk/ci/sdk.tar.gz") return `${name} 更新为 ${sha256(after)}\n`;
   const temporary = mkdtempSync(path.join(os.tmpdir(), "devdesk-template-"));
   try {
     const a = path.join(temporary, "a");
@@ -175,7 +176,9 @@ export function upgradeTemplate(directory) {
   const files = templateFiles();
   const changes = [];
   for (const [name, file] of files) {
-    if (!file.managed) continue;
+    // The archive has its own checksum outside the managed record so that
+    // the SDK can carry the same template without nesting a copy of itself.
+    if (!file.managed && ![".devdesk/ci/sdk.tar.gz", ".devdesk/ci/sdk.tar.gz.sha256"].includes(name)) continue;
     const target = path.join(directory, name);
     const before = existsSync(target) ? readFileSync(target) : null;
     const text = diff(name, before, file.bytes);

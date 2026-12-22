@@ -1,5 +1,6 @@
 //! Host-credential repository creation with durable intent and replay receipts.
 use super::*;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::io::Write;
 
 pub(super) trait RepositoryApi {
@@ -72,7 +73,14 @@ macro_rules! template_file {
         )
     };
 }
-const PACKAGE_TEMPLATE: [(&str, &str, &[u8]); 10] = [
+const BUILD_SDK: &str = ".devdesk/ci/sdk.tar.gz";
+const PACKAGE_TEMPLATE: [(&str, &str, &[u8]); 13] = [
+    template_file!(".devdesk/ci/sdk.tar.gz", ".devdesk/ci/sdk.tar.gz", "100644"),
+    template_file!(
+        ".devdesk/ci/sdk.tar.gz.sha256",
+        ".devdesk/ci/sdk.tar.gz.sha256",
+        "100644"
+    ),
     template_file!(".devdesk/template.json", ".devdesk/template.json", "100644"),
     template_file!(
         ".github/workflows/devdesk.yml",
@@ -81,6 +89,7 @@ const PACKAGE_TEMPLATE: [(&str, &str, &[u8]); 10] = [
     ),
     template_file!(".gitignore", "_gitignore", "100644"),
     template_file!("AGENTS.md", "AGENTS.md", "100644"),
+    template_file!("BUILD.md", "BUILD.md", "100644"),
     template_file!("build.sh", "build.sh", "100755"),
     template_file!("domain.json", "domain.json", "100644"),
     template_file!("package.json", "package.json", "100644"),
@@ -129,18 +138,6 @@ fn seed_template(
         )
     };
     let id = package_id(repository);
-    let tree: Vec<Value> = PACKAGE_TEMPLATE
-        .iter()
-        .map(|(path, mode, body)| {
-            let text = String::from_utf8_lossy(body);
-            let content = if *path == "domain.json" {
-                text.replace("{{id}}", &id)
-            } else {
-                text.into_owned()
-            };
-            json!({"path": path, "mode": mode, "type": "blob", "content": content})
-        })
-        .collect();
     let sha = |value: Option<Value>| {
         value
             .and_then(|value| value["sha"].as_str().map(str::to_owned))
@@ -151,6 +148,30 @@ fn seed_template(
                 )
             })
     };
+    // Git tree inline content is UTF-8. Upload the SDK as a binary blob and
+    // reference its object id. A retry with the same bytes yields the same id.
+    let mut tree = Vec::with_capacity(PACKAGE_TEMPLATE.len());
+    for (path, mode, bytes) in PACKAGE_TEMPLATE {
+        let mut item = json!({"path":path, "mode":mode, "type":"blob"});
+        if path == BUILD_SDK {
+            let blob = api
+                .call(
+                    "POST",
+                    &format!("{endpoint}/git/blobs"),
+                    Some(json!({"encoding":"base64", "content":STANDARD.encode(bytes)})),
+                )
+                .map_err(failed)?;
+            item["sha"] = json!(sha(blob)?);
+        } else {
+            let text = std::str::from_utf8(bytes).map_err(storage)?;
+            item["content"] = if path == "domain.json" {
+                json!(text.replace("{{id}}", &id))
+            } else {
+                json!(text)
+            };
+        }
+        tree.push(item);
+    }
     let tree = sha(api
         .call(
             "POST",
@@ -419,7 +440,7 @@ mod tests {
         json!({"id": 42, "full_name":"owner/new", "html_url":"https://github.com/owner/new", "private":true, "default_branch":"trunk"})
     }
     impl RepositoryApi for Fake {
-        fn call(&self, method: &str, endpoint: &str, _: Option<Value>) -> Result<Option<Value>> {
+        fn call(&self, method: &str, endpoint: &str, body: Option<Value>) -> Result<Option<Value>> {
             self.calls.borrow_mut().push(format!("{method} {endpoint}"));
             match (method, endpoint) {
                 ("POST", "user/repos") if self.rejected => {
@@ -432,7 +453,28 @@ mod tests {
                 }
                 ("POST", "user/repos") => Ok(Some(row())),
                 ("GET", "repos/owner/new/commits/trunk") => Ok(Some(json!({"sha":"a".repeat(40)}))),
-                ("POST", "repos/owner/new/git/trees") => Ok(Some(json!({"sha":"t".repeat(40)}))),
+                ("POST", "repos/owner/new/git/blobs") => {
+                    let blob = body.unwrap();
+                    assert_eq!(blob["encoding"], "base64");
+                    let bytes = STANDARD.decode(blob["content"].as_str().unwrap()).unwrap();
+                    let sdk = PACKAGE_TEMPLATE
+                        .iter()
+                        .find(|(path, ..)| *path == BUILD_SDK)
+                        .unwrap();
+                    assert_eq!(bytes, sdk.2);
+                    Ok(Some(json!({"sha":"b".repeat(40)})))
+                }
+                ("POST", "repos/owner/new/git/trees") => {
+                    let tree = body.unwrap();
+                    let entries = tree["tree"].as_array().unwrap();
+                    let entry =
+                        |name: &str| entries.iter().find(|entry| entry["path"] == name).unwrap();
+                    assert_eq!(entry(BUILD_SDK)["sha"], "b".repeat(40));
+                    assert!(entry(BUILD_SDK).get("content").is_none());
+                    assert_eq!(entry("build.sh")["mode"], "100755");
+                    assert!(entry(".devdesk/ci/sdk.tar.gz.sha256")["content"].is_string());
+                    Ok(Some(json!({"sha":"t".repeat(40)})))
+                }
                 ("POST", "repos/owner/new/git/commits") => Ok(Some(json!({"sha":"a".repeat(40)}))),
                 ("PATCH", "repos/owner/new/git/refs/heads/trunk") => Ok(Some(json!({"object":{}}))),
                 _ => panic!("unexpected request: {method} {endpoint}"),
@@ -493,9 +535,9 @@ mod tests {
                 .iter()
                 .filter(|call| call.contains("/git/"))
                 .count(),
-            3
+            4
         );
-        assert_eq!(api.calls.borrow().len(), 7);
+        assert_eq!(api.calls.borrow().len(), 8);
         assert!(
             prepare(
                 &api,

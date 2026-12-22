@@ -4,9 +4,10 @@ cd "$(dirname "$0")/../.."
 
 usage() {
   printf 'Usage: %s TARGET [TARGET ...]\n' "$0"
-  printf 'Targets: all, host, web, sdk, or a domain in scripts/release/domains.json\n'
+  printf 'Targets: all, host, web, sdk, sdk-template, or a domain in scripts/release/domains.json\n'
   printf '  all builds host, web, sdk and repository-owned domains (uses scripts/release/domains.json)\n'
   printf '  host and all accept --profile size|speed|symbols for the Host\n'
+  printf '  sdk-template refreshes the pinned build SDK for new domain repositories\n'
   printf 'Example: %s all\n' "$0"
   printf 'Example: %s domain-onboarding web sdk\n' "$0"
 }
@@ -28,7 +29,7 @@ profiles=()
 add_target() {
   local target="$1" profile="${2:-release}" index
   case "$target" in
-    host|web|sdk) ;;
+    host|web|sdk|sdk-template) ;;
     *)
       if ! python3 scripts/release/domains.py list --include-external | grep -Fxq -- "$target"; then
         printf 'Unknown release target: %s\n' "$target" >&2
@@ -152,7 +153,7 @@ package_target() {
       artifact="$name.tar.gz"
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
-    sdk)
+    sdk|sdk-template)
       host="$sdk_host"
       if [[ -z "$host" ]]; then
         if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
@@ -160,14 +161,16 @@ package_target() {
         host="${CARGO_TARGET_DIR:-target}/debug/devdesk-host"
         ./scripts/platform/macos/sign-macos.sh "$host"
       fi
-      prepare_web_dependencies
       version=$(node -p 'require("./sdk/domain/package.json").version')
       name="devdesk-domain-sdk-$version"
       mkdir -p "$stage/$name/schemas" "$stage/$name/kernel" "$stage/$name/web"
       cp -R sdk/domain/cli sdk/domain/lib sdk/domain/worker sdk/domain/package.json \
          sdk/domain/vite.mjs sdk/domain/eslint.mjs sdk/domain/tsconfig.web.json \
          sdk/domain/testing.mjs sdk/domain/templates sdk/domain/rules "$stage/$name/"
-      web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
+      if [[ "$target" == sdk ]]; then
+        prepare_web_dependencies
+        web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
+      fi
       # @devdesk/service-client: the bearer client for external platforms.
       mkdir -p "$stage/$name/service-client"
       cp sdk/service-client/package.json sdk/service-client/index.mjs sdk/service-client/index.d.ts \
@@ -180,6 +183,8 @@ package_target() {
          schemas/orchestration.schema.json schemas/source-reference.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
+      # Bootstrapping a service build needs schema validation only, no OCR or document libraries.
+      sed '/^-r /,$d' scripts/check/requirements.txt > "$stage/$name/schema-requirements.txt"
       # Keep the same hash-pinned lock in source and in a standalone SDK.
       sed 's|^-r ../../sdk/domain/|-r |' scripts/check/requirements.txt > "$stage/$name/requirements.txt"
       find "$stage/$name/lib" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
@@ -188,6 +193,17 @@ package_target() {
       find "$stage/$name/lib" -type d \( -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf -- {} +
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
       "$host" capabilities --describe > "$stage/$name/catalog.json"
+      if [[ "$target" == sdk-template ]]; then
+        # Never include the previous archive in the next one.
+        local pin="sdk/domain/templates/package-v3/.devdesk/ci"
+        rm -rf "$stage/$name/templates/package-v3/.devdesk/ci"
+        mkdir -p "$pin"
+        python3 scripts/release/archives.py create "$stage/$name" "$stage/sdk.tar.gz"
+        cp "$stage/sdk.tar.gz" "$pin/sdk.tar.gz"
+        (cd "$pin" && python3 -c 'import hashlib;print(hashlib.sha256(open("sdk.tar.gz","rb").read()).hexdigest(), " sdk.tar.gz")' >sdk.tar.gz.sha256)
+        printf '%s\n' "$pin/sdk.tar.gz"
+        return
+      fi
       artifact="$name.tar.gz"
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;

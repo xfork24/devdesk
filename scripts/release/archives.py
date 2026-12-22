@@ -26,7 +26,10 @@ def create(source: Path, output: Path) -> None:
         member.mode = 0o755 if member.isdir() or member.mode & 0o111 else 0o644
         return member
 
-    with output.open('wb') as raw, gzip.GzipFile(filename='', fileobj=raw, mode='wb', mtime=0) as compressed:
+    # Python 3.15 changed the default compression level. Keep pinned SDK bytes stable.
+    with output.open('wb') as raw, gzip.GzipFile(
+        filename='', fileobj=raw, mode='wb', mtime=0, compresslevel=9
+    ) as compressed:
         with tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as tar:
             tar.add(source, arcname=source.name, filter=normalize)
 

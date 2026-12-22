@@ -99,6 +99,8 @@ node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-model
 | `domain.json` | 骨架，只写一次 | 包 id、version 和 `template`（`{ id, version }`，只在源码里，不进清单） |
 | `package.json` | 托管 | 固定 SDK 版本；`scripts` 只调用 `devdesk-domain`；`imports` 把 `#shared/<库>` 映射到 `shared/<库>/src/index.mjs` |
 | `build.sh` | 托管 | `./build.sh [build\|ci\|check\|test]`，找到 SDK 后调用同名子命令，结束时调用可选的 `build.local.sh` |
+| `.devdesk/ci/sdk.tar.gz` 和 `sdk.tar.gz.sha256` | 随模板升级 | 构建脚本先校验归档，再解压到临时目录，两者均不进入服务包 |
+| `BUILD.md` | 只写一次 | 本地构建、依赖及离线构建说明 |
 | `.github/workflows/devdesk.yml` | 托管 | CI 只运行 `./build.sh ci` |
 | `tests/package.test.mjs` | 托管 | 包级测试入口：用 `@devdesk/domain-sdk/testing` 回放每个服务的 `fixtures/*.json`，源码和链接后的单文件各跑一遍 |
 | `AGENTS.md` | 托管 | 由 SDK 规则生成的编写规则区块；本地补充写在 `AGENTS.local.md` |
@@ -107,7 +109,9 @@ node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-model
 - `check` 发现托管文件被本地改过或缺失就失败，并指出扩展点（`build.local.sh`、`AGENTS.local.md`）。
 - `template upgrade` 整份覆盖托管文件并显示 `diff -u` 差异，同时更新记录和 `domain.json` 的 `template`。不做三方合并。
 - 示例服务、共享库不放进模板，用 `add-service`、`add-shared` 按需生成。`add-service` 生成 `service.json`、`src/handler.mjs`、`fixtures/ok.json` 与 `fixtures/empty.json`、`tests/handler.test.mjs` 和 `CHANGELOG.md`，并在 `domain.json` 登记 `runtime.handlers.<id>.process.entry` 和业务。
-- 模板的托管文件与包 id 无关，所以哈希固定。领域接入新建 GitHub 仓库时，Host 把同一份模板作为首个提交写入（`engineering-adapters` 内嵌 `sdk/domain/templates/package-v3/`，仓库名作为临时包 id）。改了模板或规则后，维护者运行 `devdesk-domain template refresh-sdk` 刷新模板目录里的 `AGENTS.md` 和 `.devdesk/template.json`；SDK 测试和 Rust 测试会核对两边一致。
+- 模板的托管文件与包 id 无关，所以哈希固定。领域接入新建 GitHub 仓库时，Host 把同一份模板作为首个提交写入（`engineering-adapters` 内嵌 `sdk/domain/templates/package-v3/`，仓库名作为临时包 id）。改了模板或规则后，维护者运行 `devdesk-domain template refresh-sdk` 刷新模板目录里的 `AGENTS.md` 和 `.devdesk/template.json`，然后运行 `./scripts/release/package.sh sdk-template` 刷新构建 SDK 和校验文件。将这两个文件一同提交。SDK 测试和 Rust 测试会核对模板和建仓内容。
+
+克隆 v3 仓库后，使用 Bash、Node.js 24+ 和 Python 3.12+ 直接运行 `./build.sh`。若缺少 Python 校验依赖，脚本在临时虚拟环境中按锁定哈希安装，需要访问包索引或镜像。预装校验依赖后可离线运行。显式设置的 `DEVDESK_SDK` 优先。详见 [v3 构建说明](../../sdk/domain/templates/package-v3/BUILD.md)。
 
 v3 的构建：
 
@@ -122,7 +126,7 @@ v3 的构建：
 
 默认（v3）见 2.0。下面是 `--layout v2` 与 `--runtime wasm` 的旧结构。
 
-新建工程后，在 `domain.json` 所在目录运行 `./build.sh`。工程自带 [构建说明](../../sdk/domain/lib/project/BUILD.md) 和忽略 `dist/` 的 `.gitignore`。初始化会保留已有脚本、说明和忽略规则。`compile-model`、`compile-rules` 和 `build-report --source-dir` 导出的源码也包含这些文件。
+新建工程后，在 `domain.json` 所在目录运行 `./build.sh`。旧版工程自带 [构建说明](../../sdk/domain/lib/project/BUILD.md) 和忽略 `dist/` 的 `.gitignore`。初始化会保留已有脚本、说明和忽略规则。`compile-model`、`compile-rules` 和 `build-report --source-dir` 导出的源码也包含这些文件。
 
 - **包 ID 校验**：`<id>` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`。未传 `[DIR]` 时默认在当前工作目录下创建 `./<id>`；若目标目录已存在 `domain.json` 则报错中止。
 - 两种骨架都包含 `domain.json` 和 `tests/handlers.test.mjs`。`<id>.ping` 接收空对象，返回 `{ "pong": "<id>.ping" }`。
@@ -257,9 +261,9 @@ devdesk-domain check-team confirmed.json --package candidate.zip --baseline-pack
 
 ### 领域包首页与业务标签
 
-当首页绑定到业务服务入口时，Web Core 在包名下直接列出服务，包名打开服务总览。这也适用于 SDK 将原业务入口保留在 `<包标识>.business-directory` 首页旁的构建。服务总览和侧栏共用 `businesses[].services`，不重复展示项目下拉框、总览标签或新增业务入口。需要扩展服务时可从领域接入包发起。
+纯服务包用 `businesses[].services` 登记公开服务及其版本，无需打包页面、声明业务 `entry` 或顶层 `ui`。Web Core 在包名下直接列出服务，包名打开服务总览。`service-page` 只输出平台链接。服务总览和侧栏共用 `businesses[].services`，不重复展示项目下拉框、总览标签或新增业务入口。需要扩展服务时可从领域接入包发起。
 
-SDK 默认将 `web.react` 首页装配为「业务总览」，每项业务对应一个标签，公共页面只展示一次。即使源码没有声明 `workbench`，原首页也会成为首项业务，名称取自入口标题，标识默认为 `overview`。直接访问 `tab=<业务标识>` 可打开对应业务。切换业务时保留已打开的页面，切换项目时隔离状态。没有 Web 首页的包和 `--no-ui` 构建不受影响。
+对于包含专用工作台的包，SDK 默认将 `web.react` 首页装配为「业务总览」，每项业务对应一个标签，公共页面只展示一次。即使源码没有声明 `workbench`，原首页也会成为首项业务，名称取自入口标题，标识默认为 `overview`。直接访问 `tab=<业务标识>` 可打开对应业务。切换业务时保留已打开的页面，切换项目时隔离状态。没有 Web 首页的包和 `--no-ui` 构建不受影响。
 
 「添加新业务」由工作台跳转到已启用并声明接收入口的领域接入包，携带来源领域和可选的项目标识。接入项目选择已有领域包进行扩展。新版本激活后，首页和标签栏从同一业务清单读取新增项。生成总览不增加 RPC 权限。
 
