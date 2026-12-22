@@ -73,10 +73,7 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
   );
   const active = await rpc(page, "query.domain.active");
   const listedDeliveries = (active.sources ?? []).filter(
-    (r: any) =>
-      r.type === "delivery_type" &&
-      !r.id.startsWith("software-development.repository-revision:") &&
-      !r.id.startsWith("software-development.test-configuration:"),
+    (r: any) => r.type === "delivery_type",
   );
   expect(listedDeliveries.length).toBeGreaterThan(0);
   expect(listedDeliveries.length).toBeLessThanOrEqual(
@@ -147,9 +144,15 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   expect(expectedRoleBindings).toContain(
     "software-development.role-product-project-manager:1",
   );
-  expect(defaults.capability_ref).toBe(
-    "software-development.capability-developer-gpt-6-2-sol-codex:6",
+  const developer = defaults.records.find(
+    (row: any) =>
+      row.type === "capability" &&
+      row.id.startsWith(
+        "software-development.capability-developer-gpt-6-2-sol-codex:",
+      ),
   );
+  expect(developer).toBeDefined();
+  expect(defaults.capability_ref).toBe(developer.id);
   const completeTools = await rpc(page, "query.configuration_records", {
     refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(
       (driver) => `builtin-tool-${driver}-native:2`,
@@ -199,9 +202,15 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     expect(agent.data).toEqual({});
     expect(agent.capability_ref).toBeTruthy();
     expect(agent.role_ref).toBeTruthy();
-    const capability = defaults.records.find(
-      (row: any) => row.id === agent.capability_ref,
-    );
+    // Current agents may pin older revisions absent from the latest-only index.
+    const capability =
+      defaults.records.find((row: any) => row.id === agent.capability_ref) ??
+      (
+        await rpc(page, "query.configuration_records", {
+          refs: [agent.capability_ref],
+        })
+      ).records[0];
+    expect(capability?.id, agent.id).toBe(agent.capability_ref);
     const role = defaults.records.find((row: any) => row.id === agent.role_ref);
     const [name, harness, model] = capability.name.split(" · ");
     const duty =
@@ -210,8 +219,17 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
         : name === "Test Engineering Improvement"
           ? " · Method Improvement"
           : "";
+    const productManager =
+      agent.id === roles["software-development.role-product-project-manager:1"];
+    if (productManager) {
+      expect(role.name).toBe("Project Manager");
+      expect(capability.skills).toContain(
+        "software-development.skill-product-acceptance:1",
+      );
+    }
+    const title = productManager ? "Product Manager" : role.name;
     expect(agent.name, agent.id).toBe(
-      `${role.name}${duty} · ${harness} · ${model}`,
+      `${title}${duty} · ${harness} · ${model}`,
     );
   }
   const manager = defaults.records.find(

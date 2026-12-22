@@ -1,0 +1,34 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.analyst.dsh-minimax-m3",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Business Analysis Capability · DSH · MiniMax M3",
+  "role_refs": [
+    "domain-onboarding.role.analyst:1"
+  ],
+  "model_ref": "builtin-model-minimax-m3:1",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "skills": [
+    "domain-onboarding.skill.analyst:7",
+    "domain-onboarding.skill.analyst:6"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.analysis:1"
+  ]
+}

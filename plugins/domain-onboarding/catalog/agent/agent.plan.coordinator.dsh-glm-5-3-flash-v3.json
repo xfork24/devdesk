@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.dsh-glm-5-3-flash",
+  "revision": 3,
+  "scope": "global",
+  "name": "Onboarding Coordinator · DSH · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.dsh-glm-5-3-flash:3",
+  "data": {}
+}

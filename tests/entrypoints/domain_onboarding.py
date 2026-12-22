@@ -9,6 +9,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 from trial import isolated_host
+from domain_client import onboarding_type
 
 
 def check(client, archive):
@@ -27,15 +28,21 @@ def check(client, archive):
 
         revisions = sorted(definitions("workflow"), key=lambda r: r["revision"])
         workflows = {r["identity"]: r for r in revisions}
-        assert [
-            r["revision"]
-            for r in revisions
-            if r["identity"] == "domain-onboarding.discovery"
-        ] == [2]
-        assert (
-            "decision-source:definition"
-            in workflows["domain-onboarding.engineering"]["data"]["steps"][0]["tags"]
-        )
+        # The unified package no longer ships the stand-alone workflows.
+        # Check those historical contracts against the pinned pre-unification archive.
+        with zipfile.ZipFile(ROOT / "tests/fixtures/domain-packages/domain-onboarding-current.zip") as legacy:
+            historical = {
+                row["identity"]: row
+                for name in legacy.namelist() if name.startswith("configurations/workflow/")
+                for row in [json.loads(legacy.read(name))]
+            }
+        assert historical["domain-onboarding.discovery"]["revision"] == 2
+        assert "decision-source:definition" in historical["domain-onboarding.engineering"]["data"]["steps"][0]["tags"]
+        packaged = json.loads(package.read("configurations/defaults.json"))
+        current = workflows["domain-onboarding.onboarding"]
+        assert packaged["workflow_ref"] == f"{current['identity']}:{current['revision']}"
+        standard = max(r["revision"] for r in definitions("standard") if r["identity"] == "domain-onboarding.standard")
+        assert packaged["standard_ref"] == f"domain-onboarding.standard:{standard}"
         plan = workflows["domain-onboarding.onboarding"]["data"]
         assert [s["key"] for s in plan["stages"]] == [
             "define",
@@ -79,6 +86,9 @@ def check(client, archive):
             assert field in handoff
         review = operations["verify_delivery"]
         assert "delegation-join" in review["tags"]
+        skills = {f"{r['identity']}:{r['revision']}": r["data"]["body"] for r in definitions("skill")}
+        review_guide = review["task_instructions"] + "\n".join(skills[ref] for ref in review["required_skill_refs"])
+        assert "report.package.acceptance_receipt" in review["task_instructions"]
         for field in (
             "latest_by_key",
             "implementation.delegation_id",
@@ -89,7 +99,7 @@ def check(client, archive):
             "report.package",
             "repair_of",
         ):
-            assert field in review["task_instructions"]
+            assert field in review_guide, field
         capabilities = {
             f"{row['identity']}:{row['revision']}": row["tools"]
             for row in definitions("capability")
@@ -132,8 +142,17 @@ def check(client, archive):
         )
         assert "day" not in operations["build"]["executor"]["arguments"]
         assert "decision-source:current-definition" in operations["implement"]["tags"]
-        workflow = workflows["domain-onboarding.intake"]
-        discovery = workflows["domain-onboarding.discovery"]["data"]["steps"]
+        for key in ("definition", "acceptance", "release"):
+            assert "required-decision:" + key in operations[key]["tags"]
+            assert operations[key]["allow_completion_override"] is False
+        for key in ("implement", "acceptance", "release"):
+            assert operations[key]["inputs"]["definition"]["source"] == {
+                "step": "definition", "port": "result", "pointer": ""
+            }
+        assert operations["definition"]["inputs"]["findings"]["source"]["step"] == "review"
+        assert "decision-audit:findings" in operations["definition"]["tags"]
+        workflow = historical["domain-onboarding.intake"]
+        discovery = historical["domain-onboarding.discovery"]["data"]["steps"]
         assert [s["key"] for s in discovery] == [
             "interview",
             "outline",
@@ -245,6 +264,11 @@ def check(client, archive):
                 deliveries["domain-onboarding." + key]["properties"][field]
             ).is_valid([])
         capabilities = list({r["identity"]: r for r in sorted(definitions("capability"), key=lambda r: r["revision"])}.values())
+        for step in operations.values():
+            if step["executor"]["type"] == "agent":
+                for cap in capabilities:
+                    if cap["role_refs"] == [step["executor"]["role_ref"]]:
+                        assert set(step["required_skill_refs"]) <= set(cap["skills"]), cap["identity"]
         suffixes = (".pi", ".dsh")
         base_identities = {
             "domain-onboarding.cap.plan.coordinator",
@@ -300,9 +324,9 @@ def check(client, archive):
             r
             for r in roles
             if r["identity"] == "domain-onboarding.cap.role.analyst"
-            and r["revision"] == 2
         )
-        assert analyst["skills"] == ["domain-onboarding.skill.analyst:3"]
+        assert operations["definition"]["required_skill_refs"]
+        assert set(operations["definition"]["required_skill_refs"]) <= set(analyst["skills"])
         assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
         assert "builtin-tool-material-process:4" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
@@ -346,8 +370,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:8"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:12"
+    assert defaults["workflow_ref"] == packaged["workflow_ref"]
+    assert defaults["standard_ref"] == packaged["standard_ref"]
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -377,7 +401,7 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.onboarding:8",
+        type_ref=onboarding_type(archive, defaults["workflow_ref"]),
         data={
             "title": "现场记录",
             "request": "手写记录转成文本交付。需要的材料请先问我。",
@@ -459,6 +483,16 @@ def check(client, archive):
             "environment": "本地合成样例",
         },
     )
+    # Legacy handover drafts remain readable. Current projects configure the
+    # unified workflow on a fresh intake instead of the retired engineering flow.
+    saved_draft = client.call("query.domain.entity", project_id=project, epoch=epoch, entity_id=item["id"])
+    assert saved_draft["data"]["confirmation"] == "unsigned"
+    item = client.call(
+        "domain.entity.put", project_id=project, epoch=epoch, entity_id=str(uuid4()),
+        expected_revision=0, command_id=uuid4().hex,
+        type_ref=onboarding_type(archive, defaults["workflow_ref"]),
+        data={"title": "隔离接入草稿", "request": "核对交付范围", "materials": []},
+    )
     client.call(
         "work.configuration.update",
         **scope,
@@ -466,8 +500,8 @@ def check(client, archive):
         expected_revision=item["revision"],
         command_id=uuid4().hex,
         payload={
-            "standard_ref": "domain-onboarding.standard:9",
-            "workflow_ref": "domain-onboarding.engineering:3",
+            "standard_ref": defaults["standard_ref"],
+            "workflow_ref": defaults["workflow_ref"],
         },
     )
     work = client.call(
@@ -475,7 +509,7 @@ def check(client, archive):
     )
     assert (
         work["configuration"]["data"]["workflow_ref"]
-        == "domain-onboarding.engineering:3"
+        == defaults["workflow_ref"]
     )
     print("PASS", project, execution, record["data"].get("status"))
 
@@ -557,7 +591,7 @@ def upgrade(client, previous, archive):
     )
     active = activate(archive)
     assert selection(active["epoch"]) == initial
-    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:8"
+    onboarding_type(archive, active["defaults"]["workflow_ref"])
     before = client.call("query.domain.entity", **item, epoch=active["epoch"])
     assert before["data"] == data
     adopted = apply(active, initial)

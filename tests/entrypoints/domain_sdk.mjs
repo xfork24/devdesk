@@ -204,7 +204,8 @@ test("init preserves an existing script, build guide and ignore rule", async (t)
   for (const [name, content] of Object.entries(originals))
     writeFileSync(path.join(pack, name), content);
   const { stdout } = await cli(["init", "sample", pack]);
-  assert.match(stdout, /保留了已有文件 build\.sh/);
+  const kept = stdout.match(/保留了已有文件 ([^；\n]+)/);
+  assert.deepEqual(kept?.[1].split("、").sort(), ["BUILD.md", "build.sh"]);
   assert.equal(readFileSync(path.join(pack, "build.sh"), "utf8"), "custom");
   assert.equal(readFileSync(path.join(pack, "BUILD.md"), "utf8"), "docs");
   // The existing dist rule counts as /dist/; only the missing template rule is appended.

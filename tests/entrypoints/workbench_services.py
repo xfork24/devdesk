@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 from uuid import uuid4
 
+from domain_client import onboarding_type
 from domain_model_contract import ROOT, Client, activate, install, start, stop
 
 
@@ -173,7 +174,7 @@ def exercise(client, archive, name):
         ["software-development.feature:1"]
         if software
         else [
-            client.call("query.domain.active")["defaults"]["workflow_ref"],
+            onboarding_type(archive, client.call("query.domain.active")["defaults"]["workflow_ref"]),
             "domain-onboarding.tracking:1",
         ]
     )

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.opencode-deepseek-pro",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Architect · OpenCode · DeepSeek Pro",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:2",
+  "data": {}
+}

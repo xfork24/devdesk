@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.opencode-minimax-m3",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Architect · OpenCode · MiniMax M3",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.opencode-minimax-m3:2",
+  "data": {}
+}

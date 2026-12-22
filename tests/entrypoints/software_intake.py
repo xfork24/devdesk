@@ -13,9 +13,9 @@ from report_materials import material
 from report_package import upload
 
 
-def verify_material_capabilities(archive, defaults):
-    # Session recovery checks the complete capability. A tool that also supports
-    # rendering would make an interrupted reader require manual effect review.
+def verify_capabilities_and_budget(archive, defaults):
+    # Developers need material.process for OCR trials. Keep other readers
+    # inspection-only so session recovery does not require effect review.
     with ZipFile(archive) as package:
         records = {}
         for path in package.namelist():
@@ -24,6 +24,7 @@ def verify_material_capabilities(archive, defaults):
                 if "identity" in row:
                     records[f"{row['identity']}:{row['revision']}"] = row
     verified = []
+    developer_verified = False
     for role, ref in defaults["role_agent_bindings"].items():
         if not role.startswith("software-development.role-") or "team-manager:" in role:
             continue
@@ -33,10 +34,19 @@ def verify_material_capabilities(archive, defaults):
             for tool in capability["tools"]
             if tool.startswith("builtin-tool-material-")
         ]
+        if role.startswith("software-development.role-developer:"):
+            assert tools == ["builtin-tool-material-process:4"], (role, tools)
+            developer_verified = True
+            continue
         assert tools == ["builtin-tool-material-inspect:1"], (role, tools)
         verified.append(role)
-    assert len(verified) >= 6
-    return len(verified)
+    assert developer_verified and len(verified) >= 5
+    plan = records[defaults["workflow_ref"]]["data"]
+    budget = next(
+        step["budget"] for step in plan["steps"] if step["key"] == "product_acceptance"
+    )
+    assert budget["timeout_seconds"] >= 1800
+    return len(verified), budget
 
 
 def exercise(client, archive):
@@ -44,7 +54,7 @@ def exercise(client, archive):
     epoch = activate(client, installed)
     active = client.call("query.domain.active")
     defaults = active["defaults"]
-    readers = verify_material_capabilities(archive, defaults)
+    readers, review_budget = verify_capabilities_and_budget(archive, defaults)
     project = client.call(
         "domain.project.create",
         epoch=epoch,
@@ -171,7 +181,7 @@ def exercise(client, archive):
         for step in runtime["plan"]["document"]["steps"]
         if step["key"] == "product_acceptance"
     )
-    assert candidate_review["budget"]["timeout_seconds"] == 1800
+    assert candidate_review["budget"]["timeout_seconds"] == review_budget["timeout_seconds"]
     assert runtime["inputs"]["feature"] == updated
     assert runtime["role_agent_bindings"] == defaults["role_agent_bindings"]
     assert (
@@ -253,7 +263,7 @@ def delegated_feature(client, target, defaults, saved):
         "workflow.delegation.publish", **target, entry=entry, expected_revision=0
     )
     entries = client.call("query.workflow_delegation", **target, view="entries")
-    assert entries["items"][0]["value"] == entry, entries
+    assert entries["items"][0]["value"] == {**entry, "trust": "external"}, entries
     attachment = upload(client, source, material("sample.csv", b"area,total\nA,15\n"))
     data = {**offer["data"], "materials": [attachment]}
 

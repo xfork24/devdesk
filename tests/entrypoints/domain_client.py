@@ -16,6 +16,17 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
 from host_session import access_payload
 
 
+def onboarding_type(archive, workflow):
+    """The intake entity and its workflow have independent revision histories."""
+    with zipfile.ZipFile(archive) as package:
+        services = json.loads(package.read("manifest.json"))["services"]
+        lifecycle = next(s for s in services if s["id"] == "domain-onboarding.lifecycle")
+        ref = lifecycle["operations"]["receive"]["fixed"]["type_ref"]
+        model = json.loads(package.read("configurations/entity-types/model.json"))
+        assert workflow in model[ref]["workflows"], (workflow, ref)
+        return ref
+
+
 class Client:
     def __init__(self, origin, *, timeout=25):
         self.origin = origin

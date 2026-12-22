@@ -550,20 +550,25 @@ sys.exit(1)
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
                 'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'以包默认配置启动'}})
-            # Defaults are adopted before input preparation. A project with no
-            # repository still needs a real regression recipe before execution.
-            attempt = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
-                'params':{'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
-                          'expected_revision':empty_draft['revision'],'command_id':'http-unconfigured-start','mode':'manual'}}))
-            assert attempt['error']['data']['code'] == 'blocked', attempt
+            # A missing regression recipe does not block a manual start. Verify
+            # the effective defaults both on the project and on the frozen run.
+            implicit = rpc('domain.workflow.start',
+                {'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
+                 'expected_revision':empty_draft['revision'],'command_id':'http-unconfigured-start','mode':'manual'})
+            assert implicit['execution_id']
+            frozen = rpc('query.work_configuration', {'project_id':empty_project,
+                'owner_id':empty_draft['id'],'view':'selection'})['configuration']
+            assert frozen['data']['workflow_ref'] == reference
             adopted = rpc('query.project_configuration', {'project_id':empty_project,'view':'selection'})['configuration']
             assert adopted['data']['standard_ref'] == standard
             assert adopted['data']['role_agent_bindings'] == defaults['role_agent_bindings']
             assert adopted['data']['orchestration'] == defaults['orchestration']
-            configured = configure(empty_project)
+            configure(empty_project)
+            configured_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
+                'type_ref':feature_type,'command_id':'http-configured-draft','expected_revision':0,'data':{'title':'设置回归配方后启动'}})
             default_start = rpc('domain.workflow.start',
-                {'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
-                 'expected_revision':empty_draft['revision'],'command_id':'http-configured-default-start','mode':'manual'})
+                {'epoch':epoch,'project_id':empty_project,'entity_id':configured_draft['id'],
+                 'expected_revision':configured_draft['revision'],'command_id':'http-configured-default-start','mode':'manual'})
             assert default_start['execution_id']
             project_config = rpc('query.project_configuration', {'project_id':pid, 'view':'selection'})['configuration']
             current = rpc('query.workspace', {'project_id':pid})['active_project']

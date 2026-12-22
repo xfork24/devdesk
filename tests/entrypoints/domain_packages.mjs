@@ -589,13 +589,12 @@ try {
     ...scope,
     include_history: true,
   });
+  // Only the current entity workflows and their private tool are hidden.
+  // Earlier revisions still reference the shared deliveries and specification.
   const automation = new Set([
-    "software-development.project-test-preflight:1",
+    "software-development.project-test-preflight:2",
     "software-development.repository-preflight:2",
-    "software-development.repository-revision:1",
-    "software-development.test-configuration:1",
-    "software-development.detect-test-entry:1",
-    "software-development.preflight-contract:1",
+    "software-development.detect-test-entry:2",
   ]);
   const indexed = new Set(index.records.map((row) => row.id));
   assert.equal(
