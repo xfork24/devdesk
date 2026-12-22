@@ -417,6 +417,8 @@ pub use workflow_recovery::{
     DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, controller_provider_wait, provider_wait_view,
     step_operation, step_provider_wait,
 };
+#[path = "workflow/execution/launch_bindings.rs"]
+mod launch_bindings;
 #[path = "workflow/evidence/workflow_resources.rs"]
 mod workflow_resources;
 #[path = "workflow/planning/workflow_rules.rs"]

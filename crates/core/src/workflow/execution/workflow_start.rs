@@ -756,8 +756,14 @@ impl Engine {
                 .and_then(|row| row.data["role_agent_bindings"].as_object())
                 && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
             {
-                let mut bindings = defaults.clone();
-                bindings.extend(configured.clone());
+                let bindings = crate::launch_bindings::launch_bindings(
+                    self,
+                    catalog,
+                    c.payload["workflow_ref"].as_str(),
+                    &owner.scope,
+                    defaults,
+                    configured,
+                )?;
                 selection["role_agent_bindings"] = Value::Object(bindings);
             }
         }

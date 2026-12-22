@@ -76,6 +76,33 @@ def build_upgrade_source(directory):
                     (catalog / name).unlink()
         replaced[current] = previous
         refs[key] = previous
+    # A package of that time bound the agents that carried the skills its workflows
+    # ask for. Bind the newest retained revision of each default agent that does.
+    def sources(kind):
+        rows = [json.loads((catalog / name).read_text()) for name in index['types'][kind]]
+        return {f"{row['identity']}:{row['revision']}": row for row in rows}
+    agents, capabilities, required = sources('agent'), sources('capability'), {}
+    def collect(value):
+        if isinstance(value, dict):
+            role = value.get('role_ref') or (value.get('executor') or {}).get('role_ref')
+            if role and value.get('required_skill_refs'):
+                required.setdefault(role, set()).update(value['required_skill_refs'])
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+    for reference, row in sources('workflow').items():
+        if reference in refs.values():
+            collect(row['data'])
+    for role, agent in refs['role_agent_bindings'].items():
+        if agent not in agents:
+            continue  # A kernel agent.
+        fitting = [reference for reference, row in agents.items()
+                   if row['identity'] == agents[agent]['identity']
+                   and required.get(role, set()) <= set(capabilities[row['capability_ref']]['skills'])]
+        assert fitting, (role, required.get(role))
+        refs['role_agent_bindings'][role] = max(fitting, key=lambda r: int(r.rsplit(':', 1)[1]))
     def replace_refs(value):
         if isinstance(value, str):
             return replaced.get(value, value)

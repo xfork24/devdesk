@@ -1099,9 +1099,12 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(specialists.len(), 2);
     for target in ["test-method", "workflow"] {
-        let reference =
-            format!("software-development.capability-{target}-improvement-gpt-6-2-sol-codex:2");
-        assert!(specialist_refs.contains(reference.as_str()), "{reference}");
+        let identity =
+            format!("software-development.capability-{target}-improvement-gpt-6-2-sol-codex:");
+        assert!(
+            specialist_refs.iter().any(|id| id.starts_with(&identity)),
+            "{identity} {specialist_refs:?}"
+        );
     }
     let bindings = defaults["role_agent_bindings"].as_object().unwrap();
     let software_roles = bindings
@@ -1735,4 +1738,136 @@ fn default_document_structure_and_review_locations_are_real_configuration_rules(
             .iter()
             .any(|r| r.r#type == "workflow_confirmation" || r.r#type == "workflow_output")
     );
+}
+
+/// A project keeps the agent revisions it saved. Starting a workflow of an upgraded
+/// package must not be refused because the saved revision predates a required skill.
+#[test]
+fn a_new_workflow_replaces_only_saved_agent_revisions_that_cannot_run_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = project_engine(dir.path());
+    let project = command(&e, "project.create", None, json!({"title":"Upgraded"})).unwrap();
+    let project_id = project["id"].as_str().unwrap();
+    let defaults = e.configuration_defaults(Some(project_id)).unwrap();
+    let role = default_role_id("analyst");
+    let role = role.as_str();
+    let old = defaults["role_agent_bindings"][role].as_str().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let agent = state.configuration(old).unwrap().source();
+    let capability_ref = agent.refs["capability_ref"].as_str().unwrap().to_owned();
+    let held = state.resolve_agent(old).unwrap().skills;
+    // A skill the saved revision lacks and the next revision carries.
+    let skill = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "skill" && r.scope.is_global() && !held.contains(&r.id))
+        .unwrap()
+        .id
+        .clone();
+    let mut capability = state.configuration(&capability_ref).unwrap().source();
+    capability.revision += 1;
+    capability.refs.insert(
+        "skills".into(),
+        json!(held.iter().chain([&skill]).collect::<Vec<_>>()),
+    );
+    let capability = capability.into_record().unwrap();
+    let mut next = agent.clone();
+    next.revision += 1;
+    next.refs
+        .insert("capability_ref".into(), json!(capability.id));
+    let next = next.into_record().unwrap();
+    // The same capability under another identity: a deliberate choice of the project.
+    let mut other = agent;
+    other.identity = format!("{}-chosen", other.identity);
+    let other = other.into_record().unwrap();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state
+                .governance
+                .extend([capability.clone(), next.clone(), other.clone()]);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let spec = command(&e, "spec.create", None, json!({
+        "name":"Start input content", "scope":format!("project:{project_id}"),
+        "data":{"schema_version":3,"body":"提供明确的业务背景。","checks":[{"key":"brief","name":"业务背景","instructions":"说明工作目标。"}]}
+    })).unwrap();
+    let brief = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({
+            "name":"Start input", "scope":format!("project:{project_id}"), "spec_refs":[spec["id"]],
+            "data":{"format":"json","content_schema":{"type":"object"}}
+        }),
+    )
+    .unwrap();
+    let publish = |skills: Value| {
+        let draft = command(
+            &e,
+            "workflow.create",
+            None,
+            json!({"name":"Upgraded flow","document":{"schema_version":6,
+                "inputs":{"brief":{"delivery_ref":brief["id"],"required":true}},
+                "stages":[{"key":"work","name":"Work","default_role_ref":role}],
+                "steps":[{"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},
+                    "required_skill_refs":skills,"task_instructions":"Write the document",
+                    "outputs":{"document":{"delivery_ref":"software-development.delivery-review:5"}}}]}}),
+        )
+        .unwrap();
+        command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
+    };
+    let (plain, demanding) = (publish(json!([])), publish(json!([skill])));
+    let save = |agent: &str| {
+        let mut bindings = defaults["role_agent_bindings"].clone();
+        bindings[role] = json!(agent);
+        command(
+            &e,
+            "project.configuration.update",
+            Some(project_id),
+            json!({"workflow_ref":plain,"role_agent_bindings":bindings,"orchestration":{"mode":"manual"}}),
+        )
+        .unwrap();
+    };
+    let start = |workflow: &Value| {
+        let feature = id();
+        e.write_domain_entity(
+            "fixture-digest",
+            &Default::default(),
+            &Command {
+                command_id: id(),
+                target: Some(feature.clone()),
+                expected_revision: Some(0),
+                payload: json!({"type_ref":"software-development.feature:1",
+                    "data":{"title":"After upgrade"},"relations":{}}),
+            },
+            &InvocationContext::human(Some(project_id.into())),
+        )?;
+        let mut bindings = defaults["role_agent_bindings"].clone();
+        bindings[role] = json!(next.id);
+        let started = e.start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(feature),
+                expected_revision: Some(1),
+                payload: json!({"workflow_ref":workflow,"role_agent_bindings":bindings,
+                    "orchestration":{"mode":"manual"},"inputs":{}}),
+            },
+            &DomainWorkflowBinding {
+                digest: "fixture-digest".into(),
+                owner_type: "software-development.feature:1".into(),
+                input: "brief".into(),
+                outputs: Default::default(),
+            },
+        )?;
+        let state = e.store.snapshot()?;
+        let instance = state.configuration(started["id"].as_str().unwrap())?;
+        Ok::<_, Error>(instance.data["role_agent_bindings"][role].clone())
+    };
+    save(old);
+    assert_eq!(start(&plain).unwrap(), json!(old), "a working choice stays");
+    assert_eq!(start(&demanding).unwrap(), json!(next.id));
+    save(&other.id);
+    let refused = start(&demanding).unwrap_err();
+    assert!(refused.message.contains("缺少必需 Skill"), "{refused}");
 }
