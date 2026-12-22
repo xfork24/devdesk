@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [新领域包接入与受托研发自主执行整改](domain-onboarding-autonomy/PLAN.md) | [实施与验证记录](domain-onboarding-autonomy/PLAN.md#十实施与验证记录2026-12-23) | 2026-12-23 代码已实施（0、A–G），替身验证通过。两条新实例和真实模型冒烟未执行，整链自主性尚未证明 |
 | [端到端验收发现的问题](e2e-acceptance-findings/FINDINGS.md) | 打桩日报需求增强端到端验收第 1–9 轮 | 2026-12-21 汇总，待修复。生产者无法运行检查者规则、OCR 服务故障静默为空、调度器空转、经理转述失真等，按优先级列出并附建议修法与已修提交 |
 | [委托协议下沉到领域包](delegation-protocol-in-packages/PLAN.md) | 计划正文 §1 列出了 Host 写死的业务代码，§2 说明 worker 受限原因 | 2026-12-21 待评审，未实施，第 9 轮验收后开始。L0 只做通用委托与检查钩子，特权动作做成 L1 `engineering.domain-package/1`，协议和验收规则归领域包；内部包证据互信不重复验证，外部包证据须 L1 签发 |
 | [devdesk-host 多机多进程水平扩展](multi-host-scale-out/PLAN.md) | 计划正文 §1 列出了单进程耦合点的盘点 | 2026-12-21 保留方案，暂不实施。按项目分片：项目租约与 epoch fencing、Postgres 控制面、对象存储承载大对象和项目库复制、边缘路由；单机模式仍为默认 |
