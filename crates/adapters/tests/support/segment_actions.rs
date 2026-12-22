@@ -106,6 +106,52 @@ fn overlapping_delegations_share_one_exact_human_request() {
 }
 
 #[test]
+fn delegated_completion_can_resume_after_an_accepted_prefix() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(&e, document());
+    let resume = || {
+        cmd(
+            &e,
+            "workflow.segment.dispatch",
+            Some(&root),
+            json!({"steps":["two"],"complete_instance":true,"reason":"只执行余下步骤并收尾"}),
+        )
+    };
+    assert!(resume().is_err());
+    cmd(
+        &e,
+        "workflow.segment.dispatch",
+        Some(&root),
+        json!({"steps":["one"],"reason":"先完成首步"}),
+    )
+    .unwrap();
+    for _ in 0..8 {
+        e.tick(1).unwrap();
+    }
+    let before = runtime(&e, &root);
+    let first = &before["runtime"]["steps"][0];
+    assert_eq!(first["status"], "completed");
+    let receipt = resume().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let grant = &state
+        .configuration(receipt["id"].as_str().unwrap())
+        .unwrap()
+        .data;
+    assert_eq!(grant["node_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        grant["prior_executions"][first["node_id"].as_str().unwrap()],
+        first["id"]
+    );
+    for _ in 0..12 {
+        e.tick(1).unwrap();
+    }
+    let after = runtime(&e, &root);
+    assert_eq!(after["runtime"]["steps"][0], *first);
+    assert_eq!(after["runtime"]["status"], "completed");
+}
+
+#[test]
 fn delegated_completion_keeps_the_whole_workflow_rule() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());
@@ -705,6 +751,7 @@ fn ordinary_input_wait_keeps_the_original_segment_without_answering() {
 #[derive(Default)]
 struct RoundWorker {
     messages: FactRequester,
+    hold_calls: std::sync::atomic::AtomicBool,
     tasks: std::sync::Mutex<Vec<Value>>,
     pending: std::sync::Mutex<BTreeMap<Id, Vec<ports::ConversationObservation>>>,
     results: std::sync::Mutex<BTreeMap<Id, Vec<ports::ConversationObservation>>>,
@@ -791,6 +838,9 @@ impl ports::Harness for RoundWorker {
         Ok(())
     }
     fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
+        if self.hold_calls.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(Vec::new());
+        }
         Ok(self
             .pending
             .lock()
@@ -844,6 +894,81 @@ impl ports::Harness for RoundWorker {
             .insert(session.id.clone(), next);
         Ok(())
     }
+}
+
+#[test]
+fn paused_step_keeps_observed_tool_call_and_resumes_the_original_turn() {
+    use std::sync::atomic::Ordering;
+    let path = tempfile::tempdir().unwrap();
+    let mut e = engine(path.path());
+    let harness = Arc::new(RoundWorker::default());
+    harness.hold_calls.store(true, Ordering::Relaxed);
+    e.harness = harness.clone();
+    let mut doc = document();
+    let step = &mut doc["steps"][0];
+    step["executor"] = json!({"type":"agent","role_ref":"software-development.role-analyst:2"});
+    step["task_instructions"] = json!("Verify the source reference and submit the result.");
+    step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    for _ in 0..12 {
+        drive_manager(&e);
+        if !harness.pending.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    assert_eq!(harness.pending.lock().unwrap().len(), 1);
+    let first = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    cmd(
+        &e,
+        "workflow.pause",
+        Some(&root),
+        json!({"reason":"pause during read"}),
+    )
+    .unwrap();
+    harness.hold_calls.store(false, Ordering::Relaxed);
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    assert!(harness.pending.lock().unwrap().is_empty());
+    assert_eq!(
+        runtime(&e, &root)["runtime"]["steps"][0]["status"],
+        "running"
+    );
+    assert!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|g| g.r#type == "provider_poll_pending" && g.data["status"] == "prepared")
+    );
+    cmd(
+        &e,
+        "workflow.resume",
+        Some(&root),
+        json!({"reason":"continue read"}),
+    )
+    .unwrap();
+    for _ in 0..12 {
+        drive_manager(&e);
+        if runtime(&e, &root)["runtime"]["steps"][0]["status"] != "running" {
+            break;
+        }
+    }
+    let after = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(after["id"], first["id"]);
+    assert_eq!(after["session_id"], first["session_id"]);
+    assert_eq!(harness.tasks.lock().unwrap().len(), 1);
+    // RoundWorker's first round deliberately returns a business blocker.
+    assert_eq!(after["status"], "failed", "{}", after["reason"]);
+    assert!(after.to_string().contains("Missing source reference"));
 }
 
 #[test]

@@ -27,6 +27,7 @@ const SERVICE_CALLS: &[&str] = &[
     "service.files",
     "service.acknowledge",
     "service.cancel",
+    "service.history.purge",
     "service.upload.begin",
     "service.upload.commit",
     "service.upload.cancel",

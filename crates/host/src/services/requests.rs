@@ -110,6 +110,11 @@ pub(super) fn submit(
         "scope":a.scope,"source":a.source,"owner":a.owner,"subject":a.subject,"status":"queued","created_at":now(),
         "organization":a.organization,"root_request_id":id,"chain":[project],"calls":[],"remaining_budget":64,
         "deadline":now()+7*86400*1000,"revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
+    // Freeze the context on admission. Replaying an older request must not
+    // change its worker input (including a pending effect's digest).
+    if let Some(context) = stateful_context(&r) {
+        r["worker_context"] = context;
+    }
     release::bind_request(tx, a, &mut r)?;
     tx.save(&mut r, "request.accepted", json!({"interaction_mode":mode}))?;
     let receipt = json!({"request_id":id,"status":"queued","interaction_mode":mode,"version":def["version"],"digest":digest,"cursor":1,"revision":1,
@@ -120,6 +125,44 @@ pub(super) fn submit(
         &json!({"signature":signature,"receipt":receipt}),
     )?;
     Ok(receipt)
+}
+
+fn stateful_context(r: &Value) -> Option<Value> {
+    let operations = r["contract"]["operations"].as_object()?;
+    operations
+        .values()
+        .any(|op| matches!(op["effect"].as_str(), Some("state_get" | "state_put")))
+        .then(|| {
+            // The authenticated owner already includes the service scope,
+            // source, subject and organization. Never forward its raw identity.
+            json!({
+                "requester_id": hash(&("service-requester", &r["scope"], &r["owner"])),
+                "created_at": r["created_at"]
+            })
+        })
+}
+
+#[test]
+fn stateful_context_binds_owner_and_submission_time_only() {
+    let mut request = json!({
+        "scope":"a", "owner":"user1", "created_at":42,
+        "input":{"requester_id":"forged", "created_at":99}
+    });
+    assert_eq!(stateful_context(&request), None);
+    request["contract"] = json!({"operations":{"read":{"effect":"state_get"}}});
+    let original = stateful_context(&request).unwrap();
+    assert_eq!(original["created_at"], 42);
+    assert_eq!(original.as_object().unwrap().len(), 2);
+    assert_eq!(original["requester_id"].as_str().unwrap().len(), 64);
+    request["created_at"] = json!(43);
+    request["input"] = Value::Null;
+    let identity = |r: &Value| stateful_context(r).unwrap()["requester_id"].clone();
+    assert_eq!(identity(&request), original["requester_id"]);
+    request["scope"] = json!("b");
+    assert_ne!(identity(&request), original["requester_id"]);
+    request["scope"] = json!("a");
+    request["owner"] = json!("user2");
+    assert_ne!(identity(&request), original["requester_id"]);
 }
 
 /// Where a person signs. The link carries no authority: opening it needs a Host session,

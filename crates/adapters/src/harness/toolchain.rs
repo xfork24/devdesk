@@ -16,6 +16,57 @@ pub fn register_domain_sdk(root: PathBuf) {
     let _ = DOMAIN_SDK.set(root);
 }
 
+/// The managed Node test imports the SDK in an offline, read-only checkout.
+/// Only expose its public fixture runner and local imports. The CLI, worker,
+/// project files and credentials are not part of this mount.
+#[derive(Serialize)]
+pub(crate) struct TestModule {
+    pub source: PathBuf,
+    pub target: String,
+    sha256: String,
+}
+
+pub(crate) const TEST_SDK: &str = "/opt/devdesk/test-sdk";
+
+pub(crate) fn test_modules(work: &Path, command: &[String]) -> Result<Vec<TestModule>> {
+    let Some(root) = DOMAIN_SDK.get() else {
+        return Ok(Vec::new());
+    };
+    if !command
+        .iter()
+        .any(|arg| arg == "/work/tests/package.test.mjs")
+        || !work.join(".devdesk/template.json").is_file()
+    {
+        return Ok(Vec::new());
+    }
+    fixture_modules(root)
+}
+
+fn fixture_modules(root: &Path) -> Result<Vec<TestModule>> {
+    let root = fs::canonicalize(root).map_err(storage)?;
+    [
+        "testing.mjs",
+        "lib/layout.mjs",
+        "lib/sdk.mjs",
+        "lib/bundle.mjs",
+    ]
+    .into_iter()
+    .map(|name| {
+        let source = fs::canonicalize(root.join(name)).map_err(storage)?;
+        require(
+            source.starts_with(&root) && source.is_file(),
+            "无效的 SDK 测试模块",
+        )?;
+        let sha256 = format!("{:x}", Sha256::digest(fs::read(&source).map_err(storage)?));
+        Ok(TestModule {
+            source,
+            target: format!("{TEST_SDK}/{name}"),
+            sha256,
+        })
+    })
+    .collect()
+}
+
 /// The read-only mounts of one SDK: the SDK directory and, beside it, the
 /// `schemas/` and `kernel/` directories it resolves the same way the SDK does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -116,6 +167,19 @@ mod tests {
         assert!(script.contains("export DEVDESK_SDK=/opt/devdesk/toolchain/sdk/domain"));
         assert!(
             script.contains("exec node /opt/devdesk/toolchain/sdk/domain/cli/devdesk-domain.mjs")
+        );
+    }
+
+    #[test]
+    fn the_offline_package_runner_pins_only_public_modules() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/domain");
+        let modules = fixture_modules(&root).unwrap();
+        assert_eq!(modules.len(), 4);
+        assert_eq!(modules[0].target, format!("{TEST_SDK}/testing.mjs"));
+        assert!(
+            modules
+                .iter()
+                .all(|m| m.sha256.len() == 64 && m.target.ends_with(".mjs"))
         );
     }
 

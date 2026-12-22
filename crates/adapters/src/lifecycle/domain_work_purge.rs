@@ -267,7 +267,7 @@ fn select_extension_work(conn: &Connection, project: &str, entity: &str) -> Resu
     )
     .map_err(storage)?;
     conn.execute(
-        "INSERT INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key) FROM extension_state
+        "INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key) FROM extension_state
          WHERE project_id=?1 AND owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner')",
         [project],
     ).map_err(storage)?;
@@ -502,9 +502,13 @@ fn select_delegations(conn: &Connection, root: &str, ids: &mut BTreeSet<String>)
         }
         keys.push(key);
     }
+    // Completed jobs can have an OCC version after their state was retired.
     for key in keys {
-        conn.execute("INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key)
-           FROM extension_state WHERE extension_id=?1 AND key=?2", params![namespace,key]).map_err(storage)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO purge_work_ids VALUES('extension_state',json_array(?1,?2))",
+            params![namespace, key],
+        )
+        .map_err(storage)?;
     }
     Ok(())
 }
@@ -605,7 +609,284 @@ fn preserve_references(
     Ok(())
 }
 
-fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
+// Service state is shared by default. A per-submission key or a structured
+// attachment and an uninterrupted chain of this request's writes prove ownership.
+fn select_request_states(
+    conn: &Connection,
+    project: &str,
+    request: &Value,
+    records: &[Governance],
+    owners: &mut BTreeSet<String>,
+) -> Result<()> {
+    fn attachments(value: &Value, files: &mut BTreeSet<String>) {
+        match value {
+            Value::Object(obj) => {
+                if let Some(file) = value["material_id"].as_str() {
+                    files.insert(file.to_owned());
+                }
+                for child in obj.values() {
+                    attachments(child, files);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    attachments(item, files);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(candidates) = request["state_candidates"].as_array() else {
+        return Ok(());
+    };
+    let id = request["id"].as_str().unwrap_or_default();
+    let files: BTreeSet<_> = strings(&request["bound_files"])
+        .map(str::to_owned)
+        .collect();
+    let mut check = conn
+        .prepare_cached("SELECT result FROM operations WHERE id=?")
+        .map_err(storage)?;
+    for row in records
+        .iter()
+        .filter(|r| r.kind == "domain_entity" && r.revision > 0)
+    {
+        let payload = &row.data["payload"];
+        let Some(entity) = payload["id"].as_str().filter(|e| uuid(e) && *e != project) else {
+            continue;
+        };
+        let mut keys = candidates
+            .iter()
+            .filter(|c| c["entity"] == entity && c["type_ref"] == payload["type_ref"])
+            .peekable();
+        let Some(first) = keys.peek() else { continue };
+        let mut attached = BTreeSet::new();
+        attachments(&payload["data"], &mut attached);
+        if (attached.is_empty() && first["key"] != id) || !attached.is_subset(&files) {
+            continue;
+        }
+        let keys: Vec<_> = keys.collect();
+        let mut owned = true;
+        for revision in 0..row.revision {
+            let mut found = false;
+            for candidate in &keys {
+                let op = candidate["operation"].as_str().unwrap_or_default();
+                let key = candidate["key"].as_str().unwrap_or_default();
+                let command = format!("service:{id}:{op}:{key}:{revision}");
+                let hash =
+                    devdesk_domain::configuration_hash(&(&candidate["digest"], project, command));
+                if let Some(raw) = check
+                    .query_row([format!("domain-entity:{hash}")], |r| r.get::<_, String>(0))
+                    .optional()
+                    .map_err(storage)?
+                {
+                    let receipt = payload_store::decode_result(conn, &raw)?;
+                    if receipt["id"] != entity || receipt["revision"] != revision + 1 {
+                        continue;
+                    }
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                owned = false;
+                break;
+            }
+        }
+        if owned {
+            owners.insert(entity.to_owned());
+        }
+    }
+    Ok(())
+}
+
+// Select only materials issued to the request or its verified release.
+fn select_request_data(
+    conn: &Connection,
+    project: &str,
+    request: &Value,
+    records: &[Governance],
+    selected: &mut BTreeSet<usize>,
+    ids: &mut BTreeSet<String>,
+) -> Result<()> {
+    let mut files: BTreeSet<String> = strings(&request["materials"]).map(str::to_owned).collect();
+    let mut protected: BTreeSet<String> = strings(&request["shared"]).map(str::to_owned).collect();
+    for row in records
+        .iter()
+        .filter(|row| row.kind == "domain_entity" && row.data["payload"]["id"] == request["id"])
+    {
+        for file in row.data["payload"]["data"]["materials"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if file["project_id"] == project
+                && let Some(id) = file["material_id"].as_str()
+            {
+                files.insert(id.to_owned());
+            }
+        }
+    }
+    let mut states = BTreeSet::new();
+    for raw in rows(
+        conn,
+        "SELECT json_array(extension_id,key,value) FROM extension_state
+        WHERE extension_id IN ('devdesk.release.v1','devdesk.spec_lint')",
+        [],
+    )? {
+        let (ns, key, body): (String, String, String) =
+            serde_json::from_str(&raw).map_err(storage)?;
+        let value: Value = serde_json::from_str(&body).map_err(storage)?;
+        if ns == "devdesk.spec_lint" {
+            if value["execution_id"]
+                .as_str()
+                .is_some_and(|id| ids.contains(id))
+            {
+                states.insert(json!([ns, key]).to_string());
+            }
+            continue;
+        }
+        let build = key
+            .strip_prefix("build:")
+            .and_then(|s| s.split_once(':'))
+            .map(|(root, _)| root);
+        let root = build.or_else(|| value["root"].as_str());
+        if !root.is_some_and(|root| ids.contains(root)) {
+            continue;
+        }
+        let candidate = if build.is_some() {
+            &value
+        } else {
+            if !matches!(value["state"].as_str(), Some("handed_over" | "rolled_back")) {
+                return Err(err(
+                    "domain_entity_busy",
+                    "发布尚未收尾，请先完成交接或回滚",
+                ));
+            }
+            &value["candidate"]
+        };
+        let mut add = |v: &Value| {
+            // Release test cases use compact, project-local file references.
+            if (v["project_id"].is_null() || v["project_id"] == project)
+                && let Some(file) = v["material_id"].as_str()
+            {
+                files.insert(file.to_owned());
+            }
+        };
+        add(&candidate["archive"]);
+        add(&candidate["sample"]);
+        for case in candidate["plan"]["cases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(std::iter::once(&candidate["plan"]["first"]))
+        {
+            for file in case["files"].as_array().into_iter().flatten() {
+                add(file);
+            }
+        }
+        states.insert(json!([ns, key]).to_string());
+    }
+    for key in strings(&request["processor_keys"]) {
+        states.insert(json!(["devdesk.material.process.v1", key]).to_string());
+    }
+    // Failed and cancelled requests can have an already sealed output
+    // that was never published to the service ledger.
+    for row in records.iter().filter(|row| {
+        row.kind == "file_material"
+            && row.data["author"] == request["id"]
+            && row.data["reference"]["purpose"] == "result"
+            && !protected.contains(&row.definition)
+    }) {
+        files.insert(row.definition.clone());
+    }
+    temp_insert(conn, "extension_state", &states)?;
+    // A second upload of identical bytes may be an alias. Defer removing
+    // its original until the final alias goes away, even in a later purge.
+    let material = |row: &Governance| row.kind == "file_material" || row.kind == "file_rejection";
+    for (index, row) in records.iter().enumerate() {
+        if selected.contains(&index) || material(row) {
+            continue;
+        }
+        visit_strings(&row.data, &mut |s| {
+            if uuid(s) {
+                protected.insert(s.into());
+            }
+        });
+    }
+    for row in records.iter().filter(|r| material(r)) {
+        if row.data["location"] == "alias"
+            && let Some(source) = row.data["delivery"]["source"]["material_id"].as_str()
+        {
+            if !files.contains(&row.definition) || protected.contains(&row.definition) {
+                protected.insert(source.to_owned());
+            } else if conn
+                .prepare_cached("SELECT 1 FROM operations WHERE id=?")
+                .map_err(storage)?
+                .exists([format!("pending-material-purge:{source}")])
+                .map_err(storage)?
+            {
+                files.insert(source.to_owned());
+            }
+        }
+    }
+    let mut removed_hashes = BTreeSet::new();
+    let mut retained_hashes = BTreeSet::new();
+    for (index, row) in records.iter().enumerate().filter(|(_, r)| material(r)) {
+        let file = &row.definition;
+        if let Some(hash) = row.data["reference"]["sha256"].as_str() {
+            if files.contains(file) && !protected.contains(file) {
+                removed_hashes.insert(hash);
+            } else {
+                retained_hashes.insert(hash);
+            }
+        }
+        if !files.contains(file) {
+            continue;
+        }
+        // An alias keeps the bytes alive, not the original submission's OCR,
+        // rendering cache, transfer receipts or staging metadata.
+        if let Some(upload) = row.data["request_id"].as_str().filter(|id| uuid(id)) {
+            conn.execute(
+                "INSERT OR IGNORE INTO purge_work_ids VALUES ('upload',json_array(?1,?2))",
+                params![upload, file],
+            )
+            .map_err(storage)?;
+        }
+        conn.execute("INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key)
+           FROM extension_state WHERE (extension_id='devdesk.material.received.v1' AND key=?1)
+           OR (extension_id='devdesk.material.process.v1' AND
+           (EXISTS (SELECT 1 FROM json_each(extension_state.value,'$.sources') f WHERE json_extract(f.value,'$.material_id')=?1)
+            OR extension_state.value->>'$.result.output.material_id'=?1
+            OR EXISTS (SELECT 1 FROM json_each(extension_state.value,'$.result.sources') f WHERE f.value->>'$.material_id'=?1)
+            OR EXISTS (SELECT 1 FROM json_each(extension_state.value,'$.result.materials') f WHERE json_extract(f.value,'$.material_id')=?1)))",[file]).map_err(storage)?;
+        let pending = format!("pending-material-purge:{file}");
+        if protected.contains(file) {
+            if row.data["location"] == "original" {
+                conn.execute(
+                    "INSERT OR IGNORE INTO operations(id,fingerprint,result) VALUES(?,'','true')",
+                    [pending],
+                )
+                .map_err(storage)?;
+            }
+            continue;
+        }
+        conn.execute("DELETE FROM operations WHERE id=?", [pending])
+            .map_err(storage)?;
+        ids.insert(file.clone());
+        ids.insert(row.id.clone());
+        selected.insert(index);
+    }
+    // Legacy OCR cache entries have only content digests. Evict only
+    // when the last copy of that content is gone from this project.
+    for hash in removed_hashes.difference(&retained_hashes) {
+        conn.execute("INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key)
+            FROM extension_state WHERE extension_id='devdesk.material.process.v1' AND
+            EXISTS (SELECT 1 FROM json_each(extension_state.value,'$.result.materials') f WHERE f.value->>'$.sha256'=?1)",[hash]).map_err(storage)?;
+    }
+    Ok(())
+}
+
+fn prepare(conn: &Connection, root: &Path, project: &str, request: &Value) -> Result<Value> {
     require(
         conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM projects WHERE id=? AND execution_mode='live')",
@@ -697,18 +978,23 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             }
         }
     } else {
-        let target = records
-            .iter()
-            .find(|record| record.kind == "domain_entity" && record.data["payload"]["id"] == id)
-            .ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
-        require(
-            target.data["payload"]["type_ref"] == parent,
-            "待删除对象的类型与请求不符",
-        )?;
-        if target.revision != revision {
-            return Err(err("revision_conflict", "领域对象修订已变化，请刷新后重试"));
+        // Service admission can fail before the entity exists. Its ledger
+        // revision was checked by the Host under the service writer lock.
+        if request["service_request"] != true {
+            let target = records
+                .iter()
+                .find(|record| record.kind == "domain_entity" && record.data["payload"]["id"] == id)
+                .ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
+            require(
+                target.data["payload"]["type_ref"] == parent,
+                "待删除对象的类型与请求不符",
+            )?;
+            if target.revision != revision {
+                return Err(err("revision_conflict", "领域对象修订已变化，请刷新后重试"));
+            }
         }
         owners.insert(id.to_owned());
+        select_request_states(conn, project, request, &records, &mut owners)?;
         for row in &records {
             if row.kind == "domain_entity"
                 && row.data["payload"]["type_ref"] == child
@@ -725,6 +1011,31 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
                     .is_some_and(|owner| owners.contains(owner))
             {
                 workflow_ids.insert(row.id.clone());
+            }
+        }
+    }
+    if request["by_request"] == true {
+        workflow_ids.extend(rows(
+            conn,
+            "SELECT j.value FROM feature_archives a,json_each(a.roots) j
+             WHERE a.feature_id=?1 AND a.project_id=?2",
+            params![id, project],
+        )?);
+        // Tracking and approval records use the execution and confirmation
+        // identities respectively, not free-form references in user input.
+        for row in records.iter().filter(|row| row.kind == "domain_entity") {
+            let payload = &row.data["payload"];
+            let data = &payload["data"];
+            if let Some(key) = payload["id"].as_str()
+                && ((data["matter"] == id
+                    && data["execution"] == key
+                    && workflow_ids.contains(key))
+                    || (data["confirmation"] == key
+                        && data["root"]
+                            .as_str()
+                            .is_some_and(|root| workflow_ids.contains(root))))
+            {
+                owners.insert(key.into());
             }
         }
     }
@@ -747,6 +1058,33 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     temp_insert(conn, "workflow", &workflow_ids)?;
 
     let mut ids = owners.clone();
+    let mut agents = BTreeSet::new();
+    // The entire owner pack will be detached. Read only its ownership keys
+    // to find online manifests and lint results, including superseded steps.
+    if request["by_request"] == true
+        && let Some(digest) = conn
+            .query_row(
+                "SELECT digest FROM feature_archives WHERE feature_id=?1 AND project_id=?2",
+                params![id, project],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(storage)?
+    {
+        ids.extend(feature_pack::with_database(root, id, &digest, |archive| {
+            let controllers = set(archive,"SELECT id FROM governance_records WHERE type='workflow_controller'")?;
+            temp_insert(conn, "governance", &controllers)?;
+            agents = set(archive, "SELECT data->>'$.agent_instance_id' FROM governance_records
+                WHERE type='agent_session' AND data->>'$.agent_instance_id' IS NOT NULL")?;
+            let mut members = set(archive, "SELECT id FROM artifacts
+              UNION SELECT id FROM sessions
+              UNION SELECT definition_id FROM governance_records WHERE type='workflow_execution_history'
+              UNION SELECT s.value->>'$.id' FROM governance_records g,json_each(g.data,'$.steps') s
+              WHERE g.type='workflow_instance' AND s.value->>'$.id' IS NOT NULL")?;
+            members.extend(controllers);
+            Ok(members)
+        })?);
+    }
     ids.extend(workflow_ids.iter().cloned());
     ids.extend(set(conn,"SELECT id FROM contexts WHERE owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner')")?);
     ids.extend(set(
@@ -957,6 +1295,40 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             break;
         }
     }
+    if request["by_request"] == true {
+        // Generated agent instances can span several sessions in one work
+        // item. Keep any still used by a surviving session.
+        for &index in &selected {
+            let row = &records[index];
+            if row.kind == "agent_session"
+                && let Some(agent) = row.data["agent_instance_id"].as_str()
+            {
+                agents.insert(agent.to_owned());
+            }
+        }
+        for (index, row) in records.iter().enumerate() {
+            if row.kind == "agent_session"
+                && !selected.contains(&index)
+                && let Some(agent) = row.data["agent_instance_id"].as_str()
+            {
+                agents.remove(agent);
+            }
+        }
+        for (index, row) in records.iter().enumerate() {
+            if row.kind == "agent_instance"
+                && agents.contains(&row.id)
+                && (row.id.starts_with("agent-instance.workflow:")
+                    || row.id.starts_with("agent-instance.controller:"))
+            {
+                selected.insert(index);
+                ids.insert(row.id.clone());
+            }
+        }
+        for root in &workflow_ids {
+            select_delegations(conn, root, &mut ids)?;
+        }
+        select_request_data(conn, project, request, &records, &mut selected, &mut ids)?;
+    }
     temp_insert(conn, "owner", &owners)?;
     let governance_ids: BTreeSet<_> = selected
         .iter()
@@ -1003,6 +1375,9 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     for index in &selected {
         let row = &records[*index];
         payload_hashes(&row.data, &mut hashes);
+        if row.kind == "file_material" && row.data["location"] == "original" {
+            artifacts.insert(row.definition.clone());
+        }
         if row.kind == "experience" {
             experiences.insert(row.id.clone());
         }
@@ -1168,7 +1543,16 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         if archived {
             data[1] = json!(result.to_string());
         }
-        if commands.contains(&command)
+        // A large intake receipt is stored as an external project payload.
+        // Match its entity identity, retaining the original pointer for GC.
+        let request_receipt = request["by_request"] == true
+            && command.starts_with("domain-entity:")
+            && payload_store::is_external_reference(&result)
+            && payload_store::decode_result(conn, data[1].as_str().unwrap_or("null"))?["id"]
+                .as_str()
+                .is_some_and(|entity| owners.contains(entity));
+        if request_receipt
+            || commands.contains(&command)
             || linked(&command, &ids)
             || direct_link(&data[1], &ids)
             || direct_link(&data[2], &ids)
@@ -1228,6 +1612,20 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         .map_err(storage)?;
     }
 
+    // Retired sessions no longer appear in the live version table. Capture
+    // request-specific keys before the DELETE triggers write new revisions.
+    if request["by_request"] == true {
+        conn.execute_batch("
+INSERT OR IGNORE INTO purge_work_ids SELECT 'orchestration_wakeup',id FROM orchestration_wakeups
+    WHERE controller_id IN (SELECT id FROM purge_work_ids WHERE kind='governance');
+INSERT OR IGNORE INTO purge_work_ids SELECT 'orchestration_lease',controller_id FROM orchestration_leases
+    WHERE controller_id IN (SELECT id FROM purge_work_ids WHERE kind='governance')
+       OR owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner');
+DELETE FROM resource_versions WHERE kind='session_family' AND json_valid(resource_id)
+    AND json_extract(resource_id,'$[2]') IN (SELECT id FROM purge_work_ids WHERE kind='governance');
+").map_err(storage)?;
+    }
+
     // The immutable history triggers remain in place for ordinary commands.
     // This guarded SQLite transaction is the only path allowed to remove
     // owned history. DDL rolls back together with the deletions.
@@ -1273,14 +1671,31 @@ DELETE FROM snapshots WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='sna
 DELETE FROM documents WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='document');
 DELETE FROM governance_records WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='governance');
 DELETE FROM artifacts WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='artifact');
-DROP TABLE purge_work_ids;
     ").map_err(storage)?;
+    if request["by_request"] == true {
+        conn.execute_batch(
+            "DELETE FROM resource_versions
+            WHERE kind IN ('orchestration_lease','orchestration_wakeup','extension_state')
+              AND (kind,resource_id) IN (SELECT kind,id FROM purge_work_ids);",
+        )
+        .map_err(storage)?;
+    }
+    let uploads = rows(
+        conn,
+        "SELECT id FROM purge_work_ids WHERE kind='upload'",
+        [],
+    )?
+    .into_iter()
+    .map(|s| serde_json::from_str::<(String, String)>(&s).map_err(storage))
+    .collect::<Result<Vec<_>>>()?;
+    conn.execute_batch("DROP TABLE purge_work_ids")
+        .map_err(storage)?;
     for sql in triggers {
         conn.execute_batch(&sql).map_err(storage)?;
     }
     Ok(
         json!({"owners":owners,"workflows":workflow_ids,"sessions":sessions,
-        "operations":operations,"artifacts":files,"hashes":hashes,"experiences":experiences}),
+        "operations":operations,"artifacts":files,"uploads":uploads,"hashes":hashes,"experiences":experiences}),
     )
 }
 
@@ -1334,7 +1749,19 @@ impl SqliteStore {
         } else {
             receipt_key(project, id)
         };
-        let fingerprint = devdesk_domain::configuration_hash(request);
+        let fingerprint = if request["by_request"] == true {
+            // Shared references can change between a committed deletion and
+            // replaying the external cleanup. Keep the confirmation stable.
+            devdesk_domain::configuration_hash(&json!([
+                "request",
+                id,
+                request["revision"],
+                request["service_request"],
+                request["type_ref"]
+            ]))
+        } else {
+            devdesk_domain::configuration_hash(request)
+        };
         // Drain the old mounted readers before unlinking a pack.
         let publication = self.connection.archive_removal()?;
         let mut conn = self.connection.lock()?;
@@ -1369,7 +1796,7 @@ impl SqliteStore {
         } else {
             Some(id.to_owned())
         };
-        let mut plan = prepare(&tx, project, request)?;
+        let mut plan = prepare(&tx, &self.root, project, request)?;
         if !by_root {
             feature_pack::include_purge_members(&tx, &self.root, id, &mut plan)?;
         }
@@ -1533,5 +1960,55 @@ impl GlobalStore {
         tx.execute("INSERT INTO events(id,target,kind,detail,time) VALUES(?1,?2,'resource.changed','[]',?3)",
             params![cursor+1,project,time]).map_err(storage)?;
         tx.commit().map_err(storage)
+    }
+}
+
+#[cfg(test)]
+mod service_purge_tests {
+    use super::*;
+
+    #[test]
+    fn ownership_requires_all_writes_and_a_submission_binding() -> Result<()> {
+        let db = Connection::open_in_memory().map_err(storage)?;
+        db.execute_batch("CREATE TABLE operations(id TEXT PRIMARY KEY,result TEXT NOT NULL)")
+            .map_err(storage)?;
+        let entity = uuid::Uuid::new_v4().to_string();
+        let request = json!({"id":"submitted", "bound_files":["input"],"materials":[], "shared":["input"],
+            "state_candidates":[{"key":"key","operation":"save","digest":"d","type_ref":"custom.record:1","entity":entity}]});
+        let owns = |data: Value| -> Result<bool> {
+            let row = Governance {
+                id: "row".into(),
+                kind: "domain_entity".into(),
+                definition: entity.clone(),
+                revision: 2,
+                data: json!({"payload":{"type_ref":"custom.record:1","id":entity,"data":data}}),
+            };
+            let mut owners = BTreeSet::new();
+            select_request_states(&db, "project", &request, &[row], &mut owners)?;
+            Ok(owners.contains(&entity))
+        };
+        let write = |revision: u64, owner: &str| -> Result<()> {
+            let command = format!("service:submitted:save:key:{revision}");
+            let hash = devdesk_domain::configuration_hash(&("d", "project", command));
+            db.execute(
+                "INSERT OR REPLACE INTO operations VALUES(?,?)",
+                params![
+                    format!("domain-entity:{hash}"),
+                    json!({"id":owner,"revision":revision+1}).to_string()
+                ],
+            )
+            .map_err(storage)?;
+            Ok(())
+        };
+        let bound = json!({"attachments":[{"material_id":"input"}]});
+        write(0, &entity)?;
+        assert!(!owns(bound.clone())?);
+        write(1, "different")?;
+        assert!(!owns(bound.clone())?);
+        write(1, &entity)?;
+        assert!(!owns(json!({"counter":1,"comment":"input"}))?);
+        assert!(!owns(json!({"attachments":[{"material_id":"another"}]}))?);
+        assert!(owns(bound)?);
+        Ok(())
     }
 }

@@ -256,7 +256,8 @@ impl Tx<'_> {
     }
     pub(super) fn feed_head(&self) -> Result<u64> {
         self.0
-            .query_row("SELECT COALESCE(MAX(rowid), 0) FROM events", [], |r| {
+            .query_row("SELECT MAX(COALESCE((SELECT MAX(rowid) FROM events),0),
+                 COALESCE((SELECT CAST(v AS INTEGER) FROM entries WHERE kind='cursor' AND k='events'),0))", [], |r| {
                 r.get(0)
             })
             .map_err(db_error)
@@ -294,8 +295,8 @@ impl Tx<'_> {
         let ev = json!({"request_id":id,"seq":n,"revision":n,"type":kind,"status":r["status"],"time_ms":ts,"detail":detail});
         self.0
             .execute(
-                "INSERT INTO events VALUES(?,?,?)",
-                params![id, n, ev.to_string()],
+                "INSERT INTO events(rowid,request,seq,body) VALUES(?,?,?,?)",
+                params![self.feed_head()? + 1, id, n, ev.to_string()],
             )
             .map_err(db_error)?;
         webhooks::enqueue(self, r, &ev, self.0.last_insert_rowid())?;

@@ -90,6 +90,37 @@ fn retry_later(app: &App, id: &str, code: &str) {
     }
 }
 
+fn public_step_error(error: &Error) -> String {
+    let refusal = error.code == "domain_handler_rejected"
+        && error.context.iter().any(|item| {
+            item.operation == "domain handler"
+                && item.details["handler_code"]
+                    .as_str()
+                    .is_some_and(|code| !code.is_empty() && code != "handler_failed")
+        });
+    if refusal
+        || matches!(
+            error.code.as_str(),
+            "domain_service_rejected" | PROTOCOL_CODE
+        )
+    {
+        return error.message.clone();
+    }
+    "服务步骤未完成，请检查输入及执行记录".to_owned()
+}
+
+#[test]
+fn expose_explicit_handler_refusals_but_not_runtime_errors() {
+    let refusal = |code: &str| {
+        err("domain_handler_rejected", "请求被拒绝")
+            .with_context("domain handler", json!({"handler_code":code}))
+    };
+    assert_eq!(public_step_error(&refusal("invalid_batch")), "请求被拒绝");
+    assert_ne!(public_step_error(&refusal("handler_failed")), "请求被拒绝");
+    let internal = err("domain_worker_failed", "internal detail");
+    assert!(!public_step_error(&internal).contains("internal detail"));
+}
+
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     let w = app.workspace()?;
     let mut db = Ledger::open(&w)?;
@@ -219,7 +250,8 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
         }
         if let Err(e) = attempt {
             if matches!(e.code.as_str(), "storage_busy" | "domain_busy") {
-                break;
+                // Leave the persisted effect intact but avoid a retry on every tick.
+                return db.write(|tx| tx.defer(id, now() + retry_delay_ms(&e.code)));
             }
             eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
             return db.write(|tx| {
@@ -249,12 +281,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 } else {
                     current["status"] = json!("failed");
                 }
-                let message =
-                    if matches!(e.code.as_str(), "domain_service_rejected" | PROTOCOL_CODE) {
-                        e.message
-                    } else {
-                        "服务步骤未完成，请检查输入及执行记录".to_owned()
-                    };
+                let message = public_step_error(&e);
                 let detail = json!({"code":e.code,"message":message,"step":r["step"]});
                 current["error"] = detail.clone();
                 if current["status"] == "failed"
@@ -392,7 +419,11 @@ fn advance(
         else {
             return db.write(|tx| tx.defer(id, now() + 500));
         };
-        let input = json!({"delegation":ticket,"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
+        let mut input = json!({"delegation":ticket,"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
+        if let Some(context) = r.get("worker_context") {
+            input["requester_id"] = context["requester_id"].clone();
+            input["created_at"] = context["created_at"].clone();
+        }
         let next = w.domain_packages()?.service_step(
             project,
             text(r, "digest")?,
@@ -524,6 +555,14 @@ fn advance(
             "workflow"=>receipt=workflow::execute(app,r,effect)?,
             "business"=>{
                 receipt=business.take().ok_or_else(invalid)?;
+                // Persist only confirmed state writes, including keys the handler
+                // later drops from its continuation state.
+                if let (Some(name),Some(key))=(effect["operation"].as_str(),receipt["key"].as_str())
+                    && receipt["revision"].is_u64()
+                    && r["contract"]["operations"][name]["effect"]=="state_put"
+                {
+                    r["state_writes"][name][key]=receipt["revision"].clone();
+                }
                 if receipt["execution_id"].is_string() && !r["workflows"].as_array().unwrap().contains(&receipt["execution_id"]){
                     r["workflows"].as_array_mut().unwrap().push(receipt["execution_id"].clone());
                 }
@@ -634,7 +673,7 @@ fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
         if !produced {
             let got: String = id.to_string().chars().take(120).collect();
             return Err(protocol(format!(
-                "complete.files 只能列本请求 file 效果产出的 file_id：先返回 \
+                "complete.files 只能列本请求生成的 file_id。材料操作直接用 receipt.output.file_id。自产文件先返回 \
                  {{kind:\"file\",name,content_base64}}（文本可用 content），\
                  下一步从 receipt.file_id 取得 id 再 complete；收到 {got}"
             )));

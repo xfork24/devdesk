@@ -225,9 +225,13 @@ impl Engine {
                 self.settle_provider_poll(&poll, "completed", None)
             })();
             if let Err(mut error) = work {
-                if error.code == "worker_log_unavailable"
+                if (error.code == "workflow_tool_suspended" && poll.journal.is_some())
+                    || error.code == "worker_log_unavailable"
                     || (error.is(ErrorCode::StorageBusy) && local_observation_safe)
                 {
+                    // A pause can land after poll but before tool admission.
+                    // Keep the literal batch for resume_provider_polls. The
+                    // pending-turn fence prevents polling this worker twice.
                     // Empty polls changed no provider fact. Nonempty positive
                     // polls have their original durable handoff for recovery.
                     continue;

@@ -34,6 +34,19 @@ fn an_output_port_resolves_only_to_a_value_this_execution_linted() {
     let error = resolve_linted_outputs(&engine, "e2", &mut reference.clone()).unwrap_err();
     assert_eq!(error.code, "output_invalid");
 
+    let wrapped = json!({"outputs":{"result":{"output_reference":{"spec_lint_digest":digest}}}});
+    assert!(resolve_linted_outputs(&engine, "e2", &mut wrapped.clone()).is_err());
+    let mut restored = wrapped.clone();
+    resolve_linted_outputs(&engine, "e1", &mut restored).unwrap();
+    assert_eq!(restored["outputs"]["result"], value);
+    for pointer in ["/outputs/result", "/outputs/result/output_reference"] {
+        let mut inline = wrapped.clone();
+        inline.pointer_mut(pointer).unwrap()["other"] = json!(1);
+        let original = inline.clone();
+        resolve_linted_outputs(&engine, "e1", &mut inline).unwrap();
+        assert_eq!(inline, original);
+    }
+
     let mut inline = json!({"outputs":{"result":{"spec_lint_digest":digest,"other":1}}});
     resolve_linted_outputs(&engine, "e1", &mut inline).unwrap();
     assert_eq!(inline["outputs"]["result"]["other"], 1);

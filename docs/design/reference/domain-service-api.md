@@ -78,6 +78,8 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回新状态、进度和一个效果。Host 负责授权、执行与保存回执。可用效果包括 `material`、`file`、`interaction`、`workflow`、`business`、`wait`、`continue`、`complete` 和 `fail`。新领域的字段、文档模板、质量判定、签署前置条件和呈现逻辑留在包内。通用内核不识别具体领域 ID。
 
+声明 `state_get` 或 `state_put` 的服务在新请求受理时额外冻结两个 Worker 顶层字段。`requester_id` 是由 Host 根据服务范围和认证身份生成的匿名标识，同一范围、来源、组织和提交人续签后保持一致，可用于校验跨请求操作是否由原提交人发起。`created_at` 是原请求受理时的 Unix 毫秒时间戳。业务输入中的同名字段不会覆盖它们。升级前已受理的请求沿用原输入。需要校验身份的操作遇到历史记录缺少身份时应拒绝。
+
 **跨请求的服务状态。** Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。需要跨请求保存的业务状态（例如同日批次序号、已登记的批次）存为本包自己的对象类型，在服务的 `operations` 中声明两个操作，并把对应 RPC 写进 `requires.rpc`：
 
 ```json
@@ -87,7 +89,7 @@ Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回�
 }
 ```
 
-读取时返回效果 `{"kind":"business","operation":"sequence_get","key":"2026-10-27"}`，下一步的 `receipt` 为 `{key, revision, data}`，没有记录时 `revision` 为 0、`data` 为 null。写入时返回 `{"kind":"business","operation":"sequence_put","key":"2026-10-27","expected_revision":<读到的 revision>,"data":{...}}`，回执给出新的 `revision`。修订不符时写入被拒，按新读到的值重算。对象按领域、服务和 `key` 区分，不同服务互不可见。`operations` 只能调用 `requires.rpc` 中声明的平台能力，签署契约、SDK 构建和安装都按这一条检查。
+读取时返回效果 `{"kind":"business","operation":"sequence_get","key":"2026-10-27"}`，下一步的 `receipt` 为 `{key, revision, data}`，没有记录时 `revision` 为 0、`data` 为 null。写入时返回 `{"kind":"business","operation":"sequence_put","key":"2026-10-27","expected_revision":<读到的 revision>,"data":{...}}`，回执给出新的 `revision`。修订不符时写入被拒。需要在当前请求内重算时，写入效果带上 `on_conflict: "receipt"`，此时版本冲突返回 `{key, conflict:true}`，处理器应重新读取并在有限次数内重算。权限拒绝和状态未知等错误仍由 Host 处理。对象按领域、服务和 `key` 区分，不同服务互不可见。`operations` 只能调用 `requires.rpc` 中声明的平台能力，签署契约、SDK 构建和安装都按这一条检查。
 
 请求账本位于数据集的 `core/domain-services.sqlite3`。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 
@@ -170,7 +172,7 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 
 `known_cached_input_tokens` 是原用量记录已识别的缓存输入，已纳入 `known_tokens`，不要再相加。缓存命中和实际收费规则由模型提供方决定。
 
-实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/runtime/worker.mjs)。
+实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/services/lifecycle/src/handler.mjs)。
 
 ### 从独立工作流发起服务调用
 
@@ -216,7 +218,7 @@ node --test tests/entrypoints/controller_services.mjs
 
 - **只接受服务令牌。** 每个请求带 `Authorization: Bearer <ds_ 令牌>`，不需要 Host 会话。没有令牌是 401。和其他 Host 路由一样，带 `Origin` 头时必须与 Host 同源，浏览器不能直接跨域调用（CORS 未开放），令牌只放在网站后端。
 - **项目在路径里。** 令牌限定在（项目、服务、版本）上，所以服务级路由写成 `/v1/projects/{project}/services/{service}/versions/{version}/...`。按请求编号访问的路由（`/v1/requests/{request}/...`）先核对令牌有效，再从请求本身取得项目、服务和版本，然后按同样规则授权。
-- **请求体**是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
+- **请求体**是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。签收路径只含请求编号，须在请求体传入 `file_id`、`revision` 和 `sha256`。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
 - **`Idempotency-Key` 请求头**：提交请求时等于 `request_key`，其他写操作时等于 `command_id`。请求体里也可以直接写这两个字段；两处都写时必须相同。
 - **成功**返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求和开始上传返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试返回原回执。
 - **失败**返回 RFC 9457 `application/problem+json`：`type`（`urn:devdesk:problem:<code>`）、`title`、`status`、`detail`、`code`、`instance`（请求路径，不含查询串）。`code` 与 `/rpc` 的 `data.code` 相同；领域处理器附带的错误数据作为额外字段出现。HTTP 状态见下文错误状态码表，401 带 `WWW-Authenticate: Bearer`，429 和 503 带 `Retry-After`。形状见 `service-api.schema.json` 的 `ServiceProblem`。

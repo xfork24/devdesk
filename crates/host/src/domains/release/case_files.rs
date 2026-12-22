@@ -56,17 +56,27 @@ pub(super) fn check(definition: &Value) -> Result<()> {
         require(
             item["role"]
                 .as_str()
-                .is_some_and(|r| matches!(r, "reviewer" | "approver"))
+                .is_some_and(|r| matches!(r, "requester" | "reviewer" | "approver"))
                 && item["actions"].as_array().is_some_and(|a| {
                     !a.is_empty()
                         && a.iter()
                             .all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty()))
                 })
                 && (item.get("answer_schema").is_none() || item["answer_schema"].is_object()),
-            "service_schema.interactions 每项须有 role（reviewer 或 approver）、非空 actions，answer_schema 为对象",
+            "service_schema.interactions 每项须有 role（requester、reviewer 或 approver）、非空 actions，answer_schema 为对象",
         )?;
     }
     for (label, case) in cases(verification) {
+        if let Some(mode) = case.get("interaction_mode") {
+            require(
+                (case.get("entry").is_some()
+                    || definition["contract"]["delivery_modes"]
+                        .as_array()
+                        .is_some_and(|modes| modes.contains(mode)))
+                    && (mode != "none" || case["responses"].as_array().is_none_or(Vec::is_empty)),
+                format!("验收用例 {label} 须选用服务已声明的模式，静默模式不能附带答复"),
+            )?;
+        }
         let files = match case.get("files") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(files)) => files.iter().collect(),
@@ -226,6 +236,26 @@ mod tests {
         d["verification"]["cases"][0]["responses"][0]["action"] = json!("confirm");
         d["verification"]["cases"][0]["responses"][0]["answer"] = json!({});
         assert!(check(&d).unwrap_err().message.contains("values"));
+    }
+
+    #[test]
+    fn the_requester_can_confirm_its_own_input_only_when_signed() {
+        let mut d = definition(json!([]), json!([]));
+        d["contract"]["service_schema"]["min_files"] = json!(0);
+        d["contract"]["delivery_modes"] = json!(["none", "interactive"]);
+        d["contract"]["service_schema"]["interactions"] =
+            json!([{"role":"requester","actions":["confirm"]}]);
+        d["verification"]["cases"][0]["responses"] =
+            json!([{"role":"requester","action":"confirm","answer":{}}]);
+        check(&d).unwrap();
+        d["verification"]["cases"][0]["interaction_mode"] = json!("none");
+        assert!(check(&d).is_err());
+        d["verification"]["cases"][0]["interaction_mode"] = json!("interactive");
+        check(&d).unwrap();
+        d["verification"]["cases"][0]["responses"][0]["role"] = json!("reviewer");
+        assert!(check(&d).is_err());
+        d["contract"]["service_schema"]["interactions"][0]["role"] = json!("operator");
+        assert!(check(&d).is_err());
     }
 
     #[test]

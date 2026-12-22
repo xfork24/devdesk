@@ -82,6 +82,7 @@ export function createRequest(
                 ].includes(method)
                   ? 25 * 60 * 1000
                   : method === "domain.entity.purge" ||
+                      method === "service.history.purge" ||
                       method === "codex.auth.start" ||
                       method === "configuration.templates.reset"
                     ? 5 * 60 * 1000

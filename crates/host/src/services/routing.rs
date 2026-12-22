@@ -100,6 +100,29 @@ pub(super) fn refresh(tx: &Tx<'_>, r: &mut Value) -> Result<()> {
     )
 }
 
+// A worker with a frozen requester identity applies corrections to that
+// person's state. A local operator may inspect it, but cannot answer as them.
+fn check_requester_owner(r: &Value, owner: &str) -> Result<()> {
+    if r["interaction"]["role"] == "requester"
+        && r["worker_context"]["requester_id"].is_string()
+        && r["owner"].as_str() != Some(owner)
+    {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+#[test]
+fn requester_decisions_preserve_frozen_ownership_even_on_the_workbench() {
+    let mut r = json!({"owner":"origin","interaction":{"role":"requester"}});
+    assert!(check_requester_owner(&r, "operator").is_ok());
+    r["worker_context"] = json!({"requester_id":"frozen"});
+    assert!(check_requester_owner(&r, "operator").is_err());
+    assert!(check_requester_owner(&r, "origin").is_ok());
+    r["interaction"]["role"] = json!("reviewer");
+    assert!(check_requester_owner(&r, "operator").is_ok());
+}
+
 pub(super) fn respond(
     tx: &Tx<'_>,
     w: &Workspace,
@@ -108,6 +131,7 @@ pub(super) fn respond(
     p: &Value,
 ) -> Result<()> {
     live(r, p)?;
+    check_requester_owner(r, &a.owner)?;
     // `_verified` is written only here, after the signature check. Anything a caller sends
     // under that name is dropped first.
     let mut p = p.clone();

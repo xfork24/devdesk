@@ -361,6 +361,9 @@ pub(super) fn preconfirm(
     let (proof, requirements) = approved(engine, root, lifecycle::decision_tag(managed))?;
     let build = candidates::bound(engine, &h, step)?;
     let candidate = &build.value;
+    if managed && tag == "release" {
+        candidates::release_fields(candidate, decision)?;
+    }
     require(
         candidate["requirements"] == proof
             && candidate["archive"]["sha256"] == decision["archive_sha256"]
@@ -1571,7 +1574,15 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                         .transpose()?
                         .flatten();
                     let signed = id.is_some() && withdrawal.is_none();
-                    let audit = if coverage::required(&h, step) {
+                    let audit = if tag == "release"
+                        && id.is_none()
+                        && step.status == StepExecutionStatus::WaitingConfirmation
+                        && lifecycle::managed(&h)
+                    {
+                        let check = candidates::bound(&engine, &h, step)
+                            .and_then(|b| candidates::release_fields(&b.value, &doc.data["value"]));
+                        json!({"ready":check.is_ok(),"reason":check.err().map(|e|e.message)})
+                    } else if coverage::required(&h, step) {
                         let decision = &doc.data["value"];
                         let check = coverage::check(&engine, &h, step, decision).and_then(|_| {
                             // Apply the same definition checks before offering the

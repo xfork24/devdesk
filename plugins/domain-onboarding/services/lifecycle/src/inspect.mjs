@@ -5,7 +5,9 @@ export function inspect(c) {
   const { receipt, s, prefix, produce, stop, wait, text, prompt, transition, gate, formalName, checkTicket, advanceTicket } = c;
   const progress = receipt?.progress;
   s.status = progress?.status ?? "planning";
-  s.activity = progress?.current?.operation ?? "主管正在规划";
+  s.activity =
+    progress?.current?.operation ??
+    (s.status === "planning" ? "主管正在规划" : undefined);
   s.role = progress?.current?.role;
   s.waiting =
     progress?.paused || progress?.waiting_recovery
@@ -152,6 +154,7 @@ export function inspect(c) {
           s.delivered?.archive_sha256 !== job.digest)
       )
         return stop("实际交付记录缺少签署或首单凭据");
+      s.activity = "handover";
       const { business_id, service, version, first_use } = h1.contract;
       s.result = {
         business_id,

@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Request } from "@playwright/test";
 
-function readPackage(name: string) {
-  return JSON.parse(
-    readFileSync(new URL("../../../plugins/" + name, import.meta.url), "utf8"),
+// Read both inline declarations and v3 services/<name>/service.json as the SDK does.
+const layout = new URL("../../../sdk/domain/lib/layout.mjs", import.meta.url);
+const { mergeServices } = await import(layout.href);
+function readServices(name: string) {
+  const root = new URL("../../../plugins/" + name + "/", import.meta.url);
+  const manifest = JSON.parse(
+    readFileSync(new URL("domain.json", root), "utf8"),
   );
+  return mergeServices(fileURLToPath(root), manifest).sourceContracts;
 }
 const services = [
-  ...readPackage("software-development/domain.json").services,
-  ...readPackage("domain-onboarding/domain.json").services,
+  ...readServices("software-development"),
+  ...readServices("domain-onboarding"),
 ];
 
 // Test doubles model the selected resource, not the HTTP envelope. Decode

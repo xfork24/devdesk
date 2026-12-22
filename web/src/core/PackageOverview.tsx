@@ -1,46 +1,51 @@
 import { ActionButton } from "../sdk/ActionFeedback";
+import "../kit/business-directory.css";
 import {
   domainTitle,
-  serviceViewOf,
+  type businessServices,
   type DomainView,
 } from "./workbench-domain";
 
-/** The platform's home of a package that offers business services: what the
- * package is and the services it offers, each opening its own standard page. */
+/** The package name opens the same services as its sidebar. */
 export function PackageOverview({
   domain,
+  services,
   open,
 }: {
   domain: DomainView;
+  services: ReturnType<typeof businessServices>;
   open: (view: string) => void;
 }) {
-  const businesses = domain.businesses ?? [];
   return (
-    <section className="panel" aria-label="领域包概览">
-      <h2>{domainTitle(domain)}</h2>
-      <p>
-        领域包 {domain.id} · 版本 {domain.version}
-      </p>
-      {domain.description && <p>{domain.description}</p>}
-      <h3>领域服务</h3>
-      {businesses.length ? (
-        <ul>
-          {businesses.flatMap((business) =>
-            business.services.map((service) => (
-              <li key={serviceViewOf(service)}>
-                <ActionButton onClick={() => open(serviceViewOf(service))}>
-                  {service.title ?? business.title ?? service.id}
-                </ActionButton>{" "}
-                <small>
-                  {service.id} · v{service.version}
-                </small>
-              </li>
-            )),
-          )}
-        </ul>
-      ) : (
-        <p>该领域包没有对外的业务服务。</p>
-      )}
+    <section aria-label="领域包概览">
+      <div className="page-heading">
+        <div>
+          <h1>{domainTitle(domain)}</h1>
+          {domain.description && <p>{domain.description}</p>}
+        </div>
+        <small className="muted">v{domain.version}</small>
+      </div>
+      <section className="business-overview">
+        <h2>
+          已接入服务<span>{services.length}</span>
+        </h2>
+        {services.map(({ view, title, id, version }) => (
+          <article className="business-entry" key={view}>
+            <div className="business-card-copy">
+              <h3>{title}</h3>
+              <p>
+                {id} · v{version}
+              </p>
+            </div>
+            <ActionButton
+              aria-label={"进入" + title}
+              onClick={() => open(view)}
+            >
+              进入服务<span aria-hidden="true">→</span>
+            </ActionButton>
+          </article>
+        ))}
+      </section>
     </section>
   );
 }

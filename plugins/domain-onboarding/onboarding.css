@@ -247,6 +247,14 @@
   padding: 16px;
   gap: 15px;
 }
+.intake-shell .intake-remove {
+  color: #ac3636;
+  border-color: #e9caca;
+}
+.intake-shell .intake-remove:hover:not(:disabled) {
+  background: #fff2f2;
+  border-color: #cc7474;
+}
 .intake-shell .intake-conclusion {
   color: var(--devdesk-text-muted);
 }

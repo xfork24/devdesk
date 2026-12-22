@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=f52822aa6009 -->
+<!-- devdesk-rules sha256=5e974d8e720e -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -50,7 +50,8 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
 - `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
-- 交付文件分两步：先返回 `file` effect，Host 保存后下一步的 `receipt.file_id` 才是文件 id；`complete.files` 只能写这样得到的 file_id。
+- 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
+- `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
 ## 4. 测试

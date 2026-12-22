@@ -203,6 +203,11 @@ pub(super) struct Claim {
 /// Returns how many were sent (successfully or not).
 pub(super) fn deliver_due(db: &mut Ledger, sender: &dyn Sender) -> Result<usize> {
     let at = now();
+    // Avoid contending with active service requests for a writer on idle ticks.
+    // The transactional claim still rechecks eligibility after any racing worker.
+    if !db.read().outbox_has_due(at)? {
+        return Ok(0);
+    }
     let claims = db.write(|tx| tx.outbox_claim(at, LEASE_MS, BATCH))?;
     let sent = claims.len();
     for claim in claims {
@@ -282,6 +287,15 @@ impl Tx<'_> {
             out[state] = json!(n);
         }
         Ok(out)
+    }
+    fn outbox_has_due(&self, at: u64) -> Result<bool> {
+        self.0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM outbox WHERE state IN ('pending','sending') AND next_at<=?1)",
+                [at],
+                |row| row.get(0),
+            )
+            .map_err(store::db_error)
     }
     /// Claim due rows: a pending row, or a sending row whose lease ran out (its outcome is unknown).
     pub(super) fn outbox_claim(&self, at: u64, lease: u64, limit: i64) -> Result<Vec<Claim>> {

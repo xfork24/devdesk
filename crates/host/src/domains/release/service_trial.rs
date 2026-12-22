@@ -365,6 +365,9 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
                 && row["version"] == entry["version"]
                 && row["project"] == trial["project"]
                 && row["input"] == case["input"]
+                && case
+                    .get("interaction_mode")
+                    .is_none_or(|mode| mode == &row["interaction_mode"])
                 && row["expected"] == case["expected"]
                 && row["digest"] == trial["digest"]
                 && ids.insert(text(row, "request_id")?)

@@ -104,6 +104,23 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
         Ok(a)
     })?;
     assert!(matching(&channel, &a, "candidate"));
+    assert!(bound_pilot(&db.read(), &request, 3, "candidate")?);
+    assert!(!bound_pilot(&db.read(), &request, 4, "candidate")?);
+    assert!(!bound_pilot(&db.read(), &request, 3, "other")?);
+    for key in [
+        "id",
+        "scope",
+        "pilot_release",
+        "owner",
+        "project_id",
+        "service",
+        "version",
+        "digest",
+    ] {
+        let mut changed = request.clone();
+        changed[key] = json!("other");
+        assert!(!bound_pilot(&db.read(), &changed, 3, "candidate")?, "{key}");
+    }
     let mut second = request.clone();
     second["id"] = json!("second");
     assert!(db.write(|tx| bind_request(tx, &a, &mut second)).is_err());

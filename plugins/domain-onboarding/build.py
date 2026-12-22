@@ -29,6 +29,37 @@ DEFAULT_KEYS = (
 )
 
 
+def check_package_contracts() -> None:
+    """Fail before packaging if the Host cannot review or register a new matter."""
+    catalog = ROOT / "catalog"
+    manifest = json.loads((catalog / "manifest.json").read_text())
+    bindings = json.loads((catalog / manifest["defaults"]).read_text())["role_agent_bindings"]
+    records = {}
+    for kind in ("agent", "capability", "workflow"):
+        for relative in manifest["types"][kind]:
+            record = json.loads((catalog / relative).read_text())
+            records[f"{record['identity']}:{record['revision']}"] = record
+    for ref, workflow in records.items():
+        if workflow["type"] != "workflow":
+            continue
+        for step in workflow["data"]["steps"]:
+            if step["executor"]["type"] != "agent":
+                continue
+            agent_ref = bindings[step["executor"]["role_ref"]]
+            capability = records[records[agent_ref]["capability_ref"]]
+            missing = set(step.get("required_skill_refs", [])) - set(capability.get("skills", []))
+            if missing:
+                raise SystemExit(f"{ref}/{step['key']}: {agent_ref} missing skills {sorted(missing)}")
+
+    lifecycle = json.loads((ROOT / "services/lifecycle/service.json").read_text())
+    target = lifecycle["operations"]["receive"]["fixed"]["type_ref"]
+    entity = json.loads((ROOT / "configurations/entity-types/model.json").read_text())[target]
+    properties = entity["schema"]["properties"]
+    for key in ("naming", "repository_request"):
+        if properties.get(key) != lifecycle["input_schema"]["properties"][key]:
+            raise SystemExit(f"{target}: {key} must match the lifecycle intake schema")
+
+
 def check_page_entry(web_source: str, defaults: dict) -> None:
     """The page lists and creates matters by entity type and starts them by workflow.
 
@@ -67,6 +98,7 @@ def stage_ui(web_dir: Path, sdk_root: Path = SDK) -> None:
 
 
 def build(output: Path, *, runtime_only: bool = False) -> None:
+    check_package_contracts()
     env = {
         **os.environ,
         "DEVDESK_SDK": str(SDK),

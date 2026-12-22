@@ -279,6 +279,15 @@ impl WorkflowCommit<'_> {
                                     segment["data"]["node_ids"]
                                         .as_array()
                                         .is_some_and(|ids| ids.contains(&json!(e.node_id)))
+                                        || (segment["data"]["prior_executions"]
+                                            .get(&e.node_id)
+                                            .and_then(Value::as_str)
+                                            == Some(e.id.as_str())
+                                            && matches!(
+                                                e.status,
+                                                StepExecutionStatus::Completed
+                                                    | StepExecutionStatus::Skipped
+                                            ))
                                 }),
                             "自动完成必须持有完整实例委托",
                         )?;

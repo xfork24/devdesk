@@ -38,7 +38,9 @@ import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
   asDirectory,
+  businessServices,
   checkDomainProject,
+  confirmServiceHistoryDelete,
   soleDomainProject,
   hasBusinessHome,
   PACKAGE_OVERVIEW,
@@ -566,6 +568,11 @@ export function AppRoot() {
         url.set("from_domain", source.id);
         if (source.project) url.set("from_project", source.project);
       }
+      // The package directory is independent of a project's data.
+      if (view === PACKAGE_OVERVIEW && hasBusinessHome(entered)) {
+        go(url);
+        return;
+      }
       const saved = current || lastDomainProject(domain.id);
       const controller = new AbortController();
       pendingDomainEntry.current = controller;
@@ -649,8 +656,13 @@ export function AppRoot() {
   // through the same chunked transfer a package page uses.
   const activeEpoch = activeDomain?.epoch;
   const serviceRequest = useCallback<Request>(
-    (method, params = {}, options = {}) =>
-      method.startsWith("bridge.service.")
+    (method, params = {}, options = {}) => {
+      if (
+        method === "service.history.purge" &&
+        !confirmServiceHistoryDelete(params)
+      )
+        return Promise.resolve({ cancelled: true });
+      return method.startsWith("bridge.service.")
         ? transferMaterial(
             method.slice("bridge.service.".length),
             params,
@@ -663,7 +675,8 @@ export function AppRoot() {
             method,
             { ...params, domain_id: activeDomainId, domain_epoch: activeEpoch },
             options,
-          ),
+          );
+    },
     [activeDomainId, activeEpoch],
   );
   const home = workbenchEntry(activeDirectory);
@@ -705,11 +718,14 @@ export function AppRoot() {
       (!platformView
         ? contributions?.find((item) => item.id === home)
         : undefined));
+  const services = businessServices(activeDirectory);
+  const currentService = services.find(({ view }) => view === selected);
   const destination = contribution?.id;
+  const projectPage = !!(destination || currentService || replacedHome);
   useLayoutEffect(() => {
-    if (activeDomainId && destination && project)
+    if (activeDomainId && projectPage && project)
       rememberDomainProject(activeDomainId, project);
-  }, [activeDomainId, destination, project]);
+  }, [activeDomainId, projectPage, project]);
   // A bound page brings its own navigation. The core's links would only flash before
   // the page mounts, and a click on one would leave the page the URL asks for.
   const bound = hasBinding(activeDirectory, contribution?.id);
@@ -721,11 +737,6 @@ export function AppRoot() {
     history.replaceState({}, "", `?${params}`);
     readLocation();
   }, [destination, selected, selectedDomain, readLocation]);
-  // The services of the domain's businesses, as the domain view lists them:
-  // stable across projects and refreshes.
-  const services = (activeDirectory?.businesses ?? []).flatMap(
-    (business) => business.services,
-  );
 
   if (auth)
     return (
@@ -836,29 +847,22 @@ export function AppRoot() {
       />
     );
   };
+  const openService = (view: string) => {
+    if (activeDomain)
+      void enterDomain(activeDomain, undefined, view, project || undefined);
+  };
   const serviceNavigation =
     navigationDomain &&
-    services.map((service) => {
-      const view = `service:${service.id}@${service.version}`;
-      return (
-        <ActionButton
-          className="nav"
-          key={view}
-          aria-current={selected === view ? "page" : undefined}
-          onClick={() =>
-            activeDomain &&
-            void enterDomain(
-              activeDomain,
-              undefined,
-              view,
-              project || undefined,
-            )
-          }
-        >
-          服务 · {service.title ?? service.id}
-        </ActionButton>
-      );
-    });
+    services.map(({ view, title }) => (
+      <ActionButton
+        className={selected === view ? "nav active" : "nav"}
+        key={view}
+        aria-current={selected === view ? "page" : undefined}
+        onClick={() => openService(view)}
+      >
+        {title}
+      </ActionButton>
+    ));
   const packageNavigation = !bound && navigationDomain && (
     <>
       {!home && (
@@ -866,18 +870,25 @@ export function AppRoot() {
           领域工作流
         </ActionButton>
       )}
-      {contributions
-        ?.filter((item) => !(businessHome && item.id === home))
-        .map((item) => (
-          <ActionButton
-            className="nav"
-            aria-current={selected === item.id ? "page" : undefined}
-            key={item.id}
-            onClick={() => select(item.id)}
-          >
-            {item.title}
-          </ActionButton>
-        ))}
+      {contributions?.map((item) => (
+        <ActionButton
+          className="nav"
+          aria-current={selected === item.id ? "page" : undefined}
+          key={item.id}
+          onClick={() => select(item.id)}
+        >
+          {item.title}
+        </ActionButton>
+      ))}
+      {targets.map((d) => (
+        <ActionButton
+          key={d.id}
+          className="nav"
+          onClick={() => openReceiver(d.id)}
+        >
+          {d.receive_action} · {domainTitle(d)}
+        </ActionButton>
+      ))}
     </>
   );
   return (
@@ -894,27 +905,15 @@ export function AppRoot() {
           <DomainSwitcher
             domains={enabledDomains}
             activeId={navigationDomain}
+            returnToOverview={businessHome && !replacedHome}
             management={selected === "packages"}
             onManagement={() => select("packages")}
             onSelect={enterDomain}
             domainNavigation={
               <>
                 {serviceNavigation}
-                {packageNavigation}
-                {outlet}
-                {/* Bound workbenches own their navigation and choose which
-                    receiver actions to expose in their business directory. */}
-                {!bound &&
-                  navigationDomain &&
-                  targets.map((d) => (
-                    <ActionButton
-                      key={d.id}
-                      className="nav"
-                      onClick={() => openReceiver(d.id)}
-                    >
-                      {d.receive_action} · {domainTitle(d)}
-                    </ActionButton>
-                  ))}
+                {!businessHome && packageNavigation}
+                {!businessHome && outlet}
               </>
             }
           />
@@ -936,14 +935,8 @@ export function AppRoot() {
         <main>
           <PackageOverview
             domain={activeDomain}
-            open={(view) =>
-              void enterDomain(
-                activeDomain,
-                undefined,
-                view,
-                project || undefined,
-              )
-            }
+            services={services}
+            open={openService}
           />
         </main>
       ) : serviceView ? (
@@ -954,6 +947,7 @@ export function AppRoot() {
               request={serviceRequest}
               renderSlot={renderSlot}
               projectId={project}
+              title={currentService?.title}
               service={serviceView.slice(0, serviceView.lastIndexOf("@"))}
               version={Number(
                 serviceView.slice(serviceView.lastIndexOf("@") + 1),

@@ -1152,6 +1152,15 @@ fn dispatch_inner(
                 },
             )
         }
+        "domain.entity.purge" if params.get("request_id").is_some() => {
+            command_identity(&params)?;
+            let context = origin.context(Some(text("project_id")?.into()))?;
+            let identity = context
+                .operator_identity()
+                .filter(|id| id.grant.is_none())
+                .ok_or_else(|| err("permission_denied", "只有工作台操作员可以删除接入请求"))?;
+            services::purge(&workspace, &params, &identity.subject_id)
+        }
         "domain.entity.purge" if params.get("root_instance_id").is_some() => {
             let project = text("project_id")?;
             let root = text("root_instance_id")?;

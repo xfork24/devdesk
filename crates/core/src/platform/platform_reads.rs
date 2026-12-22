@@ -135,8 +135,17 @@ impl Engine {
         } else if delivery.data["content_schema"]["type"] == "object"
             && let Some(encoded) = value.as_str()
         {
-            let decoded: Value = serde_json::from_str(encoded)
-                .map_err(|e| err("schema_validation", format!("待检查草稿 JSON 无效: {e}")))?;
+            let decoded: Value = serde_json::from_str(encoded).map_err(|e| {
+                let hint = if e.is_eof() {
+                    "草稿在结束前被截断，请检查未闭合的对象、数组和引号"
+                } else {
+                    "请检查报错位置附近的 JSON 语法"
+                };
+                err(
+                    "schema_validation",
+                    format!("待检查草稿 JSON 无效: {e}。{hint}"),
+                )
+            })?;
             require(
                 decoded.is_object(),
                 "value 要求 JSON 对象，请直接传 JSON 对象",
@@ -172,7 +181,7 @@ impl Engine {
         }
         if string_object_transport {
             report["transport_note"] = json!(
-                "本次 spec.lint 收到 JSON 字符串形式的草稿，已按对象解析完成预检；最终工作流 outputs.<port> 必须直接提交 JSON 对象，不得序列化为字符串。"
+                "本次 spec.lint 已将字符串解析为对象。最终 outputs.<port> 请提交对象，不能序列化为字符串。若有 output_reference，优先使用该引用对象。"
             );
         }
         if content_report {
@@ -214,6 +223,16 @@ impl Engine {
         // step's final reply (outputs.<port> = {"spec_lint_digest": ...}).
         if !content_report {
             crate::agent_output::remember_linted(self, &execution.id, &reference, value, &report)?;
+            if report["structure_valid"] == true
+                && step.outputs.values().any(|p| p.delivery_ref == reference)
+                && let Some(digest) = report["value_digest"].as_str()
+            {
+                report["output_reference"] = json!({(crate::agent_output::LINT_REFERENCE):digest});
+                report["submission_hint"] = json!(format!(
+                    "本次执行已保存草稿。将对应端口值直接写为 {}，不要再加 output_reference 层。顶层仍需 status 和非空 summary。引用仅对本次执行有效。",
+                    report["output_reference"]
+                ));
+            }
         }
         Ok((report, reads))
     }

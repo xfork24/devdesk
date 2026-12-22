@@ -505,15 +505,28 @@ impl Engine {
             !prepare_human || c.payload["include_human"] == true,
             "准备审批请求需要显式包含 Human 节点",
         )?;
-        require(
-            !complete_instance
-                || root
-                    .instance
-                    .steps
-                    .iter()
-                    .all(|e| nodes.contains(&e.node_id)),
-            "自动完成必须委托当前实例的全部节点",
-        )?;
+        // A resumed grant can rely on terminal executions, without acquiring
+        // dispatch/accept authority over those nodes or any later rework.
+        let mut prior = std::collections::BTreeMap::new();
+        if complete_instance {
+            for e in root
+                .instance
+                .steps
+                .iter()
+                .filter(|e| !nodes.contains(&e.node_id))
+            {
+                let facts = root.step(self, &e.id)?;
+                require(
+                    matches!(
+                        facts.execution.status,
+                        StepExecutionStatus::Completed | StepExecutionStatus::Skipped
+                    ),
+                    "自动完成须覆盖所有未结束节点。只委托其中一部分时请省略 complete_instance",
+                )?;
+                commit.witness([version(&facts.step)])?;
+                prior.insert(&e.node_id, &e.id);
+            }
+        }
         if let WorkflowActor::Controller { controller_id, .. } = context.actor() {
             let selected = one(self.store.as_ref(), "governance", controller_id)?;
             let owner = restored(self, &selected)?;
@@ -539,6 +552,9 @@ impl Engine {
         )?;
         commit.witness([version(&driver)])?;
         let mut data = json!({"status":"active","plan_revision_id":root.instance.active_plan_revision_id,"node_ids":nodes,"include_human":c.payload["include_human"]==true,"prepare_human_requests":prepare_human,"complete_instance":complete_instance,"actor":context.actor(),"driver_id":actual.map(|d|&d["id"]),"driver_epoch":actual.map(|d|&d["data"]["epoch"]),"driver_mode":actual.map(|d|&d["data"]["mode"]),"max_operations":64,"operations":0});
+        if !prior.is_empty() {
+            data["prior_executions"] = json!(prior);
+        }
         if !phases.is_empty() {
             data["phases"] = json!(phases);
         }

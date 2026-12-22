@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "sdk": "0.6.0",
   "managed": {
-    ".github/workflows/devdesk.yml": "c307f09ec4c151f4839951385a2feae66077ccc30bd51056ae231329cb7aaf9d",
-    "AGENTS.md": "7910d6f223c3e5d48b78165b4b9cb89ef456805084ba69337d08a9be125601ad",
+    ".github/workflows/devdesk.yml": "f748f2c068d9adca1eae1c37a0d53bc328b258f4be2cff7a366c5c610779be9f",
+    "AGENTS.md": "1f69c2d9f144c144ccb459c439fe556b0f455a0105e9cc24b2fca695288776a1",
     "build.sh": "bea6371c53dcec6bd8c0c9a22aef8e5386c18e6ba38983e3e5d493c7dd6a8815",
     "package.json": "bea82427c4adc9957c7c0238f517cabdfd05fb1fdbb1bff0b45b485d7b50f011",
     "tests/package.test.mjs": "a847b3daaf4f12e67f70ec2a280ac6b220f98e576dbaf9e1ac3759db11a07bd7"

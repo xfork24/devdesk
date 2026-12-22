@@ -2456,6 +2456,13 @@
         "precondition": "none",
         "scope": "explicit"
       },
+      "service.history.purge": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "explicit"
+      },
       "service.idp_register": {
         "access": "mutation",
         "extension": null,
@@ -3643,6 +3650,7 @@
     "service.get",
     "service.grant",
     "service.grants",
+    "service.history.purge",
     "service.idp_register",
     "service.interaction_link",
     "service.list",

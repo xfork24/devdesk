@@ -155,9 +155,24 @@ fn review_for(r: &Value, view: &Value, d: &Value, role: &str) -> Value {
 // A previously issued decision may still be pending on upgrade. Compare the
 // exact old digest only for a saved prompt/receipt. Never issue that document.
 fn matches_review(r: &Value, view: &Value, d: &Value, role: &str, digest: &Value) -> bool {
-    *digest == hash(&review_for(r, view, d, role))
-        || (matches!(d["kind"].as_str(), Some("acceptance" | "release"))
-            && *digest == hash(&review(view, d, role)))
+    let current = review_for(r, view, d, role);
+    if *digest == hash(&current) {
+        return true;
+    }
+    if !matches!(d["kind"].as_str(), Some("acceptance" | "release")) {
+        return false;
+    }
+    let mut prior = review(view, d, role);
+    if *digest == hash(&prior) {
+        return true;
+    }
+    // The first public projection counted only inline cases. Reproduce
+    // that exact document for already-issued prompts spanning an upgrade.
+    if current["content"]["trial"]["cases"]["holdout"]["group_passed"].is_boolean() {
+        public_review::project_counts(&mut prior["content"], view, d, false);
+        return *digest == hash(&prior);
+    }
+    false
 }
 // Only the immutable package may choose a return port. Resolve it against
 // the frozen workflow, never against a step name from a handler or browser.
@@ -608,6 +623,17 @@ pub(super) fn execute(
     {
         return Err(denied());
     }
+    // Older prompts can predate the release preflight. No dispatch has
+    // happened here. Close this offer and let the reducer offer a return
+    // against the same proof instead of retrying an impossible approval.
+    if binding == "decide"
+        && gate["kind"] == "release"
+        && gate["audit"]["ready"] == false
+        && gate["status"] == "waiting_confirmation"
+        && gate["signed"] != true
+    {
+        return Ok(json!({"closed":true,"applied":false}));
+    }
     if binding != "rework" {
         require(
             gate["audit"]["ready"] != false,
@@ -860,6 +886,31 @@ mod tests {
         assert!(
             review_for(&r, &view, &d, "developer_authorizer")["content"]["resolutions"].is_null()
         );
+    }
+
+    #[test]
+    fn a_pending_inline_summary_still_requires_the_same_role_and_build() {
+        let sha = "a".repeat(64);
+        let view = json!({"builds":[{"value":{"build_id":"b","archive":{"sha256":sha},
+            "sample":{"sha256":sha}, "plan":{"kind":"service","cases":[{"kind":"holdout"}]},
+            "holdout_cases":{"passed":true},"trial":{"archive_sha256":sha,"cases":[]}}}]});
+        let mut gate = json!({"kind":"acceptance","input_digest":"first",
+            "data":{"build_id":"b","archive_sha256":sha,"sample_sha256":sha,"passed":true}});
+        let r = json!({});
+        let mut old = review_for(&r, &view, &gate, "approver");
+        assert_eq!(old["content"]["trial"]["cases"]["holdout"]["passed"], 1);
+        old["content"]["trial"]["cases"]["holdout"] = json!({"passed":0,"total":0});
+        let saved = json!(hash(&old));
+        assert!(matches_review(&r, &view, &gate, "approver", &saved));
+        assert!(!matches_review(
+            &r,
+            &view,
+            &gate,
+            "release_approver",
+            &saved
+        ));
+        gate["data"]["archive_sha256"] = json!("b".repeat(64));
+        assert!(!matches_review(&r, &view, &gate, "approver", &saved));
     }
 
     #[test]

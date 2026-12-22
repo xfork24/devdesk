@@ -274,7 +274,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       ...(requires.rpc ? { rpc: [...requires.rpc].sort(byName) } : {}),
     },
     ...Object.fromEntries(
-      ["businesses", "source", "upgrade", "services", "entity_types", "integration_templates", "extensions", "runtime", "ui"]
+      ["title", "businesses", "source", "upgrade", "services", "entity_types", "integration_templates", "extensions", "runtime", "ui"]
         .filter((key) => key in described && !strip.includes(key))
         .map((key) => [key, described[key]]),
     ),
@@ -289,8 +289,21 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       // single-business directory requests no additional RPC permissions.
       const source = files.get(manifest.ui.contributions);
       const items = source ? JSON.parse(source.toString()) : [];
-      const label = items.find((item) => item.id === home.contribution)?.title;
-      assembleWorkbench({ label: label || manifest.id, pages: [] }, manifest, files, sdk);
+      const original = items.find((item) => item.id === home.contribution);
+      const business = manifest.businesses?.find((item) => item.entry === home.entry);
+      if (business && original) {
+        // The Host binds each business to its actual page. Wrapping the only
+        // binding would orphan that page and break standard-page verification.
+        const id = manifest.id + ".business-directory";
+        if (items.some((item) => item.id === id))
+          throw new Failure("自动业务总览的贡献标识冲突 " + id);
+        const target = manifest.ui.targets.find((t) => t.bindings?.includes(home));
+        home.home = false;
+        target.bindings.push({ ...home, home: true, contribution: id });
+        items.push({ ...original, id, title: "业务总览" });
+        files.set(manifest.ui.contributions, json(items));
+      }
+      assembleWorkbench({ label: original?.title || manifest.id, pages: [] }, manifest, files, sdk);
     }
   }
   // Stripping happens before the digests: a runtime-only package does not carry the files

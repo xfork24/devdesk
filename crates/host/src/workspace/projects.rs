@@ -756,6 +756,16 @@ impl Workspace {
                 .purge_work_experience(project, &plan["experiences"])?;
         }
         let host_root = PathBuf::from(self.global.root());
+        if let Some(uploads) = plan["uploads"]
+            .as_array()
+            .filter(|uploads| !uploads.is_empty())
+        {
+            crate::materials::purge_uploads(
+                &SqliteStore::project_path(&host_root, project)?,
+                project,
+                uploads,
+            )?;
+        }
         let ctx = self
             .configuration
             .extension_context_with_host_root(Some(project), &host_root);

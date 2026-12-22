@@ -150,7 +150,6 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             "接单版本已变化",
         )?;
     }
-    packages.require_project_admission(project, false)?;
     let name = text(effect, "operation")?;
     let op = operation(&catalog, request, name)?;
     let id = text(request, "id")?;
@@ -158,6 +157,9 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
     if active_epoch != epoch {
         return Err(denied());
     }
+    let pilot = matches!(op["effect"].as_str(), Some("state_get" | "state_put"))
+        && super::release::state_pilot(&w, request, &domain, epoch, &digest)?;
+    packages.require_project_admission(project, pilot)?;
     let origin = RequestOrigin::DomainFrame(&domain);
     let mut params = json!({"domain_id":domain,"epoch":epoch,"domain_epoch":epoch,"project_id":project,
         "command_id":format!("service:{id}:{name}"),"entity_id":id});
@@ -322,16 +324,49 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
             params["data"] = effect["data"].clone();
             require(params["data"].is_object(), "服务状态需要对象内容")?;
-            let written = domains::dispatch(app, target, params, origin)?;
-            Ok(json!({"key":key,"revision":written["revision"]}))
+            state_write_receipt(&key, effect, domains::dispatch(app, target, params, origin))
         }
         _ => Err(denied()),
     }
 }
 
+// A missed compare-and-set needs a fresh read, not a replay of the stale
+// write. Only return a conflict to handlers that explicitly handle it.
+fn state_write_receipt(key: &str, effect: &Value, result: Result<Value>) -> Result<Value> {
+    match result {
+        Ok(written) => Ok(json!({"key":key,"revision":written["revision"]})),
+        Err(e) if effect["on_conflict"] == "receipt" && e.code == "revision_conflict" => {
+            Ok(json!({"key":key,"conflict":true}))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[test]
+fn conflict_receipts_are_opt_in_and_never_report_a_write() {
+    let effect = json!({"on_conflict":"receipt"});
+    let failed = |code| Err(super::err(code, "write failed"));
+    assert_eq!(
+        state_write_receipt("k", &effect, failed("revision_conflict")).unwrap(),
+        json!({"key":"k","conflict":true})
+    );
+    assert!(state_write_receipt("k", &Value::Null, failed("revision_conflict")).is_err());
+    for code in ["permission_denied", "storage_busy", "receipt_unknown"] {
+        assert!(state_write_receipt("k", &effect, failed(code)).is_err());
+    }
+    assert_eq!(
+        state_write_receipt("k", &effect, Ok(json!({"revision":3}))).unwrap(),
+        json!({"key":"k","revision":3})
+    );
+}
+
 /// The entity that holds a service's state under `effect.key`: derived from
 /// the domain, the service and the key, so services never share state.
-fn state_entity(domain: &str, request: &Value, effect: &Value) -> Result<(String, String)> {
+pub(super) fn state_entity(
+    domain: &str,
+    request: &Value,
+    effect: &Value,
+) -> Result<(String, String)> {
     let key = effect["key"]
         .as_str()
         .filter(|k| !k.trim().is_empty() && k.chars().count() <= 128)

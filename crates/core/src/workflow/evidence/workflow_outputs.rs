@@ -30,6 +30,7 @@ pub(crate) enum WorkflowOutputProof {
 fn output_port_error<'a>(
     outputs: &serde_json::Map<String, Value>,
     declared: impl Iterator<Item = &'a String>,
+    agent: bool,
 ) -> Option<String> {
     if outputs.len() > 64 {
         return Some(format!(
@@ -38,7 +39,13 @@ fn output_port_error<'a>(
         ));
     }
     let ports: Vec<_> = declared.collect();
-    let key = outputs.keys().find(|key| !ports.contains(key))?;
+    // A recovered closing brace can leave optional envelope metadata in
+    // outputs. Only null placeholders on agent replies carry no information.
+    // Declared ports, including names shared with metadata, are checked below.
+    let (key, _) = outputs.iter().find(|(key, value)| {
+        !ports.contains(key)
+            && !(agent && value.is_null() && matches!(key.as_str(), "recovery" | "input_kind"))
+    })?;
     // Name the field without including its value or arbitrary long model text.
     let key: String = key.chars().take(96).collect();
     let allowed = ports
@@ -390,7 +397,12 @@ impl Engine {
         let summary = result["summary"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| err("output_invalid", "执行结论缺少实际摘要"))?;
+            .ok_or_else(|| {
+                err(
+                    "output_invalid",
+                    "执行结论缺少实际摘要。请在顶层填写非空字符串 summary，与 status、outputs 同级。交付物内的摘要不能代替本轮执行摘要",
+                )
+            })?;
         if matches!(proof, WorkflowOutputProof::Agent { .. })
             && (next.sequence > 1 || next.retry_of.is_some() || next.rework.is_some())
         {
@@ -540,7 +552,11 @@ impl Engine {
             };
             err(code, message)
         };
-        if let Some(message) = output_port_error(outputs, step.outputs.keys()) {
+        if let Some(message) = output_port_error(
+            outputs,
+            step.outputs.keys(),
+            matches!(proof, WorkflowOutputProof::Agent { .. }),
+        ) {
             return Err(agent_output_err(message));
         }
         if let Some(rework) = &next.rework
@@ -886,22 +902,36 @@ mod tests {
         let ports = ["result".to_owned()];
         let mut outputs = json!({"result":{"decisions":[]},"examples":["private content"]});
         let values = outputs.as_object_mut().unwrap();
-        let msg = output_port_error(values, ports.iter()).unwrap();
+        let msg = output_port_error(values, ports.iter(), true).unwrap();
         assert!(
             msg.contains("examples")
                 && msg.contains("outputs.result")
                 && !msg.contains("private content")
         );
         values.remove("examples");
-        assert!(output_port_error(values, ports.iter()).is_none());
+        assert!(output_port_error(values, ports.iter(), true).is_none());
         for number in 0..64 {
             values.insert(number.to_string(), Value::Null);
         }
         assert!(
-            output_port_error(values, ports.iter())
+            output_port_error(values, ports.iter(), true)
                 .unwrap()
                 .contains("65 个")
         );
+    }
+
+    #[test]
+    fn misplaced_null_envelope_metadata_is_not_an_agent_delivery() {
+        let ports = ["result".to_owned()];
+        let mut reply = json!({"result":{"tasks":[]},"recovery":null,"input_kind":null});
+        let values = reply.as_object_mut().unwrap();
+        assert!(output_port_error(values, ports.iter(), true).is_none());
+        assert!(output_port_error(values, ports.iter(), false).is_some());
+        values.insert("other".to_string(), Value::Null);
+        assert!(output_port_error(values, ports.iter(), true).is_some());
+        values.remove("other");
+        values.insert("input_kind".to_string(), json!("human_fact"));
+        assert!(output_port_error(values, ports.iter(), true).is_some());
     }
 
     #[test]

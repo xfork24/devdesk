@@ -12,6 +12,7 @@ import { domainTitle, type DomainView } from "./workbench-domain";
 export function DomainSwitcher({
   domains,
   activeId,
+  returnToOverview,
   management,
   onManagement,
   onSelect,
@@ -19,6 +20,7 @@ export function DomainSwitcher({
 }: {
   domains: DomainView[];
   activeId?: string;
+  returnToOverview: boolean;
   management: boolean;
   onManagement: () => void;
   onSelect: (domain: DomainView) => void;
@@ -60,7 +62,8 @@ export function DomainSwitcher({
             aria-expanded={expanded}
             aria-controls={active ? navigationId : undefined}
             onClick={() => {
-              if (active) setCollapsedId(expanded ? domain.id : undefined);
+              if (active && !returnToOverview)
+                setCollapsedId(expanded ? domain.id : undefined);
               else activate(domain);
             }}
           >

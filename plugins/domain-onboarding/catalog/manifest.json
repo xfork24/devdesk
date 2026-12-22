@@ -46,7 +46,8 @@
       "skill/skill.architect-v6.json",
       "skill/skill.architect-v7.json",
       "skill/skill.coordinator-v17.json",
-      "skill/skill.coordinator-v18.json"
+      "skill/skill.coordinator-v18.json",
+      "skill/skill.coordinator-v19.json"
     ],
     "role": [
       "role/plan.coordinator-v1.json",
@@ -64,6 +65,7 @@
       "capability/cap.role.architect-v3.json",
       "capability/cap.role.engineer-v2.json",
       "capability/cap.role.tester-v2.json",
+      "capability/cap.role.tester-v3.json",
       "capability/cap.role.operations-v2.json",
       "capability/cap.plan.coordinator-v4.json",
       "capability/cap.role.reviewer-v3.json",
@@ -450,7 +452,9 @@
       "capability/cap.plan.coordinator.pi-glm-5-3-flash-v13.json",
       "capability/cap.plan.coordinator.pi-glm-5-3-flash-v14.json",
       "capability/cap.plan.coordinator-v9.json",
-      "capability/cap.plan.coordinator-v10.json"
+      "capability/cap.plan.coordinator-v10.json",
+      "capability/cap.plan.coordinator-v11.json",
+      "capability/cap.plan.coordinator.pi-glm-5-3-flash-v15.json"
     ],
     "agent": [
       "agent/agent.role.analyst-v2.json",
@@ -459,6 +463,7 @@
       "agent/agent.role.architect-v3.json",
       "agent/agent.role.engineer-v2.json",
       "agent/agent.role.tester-v2.json",
+      "agent/agent.role.tester-v3.json",
       "agent/agent.role.operations-v2.json",
       "agent/agent.plan.coordinator-v4.json",
       "agent/agent.role.reviewer-v3.json",
@@ -845,7 +850,9 @@
       "agent/agent.plan.coordinator.pi-glm-5-3-flash-v13.json",
       "agent/agent.plan.coordinator.pi-glm-5-3-flash-v14.json",
       "agent/agent.plan.coordinator-v9.json",
-      "agent/agent.plan.coordinator-v10.json"
+      "agent/agent.plan.coordinator-v10.json",
+      "agent/agent.plan.coordinator-v11.json",
+      "agent/agent.plan.coordinator.pi-glm-5-3-flash-v15.json"
     ],
     "spec": [
       "spec/spec.acceptance-v1.json",
@@ -925,19 +932,20 @@
       "delivery_type/onboarding_input-v3.json",
       "delivery_type/repository_receipt-v1.json",
       "delivery_type/onboarding_outline-v4.json",
-      "delivery_type/onboarding_definition-v4.json"
+      "delivery_type/onboarding_definition-v4.json",
+      "delivery_type/onboarding_outline-v5.json",
+      "delivery_type/onboarding_definition-v5.json"
     ],
     "workflow": [
-      "workflow/clarification-v4.json",
       "workflow/clarification-v6.json",
-      "workflow/model_review-v4.json",
       "workflow/model_review-v6.json",
-      "workflow/onboarding-v12.json"
+      "workflow/onboarding-v12.json",
+      "workflow/onboarding-v13.json"
     ],
     "standard": [
-      "standard/consultation-v5.json",
       "standard/consultation-v7.json",
-      "standard/standard-v18.json"
+      "standard/standard-v18.json",
+      "standard/standard-v19.json"
     ]
   },
   "defaults": "defaults.json",

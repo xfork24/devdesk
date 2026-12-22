@@ -16,6 +16,8 @@ mod idp_tests;
 mod offers;
 mod openapi;
 mod problem;
+mod purge;
+pub(crate) use purge::purge;
 mod registry;
 pub(crate) mod release;
 mod requests;
@@ -339,6 +341,7 @@ fn dispatch(
         credentials::touch(&mut db, secret)?;
     }
     match method {
+        "service.history.purge" => purge::service_history(&w, p, &a),
         "service.bind" | "service.target" | "service.trace" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());

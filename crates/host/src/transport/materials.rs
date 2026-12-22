@@ -144,6 +144,38 @@ fn forget(dir: &FsPath, id: &str) -> Result<()> {
     }
     Ok(())
 }
+/// A staging token may already have expired or been reused. Never remove
+/// a partial upload or a receipt that now belongs to a different material.
+pub(crate) fn purge_uploads(root: &FsPath, project: &str, uploads: &[Value]) -> Result<()> {
+    let _lock = staging_lock(project)?;
+    let dir = root.join("material-inbox");
+    if !dir.try_exists().map_err(storage)? {
+        return Ok(());
+    }
+    let dir = managed_directory(dir)?;
+    for pair in uploads {
+        let id = pair[0].as_str().ok_or_else(invalid)?;
+        let file = pair[1].as_str().ok_or_else(invalid)?;
+        require(
+            Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id),
+            "上传令牌无效",
+        )?;
+        let path = dir.join(format!("{id}.json"));
+        if !path.try_exists().map_err(storage)? {
+            continue;
+        }
+        validate_file(&path)?;
+        let upload: Upload =
+            serde_json::from_slice(&fs::read(&path).map_err(storage)?).map_err(storage)?;
+        if upload
+            .committed
+            .is_some_and(|m| m.project_id == project && m.material_id == file)
+        {
+            forget(&dir, id)?;
+        }
+    }
+    Ok(())
+}
 fn sweep_uploads(dir: &FsPath) -> Result<usize> {
     let mut pending = 0;
     for entry in fs::read_dir(dir).map_err(storage)? {

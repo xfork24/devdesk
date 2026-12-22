@@ -9,6 +9,15 @@ fn digest(value: &Value) -> Option<&str> {
 }
 
 pub(super) fn project(content: &mut Value, view: &Value, decision: &Value) {
+    project_counts(content, view, decision, true);
+}
+
+pub(super) fn project_counts(
+    content: &mut Value,
+    view: &Value,
+    decision: &Value,
+    separate_cases: bool,
+) {
     let data = &decision["data"];
     let mut public = json!({});
     for key in ["pilot", "definition_proof"] {
@@ -67,6 +76,25 @@ pub(super) fn project(content: &mut Value, view: &Value, decision: &Value) {
         let group = cases.iter().filter(|c| c["kind"] == kind);
         counts[kind] = json!({"total": group.clone().count(),"passed": group.filter(|c|c["passed"]==true).count()});
     }
+    // A delegated trial omits holdouts. Their independent run is bound to
+    // this same build and only reports the outcome of the whole group.
+    let separate = &build["holdout_cases"];
+    if separate_cases
+        && counts["holdout"]["total"] == 0
+        && separate["cases"] != 0
+        && let Some(ok) = separate["passed"].as_bool()
+    {
+        let n = plan["cases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|case| case["kind"] == "holdout")
+            .count();
+        if n > 0 {
+            let passed = if ok { Some(n) } else { (n == 1).then_some(0) };
+            counts["holdout"] = json!({"total":n,"passed":passed,"group_passed":ok});
+        }
+    }
     content["trial"] = json!({"passed":trial["passed"]==true,"cases":counts});
     if let Some(refs) = trial["retests"].as_array() {
         content["trial"]["retested"] = json!(refs.len());
@@ -83,6 +111,27 @@ pub(super) fn project(content: &mut Value, view: &Value, decision: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn delegated_holdouts_use_bound_group_results_without_disclosing_inputs() {
+        let sha = "a".repeat(64);
+        let mut view = json!({"builds":[{"value":{"build_id":"b","archive":{"sha256":sha},
+            "plan":{"kind":"service","cases":[{"kind":"holdout","files":["private"]}]},
+            "holdout_cases":{"passed":true},"trial":{"archive_sha256":sha,"cases":[]}}}]});
+        let decision = json!({"kind":"release","data":{"build_id":"b","archive_sha256":sha}});
+        let mut content = json!({});
+        project(&mut content, &view, &decision);
+        assert_eq!(content["trial"]["cases"]["holdout"]["passed"], 1);
+        assert!(!content.to_string().contains("private"));
+        view["builds"][0]["value"]["holdout_cases"] = json!({"passed":false,"reason":"private"});
+        project(&mut content, &view, &decision);
+        assert_eq!(content["trial"]["cases"]["holdout"]["passed"], 0);
+        assert!(!content.to_string().contains("private"));
+        view["builds"][0]["value"]["plan"]["cases"] =
+            json!([{"kind":"holdout"},{"kind":"holdout"}]);
+        project(&mut content, &view, &decision);
+        assert_eq!(content["trial"]["cases"]["holdout"]["total"], 2);
+        assert!(content["trial"]["cases"]["holdout"]["passed"].is_null());
+    }
     #[test]
     fn only_publish_bound_trial_counts_and_release_scope() {
         let sha = "a".repeat(64);

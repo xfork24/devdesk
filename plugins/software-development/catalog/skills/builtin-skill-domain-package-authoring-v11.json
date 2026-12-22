@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-domain-package-authoring",
+  "revision": 11,
+  "name": "Domain Package Authoring",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "domain-package-authoring-v11.md"
+  }
+}

@@ -2457,6 +2457,15 @@
       ]
     },
     {
+      "method": "service.history.purge",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.interaction_link",
       "access": "read",
       "scope": "explicit",

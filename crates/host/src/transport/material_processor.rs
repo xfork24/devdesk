@@ -545,6 +545,10 @@ pub(crate) fn workflow_process(
     Ok(result)
 }
 
+pub(crate) fn receipt_key(project: &str, command: &str) -> String {
+    configuration_hash(&(project, command))
+}
+
 fn process_scoped(
     engine: &Engine,
     project: &str,
@@ -616,7 +620,7 @@ fn process_scoped(
         )?;
         engine.validate_material(item)?;
     }
-    let key = configuration_hash(&(project, id));
+    let key = receipt_key(project, id);
     let context = match operation {
         "recognize" | "ocr_options" => {
             Some(ocr_policy::resolve(engine, project, params, &refs, &key)?)
@@ -658,7 +662,22 @@ fn process_scoped(
             "试算摘要只适用于报表规则 v2 的制表请求",
         )?;
     }
+    let align_form = operation == "recognize" && params["document"].get("form_frame").is_some();
+    // Never expand a crop authorized for a remote OCR provider. Form alignment
+    // is available only on the implicit local path, which has no external grants.
+    if align_form {
+        require(
+            params.get("ocr").is_none() && params.get("calibration").is_none(),
+            "表格边框定位只支持本机默认识别",
+        )?;
+    }
     let digest = match operation {
+        "recognize" if align_form => configuration_hash(&(
+            "recognize/form-frame/1",
+            &refs,
+            &params["regions"],
+            &params["document"]["form_frame"],
+        )),
         "render" if params.get("expected_projection").is_some() => configuration_hash(&(
             operation,
             &refs,

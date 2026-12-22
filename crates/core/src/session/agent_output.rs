@@ -203,7 +203,15 @@ pub fn resolve_linted_outputs(engine: &Engine, execution: &str, output: &mut Val
         return Ok(());
     };
     for (port, value) in outputs.iter_mut() {
-        let Some(digest) = value
+        // Some clients echo the lint reply's field name as well as its
+        // value. Only unwrap that exact envelope. Inline business objects
+        // with siblings at either level stay intact.
+        let reference = value
+            .as_object()
+            .filter(|fields| fields.len() == 1)
+            .and_then(|fields| fields.get("output_reference"))
+            .unwrap_or(value);
+        let Some(digest) = reference
             .as_object()
             .filter(|fields| fields.len() == 1)
             .and_then(|fields| fields.get(LINT_REFERENCE))

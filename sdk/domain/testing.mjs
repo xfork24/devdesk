@@ -6,7 +6,7 @@
 //   const run = await runService(svc, { input, receipts: [{ file_id: "f1" }] });
 //   assert.equal(run.last.effect.kind, "complete");
 //
-// 处理器收到的参数与 Host 相同：{ delegation, request_id, mode, input, files, state, receipt }。
+// 处理器收到的参数与 Host 相同。使用跨请求状态的服务另有 requester_id 与 created_at。
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -65,7 +65,7 @@ export function effectProblems(effect, contract = null, mode = "none") {
   switch (effect.kind) {
     case "complete":
       need(Array.isArray(effect.files) && effect.files.every((id) => typeof id === "string"),
-        "complete.files 必须是 file_id 字符串数组（文件先用 file effect 保存，再用回执里的 file_id）");
+        "complete.files 必须是 file_id 字符串数组（材料回执的 output.file_id 或文件回执的 file_id）");
       need(effect.result !== undefined, "complete 需要 result");
       break;
     case "fail":
@@ -114,6 +114,13 @@ export async function stepService(service, request) {
     state: request.state ?? null,
     receipt: request.receipt ?? null,
   };
+  if (Object.values(service.contract?.operations ?? {}).some(
+    (op) => op.effect === "state_get" || op.effect === "state_put",
+  )) {
+    // As on the Host, business input cannot supply or change this context.
+    args.requester_id = request.requester_id ?? "fixture-requester";
+    args.created_at = request.created_at ?? Date.UTC(2025, 0, 1, 12);
+  }
   try {
     const next = await service.handler(structuredClone(args));
     if (!next || typeof next !== "object") throw new Error("处理器必须返回 { state, effect }");
@@ -128,13 +135,13 @@ export async function stepService(service, request) {
 
 // 从空状态开始逐步运行：每个非终止 effect 之后取下一个回执。回执用完或遇到 complete/fail/
 // 拒绝时停止。返回每一步和最后一步。
-export async function runService(service, { input, files, mode, delegation, request_id, receipts = [] }) {
+export async function runService(service, { receipts = [], ...request }) {
   const steps = [];
   let state = null;
   let receipt = null;
   const queue = [...receipts];
   for (let index = 0; index < MAX_STEPS; index += 1) {
-    const next = await stepService(service, { input, files, mode, delegation, request_id, state, receipt });
+    const next = await stepService(service, { ...request, state, receipt });
     steps.push(next);
     if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
     state = next.state ?? null;

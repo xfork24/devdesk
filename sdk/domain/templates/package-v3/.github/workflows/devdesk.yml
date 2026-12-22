@@ -1,7 +1,9 @@
 # 托管文件：由 devdesk-domain template upgrade 整份覆盖，不要手改。CI 的步骤都在 SDK 的 ci 子命令里。
-# 运行环境需要提供 SDK：仓库变量 DEVDESK_SDK 指向已解压的 SDK 目录，或用 npm 安装 @devdesk/domain-sdk。
+# 可用 DEVDESK_SDK 指定已解压目录，或在 .devdesk/ci 提供配套的独立 SDK 及其校验文件。
 name: devdesk
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -15,5 +17,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: 校验并加载仓库配套的独立 SDK
+        if: env.DEVDESK_SDK == '' && hashFiles('.devdesk/ci/sdk.tar.gz') != ''
+        run: |
+          cd .devdesk/ci
+          sha256sum --check sdk.tar.gz.sha256
+          mkdir -p "$RUNNER_TEMP/domain-sdk"
+          tar -xzf sdk.tar.gz --strip-components=1 -C "$RUNNER_TEMP/domain-sdk"
+          echo "DEVDESK_SDK=$RUNNER_TEMP/domain-sdk" >> "$GITHUB_ENV"
       - run: pip install jsonschema
       - run: ./build.sh ci

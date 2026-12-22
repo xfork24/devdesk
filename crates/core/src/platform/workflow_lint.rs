@@ -115,24 +115,18 @@ fn shape_error(
     if args.as_object()?.len() != 2 {
         return Some("工作流不接受额外参数");
     }
-    // Untyped tool arguments on some providers serialize object drafts as a
-    // JSON string. Reject invalid/non-object strings here while letting valid
-    // JSON object drafts reach the shared read-only Spec checker.
+    // Some providers serialize the draft as a JSON string. A syntax error
+    // depends on the actual draft: keep its argument hash and let the shared
+    // reader report the parser location. Only collapse a known type mismatch.
     if let Some(encoded) = args["value"].as_str()
+        && !encoded.trim_start().starts_with('{')
         && outputs.values().any(|p| p.delivery_ref == reference)
         && !outputs
             .values()
             .any(|p| p.delivery_ref == reference && p.content_checks)
         && requires_object()
     {
-        let valid_json_object = serde_json::from_str::<Value>(encoded)
-            .ok()
-            .is_some_and(|decoded| decoded.is_object());
-        if !valid_json_object {
-            return Some(
-                "value 要求 JSON 对象，实际是无效字符串或非对象。保留 delivery_ref，只改 value 的传参类型",
-            );
-        }
+        return Some("value 要求 JSON 对象，保留 delivery_ref 并直接传入草稿对象");
     }
     None
 }
@@ -140,6 +134,19 @@ fn shape_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damaged_drafts_keep_their_own_operation_and_parser_error() {
+        let outputs: BTreeMap<String, PortDefinition> =
+            serde_json::from_value(json!({"result":{"delivery_ref":"draft:1"}})).unwrap();
+        for encoded in [r#"{"a":1"#, r#"{"b":2"#, r#"{"a":1}"#] {
+            let args = json!({"delivery_ref":"draft:1","value":encoded});
+            assert_eq!(shape_error(&args, &outputs, || true), None);
+        }
+        let array = json!({"delivery_ref":"draft:1","value":"[]"});
+        assert!(shape_error(&array, &outputs, || true).is_some());
+        assert!(shape_error(&array, &outputs, || false).is_none());
+    }
 
     fn tool(source: &str) -> ToolDefinition {
         let source: Value = serde_json::from_str(source).unwrap();

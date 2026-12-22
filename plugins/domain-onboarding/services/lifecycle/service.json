@@ -279,7 +279,7 @@
       "target": "domain.entity.put",
       "effect": "intake",
       "fixed": {
-        "type_ref": "domain-onboarding.onboarding:10"
+        "type_ref": "domain-onboarding.onboarding:11"
       }
     },
     "launch": {
@@ -287,8 +287,8 @@
       "target": "domain.workflow.start",
       "effect": "start",
       "fixed": {
-        "workflow_ref": "domain-onboarding.onboarding:12",
-        "standard_ref": "domain-onboarding.standard:18"
+        "workflow_ref": "domain-onboarding.onboarding:13",
+        "standard_ref": "domain-onboarding.standard:19"
       }
     },
     "link": {

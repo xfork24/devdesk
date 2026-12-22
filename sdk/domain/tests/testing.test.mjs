@@ -26,3 +26,22 @@ test("测试夹具按两步文件协议逐步运行并校验 effect", async () =
   assert.match(effectProblems({ kind: "interaction", role: "r", actions: ["ok"] }, { modes: ["none"] }).join(), /interactive/);
   assert.match(effectProblems({ kind: "material", operation: "recognize" }, { materials: [] }).join(), /没有授权材料操作/);
 });
+
+test("跨请求状态夹具按 Host 的顶层身份和受理时间回放材料文件", async () => {
+  const observed = [];
+  const service = {
+    contract: { operations: { read: { effect: "state_get" } }, materials: ["sheet_write"] },
+    handler: ({ requester_id, created_at, receipt }) => {
+      observed.push([requester_id, created_at]);
+      return { state: null, effect: receipt
+        ? { kind: "complete", files: [receipt.output.file_id], result: {} }
+        : { kind: "material", operation: "sheet_write" } };
+    },
+  };
+  const run = await runService(service, {
+    requester_id: "author", created_at: 42, input: { requester_id: "forged", created_at: 99 },
+    receipts: [{ output: { file_id: "f1" } }],
+  });
+  assert.deepEqual(observed, [["author", 42], ["author", 42]]);
+  assert.deepEqual(run.last.effect.files, ["f1"]);
+});

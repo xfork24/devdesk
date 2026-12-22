@@ -171,7 +171,10 @@ impl Engine {
             if let Err(error) = outcome {
                 if matches!(
                     error.code.as_str(),
-                    "storage_busy" | "resource_exhausted" | "worker_log_unavailable"
+                    "storage_busy"
+                        | "resource_exhausted"
+                        | "worker_log_unavailable"
+                        | "workflow_tool_suspended"
                 ) {
                     continue;
                 }

@@ -34,7 +34,9 @@ def location(rect):
     return rect
 
 
-def recognize(images, regions):
+def recognize(images, regions, form_frame=None):
+    if form_frame is not None:
+        location(form_frame)
     if regions is None:
         regions = [{"key": "image", "rect": [0, 0, 1, 1]}]
     require(
@@ -58,7 +60,7 @@ def recognize(images, regions):
         )
         names.add(key)
         location(region["rect"])
-    return transcribe(images, regions)
+    return transcribe(images, regions, form_frame=form_frame)
 
 
 def read_workbook(name, data, selection):

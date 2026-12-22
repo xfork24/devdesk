@@ -161,6 +161,12 @@ export function mergedRoute(changes: Record<string, string | null>) {
   return url;
 }
 
+export function confirmServiceHistoryDelete(params: Data) {
+  return window.confirm(
+    `永久删除这次提交及其专属的上传图片、生成文件、识别结果、业务记录和签收凭据？原下载链接将失效，操作无法撤销。其他提交仍在使用的文件和共享数据会保留。\n\n服务 ${params.service}\n请求 ${params.request_id}`,
+  );
+}
+
 export function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -234,18 +240,35 @@ export async function soleDomainProject(
 export const serviceViewOf = (service: { id: string; version: number }) =>
   `service:${service.id}@${service.version}`;
 
+/** Keep the package overview and its sidebar in the same order. */
+export function businessServices(directory?: Directory) {
+  return (directory?.businesses ?? []).flatMap((business) =>
+    business.services.map((service) => ({
+      ...service,
+      title: service.title ?? business.title ?? service.id,
+      view: serviceViewOf(service),
+    })),
+  );
+}
+
 /** The platform's overview of a package: its name, version and services. */
 export const PACKAGE_OVERVIEW = "overview";
 
-/** A package whose home page is a business's own service page (the home
- * binding opens a business entry) opens on the platform's package overview;
- * each service has its own tab with the platform's standard page. Workbench
- * packages without businesses keep their own home. */
+/** The SDK can wrap a service home in a generated directory, retaining
+ * the original business binding alongside it. Explicit workbenches keep
+ * their own navigation. */
 export function hasBusinessHome(directory?: Directory): boolean {
-  const binding = supportedTarget(directory)?.bindings.find(({ home }) => home);
-  if (!binding) return false;
+  const bindings = supportedTarget(directory)?.bindings;
+  const home = bindings?.find((binding) => binding.home);
+  if (!home) return false;
+  const generated =
+    home.contribution === directory?.active?.id + ".business-directory";
   return !!directory?.businesses?.some(
-    (b) => b.entry && b.entry === binding.entry && b.services.length > 0,
+    (b) =>
+      b.entry &&
+      b.services.length > 0 &&
+      (b.entry === home.entry ||
+        (generated && bindings?.some((binding) => binding.entry === b.entry))),
   );
 }
 
@@ -269,6 +292,7 @@ export function enabledDomainsOf(directory?: Directory): DomainView[] {
       version: directory.active.version,
       epoch: directory.epoch,
       active: directory.active,
+      businesses: directory.businesses,
       contributions: directory.contributions,
       targets: directory.targets,
       sources: directory.sources,

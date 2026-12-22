@@ -30,6 +30,10 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 未传 `ocr` 的已有包始终使用 `local`。Host 启用本地 OCR 模型扩展时先用该模型，否则先尝试本机 Apple Vision，需要时再使用 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。每次最多 8 张图，每图 1 至 12 个互异区域。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
 
+固定表单在扫描时可能有不同的页边距。本机默认 `recognize` 可在 `document.form_frame` 传入参考页表格外边框的相对坐标 `[x,y,w,h]`。仍按参考页整图定义各 `regions[].rect`。平台逐页寻找横竖线，按本页表格位置换算各区域，并在回执中返回实际的 `rect`。未检测到可靠边框时保留原区域。画框时应使用回执坐标。该选项不与显式 `ocr` 或 `calibration` 合用，避免改变获准向外传输的区域。
+
+服务受理的图片数可以超过一次识别上限。每次按输入顺序取至多 8 张，保留分片起始下标，合并结果时还原整批的原图编号。同一批次只取一个序号。
+
 ## 本地 OCR 模型（L1 扩展 `ocr.local/1`、`ocr.lighton/1`）
 
 两个内置 L1 扩展各把一个本机 OCR 模型服务提供给平台材料处理，都对接回环地址上的 Ollama `/api/chat`：

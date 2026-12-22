@@ -5,6 +5,28 @@ use std::collections::BTreeMap;
 #[path = "controller_automation_event_tests.rs"]
 mod automation_tests;
 
+pub(crate) fn wait_seconds(args: &Value, limit: u64) -> Result<Option<u64>> {
+    let seconds = args["timeout_seconds"].as_u64();
+    require(
+        seconds.is_none_or(|s| s > 0 && s <= limit),
+        format!("等待期限超出预算。省略 timeout_seconds 或指定 1 至 {limit} 秒"),
+    )?;
+    Ok(seconds)
+}
+
+#[test]
+fn wait_budget_reports_the_frozen_limit() {
+    assert_eq!(wait_seconds(&json!({}), 30).unwrap(), None);
+    assert_eq!(
+        wait_seconds(&json!({"timeout_seconds":30}), 30).unwrap(),
+        Some(30)
+    );
+    for seconds in [0, 31] {
+        let error = wait_seconds(&json!({"timeout_seconds":seconds}), 30).unwrap_err();
+        assert!(error.message.contains("1 至 30 秒"));
+    }
+}
+
 fn step_fact(step: &Value) -> Value {
     json!({"execution_id":step["id"],"step":step["step"],"status":step["status"],
         "outputs":step["outputs"],"input_digest":step["input_digest"],
@@ -263,11 +285,7 @@ pub(crate) fn wait(state: &mut ProjectState, id: &str, turn: &str, args: &Value)
             "等待对象不属于当前根实例",
         )?;
     }
-    let seconds = args["timeout_seconds"].as_u64();
-    require(
-        seconds.is_none_or(|s| s > 0 && s <= controller.policy.timeout_seconds),
-        "等待期限超出预算",
-    )?;
+    let seconds = crate::controller_events::wait_seconds(args, controller.policy.timeout_seconds)?;
     // Acknowledge covered same-turn actions in order, after native reply delivery.
     let mut cursor = controller.source_cursor;
     for item in pending_events(state, &controller) {

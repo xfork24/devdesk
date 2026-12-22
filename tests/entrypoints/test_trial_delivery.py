@@ -4,15 +4,85 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "sdk/domain/lib/materials")
 )
 from inputs import Invalid, digest
-from service_trial import ServiceClient, page_cell_problems
+from service_trial import ServiceClient, page_cell_problems, trial_mode, trial_seconds
+
+
+class FormFrameTests(unittest.TestCase):
+    def align(self, x_lines, y_lines, ref=(0.05, 0.05, 0.9, 0.9)):
+        from ocr_engines import align_form_regions
+
+        # One-dimensional ink projections only, including a scanner stripe.
+        image = Mock(size=(1000, 1000))
+        ink = image.convert.return_value.point.return_value
+        ink.resize.return_value.tobytes.side_effect = [
+            bytes(80 if i in lines else 0 for i in range(1000))
+            for lines in (x_lines, y_lines)
+        ]
+        cells = [{"rect": [0.05, 0.05, 0.45, 0.45]}]
+        align_form_regions(image, cells, ref)
+        return cells[0]["rect"]
+
+    def test_uses_printed_form_instead_of_scanner_stripe(self):
+        rect = self.align({100, 101, 898, 899, 999}, {20, 21, 978, 979})
+        for actual, expected in zip(rect, [0.1, 0.02, 0.4, 0.48]):
+            self.assertAlmostEqual(actual, expected)
+
+    def test_does_not_adjust_when_extent_is_ambiguous_or_unchanged(self):
+        for xs in (set(), {200, 210, 600, 610}, {50, 51, 948, 949}):
+            with self.subTest(xs=xs):
+                rect = self.align(xs, {50, 51, 948, 949})
+                self.assertEqual(rect, [0.05, 0.05, 0.45, 0.45])
 
 
 class TrialFiles(unittest.TestCase):
+    def test_dual_mode_selects_interaction_only_for_signed_answers(self):
+        modes = ["none", "interactive"]
+        sample = {"responses": [{"role": "requester"}]}
+        self.assertEqual(trial_mode(sample, modes), "interactive")
+        self.assertEqual(trial_mode({}, modes), "none")
+        self.assertEqual(trial_mode({}, ["interactive"]), "interactive")
+        self.assertEqual(trial_mode(dict(sample, interaction_mode="none"), modes), "none")
+
+    def test_recognition_can_finish_within_its_l1_budget(self):
+        manifest = {"services": [{"id": "read", "version": 2, "materials": ["recognize"]}]}
+        self.assertGreater(trial_seconds(manifest, ("read", 2)), 68)
+        self.assertEqual(trial_seconds(manifest, ("read", 1)), 40)
+
+    def test_requester_answers_from_the_submitting_client(self):
+        self.row["files"] = []
+        replies = iter([
+            {"status": "waiting_interaction", "interaction": {
+                "interaction_id": "i", "revision": 1, "data": {},
+                "role": "requester", "actions": ["confirm"]}},
+            self.row,
+        ])
+        submitted = []
+        answered = []
+
+        def call(op, **kwargs):
+            if op == "describe":
+                return {"id": self.client.scope["service"], "modes": ["none", "interactive"]}
+            if op == "submit":
+                submitted.append(kwargs["interaction_mode"])
+                return {"digest": "current", "request_id": "req"}
+            if op == "get":
+                return next(replies)
+            self.assertEqual(op, "respond")
+            answered.append(kwargs["answer"])
+
+        self.client.call = call
+        case = {"input": self.row["input"], "kind": "positive", "expected": {"total": 5},
+                "responses": [{"role": "requester", "action": "confirm", "answer": {"x": "5"}}]}
+        self.client.exercise(None, case, None)
+        self.assertEqual(submitted, ["interactive", "interactive"])
+        self.assertEqual(answered, [{"x": "5"}])
+
     def setUp(self):
         self.body = b"line,quantity\n1,5\n"
         self.sha = digest(self.body)

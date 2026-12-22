@@ -221,6 +221,9 @@ export function ServiceWorkbench({
         service={service}
         version={version}
         initiallyOpen
+        onHistoryDeleted={(id) =>
+          setSubmitted((current) => (current === id ? "" : current))
+        }
         contract={contract}
         renderSlot={renderSlot}
       />

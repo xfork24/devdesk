@@ -16,7 +16,7 @@ from pathlib import Path
 
 from documents import decode
 from inputs import MAX_FILE, Invalid, digest, external, ocr, require
-from PIL import ImageOps
+from PIL import Image, ImageOps
 
 # Host-only authorization. Remove credentials before any external command;
 # no material, plugin argument or SDK input can set this context.
@@ -558,7 +558,35 @@ def tesseract(path):
     }
 
 
-def crops(name, data, regions, directory):
+def align_form_regions(image, regions, reference):
+    """Map page-relative regions from a reference frame to the ruled form on this page."""
+    width, height = image.size
+    ink = image.convert("L").point([255 if v < 130 else 0 for v in range(256)])
+    def extent(size):
+        density = ink.resize(size, Image.Resampling.BOX).tobytes()
+        lines = [i for i, v in enumerate(density) if v >= 40 and 0.005 < i / len(density) < 0.995]
+        if len(lines) < 4 or lines[-1] - lines[0] < len(density) * 0.65:
+            return None
+        return lines[0] / len(density), (lines[-1] + 1 - lines[0]) / len(density)
+    horizontal = extent((width, 1))
+    vertical = extent((1, height))
+    if not horizontal or not vertical:
+        return
+    x0, y0, w0, h0 = reference
+    if w0 < 0.6 or h0 < 0.6:
+        return
+    left, w = horizontal
+    top, h = vertical
+    if max(abs(left - x0), abs(top - y0), abs(w - w0), abs(h - h0)) < 0.003:
+        return
+    for region in regions:
+        x, y, rw, rh = region["rect"]
+        rect = [left + (x - x0) * w / w0, top + (y - y0) * h / h0, rw * w / w0, rh * h / h0]
+        if rect[0] >= 0 and rect[1] >= 0 and rect[0] + rect[2] <= 1 and rect[1] + rect[3] <= 1:
+            region["rect"] = rect
+
+
+def crops(name, data, regions, directory, form_frame=None):
     # Legacy callers could omit an extension for a PNG/JPEG.
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         name = "image.png"
@@ -566,6 +594,8 @@ def crops(name, data, regions, directory):
         name = "image.jpg"
     image, meta = decode(name, data, 1)
     width, height = image.size
+    if form_frame is not None:
+        align_form_regions(image, regions, form_frame)
     paths = []
     total = 0
     for index, region in enumerate(regions):
@@ -722,8 +752,9 @@ def recognize_page(page, paths, profile, usage, local, deadline, batch, index):
         page["error"] = "未能识别此页，请查看引擎回执、补充配置或人工录入"
 
 
-def transcribe(images, regions):
+def transcribe(images, regions, *, form_frame=None):
     selected = _CONTEXT.get("selected", "local")
+    require(form_frame is None or selected == "local", "表格边框定位只支持本机默认识别")
     profile = next((p for p in profiles() if p["id"] == selected), None)
     require(profile and profile["engines"], "OCR 配置不可用")
     batch = _CONTEXT.get("batch_id") or digest(os.urandom(32))
@@ -750,7 +781,7 @@ def transcribe(images, regions):
         }
         try:
             with tempfile.TemporaryDirectory(prefix="devdesk-ocr-") as directory:
-                paths, page["image"] = crops(name, data, page["regions"], directory)
+                paths, page["image"] = crops(name, data, page["regions"], directory, form_frame)
                 recognize_page(
                     page, paths, profile, usage, local, deadline, batch, index
                 )

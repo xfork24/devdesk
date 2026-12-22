@@ -184,6 +184,8 @@ package_target() {
       sed 's|^-r ../../sdk/domain/|-r |' scripts/check/requirements.txt > "$stage/$name/requirements.txt"
       find "$stage/$name/lib" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
       find "$stage/$name/lib" -type d -name __pycache__ -empty -delete
+      # Local lint/test caches can contain absolute paths to the build machine.
+      find "$stage/$name/lib" -type d \( -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf -- {} +
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
       "$host" capabilities --describe > "$stage/$name/catalog.json"
       artifact="$name.tar.gz"

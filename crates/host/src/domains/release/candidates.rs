@@ -4,6 +4,32 @@ use super::*;
 use devdesk_core::workflow_delegation as ledger;
 use devdesk_domain::{StepExecution, domain_entity_key};
 
+/// Report static candidate mismatches before requesting a human signature.
+/// Live guards and the frozen-input check still run at the commit boundary.
+pub(super) fn release_fields(candidate: &Value, plan: &Value) -> Result<()> {
+    for (key, actual) in [
+        ("build_id", &candidate["build_id"]),
+        ("archive_sha256", &candidate["archive"]["sha256"]),
+        ("requirements_confirmation", &candidate["requirements"]),
+        ("domain", &candidate["domain"]),
+        ("review_digest", &candidate["review_digest"]),
+        ("baseline", &candidate["baseline"]),
+        ("title", &candidate["title"]),
+    ] {
+        if actual.is_null() || *actual != plan[key] {
+            return Err(err(
+                "invalid_params",
+                if key == "title" {
+                    "上线方案 title 须原样复制受测候选的项目名称，说明文字请写入 summary。请仅退回上线方案。".to_string()
+                } else {
+                    format!("上线方案 {key} 与受测候选不一致，请退回运营岗核对")
+                },
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn bound(
     engine: &Engine,
     h: &WorkflowHeaderFacts,
@@ -157,6 +183,38 @@ mod tests {
     use super::*;
     use crate::domains::handoff;
     use devdesk_core::id;
+
+    #[test]
+    fn release_title_is_the_target_name_not_a_description() {
+        let c = json!({"title":"业务试点","archive":{"sha256":"abc"},"review_digest":"review","requirements":"h1","domain":"domain","baseline":{},"build_id":"b"});
+        let mut p = json!({"title":"业务试点","archive_sha256":"abc","review_digest":"review","requirements_confirmation":"h1","domain":"domain","baseline":{},"build_id":"b","summary":"上线方案"});
+        release_fields(&c, &p).unwrap();
+        p["title"] = json!("业务试点 上线方案");
+        assert!(
+            release_fields(&c, &p)
+                .unwrap_err()
+                .message
+                .contains("title")
+        );
+        p["title"] = c["title"].clone();
+        for key in [
+            "archive_sha256",
+            "review_digest",
+            "requirements_confirmation",
+            "domain",
+            "baseline",
+            "build_id",
+        ] {
+            let mut changed = p.clone();
+            changed[key] = json!("other");
+            assert!(
+                release_fields(&c, &changed)
+                    .unwrap_err()
+                    .message
+                    .contains(key)
+            );
+        }
+    }
 
     #[test]
     fn candidate_repair_during_signature_invalidates_the_commit() {

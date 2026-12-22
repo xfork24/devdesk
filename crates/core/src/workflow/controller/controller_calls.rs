@@ -299,11 +299,8 @@ impl Engine {
                 }),
             ));
         }
-        let seconds = args["timeout_seconds"].as_u64();
-        require(
-            seconds.is_none_or(|s| s > 0 && s <= controller.policy.timeout_seconds),
-            "等待期限超出预算",
-        )?;
+        let seconds =
+            crate::controller_events::wait_seconds(args, controller.policy.timeout_seconds)?;
         let (events, page, consumed) = crate::controller_events::native_events(
             self,
             root,
@@ -659,23 +656,10 @@ impl Engine {
         update: &mut PreparedChangeSet,
     ) -> Result<()> {
         let data = &call.data;
-        let Some(method @ ("workflow.start" | "workflow.change.preview" | "workflow.change.apply")) =
-            data["method"].as_str()
-        else {
+        let Some(method) = plan_submission(data) else {
             return Ok(());
         };
-        let failed = data["status"] == "failed"
-            && data["error"]["code"].as_str().is_some_and(|code| {
-                code.starts_with("invalid_")
-                    || matches!(
-                        code,
-                        "blocked" | "permission_denied" | "configuration_required" | "not_found"
-                    )
-            });
-        let applied = method == "workflow.change.apply" && data["status"] == "succeeded";
-        if !failed && !applied {
-            return Ok(());
-        }
+        let failed = data["status"] == "failed";
         let selected = one(self.store.as_ref(), "governance", &call.definition_id)?;
         if selected.value.is_none() {
             return Ok(());
@@ -1271,4 +1255,38 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+// Preview is advisory. Its errors are recorded, but a rejected proposal
+// must not suspend a previously admitted plan or reset its failure count.
+fn plan_submission(data: &Value) -> Option<&str> {
+    let method = data["method"].as_str()?;
+    if !matches!(method, "workflow.start" | "workflow.change.apply") {
+        return None;
+    }
+    let failed = data["status"] == "failed"
+        && data["error"]["code"].as_str().is_some_and(|code| {
+            code.starts_with("invalid_")
+                || matches!(
+                    code,
+                    "blocked" | "permission_denied" | "configuration_required" | "not_found"
+                )
+        });
+    let applied = method == "workflow.change.apply" && data["status"] == "succeeded";
+    (failed || applied).then_some(method)
+}
+
+#[test]
+fn rejected_preview_does_not_suspend_admitted_plan() {
+    let mut call =
+        json!({"method":"workflow.change.preview","status":"failed","error":{"code":"blocked"}});
+    assert_eq!(plan_submission(&call), None);
+    for method in ["workflow.start", "workflow.change.apply"] {
+        call["method"] = json!(method);
+        assert_eq!(plan_submission(&call), Some(method));
+    }
+    call["status"] = json!("succeeded");
+    assert_eq!(plan_submission(&call), Some("workflow.change.apply"));
+    call["method"] = json!("workflow.change.preview");
+    assert_eq!(plan_submission(&call), None);
 }

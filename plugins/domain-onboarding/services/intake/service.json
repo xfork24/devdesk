@@ -117,7 +117,7 @@
       "kind": "command",
       "target": "domain.entity.put",
       "fixed": {
-        "type_ref": "domain-onboarding.onboarding:10"
+        "type_ref": "domain-onboarding.onboarding:11"
       }
     },
     "matter.authorize": {
@@ -417,7 +417,7 @@
       "target": "domain.entity.put",
       "effect": "intake",
       "fixed": {
-        "type_ref": "domain-onboarding.onboarding:10"
+        "type_ref": "domain-onboarding.onboarding:11"
       }
     },
     "launch": {

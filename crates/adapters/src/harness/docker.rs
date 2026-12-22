@@ -1021,6 +1021,14 @@ impl DockerSandbox {
         }
         let environment = runtime_environment();
         identity["runtime_environment"] = json!(environment);
+        let test_modules = if spec.purpose == ContainerPurpose::Tests {
+            crate::harness::toolchain::test_modules(&work, &spec.command)?
+        } else {
+            Vec::new()
+        };
+        if !test_modules.is_empty() {
+            identity["sdk_test_modules"] = json!(test_modules);
+        }
         let runtime_cache = self.runtime_cache_directory(
             &spec.project_id,
             spec.purpose,
@@ -1524,6 +1532,25 @@ done"#;
                 ),
             ]);
         }
+        if !test_modules.is_empty() {
+            for module in test_modules {
+                args.extend([
+                    "--mount".into(),
+                    format!(
+                        "type=bind,source={},target={},readonly",
+                        module.source.display(),
+                        module.target
+                    ),
+                ]);
+            }
+            args.extend([
+                "--env".into(),
+                format!(
+                    "DEVDESK_SDK_TESTING=file://{}/testing.mjs",
+                    crate::harness::toolchain::TEST_SDK
+                ),
+            ]);
+        }
         if let Some(sdk) = &spec.domain_sdk {
             require(
                 spec.purpose == ContainerPurpose::Harness,
@@ -1559,6 +1586,10 @@ done"#;
                 ),
                 "--env".into(),
                 format!("DEVDESK_SDK={}", sdk.sdk_target),
+                // Direct node --test invocations should resolve the same
+                // read-only entry as devdesk-domain ci in offline Harnesses.
+                "--env".into(),
+                format!("DEVDESK_SDK_TESTING=file://{}/testing.mjs", sdk.sdk_target),
                 "--env".into(),
                 "DEVDESK_PYTHON=python3".into(),
             ]);

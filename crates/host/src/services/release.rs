@@ -343,6 +343,47 @@ pub(super) fn bind_request(tx: &Tx<'_>, a: &Access, r: &mut Value) -> Result<()>
     tx.put("pilot_request", release, &r["id"])
 }
 
+// State effects run after submission without the original bearer. Use only
+// the durable pilot/request binding, never an identity supplied by the handler.
+fn bound_pilot(tx: &Tx<'_>, request: &Value, epoch: u64, digest: &str) -> Result<bool> {
+    let Some(release) = request["pilot_release"].as_str() else {
+        return Ok(false);
+    };
+    let key = text(request, "scope")?;
+    let Some(channel) = tx.get("pilot", key)? else {
+        return Ok(false);
+    };
+    Ok(channel["release"] == release
+        && channel["epoch"] == epoch
+        && channel["digest"] == digest
+        && channel["expires_at"]
+            .as_u64()
+            .is_some_and(|expires| expires > now())
+        && ["owner", "project_id", "service", "version", "digest"]
+            .iter()
+            .all(|k| request[*k] == channel[*k])
+        && tx.get("pilot_request", release)?.as_ref() == Some(&request["id"]))
+}
+
+pub(super) fn state_pilot(
+    w: &Workspace,
+    request: &Value,
+    domain: &str,
+    epoch: u64,
+    digest: &str,
+) -> Result<bool> {
+    let Some(release) = request["pilot_release"].as_str() else {
+        return Ok(false);
+    };
+    if !w
+        .domain_packages()?
+        .is_release_pilot(domain, release, text(request, "project_id")?)?
+    {
+        return Ok(false);
+    }
+    Ledger::open(w)?.snapshot(|tx| bound_pilot(tx, request, epoch, digest))
+}
+
 fn linked(tx: &Tx<'_>, key: &str, channel: &Value) -> Result<Option<Value>> {
     let release = text(channel, "release")?;
     let Some(id) = tx.get("pilot_request", release)? else {
@@ -438,8 +479,12 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         return Ok(None);
     }
     require(
-        r["status"] == "completed" && r["input"] == expected["input"],
-        "试点首单未成功或输入与约定不符",
+        r["status"] == "completed"
+            && r["input"] == expected["input"]
+            && expected
+                .get("interaction_mode")
+                .is_none_or(|mode| mode == &r["interaction_mode"]),
+        "试点首单未成功或输入、交互模式与约定不符",
     )?;
     let digests = r["files"]
         .as_array()

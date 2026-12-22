@@ -30,6 +30,7 @@ type Props = {
   /** Start expanded, for a page whose purpose is these requests. */
   initiallyOpen?: boolean;
   onOpen?: (id: string) => void;
+  onHistoryDeleted?: (id: string) => void;
   /** The service's public contract: with it each request shows its source
    * files, its result in the standard views and record reviews as a grid. */
   contract?: Row;
@@ -46,6 +47,7 @@ export function ServiceRequests({
   service,
   version,
   onOpen,
+  onHistoryDeleted,
   title = "服务请求与交付",
   selectedRequest,
   showSubmission,
@@ -96,6 +98,11 @@ export function ServiceRequests({
               { fresh: true, signal: controller.signal },
             );
         if (controller.signal.aborted) return;
+        if (!page.items.length && history.length) {
+          setCursor(history.at(-1));
+          setHistory(history.slice(0, -1));
+          return;
+        }
         setItems(page.items);
         setNext(page.next_cursor ?? undefined);
         setOffline("");
@@ -117,6 +124,7 @@ export function ServiceRequests({
     version,
     refresh,
     cursor,
+    history,
     selectedRequest,
   ]);
 
@@ -125,13 +133,20 @@ export function ServiceRequests({
     setBusy(true);
     setFailure("");
     try {
-      await request(method, {
+      const receipt = await request(method, {
         project_id: projectId,
         service,
         version,
         request_id: id,
         ...payload,
       });
+      if (method === "service.history.purge") {
+        if (receipt?.cancelled) return;
+        if (!receipt?.deleted || receipt.request_id !== id)
+          throw new Error("未收到删除回执，请刷新服务请求。");
+        setItems((current) => current.filter((item) => item.request_id !== id));
+        onHistoryDeleted?.(id);
+      }
       setCancel("");
       setRefresh((n) => n + 1);
     } catch (error) {
@@ -152,12 +167,10 @@ export function ServiceRequests({
       {items.map((item) => {
         const id: string = item.request_id;
         const prompt = item.interaction;
-        const active = ![
-          "completed",
-          "cancelled",
-          "failed",
-          "cancelling",
-        ].includes(item.status);
+        const finished = ["completed", "cancelled", "failed"].includes(
+          item.status,
+        );
+        const active = !finished && item.status !== "cancelling";
         const fields = Object.keys(prompt?.schema?.properties ?? {});
         const field = fields[0];
         const canReply =
@@ -173,12 +186,31 @@ export function ServiceRequests({
         const resultSlot = item.result ? slot("result") : undefined;
         return (
           <article key={id}>
-            <p>
-              <strong>
-                {prompt?.data?.title ?? item.progress?.title ?? id.slice(0, 8)}
-              </strong>{" "}
-              · {stages[item.status] ?? item.status} {item.progress?.stage}
-            </p>
+            <div className="actions service-request-heading">
+              <p>
+                <strong>
+                  {prompt?.data?.title ??
+                    item.progress?.title ??
+                    id.slice(0, 8)}
+                </strong>{" "}
+                · {stages[item.status] ?? item.status} {item.progress?.stage}
+              </p>
+              {finished && !selectedRequest && onHistoryDeleted && (
+                <button
+                  className="service-history-delete"
+                  type="button"
+                  title={`永久删除提交及其专属数据 ${id}`}
+                  disabled={busy}
+                  onClick={() =>
+                    void act("service.history.purge", id, {
+                      expected_revision: item.revision,
+                    })
+                  }
+                >
+                  删除
+                </button>
+              )}
+            </div>
             {showSubmission && item.input?.title ? (
               <p role="status">
                 已提交 {item.input.title} · {id}

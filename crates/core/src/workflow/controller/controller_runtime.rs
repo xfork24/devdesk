@@ -427,7 +427,7 @@ impl Engine {
             controller.epoch += 1;
             controller.status = "paused".into();
             controller.reason = if current {
-                "计划连续三次未通过校验，已暂停调度。请核对被拒请求和未完成目标，再补充指令或接管。"
+                "计划连续三次未通过校验，已暂停调度。请核对被拒请求和未完成目标，恢复经理后再补充指令，或直接接管。"
             } else {
                 "经理实例已换绑或移除，需要实际人类建立后继会话"
             }

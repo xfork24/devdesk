@@ -38,6 +38,15 @@ fn states(db: &Ledger) -> Vec<(String, u32)> {
 
 type Sent = (String, Vec<(String, String)>, Vec<u8>);
 
+#[test]
+fn idle_delivery_skips_writer_lock() {
+    let (_dir, mut db) = ledger();
+    let writer = rusqlite::Connection::open(db.read().0.path().unwrap()).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    db.read().0.busy_timeout(std::time::Duration::ZERO).unwrap();
+    assert_eq!(deliver_due(&mut db, &Fake::default()).unwrap(), 0);
+}
+
 #[derive(Default)]
 struct Fake {
     answers: RefCell<Vec<std::result::Result<u16, SendError>>>,

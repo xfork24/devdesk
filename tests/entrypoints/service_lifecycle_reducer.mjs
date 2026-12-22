@@ -387,7 +387,11 @@ test("delegated repairs, approvals and first use must identify the same accepted
     jobs: [job],
   });
   assert.equal(proof.effect.name, "handover.json");
-  const done = step(proof.state, { file_id: "handover" }).effect;
+  assert.equal(proof.progress.activity, "handover");
+  const finished = step(proof.state, { file_id: "handover" });
+  assert.equal(finished.progress.activity, "handover");
+  assert.equal(finished.progress.stage, "已交接");
+  const done = finished.effect;
   assert.equal(done.kind, "complete");
   assert.equal(done.result.package_digest, "new");
   assert.equal(done.result.first_use_ref, "order");

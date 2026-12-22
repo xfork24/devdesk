@@ -165,6 +165,10 @@ test("已有包保留业务草稿并从来源项目打开接入申请", async ({
   ).toBeVisible();
   await frame.getByLabel("事项名称").fill("打样登记");
   await frame.getByLabel("新增业务标识").fill("printing");
+  await frame.getByLabel("仓库方式").selectOption("reuse");
+  await frame
+    .getByLabel("GitHub 账号或组织 / 仓库名")
+    .fill("example-owner/production");
   await frame
     .getByLabel("平时怎么做", { exact: false })
     .fill("新增独立的打样登记，复用审批条件");

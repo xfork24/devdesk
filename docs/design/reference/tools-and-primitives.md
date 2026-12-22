@@ -86,6 +86,8 @@
 
 `spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform/platform_reads.rs)）。
 
+工作流步骤检查已声明的普通输出时，若 `structure_valid=true` 且平台已保存校验值，回执提供 `output_reference`。长稿可直接把这个对象放入 `outputs.<端口>`，例如 `{"result":{"spec_lint_digest":"<value_digest>"}}`。平台也兼容只包一层 `output_reference` 的引用，含其他同级字段的对象仍按普通交付值处理。同一执行才能取回该值，重试产生新执行后需要重新校验。最终回复仍须包含顶层 `status`、非空 `summary` 和 `outputs`，取回的内容仍按完整交付合同验收。内容检查报告按原格式提交。对象草稿的 JSON 语法错误会返回解析位置，修订后的草稿按实际参数重新检查。
+
 ### 配置查询与变更（9 个）
 
 > 副作用：查询返回配置与引用图；`preview` 计算影响；`apply` / `transfer` 持久化变更。授权重点：`configuration.read` / `preview` / `apply`。
@@ -112,7 +114,7 @@
 | `workflow.events.read` | [Read Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-events-read-v2.json) | 无（仍需运行上下文） |
 | `workflow.outputs.read` | [Read Workflow Outputs](../../../kernel/core/tools/builtin-tool-workflow-outputs-read-v3.json) | `ids`（支持 `pointer`、`offset`、`max_bytes` 分块） |
 | `workflow.execution.inspect` | [Inspect Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-inspect-v2.json) | `execution_id` |
-| `workflow.change.preview` | [Preview Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-preview-v4.json) | `changeset` |
+| `workflow.change.preview` | [Preview Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-preview-v4.json) | `changeset`。只读预演的错误记入调用历史，不计入连续三次提交失败的暂停条件，也不能重置已有失败次数。 |
 | `workflow.controller.wait` | [Wait for Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-controller-wait-v2.json) | `plan_revision_id`、`delivery_id`、`summary` |
 | `workflow.controller.notify` | [Notify Workflow Operators](../../../kernel/core/tools/builtin-tool-workflow-controller-notify-v2.json) | `plan_revision_id`、`interaction` |
 | `workflow.start` | [Start Workflow](../../../kernel/core/tools/builtin-tool-workflow-start-v4.json) | `workflow_ref`、`role_agent_bindings`、`expected_revision` |
@@ -129,7 +131,7 @@
 | `workflow.materials.import` | [Import Workflow Artifacts](../../../kernel/core/tools/builtin-tool-workflow-materials-import-v3.json) | `plan_revision_id`、`delivery_ref`、`value`、`source`、`expected_revision`、`control_version` |
 | `workflow.execution.reconcile` | [Reconcile Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-reconcile-v3.json) | `plan_revision_id`、`step`、`expected_revision`、`control_version`、`expected_step_revision`、`execution_id` |
 | `workflow.complete` | [Complete Workflow](../../../kernel/core/tools/builtin-tool-workflow-complete-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |
-| `workflow.segment.dispatch` | [Dispatch Workflow Segment](../../../kernel/core/tools/builtin-tool-workflow-segment-dispatch-v5.json) | `plan_revision_id`、`reason`、`steps`、`expected_revision`、`control_version` |
+| `workflow.segment.dispatch` | [Dispatch Workflow Segment](../../../kernel/core/tools/builtin-tool-workflow-segment-dispatch-v5.json) | `plan_revision_id`、`reason`、`steps`、`expected_revision`、`control_version`。显式启用 `complete_instance` 时须覆盖所有未结束节点。续派可省略已完成或跳过的节点，系统绑定其原执行编号，不授予重派权。收尾仍核验整体合同、证据和人审签署 |
 | `workflow.decision.request` | [Request Human Decision](../../../kernel/core/tools/builtin-tool-workflow-decision-request-v5.json) | `plan_revision_id`、`reason`、`operation`、`arguments`、`interaction`、`expected_revision`、`control_version` |
 | `workflow.rework.preview` | [Preview Workflow Rework](../../../kernel/core/tools/builtin-tool-workflow-rework-preview-v2.json) | `instance_id`、`plan_revision_id`、`rework` |
 

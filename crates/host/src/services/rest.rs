@@ -410,6 +410,25 @@ pub(crate) async fn download(
     out.unwrap_or_else(|e| problem::response(e, uri.path()))
 }
 
+// Acknowledgement is addressed by request alone. Its signed delivery
+// identity belongs in the body, unlike the file download path.
+pub(super) fn request_params(
+    method: &str,
+    mut body: Map<String, Value>,
+    h: &HeaderMap,
+) -> Result<Value> {
+    let file = if method == "service.acknowledge" {
+        body.remove("file_id")
+    } else {
+        None
+    };
+    let mut p = params(body, h, Some("command_id"))?;
+    if let Some(file) = file {
+        p["file_id"] = file;
+    }
+    Ok(p)
+}
+
 async fn request_command(
     app: Arc<App>,
     id: String,
@@ -419,7 +438,7 @@ async fn request_command(
     interaction: Option<String>,
 ) -> Result<Value> {
     let extra = body(&bytes)
-        .and_then(|b| params(b, &h, Some("command_id")))
+        .and_then(|b| request_params(method, b, &h))
         .map(|p| match interaction {
             Some(i) => with(p, "interaction_id", i),
             None => p,

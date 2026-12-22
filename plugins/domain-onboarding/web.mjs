@@ -217,19 +217,24 @@ function Inspection({ result }) {
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
 // A matter's entity type and the workflow it starts are versioned apart: the
-// onboarding:10 type (its schema) starts the onboarding:12 workflow.
-const unifiedType = "domain-onboarding.onboarding:10";
-const unifiedFlow = "domain-onboarding.onboarding:12";
+// onboarding:11 type (its schema) starts the onboarding:13 workflow.
+const unifiedType = "domain-onboarding.onboarding:11";
+const unifiedFlow = "domain-onboarding.onboarding:13";
 // Older matters keep running on their frozen workflow and stay listed.
 const unifiedTypes = [
   unifiedType,
+  "domain-onboarding.onboarding:10",
   "domain-onboarding.onboarding:6",
   "domain-onboarding.onboarding:5",
   "domain-onboarding.onboarding:4",
 ];
 // The workflow each type starts; older types started the workflow of their own name.
 const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
-const serviceEntries = [unifiedFlow, ...unifiedTypes];
+const serviceEntries = [
+  unifiedFlow,
+  "domain-onboarding.onboarding:12",
+  ...unifiedTypes,
+];
 const handoffType = "domain-onboarding.handoff:1";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
@@ -1724,6 +1729,7 @@ async function listRequests(request, projectId, service, live) {
     for (const entry of page.items)
       items.push({
         id: entry.request_id,
+        requestRevision: entry.revision,
         service,
         created_at: entry.created_at,
         data: {
@@ -1750,7 +1756,7 @@ async function listRequests(request, projectId, service, live) {
 }
 
 function Case({ request, scope, matter, refreshWork }) {
-  const { route, navigate, contribution, intakeServices, canRequest } =
+  const { route, navigate, contribution, intakeServices, canRequest, sidebar } =
     useDomain();
   const projectId = scope.project_id;
   const active = matter;
@@ -1760,6 +1766,8 @@ function Case({ request, scope, matter, refreshWork }) {
   const [choice, setChoice] = useState();
   const [history, setHistory] = useState([]);
   const [listError, setListError] = useState("");
+  const [deleting, setDeleting] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [creating, setCreating] = useState(!!route.params.from_domain);
   const [generation, resetForm] = useState(0);
   const [draft, setDraft] = useState();
@@ -1864,6 +1872,47 @@ function Case({ request, scope, matter, refreshWork }) {
       clearTimeout(timer);
     };
   }, [visible, tab, active?.execution, rev, projectId, scope.epoch, request]);
+  async function removeRequest(item) {
+    if (busy) return;
+    // Isolated pages confirm in the trusted shell. Inline pages confirm here.
+    if (
+      !sidebar &&
+      !window.confirm(
+        "永久删除「" +
+          item.data.title +
+          "」及其专属材料、流程、会话和交付记录？办理中的请求将先停止。已上线的业务、业务数据和仓库会保留。此操作无法撤销。",
+      )
+    )
+      return;
+    setBusy(true);
+    setDeleting(item.id);
+    setDeleteError("");
+    try {
+      const receipt = await request("domain.entity.purge", {
+        ...scope,
+        request_id: item.id,
+        request_title: item.data.title,
+        ...(item.service
+          ? { request_service: item.service, request_version: 1 }
+          : { type_ref: item.type_ref }),
+        expected_revision: item.service ? item.requestRevision : item.revision,
+        command_id: crypto.randomUUID(),
+      });
+      if (!receipt?.deleted || receipt.id !== item.id)
+        throw Error("未收到删除回执，请刷新后核对。");
+      setHistory((rows) => rows.filter((row) => row.id !== item.id));
+      if (draft?.id === item.id) setDraft(undefined);
+      await poll();
+    } catch (e) {
+      if (e.message !== "操作员取消授权") {
+        setDeleteError(e.message);
+        await poll();
+      }
+    } finally {
+      setBusy(false);
+      setDeleting("");
+    }
+  }
   async function open(item, create = false) {
     setError("");
     setBusy(true);
@@ -2280,6 +2329,7 @@ function Case({ request, scope, matter, refreshWork }) {
         ),
         listError &&
           h("p", { role: "alert" }, "部分服务请求暂时无法读取 · " + listError),
+        deleteError && h("p", { role: "alert" }, deleteError),
         !history.length &&
           choice !== undefined &&
           h("p", { className: "muted" }, "当前没有接入请求。"),
@@ -2311,23 +2361,38 @@ function Case({ request, scope, matter, refreshWork }) {
               item.summary,
             ),
             h(
-              "button",
-              {
-                disabled: busy,
-                onClick: () =>
-                  !item.execution && item.data.previous
-                    ? setDraft(item)
-                    : open(item),
-              },
-              ["done", "stopped"].includes(item.category)
-                ? "查看详情"
-                : item.execution ||
-                    item.service ||
-                    serviceFlows.includes(item.type_ref)
-                  ? "继续办理"
-                  : item.data.previous
-                    ? "核对关联修订"
-                    : "继续提交",
+              "div",
+              { className: "intake-nav" },
+              h(
+                "button",
+                {
+                  disabled: busy,
+                  onClick: () =>
+                    !item.execution && item.data.previous
+                      ? setDraft(item)
+                      : open(item),
+                },
+                ["done", "stopped"].includes(item.category)
+                  ? "查看详情"
+                  : item.execution ||
+                      item.service ||
+                      serviceFlows.includes(item.type_ref)
+                    ? "继续办理"
+                    : item.data.previous
+                      ? "核对关联修订"
+                      : "继续提交",
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "intake-remove",
+                  disabled: busy,
+                  title: "删除接入请求",
+                  onClick: () => removeRequest(item),
+                },
+                deleting === item.id ? "删除中…" : "删除",
+              ),
             ),
           ),
         ),

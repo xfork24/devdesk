@@ -9259,6 +9259,8 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
             json!({"delivery":{"summary":"private two"}}),
             json!({"delivery_ref":reference,"value":"[\"private three\"]"}),
             json!({"delivery":{"summary":"private four"}}),
+            json!({"delivery_ref":reference,"value":"{\"summary\":\"private five\""}),
+            json!({"delivery_ref":reference,"value":"{\"summary\":\"private six\", "}),
             json!({"delivery_ref":reference,"value":json!({}).to_string()}),
             json!({"delivery_ref":reference,"value":valid.to_string()}),
             json!({"delivery_ref":reference,"value":{}}),
@@ -9280,7 +9282,7 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
     );
     drive_platform_fixture(&e, 40);
     let receipts = harness.replies.lock().unwrap();
-    assert_eq!(receipts.len(), 8);
+    assert_eq!(receipts.len(), 10);
     for (i, r) in receipts.iter().take(4).enumerate() {
         assert!(!r.success);
         let error = &r.error.as_ref().unwrap()["error"];
@@ -9304,15 +9306,31 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
             "缺少必填字段 value"
         }));
     }
-    for (index, (receipt, expected_valid)) in receipts[4..]
+    for receipt in &receipts[4..6] {
+        let error = &receipt.error.as_ref().unwrap()["error"];
+        assert_eq!(error["code"], "schema_validation");
+        let message = error["message"].as_str().unwrap();
+        assert!(
+            message.contains("column") && !message.contains("private"),
+            "{message}"
+        );
+    }
+    for (index, (receipt, expected_valid)) in receipts[6..]
         .iter()
         .zip([false, true, false, true])
         .enumerate()
     {
-        assert!(receipt.success, "call {} failed: {receipt:?}", index + 4);
+        assert!(receipt.success, "call {} failed: {receipt:?}", index + 6);
         let body = receipt.structured_content.as_ref().unwrap();
         assert_eq!(body["structure_valid"], expected_valid);
         assert_eq!(body.get("transport_note").is_some(), index < 2);
+        assert_eq!(body.get("output_reference").is_some(), expected_valid);
+        if expected_valid {
+            assert_eq!(
+                body["output_reference"]["spec_lint_digest"],
+                body["value_digest"]
+            );
+        }
     }
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
 }

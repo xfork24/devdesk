@@ -59,21 +59,47 @@ export const asBox = (value: unknown): Box | undefined => {
 /** How a result is laid out: one table (an array of objects) with its
  * columns, the per-row lists that flag cells, an optional confidence list,
  * and the scalar fields the contract asks to show. */
-export function resultLayout(output: Row | undefined, ui?: ServiceUi) {
+export function resultLayout(
+  output: Row | undefined,
+  ui?: ServiceUi,
+  result?: Row,
+) {
   const props: Row = output?.properties ?? {};
   const hint = ui?.result ?? {};
+  const arrays = Object.keys(props).filter((key) => isObjectArray(props[key]));
   const confidence =
     hint.confidence ??
-    Object.keys(props).find(
-      (key) =>
-        isObjectArray(props[key]) &&
-        "confidence" in (props[key].items?.properties ?? {}),
-    );
-  const table =
-    hint.table ??
-    Object.keys(props).find(
-      (key) => isObjectArray(props[key]) && key !== confidence,
-    );
+    arrays.find((key) => {
+      const fields = props[key].items?.properties ?? {};
+      return ["row", "field", "confidence"].every((name) => name in fields);
+    });
+  // A response may include attachments and business rows in either order.
+  // Prefer the columns referenced by cell metadata, unless the service
+  // explicitly selected a table in its presentation contract.
+  const tables = arrays.filter((key) => key !== confidence);
+  const available = tables.filter(
+    (key) => Array.isArray(result?.[key]) && result[key].length,
+  );
+  const candidates = available.length ? available : tables;
+  const cells = confidence && result?.[confidence];
+  const fields = new Set<string>();
+  if (Array.isArray(cells)) {
+    for (const cell of cells)
+      if (typeof cell?.field === "string") fields.add(cell.field);
+  }
+  let table = hint.table;
+  if (!table && hint.view !== "fields") {
+    table = candidates.includes("rows") ? "rows" : candidates[0];
+    let best = 0;
+    for (const key of candidates) {
+      const columns = Object.keys(props[key].items?.properties ?? {});
+      const matches = columns.filter((column) => fields.has(column)).length;
+      if (matches > best) {
+        best = matches;
+        table = key;
+      }
+    }
+  }
   const item: Row = (table && props[table]?.items?.properties) ?? {};
   const flags = Object.keys(item).filter((key) => isStringList(item[key]));
   const columns =
@@ -90,55 +116,80 @@ export function resultLayout(output: Row | undefined, ui?: ServiceUi) {
   };
 }
 
-/** The request's input files as previewable images, cached per file so a
- * refresh neither downloads them again nor invalidates a shown image. */
-const previews = new Map<string, Promise<string | undefined>>();
-export function useInputPreviews(item: Row, request: Request, scope: Row) {
-  const inputs: Row[] = (item.files ?? []).filter(
-    (file: Row) => file.kind === "input",
-  );
-  const keys = inputs.map(
-    (file) => `${item.request_id}:${file.file_id}:${file.revision}`,
-  );
-  const [urls, setUrls] = useState<(string | undefined)[]>([]);
-  const signature = keys.join("|");
+/** Inferred columns follow the OCR service's cell order. Preserve extra
+ * business fields and explicit presentation hints. Do not duplicate the
+ * row number or expose a list of pending field names as a data column. */
+export function recordColumns(
+  rows: Row[],
+  inferred: string[],
+  cells: Map<string, CellInfo>,
+  explicit?: string[],
+) {
+  if (explicit) return explicit;
+  const order = new Set<string>();
+  for (const key of cells.keys()) {
+    const field = key.match(/^\d+:(.+)$/)?.[1];
+    if (field && inferred.includes(field)) order.add(field);
+  }
+  if (!order.size) return inferred;
+  for (const field of inferred) {
+    if (field === "row" && rows.every((v, i) => v?.row === i + 1)) continue;
+    if (
+      field === "pending_fields" &&
+      rows.every((v) => Array.isArray(v?.[field]))
+    )
+      continue;
+    order.add(field);
+  }
+  return Array.from(order);
+}
+
+/** Fetch just the selected file, even for rows beyond the first 64. Revoke
+ * the blob when leaving the row. A normal poll keeps the same reference. */
+export function useInputPreview(
+  item: Row,
+  request: Request,
+  scope: Row,
+  index: number,
+) {
+  const file = (item.files ?? []).filter((f: Row) => f.kind === "input")[index];
+  const signature = file
+    ? [scope.project_id, item.request_id, file.file_id, file.revision].join(":")
+    : "";
+  const [image, setImage] = useState<{ key: string; url: string }>();
   useEffect(() => {
+    if (!signature) return;
     let live = true;
-    void Promise.all(
-      inputs.slice(0, 64).map((file, i) => {
-        const key = keys[i];
-        if (!previews.has(key))
-          previews.set(
-            key,
-            request("bridge.service.preview", {
-              ...scope,
-              request_id: item.request_id,
-              file_id: file.file_id,
-              revision: file.revision,
-            }).then(
-              (preview) =>
-                String(preview?.media_type ?? "").startsWith("image/")
-                  ? URL.createObjectURL(
-                      new Blob([preview.bytes], { type: preview.media_type }),
-                    )
-                  : undefined,
-              () => {
-                previews.delete(key);
-                return undefined;
-              },
-            ),
-          );
-        return previews.get(key)!;
-      }),
-    ).then((found) => live && setUrls(found));
+    let url: string | undefined;
+    void request("bridge.service.preview", {
+      ...scope,
+      request_id: item.request_id,
+      file_id: file.file_id,
+      revision: file.revision,
+    }).then(
+      (preview) => {
+        if (!live || !String(preview?.media_type ?? "").startsWith("image/"))
+          return;
+        url = URL.createObjectURL(
+          new Blob([preview.bytes], { type: preview.media_type }),
+        );
+        setImage({ key: signature, url });
+      },
+      () => {
+        if (live) setImage(undefined);
+      },
+    );
     return () => {
       live = false;
+      if (url) URL.revokeObjectURL(url);
     };
-    // The signature names exactly these files and revisions; the request
-    // function and scope are stable for one mounted request view.
+    // The signature identifies the project, request, file and revision.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
-  return { urls, names: inputs.map((file) => String(file.name ?? "")) };
+  return {
+    name: file?.name,
+    url: image?.key === signature ? image.url : undefined,
+  };
 }
 
 /** Whether an interaction is a review of extracted records: its answer is a
@@ -183,8 +234,11 @@ export function recordsReview(interaction: Row, ui?: ServiceUi) {
     ...(interaction.data?.prefill?.[answer] ?? {}),
   };
   for (const key of Object.keys(prefill)) at(key).pending = true;
-  const columns: string[] =
-    ui?.interaction?.columns ??
-    Array.from(new Set(rows.flatMap((row: Row) => Object.keys(row ?? {}))));
+  const columns = recordColumns(
+    rows,
+    Array.from(new Set(rows.flatMap((row: Row) => Object.keys(row ?? {})))),
+    cells,
+    ui?.interaction?.columns,
+  );
   return { answer, rows: rows as Row[], columns, prefill, cells };
 }

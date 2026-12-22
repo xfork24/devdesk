@@ -200,6 +200,8 @@ test("切换领域时恢复各自上次选择的项目", async ({ page, kernel }
   };
   const software = await createProject("software-development", "工程项目");
   const intake = await createProject("intake-register", "来件登记");
+  // A sole project opens automatically. Use two to test explicit selection and clearing.
+  await createProject("intake-register", "其他来件");
   const sidebar = page.locator("aside.sidebar");
   const currentProject = sidebar.getByLabel("当前项目");
   const selectDomain = (domain: string) =>

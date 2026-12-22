@@ -260,19 +260,34 @@ pub(super) fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                             .is_some_and(|v| !v.is_null())
                     })
                 },
-            "试装样例须独立（输入、提交文件与交互答复不能全部相同），正例应覆盖所有核验字段，拒绝样例不得有产物",
+            "试装样例须独立（同一服务允许用不同预期验证连续重交），正例应覆盖所有核验字段，拒绝样例不得有产物",
         )?;
     }
     Ok(())
 }
 
-/// Two cases are the same trial only when they submit the same input, the same
-/// files and the same answers (to the same entry): a service that takes files
-/// is tried with different files under one input.
+/// A stateful service can require an identical second submission, e.g. to
+/// exercise a daily sequence. This exception is for a later regression with
+/// different expected data, never for a holdout or a duplicate positive.
 fn same_submission(a: &Value, b: &Value, service: bool) -> bool {
+    if service
+        && a["kind"] == "positive"
+        && b["kind"] == "regression"
+        && a["expected"].as_object().is_some_and(|fields| {
+            fields
+                .iter()
+                .any(|(key, first)| b["expected"].get(key).is_some_and(|next| first != next))
+        })
+    {
+        return false;
+    }
     a["input"] == b["input"]
         && a["files"] == b["files"]
         && a["responses"] == b["responses"]
+        && !(service
+            && a["interaction_mode"].is_string()
+            && b["interaction_mode"].is_string()
+            && a["interaction_mode"] != b["interaction_mode"])
         && (!service || a["entry"] == b["entry"])
 }
 /// Items in this change marked `method=platform`: a capability L0/L1 lacks.
@@ -1981,6 +1996,19 @@ mod tests {
         assert!(validate_cases(&plan, false).is_err());
         plan["cases"][2]["responses"] = json!([{"role":"reviewer","action":"confirm","answer":{}}]);
         validate_cases(&plan, false).unwrap();
+    }
+
+    #[test]
+    fn a_service_can_test_the_next_identical_submission_without_a_dummy_field() {
+        let first = json!({"kind":"positive","input":{},"expected":{"sequence":"01"}});
+        let mut next = json!({"kind":"regression","input":{},"expected":{"sequence":"02"}});
+        assert!(!same_submission(&first, &next, true));
+        assert!(same_submission(&first, &next, false));
+        next["kind"] = json!("holdout");
+        assert!(same_submission(&first, &next, true));
+        next["kind"] = json!("regression");
+        next["expected"] = first["expected"].clone();
+        assert!(same_submission(&first, &next, true));
     }
 
     #[test]

@@ -453,6 +453,7 @@ impl InvocationContext {
                 | "orchestration.takeover"
                 | "domain.project.remove"
                 | "domain.entity.purge"
+                | "service.history.purge"
                 | "role.revise"
                 | "conversation.confirm_rules"
                 | "proposal.adopt"

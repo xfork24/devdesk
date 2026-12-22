@@ -17,7 +17,7 @@ import type { SandboxState } from "../sdk/sandbox-runtime";
 import { SidebarControls } from "../sdk/domain-sidebar";
 import { readSidebarMenu, type SidebarMenu } from "../sdk/sidebar-model";
 import { ExtensionNavigation } from "../sdk/workbench-layout";
-import { message, rpc } from "./workbench-domain";
+import { confirmServiceHistoryDelete, message, rpc } from "./workbench-domain";
 import { directoryEvents, projectEvents, sharedEvents } from "./shared-events";
 
 type Lease = {
@@ -146,11 +146,22 @@ async function bridgeRpc(
     const command = JSON.stringify(params, null, 2);
     if (command.length > 8192)
       throw new RpcError("invalid_params", "操作内容过长，请在受信工作区处理");
+    if (method === "service.history.purge") {
+      if (!confirmServiceHistoryDelete(params)) return { cancelled: true };
+      return bridgeRpc(lease, method, params, signal, true);
+    }
     const prompt =
-      method === "domain.entity.purge" &&
-      typeof params.root_instance_id === "string"
-        ? `永久删除工作及其专属会话、交付和关联业务数据？此操作无法撤销。\n项目 ${params.project_id}\n执行 ${params.root_instance_id}`
-        : `授权领域操作\n\n${method}\n${command}`;
+      method === "domain.entity.purge" && typeof params.request_id === "string"
+        ? `永久删除「${String(params.request_title || params.request_id)
+            .replace(/[\r\n]/g, " ")
+            .slice(
+              0,
+              120,
+            )}」？\n办理中的请求将先停止。专属材料、流程、会话、审批和交付记录将被清除，无法撤销。删除后无法再从原单追溯审批。\n已上线的业务、业务数据和仓库会保留。\n项目 ${params.project_id}\n请求 ${params.request_id}`
+        : method === "domain.entity.purge" &&
+            typeof params.root_instance_id === "string"
+          ? `永久删除工作及其专属会话、交付和关联业务数据？此操作无法撤销。\n项目 ${params.project_id}\n执行 ${params.root_instance_id}`
+          : `授权领域操作\n\n${method}\n${command}`;
     if (!window.confirm(prompt))
       throw new RpcError("permission_denied", "操作员取消授权");
     return bridgeRpc(lease, method, params, signal, true);
@@ -343,7 +354,8 @@ export function DomainSandboxHost({
             AbortSignal.any([
               controller.signal,
               AbortSignal.timeout(
-                data.method === "domain.entity.purge"
+                data.method === "domain.entity.purge" ||
+                  data.method === "service.history.purge"
                   ? 300_000
                   : binary
                     ? 180_000

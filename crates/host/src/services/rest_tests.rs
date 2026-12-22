@@ -682,3 +682,22 @@ async fn rest_submit_get_and_problems_share_the_rpc_dispatcher() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn rest_acknowledgement_takes_a_file_from_the_body_but_never_the_request() -> Result<()> {
+    let mut h = HeaderMap::new();
+    h.insert("idempotency-key", "receipt-1".parse().unwrap());
+    let body = rest::body(br#"{"file_id":"output","revision":1,"sha256":"digest"}"#)?;
+    let p = rest::request_params("service.acknowledge", body.clone(), &h)?;
+    assert_eq!(
+        p,
+        json!({"file_id":"output","revision":1,"sha256":"digest","command_id":"receipt-1"})
+    );
+    assert!(rest::request_params("service.cancel", body.clone(), &h).is_err());
+    for k in ["project_id", "request_id", "service", "version"] {
+        let mut other = body.clone();
+        other.insert(k.into(), json!("other"));
+        assert!(rest::request_params("service.acknowledge", other, &h).is_err());
+    }
+    Ok(())
+}

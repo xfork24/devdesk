@@ -361,6 +361,17 @@ main {
   gap: var(--devdesk-space-4);
   flex-wrap: wrap;
 }
+.service-request-heading {
+  justify-content: space-between;
+}
+.service-request-heading .service-history-delete {
+  color: #ac3636;
+  border-color: #e9caca;
+}
+.service-request-heading .service-history-delete:hover:not(:disabled) {
+  background: #fff2f2;
+  border-color: #cc7474;
+}
 .actions:has(> label) {
   align-items: flex-end;
   gap: var(--devdesk-space-6) var(--devdesk-space-8);

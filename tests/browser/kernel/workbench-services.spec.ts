@@ -146,3 +146,78 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
   await expect(summary.getByRole("button", { name: "查看详情" })).toBeVisible();
   expect(failures).toEqual([]);
 });
+
+test("按接入请求确认删除，取消确认不改数据，刷新后保留同名的另一单", async ({
+  page,
+  kernel,
+}) => {
+  const invoke = async (method: string, params: object = {}) => {
+    const reply = await kernel.rpc(method, params);
+    expect(reply.error).toBeUndefined();
+    return reply.result!;
+  };
+  const domain_id = "domain-onboarding";
+  const { epoch } = await invoke("query.domain.active", { domain_id });
+  const { id: project_id } = await invoke("domain.project.create", {
+    domain_id,
+    epoch,
+    title: "test-services",
+    command_id: crypto.randomUUID(),
+  });
+  const scope = { project_id, service: "domain-onboarding.intake", version: 1 };
+  const create = async () =>
+    (
+      await invoke("service.submit", {
+        ...scope,
+        request_key: crypto.randomUUID(),
+        interaction_mode: "interactive",
+        input: { title: "同名事项", request: "核对一份登记表" },
+      })
+    ).request_id;
+  const keep = await create();
+  const remove = await create();
+  const list = async () =>
+    (await invoke("service.list_requests", scope)).items as {
+      request_id: string;
+      status: string;
+    }[];
+  await expect
+    .poll(
+      async () =>
+        (await list()).filter((item) => item.status === "waiting_interaction")
+          .length,
+    )
+    .toBe(2);
+  await page.goto("/?domain=" + domain_id + "&project_id=" + project_id);
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  const rows = frame.locator(".intake-summary");
+  await expect(rows).toHaveCount(2);
+  await expect(
+    page.getByLabel("当前项目").locator("option:checked"),
+  ).toHaveText("test-services");
+  const button = rows
+    .first()
+    .getByRole("button", { name: "删除", exact: true });
+  const confirm = async (accept: boolean) => {
+    const question = page.waitForEvent("dialog");
+    const click = button.click();
+    const dialog = await question;
+    const message = dialog.message();
+    if (accept) await dialog.accept();
+    else await dialog.dismiss();
+    await click;
+    expect(message).toContain("无法撤销");
+    expect(message).toContain(String(remove));
+  };
+  await confirm(false);
+  await expect(button).toBeEnabled();
+  expect(await list()).toHaveLength(2);
+  await confirm(true);
+  await expect(rows).toHaveCount(1, { timeout: 30000 });
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  expect((await list()).map((item) => item.request_id)).toEqual([keep]);
+  await expect(
+    frame.getByRole("heading", { name: "接入请求 · 1" }),
+  ).toBeVisible();
+});

@@ -10,6 +10,23 @@ from uuid import uuid4
 from inputs import Invalid, digest, get_input, require
 
 
+def trial_mode(sample, modes):
+    if "interaction_mode" in sample:
+        return sample["interaction_mode"]
+    if sample.get("responses") and "interactive" in modes:
+        return "interactive"
+    return "none" if "none" in modes else modes[0]
+
+
+def trial_seconds(manifest, key):
+    # service.describe hides material permissions. Use the installed manifest.
+    # A single L1 recognition call has a 68 s budget including model load.
+    for service in manifest.get("services", []):
+        if (service["id"], service["version"]) == key:
+            if "recognize" in service.get("materials", []):
+                return 100
+    return 40
+
 
 def page_cell_problems(value, files):
     """Cells the platform page draws on images[file]: every cell with a
@@ -192,20 +209,17 @@ class ServiceClient:
                 )
         return actual
 
-    def exercise(self, admin, sample, capture, first=None):
+    def exercise(self, admin, sample, capture, first=None, *, timeout=40):
         self.operations = []
         described = self.call("describe")
         require(described["id"] == self.scope["service"], "隔离服务目录不匹配")
-        # A case runs in its own mode when it names one; otherwise in a mode the
-        # service actually offers ("none" when it does), never in one it refuses.
+        # A signed answer requires an interaction even on a dual-mode service.
         modes = described.get("modes") or ["none"]
         args = {
             "request_key": uuid4().hex,
             "input": sample["input"],
             "files": [self.upload(f) for f in sample.get("files", [])],
-            "interaction_mode": sample.get(
-                "interaction_mode", "none" if "none" in modes else modes[0]
-            ),
+            "interaction_mode": trial_mode(sample, modes),
         }
         created = self.call("submit", **args)
         require(
@@ -213,7 +227,7 @@ class ServiceClient:
             "试装请求未绑定原候选或重放不一致",
         )
         request_id = created["request_id"]
-        until = time.monotonic() + 40
+        until = time.monotonic() + timeout
         replies = list(sample.get("responses", []))
         while True:
             row = self.call("get", request_id=request_id)
@@ -225,7 +239,7 @@ class ServiceClient:
                 require(not cells, "试装交互数据的图片序号不符：" + "；".join(cells[:3]))
                 require(
                     replies
-                    and replies[0]["role"] in ("reviewer", "approver")
+                    and replies[0]["role"] in ("requester", "reviewer", "approver")
                     and replies[0]["role"] == task["role"],
                     "缺少约定的试装答复",
                 )
@@ -237,7 +251,10 @@ class ServiceClient:
                     + " 不属于 "
                     + str(task.get("actions", [])),
                 )
-                responder = ServiceClient(admin, self.target, self.scope, task["role"])
+                # Owner-bound interactions must use the exact submitting grant.
+                responder = self if task["role"] == "requester" else ServiceClient(
+                    admin, self.target, self.scope, task["role"]
+                )
                 responder.call(
                     "respond",
                     request_id=request_id,
@@ -248,7 +265,8 @@ class ServiceClient:
                     answer=response["answer"],
                     sha256=task["data"].get("sha256"),
                 )
-                self.operations.extend(responder.operations)
+                if responder is not self:
+                    self.operations.extend(responder.operations)
             require(time.monotonic() < until, "试装服务超时", request_id)
             time.sleep(0.15)
         require(
@@ -264,6 +282,7 @@ class ServiceClient:
             "request_id": request_id,
             "project": self.scope["project_id"],
             "operations": self.operations,
+            "interaction_mode": args["interaction_mode"],
             "input": sample["input"],
             "expected": sample["expected"],
             "kind": sample["kind"],
@@ -380,7 +399,10 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
         )
         try:
             cases.append(
-                services[key].exercise(admin, sample, capture, first if same else None)
+                services[key].exercise(
+                    admin, sample, capture, first if same else None,
+                    timeout=trial_seconds(manifest, key),
+                )
             )
         except Invalid as error:
             # Name the public case, so the implementer can find it in the signed criteria.
