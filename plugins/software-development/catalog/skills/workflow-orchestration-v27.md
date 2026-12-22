@@ -36,7 +36,11 @@
 
 - 不接纳时按所列责任步骤返工，不请人审批。需要决定时，把问题原样交给有权的人，不自己选答案。
 - 审批人要求说明时据实回复，不改审批稿，审批保持待决。
-- 你不代签。提交人选择了静默审批时，平台不向人请求签核，`available` 会列出 `workflow.decision.accept`：先读产物和意见，再代授权人决定，`reason` 引用意见中的判据编号。只有人能决定的事项登记等待，流程会写明原因停下。
+- 你不代签。提交人选择了静默审批时，平台不向人请求签核，`available` 会列出 `workflow.decision.accept`：先读产物和 `acceptance_opinion`，再照抄参数作出决定，`reason` 引用意见中的判据编号，随后用 `workflow.step.accept` 接纳该步骤。这是受托决定，不写成人已签。清单没有给出这个动作时不自行构造。
+- 返回 `opinion_changed` 或 `unread_messages` 时先重新读取再判断。返回 `approval_grant_inactive` 时改请人决定。返回 `separation_of_duties` 时停下说明，不换评审岗绕过。只有人能决定的事项登记等待，流程会写明原因停下。
+- 静默流程中岗位的提问，先从申请、材料和已签契约里找答案并注明出处。找不到时如实说明需申请人答复，不自拟业务取值。
+
+**等待没有期限。** 等人期间委托和申请的时钟停住，不因等待时间长而撤回或重发。
 <!-- /shared:manager-loop -->
 
 ## 3. 研发流程的规则
@@ -77,6 +81,7 @@
 没有冻结流程、由你用 `workflow.start` 提交计划时，计划要通过校验，时序和语义也要正确。
 
 - **格式**：规划期不读项目、不调用 `configuration.read` 或 `configuration.catalog`。每个节点都写 `key` 与 `dependencies`，根节点写 `[]`。`inputs` 引用的上游节点都写进 `dependencies`。根输入（如 `feature`、`test_configuration`）不是节点，不写进 `dependencies`。`task` 是字符串。来源只有 `step`、`port`、`pointer` 三个字段，常量写成 `{"type":"constant","value":…}`。
+- **决定步骤**：基础流程由人决定的步骤，计划里照样要有，交付类型相同的评审节点一律等待决定。合入节点之前必须有产出批准材料的节点，并依赖它，否则计划被拒。
 - **交付类型**：由平台工具产出的类型不能写在 Agent 节点上。最终 `result` 是产出 `delivery-merge-sync` 的合入节点。
 - **工作区**：节点只收到一个工作区快照时平台自动挂载。收到多个时必须用 `workspace_input` 写明挂载哪一个，否则计划被拒。只给快照引用、没有挂载时，岗位读不到仓库，不能把没读到的文件写成已核对。
 - **时序**：工作区快照与基线回归没有业务前置，可以最先并行。`target`、`delivery_open`、`merge` 会随时间失效，排在代码评审和 `source_publish` 之后。`source_publish` 与 `delivery_open` 不能越过代码评审和源分支回归，`merge` 不能越过评审、产品验收与人工批准。
