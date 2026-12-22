@@ -2,6 +2,8 @@
 
 本页对应单 Host 的 [服务实现](../../../crates/host/src/services/mod.rs)、[包清单](../../../schemas/domain-package.schema.json)和[独立网站示例](../../../tests/fixtures/domain-services/site/server.py)。整体职责见[领域平台](../domain-platform.md)。协议号、包版本与服务版本各自独立。以下按 JSON-RPC 2.0（`POST /rpc`，请求带 `id`）写。对外应用也可以只用 HTTP，见[REST 绑定](#rest-绑定)；两种绑定走同一个处理入口，结果一样。
 
+服务包在独立仓库实现服务及契约，用 `businesses[].services` 声明业务与版本。Host 可在未加载 Web 资源时独立受理 API 请求。平台的[通用服务页面](service-page.md)也使用这套契约。仅调整页面无需重发服务包。
+
 ## 发布和身份
 
 1. 管理员安装并激活经过审查的领域 ZIP，创建或选择属于该领域的项目。核对受管 SDK、项目的 L1 配置与授权。正式 Host 需要将 `DEVDESK_SDK` 指到解压的 SDK 根目录，并用 `DEVDESK_PYTHON` 指定装好材料依赖的 Python。

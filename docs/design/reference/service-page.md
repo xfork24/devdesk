@@ -2,17 +2,16 @@
 
 平台为每个领域服务提供一个标准页面。页面由服务的公开契约（`service.describe`）驱动，领域包不需要为服务手写页面。
 
-对以业务服务为首页的领域包，点击侧栏包名可查看已接入服务。包名下只列服务名称。点击服务名称或总览中的「进入服务」都会打开同一个标准页面。工作台优先沿用当前标签页中该领域的有效项目，只有一个项目时自动选中。存在多个项目且尚未确定项目时，在服务页选择一次。点击包名可返回总览。
+对只交付服务和契约的领域包，点击侧栏包名可查看已接入服务。包名下只列服务名称。点击服务名称或总览中的「进入服务」都会打开同一个标准页面。工作台优先沿用当前标签页中该领域的有效项目，只有一个项目时自动选中。存在多个项目且尚未确定项目时，在服务页选择一次。点击包名可返回总览。
 
-实现：`web/src/kit/ServiceWorkbench.tsx`（页面）、`ServiceRequests.tsx`（请求列表）、`ServiceViews.tsx`（标准视图）、`ServiceDecision.tsx`（通用作答）；外壳接入在 `web/src/core/DomainWorkbench.tsx`。包内若需要同一页面，用 `devdesk-domain service-page` 生成（见下文“包内页面”）。
+实现：`web/src/kit/ServiceWorkbench.tsx`（页面）、`ServiceRequests.tsx`（请求列表）、`ServiceViews.tsx`（标准视图）、`ServiceDecision.tsx`（通用作答）；外壳接入在 `web/src/core/DomainWorkbench.tsx`。总览、服务路由和项目选择均由平台负责。
 
-## 三层
+## 展示方式
 
 | 层 | 写什么 | 适用 |
 |---|---|---|
 | 0 自动 | 什么都不写，只靠契约 | 大多数服务 |
 | 1 提示 | 服务契约里的 `ui`，只是数据 | 需要标签、字段顺序、视图选择 |
-| 2 区块 | `ui.slots` 把一个区块交给包内贡献 | 标准视图表达不了的交互（框选、绘图、多步向导） |
 
 ### 第 0 层：按契约自动生成
 
@@ -40,8 +39,7 @@
   "files": {"label": "打桩记录图片", "accept": ["image/png"]},
   "result": {"view": "table", "table": "rows", "confidence": "confidences",
              "flags": {"pending_review": "待复核", "unchecked": "待核"}, "threshold": 0.9},
-  "interaction": {"view": "records", "rows": "rows", "cells": "keys"},
-  "slots": {"interaction": {"contribution": "<包内贡献 id>"}}
+  "interaction": {"view": "records", "rows": "rows", "cells": "keys"}
 }
 ```
 
@@ -58,7 +56,9 @@
 | `interaction.view` | `records`（记录复核网格）或 `form`（通用表单） |
 | `interaction.rows` / `cells` / `columns` | 交互数据里行数组、待确认格列表的字段名，网格列 |
 
-### 第 2 层：区块
+### 兼容已有定制工作台
+
+以下仅适用于已经提供界面贡献的包。新接入的服务通过契约描述展示方式，不交付区块代码。
 
 `ui.slots.result` 或 `ui.slots.interaction` 把该区块交给本包的一个界面贡献（`contribution` 必须在本包 `ui/contributions.json` 声明，Host 安装时检查）。外壳在包沙箱中渲染该贡献，路由参数带 `slot`、`request_id`、`service`、`version`；组件用 `useDomain().request` 调服务接口（`service.get`、`service.respond` 等）自行读写该请求，不能绕过服务契约。区块属于服务契约，须在 H1 中签署。
 
@@ -89,12 +89,12 @@
 
 其他交互按通用表单作答，同样读取 `data.prefill` 作为初值。
 
-## 包内页面
+## 平台入口
 
-签了工作台页面（`frontend` 为 `workbench` 或 `internal`）的委托，验收标准带 `verification.page = "standard"`：业务入口必须是标准服务页面，在包目录运行
+业务清单用 `businesses[].services` 引用服务 id 和版本。Host 只投影具有处理器的公开服务。平台读取激活目录，在 `?domain=<包名>&view=overview` 展示服务，通过 `view=service:<服务 id>@<版本>` 打开通用页面。服务包无需业务 `entry`、顶层 `ui`、页面资产和页面专用权限。
 
 ```bash
 devdesk-domain service-page <包目录> [--service <服务 id>]
 ```
 
-生成 `ui/web/service.mjs`、页面贡献与首页绑定。两侧试运行器逐字比对页面模板，并核对页面指向已签服务与版本。该页面与外壳侧边栏中的标准页面是同一组件。
+该命令只打印相对链接，服务不唯一时需指定服务。工作台验收按 `verification.page = "platform"` 核对激活目录并调用服务。历史委托的 `standard` 保留只读模板校验。已有专用工作台继续由原绑定打开。

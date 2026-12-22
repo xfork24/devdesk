@@ -179,6 +179,21 @@ export function auditSuccessor(before, candidate, extension) {
   };
 }
 
+// Older managed builds added a service binding and a directory around it.
+// Only retire that pair together. Other workbenches retain their home.
+function generatedServiceHome(pkg, target) {
+  const { id, businesses, ui } = pkg.manifest;
+  const previous = businesses.find((b) => b.id === target);
+  const bindings = ui?.targets?.flatMap((t) => t.bindings) ?? [];
+  const directory = home(pkg);
+  return previous?.entry === "ui/web/service.mjs" &&
+    bindings.length === 2 &&
+    directory?.contribution === id + ".business-directory" &&
+    directory.entry === "ui/web/devdesk-workspace.mjs" &&
+    bindings.some((b) => b.entry === previous.entry && !b.home &&
+      previous.services.some((s) => b.contribution === s.id + ".workbench"));
+}
+
 // Preserve all previous versions, including their permissions. A different
 // implementation can service an existing contract only on an explicit edit.
 function auditServices(before, candidate, extension) {
@@ -204,6 +219,8 @@ function auditServices(before, candidate, extension) {
     "变更意图、原业务或基线不匹配",
   );
   const business = b.businesses.find((item) => item.id === target);
+  const retireHome = modify && !b.ui && !business?.entry &&
+    generatedServiceHome(before, target);
   const owns = (service) =>
     business.services.some(
       (ref) => ref.id === service.id && ref.version === service.version,
@@ -211,7 +228,7 @@ function auditServices(before, candidate, extension) {
   requireThat(
     business &&
       (!extension?.services || equal(business.services, extension.services)) &&
-      (!home(before) ||
+      (!home(before) || retireHome ||
         home(candidate)?.contribution === home(before).contribution),
     "未保留原入口或签署的服务",
   );
@@ -222,7 +239,7 @@ function auditServices(before, candidate, extension) {
         (modify &&
           old.id === target &&
           old.id === next.id &&
-          old.entry === next.entry &&
+          (retireHome || old.entry === next.entry) &&
           old.services.every(owns)),
       "未保留原业务和服务 " + old.id,
     );

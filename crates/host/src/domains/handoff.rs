@@ -355,36 +355,6 @@ mod build {
     // Preview and final packaging execute the same SDK against separately
     // exported immutable trees. Only the synchronized result may be signed.
     /// Runs the SDK trial runner on a candidate and returns its raw reply.
-    /// The standard service page is the platform's: generated here, in the
-    /// managed build, from the signed service with the SDK's own generator. An
-    /// implementer needs no SDK for it, and both sides compare the same bytes.
-    fn standard_service_page(package: &Path, service: &str) -> Result<()> {
-        let sdk = sdk_root()?;
-        let mut cmd = Command::new("node");
-        cmd.env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .current_dir(&sdk)
-            .arg("--permission")
-            .arg(format!("--allow-fs-read={}", sdk.display()))
-            .arg(format!("--allow-fs-read={}", package.display()))
-            .arg(format!("--allow-fs-write={}", package.display()));
-        for item in ["schemas", "kernel"] {
-            for available in sdk.ancestors().take(3).map(|dir| dir.join(item)) {
-                cmd.arg(format!("--allow-fs-read={}", available.display()));
-                if available.exists() {
-                    break;
-                }
-            }
-        }
-        cmd.arg(sdk.join("cli/devdesk-domain.mjs"))
-            .arg("service-page")
-            .arg(package)
-            .arg("--service")
-            .arg(service);
-        execute(cmd, vec![], 64 * 1024)?;
-        Ok(())
-    }
-
     fn run_trial(request: &Value) -> Result<Value> {
         let sdk = sdk_root()?;
         let root = request["archive"]
@@ -436,13 +406,6 @@ mod build {
                 .map_err(storage)?;
         proof["build"] = json!({"command":["devdesk-domain","build",directory,"--out","package.zip"],
                 "sdk_version":release["version"], "catalog_sha256":MaterialRef::digest(&fs::read(sdk.join("catalog.json")).map_err(storage)?)});
-        if ticket["request"]["entry"] == SERVICE_ENTRY
-            && acceptance::criteria(ticket)?["verification"]["page"] == "standard"
-        {
-            let criteria = acceptance::criteria(ticket)?;
-            let service = value(&criteria["service"], "id")?;
-            standard_service_page(&tree.join(directory), service)?;
-        }
         if ticket["request"]["entry"] == SERVICE_ENTRY {
             // Stamp only the private export, after proving the actual merge.
             // A commit cannot include its own future hash.

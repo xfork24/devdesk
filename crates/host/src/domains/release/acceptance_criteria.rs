@@ -64,12 +64,12 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
     let page = matches!(signed["frontend"].as_str(), Some("internal" | "workbench"));
     let mut out = json!({
         "package_id": h1["blueprint"]["domain"],
-        "business": {"id": field("business_id"), "entry": if page { "required" } else { "none" }},
+        "business": {"id": field("business_id"), "entry": "none"},
         "service": service_block(field("service"), field("version"), &signed["delivery_modes"], schema),
         "requires_rpc": signed["requires_rpc"].as_array().cloned().unwrap_or_default(),
     });
     match h1.get("extension") {
-        None => out["first_package"] = json!({"businesses": 1, "has_ui": page}),
+        None => out["first_package"] = json!({"businesses": 1, "has_ui": false}),
         // R10: a change to an existing package leaves every other service of the
         // baseline exactly as it was. Both sides read the baseline's per-service
         // digests from the archive with this digest when they check.
@@ -91,10 +91,11 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
         if let Some(cases) = tests["cases"].as_array_mut() {
             cases.retain(|case| case["kind"] != "holdout");
         }
-        // A signed page is the platform's standard service page for the
-        // signed service; the trial runner checks it on both sides.
+        // Platform navigation is verified through the active service directory.
+        // Only old, already frozen tickets can carry the package-page marker.
+        tests.as_object_mut()?.remove("page");
         if page {
-            tests["page"] = json!("standard");
+            tests["page"] = json!("platform");
         }
         out["verification"] = tests;
     }
@@ -347,13 +348,16 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_page_is_the_standard_service_page() {
-        let workbench = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
-            "frontend":"workbench","delivery_modes":["none"]}));
-        assert_eq!(
-            state(&workbench).unwrap()["verification"]["page"],
-            "standard"
-        );
+    fn a_platform_page_needs_only_the_public_business_binding() {
+        for frontend in ["workbench", "internal"] {
+            let workbench = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
+                "frontend":frontend,"delivery_modes":["none"]}));
+            let criteria = state(&workbench).unwrap();
+            assert_eq!(criteria["verification"]["page"], "platform");
+            assert_eq!(criteria["business"]["entry"], "none");
+            assert_eq!(criteria["first_package"]["has_ui"], false);
+            assert_eq!(criteria["requires_rpc"], json!([]));
+        }
         let headless = signed(json!({"service":"demo.s","version":1,"business_id":"demo",
             "frontend":"headless","delivery_modes":["none"]}));
         assert!(

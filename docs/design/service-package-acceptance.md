@@ -17,13 +17,15 @@
 | R1 | 包 `id` 等于 `package_id` |
 | R2 | 存在已签 id 和版本的服务；`handler` 是字符串；`internal` 不为 `true` |
 | R3 | 服务 `modes` 与已签交付模式集合相同 |
-| R4 | 存在已签业务并列出该服务；业务有 `entry` 当且仅当前端为 `internal` 或 `workbench` |
+| R4 | 已签业务列出该服务和版本，省略业务 `entry`。处理器的运行时入口仍须登记 |
 | R5 | `input_schema`、`output_schema` 等于已签（忽略 `description`、`title`、`$comment`、`examples` 和 `required` 的顺序） |
 | R6 | `materials`、`dependencies`、`operations`、`resources`、`min_files`、`max_files` 等于已签（文件数缺省按 0） |
 | R7 | `requires.rpc` 与已签 `requires_rpc` 集合相同 |
-| R8 | 首次交付：只有一个业务、只有已签服务，`has_ui` 与前端一致 |
+| R8 | 首次交付只有一个业务和已签服务，`has_ui=false`，不包含顶层 `ui` 或 `ui/` 文件 |
 | R9 | 验收用例 `verification.cases`（正例、反例、回归）和首单 `first` 全部通过：正例 `expected` 字段逐字相等，反例失败且错误信息包含 `reason` 原文 |
 | R10 | 修改已有包时（`unchanged_services`）：基线包（`baseline_digest`）里除 `changed` 以外的每个服务都还在，`services[]` 条目逐字不变（契约摘要相同）；它若有自己的模块（`services/<服务>/handler.mjs`），模块路径和字节也不变（代码摘要相同）。旧包里共用 `runtime/worker.mjs` 的服务只比对契约 |
+
+对于 `workbench` 和 `internal`，Host 在委托时写入 `verification.page = "platform"`。试装激活候选后，验收器核对 `query.domain.active` 返回的包摘要、业务标识、服务和版本，确认其可从平台目录进入，再通过服务接口执行 R9。候选核验和委托方构建都不写入页面，不因导航要求业务声明 `query.workspace`。历史委托按已冻结条件核验。
 
 R10 的基线摘要由两侧各自在核对时从基线归档读出（`DomainPackages::service_manifest_against`），验收标准里只写基线摘要和被修改的服务，不写摘要值。
 

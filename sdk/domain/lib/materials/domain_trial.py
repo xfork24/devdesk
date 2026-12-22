@@ -2,7 +2,6 @@
 
 import base64
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -13,23 +12,21 @@ from inputs import Invalid, digest, require
 from trial import isolated_host
 
 
-def standard_page(archive, manifest, verification):
-    """A signed workbench page is the SDK's standard service page for the
-    signed service: the template verbatim, then one line naming the service.
-    Both sides run this same check, so the rule is the same on both."""
+def legacy_standard_page(archive, manifest, verification):
+    """Read-only compatibility for tickets frozen before platform navigation."""
     business = next(
         (b for b in manifest.get("businesses", []) if b.get("id") == verification["business_id"]),
         None,
     )
     require(business and business.get("entry"), "签署了工作台页面，但业务没有页面入口")
     text = archive.read(business["entry"]).decode("utf-8")
-    template = (Path(os.environ["DEVDESK_SDK"]) / "lib" / "service-page.mjs").read_text("utf-8")
+    template, separator, suffix = text.rpartition("\nconst service = ")
     require(
-        text.startswith(template),
-        "业务页面不是平台标准服务页面：请用 devdesk-domain service-page 生成，不要手写",
+        separator and digest(template.encode()) == "6b9fa43185799e8ba2f8d7f7fcc2820f0c6ab8459e22c6c601881e7b5e571171",
+        "历史业务页面与冻结的标准模板不符",
         business["entry"],
     )
-    rest = text[len(template):].strip()
+    rest = "const service = " + suffix.strip()
     prefix = "const service = "
     require(rest.startswith(prefix) and rest.endswith(";"), "标准服务页面缺少服务说明行", business["entry"])
     named = json.loads(rest[len(prefix):-1])
@@ -48,7 +45,7 @@ def inspect_archive(path, verification, domain):
         require(manifest["id"] == domain, "候选包与签署的领域不同")
         if verification.get("kind") == "service":
             if verification.get("page") == "standard":
-                standard_page(archive, manifest, verification)
+                legacy_standard_page(archive, manifest, verification)
             return manifest, None, []
         types = json.loads(archive.read(manifest["entity_types"]))
         flow = verification["workflow_ref"]

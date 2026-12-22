@@ -61,10 +61,10 @@ function intake({ input, files, receipt, state, request_id }) {
       "H1 分别确认 L2 服务与 L3 体验。定义须说明输入、用途和授权、过程文件、输出及其逐项质量依据、补问、签署、取消和已发生影响的核对规则。",
       "拟采用的 L3 形态为 " +
         ({
-          external: "外部前端",
+          external: "外部应用调用",
           internal: "内部验证",
-          workbench: "生产工作台",
-          headless: "无自带界面",
+          workbench: "平台通用工作台",
+          headless: "仅服务 API",
         }[input.frontend] ?? "由分析师向用户核实") +
         "。",
       "拟采用的交付模式为 " +

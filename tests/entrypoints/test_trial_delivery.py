@@ -10,7 +10,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "sdk/domain/lib/materials")
 )
 from inputs import Invalid, digest
-from service_trial import ServiceClient, page_cell_problems, trial_mode, trial_seconds
+from service_trial import ServiceClient, page_cell_problems, run_services, trial_mode, trial_seconds
 
 
 class FormFrameTests(unittest.TestCase):
@@ -157,6 +157,29 @@ class TrialFiles(unittest.TestCase):
         with self.assertRaises(Invalid):
             self.exercise()
 
+
+
+class PlatformDirectory(unittest.TestCase):
+    def test_stale_hidden_or_misbound_services_do_not_start_a_trial(self):
+        service = {"id": "demo.read", "version": 2}
+        business = {"id": "daily", "services": [service]}
+        manifest = {"id": "demo", "businesses": [business]}
+        plan = {"service": service["id"], "version": 2, "business_id": "daily", "page": "platform"}
+        package = {**manifest, "digest": "candidate"}
+        for active in [
+            dict(package, digest="previous"),
+            dict(package, id="other"),
+            dict(package, businesses=[dict(business, id="another")]),
+            dict(package, businesses=[dict(business, entry="ui/web/service.mjs")]),
+            dict(package, businesses=[dict(business, services=[])]),
+            dict(package, businesses=[dict(business, services=[dict(service, version=1)])]),
+        ]:
+            with self.subTest(active=active):
+                admin = Mock()
+                admin.call.return_value = {"domains": [active]}
+                with self.assertRaisesRegex(Invalid, "平台目录"):
+                    run_services(admin, manifest, plan, "candidate", 1, None)
+                admin.call.assert_called_once_with("query.domain.active")
 
 
 class PageCells(unittest.TestCase):

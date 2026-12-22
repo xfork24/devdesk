@@ -260,7 +260,9 @@ export const PACKAGE_OVERVIEW = "overview";
 export function hasBusinessHome(directory?: Directory): boolean {
   const bindings = supportedTarget(directory)?.bindings;
   const home = bindings?.find((binding) => binding.home);
-  if (!home) return false;
+  // Service-only packages have no target or contribution. The Host has
+  // already filtered business references to callable public services.
+  if (!home) return !!directory?.businesses?.some((b) => b.services.length > 0);
   const generated =
     home.contribution === directory?.active?.id + ".business-directory";
   return !!directory?.businesses?.some(

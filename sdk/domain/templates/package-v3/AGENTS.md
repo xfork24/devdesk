@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=5e974d8e720e -->
+<!-- devdesk-rules sha256=1dde116d8be0 -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -33,7 +33,8 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - `domain.json` 的 `runtime.handlers.<处理器>` 必须写 `"entry": "services/<服务短名>/handler.mjs"`。这个 `handler.mjs` 由构建生成，源码在 `src/handler.mjs`，不要提交生成的文件。
 - 不要写 `manifest.json`、`format`、`domain_protocol`、`files`、`source`、`requires.handlers`；它们由 SDK 和 Host 写入。
 - `domain.json` 的 `entity_types` 和 `integration_templates` 只写包内文件路径（`configurations/entity-types/<名称>.json`、`configurations/integration-templates/<名称>.json`），定义写在该文件里；实体类型文件是以 `<id>:<修订>` 为键的对象，每个值写成 `{"name": "<名称>", "schema": {"type": "object", …}}`，可选 `indexes`、`artifact_fields`、`relations`、`workflows`，不能有其他字段（例如不要写 `title`、`data_schema`）。不要把定义直接内联在 `domain.json` 里。
-- 验收标准 `verification.page` 为 `standard` 时，标准服务页面由平台在候选核验和委托方构建时用 SDK 生成：它写入 `ui/web/service.mjs`、`ui/contributions.json`、顶层 `ui` 绑定和业务的 `entry`。这些都不要写、不要提交；本地想看效果时可运行 `devdesk-domain service-page .`，看完不要提交生成的文件。
+- 标准服务包只交付服务实现与契约。将公开服务的 id 和版本登记到 businesses[].services，不写业务 entry、顶层 ui、ui/ 文件或页面专用 RPC。服务的 ui 提示只描述展示方式，不引用包内组件。
+- 平台从已激活的服务目录提供总览和通用页面。工作台验收 verification.page 为 platform，按业务、服务和版本核对可调用性。devdesk-domain service-page . 仅打印平台链接。
 
 ## 2. 代码边界
 

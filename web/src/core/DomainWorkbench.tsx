@@ -701,10 +701,13 @@ export function AppRoot() {
     businessHome &&
     !operations &&
     !corePage &&
-    (selected === null || selected === home || selected === PACKAGE_OVERVIEW);
-  const serviceView = selected?.startsWith("service:")
-    ? selected.slice("service:".length)
-    : undefined;
+    (selected === null ||
+      selected === home ||
+      selected === PACKAGE_OVERVIEW ||
+      (!home && selected === activeDomain?.id + ".business-directory"));
+  const services = businessServices(activeDirectory);
+  const currentService = services.find(({ view }) => view === selected);
+  const serviceView = currentService?.view.slice("service:".length);
   const platformView =
     operations ||
     selected === "packages" ||
@@ -718,8 +721,6 @@ export function AppRoot() {
       (!platformView
         ? contributions?.find((item) => item.id === home)
         : undefined));
-  const services = businessServices(activeDirectory);
-  const currentService = services.find(({ view }) => view === selected);
   const destination = contribution?.id;
   const projectPage = !!(destination || currentService || replacedHome);
   useLayoutEffect(() => {

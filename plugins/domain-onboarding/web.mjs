@@ -217,9 +217,9 @@ function Inspection({ result }) {
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
 // A matter's entity type and the workflow it starts are versioned apart: the
-// onboarding:11 type (its schema) starts the onboarding:13 workflow.
+// onboarding:11 type (its schema) starts the onboarding:14 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
-const unifiedFlow = "domain-onboarding.onboarding:13";
+const unifiedFlow = "domain-onboarding.onboarding:14";
 // Older matters keep running on their frozen workflow and stay listed.
 const unifiedTypes = [
   unifiedType,
@@ -233,6 +233,7 @@ const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
 const serviceEntries = [
   unifiedFlow,
   "domain-onboarding.onboarding:12",
+  "domain-onboarding.onboarding:13",
   ...unifiedTypes,
 ];
 const handoffType = "domain-onboarding.handoff:1";
@@ -304,7 +305,7 @@ function NewMatter({
     !draft && Boolean(route.params.from_domain),
   );
   const [modify, setModify] = useState(false);
-  const [frontend, setFrontend] = useState("external");
+  const [frontend, setFrontend] = useState("workbench");
   // Names people read in the workbench: the package name (new package only)
   // and the service tab name. They become part of the acceptance criteria.
   const [packageTitle, setPackageTitle] = useState("");
@@ -658,7 +659,7 @@ function NewMatter({
         h(
           "label",
           null,
-          "交付前端",
+          "服务使用方式",
           h(
             "select",
             {
@@ -669,10 +670,10 @@ function NewMatter({
               },
             },
             ...Object.entries({
-              external: "外部前端",
+              external: "外部应用调用",
               internal: "内部验证",
-              workbench: "生产工作台",
-              headless: "仅领域服务",
+              workbench: "平台通用工作台",
+              headless: "仅服务 API",
             }).map(([value, label]) =>
               h("option", { key: value, value }, label),
             ),

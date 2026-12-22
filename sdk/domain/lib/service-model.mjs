@@ -1,32 +1,13 @@
 // A declaration may project scalar fields, require text and optionally produce
 // a JSON receipt. No model string is evaluated as code or used as a source path.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Failure } from "./sdk.mjs";
 import { isV3, mergeServices } from "./layout.mjs";
 import { TEMPLATE_ID, TEMPLATE_VERSION } from "./template.mjs";
 
-/** The platform's standard service page for one service: the fixed template
- * followed by one line naming the service. Both acceptance checks compare a
- * delivered page with this exact text (the title may differ). */
-export function servicePageModule(service) {
-  return (
-    readFileSync(new URL("./service-page.mjs", import.meta.url), "utf8") +
-    "\nconst service = " +
-    JSON.stringify({
-      id: service.id,
-      version: service.version,
-      title: service.title,
-    }) +
-    ";\n"
-  );
-}
-
-/** `devdesk-domain service-page DIR [--service ID]`: give a workbench
- * business the standard page for its service. Writes ui/web/service.mjs,
- * the page contribution, the business entry and the home binding; leaves
- * everything the acceptance criteria sign (services, requires) untouched. */
-export function writeServicePage(directory, serviceId) {
+/** Resolve a platform route without changing the source or granting UI access. */
+export function servicePageRoute(directory, serviceId) {
   const manifestPath = path.join(directory, "domain.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   // 包结构 v3 的服务契约在 services/<服务>/service.json。
@@ -34,9 +15,7 @@ export function writeServicePage(directory, serviceId) {
     ? (mergeServices(directory, manifest).declared.services ?? [])
     : (manifest.services ?? []);
   const offered = services.filter((s) =>
-    serviceId
-      ? s.id === serviceId
-      : typeof s.handler === "string" && s.internal !== true,
+    (!serviceId || s.id === serviceId) && typeof s.handler === "string" && s.internal !== true,
   );
   check(offered.length === 1, "请用 --service 指定唯一的对外服务");
   const service = offered[0];
@@ -46,66 +25,10 @@ export function writeServicePage(directory, serviceId) {
     ),
   );
   check(business, "没有列出该服务的业务");
-  const entry = "ui/web/service.mjs";
-  const contribution = service.id + ".workbench";
-  const title = business.title ?? service.title;
-  mkdirSync(path.join(directory, "ui", "web"), { recursive: true });
-  writeFileSync(
-    path.join(directory, entry),
-    servicePageModule({ id: service.id, version: service.version, title }),
-  );
-  const ui = manifest.ui ?? {
-    contributions: "ui/contributions.json",
-    targets: [],
-  };
-  // The page this replaces: its bindings and their contributions go.
-  const replaced = new Set([contribution]);
-  for (const target of ui.targets)
-    for (const binding of target.bindings ?? [])
-      if (binding.entry === entry) replaced.add(binding.contribution);
-  const contributionsPath = path.join(directory, ui.contributions);
-  const contributions = existsSync(contributionsPath)
-    ? JSON.parse(readFileSync(contributionsPath, "utf8")).filter(
-        (c) => !replaced.has(c.id),
-      )
-    : [];
-  contributions.push({
-    id: contribution,
-    title,
-    kind: "collection",
-    context: "project",
-    projection: true,
-    query: "query.workspace",
-    fields: [],
+  return "/?" + new URLSearchParams({
+    domain: manifest.id,
+    view: "service:" + service.id + "@" + service.version,
   });
-  writeFileSync(
-    contributionsPath,
-    JSON.stringify(contributions, null, 2) + "\n",
-  );
-  if (!ui.targets.length)
-    ui.targets.push({
-      renderer: "web.react",
-      sdk: 1,
-      isolation: "iframe",
-      bindings: [],
-    });
-  for (const target of ui.targets)
-    target.bindings = (target.bindings ?? []).filter(
-      (b) => !replaced.has(b.contribution),
-    );
-  for (const target of ui.targets)
-    for (const binding of target.bindings)
-      if (binding.home) binding.home = false;
-  ui.targets[0].bindings.push({
-    contribution,
-    entry,
-    export: "Workbench",
-    home: true,
-  });
-  manifest.ui = ui;
-  business.entry = entry;
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
-  return { entry, contribution, service: service.id, version: service.version };
 }
 
 function check(ok, message) {
@@ -169,7 +92,7 @@ export function compileService(model) {
       service.id.startsWith(domain.id + ".") &&
       service.modes?.length === 1 &&
       service.modes[0] === "none" &&
-      ["external", "headless", "internal"].includes(
+      ["external", "headless", "internal", "workbench"].includes(
         model.frontend ?? "external",
       ),
     "仅声明装配支持直接交付，交互式处理器请通过领域研发交付",
@@ -310,41 +233,5 @@ export function compileService(model) {
       "",
     ].join("\n"),
   );
-  if (model.frontend === "internal") {
-    const entry = "ui/web/service.mjs",
-      contribution = domain.id + ".validation";
-    declaration.businesses[0].entry = entry;
-    declaration.requires = { rpc: ["query.workspace"] };
-    declaration.ui = {
-      contributions: "ui/contributions.json",
-      targets: [
-        {
-          renderer: "web.react",
-          sdk: 1,
-          isolation: "iframe",
-          bindings: [{ contribution, entry, export: "Validation", home: true }],
-        },
-      ],
-    };
-    files.set(declaration.ui.contributions, [
-      {
-        id: contribution,
-        title: business.title,
-        kind: "collection",
-        context: "project",
-        projection: true,
-        query: "query.workspace",
-        fields: [],
-      },
-    ]);
-    files.set(
-      entry,
-      servicePageModule({
-        id: service.id,
-        version: service.version,
-        title: business.title,
-      }),
-    );
-  }
   return files;
 }

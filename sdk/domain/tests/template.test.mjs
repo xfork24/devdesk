@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import {
   agentsText, addService, addShared, initPackage, managedProblems, templateRecord, TEMPLATE_DIR, upgradeTemplate,
 } from "../lib/template.mjs";
@@ -18,9 +18,9 @@ test("SDK 模板目录里的记录和 AGENTS.md 与模板、规则一致", () =>
   assert.equal(readFileSync(path.join(TEMPLATE_DIR, "AGENTS.md"), "utf8"), agentsText());
 });
 
-// 编写技能 v11 带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
-test("软件开发包编写技能 v11 的规则区块与 SDK 规则一致", () => {
-  const skill = new URL("../../../plugins/software-development/catalog/skills/domain-package-authoring-v11.md", import.meta.url);
+// 编写技能 v12 带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
+test("软件开发包编写技能 v12 的规则区块与 SDK 规则一致", () => {
+  const skill = new URL("../../../plugins/software-development/catalog/skills/domain-package-authoring-v12.md", import.meta.url);
   if (!existsSync(skill)) return;
   assert.ok(blockIsCurrent(readFileSync(skill, "utf8")), "运行 devdesk-domain rules --write 刷新技能里的规则区块");
 });
@@ -59,19 +59,108 @@ test("构建保留签署的包名，包括包名与标识相同的情况", async
   }
 });
 
-test("标准服务页与自动生成的总览分别保留可访问的入口", async () => {
-  const { writeServicePage } = await import("../lib/service-model.mjs");
+test("平台服务链接从公开业务绑定推导，构建不写页面、贡献或额外 RPC", async () => {
+  const { servicePageRoute } = await import("../lib/service-model.mjs");
   const { assemble } = await import("../lib/package.mjs");
   const { loadSdk } = await import("../lib/sdk.mjs");
   const root = path.join(mkdtempSync(path.join(os.tmpdir(), "devdesk-template-")), "acme.test");
   initPackage(root, "acme.test");
   addService(root, "echo");
-  const { entry, contribution } = writeServicePage(root, "acme.test.echo");
+  const before = readFileSync(path.join(root, "domain.json"), "utf8");
+  const url = new URL(servicePageRoute(root, "acme.test.echo"), "http://localhost");
+  assert.equal(url.searchParams.get("domain"), "acme.test");
+  assert.equal(url.searchParams.get("view"), "service:acme.test.echo@1");
+  assert.throws(() => servicePageRoute(root, "acme.test.missing"));
   const { manifest, files } = assemble(root, loadSdk());
-  const bindings = manifest.ui.targets.flatMap((t) => t.bindings);
-  assert.equal(bindings.filter((b) => b.home).length, 1);
-  assert.equal(bindings.find((b) => b.home).export, "Workspace");
-  assert.equal(bindings.find((b) => b.contribution === contribution).entry, entry);
-  assert.equal(manifest.businesses[0].entry, entry);
-  assert.ok(files.has(entry));
+  assert.equal(manifest.ui, undefined);
+  assert.equal(manifest.businesses[0].entry, undefined);
+  assert.deepEqual(manifest.requires.rpc ?? [], []);
+  assert.ok(![...files.keys()].some(name => name.startsWith("ui/")));
+  assert.equal(readFileSync(path.join(root, "domain.json"), "utf8"), before);
+});
+
+test("声明式工作台与 API 使用同一份服务包", async () => {
+  const { compileService } = await import("../lib/service-model.mjs");
+  const schema = {
+    type: "object", additionalProperties: false, required: ["title"],
+    properties: { title: { type: "string" } },
+  };
+  const model = {
+    schema_version: 1, kind: "service",
+    domain: { id: "acme", version: "0.1.0", revision: 1 },
+    business: { id: "daily", title: "日报" },
+    service: {
+      id: "acme.daily", version: 1, title: "日报", modes: ["none"],
+      input_schema: schema, output_schema: schema,
+    },
+    mapping: { title: "title" }, example: { title: "示例" },
+  };
+  const files = compileService({ ...model, frontend: "headless" });
+  for (const frontend of ["workbench", "internal", "external"])
+    assert.deepEqual(compileService({ ...model, frontend }), files);
+  const declaration = files.get("domain.json");
+  assert.equal(declaration.ui, undefined);
+  assert.equal(declaration.businesses[0].entry, undefined);
+  assert.deepEqual(declaration.requires?.rpc ?? [], []);
+  assert.ok(![...files.keys()].some(name => name.startsWith("ui/")));
+});
+
+
+test("已有服务首页不会被包装成第二个包内业务目录", async () => {
+  const { assemble } = await import("../lib/package.mjs");
+  const { loadSdk } = await import("../lib/sdk.mjs");
+  const root = path.join(mkdtempSync(path.join(os.tmpdir(), "devdesk-template-")), "acme.test");
+  initPackage(root, "acme.test");
+  addService(root, "echo");
+  const file = path.join(root, "domain.json");
+  const d = JSON.parse(readFileSync(file, "utf8"));
+  const entry = "ui/web/service.mjs";
+  const contribution = "acme.test.echo.workbench";
+  const binding = { home: true, contribution, entry, export: "Workbench" };
+  d.businesses[0].entry = entry;
+  d.ui = {
+    contributions: "ui/contributions.json",
+    targets: [{ renderer: "web.react", sdk: 1, isolation: "iframe", bindings: [binding] }],
+  };
+  mkdirSync(path.join(root, "ui/web"), { recursive: true });
+  writeFileSync(file, JSON.stringify(d));
+  writeFileSync(path.join(root, entry), "export function Workbench() {}");
+  writeFileSync(path.join(root, d.ui.contributions), JSON.stringify([{ id: contribution, title: "Echo" }]));
+  const { manifest, files } = assemble(root, loadSdk());
+  assert.deepEqual(manifest.ui.targets[0].bindings, [binding]);
+  assert.ok(!files.has("ui/web/devdesk-workspace.mjs"));
+  assert.ok(!files.has("ui/web/devdesk-businesses.json"));
+});
+
+test("修改业务时可移除旧版生成的首页，保留定制首页和其他业务", async () => {
+  const { auditSuccessor } = await import("../lib/team-extension.mjs");
+  const ref = { id: "acme.echo", version: 1 };
+  const entry = "ui/web/service.mjs";
+  const directory = {
+    home: true, contribution: "acme.business-directory", entry: "ui/web/devdesk-workspace.mjs",
+  };
+  const bindings = [{ entry, contribution: "acme.echo.workbench" }, directory];
+  const echo = { id: "echo", services: [ref] };
+  const other = { id: "other", services: [{ id: "acme.other", version: 1 }] };
+  const shared = {
+    id: "acme", version: "0.1.0", requires: {}, runtime: { entry: "runtime/worker.mjs" },
+    services: [ref, ...other.services],
+  };
+  const before = {
+    files: new Map(), sources: [], archive_sha256: "old",
+    manifest: { ...shared, businesses: [{ ...echo, entry }, other], ui: { targets: [{ bindings }] } },
+  };
+  const candidate = {
+    files: new Map(), sources: [],
+    manifest: {
+      ...shared, businesses: [echo, other],
+      upgrade: { intent: "modify", digest: "old", business: echo.id },
+    },
+  };
+  assert.deepEqual(auditSuccessor(before, candidate).changed, ["echo"]);
+  candidate.manifest.businesses[1] = { ...other, title: "changed" };
+  assert.throws(() => auditSuccessor(before, candidate), /未保留原业务/);
+  candidate.manifest.businesses[1] = other;
+  directory.contribution = "acme.custom";
+  assert.throws(() => auditSuccessor(before, candidate), /未保留原入口/);
 });

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.opencode-deepseek-pro",
+  "revision": 7,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · OpenCode · DeepSeek Pro",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.opencode-deepseek-pro:7",
+  "data": {}
+}

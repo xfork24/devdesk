@@ -23,7 +23,6 @@ test.use({
       const archive = resolve(dir, "services.zip");
       build("init", "acme.tools", source, "--layout", "v3");
       build("add-service", "echo", source);
-      build("service-page", source, "--service", "acme.tools.echo");
       build("build", source, "--out", archive);
       const receiver = resolve(dir, "receiver.zip");
       execFileSync(
@@ -43,6 +42,18 @@ test("标准服务包只列服务，包名返回总览，两处入口直达同�
 }) => {
   const domain_id = "acme.tools";
   const active = await kernel.rpc("query.domain.active", { domain_id });
+  const domains = active.result!.domains as {
+    id: string;
+    targets: unknown[] | null;
+    contributions: unknown[];
+  }[];
+  expect(domains.find((d) => d.id === domain_id)).toMatchObject({
+    targets: null,
+    contributions: [],
+    businesses: [
+      { entry: null, services: [{ id: "acme.tools.echo", version: 1 }] },
+    ],
+  });
   const project = await kernel.rpc("domain.project.create", {
     domain_id,
     epoch: active.result!.epoch,
@@ -65,8 +76,15 @@ test("标准服务包只列服务，包名返回总览，两处入口直达同�
   async function checkMenu() {
     await expect(children.getByRole("button")).toHaveText(["echo"]);
     await expect(children.getByRole("combobox")).toHaveCount(0);
+    await expect(page.locator("iframe.domain-sandbox-frame")).toHaveCount(0);
     await expect(page.getByText(/新增业务|添加新业务|选择项目/)).toHaveCount(0);
   }
+  await page.goto("/?domain=acme.tools&view=service%3Aacme.tools.echo%401");
+  await expect(form).toBeVisible();
+  await checkMenu();
+  expect(new URL(page.url()).searchParams.get("project_id")).toBe(projectId);
+  await page.goto("/?domain=acme.tools");
+  await expect(enter).toBeVisible();
   await page.goto("/?domain=acme.tools&view=acme.tools.business-directory");
   await checkMenu();
   await expect(enter).toBeVisible();
@@ -97,6 +115,18 @@ test("服务历史按提交删除，刷新后不再显示，原回执失效且�
 }) => {
   const domain_id = "acme.tools";
   const active = await kernel.rpc("query.domain.active", { domain_id });
+  const domains = active.result!.domains as {
+    id: string;
+    targets: unknown[] | null;
+    contributions: unknown[];
+  }[];
+  expect(domains.find((d) => d.id === domain_id)).toMatchObject({
+    targets: null,
+    contributions: [],
+    businesses: [
+      { entry: null, services: [{ id: "acme.tools.echo", version: 1 }] },
+    ],
+  });
   const project = await kernel.rpc("domain.project.create", {
     domain_id,
     epoch: active.result!.epoch,

@@ -55,7 +55,9 @@
       "skills/builtin-skill-workflow-orchestration-v20.json",
       "skills/builtin-skill-workflow-orchestration-v21.json",
       "skills/builtin-skill-workflow-orchestration-v22.json",
-      "skills/builtin-skill-workflow-orchestration-v23.json"
+      "skills/builtin-skill-workflow-orchestration-v23.json",
+      "skills/builtin-skill-workflow-orchestration-v24.json",
+      "skills/builtin-skill-domain-package-authoring-v12.json"
     ],
     "spec": [
       "specs/builtin-spec-test-method-improvement-v1.json",
@@ -404,7 +406,12 @@
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v16.json",
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v17.json",
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v18.json",
-      "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v19.json"
+      "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v19.json",
+      "capabilities/builtin-capability-developer-pi-glm-5-3-flash-v15.json",
+      "capabilities/builtin-capability-team-manager-pi-glm-5-3-flash-v22.json",
+      "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v20.json",
+      "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v14.json",
+      "capabilities/builtin-capability-developer-dsh-glm-5-3-flash-v14.json"
     ],
     "agent": [
       "agents/builtin-agent-test-method-improvement-gpt-6-2-sol-codex-v2.json",
@@ -635,7 +642,11 @@
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v18.json",
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v19.json",
       "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v20.json",
-      "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v21.json"
+      "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v21.json",
+      "agents/builtin-agent-developer-pi-glm-5-3-flash-v15.json",
+      "agents/builtin-agent-team-manager-pi-glm-5-3-flash-v22.json",
+      "agents/builtin-agent-gpt-6-2-sol-team-manager-v23.json",
+      "agents/builtin-agent-developer-dsh-glm-5-3-flash-v15.json"
     ],
     "tool": [
       "tools/software-development.detect-test-entry-v1.json",

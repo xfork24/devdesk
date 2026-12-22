@@ -1590,13 +1590,13 @@
   }
  },
  {
-  "name": "a workbench with its page is accepted",
-  "accept": true,
+  "name": "a new workbench with a bundled page is refused",
+  "accept": false,
   "criteria": {
    "package_id": "demo",
    "business": {
     "id": "daily",
-    "entry": "required"
+    "entry": "none"
    },
    "service": {
     "id": "demo.report",
@@ -1641,7 +1641,7 @@
    ],
    "first_package": {
     "businesses": 1,
-    "has_ui": true
+    "has_ui": false
    }
   },
   "manifest": {
@@ -1748,13 +1748,13 @@
   }
  },
  {
-  "name": "a workbench without its page is refused",
-  "accept": false,
+  "name": "a workbench using the platform service directory is accepted",
+  "accept": true,
   "criteria": {
    "package_id": "demo",
    "business": {
     "id": "daily",
-    "entry": "required"
+    "entry": "none"
    },
    "service": {
     "id": "demo.report",
@@ -1799,7 +1799,7 @@
    ],
    "first_package": {
     "businesses": 1,
-    "has_ui": true
+    "has_ui": false
    }
   },
   "manifest": {

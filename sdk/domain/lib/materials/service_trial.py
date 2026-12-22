@@ -371,6 +371,19 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
         and {"id": primary[0], "version": primary[1]} in businesses[0]["services"],
         "候选未绑定本次业务和服务",
     )
+    if verification.get("page") == "platform":
+        # The workbench reads this exact Host projection. An internal or
+        # handlerless service must never satisfy the signed navigation check.
+        active = admin.call("query.domain.active")
+        offered = [
+            (service["id"], service["version"])
+            for package in active["domains"]
+            if package["id"] == domain and package["digest"] == archive_digest
+            for business in package["businesses"]
+            if business["id"] == verification["business_id"] and not business.get("entry")
+            for service in business["services"]
+        ]
+        require(primary in offered, "平台目录没有本次签署的业务、服务和版本")
     project = admin.call(
         "domain.project.create",
         epoch=epoch,

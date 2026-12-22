@@ -400,6 +400,9 @@ export function satisfies(version, range) {
 // root：包目录；entry：入口文件绝对路径；own：入口所在区域（相对包根，如 services/x/src）；
 // shared：允许的共享库名集合；libs：包里全部共享库（readSharedLibs 的结果）。
 export function bundleEntry({ root, entry, own, label, shared, libs }) {
+  // resolver 返回真实路径，包根和入口也要统一，避免目录别名进入产物或绕过循环检查。
+  root = realpathSync(root);
+  entry = realpathSync(entry);
   const modules = new Map(); // 绝对路径 → 模块记录
   const order = [];
   const visiting = new Set();

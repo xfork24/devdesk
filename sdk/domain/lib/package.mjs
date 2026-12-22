@@ -284,25 +284,12 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       .flatMap((t) => t.bindings ?? []).find((binding) => binding.home);
     if (declared.workbench !== undefined) {
       assembleWorkbench(declared.workbench, manifest, files, sdk);
-    } else if (home) {
-      // Keep the existing contribution and project boundary. The generated
-      // single-business directory requests no additional RPC permissions.
+    } else if (home && !manifest.businesses?.some((b) => b.entry === home.entry && b.services?.length)) {
+      // Implicit workspace assembly is only for dedicated workflow pages.
+      // Keep a legacy service binding intact. The shell supplies its directory.
       const source = files.get(manifest.ui.contributions);
       const items = source ? JSON.parse(source.toString()) : [];
       const original = items.find((item) => item.id === home.contribution);
-      const business = manifest.businesses?.find((item) => item.entry === home.entry);
-      if (business && original) {
-        // The Host binds each business to its actual page. Wrapping the only
-        // binding would orphan that page and break standard-page verification.
-        const id = manifest.id + ".business-directory";
-        if (items.some((item) => item.id === id))
-          throw new Failure("自动业务总览的贡献标识冲突 " + id);
-        const target = manifest.ui.targets.find((t) => t.bindings?.includes(home));
-        home.home = false;
-        target.bindings.push({ ...home, home: true, contribution: id });
-        items.push({ ...original, id, title: "业务总览" });
-        files.set(manifest.ui.contributions, json(items));
-      }
       assembleWorkbench({ label: original?.title || manifest.id, pages: [] }, manifest, files, sdk);
     }
   }

@@ -65,7 +65,7 @@ impl DomainPackages {
         )?;
         Ok(
             json!({"id":m.id,"version":m.version,"title":m.title,"businesses":m.businesses,"services":m.services,
-            "source":m.source,"upgrade":m.upgrade,"requires":m.requires,"has_ui":m.ui.is_some(),
+            "source":m.source,"upgrade":m.upgrade,"requires":m.requires,"has_ui":m.ui.is_some() || m.files.keys().any(|name|name.starts_with("ui/")),
             "service_digests":service_digests(&package)}),
         )
     }

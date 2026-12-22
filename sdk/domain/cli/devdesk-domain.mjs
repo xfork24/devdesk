@@ -63,7 +63,7 @@ import {
 } from "../lib/sign.mjs";
 import { inspectWasmModule, wasmNodeArgs } from "../lib/wasm.mjs";
 import { writeWasmScaffold } from "../lib/wasm-scaffold.mjs";
-import { writeServicePage } from "../lib/service-model.mjs";
+import { servicePageRoute } from "../lib/service-model.mjs";
 import { zip } from "../lib/zip.mjs";
 import { addService, addShared, initPackage, managedProblems, refreshSdkRecord, upgradeTemplate } from "../lib/template.mjs";
 import { blockIsCurrent, readRules, syncBlock } from "../lib/rules.mjs";
@@ -741,10 +741,7 @@ try {
     );
   } else if (command === "service-page") {
     const directory = path.resolve(positional() ?? ".");
-    const written = writeServicePage(directory, option("--service"));
-    console.log(
-      `devdesk-domain: 标准服务页面已写入 ${written.entry}（${written.service} v${written.version}，贡献 ${written.contribution}）`,
-    );
+    console.log(servicePageRoute(directory, option("--service")));
   } else if (command === "test") {
     const sdk = targetSdk();
     const directory = path.resolve(positional() ?? ".");

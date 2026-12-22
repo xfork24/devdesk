@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { mergeServices, bundleServices } from "../lib/layout.mjs";
@@ -21,6 +21,15 @@ const base = (extra = {}) => ({
   "services/b/src/handler.mjs": 'export const handlers = { "p.b.process": () => ({}) };\n',
   ...lib("util", ["sum", "VERSION"], "// 求和\nexport function sum(xs) {\n  return xs.reduce((a, b) => a + b, 0);\n}\nexport const VERSION = 1;\n"),
   ...extra,
+});
+
+test("从目录别名构建时处理器内容与真实路径逐字相同", () => {
+  const root = realpathSync(writePackage(base({
+    "services/a/src/handler.mjs": 'import { sum } from "#shared/util";\nexport const handlers = { "p.a.process": () => sum([]) };\n',
+  })));
+  const alias = path.join(writePackage({}), "alias");
+  symlinkSync(root, alias, "junction");
+  assert.deepEqual(build(alias), build(root));
 });
 
 test("链接结果逐字保留函数源码，导出与导入照常工作", async () => {

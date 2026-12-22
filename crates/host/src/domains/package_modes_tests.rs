@@ -247,20 +247,20 @@ fn cases() -> Vec<Case> {
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.onboarding:11",
-            workflow: "domain-onboarding.onboarding:13",
+            workflow: "domain-onboarding.onboarding:14",
             data: json!({"title":"桩基日报","request":"把桩基施工日报接入为领域服务",
                 "materials":[], "naming":{"package_title":"示例包","service_title":"日报"}}),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.clarification:1",
-            workflow: "domain-onboarding.clarification:6",
+            workflow: "domain-onboarding.clarification:7",
             data: business("日报口径澄清"),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.model_review:1",
-            workflow: "domain-onboarding.model_review:6",
+            workflow: "domain-onboarding.model_review:7",
             data: business("日报模型复核"),
         },
     ]
