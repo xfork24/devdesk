@@ -176,6 +176,7 @@ package_target() {
       cp sdk/service-client/package.json sdk/service-client/index.mjs sdk/service-client/index.d.ts \
          sdk/service-client/types.d.ts "$stage/$name/service-client/"
       cp schemas/domain-package.schema.json schemas/domain-service.schema.json \
+         schemas/service-acceptance-rules.json \
          schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
