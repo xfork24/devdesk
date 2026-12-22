@@ -260,7 +260,7 @@ impl PlatformExtension for EngineeringPlatformExtension {
             let repository =
                 normalize_repository_name(connection["repository"].as_str().unwrap_or_default())?;
             published["github_actions"] =
-                handoff::require_published_ci(root, &repository, branch, revision)?;
+                handoff::require_published_ci(root, &repository, branch, revision, None)?;
         }
         Ok(published)
     }

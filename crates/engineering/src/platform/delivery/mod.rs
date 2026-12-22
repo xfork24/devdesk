@@ -1086,13 +1086,14 @@ impl Eng<'_> {
                     .as_ref()
                     .ok_or_else(|| err("adapter_contract", "远端缺少合入 SHA"))?;
                 let ci = if action.requires_domain_ci() {
-                    // Rebase can change the SHA. Even for a fast-forward, the candidate
-                    // push and target push are different runs. Preserve the merge receipt
-                    // on failure so reconciliation can resume here without another write.
+                    // A fast-forward keeps the tested SHA and its successful run. A merge
+                    // that made a new commit waits for the target branch's own run. Preserve
+                    // the merge receipt on failure so reconciliation can resume here
+                    // without another write.
                     let result = self
                         .pull_requests()
                         .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?
-                        .domain_delivery_ci(&receipt.repository, &receipt.base_branch, revision)
+                        .domain_delivery_ci(receipt, revision)
                         .map_err(|error| {
                             err(
                                 "needs_reconciliation",

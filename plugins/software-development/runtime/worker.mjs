@@ -261,6 +261,42 @@ function tested(fact, revision, project, config, red = false) {
     && (!selected.image || selected.image === value.image_digest);
 }
 
+const treeId = (value) => /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(value ?? "");
+// The operation that physically ran the tests of a receipt.
+const executing = (receipt) => receipt.reuse ? receipt.reuse.operation_id : receipt.operation_id;
+
+// A reuse record is only valid with its proof: the execution it names and the equal trees of
+// the executed and the requested commit.
+function reuseProven(receipt) {
+  const reuse = receipt.reuse;
+  if (reuse === undefined) return true;
+  return reuse?.version === 1 && present(reuse.operation_id) && reuse.operation_id !== receipt.operation_id
+    && present(reuse.executed?.revision) && reuse.requested?.revision === receipt.candidate
+    && treeId(receipt.tree) && reuse.executed.tree === receipt.tree && reuse.requested.tree === receipt.tree;
+}
+
+// Whether the source and candidate regressions stand together. Equal trees may share one
+// execution; different trees need one each; receipts without a tree need two. The Host applies
+// the same rule (crates/engineering/src/testing/regression.rs), with the same case table.
+export function regressionPair(source, candidate) {
+  if (!source || !candidate || Boolean(source.skipped) !== Boolean(candidate.skipped)
+    || source.execution?.recipe_digest !== candidate.execution?.recipe_digest
+    || source.image_digest !== candidate.image_digest
+    || !reuseProven(source) || !reuseProven(candidate)) return false;
+  const separate = source.operation_id !== candidate.operation_id;
+  if (!treeId(source.tree) || !treeId(candidate.tree)) {
+    return separate && source.reuse === undefined && candidate.reuse === undefined;
+  }
+  if (source.environment_digest !== candidate.environment_digest) return false;
+  const shared = executing(source) === executing(candidate);
+  if (source.tree !== candidate.tree) {
+    return separate && !shared && source.container_id !== candidate.container_id;
+  }
+  if (source.candidate === candidate.candidate && same(source, candidate)) return true;
+  return separate && (!shared || Boolean(source.reuse) || Boolean(candidate.reuse))
+    && (source.container_id === candidate.container_id) === shared;
+}
+
 function approvalDecision(approval, config) {
   const packet = approval?.result?.inputs;
   const candidate = packet?.publication?.revision;
@@ -271,10 +307,8 @@ function approvalDecision(approval, config) {
   // The merge path separately witnesses both platform operations and the signature.
   const regression = (result, sha) => tested({platform_operation:"tests.project", result}, sha, true, config);
   if (packet?.review?.approve !== true || !regression(original, packet?.publication?.source_revision)
-    || !regression(merged, candidate) || merged.operation_id === original.operation_id
-    || Boolean(merged.skipped) !== Boolean(original.skipped)
-    || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
-    return deny("签署材料缺少当前候选的评审或两份独立回归证据");
+    || !regression(merged, candidate) || !regressionPair(original, merged)) {
+    return deny("签署材料缺少当前候选的评审，或源版本与合入候选的回归证据不成立");
   }
   const risks = opinion?.open_issues;
   if (!Array.isArray(risks) || !["ready", "needs_attention"].includes(opinion?.recommendation)) {
@@ -330,10 +364,8 @@ export function authorizeDelivery({ operation, context, facts }) {
   if (operation === "git.delivery.open") return { allowed: true };
   const merged = facts.candidate_regression?.result;
   if (!tested(facts.candidate_regression, candidate, true, config)
-    || merged.operation_id === original.operation_id
-    || Boolean(merged.skipped) !== Boolean(original.skipped)
-    || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
-    return deny("合入候选需要同一冻结配方的独立回归回执");
+    || !regressionPair(original, merged)) {
+    return deny("合入候选需要同一冻结配方的回归回执。源码树与源版本相同时可复用源回归，须附复用记录；不同时须单独执行");
   }
   if (destination === "parent_work" && Object.hasOwn(facts, "candidate_advisory")
       && facts.candidate_advisory?.result?.approve !== true) {

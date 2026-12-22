@@ -1,4 +1,5 @@
 //! Frozen test commands are explicit engineering input, independent of a model's success claim.
+pub(crate) mod regression;
 pub(crate) mod report;
 use devdesk_core::{HandlerContract, ToolSemantics};
 use devdesk_domain::{Id, Origin, Result, ToolCategory, err, require};
@@ -23,6 +24,7 @@ devdesk_core::handler_registrations! {
         }),
     ];
 }
+pub use regression::check_regression_pair;
 pub use report::parse_test_report;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

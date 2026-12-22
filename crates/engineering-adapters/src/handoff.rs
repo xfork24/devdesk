@@ -144,9 +144,10 @@ pub(super) fn require_published_ci(
     repo: &str,
     branch: &str,
     revision: &str,
+    delivered_by: Option<(&str, u64)>,
 ) -> Result<Value> {
     github::GitHubPullRequests::new(root)?
-        .final_domain_ci(repo, branch, revision)?
+        .final_domain_ci(repo, branch, revision, delivered_by)?
         .ok_or_else(|| err("blocked",format!("尚未取得 {repo} {branch} {revision} 的 GitHub Actions 成功回执，请检查托管工作流并在完成后重试")))
 }
 
@@ -162,7 +163,15 @@ fn check_published_ci(root: &Path, merge: &Value, commit: &str) -> Result<()> {
                 && ci["workflow"] == github_delivery::actions::WORKFLOW
                 && ci["runs"].as_array().is_some_and(|runs| {
                     runs.iter().any(|run| {
-                        run["event"] == "push"
+                        // Receipts written before one run was enough name no branch
+                        // and always hold the target branch's push run.
+                        let target =
+                            run["event"] == "push" && run.get("branch").is_none_or(|b| b == branch);
+                        let tested = pr["head"] == commit
+                            && run["branch"].is_string()
+                            && run["branch"] == pr["head_branch"]
+                            && matches!(run["event"].as_str(), Some("push" | "pull_request"));
+                        (target || tested)
                             && run["conclusion"] == "success"
                             && run["run_id"].is_u64()
                             && run["attempt"].is_u64()
@@ -172,7 +181,24 @@ fn check_published_ci(root: &Path, merge: &Value, commit: &str) -> Result<()> {
             "领域 CI 回执与已合入的仓库、分支或提交不符",
         )?;
     } else {
-        require_published_ci(root, repository, branch, commit)?;
+        let delivered_by = pr["head_branch"].as_str().zip(pr["number"].as_u64());
+        require_published_ci(root, repository, branch, commit, delivered_by)?;
+    }
+    Ok(())
+}
+
+/// A reused regression is only as good as its tree equality, so both commits are
+/// read from the repository again instead of trusting the receipt.
+fn verify_reused_tree(test: &Value, tree: impl Fn(&str) -> Result<String>) -> Result<()> {
+    let Some(reuse) = test.get("reuse") else {
+        return Ok(());
+    };
+    for side in ["executed", "requested"] {
+        let row = &reuse[side];
+        require(
+            test["tree"] == tree(value(row, "revision")?)? && row["tree"] == test["tree"],
+            "复用的回归与本次版本的实际源码树不同",
+        )?;
     }
     Ok(())
 }
@@ -189,7 +215,7 @@ fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Res
     let merge = receipt(target, &report["outputs"]["result"], "git.delivery.merge")?;
     let commit = validate_merge(&merge)?;
     check_published_ci(root, &merge, commit)?;
-    let regression = |kind: &str, revision: &str| -> Result<Value> {
+    let regression = |kind: &str, revision: &str| -> Result<(Value, Value)> {
         // A workflow composed at run time declares no evidence table. Its regressions are the
         // platform `tests.project` receipts, found by the exact revision each one tested.
         let declared = runtime.plan.document.delivery_evidence_step(kind);
@@ -218,7 +244,12 @@ fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Res
         pin["counts"] = test["counts"].clone();
         pin["recipe_digest"] = test["execution"]["recipe_digest"].clone();
         pin["image_digest"] = test["image_digest"].clone();
-        Ok(pin)
+        for key in ["tree", "environment_digest", "reuse"] {
+            if let Some(value) = test.get(key) {
+                pin[key] = value.clone();
+            }
+        }
+        Ok((pin, test))
     };
     let publication = &merge["publication"];
     if ticket["request"]["entry"] == "sdk.domain-package.v2" {
@@ -230,15 +261,16 @@ fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Res
             "合并目标与本次服务的授权基线不一致",
         )?;
     }
-    let source = regression("source_regression", value(publication, "source_revision")?)?;
-    let candidate = regression("candidate_regression", value(publication, "revision")?)?;
-    require(
-        source["operation_id"] != candidate["operation_id"]
-            && source["skipped"] == candidate["skipped"]
-            && source["recipe_digest"] == candidate["recipe_digest"]
-            && source["image_digest"] == candidate["image_digest"],
-        "两个回归必须使用同一配方，且分别执行",
-    )?;
+    let (source, source_test) =
+        regression("source_regression", value(publication, "source_revision")?)?;
+    let (candidate, candidate_test) =
+        regression("candidate_regression", value(publication, "revision")?)?;
+    devdesk_engineering::check_regression_pair(&source_test, &candidate_test)?;
+    let project = value(&ticket["request"], "destination")?;
+    let git = CliGit::new(root)?;
+    for test in [&source_test, &candidate_test] {
+        verify_reused_tree(test, |revision| git.project_commit_tree(project, revision))?;
+    }
     Ok(
         json!({"commit":commit,"source_regression":source,"candidate_regression":candidate,
         "request_revision":ticket["request"]["revision"],"repair_of":ticket["request"]["data"]["repair_of"]}),
@@ -335,6 +367,39 @@ mod tests {
         merge["github_actions"]["runs"][0]["event"] = json!("push");
         merge["github_actions"]["runs"][0]["conclusion"] = json!("skipped");
         assert!(check_published_ci(root, &merge, &sha).is_err());
+        // The pull request run counts only for the commit that was its head.
+        merge["pull_request"]["head"] = json!(sha);
+        merge["pull_request"]["head_branch"] = json!("devdesk/candidates/a");
+        merge["github_actions"]["runs"] = json!([{"event":"pull_request","branch":"devdesk/candidates/a",
+            "conclusion":"success","run_id":1,"attempt":2,"job_id":3}]);
+        check_published_ci(root, &merge, &sha).unwrap();
+        merge["pull_request"]["head"] = json!("a".repeat(40));
+        assert!(check_published_ci(root, &merge, &sha).is_err());
+        merge["pull_request"]["head"] = json!(sha);
+        merge["github_actions"]["runs"][0]["branch"] = json!("devdesk/candidates/other");
+        assert!(check_published_ci(root, &merge, &sha).is_err());
+    }
+
+    #[test]
+    fn a_reused_regression_is_checked_against_the_actual_trees() {
+        let (first, second, tree) = ("a".repeat(40), "b".repeat(40), "c".repeat(40));
+        let test = json!({"tree":tree,"candidate":second,"reuse":{
+            "executed":{"revision":first,"tree":tree},"requested":{"revision":second,"tree":tree}}});
+        verify_reused_tree(&test, |_| Ok(tree.clone())).unwrap();
+        verify_reused_tree(&json!({}), |_| {
+            panic!("an executed run needs no tree proof")
+        })
+        .unwrap();
+        for changed in [&first, &second] {
+            assert!(
+                verify_reused_tree(&test, |revision| Ok(if revision == changed {
+                    "d".repeat(40)
+                } else {
+                    tree.clone()
+                }))
+                .is_err()
+            );
+        }
     }
 
     #[test]

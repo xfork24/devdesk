@@ -1,0 +1,133 @@
+{
+  "receipt": {
+    "status": "succeeded",
+    "skipped": false,
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "environment_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "image_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "execution": { "recipe_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" }
+  },
+  "source": { "operation_id": "first", "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "container_id": "box-1" },
+  "candidate": { "operation_id": "second", "candidate": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "container_id": "box-2" },
+  "cases": [
+    { "name": "two executions of equal trees", "accept": true },
+    {
+      "name": "two executions of different trees",
+      "candidate": { "tree": "9999999999999999999999999999999999999999" },
+      "accept": true
+    },
+    {
+      "name": "the candidate reuses the source execution on an equal tree",
+      "candidate": {
+        "container_id": "box-1",
+        "reuse": {
+          "version": 1,
+          "operation_id": "first",
+          "executed": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "tree": "cccccccccccccccccccccccccccccccccccccccc" }
+        }
+      },
+      "accept": true
+    },
+    {
+      "name": "both reuse one earlier execution of the root",
+      "source": {
+        "container_id": "box-0",
+        "reuse": {
+          "version": 1,
+          "operation_id": "zero",
+          "executed": { "revision": "0000000000000000000000000000000000000000", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "cccccccccccccccccccccccccccccccccccccccc" }
+        }
+      },
+      "candidate": {
+        "container_id": "box-0",
+        "reuse": {
+          "version": 1,
+          "operation_id": "zero",
+          "executed": { "revision": "0000000000000000000000000000000000000000", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "tree": "cccccccccccccccccccccccccccccccccccccccc" }
+        }
+      },
+      "accept": true
+    },
+    {
+      "name": "one receipt for one commit that is both source and candidate",
+      "candidate": { "operation_id": "first", "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "container_id": "box-1" },
+      "accept": true
+    },
+    {
+      "name": "a reuse claimed on a different tree",
+      "candidate": {
+        "tree": "9999999999999999999999999999999999999999",
+        "container_id": "box-1",
+        "reuse": {
+          "version": 1,
+          "operation_id": "first",
+          "executed": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "tree": "9999999999999999999999999999999999999999" }
+        }
+      },
+      "accept": false
+    },
+    {
+      "name": "a reuse whose record hides the different trees of the pair",
+      "candidate": {
+        "tree": "9999999999999999999999999999999999999999",
+        "container_id": "box-1",
+        "reuse": {
+          "version": 1,
+          "operation_id": "first",
+          "executed": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "9999999999999999999999999999999999999999" },
+          "requested": { "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "tree": "9999999999999999999999999999999999999999" }
+        }
+      },
+      "accept": false
+    },
+    { "name": "a reuse without its proof", "candidate": { "container_id": "box-1", "reuse": { "version": 1, "operation_id": "first" } }, "accept": false },
+    {
+      "name": "a reuse that names itself",
+      "candidate": {
+        "container_id": "box-1",
+        "reuse": {
+          "version": 1,
+          "operation_id": "second",
+          "executed": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "tree": "cccccccccccccccccccccccccccccccccccccccc" }
+        }
+      },
+      "accept": false
+    },
+    {
+      "name": "a reuse proven for another commit",
+      "candidate": {
+        "container_id": "box-1",
+        "reuse": {
+          "version": 1,
+          "operation_id": "first",
+          "executed": { "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "cccccccccccccccccccccccccccccccccccccccc" },
+          "requested": { "revision": "7777777777777777777777777777777777777777", "tree": "cccccccccccccccccccccccccccccccccccccccc" }
+        }
+      },
+      "accept": false
+    },
+    { "name": "one execution presented as two", "candidate": { "container_id": "box-1" }, "accept": false },
+    { "name": "one operation id for two commits", "candidate": { "operation_id": "first" }, "accept": false },
+    {
+      "name": "another recipe",
+      "candidate": { "execution": { "recipe_digest": "8888888888888888888888888888888888888888888888888888888888888888" } },
+      "accept": false
+    },
+    { "name": "another image", "candidate": { "image_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222" }, "accept": false },
+    { "name": "another environment", "candidate": { "environment_digest": "7777777777777777777777777777777777777777777777777777777777777777" }, "accept": false },
+    { "name": "only one side skipped", "candidate": { "skipped": true }, "accept": false },
+    { "name": "older receipts without trees, run separately", "source": { "tree": null }, "candidate": { "tree": null }, "accept": true },
+    {
+      "name": "older receipts without trees, one execution",
+      "source": { "tree": null },
+      "candidate": { "tree": null, "operation_id": "first" },
+      "accept": false
+    },
+    { "name": "one side without a tree, run separately", "source": { "tree": null, "environment_digest": null }, "accept": true }
+  ]
+}

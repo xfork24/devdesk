@@ -5854,6 +5854,12 @@ fn unconfigured_project_regression_is_rejected_and_configured_tests_execute() {
 }
 
 #[test]
+fn equal_trees_share_one_regression_unless_the_first_receipt_is_partial() {
+    actual_git_candidate(false, true, false, false, false, Some("equal-tree"));
+    actual_git_candidate(false, true, false, false, false, Some("partial"));
+}
+
+#[test]
 fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_defaults() {
     actual_git_candidate(false, false, false, false, false, Some("preflight"));
 }
@@ -6046,6 +6052,15 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
         });
         result["writer_revoked"] = json!(true);
         result["exit_code"] = json!(i32::from(failure_type.is_some()));
+        // A complete receipt, as the container executor writes it.
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) == 5 {
+            let recipe = request.recipe.as_ref().unwrap();
+            result["recipe"] = json!(recipe);
+            result["image_digest"] = json!(recipe.image);
+            result["container_id"] = json!(format!("container-{}", request.operation_id));
+            result["counts"] = json!({"tests":2,"passed":2,"failed":0});
+            result["execution"] = json!({"recipe_digest":configuration_hash(recipe)});
+        }
         Ok(Some(result))
     }
     fn inspect_test(
@@ -6110,6 +6125,7 @@ fn actual_git_candidate(
             Some("failed") => 1,
             Some("assertion") => 2,
             Some("preflight-cancel") => 3,
+            Some("equal-tree") => 5,
             _ => 0,
         },
         std::sync::atomic::Ordering::SeqCst,
@@ -6336,6 +6352,19 @@ fn actual_git_candidate(
     if regression.is_some() {
         document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:3","provided_by":"engineering.tests/1"}});
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        if matches!(regression, Some("equal-tree" | "partial")) {
+            // The same tree under the source commit, checked before the candidate.
+            let steps = document["steps"].as_array_mut().unwrap();
+            let mut source = steps.last().unwrap().clone();
+            source["key"] = json!("source_regression");
+            source["name"] = json!("源版本回归");
+            source["dependencies"] = json!(["snapshot"]);
+            source["executor"]["arguments"]["workspace"]["source"] =
+                json!({"step":"snapshot","port":"workspace"});
+            source["completion"]["source"]["step"] = json!("source_regression");
+            steps.last_mut().unwrap()["dependencies"] = json!(["candidate", "source_regression"]);
+            steps.push(source);
+        }
     }
     let owner_input = if task_owner { "item" } else { "feature" };
     document
@@ -6464,6 +6493,44 @@ fn actual_git_candidate(
     }
     drive(&engine, 12);
     let runtime = instance(&engine, &run["id"]);
+    if matches!(regression, Some("equal-tree" | "partial")) {
+        let state = engine.store.snapshot().unwrap();
+        let receipt = |key: &str| {
+            let step = runtime["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|step| step["step"] == key)
+                .unwrap();
+            assert_eq!(step["status"], "completed", "{step}");
+            let receipt = state
+                .configuration(step["outputs"]["result"].as_str().unwrap())
+                .unwrap()
+                .data["value"]
+                .clone();
+            assert_eq!(receipt["operation_id"], step["tool_call_id"]);
+            receipt
+        };
+        let (source, candidate) = (receipt("source_regression"), receipt("project_regression"));
+        assert_ne!(source["candidate"], candidate["candidate"]);
+        assert_eq!(source["tree"], candidate["tree"]);
+        let requests = candidate_tests.0.lock().unwrap();
+        if regression == Some("partial") {
+            // The first receipt does not prove a complete run, so the second runs too.
+            assert_eq!(requests.len(), 2);
+            assert!(candidate.get("reuse").is_none());
+        } else {
+            assert_eq!(requests.len(), 1);
+            devdesk_engineering::check_regression_pair(&source, &candidate).unwrap();
+            assert_eq!(candidate["reuse"]["operation_id"], source["operation_id"]);
+            assert_eq!(candidate["container_id"], source["container_id"]);
+            assert_eq!(
+                candidate["reuse"]["executed"]["revision"],
+                source["candidate"]
+            );
+        }
+        return;
+    }
     if let Some(outcome) = regression {
         let configured = outcome != "unconfigured";
         let state = engine.store.snapshot().unwrap();

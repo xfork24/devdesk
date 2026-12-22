@@ -333,13 +333,25 @@ impl GitHubPullRequests {
         })?;
         attach_evidence(receipt, evidence, true)
     }
+    /// `delivered_by`: the pull request (head branch, number) that brought
+    /// `revision` to `branch`, when known.
     pub(crate) fn final_domain_ci(
         &self,
         repository: &str,
         branch: &str,
         revision: &str,
+        delivered_by: Option<(&str, u64)>,
     ) -> Result<Option<Value>> {
-        self.with_delivery(|client| client.domain_ci(repository, branch, revision, None))
+        self.with_delivery(|client| {
+            client.domain_ci(
+                repository,
+                revision,
+                actions::CiSubject::Published {
+                    branch,
+                    delivered_by,
+                },
+            )
+        })
     }
     fn with_delivery<T>(
         &self,
@@ -1055,25 +1067,23 @@ mod tests {
     }
 
     #[test]
-    fn domain_ci_requires_both_events_and_rechecks_before_writing_even_on_unprotected_main() {
+    fn one_successful_candidate_run_is_enough_and_is_rechecked_before_writing() {
         let merge = domain_merge();
         let r = &merge.request;
         let push = ci_run(1, &r.head_branch, &r.candidate, "push");
         let pull = ci_run(2, &r.head_branch, &r.candidate, "pull_request");
-        let runs = RefCell::new(vec![push.clone()]);
+        let runs = RefCell::new(Vec::<Value>::new());
+        let state = Cell::new("unstable");
         let api = |method: &str, path: &str, _: Option<Value>| {
             assert_eq!(method, "GET", "no remote write permitted: {path}");
             match path {
                 p if p.contains("/git/commits/") => Ok(candidate(r)),
-                "repos/owner/repo/pulls/7" => Ok(pr(r, false, "unstable")),
+                "repos/owner/repo/pulls/7" => Ok(pr(r, false, state.get())),
                 "repos/owner/repo/branches/main" => {
                     Ok(json!({"protected":false,"commit":{"sha":r.expected_target}}))
                 }
                 p if p.contains("/actions/runs?") => {
-                    assert!(p.contains(&format!(
-                        "head_sha={}&branch=devdesk%2Fcandidates%2F",
-                        r.candidate
-                    )));
+                    assert!(p.contains(&format!("head_sha={}&", r.candidate)));
                     Ok(json!({"total_count":runs.borrow().len(),"workflow_runs":*runs.borrow()}))
                 }
                 "repos/owner/repo/actions/runs/1/attempts/2/jobs" => {
@@ -1086,13 +1096,34 @@ mod tests {
             }
         };
         let client = DeliveryClient { api: &api };
+        // No run yet: wait. Either event alone is one successful run.
         assert!(!client.delivery_ready(&merge).unwrap());
-        runs.borrow_mut().push(pull.clone());
-        assert!(client.delivery_ready(&merge).unwrap());
-        let mut newer = pull;
+        for only in [&push, &pull] {
+            *runs.borrow_mut() = vec![only.clone()];
+            assert!(client.delivery_ready(&merge).unwrap());
+        }
+        // A check required by branch protection still blocks a green run.
+        state.set("blocked");
+        assert!(!client.delivery_ready(&merge).unwrap());
+        state.set("unstable");
+        // Another pull request, branch, workflow or repository does not count.
+        for (key, value) in [
+            ("pull_requests", json!([{"number":8}])),
+            ("head_branch", json!("devdesk/candidates/other")),
+            ("path", json!(".github/workflows/unrelated.yml")),
+            ("head_repository", json!({"full_name":"fork/repo"})),
+        ] {
+            let mut other = pull.clone();
+            other[key] = value;
+            *runs.borrow_mut() = vec![other];
+            assert!(!client.delivery_ready(&merge).unwrap(), "{key}");
+        }
+        // The pull request run decides when both exist, and its rerun
+        // supersedes the earlier result.
+        let mut newer = pull.clone();
         newer["id"] = json!(3);
         newer["status"] = json!("in_progress");
-        runs.borrow_mut().push(newer.clone());
+        *runs.borrow_mut() = vec![push.clone(), pull, newer.clone()];
         assert!(!client.delivery_ready(&merge).unwrap());
         assert_eq!(
             client.delivery_merge(&merge, false).unwrap_err().code,
@@ -1113,44 +1144,85 @@ mod tests {
                 "domain_ci_blocked"
             );
         }
+        // A superseded branch run neither blocks nor repeats the pull request's.
         runs.borrow_mut().pop();
         runs.borrow_mut()[0]["conclusion"] = json!("failure");
-        assert!(client.delivery_ready(&merge).is_err());
-        runs.borrow_mut()[0] = push;
         assert!(client.delivery_ready(&merge).unwrap());
     }
 
     #[test]
-    fn domain_target_ci_binds_actual_sha_branch_workflow_and_latest_job_attempt() {
+    fn published_ci_accepts_any_successful_run_of_the_exact_commit() {
         let revision = "e".repeat(40);
-        let run = ci_run(9, "main", &revision, "push");
-        let job = ci_job(9, &revision);
-        let check = |row: Value, job: Value| {
+        let head = "devdesk/candidates/a";
+        let check = |rows: Vec<Value>, job: Option<Value>, by: Option<(&str, u64)>| {
             let api = |method: &str, path: &str, _: Option<Value>| {
                 assert_eq!(method, "GET");
-                if path
-                    == format!(
-                        "repos/owner/repo/actions/runs?head_sha={revision}&branch=main&per_page=100"
-                    )
+                if path == format!("repos/owner/repo/actions/runs?head_sha={revision}&per_page=100")
                 {
-                    return Ok(json!({"workflow_runs":[row],"total_count":1}));
+                    return Ok(json!({"workflow_runs":rows,"total_count":rows.len()}));
                 }
-                assert_eq!(path, "repos/owner/repo/actions/runs/9/attempts/2/jobs");
-                Ok(json!({"jobs":[job]}))
+                let run = path
+                    .strip_prefix("repos/owner/repo/actions/runs/")
+                    .and_then(|p| p.strip_suffix("/attempts/2/jobs"))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                Ok(json!({"jobs":[job.clone().unwrap_or_else(|| ci_job(run, &revision))]}))
             };
-            DeliveryClient { api: &api }.domain_ci("owner/repo", "main", &revision, None)
+            DeliveryClient { api: &api }.domain_ci(
+                "owner/repo",
+                &revision,
+                actions::CiSubject::Published {
+                    branch: "main",
+                    delivered_by: by,
+                },
+            )
         };
+        let target = ci_run(9, "main", &revision, "push");
+        let pull = ci_run(7, head, &revision, "pull_request");
+        let by = Some((head, 7));
+        // A fast-forwarded target is the tested commit: its pull request run
+        // counts whatever the target's own duplicate run is doing.
+        for state in ["queued", "completed"] {
+            let mut duplicate = target.clone();
+            duplicate["status"] = json!(state);
+            duplicate["conclusion"] = json!("failure");
+            let proof = check(vec![duplicate, pull.clone()], None, by)
+                .unwrap()
+                .unwrap();
+            assert_eq!(proof["branch"], "main");
+            assert_eq!(proof["runs"][0]["event"], "pull_request");
+            assert_eq!(proof["runs"][0]["branch"], head);
+        }
+        // A merge that made a new commit has only the target branch's run.
+        let proof = check(vec![target.clone()], None, by).unwrap().unwrap();
+        assert_eq!(proof["sha"], revision);
+        assert_eq!(proof["runs"][0]["attempt"], 2);
+        let mut waiting = target.clone();
+        waiting["status"] = json!("in_progress");
+        assert!(check(vec![waiting], None, by).unwrap().is_none());
+        let mut failed = target.clone();
+        failed["conclusion"] = json!("failure");
+        assert_eq!(
+            check(vec![failed], None, by).unwrap_err().code,
+            "domain_ci_failed"
+        );
+        assert!(check(vec![], None, by).unwrap().is_none());
+        // Without a known pull request its run needs the target as its base.
+        assert!(check(vec![pull.clone()], None, None).unwrap().is_none());
+        let mut based = pull;
+        based["pull_requests"] = json!([{"number":7,"base":{"ref":"main"}}]);
+        assert!(check(vec![based], None, None).unwrap().is_some());
         for (key, value) in [
             ("head_sha", json!("a".repeat(40))),
-            ("head_branch", json!("devdesk/candidates/a")),
-            ("event", json!("pull_request")),
+            ("head_branch", json!("devdesk/candidates/other")),
+            ("event", json!("schedule")),
             ("path", json!(".github/workflows/unrelated.yml")),
             ("head_repository", json!({"full_name":"fork/repo"})),
-            ("status", json!("queued")),
         ] {
-            let mut row = run.clone();
+            let mut row = target.clone();
             row[key] = value;
-            assert!(check(row, job.clone()).unwrap().is_none());
+            assert!(check(vec![row], None, by).unwrap().is_none(), "{key}");
         }
         for (key, value) in [
             ("name", json!("other")),
@@ -1159,13 +1231,13 @@ mod tests {
             ("run_id", json!(8)),
             ("run_attempt", json!(1)),
         ] {
-            let mut invalid = job.clone();
+            let mut invalid = ci_job(9, &revision);
             invalid[key] = value;
-            assert!(check(run.clone(), invalid).is_err());
+            assert!(
+                check(vec![target.clone()], Some(invalid), by).is_err(),
+                "{key}"
+            );
         }
-        let proof = check(run, job).unwrap().unwrap();
-        assert_eq!(proof["sha"], revision);
-        assert_eq!(proof["runs"][0]["attempt"], 2);
     }
 
     #[test]

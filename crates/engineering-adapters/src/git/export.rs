@@ -404,6 +404,16 @@ impl CliGit {
         self.export_project_tree(&c.project, revision, destination, scope, budget)
     }
 
+    /// The tree of an exact commit in a project's registered repository.
+    pub(crate) fn project_commit_tree(&self, project: &str, revision: &str) -> Result<String> {
+        require(valid_oid(revision), "tree 查询需要确切 SHA")?;
+        let repo = self.repository(project)?;
+        self.output(
+            &repo,
+            &["rev-parse", "--verify", &format!("{revision}^{{tree}}")],
+        )
+    }
+
     /// For post-delivery consumers with a verified project and immutable commit.
     /// The repository is resolved by the adapter, never supplied by the producer.
     pub fn export_project_tree(

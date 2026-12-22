@@ -6,6 +6,7 @@ use crate::{
         PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
     },
     runtime_support::*,
+    testing::regression::RegressionBinding,
 };
 
 use devdesk_core::{HandlerContract, ReconciliationKind, ToolSemantics};
@@ -83,6 +84,9 @@ pub(crate) enum EngineeringPlatformAction {
         request: ports::TestRequest,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         test_base: Option<String>,
+        /// Project regressions only; absent in plans frozen before trees were recorded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        binding: Option<RegressionBinding>,
     },
     Candidate {
         context: RepositoryContext,
@@ -669,20 +673,37 @@ impl Eng<'_> {
                                 } else {
                                     None
                                 };
+                            let test = ports::TestRequest {
+                                reporter,
+                                operation_id: runtime.operation_id.clone(),
+                                session_id: None,
+                                candidate,
+                                environment: runtime.id.clone(),
+                                origin: Origin::External,
+                                code: Some(context.clone()),
+                                runtime: Some(runtime),
+                                recipe: Some(recipe),
+                                expect_assertion_failure: p["expect_assertion_failure"] == true,
+                            };
+                            let binding = if handler == "tests.project" {
+                                self.regression_binding(&context, &test)?
+                            } else {
+                                None
+                            };
+                            let earlier = match &binding {
+                                Some(binding) => {
+                                    self.reusable_regression(resources, &context, &test, binding)?
+                                }
+                                None => None,
+                            };
+                            if let Some((receipt, proof)) = earlier {
+                                plan.basis = plan.basis.merge([proof])?;
+                                return Ok(Some(PlatformAction::Value(receipt)));
+                            }
                             EngineeringPlatformAction::Test {
                                 test_base,
-                                request: ports::TestRequest {
-                                    reporter,
-                                    operation_id: runtime.operation_id.clone(),
-                                    session_id: None,
-                                    candidate,
-                                    environment: runtime.id.clone(),
-                                    origin: Origin::External,
-                                    code: Some(context),
-                                    runtime: Some(runtime),
-                                    recipe: Some(recipe),
-                                    expect_assertion_failure: p["expect_assertion_failure"] == true,
-                                },
+                                binding,
+                                request: test,
                             }
                             .into_platform_action(handler)?
                         }
@@ -803,9 +824,14 @@ impl Eng<'_> {
                 }
                 Ok(terminal(result))
             }
-            EngineeringPlatformAction::Test { request: test, .. } => {
+            EngineeringPlatformAction::Test {
+                request: test,
+                binding,
+                ..
+            } => {
+                let bind = |result| RegressionBinding::bind(binding.as_ref(), result);
                 if fresh {
-                    let result = self.tests().poll_test(test);
+                    let result = self.tests().poll_test(test).map(bind);
                     let phase = if matches!(&result, Ok(None)) {
                         "start"
                     } else {
@@ -814,7 +840,9 @@ impl Eng<'_> {
                     Ok(EnginePlatformOutcome { phase, result })
                 } else {
                     let result = match self.tests().inspect_test(test)? {
-                        ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
+                        ports::TestExecutionObservation::Completed { result } => {
+                            Ok(bind(Some(result)))
+                        }
                         ports::TestExecutionObservation::Running { timed_out }
                             if !active || timed_out =>
                         {
@@ -1044,21 +1072,23 @@ impl Eng<'_> {
                     }))
                 }))
             }
-            EngineeringPlatformAction::Test { request, .. } => {
-                Ok(match self.tests().inspect_test(request)? {
-                    ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
-                    ports::TestExecutionObservation::Running { .. } => Ok(None),
-                    _ => self
-                        .sealed_test_observation(effect, request)?
-                        .map(Some)
-                        .ok_or_else(|| {
-                            err(
-                                "needs_reconciliation",
-                                "原测试缺少实际完成回执；核对不重新启动测试",
-                            )
-                        }),
-                })
-            }
+            EngineeringPlatformAction::Test {
+                request, binding, ..
+            } => Ok(match self.tests().inspect_test(request)? {
+                ports::TestExecutionObservation::Completed { result } => {
+                    Ok(RegressionBinding::bind(binding.as_ref(), Some(result)))
+                }
+                ports::TestExecutionObservation::Running { .. } => Ok(None),
+                _ => self
+                    .sealed_test_observation(effect, request)?
+                    .map(Some)
+                    .ok_or_else(|| {
+                        err(
+                            "needs_reconciliation",
+                            "原测试缺少实际完成回执；核对不重新启动测试",
+                        )
+                    }),
+            }),
             EngineeringPlatformAction::Publish { .. } => {
                 Ok(self.inspect_platform_publication(effect, &action))
             }
@@ -1095,7 +1125,17 @@ impl Eng<'_> {
                 "原试验副本回执不符",
             )?;
         }
-        if let EngineeringPlatformAction::Test { request, .. } = action {
+        if let EngineeringPlatformAction::Test {
+            request, binding, ..
+        } = action
+        {
+            require(
+                binding.is_none_or(|b| {
+                    receipt["tree"] == b.tree
+                        && receipt["environment_digest"] == b.environment_digest
+                }),
+                "回归回执改变了冻结的源码树或执行环境",
+            )?;
             let observed: TestResult = serde_json::from_value(receipt.clone())
                 .map_err(|e| err("adapter_contract", e.to_string()))?;
             require(

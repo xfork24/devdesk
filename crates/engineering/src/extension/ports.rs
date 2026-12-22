@@ -351,8 +351,7 @@ pub trait PullRequests: Send + Sync {
     /// Only for delegated domain deliveries. Pending runs have no receipt yet.
     fn domain_delivery_ci(
         &self,
-        _repository: &str,
-        _branch: &str,
+        _delivered: &ChangeRequestReceipt,
         _revision: &str,
     ) -> Result<Option<Value>> {
         Err(err(
