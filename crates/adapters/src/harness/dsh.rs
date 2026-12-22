@@ -10,6 +10,8 @@ pub(super) struct RateLimit {
     attempts: u64,
     reported: bool,
     provider_code: Option<&'static str>,
+    /// The provider's words. They decide the limit and never leave this module.
+    said: String,
 }
 
 #[derive(Default)]
@@ -39,8 +41,14 @@ impl RateLimit {
         let data = &event["data"];
         let kind = event["type"].as_str().unwrap_or_default();
         if kind == "turn/end" {
-            self.reported = data["reason"]["kind"] == "error"
-                && data["reason"]["error"]["code"] == "RATE_LIMIT";
+            let error = &data["reason"]["error"];
+            self.reported = data["reason"]["kind"] == "error" && error["code"] == "RATE_LIMIT";
+            if data["reason"]["kind"] == "error" {
+                for part in ["code", "message"] {
+                    self.said.push(' ');
+                    self.said.push_str(error[part].as_str().unwrap_or_default());
+                }
+            }
         }
         if !matches!(self.phase, Phase::Unknown) {
             self.phase = self
@@ -130,6 +138,11 @@ impl RateLimit {
                     return None;
                 }
                 self.attempts += 1;
+                if self.said.is_empty() {
+                    self.said = d["stream"][1]["chunk"]["reason"]["failure"]["message"]
+                        .as_str()?
+                        .to_owned();
+                }
                 RetryOrEnd
             }
             (RetryOrEnd, "llm/retry")
@@ -154,21 +167,43 @@ impl RateLimit {
         })
     }
 
-    pub(super) fn failure(&self, quiescent: bool) -> Option<Error> {
-        self.reported.then(|| {
-            if matches!(self.phase, Phase::Rejected) && quiescent {
-                let message = format!(
-                    "DSH 首步 {} 次请求均被供应商限流拒绝（HTTP 429，{}），未生成内容或调用工具，用量为零。",
-                    self.attempts, self.provider_code.unwrap_or_default()
-                );
-                err("rate_limited", message).technical_not_applied()
-            } else {
-                err(
-                    "rate_limited",
-                    "DSH 报告供应商限流（RATE_LIMIT），额度恢复后可重试此步骤。",
-                ).technical_unknown()
-            }
-        })
+    pub(super) fn failure(
+        &self,
+        quiescent: bool,
+        watch: &provider_limit::ProviderWatch,
+    ) -> Option<Error> {
+        let refused_first = matches!(self.phase, Phase::Rejected) && quiescent;
+        let effect = if refused_first {
+            ProviderLimitEffect::None
+        } else {
+            ProviderLimitEffect::Unknown
+        };
+        let mut limit = watch.limit(&Value::Null, &self.said, effect).or_else(|| {
+            self.reported.then(|| ProviderLimit {
+                kind: ProviderLimitKind::Throttled,
+                scope: watch.scope.clone(),
+                effect,
+                code: None,
+                resets_at: None,
+                retry_after_ms: None,
+            })
+        })?;
+        if !limit.waitable() && quiescent {
+            // Nothing is resent on its own here; this only spares the reconciliation
+            // of a turn that never got past the login or the account balance.
+            limit.effect = watch.effect();
+        }
+        let detail = if refused_first {
+            format!(
+                "HTTP 429，{}，DSH 首步 {} 次请求均被拒绝，未生成内容或调用工具，用量为零",
+                self.provider_code.unwrap_or_default(),
+                self.attempts
+            )
+        } else {
+            "DSH 报告".into()
+        };
+        let message = provider_limit::explain(&limit, &detail);
+        Some(limit.error(message))
     }
 }
 
@@ -187,9 +222,11 @@ fn rejection_code(failure: &Value) -> Option<&'static str> {
     if !fields(&body, &["code", "message"]) {
         return None;
     }
-    ["1302", "1308", "1310"]
-        .into_iter()
-        .find(|code| body["code"] == *code)
+    [
+        "1302", "1303", "1304", "1305", "1308", "1309", "1310", "1311", "1113",
+    ]
+    .into_iter()
+    .find(|code| body["code"] == *code)
 }
 
 fn rejected_attempt(data: &Value) -> Option<&'static str> {

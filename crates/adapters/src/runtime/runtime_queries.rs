@@ -68,7 +68,8 @@ pub(super) const REPLACED_CONTROLLER_READY: &str = "(
    AND t.status NOT IN ('completed','failed','cancelled'))
 )";
 
-/// A controller stopped by a provider rate limit whose wait has passed.
+/// A controller that a Host before typed provider limits stopped for one, and whose
+/// fixed delay has passed.
 pub(super) const CONTROLLER_RATE_LIMIT_READY: &str = "(
  json_extract(c.data,'$.status')='failed'
  AND json_extract(c.data,'$.run_state')='rate_limited'
@@ -218,7 +219,8 @@ pub(super) const WORKFLOW_READY: &str = "(
      AND (json_extract(s.data,'$.status')='needs_reconciliation'
        OR (json_extract(s.data,'$.status')='failed' AND json_extract(c.data,'$.status')='failed'))))
  OR EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id AND (
-   json_extract(s.data,'$.status')='running'
+   (json_extract(s.data,'$.status')='running'
+     AND coalesce(json_extract(s.data,'$.provider_wait.state'),'')!='waiting')
    OR (json_extract(s.data,'$.status')='needs_reconciliation' AND
       json_extract(c.data,'$.status')!='needs_reconciliation')
    OR (json_extract(s.data,'$.status')='failed' AND json_extract(c.data,'$.status') NOT IN ('failed','needs_reconciliation'))
@@ -292,12 +294,23 @@ pub(super) const WORKFLOW_READY: &str = "(
    AND coalesce(json_extract(a.data,'$.cancel_requested'),0)=1)
 ))";
 
-pub(super) fn controllers(conn: &Connection) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready()), [], |r|r.get(0)).map_err(storage)
+pub(super) fn controllers(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<bool> {
+    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready("?1")), [clock.wall_ms], |r|r.get(0)).map_err(storage)
 }
 
-pub(super) fn controller_ready() -> String {
-    format!("({CONTROLLER_READY} OR EXISTS(SELECT 1 FROM {CONTROLLER_REJECTED_REVIEWS}))")
+/// `now` is the SQL parameter with the application clock. A manager held for its provider
+/// is due at its wake-up time; until then only the end of its workflow concerns it.
+pub(super) fn controller_ready(now: &str) -> String {
+    format!(
+        "(CASE WHEN json_extract(c.data,'$.run_state')='rate_limited'
+     AND json_extract(c.data,'$.provider_wait.state')='waiting' THEN
+   EXISTS(SELECT 1 FROM governance_records root WHERE root.id=json_extract(c.data,'$.root_instance_id')
+     AND root.type='workflow_instance' AND json_extract(root.data,'$.status') IN ('completed','cancelled'))
+   OR (json_extract(c.data,'$.resume_at')<={now} AND NOT EXISTS(SELECT 1 FROM governance_records root
+     WHERE root.id=json_extract(c.data,'$.root_instance_id') AND root.type='workflow_instance'
+       AND coalesce(json_extract(root.data,'$.paused'),0)=1))
+ ELSE ({CONTROLLER_READY} OR EXISTS(SELECT 1 FROM {CONTROLLER_REJECTED_REVIEWS})) END)"
+    )
 }
 
 pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result<Value> {
@@ -316,14 +329,18 @@ pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result
 }
 // Values are supplied by the application clock. This hint neither authorizes
 // expiry nor compares monotonic counters from different process epochs.
-pub(super) const WORKFLOW_TIME_READY:&str="EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
+pub(super) const WORKFLOW_TIME_READY:&str="(EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
  AND json_extract(s.data,'$.time_budget.next_deadline_at') IS NOT NULL
  AND json_extract(s.data,'$.status') IN ('queued','waiting_input','waiting_confirmation','awaiting_acceptance')
  AND (CASE WHEN ?2 IS NOT NULL AND json_extract(s.data,'$.time_budget.clock.process_epoch')=?2 THEN
    (?3 IS NULL OR json_extract(s.data,'$.time_budget.clock.monotonic_ms') IS NULL
     OR ?3<json_extract(s.data,'$.time_budget.clock.monotonic_ms')
     OR json_extract(s.data,'$.time_budget.clock.wall_ms')+?3-json_extract(s.data,'$.time_budget.clock.monotonic_ms')>=json_extract(s.data,'$.time_budget.next_deadline_at'))
- ELSE (?1<json_extract(s.data,'$.time_budget.clock.wall_ms') OR ?1>=json_extract(s.data,'$.time_budget.next_deadline_at')) END))";
+ ELSE (?1<json_extract(s.data,'$.time_budget.clock.wall_ms') OR ?1>=json_extract(s.data,'$.time_budget.next_deadline_at')) END))
+ OR (coalesce(json_extract(c.data,'$.paused'),0)=0 AND EXISTS(SELECT 1 FROM workflow_display_steps s
+   WHERE s.instance_id=c.id AND json_extract(s.data,'$.status')='running'
+     AND json_extract(s.data,'$.provider_wait.state')='waiting'
+     AND json_extract(s.data,'$.provider_wait.wake_at')<=?1)))";
 pub(super) fn utc_clock() -> ExecutionClockAnchor {
     ExecutionClockAnchor {
         wall_ms: std::time::SystemTime::now()
@@ -454,23 +471,23 @@ mod tests {
             "owner",
             json!({"project_id":"project","root_instance_id":"root","status":"paused","session_id":"session"}),
         );
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id='root'", []).unwrap();
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
         conn.execute(
             "INSERT INTO orchestration_leases VALUES('manager','root')",
             [],
         )
         .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE orchestration_leases SET root_instance_id=NULL", [])
             .unwrap();
         conn.execute("INSERT INTO turns VALUES('turn','session','running',0)", [])
             .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE turns SET status='completed'", [])
             .unwrap();
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
     }
     #[test]
     fn native_ready_hint_distinguishes_prepared_callers_from_workflow_tools_and_replays() {
@@ -568,7 +585,7 @@ mod tests {
             "root",
             json!({"status":"paused"}),
         );
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         assert_eq!(scheduling_read::running(&conn).unwrap(), 0);
     }
 
@@ -578,7 +595,7 @@ mod tests {
         let mut c = json!({"status":"active","run_state":"waiting","root_instance_id":"root",
             "epoch":6,"bootstrap_epoch":6,"source_cursor":100});
         record(&conn, "ctl", "workflow_controller", "root", c.clone());
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         for (watch, expected) in [
             (
                 json!({"delegations":[{"id":"original","status":"in_flight"}]}),
@@ -596,7 +613,7 @@ mod tests {
                 [c.to_string()],
             )
             .unwrap();
-            assert_eq!(controllers(&conn).unwrap(), expected);
+            assert_eq!(controllers(&conn, &utc_clock()).unwrap(), expected);
         }
     }
 
@@ -610,19 +627,19 @@ mod tests {
             "root",
             json!({"status":"active","run_state":"waiting","session_id":"manager","epoch":1,"bootstrap_epoch":1,"source_cursor":0}),
         );
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         conn.execute("INSERT INTO turns VALUES('turn','manager','running',0)", [])
             .unwrap();
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE turns SET status='completed'", [])
             .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE turns SET status='failed'", [])
             .unwrap();
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
         conn.execute("UPDATE turns SET status='cancelled'", [])
             .unwrap();
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
     }
 
     #[test]
@@ -655,7 +672,7 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
 
         for terminal in ["completed", "cancelled"] {
             conn.execute(
@@ -663,7 +680,7 @@ mod tests {
                 [json!({"status":terminal}).to_string()],
             )
             .unwrap();
-            assert!(controllers(&conn).unwrap());
+            assert!(controllers(&conn, &utc_clock()).unwrap());
         }
         controller["status"] = json!("closed");
         conn.execute(
@@ -671,7 +688,44 @@ mod tests {
             [controller.to_string()],
         )
         .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
+    }
+
+    #[test]
+    fn a_manager_held_for_its_provider_is_due_only_at_the_wake_up_or_when_its_work_ends() {
+        let conn = database();
+        record(
+            &conn,
+            "root",
+            "workflow_instance",
+            "root",
+            json!({"status":"running"}),
+        );
+        record(
+            &conn,
+            "manager",
+            "workflow_controller",
+            "owner",
+            json!({"status":"active","run_state":"rate_limited","root_instance_id":"root","epoch":2,
+                "bootstrap_epoch":1,"resume_at":5_000,"provider_wait":{"state":"waiting"}}),
+        );
+        let at = |wall_ms| ExecutionClockAnchor {
+            wall_ms,
+            ..utc_clock()
+        };
+        let root = |data: Value| {
+            conn.execute(
+                "UPDATE governance_records SET data=?1 WHERE id='root'",
+                [data.to_string()],
+            )
+            .unwrap();
+        };
+        assert!(!controllers(&conn, &at(4_999)).unwrap());
+        assert!(controllers(&conn, &at(5_000)).unwrap());
+        root(json!({"status":"running","paused":true}));
+        assert!(!controllers(&conn, &at(5_000)).unwrap());
+        root(json!({"status":"cancelled"}));
+        assert!(controllers(&conn, &at(1)).unwrap());
     }
 
     #[test]
@@ -685,7 +739,7 @@ mod tests {
             "root",
             data.clone(),
         );
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
         for (status, reason) in [
             ("budget_exhausted", "经理轮次超时，已请求停止"),
             ("paused", "编排唤醒预算已耗尽，请恢复或补充指令"),
@@ -700,7 +754,10 @@ mod tests {
                 [data.to_string()],
             )
             .unwrap();
-            assert!(!controllers(&conn).unwrap(), "{status}: {reason}");
+            assert!(
+                !controllers(&conn, &utc_clock()).unwrap(),
+                "{status}: {reason}"
+            );
         }
     }
 
@@ -714,7 +771,7 @@ mod tests {
             "project",
             json!({"status":"active","workspace_only":true,"run_state":"waiting","epoch":1,"bootstrap_epoch":0}),
         );
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
         record(
             &conn,
             "message",
@@ -722,13 +779,13 @@ mod tests {
             "workbench",
             json!({"consumed":false}),
         );
-        assert!(controllers(&conn).unwrap());
+        assert!(controllers(&conn, &utc_clock()).unwrap());
         conn.execute(
             "UPDATE governance_records SET data=?1 WHERE id='message'",
             [json!({"consumed":true}).to_string()],
         )
         .unwrap();
-        assert!(!controllers(&conn).unwrap());
+        assert!(!controllers(&conn, &utc_clock()).unwrap());
     }
 }
 

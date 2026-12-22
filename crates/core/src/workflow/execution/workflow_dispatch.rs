@@ -24,7 +24,11 @@ impl WorkflowCommit<'_> {
     ) -> Result<Id> {
         if matches!(self.context.actor(), WorkflowActor::Coordinator { .. }) {
             require(
-                self.coordinator_origin.is_some() && method == "conversation.send",
+                self.coordinator_origin.is_some()
+                    && (method == "conversation.send"
+                        || (method == "session.open"
+                            && execution.id == resources.execution.id
+                            && resources.execution.provider_wait.is_some())),
                 "系统投影只能续派已决定的原步骤输入",
             )?;
             let source = one(
@@ -94,10 +98,13 @@ impl WorkflowCommit<'_> {
         authority.contract_digest = execution.contract_digest.clone();
         authority.node_id = execution.node_id.clone();
         self.witness(guards.versions().iter().cloned())?;
-        let operation = format!(
-            "workflow:{}",
-            configuration_hash(&(execution.id.as_str(), execution.sequence, method))
-        );
+        // A session is opened once per dispatch, whatever input round it is for.
+        let sequence = if method == "session.open" {
+            1
+        } else {
+            execution.sequence
+        };
+        let operation = crate::workflow_recovery::step_operation(execution, method, sequence);
         let previous = one(
             self.engine.store.as_ref(),
             "workflow_command_intent",
@@ -360,7 +367,7 @@ impl WorkflowCommit<'_> {
             .as_ref()
             .and_then(|reader| reader.step_external_block_reason(self.engine, resources))
         {
-            return Err(err("delegation_authorization_required", reason));
+            return Err(self.engine.external_block_error(resources, reason));
         }
         if matches!(step.executor, StepExecutor::Agent { .. }) {
             crate::workflow_delegation::service::guard_dispatch(self, resources)?;

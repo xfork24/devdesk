@@ -70,6 +70,9 @@ fn compact_step(step: &Value) -> Value {
     ] {
         selected.insert(field.into(), step[field].clone());
     }
+    if step["provider_wait"].is_object() {
+        selected.insert("provider_wait".into(), step["provider_wait"].clone());
+    }
     Value::Object(selected)
 }
 fn compact_instance(row: &mut ConfigurationRecord) {

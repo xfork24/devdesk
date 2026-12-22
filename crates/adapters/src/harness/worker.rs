@@ -22,6 +22,47 @@ fn dsh_usage(data: &Value) -> Option<ModelUsage> {
     (last.valid() && total > 0).then_some(ModelUsage { last, total: None })
 }
 
+/// Codex names the exhausted limit in the turn error and reports when its windows
+/// reopen in a separate notification.
+fn codex_refusal(a: &Activity, turn_error: &Value) -> Option<Error> {
+    let error = if turn_error.is_object() {
+        turn_error
+    } else {
+        &a.limits.error
+    };
+    let said = error["message"].as_str().unwrap_or_default();
+    let more = error["additionalDetails"].as_str().unwrap_or_default();
+    let mut details = error.clone();
+    if details.is_object() {
+        // Only a used-up window says when this refusal ends.
+        details["window"] = ["primary", "secondary"]
+            .iter()
+            .map(|name| &a.limits.windows[*name])
+            .filter(|window| {
+                window["usedPercent"]
+                    .as_f64()
+                    .is_some_and(|used| used >= 100.0)
+            })
+            .max_by_key(|window| window["resetsAt"].as_u64())
+            .cloned()
+            .unwrap_or_default();
+    }
+    let limit = a
+        .limits
+        .limit(&details, &format!("{said} {more}"), a.limits.effect())?;
+    let message = provider_limit::explain(&limit, &redacted(said, 180));
+    Some(limit.error(message))
+}
+
+/// The provider's own words, bounded and only when they carry no credential.
+pub(super) fn redacted(text: &str, limit: usize) -> String {
+    let text = text.trim();
+    if text.contains("sk-") || text.to_ascii_lowercase().contains("bearer ") {
+        return String::new();
+    }
+    text.chars().take(limit).collect()
+}
+
 // DSH's dynamic tool transport expects code and message directly on
 // error. Keep the durable receipt and its issuer intact for reconciliation.
 fn dsh_tool_reply(receipt: &ToolReceipt) -> Value {
@@ -66,6 +107,7 @@ impl Worker {
         self.activity = Some(Activity {
             last_output: std::time::Instant::now(),
             dsh: Default::default(),
+            limits: provider_limit::ProviderWatch::begin(r.session.runtime_binding.as_ref()),
             budget,
             deadline: std::time::Instant::now() + budget,
             turn: r.turn.id.clone(),
@@ -73,6 +115,7 @@ impl Worker {
             external: None,
             consumed: false,
             terminal: None,
+            refused: None,
             wait: None,
             done: false,
             buffered: vec![],
@@ -165,6 +208,9 @@ impl Worker {
         } else {
             self.project(&mut a, frames)
         };
+        if let Ok(observed) = &result {
+            a.limits.observe(observed);
+        }
         self.activity = Some(a);
         result
     }
@@ -213,23 +259,21 @@ impl Worker {
                         parts.push(msg.chars().take(180).collect());
                     }
                     let detail = parts.join(" · ");
-                    let lower = detail.to_ascii_lowercase();
-                    let code = if lower.contains("429")
-                        || lower.contains("rate_limit")
-                        || lower.contains("rate-limit")
-                        || lower.contains("usage_limit")
-                        || lower.contains("quota")
-                    {
-                        "rate_limited"
-                    } else {
-                        "provider_rejected"
-                    };
+                    let said = error["message"].as_str().unwrap_or_default();
+                    if let Some(limit) = a.limits.limit(
+                        error,
+                        &format!("{detail} {said}"),
+                        ProviderLimitEffect::None,
+                    ) {
+                        let message = provider_limit::explain(&limit, &detail);
+                        return Err(limit.error(message));
+                    }
                     let message = if detail.is_empty() {
                         "供应商明确拒绝输入，请检查冻结模型和认证配置；详见脱敏协议 Artifact".into()
                     } else {
                         format!("供应商明确拒绝输入（{detail}），请检查冻结模型和认证配置")
                     };
-                    return Err(err(code, message).technical_not_applied());
+                    return Err(err("provider_rejected", message).technical_not_applied());
                 }
                 let external = match self.provider {
                     HarnessProvider::Codex => string(&f["result"]["turn"], "id")?,
@@ -267,25 +311,19 @@ impl Worker {
                 if f.get("error").is_some() {
                     return Err(a
                         .dsh
-                        .failure(false)
+                        .failure(false, &a.limits)
                         .unwrap_or_else(|| err("blocked", "DSH 静止核对失败")));
                 }
                 if let Some((outcome, mut reason)) = a.terminal.take() {
+                    a.limits.observe(&out);
                     if let Some(error) = a
                         .dsh
-                        .failure(f["result"] == json!({}) && incoming.is_empty())
+                        .failure(f["result"] == json!({}) && incoming.is_empty(), &a.limits)
                     {
                         // Keep all earlier receipts and the terminal in the original poll.
                         // Workflow observation reads typed failures from status events.
                         reason = error.code.clone();
-                        out.push(Obs::Message {
-                            turn: a.turn.clone(),
-                            key: format!("{}:dsh:rate-limit", a.turn),
-                            content: serde_json::to_string(&error).map_err(storage)?,
-                            kind: ConversationEventKind::Status,
-                            mode: MessageMode::Full,
-                            item: "dsh:rate-limit".into(),
-                        });
+                        out.push(provider_limit::refusal(&a.turn, &error)?);
                     }
                     a.done = true;
                     terminal = Some(Obs::Terminal {
@@ -366,6 +404,10 @@ impl Worker {
                     unreachable!("separate event projector")
                 }
             };
+            if self.provider == HarnessProvider::Codex && method == "account/rateLimits/updated" {
+                a.limits.windows = p["rateLimits"].clone();
+                continue;
+            }
             if !ours {
                 continue;
             }
@@ -524,6 +566,7 @@ impl Worker {
                                 item: item_id.into(),
                             });
                         }
+                        "error" => a.limits.error = p["error"].clone(),
                         "turn/completed" if p["turn"]["id"].as_str() == a.external.as_deref() => {
                             let status = p["turn"]["status"].as_str().unwrap_or("unknown");
                             let outcome = match status {
@@ -540,10 +583,18 @@ impl Worker {
                                 });
                             }
                             a.done = true;
+                            let mut reason = status.to_owned();
+                            if outcome == ProviderTerminal::Failed {
+                                a.limits.observe(&out);
+                                if let Some(error) = codex_refusal(a, &p["turn"]["error"]) {
+                                    reason = error.code.clone();
+                                    out.push(provider_limit::refusal(&a.turn, &error)?);
+                                }
+                            }
                             terminal = Some(Obs::Terminal {
                                 turn: a.turn.clone(),
                                 outcome,
-                                reason: status.into(),
+                                reason,
                                 quiescent: true,
                             });
                         }

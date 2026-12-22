@@ -186,6 +186,7 @@ pub(crate) fn controller_definition(
     policy.validate()?;
     Ok(WorkflowController {
         resume_at: None,
+        provider_wait: None,
         planning: None,
         plan_rejections: vec![],
         workspace_only,

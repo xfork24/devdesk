@@ -27,6 +27,8 @@ mod improvement_matching;
 mod join_amendment;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
+#[path = "support/provider_waits.rs"]
+mod provider_waits;
 #[path = "support/review_fields.rs"]
 mod review_fields;
 #[path = "support/segment_actions.rs"]
@@ -2963,7 +2965,7 @@ fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
 }
 
 #[test]
-fn a_manager_stopped_by_a_rate_limit_waits_and_restarts_on_its_own() {
+fn a_manager_an_older_host_stopped_for_a_rate_limit_still_restarts() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let manager = Arc::new(NativeManager::default());
@@ -2992,16 +2994,13 @@ fn a_manager_stopped_by_a_rate_limit_waits_and_restarts_on_its_own() {
             .unwrap()
             .data
             .clone();
-        if data["run_state"] == "rate_limited" {
+        if data["status"] == "failed" {
             stopped = Some(data);
             break;
         }
     }
-    let stopped = stopped.expect("the refused turn puts the manager in a rate-limit wait");
-    assert_eq!(stopped["status"], "failed");
-    assert!(stopped["resume_at"].as_u64().is_some());
-    assert!(stopped["reason"].as_str().unwrap().contains("自动重试"));
-    // Before the wait has passed nothing restarts.
+    let stopped = stopped.expect("words alone do not make a provider wait");
+    // That Host kept the time beside the failure and no limit.
     e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
         .unwrap();
     assert_eq!(
@@ -3020,6 +3019,7 @@ fn a_manager_stopped_by_a_rate_limit_waits_and_restarts_on_its_own() {
                 .iter_mut()
                 .find(|row| row.id == controller)
                 .unwrap();
+            row.data["run_state"] = json!("rate_limited");
             row.data["resume_at"] = json!(1);
             row.content_hash = content_digest(&row.refs, &row.data);
             row.revision += 1;

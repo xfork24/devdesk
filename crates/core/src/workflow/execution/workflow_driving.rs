@@ -453,7 +453,13 @@ impl Engine {
         if e.status == StepExecutionStatus::NeedsReconciliation {
             waiting_for.push("reconciliation");
         }
+        if step_provider_wait(e).is_some() {
+            waiting_for.push("provider_limit");
+        }
         let mut item = json!({"revision":member.record.revision,"plan_revision_id":member.instance.active_plan_revision_id,"control_version":member.instance.control_version,"step_name":member.instance.plan.document.steps.iter().find(|s|s.node_id==e.node_id).map(|s|&s.name),"ancestor_instance_ids":ancestors,"waiting_for":waiting_for,"instance_id":member.record.id,"owner_id":member.instance.owner_id,"execution_id":e.id,"step":e.step,"path":e.path,"status":e.status,"reason":e.reason,"actions":selected["actions"],"step_revision":selected["step_revision"],"input_digest":e.input_digest,"outputs":e.outputs});
+        if let Some(wait) = selected.get("provider_wait") {
+            item["provider_wait"] = wait.clone();
+        }
         if e.status == StepExecutionStatus::AwaitingAcceptance
             && selected["actions"]["accept"]["allowed"] == true
         {

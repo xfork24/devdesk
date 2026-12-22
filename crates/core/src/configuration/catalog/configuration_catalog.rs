@@ -472,6 +472,7 @@ impl Engine {
             domain_reader: self.domain_reader.clone(),
             artifacts: self.artifacts.clone(),
             harness: self.harness.clone(),
+            provider_gate: Default::default(),
             extension_services: self.extension_services.clone(),
         }
     }

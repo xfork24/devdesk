@@ -9,6 +9,10 @@ use crate::{
 };
 impl Engine {
     pub(crate) fn require_execution_time(&self, resources: &WorkflowResources) -> Result<()> {
+        // Held for the provider: the clock is moved forward when the step is sent again.
+        if step_provider_wait(&resources.execution).is_some() {
+            return Ok(());
+        }
         let definition = resources
             .instance
             .plan

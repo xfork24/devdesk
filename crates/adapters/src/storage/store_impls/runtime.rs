@@ -105,25 +105,11 @@ impl RuntimeQueueStore for SqliteStore {
         status: &str,
         after: Option<&str>,
     ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-        if kind == "workflow_instance" {
+        if matches!(kind, "workflow_instance" | "workflow_controller") {
             return self.runtime_record_page_at(kind, status, after, &runtime_queries::utc_clock());
         }
         let conn = self.connection.read()?;
-        let sql = if kind == "workflow_controller" {
-            format!(
-                "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
-                match status {
-                    "budget_exhausted" => runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned(),
-                    "failed" => format!(
-                        "({} OR {})",
-                        runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY,
-                        runtime_queries::CONTROLLER_RATE_LIMIT_READY
-                    ),
-                    "paused" => runtime_queries::REPLACED_CONTROLLER_READY.to_owned(),
-                    _ => runtime_queries::controller_ready(),
-                }
-            )
-        } else if kind == "workflow_segment" && status == "stopped" {
+        let sql = if kind == "workflow_segment" && status == "stopped" {
             format!(
                 "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
                 runtime_queries::SEGMENT_RECOVERABLE
@@ -158,14 +144,29 @@ impl RuntimeQueueStore for SqliteStore {
         after: Option<&str>,
         clock: &ExecutionClockAnchor,
     ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-        if kind != "workflow_instance" {
-            return self.runtime_record_page(kind, status, after);
-        }
+        let ready = match (kind, status) {
+            ("workflow_instance", _) => format!(
+                "({} OR {})",
+                runtime_queries::WORKFLOW_READY,
+                runtime_queries::WORKFLOW_TIME_READY
+            ),
+            ("workflow_controller", "budget_exhausted") => {
+                runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned()
+            }
+            ("workflow_controller", "failed") => format!(
+                "({} OR {})",
+                runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY,
+                runtime_queries::CONTROLLER_RATE_LIMIT_READY
+            ),
+            ("workflow_controller", "paused") => {
+                runtime_queries::REPLACED_CONTROLLER_READY.to_owned()
+            }
+            ("workflow_controller", _) => runtime_queries::controller_ready("?1"),
+            _ => return self.runtime_record_page(kind, status, after),
+        };
         let conn = self.connection.read()?;
         let sql = format!(
-            "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?4 AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND ({} OR {}) ORDER BY c.id LIMIT 17",
-            runtime_queries::WORKFLOW_READY,
-            runtime_queries::WORKFLOW_TIME_READY
+            "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?4 AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND {ready} ORDER BY c.id LIMIT 17"
         );
         let mut query = conn.prepare_cached(&sql).map_err(storage)?;
         let mut ids = query

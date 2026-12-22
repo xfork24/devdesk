@@ -10,13 +10,6 @@ use crate::{
     *,
 };
 
-fn runtime_command(execution: &StepExecution, method: &str, sequence: u64) -> String {
-    format!(
-        "workflow:{}",
-        configuration_hash(&(execution.id.as_str(), sequence, method))
-    )
-}
-
 fn awaiting_output_repair_check(root: &WorkflowHeaderFacts, execution: &StepExecution) -> bool {
     !root.instance.paused && crate::workflow_recovery::rejected_agent_output(execution)
 }
@@ -72,7 +65,7 @@ impl Engine {
         let row = one(
             self.store.as_ref(),
             "workflow_command_intent",
-            &runtime_command(&resources.execution, method, sequence),
+            &crate::workflow_recovery::step_operation(&resources.execution, method, sequence),
         )?;
         if let Some(raw) = &row.value {
             require(
@@ -377,6 +370,19 @@ impl Engine {
             }
             return Ok(());
         }
+        if crate::workflow_recovery::step_provider_wait(execution).is_some() {
+            if let Some(mut next) = self.drive_step_provider_wait(&mut commit, root, resources)? {
+                commit.step(resources, &mut next)?;
+                let fingerprint = configuration_hash(&(
+                    "workflow-provider-resend/v1",
+                    &command,
+                    &commit.reads,
+                    &next,
+                ));
+                commit.finish(&fingerprint, json!({"id":next.id}))?;
+            }
+            return Ok(());
+        }
         if let Err(error) = self.require_execution_time(resources) {
             commit.request_execution_stop(resources, "执行计时期限已到或时钟待核对")?;
             next.status = StepExecutionStatus::NeedsReconciliation;
@@ -417,13 +423,16 @@ impl Engine {
                         commit.witness([version(&intent)])?;
                         if let Some(raw) = &intent.value {
                             if raw["data"]["status"] == "failed" {
-                                self.native_step_failure(
-                                    &mut next,
-                                    &raw["data"]["error"],
-                                    &text(raw, "id")?,
-                                    "会话准备失败",
-                                    ExecutionFailureKind::Technical,
-                                );
+                                let error = &raw["data"]["error"];
+                                if !commit.hold_for_provider(resources, &mut next, error)? {
+                                    self.native_step_failure(
+                                        &mut next,
+                                        error,
+                                        &text(raw, "id")?,
+                                        "会话准备失败",
+                                        ExecutionFailureKind::Technical,
+                                    );
+                                }
                             } else if raw["data"]["status"] == "completed" {
                                 let sid = text(&raw["data"]["result"], "id")?;
                                 let session = one(self.store.as_ref(), "session", &sid)?;
@@ -465,13 +474,26 @@ impl Engine {
                                 failure_source = text(raw, "id")?;
                                 observed_effect = Some(ExecutionFailureEffect::NotApplied);
                                 next.session_id = Some(sid.clone());
+                                let earlier = std::mem::take(&mut next.runtime_context);
                                 next.runtime_context = self.native_workflow_runtime_context(
                                     &mut commit,
                                     resources,
                                     &actual,
                                 )?;
-                                let supplemental =
-                                    self.native_retry_supplement(&mut commit, resources, &next)?;
+                                let resent = next.provider_wait.clone();
+                                let supplemental = match resent.filter(|w| w.turn_id.is_some()) {
+                                    Some(wait) => {
+                                        for key in ["repair_history", "retry_instruction"] {
+                                            if !earlier[key].is_null() {
+                                                next.runtime_context[key] = earlier[key].clone();
+                                            }
+                                        }
+                                        self.refused_supplement(&wait)?
+                                    }
+                                    None => {
+                                        self.native_retry_supplement(&mut commit, resources, &next)?
+                                    }
+                                };
                                 let input = render_source_task(
                                     &resources.instance,
                                     step,
@@ -492,13 +514,16 @@ impl Engine {
                             input_admission_pending =
                                 next.turn_id.is_none() && raw["data"]["status"] == "prepared";
                             if raw["data"]["status"] == "failed" {
-                                self.native_step_failure(
-                                    &mut next,
-                                    &raw["data"]["error"],
-                                    &text(raw, "id")?,
-                                    "轮次准备失败",
-                                    ExecutionFailureKind::Technical,
-                                );
+                                let error = &raw["data"]["error"];
+                                if !commit.hold_for_provider(resources, &mut next, error)? {
+                                    self.native_step_failure(
+                                        &mut next,
+                                        error,
+                                        &text(raw, "id")?,
+                                        "轮次准备失败",
+                                        ExecutionFailureKind::Technical,
+                                    );
+                                }
                             } else if next.turn_id.is_none() && raw["data"]["status"] == "completed"
                             {
                                 next.turn_id = Some(text(&raw["data"]["result"], "id")?);
@@ -543,6 +568,9 @@ impl Engine {
                                     } else {
                                         failure_source = tid.clone();
                                         observed_effect = Some(ExecutionFailureEffect::Applied);
+                                        if let Some(wait) = next.provider_wait.as_mut() {
+                                            wait.attempts = 0;
+                                        }
                                         let assistant =
                                             observed["assistant"].as_str().unwrap_or("");
                                         let mut result =
@@ -625,17 +653,22 @@ impl Engine {
                                     next.reason =
                                         "执行中断，原输入与回执已保留，可重试此步骤".into();
                                 }
-                                Some("failed") => self.native_step_failure(
-                                    &mut next,
-                                    &if observed["failure"].is_object() {
-                                        observed["failure"].clone()
-                                    } else {
-                                        json!(err("agent_failed", "实际 Agent 轮次失败"))
-                                    },
-                                    &tid,
-                                    "实际 Agent 轮次失败",
-                                    ExecutionFailureKind::Unknown,
-                                ),
+                                Some("failed") => {
+                                    let failure = &observed["failure"];
+                                    if !commit.hold_for_provider(resources, &mut next, failure)? {
+                                        self.native_step_failure(
+                                            &mut next,
+                                            &if failure.is_object() {
+                                                failure.clone()
+                                            } else {
+                                                json!(err("agent_failed", "实际 Agent 轮次失败"))
+                                            },
+                                            &tid,
+                                            "实际 Agent 轮次失败",
+                                            ExecutionFailureKind::Unknown,
+                                        );
+                                    }
+                                }
                                 Some("cancelled") => {
                                     self.native_step_failure(
                                         &mut next,
@@ -822,7 +855,9 @@ impl Engine {
         if let Some((turn, digest, repairs)) = format_repair {
             commit.record_agent_output_format_repair(resources, &turn, &digest, &repairs)?;
         }
-        if next.status == StepExecutionStatus::Running {
+        if next.status == StepExecutionStatus::Running
+            && crate::workflow_recovery::step_provider_wait(&next).is_none()
+        {
             self.update_native_workflow_budget(&mut commit, root, resources, &mut next)?;
             // An unadmitted turn still witnesses this exact step version.
             // Observe real timeouts, but defer accounting-only changes until

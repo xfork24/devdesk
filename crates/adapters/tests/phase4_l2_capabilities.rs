@@ -699,6 +699,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
         sequence: 1,
         failure: None,
         retry_of: None,
+        provider_wait: None,
         status: StepExecutionStatus::Completed,
         input_digest: "d".into(),
         budget_wait_started: None,

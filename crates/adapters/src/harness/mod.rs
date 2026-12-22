@@ -23,6 +23,7 @@ pub(crate) mod egress;
 pub use egress::register_control_plane;
 mod pi;
 mod protocol;
+mod provider_limit;
 mod routing;
 mod runtime_workers;
 mod startup;
@@ -53,6 +54,7 @@ pub(crate) fn stalled(
 }
 struct Activity {
     dsh: dsh::RateLimit,
+    limits: provider_limit::ProviderWatch,
     budget: std::time::Duration,
     deadline: std::time::Instant,
     /// When the provider last sent anything for this turn.
@@ -62,6 +64,8 @@ struct Activity {
     external: Option<String>,
     consumed: bool,
     terminal: Option<(ProviderTerminal, String)>,
+    /// The provider's refusal behind a failed terminal.
+    refused: Option<Error>,
     wait: Option<u64>,
     done: bool,
     buffered: Vec<Value>,
@@ -99,5 +103,7 @@ pub struct RuntimeWorkers {
 
 #[cfg(test)]
 mod protocol_tests;
+#[cfg(test)]
+mod provider_limit_tests;
 #[cfg(test)]
 mod tests;

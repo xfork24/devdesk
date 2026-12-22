@@ -53,6 +53,21 @@ impl Admissions {
         ))
     }
 }
+/// Only the model's own output proves that the provider accepts requests again.
+fn answered(observation: &Obs) -> bool {
+    match observation {
+        Obs::ToolCall { .. } => true,
+        Obs::Message { kind, .. } => matches!(
+            kind,
+            ConversationEventKind::Assistant
+                | ConversationEventKind::Reasoning
+                | ConversationEventKind::Tool
+                | ConversationEventKind::Usage
+        ),
+        Obs::Terminal { outcome, .. } => *outcome == ProviderTerminal::Completed,
+        _ => false,
+    }
+}
 impl SessionSchedule {
     fn page(&self, store: &dyn RuntimeQueueStore, queued: bool) -> Result<ToolCallPage> {
         let cursor = if queued { &self.queued } else { &self.active };
@@ -343,6 +358,12 @@ impl Engine {
         poll: &mut crate::provider_tools::ProviderPoll,
         observations: &[Obs],
     ) -> Result<()> {
+        if observations.iter().any(answered)
+            && let Some(binding) = &poll.session.runtime_binding
+        {
+            self.provider_gate
+                .accepted(&ProviderScope::of(binding).keys(), now());
+        }
         let mut pending = Vec::new();
         let mut terminal = false;
         for observation in observations {

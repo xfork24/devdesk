@@ -10,8 +10,17 @@ use crate::{
     *,
 };
 
-/// How long a controller stopped by a provider rate limit waits before trying again.
-const RATE_LIMIT_RETRY_MS: u64 = 10 * 60 * 1000;
+/// The typed error in a failed turn's status, or its plain words.
+fn turn_failure(status: Option<&str>) -> (String, Option<ProviderLimit>) {
+    let Some(status) = status else {
+        return ("原经理轮次失败或结果未知，请核对后建立后继".into(), None);
+    };
+    match serde_json::from_str::<Error>(status) {
+        Ok(error) => (error.message, error.provider_limit.map(|limit| *limit)),
+        Err(_) => (status.into(), None),
+    }
+}
+
 impl Engine {
     fn prepare_controller_review_feedback(
         &self,
@@ -126,49 +135,31 @@ impl Engine {
     }
     pub fn drive_controllers(&self) -> Result<()> {
         self.drive_native_controller_calls()?;
+        // One manager that cannot be advanced must not stop its neighbours. The first
+        // unexpected error is still reported once every other manager had its turn.
+        let mut unexpected = None;
         for selected in self.pending_runtime_records("workflow_controller", "paused")? {
-            match self.finalize_replaced_controller(&selected) {
-                Err(error) if error.retryable_conflict() => continue,
-                result => result?,
+            if let Err(error) = self.finalize_replaced_controller(&selected)
+                && !error.retryable_conflict()
+            {
+                unexpected.get_or_insert(error);
             }
         }
         for selected in self.pending_runtime_records("workflow_controller", "failed")? {
-            match self.restart_stopped_timed_out_controller(&selected) {
-                Err(error) if error.retryable_conflict() => continue,
-                result => result?,
+            if let Err(error) = self.restart_or_fail_controller(&selected)
+                && !error.retryable_conflict()
+            {
+                unexpected.get_or_insert(error);
             }
         }
         // Older hosts permanently suspended managers after a finite number of
         // wakeups. Restore that technical suspension without changing the
         // manager's authority, epoch, session or any Human decision.
         for selected in self.pending_runtime_records("workflow_controller", "budget_exhausted")? {
-            let row = restored(self, &selected)?;
-            let mut controller: WorkflowController = row.decode()?;
-            if controller.reason != "编排唤醒预算已耗尽，请恢复或补充指令" {
-                continue;
-            }
-            controller.status = "active".into();
-            controller.reason.clear();
-            controller.wakeup_turns = 0;
-            let c = Command {
-                command_id: format!("controller-unlimit:{}:{}", row.id, selected.revision),
-                target: Some(row.id.clone()),
-                expected_revision: Some(selected.revision),
-                payload: json!({"epoch": controller.epoch}),
-            };
-            let context = InvocationContext::workflow(
-                WorkflowActor::Coordinator {
-                    source_id: row.id.clone(),
-                },
-                Some(controller.project_id.clone()),
-            );
-            let mut commit = WorkflowCommit::new(self, "runtime.controller.unlimit", &c, &context)?;
-            commit.replace_record(&selected, row, json!(controller))?;
-            match commit.finish(&configuration_hash(&c), json!({"id":c.target})) {
-                Err(error) if error.retryable_conflict() => continue,
-                result => {
-                    result?;
-                }
+            if let Err(error) = self.unlimit_controller(&selected)
+                && !error.retryable_conflict()
+            {
+                unexpected.get_or_insert(error);
             }
         }
         let began = std::time::Instant::now();
@@ -189,10 +180,85 @@ impl Engine {
                 {
                     continue;
                 }
-                result => result?,
+                Err(error) => {
+                    unexpected.get_or_insert(error);
+                }
+                Ok(()) => {}
             }
         }
-        Ok(())
+        unexpected.map_or(Ok(()), Err)
+    }
+
+    fn unlimit_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
+        let row = restored(self, selected)?;
+        let mut controller: WorkflowController = row.decode()?;
+        if controller.reason != "编排唤醒预算已耗尽，请恢复或补充指令" {
+            return Ok(());
+        }
+        controller.status = "active".into();
+        controller.reason.clear();
+        controller.wakeup_turns = 0;
+        let c = Command {
+            command_id: format!("controller-unlimit:{}:{}", row.id, selected.revision),
+            target: Some(row.id.clone()),
+            expected_revision: Some(selected.revision),
+            payload: json!({"epoch": controller.epoch}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: row.id.clone(),
+            },
+            Some(controller.project_id.clone()),
+        );
+        let mut commit = WorkflowCommit::new(self, "runtime.controller.unlimit", &c, &context)?;
+        commit.replace_record(selected, row, json!(controller))?;
+        commit
+            .finish(&configuration_hash(&c), json!({"id":c.target}))
+            .map(|_| ())
+    }
+
+    /// A manager whose configuration no longer allows a successor stops with the reason
+    /// instead of failing the same way on every pass.
+    fn restart_or_fail_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
+        let error = match self.restart_stopped_timed_out_controller(selected) {
+            Err(error)
+                if !error.retryable_conflict()
+                    && !matches!(
+                        error.error_code(),
+                        ErrorCode::Storage | ErrorCode::ResourcePending
+                    ) =>
+            {
+                error
+            }
+            result => return result,
+        };
+        let row = restored(self, selected)?;
+        let mut controller: WorkflowController = row.decode()?;
+        crate::workflow_recovery::release_controller(&mut controller);
+        controller.status = "failed".into();
+        controller.run_state = "needs_attention".into();
+        controller.reason = format!("经理无法自动恢复：{}。更正后请恢复经理", error.message);
+        let c = Command {
+            command_id: format!(
+                "controller-restart-refused:{}:{}",
+                row.id, selected.revision
+            ),
+            target: Some(row.id.clone()),
+            expected_revision: Some(selected.revision),
+            payload: json!({"epoch":controller.epoch,"code":error.code}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: row.id.clone(),
+            },
+            Some(controller.project_id.clone()),
+        );
+        let mut commit =
+            WorkflowCommit::new(self, "runtime.controller.restart_refused", &c, &context)?;
+        commit.replace_record(selected, row, json!(controller))?;
+        commit
+            .finish(&configuration_hash(&c), json!({"id":c.target}))
+            .map(|_| ())
     }
 
     fn finalize_replaced_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
@@ -390,6 +456,7 @@ impl Engine {
     fn observe_native_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let row = restored(self, selected)?;
         let mut controller: WorkflowController = row.decode()?;
+        let held = controller_provider_wait(&controller).is_some();
         let c = Command {
             command_id: format!("controller-observe:{}:{}", row.id, selected.revision),
             target: Some(row.id.clone()),
@@ -414,10 +481,17 @@ impl Engine {
             commit.witness([version(&run)])?;
             run.value
                 .as_ref()
-                .is_some_and(|v| v["status"] == "cancelled")
+                .is_some_and(|v| v["status"] == "cancelled" || (held && v["status"] == "completed"))
         } else {
             false
         };
+        if held && !cancelled && current {
+            // Nothing to observe: its last turn was refused and no other one runs.
+            return self.restart_or_fail_controller(selected);
+        }
+        if held {
+            crate::workflow_recovery::release_controller(&mut controller);
+        }
         if cancelled {
             // No extra wakeup on the cancellation event. Signal the original
             // turn, retaining its receipt until the Harness confirms shutdown.
@@ -528,26 +602,28 @@ impl Engine {
                             .unwrap_or(""),
                     )?;
                     commit.witness([version(&failure)])?;
-                    controller.reason = failure
-                        .value
-                        .as_ref()
-                        .and_then(|v| v["content"].as_str())
-                        .unwrap_or("原经理轮次失败或结果未知，请核对后建立后继")
-                        .to_owned();
-                    // A provider that refused for quota or rate: wait and try
-                    // again on its own instead of needing an operator resume.
+                    let (reason, limit) =
+                        turn_failure(failure.value.as_ref().and_then(|v| v["content"].as_str()));
+                    controller.reason = reason;
+                    // The provider refused and time alone lifts that: the Host waits and
+                    // wakes the manager. A turn's calls keep their own receipts, so a new
+                    // turn may follow even when this one had already acted.
                     if controller.status == "failed"
-                        && controller.reason.starts_with("rate_limited")
                         && !controller.workspace_only
-                        && controller.root_instance_id.is_some()
+                        && (controller.root_instance_id.is_some() || controller.planning.is_some())
+                        && let Some(limit) = limit.filter(ProviderLimit::waitable)
                     {
-                        let at = now() + RATE_LIMIT_RETRY_MS;
-                        controller.run_state = "rate_limited".into();
-                        controller.resume_at = Some(at);
-                        controller.reason = format!(
-                            "{}；模型服务限额，经理将每 {} 分钟自动重试，直到恢复",
-                            controller.reason,
-                            RATE_LIMIT_RETRY_MS / 60_000
+                        controller.status = "active".into();
+                        crate::workflow_recovery::hold_controller(
+                            self,
+                            &mut controller,
+                            &row.id,
+                            limit,
+                            latest
+                                .value
+                                .as_ref()
+                                .and_then(|v| v["id"].as_str())
+                                .map(str::to_owned),
                         );
                     }
                 } else if intent
@@ -585,6 +661,13 @@ impl Engine {
                     controller.status = "failed".into();
                     controller.reason = raw["data"]["error"].to_string();
                 } else {
+                    if latest
+                        .value
+                        .as_ref()
+                        .is_some_and(|v| v["status"] == "completed")
+                    {
+                        controller.provider_wait = None;
+                    }
                     let inputs = one(self.store.as_ref(), "controller_pending_inputs", &row.id)?;
                     commit.witness([version(&inputs)])?;
                     let users = inputs
@@ -853,7 +936,7 @@ impl Engine {
                                     .is_some()
                                 {
                                     snapshot["replanning_instruction"] = json!(
-                                        "Continue the admitted plan when possible. Distinguish a suggestion about how to verify an existing requirement from a new requirement. A suggestion alone does not request structural edits. workflow.outputs.read takes actual workflow output IDs, never a material_id. For a new constraint, read the affected completed output before dispatch. Do not send workflow.step.input to a running step or edit a frozen review or approval node. Preserve new facts for the next authorized repair. A rejected review or signed return with a rework policy calls for workflow.rework.preview followed by workflow.step.rework, not a plan change. If the review passes and only the signer can return it, continue to that gate. After a blocked change preview, do not repeat it for the same frozen node. Use workflow.inspect for the current plan. For a necessary revision, submit workflow.change.preview using the current plan_revision_id, a reason citing the observation, and upsert_step operations. Preserve every original node, input, dependency and human gate. New ordinary agent steps must copy a compatible existing agent step and its input and output contracts, change key/name/task_instructions and omit node_id. To join results, add the new keys to an existing downstream worker's dependencies and inputs (type=source, source={step,port}). Apply the identical changeset and preview_hash via workflow.change.apply only if authorized. Inspect the new plan before dispatch. Replan at most once per new observation, with at most eight revisions and eight added nodes in total. Escalate unresolved constraints instead of repeating a rejected plan."
+                                        "Continue the admitted plan when possible. Distinguish a suggestion about how to verify an existing requirement from a new requirement. A suggestion alone does not request structural edits. workflow.outputs.read takes actual workflow output IDs, never a material_id. For a new constraint, read the affected completed output before dispatch. Do not send workflow.step.input to a running step or edit a frozen review or approval node. Preserve new facts for the next authorized repair. A rejected review or signed return with a rework policy calls for workflow.rework.preview followed by workflow.step.rework, not a plan change. If the review passes and only the signer can return it, continue to that gate. After a blocked change preview, do not repeat it for the same frozen node. Use workflow.inspect for the current plan. For a necessary revision, submit workflow.change.preview using the current plan_revision_id, a reason citing the observation, and upsert_step operations. Preserve every original node, input, dependency and human gate. New ordinary agent steps must copy a compatible existing agent step and its input and output contracts, change key/name/task_instructions and omit node_id. To join results, add the new keys to an existing downstream worker's dependencies and inputs (type=source, source={step,port}). Apply the identical changeset and preview_hash via workflow.change.apply only if authorized. Inspect the new plan before dispatch. Every revision needs evidence that did not exist at the previous one: a new completed output or a failure receipt whose effect is not_applied. Escalate unresolved constraints instead of repeating a rejected plan."
                                     );
                                 }
                                 if bootstrap {
@@ -1060,47 +1143,64 @@ impl Engine {
         }
         Ok(())
     }
+    /// Starts the successor turn of a manager that timed out once or whose provider wait
+    /// is over. The epoch changes, so late calls of the stopped turn have no authority.
     fn restart_stopped_timed_out_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let run_state = selected
             .value
             .as_ref()
             .and_then(|row| row["data"]["run_state"].as_str())
             .unwrap_or_default();
-        let rate_limited = run_state == "rate_limited";
-        if run_state != "timeout_recovery" && !rate_limited {
+        let limited = run_state == crate::workflow_recovery::CONTROLLER_WAIT;
+        if run_state != "timeout_recovery" && !limited {
             return Ok(());
         }
         let row = restored(self, selected)?;
         let mut original: WorkflowController = row.decode()?;
         if original.workspace_only
-            || (!rate_limited && original.timeout_restarts != 0)
-            || (rate_limited && original.resume_at.is_none_or(|at| at > now()))
+            || (!limited && original.timeout_restarts != 0)
+            || (limited && original.resume_at.is_none_or(|at| at > now()))
         {
             return Ok(());
         }
-        let (Some(root_id), Some(session)) = (
-            original.root_instance_id.as_deref(),
-            original.session_id.as_deref(),
-        ) else {
+        let Some(session) = original.session_id.as_deref() else {
             return Ok(());
         };
-        let root = WorkflowHeaderFacts::read(self, root_id)?;
-        let driver = one(self.store.as_ref(), "workflow_driver_root", root_id)?;
+        let root = original
+            .root_instance_id
+            .as_deref()
+            .map(|id| WorkflowHeaderFacts::read(self, id))
+            .transpose()?;
+        let driver = root
+            .as_ref()
+            .map(|root| one(self.store.as_ref(), "workflow_driver_root", &root.record.id))
+            .transpose()?;
         let latest = one(self.store.as_ref(), "session_latest_turn", session)?;
         let workers = one(self.store.as_ref(), "session_live_workers", session)?;
         let inputs = one(self.store.as_ref(), "session_input_state", session)?;
-        if root.instance.paused
-            || root.instance.cancel_requested
-            || matches!(
-                root.instance.status,
-                StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
-            )
-            || !driver.value.as_ref().is_some_and(|driver| {
-                agent_driver(&driver["data"]["mode"]) && driver["data"]["controller_id"] == row.id
-            })
-            || !latest.value.as_ref().is_some_and(|turn| {
-                turn["status"] == if rate_limited { "failed" } else { "cancelled" }
-            })
+        let runnable = match &root {
+            Some(root) => {
+                !root.instance.paused
+                    && !root.instance.cancel_requested
+                    && !matches!(
+                        root.instance.status,
+                        StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+                    )
+                    && driver
+                        .as_ref()
+                        .and_then(|driver| driver.value.as_ref())
+                        .is_some_and(|driver| {
+                            agent_driver(&driver["data"]["mode"])
+                                && driver["data"]["controller_id"] == row.id
+                        })
+            }
+            None => limited && original.planning.is_some(),
+        };
+        if !runnable
+            || !latest
+                .value
+                .as_ref()
+                .is_some_and(|turn| turn["status"] == if limited { "failed" } else { "cancelled" })
             || !workers
                 .value
                 .as_ref()
@@ -1117,15 +1217,17 @@ impl Engine {
         if !current {
             return Ok(());
         }
+        // Records from an older Host carry the time but not the limit.
+        if let Some(wait) = &original.provider_wait
+            && !self.provider_gate.admit(&wait.limit.key(), &row.id, now())
+        {
+            return Ok(());
+        }
         let catalog = self.store.configuration_snapshot()?;
         let c = Command {
             command_id: format!(
                 "controller-{}-restart:{}:{}",
-                if rate_limited {
-                    "rate-limit"
-                } else {
-                    "timeout"
-                },
+                if limited { "rate-limit" } else { "timeout" },
                 row.id,
                 original.epoch
             ),
@@ -1142,8 +1244,6 @@ impl Engine {
         let mut commit =
             WorkflowCommit::new(self, "runtime.controller.timeout_restart", &c, &context)?;
         commit.witness([
-            version(&root.header),
-            version(&driver),
             version(&latest),
             version(&workers),
             version(&inputs),
@@ -1152,16 +1252,20 @@ impl Engine {
                 revision: catalog.revision,
             },
         ])?;
+        commit.witness(root.iter().map(|root| version(&root.header)))?;
+        commit.witness(driver.iter().map(version))?;
         commit.witness(authority.versions().iter().cloned())?;
         let (mut next, handoff) = self.prepare_controller_restart(
             &mut commit,
             &mut original,
-            Some((root.record.id.as_str(), root.instance.as_ref())),
+            root.as_ref()
+                .map(|root| (root.record.id.as_str(), root.instance.as_ref())),
             &catalog.state,
             &json!({}),
         )?;
-        if rate_limited {
-            next.resume_at = None;
+        if limited {
+            // Kept until a turn completes, so repeated refusals wait longer.
+            next.provider_wait = original.provider_wait.as_ref().map(ProviderWait::resumed);
         } else {
             next.timeout_restarts += 1;
         }
@@ -1290,6 +1394,9 @@ impl Engine {
                     .filter(|v| v.is_string())
                 {
                     attention["confirmation_blocked_reason"] = blocked.clone();
+                }
+                if let Some(wait) = step_provider_wait(e) {
+                    attention["provider_wait"] = provider_wait_view(wait);
                 }
                 if let Some(failure) = &e.failure {
                     attention["failure_code"] =

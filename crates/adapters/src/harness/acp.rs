@@ -285,6 +285,7 @@ pub(super) fn project(
     }
     let acp = worker.acp.as_mut().expect("ACP worker");
     let mut terminal = None;
+    let mut refused = None;
     let mut samples = vec![];
     for frame in frames {
         activity.serial += 1;
@@ -298,7 +299,7 @@ pub(super) fn project(
                     && activity.external.is_none()
                 {
                     acp.bridge.revoke();
-                    return Err(prompt_rejection(error, &worker.log));
+                    return Err(prompt_rejection(error, &worker.log, &activity.limits));
                 }
                 let (outcome, reason) = stop_reason(reason, frame.get("error"), &worker.log)?;
                 samples = match worker.provider {
@@ -319,6 +320,7 @@ pub(super) fn project(
                         .unwrap_or_default(),
                     _ => vec![],
                 };
+                refused = frame.get("error").cloned();
                 terminal = Some((outcome, reason));
             }
             continue;
@@ -462,6 +464,21 @@ pub(super) fn project(
             });
         }
         activity.done = true;
+        activity.limits.observe(&output);
+        if let Some(error) = &refused
+            && let Some(limit) = acp_limit(
+                error,
+                &worker.log,
+                &activity.limits,
+                activity.limits.effect(),
+            )
+        {
+            let message = provider_limit::explain(&limit, &combined_acp_detail(error, &worker.log));
+            output.push(provider_limit::refusal(
+                &activity.turn,
+                &limit.error(message),
+            )?);
+        }
         output.push(Obs::Terminal {
             turn: activity.turn.clone(),
             outcome,
@@ -538,19 +555,21 @@ fn acp_error_detail(error: &Value) -> String {
     parts.join(" · ")
 }
 
-fn is_acp_rate_or_usage_limit(error: &Value, detail: &str) -> bool {
-    let lower = detail.to_ascii_lowercase();
-    let status = error["data"]["status"]
-        .as_u64()
-        .or_else(|| error["data"]["response_status"].as_u64())
-        .or_else(|| error["data"]["statusCode"].as_u64());
-    status == Some(429)
-        || error["data"]["errorName"] == "provider.rate-limit"
-        || lower.contains("rate-limit")
-        || lower.contains("rate_limit")
-        || lower.contains("usage_limit")
-        || lower.contains("too many requests")
-        || lower.contains("quota")
+/// The limit behind an ACP error. The wire may carry only a generic failure while the
+/// harness's own log holds the upstream status, so both are evidence.
+fn acp_limit(
+    error: &Value,
+    worker_log: &Path,
+    watch: &provider_limit::ProviderWatch,
+    effect: ProviderLimitEffect,
+) -> Option<ProviderLimit> {
+    let said = error["message"]
+        .as_str()
+        .or_else(|| error["data"]["message"].as_str())
+        .unwrap_or_default();
+    let logged = mcode_observability_failure_detail(worker_log).unwrap_or_default();
+    let text = format!("{} {said} {logged}", acp_error_detail(error));
+    watch.limit(&json!({"data":error["data"]}), &text, effect)
 }
 
 fn mcode_observability_failure_detail(worker_log: &Path) -> Option<String> {
@@ -640,15 +659,15 @@ fn combined_acp_detail(error: &Value, worker_log: &Path) -> String {
     parts.join(" | ")
 }
 
-fn prompt_rejection(error: &Value, worker_log: &Path) -> Error {
+fn prompt_rejection(
+    error: &Value,
+    worker_log: &Path,
+    watch: &provider_limit::ProviderWatch,
+) -> Error {
     let detail = combined_acp_detail(error, worker_log);
-    if is_acp_rate_or_usage_limit(error, &detail) {
-        let message = if detail.is_empty() {
-            "模型服务商限流或额度耗尽，原轮次未接纳，请待服务恢复后重试".into()
-        } else {
-            format!("模型服务商限流或额度耗尽，原轮次未接纳，请待服务恢复后重试（{detail}）")
-        };
-        return err("rate_limited", message).technical_not_applied();
+    if let Some(limit) = acp_limit(error, worker_log, watch, ProviderLimitEffect::None) {
+        let message = provider_limit::explain(&limit, &detail);
+        return limit.error(message);
     }
     let message = if detail.is_empty() {
         "ACP 拒绝原轮输入".into()
@@ -668,6 +687,7 @@ fn prompt_rejection_preserves_the_provider_rate_limit() {
             "data": {"errorName":"provider.rate-limit","service":"session"}
         }),
         empty_log,
+        &Default::default(),
     );
     assert_eq!(error.code, "rate_limited");
     assert_eq!(
@@ -681,12 +701,14 @@ fn prompt_rejection_preserves_the_provider_rate_limit() {
             "data": {"kind":"usage_limit","status":429,"codes":["USAGE_LIMIT_EXCEEDED"]}
         }),
         empty_log,
+        &Default::default(),
     );
     assert_eq!(usage_limit.code, "rate_limited");
     assert!(usage_limit.message.contains("USAGE_LIMIT_EXCEEDED"));
     let rejected = prompt_rejection(
         &json!({"code":-32603,"message":"invalid tool schema"}),
         empty_log,
+        &Default::default(),
     );
     assert_eq!(rejected.code, "provider_rejected");
     assert!(rejected.message.contains("invalid tool schema"));
@@ -705,6 +727,7 @@ fn prompt_rejection_preserves_the_provider_rate_limit() {
     let from_obs = prompt_rejection(
         &json!({"code":-32603,"message":"Internal error"}),
         &coord.join("op.stderr.log"),
+        &Default::default(),
     );
     assert_eq!(from_obs.code, "rate_limited");
     assert!(

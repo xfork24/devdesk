@@ -468,7 +468,9 @@ impl Engine {
                     impacted.contains(&candidate.step)
                         && matches!(
                             candidate.status,
-                            StepExecutionStatus::WaitingConfirmation | StepExecutionStatus::Failed
+                            StepExecutionStatus::Queued
+                                | StepExecutionStatus::WaitingConfirmation
+                                | StepExecutionStatus::Failed
                         )
                         && root.step(self, &candidate.id).ok().is_some_and(|res| {
                             if let Some(producer) = reader.blocked_decision_producer(self, &res) {
@@ -765,6 +767,7 @@ impl Engine {
             if manual_technical_retry {
                 next.time_budget = None;
             }
+            next.provider_wait = None;
             next.id = stable_object_id(
                 self.store.as_ref(),
                 &commit.command.command_id,
@@ -949,7 +952,7 @@ impl Engine {
                             .map(|failure| failure.message.as_str())
                             .unwrap_or("按原执行证据重跑")
                     });
-                let action: String = reason.unwrap_or(default).chars().take(2048).collect();
+                let action = reason.unwrap_or(default).to_owned();
                 let phase = if manual_technical_retry {
                     "human"
                 } else if matches!(commit.context.actor(), WorkflowActor::Driver { .. }) {

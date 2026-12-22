@@ -65,6 +65,10 @@ fn reserve(e: &Engine, c: Command) -> Value {
     )));
     result
 }
+/// A reserved root whose manager still has to plan.
+pub(super) fn reserved(e: &Engine) -> Value {
+    reserve(e, request(e, false))
+}
 fn submit(e: &mut Engine, proposal: Value) -> ToolReceipt {
     let manager = Arc::new(NativeManager {
         plan_change: Some(proposal),

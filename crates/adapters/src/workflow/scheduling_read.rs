@@ -150,7 +150,8 @@ fn stages(
         ready.push(S::Workflows);
     }
     if !ready.contains(&S::Controllers)
-        && (runtime_queries::controllers(conn)? || runtime_queries::controller_calls_pending(conn)?)
+        && (runtime_queries::controllers(conn, clock)?
+            || runtime_queries::controller_calls_pending(conn)?)
     {
         ready.push(S::Controllers);
     }

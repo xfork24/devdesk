@@ -731,12 +731,22 @@ fn unresolved_rounds(prior: &Value) -> Vec<&str> {
         if row["status"] == "completed" {
             ids.clear();
         } else if row["failure"].is_object()
+            && !refused_by_provider(&row["failure"])
             && let Some(id) = row["execution_id"].as_str()
         {
             ids.push(id);
         }
     }
     ids
+}
+
+/// The model never saw that request, so the Agent has nothing to correct or explain.
+fn refused_by_provider(failure: &Value) -> bool {
+    failure["effect"] == "not_applied"
+        && matches!(
+            failure["code"].as_str(),
+            Some("rate_limited" | "authentication_required" | "provider_balance")
+        )
 }
 
 /// A completion must explain what was fixed and actually rechecked for each
@@ -747,8 +757,8 @@ pub(crate) fn repair_contract(e: &StepExecution, contract: &mut Value) {
         return;
     }
     let shape = json!({"type":"object","required":["change","verification","result"],"additionalProperties":false,
-        "properties":{"change":{"type":"string","pattern":r"\S","maxLength":1024},
-        "verification":{"type":"string","pattern":r"\S","maxLength":1024},"result":{"type":"string","pattern":r"\S","maxLength":1024}}});
+        "properties":{"change":{"type":"string","pattern":r"\S"},
+        "verification":{"type":"string","pattern":r"\S"},"result":{"type":"string","pattern":r"\S"}}});
     let fields = ids
         .iter()
         .map(|id| (id.to_string(), shape.clone()))
@@ -814,11 +824,9 @@ fn verify_resolutions(e: &StepExecution, result: &Value) -> Result<()> {
     for id in &ids {
         let item = &resolutions[*id];
         if !item.as_object().is_some_and(|row| row.len() == 3)
-            || !["change", "verification", "result"].iter().all(|field| {
-                item[*field]
-                    .as_str()
-                    .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 1024)
-            })
+            || !["change", "verification", "result"]
+                .iter()
+                .all(|field| item[*field].as_str().is_some_and(|s| !s.trim().is_empty()))
         {
             return Err(err(
                 "output_invalid",

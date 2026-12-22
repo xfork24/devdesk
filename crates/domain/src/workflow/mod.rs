@@ -1039,6 +1039,10 @@ pub struct StepExecution {
     pub failure: Option<WorkflowFailure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_of: Option<Id>,
+    /// The provider refused this execution and the Host holds it until the limit
+    /// lifts. The status stays `running`: nothing failed and no retry is spent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_wait: Option<ProviderWait>,
     pub status: StepExecutionStatus,
     pub input_digest: String,
     #[serde(default)]

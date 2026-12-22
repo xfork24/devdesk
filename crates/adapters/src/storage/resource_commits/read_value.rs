@@ -286,6 +286,10 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             // The current execution is included for reporting. A started
             // attempt moved to history remains the same attempt, even across
             // a new round or a replacement Agent.
+            // A turn the provider refused before any output is not an attempt either.
+            const REFUSED: &str = "EXISTS (SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.kind='status'
+                AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.provider_limit.effect')='none'
+                    AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform') ELSE 0 END)";
             let sql = r#"
                 WITH attempts AS (
                     SELECT data, refs, 0 AS current FROM governance_records
@@ -302,6 +306,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                                  SELECT 1 FROM turns t WHERE t.session_id=json_extract(a.data,'$.session_id')
                                    AND t.started IS NOT NULL
                                    AND substr(t.client_message_id,1,length(json_extract(a.data,'$.id'))+1)=json_extract(a.data,'$.id')||':'
+                                   AND NOT @refused
                              )
                              WHEN json_extract(a.data,'$.tool_call_id') IS NOT NULL THEN EXISTS (
                                  SELECT 1 FROM governance_records c WHERE c.id=json_extract(a.data,'$.tool_call_id')
@@ -318,10 +323,11 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                          AND t.client_message_id=json_extract(repair.data,'$.client_message_id')
                      WHERE repair.type='workflow_repair_attempt' AND repair.definition_id=?2||':'||?3
                        AND repair.owner_project=?1 AND json_extract(repair.data,'$.charge_turn')=1 AND t.started IS NOT NULL
+                       AND NOT @refused
                 ), coalesce(max(CASE WHEN current=1 THEN started END),0)
                   FROM (SELECT max(current) AS current,max(started) AS started FROM observed GROUP BY execution_id)
-            "#;
-            conn.query_row(sql,rusqlite::params![project,instance,node,execution],|r| Ok((r.get::<_,u64>(0)?,r.get::<_,bool>(1)?)))
+            "#.replace("@refused",REFUSED);
+            conn.query_row(&sql,rusqlite::params![project,instance,node,execution],|r| Ok((r.get::<_,u64>(0)?,r.get::<_,bool>(1)?)))
                 .map(|(started,current)|Some(json!({"started":started,"current_started":current,"count":started.saturating_sub(1)}))).map_err(storage)
         }
         "workflow_rust_retries"=>{

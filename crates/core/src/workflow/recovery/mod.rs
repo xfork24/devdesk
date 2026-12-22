@@ -1,11 +1,17 @@
 //! Workflow retry, repair attempts, retained drafts, and effect reconciliation.
 
 mod check_recovery;
+mod provider_waits;
 mod reconciliation;
 mod repair_attempts;
 mod retries;
 mod retry_drafts;
 
+pub(crate) use provider_waits::{CONTROLLER_WAIT, hold_controller, release_controller};
+pub use provider_waits::{
+    ProviderWaitEntry, controller_provider_wait, provider_wait_view, step_operation,
+    step_provider_wait,
+};
 pub use reconciliation::interrupted_agent_retry_safe;
 pub(crate) use repair_attempts::{
     REPAIR_INPUT_PREFIX, action_digest, correction_hint, failure_evidence,

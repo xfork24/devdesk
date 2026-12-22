@@ -9,6 +9,24 @@ use crate::{
 };
 use WorkflowActionEligibility as Eligibility;
 impl Engine {
+    /// The refusal for a step the domain holds, under the domain's own code if it has one.
+    pub(crate) fn external_block_error(
+        &self,
+        resources: &WorkflowResources,
+        reason: String,
+    ) -> Error {
+        let details = self
+            .domain_reader
+            .as_ref()
+            .and_then(|reader| reader.step_external_block_details(self, resources))
+            .unwrap_or_default();
+        err(
+            details["block"]["code"]
+                .as_str()
+                .unwrap_or("delegation_authorization_required"),
+            reason,
+        )
+    }
     pub(crate) fn native_step_readiness(
         &self,
         root: &WorkflowHeaderFacts,
@@ -78,13 +96,26 @@ impl Engine {
         } else {
             None
         };
+        // The domain names a hold that is not a missing delegation authorization.
+        let block = external_block_details
+            .as_ref()
+            .map(|details| &details["block"])
+            .filter(|block| block.is_object());
+        let block_code = block
+            .and_then(|block| block["code"].as_str())
+            .unwrap_or("delegation_authorization_required");
+        let block_kind = block
+            .and_then(|block| block["kind"].as_str())
+            .unwrap_or("delegation_authorization");
+        let block_needs_human =
+            block.is_none_or(|block| block["human_required"].as_bool().unwrap_or(true));
         let mut input_gap = None;
         let dispatch = if let Some(blocked) = &common {
             blocked.clone()
         } else if e.status != StepExecutionStatus::Queued {
             Eligibility::blocked("execution_state", "步骤已派发或结束")
         } else if let Some(reason) = &external_block_reason {
-            Eligibility::blocked("delegation_authorization_required", reason.clone())
+            Eligibility::blocked(block_code, reason.clone())
         } else {
             advisory((|| {
                 selected.require_dispatch(root, resources)?;
@@ -118,7 +149,7 @@ impl Engine {
         ) {
             Eligibility::blocked("execution_state", "步骤不在技术失败或取消状态")
         } else if let Some(reason) = &external_block_reason {
-            Eligibility::blocked("delegation_authorization_required", reason.clone())
+            Eligibility::blocked(block_code, reason.clone())
         } else if attempts
             .value
             .as_ref()
@@ -258,6 +289,9 @@ impl Engine {
             };
         let mut result = json!({"step":step.key,"node_id":step.node_id,"execution":e,"step_revision":resources.step.revision,"dispatchable":actions.dispatch.allowed,"actions":actions,"retry_count":retry_count,"input_gap":input_gap,"completion_satisfied":completion,"completion_overridden":overridden,"human_satisfied":human,"confirmation_status":disposition,"confirmation_ref":confirmation,"confirmation_waiver_ref":if waived{waiver.value.as_ref().map(|r|&r["id"])}else{None},"confirmation_blocked_reason":confirmation_blocked_reason});
         result["retry_limit"] = json!(step.budget.retry_limit);
+        if let Some(wait) = step_provider_wait(e) {
+            result["provider_wait"] = provider_wait_view(wait);
+        }
         if !completion && !overridden {
             result["recovery"] = self.check_recovery_view(&mut selected, root, resources)?;
         }
@@ -336,10 +370,11 @@ impl Engine {
                 .map(|recovery| self.check_recovery_remaining(root, resources, recovery))
                 .transpose()?;
             let fixture_available = fixture_remaining.is_some_and(|remaining| remaining > 0);
-            let may_continue = actions.retry.allowed
-                && e.failure
-                    .as_ref()
-                    .is_some_and(|failure| failure.code == "needs_manager")
+            // New facts may still reach a session that asked its manager for them.
+            let open_diagnosis = e
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.code == "needs_manager")
                 && e.session_id.is_some()
                 && e.turn_id.is_some()
                 && e.sequence < step.budget.max_turns;
@@ -350,6 +385,7 @@ impl Engine {
                         matches!(
                             failure.code.as_str(),
                             "authentication_required"
+                                | "provider_balance"
                                 | "configuration_required"
                                 | "permission_denied"
                         ) && failure.effect == ExecutionFailureEffect::NotApplied
@@ -370,12 +406,12 @@ impl Engine {
                 });
             result["recovery"] = json!({
                 "status":if external_reason.is_some() {"external_blocked"} else if defect.is_some() || actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},
-                "kind":if external_block_reason.is_some() {"delegation_authorization"} else if defect.is_some() {"upstream_defect"} else if e.failure.as_ref().is_some_and(|failure| failure.code=="needs_manager") {"agent_diagnosis"} else {"technical_failure"},
+                "kind":if external_block_reason.is_some() {block_kind} else if defect.is_some() {"upstream_defect"} else if e.failure.as_ref().is_some_and(|failure| failure.code=="needs_manager") {"agent_diagnosis"} else {"technical_failure"},
                 "operation":if defect.is_some() {Some("workflow.step.rework")} else if external_reason.is_some() || exhausted {None} else if !actions.retry.allowed && fixture_available {Some("workflow.step.rework")} else {Some("workflow.step.retry")},
                 "remaining":step.budget.retry_limit.saturating_sub(retry_count),
-                "human_required":!defect.is_some() && (exhausted || external_reason.is_some()),
+                "human_required":defect.is_none() && (exhausted || (external_reason.is_some() && (external_block_reason.is_none() || block_needs_human))),
                 "reason":defect.map(|failure| failure.message.as_str()).or(external_reason),
-                "guidance":defect.map(|_| "应在生成缺陷产物的上游步骤调用 workflow.step.rework。用该步骤当前 execution_id 和 expected_step_revision，reason 写明反例和修复要求。不能用失败检查本身的执行编号。不要预演已接纳评审，不传 decision_ref、rework、preview_hash。"),
+                "guidance":defect.map(|_| "应在生成缺陷产物的上游步骤调用 workflow.step.rework。用该步骤当前 execution_id 和 expected_step_revision，reason 写明反例和修复要求。不能用失败检查本身的执行编号。不要预演已接纳评审，不传 decision_ref、rework、preview_hash。").or_else(|| block.and_then(|block| block["guidance"].as_str())),
                 "upstream_writers":defect.map(|_| {
                     let doc=&root.instance.plan.document;
                     let ancestors=doc.ancestors(step);
@@ -384,7 +420,7 @@ impl Engine {
                       .map(|e| json!({"step":e.step,"execution_id":e.id})).collect::<Vec<_>>()
                 }),
                 "delegation":external_block_details,
-                "continue_operation":if external_reason.is_none() && may_continue {Some("workflow.step.input")} else {None},
+                "continue_operation":if (external_reason.is_none() && actions.retry.allowed && open_diagnosis) || (block.is_some() && open_diagnosis) {Some("workflow.step.input")} else {None},
                 "fixture_repair":if external_reason.is_none() && fixture.is_some() {Some("workflow.step.rework")} else {None},
             });
         }
@@ -396,13 +432,16 @@ impl Engine {
         {
             result["recovery"] = json!({
                 "status": "external_blocked",
-                "kind": "delegation_authorization",
+                "kind": block_kind,
                 "operation": Value::Null,
                 "remaining": step.budget.retry_limit.saturating_sub(retry_count),
-                "human_required": true,
+                "human_required": block_needs_human,
                 "reason": reason,
                 "delegation": external_block_details,
             });
+            if let Some(block) = block {
+                result["recovery"]["guidance"] = block["guidance"].clone();
+            }
         }
         if common.is_none()
             && (actions.retry.allowed || actions.retry.code == "retry_budget")
@@ -438,7 +477,9 @@ impl Engine {
         }
         if matches!(
             e.status,
-            StepExecutionStatus::Failed | StepExecutionStatus::WaitingConfirmation
+            StepExecutionStatus::Queued
+                | StepExecutionStatus::Failed
+                | StepExecutionStatus::WaitingConfirmation
         ) && let Some(id) = self
             .domain_reader
             .as_ref()

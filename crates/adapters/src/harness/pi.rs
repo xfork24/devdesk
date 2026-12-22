@@ -172,23 +172,20 @@ pub(super) fn project(
                         })
                         .map(|s| s.chars().take(180).collect::<String>())
                         .unwrap_or_default();
-                    let lower = detail.to_ascii_lowercase();
-                    let code = if lower.contains("429")
-                        || lower.contains("rate_limit")
-                        || lower.contains("rate-limit")
-                        || lower.contains("usage_limit")
-                        || lower.contains("quota")
+                    if let Some(limit) =
+                        activity
+                            .limits
+                            .limit(&frame["data"], &detail, ProviderLimitEffect::None)
                     {
-                        "rate_limited"
-                    } else {
-                        "provider_rejected"
-                    };
+                        let message = provider_limit::explain(&limit, &detail);
+                        return Err(limit.error(message));
+                    }
                     let msg = if detail.is_empty() {
                         "pi 拒绝开始此轮输入".into()
                     } else {
                         format!("pi 拒绝开始此轮输入（{detail}）")
                     };
-                    return Err(err(code, msg).technical_not_applied());
+                    return Err(err("provider_rejected", msg).technical_not_applied());
                 }
                 let external = activity.turn.clone();
                 activity.external = Some(external.clone());
@@ -269,6 +266,8 @@ pub(super) fn project(
                     output.push(assistant(activity, text, MessageMode::Full));
                 }
                 activity.assistant_item += 1;
+                activity.limits.observe(&output);
+                activity.refused = refusal_of(&activity.limits, message);
                 activity.terminal = Some(terminal_of(message));
             }
             "tool_execution_start" | "tool_execution_end" => {
@@ -298,6 +297,11 @@ pub(super) fn project(
                         .take()
                         .ok_or_else(|| err("needs_reconciliation", "pi 停止时缺少权威消息终稿"))?
                 };
+                if let Some(error) = activity.refused.take()
+                    && outcome == ProviderTerminal::Failed
+                {
+                    output.push(provider_limit::refusal(&activity.turn, &error)?);
+                }
                 output.push(Obs::Terminal {
                     turn: activity.turn.clone(),
                     outcome,
@@ -324,15 +328,25 @@ fn rate_limited_reason(message: &Value) -> String {
 
 /// The provider's own words, bounded and only when they carry no credential.
 fn provider_detail(message: &Value) -> Option<String> {
-    let detail: String = message["errorMessage"]
-        .as_str()
-        .unwrap_or_default()
-        .trim()
-        .chars()
-        .take(300)
-        .collect();
-    let lower = detail.to_ascii_lowercase();
-    (!detail.is_empty() && !detail.contains("sk-") && !lower.contains("bearer ")).then_some(detail)
+    let detail = worker::redacted(message["errorMessage"].as_str().unwrap_or_default(), 300);
+    (!detail.is_empty()).then_some(detail)
+}
+
+/// The typed refusal a failed provider call stands for. Pi retries inside one turn, so
+/// only the last call decides, and earlier output or tools make its effect unknown.
+fn refusal_of(watch: &provider_limit::ProviderWatch, message: &Value) -> Option<Error> {
+    if message["stopReason"] != "error" {
+        return None;
+    }
+    let effect = if unbilled(message) {
+        watch.effect()
+    } else {
+        ProviderLimitEffect::Unknown
+    };
+    let said = message["errorMessage"].as_str().unwrap_or_default();
+    let limit = watch.limit(&Value::Null, said, effect)?;
+    let text = provider_limit::explain(&limit, &provider_detail(message).unwrap_or_default());
+    Some(limit.error(text))
 }
 
 fn terminal_of(message: &Value) -> (ProviderTerminal, String) {
@@ -364,6 +378,14 @@ fn rejected_before_inference(message: &Value) -> bool {
     else {
         return false;
     };
+    unbilled(message)
+        // Z.AI: 1302 rate limit, 1308 rolling usage cap, 1310 periodic usage cap.
+        && serde_json::from_str::<Value>(detail)
+            .is_ok_and(|error| matches!(error["code"].as_str(), Some("1302" | "1308" | "1310")))
+}
+
+/// The call failed before the provider answered or metered anything.
+fn unbilled(message: &Value) -> bool {
     let usage = &message["usage"];
     message["stopReason"] == "error"
         && message["responseId"].is_null()
@@ -376,9 +398,6 @@ fn rejected_before_inference(message: &Value) -> bool {
             cost.as_object()
                 .is_some_and(|c| c.values().all(|n| n.as_f64() == Some(0.0)))
         })
-        // Z.AI: 1302 rate limit, 1308 rolling usage cap, 1310 periodic usage cap.
-        && serde_json::from_str::<Value>(detail)
-            .is_ok_and(|error| matches!(error["code"].as_str(), Some("1302" | "1308" | "1310")))
 }
 
 fn pi_usage(message: &Value) -> Option<ModelUsage> {
@@ -713,6 +732,7 @@ mod tests {
         let mut activity = Activity {
             last_output: std::time::Instant::now(),
             dsh: Default::default(),
+            limits: Default::default(),
             budget: Duration::from_secs(60),
             deadline: std::time::Instant::now() + Duration::from_secs(60),
             turn: "fixture-turn".into(),
@@ -720,6 +740,7 @@ mod tests {
             external: None,
             consumed: false,
             terminal: None,
+            refused: None,
             wait: None,
             done: false,
             buffered: vec![],
@@ -891,6 +912,7 @@ mod tests {
         let mut activity = Activity {
             last_output: std::time::Instant::now(),
             dsh: Default::default(),
+            limits: Default::default(),
             budget: Duration::from_secs(60),
             deadline: std::time::Instant::now() + Duration::from_secs(60),
             turn: "pi-turn".into(),
@@ -898,6 +920,7 @@ mod tests {
             external: None,
             consumed: false,
             terminal: None,
+            refused: None,
             wait: None,
             done: false,
             buffered: vec![],

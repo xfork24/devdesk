@@ -35,6 +35,7 @@ pub(crate) fn queued_execution(
         sequence: 1,
         failure: None,
         retry_of: None,
+        provider_wait: None,
         status: StepExecutionStatus::Queued,
         input_digest: String::new(),
         budget_wait_started: None,

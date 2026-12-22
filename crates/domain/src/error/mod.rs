@@ -1,6 +1,8 @@
 //! Domain errors and retry disposition shared by all execution layers.
 
-use crate::{ExecutionFailureDisposition, ExecutionFailureEffect, ExecutionFailureKind};
+use crate::{
+    ExecutionFailureDisposition, ExecutionFailureEffect, ExecutionFailureKind, ProviderLimit,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, thiserror::Error)]
@@ -10,6 +12,9 @@ pub struct Error {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_failure: Option<ExecutionFailureDisposition>,
+    /// Set when a model provider refused the work; boundaries decide by this, not by text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_limit: Option<Box<ProviderLimit>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<ErrorLocation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -189,6 +194,7 @@ pub fn err(code: &str, message: impl Into<String>) -> Error {
         code: code.into(),
         message: message.into(),
         execution_failure: None,
+        provider_limit: None,
         location: Some(ErrorLocation {
             file: caller.file().into(),
             line: caller.line(),

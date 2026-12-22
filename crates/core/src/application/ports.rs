@@ -473,7 +473,8 @@ pub trait DomainReader: Send + Sync {
 
     /// Optional structured metadata for an externally blocked step so the
     /// workbench UI can offer one-click remediation (e.g. binding + signing
-    /// a delegation authorization).
+    /// a delegation authorization). A `block` object names any other kind of hold:
+    /// `{"kind","code","human_required","guidance"}`.
     fn step_external_block_details(
         &self,
         _engine: &crate::Engine,
@@ -667,6 +668,7 @@ pub struct PeerAssignments(pub std::sync::OnceLock<Box<PeerAssignmentCheck>>);
 #[derive(Clone)]
 pub struct ExecutionAdapters {
     pub harness: Arc<dyn Harness>,
+    pub provider_gate: Arc<crate::ProviderGate>,
     pub extension_services:
         std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>,
 }
@@ -675,6 +677,7 @@ impl ExecutionAdapters {
     pub fn new(harness: Arc<dyn Harness>) -> Self {
         Self {
             harness,
+            provider_gate: Default::default(),
             extension_services: std::collections::HashMap::new(),
         }
     }

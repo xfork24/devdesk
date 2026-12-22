@@ -38,6 +38,9 @@ fn step_metadata(value: &Value) -> Value {
         "reason_truncated".into(),
         json!(reason.chars().count() > 512),
     );
+    if value["provider_wait"].is_object() {
+        out.insert("provider_wait".into(), value["provider_wait"].clone());
+    }
     if let Some(code) = value["failure"]["code"].as_str() {
         out.insert(
             "failure_code".into(),

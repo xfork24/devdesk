@@ -345,10 +345,8 @@ impl Engine {
                 "技术重试来源与原步骤不符",
             )?;
             commit.witness([version(&history)])?;
-            let command = format!(
-                "workflow:{}",
-                configuration_hash(&(old.id.as_str(), old.sequence, "conversation.send"))
-            );
+            let command =
+                crate::workflow_recovery::step_operation(&old, "conversation.send", old.sequence);
             let input = one(self.store.as_ref(), "workflow_command_intent", &command)?;
             commit.witness([version(&input)])?;
             if let Some(raw) = &input.value {

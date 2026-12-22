@@ -329,6 +329,14 @@ impl WorkflowCommit<'_> {
             }
         }
         if can_cancel {
+            if crate::workflow_recovery::step_provider_wait(&next).is_some() {
+                let (reads, changes) = self.engine.resume_native_workflow_wait(execution)?;
+                self.witness(reads.versions().iter().cloned())?;
+                for change in changes {
+                    self.change(change)?;
+                }
+                next.provider_wait = None;
+            }
             next.status = StepExecutionStatus::Cancelled;
             next.finished = Some(now());
             self.step(resources, &mut next)?;
@@ -565,7 +573,7 @@ impl Engine {
                 .as_ref()
                 .and_then(|reader| reader.step_external_block_reason(self, resources))
         {
-            return Err(err("delegation_authorization_required", reason));
+            return Err(self.external_block_error(resources, reason));
         }
         if human_retry
             && matches!(

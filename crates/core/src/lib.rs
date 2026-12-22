@@ -68,6 +68,9 @@ mod materials;
 mod native_context_calls;
 #[path = "entity/proposal_commands.rs"]
 mod proposal_commands;
+#[path = "runtime/provider_gate.rs"]
+mod provider_gate;
+pub use provider_gate::ProviderGate;
 #[path = "runtime/runtime_callbacks.rs"]
 mod runtime_callbacks;
 #[path = "entity/sealed_commands.rs"]
@@ -386,6 +389,10 @@ mod workflow_outputs;
 mod workflow_readiness;
 #[path = "workflow/recovery/mod.rs"]
 mod workflow_recovery;
+pub use workflow_recovery::{
+    ProviderWaitEntry, controller_provider_wait, provider_wait_view, step_operation,
+    step_provider_wait,
+};
 #[path = "workflow/evidence/workflow_resources.rs"]
 mod workflow_resources;
 #[path = "workflow/planning/workflow_rules.rs"]
@@ -481,6 +488,7 @@ pub struct Engine {
     pub store: Arc<dyn ProjectStore>,
     pub artifacts: Arc<dyn ArtifactStore>,
     pub harness: Arc<dyn ports::Harness>,
+    pub(crate) provider_gate: Arc<ProviderGate>,
     pub extension_services:
         std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>,
 }
@@ -550,6 +558,7 @@ impl Engine {
             store,
             artifacts,
             harness: adapters.harness,
+            provider_gate: adapters.provider_gate,
             extension_services: adapters.extension_services,
         }
     }

@@ -39,7 +39,7 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
         .map(|r| serde_json::from_str::<Value>(&r.map_err(storage)?).map_err(storage))
         .collect::<Result<Vec<_>>>()?;
     let failure = conn.query_row(
-        "SELECT json_object('code',json_extract(content,'$.code'),'message',substr(json_extract(content,'$.message'),1,4096),'execution_failure',json_extract(content,'$.execution_failure')) FROM conversation_events WHERE turn_id=?1 AND kind='status' AND CASE WHEN json_valid(content) THEN json_type(content,'$.code')='text' ELSE 0 END ORDER BY sequence DESC LIMIT 1",
+        "SELECT json_object('code',json_extract(content,'$.code'),'message',substr(json_extract(content,'$.message'),1,4096),'execution_failure',json_extract(content,'$.execution_failure'),'provider_limit',json_extract(content,'$.provider_limit')) FROM conversation_events WHERE turn_id=?1 AND kind='status' AND CASE WHEN json_valid(content) THEN json_type(content,'$.code')='text' ELSE 0 END ORDER BY sequence DESC LIMIT 1",
         [id], |r|r.get::<_,String>(0)).optional().map_err(storage)?
         .map(|s|serde_json::from_str::<Value>(&s).map_err(storage)).transpose()?;
     Ok(Some(

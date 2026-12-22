@@ -655,15 +655,20 @@ impl Engine {
                 )?;
                 controller.status = "active".into();
                 controller.plan_rejections.clear();
-                controller.run_state = "runnable".into();
-                controller.reason.clear();
+                // A message does not lift the provider's limit; it is delivered on wake-up.
+                let held = controller_provider_wait(&controller).is_some();
+                if !held {
+                    controller.run_state = "runnable".into();
+                    controller.reason.clear();
+                }
                 controller.wakeup_turns = 0;
-                if let Some(planning) = controller.planning.as_mut() {
+                if !held && let Some(planning) = controller.planning.as_mut() {
                     planning["expires_at"] =
                         json!(now() + controller.policy.timeout_seconds * 3000);
                 }
             } else if method == "orchestration.takeover" {
                 controller.epoch += 1;
+                crate::workflow_recovery::release_controller(&mut controller);
                 if c.payload["cancel_planning"] == true {
                     require(
                         controller.planning.is_some() && controller.root_instance_id.is_none(),

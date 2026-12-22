@@ -180,6 +180,8 @@ pub struct WorkflowController {
     /// When a controller stopped by a provider rate limit tries again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_wait: Option<ProviderWait>,
     #[serde(default)]
     pub checkpoint: serde_json::Value,
     #[serde(default)]

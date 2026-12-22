@@ -81,6 +81,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
         let mut activity = Activity {
             last_output: std::time::Instant::now(),
             dsh: Default::default(),
+            limits: Default::default(),
             budget: Duration::from_secs(900),
             deadline: std::time::Instant::now() + Duration::from_secs(900),
             turn: "root-turn".into(),
@@ -88,6 +89,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
             external: Some("external-root-turn".into()),
             consumed: true,
             terminal: None,
+            refused: None,
             wait: None,
             done: false,
             buffered: vec![],
@@ -171,6 +173,7 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
     let mut activity = Activity {
         last_output: std::time::Instant::now(),
         dsh: Default::default(),
+        limits: Default::default(),
         budget: Duration::from_secs(900),
         deadline: std::time::Instant::now() + Duration::from_secs(900),
         turn: "turn".into(),
@@ -178,6 +181,7 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         external: Some("native-turn".into()),
         consumed: true,
         terminal: None,
+        refused: None,
         wait: None,
         done: false,
         buffered: vec![],
@@ -306,6 +310,7 @@ fn dsh_activity(request: u64) -> Activity {
     Activity {
         last_output: std::time::Instant::now(),
         dsh: Default::default(),
+        limits: Default::default(),
         budget: std::time::Duration::from_secs(900),
         deadline: std::time::Instant::now() + std::time::Duration::from_secs(900),
         turn: id(),
@@ -313,6 +318,7 @@ fn dsh_activity(request: u64) -> Activity {
         external: None,
         consumed: false,
         terminal: None,
+        refused: None,
         wait: None,
         done: false,
         buffered: vec![],
@@ -573,6 +579,25 @@ fn dsh_zero_usage_quota_rejections_with_context_snapshots_are_retryable() {
         error.execution_failure.unwrap().effect,
         ExecutionFailureEffect::Unknown
     );
+}
+
+#[test]
+fn dsh_reports_the_providers_reset_without_repeating_its_words() {
+    let mut frames = dsh_rejections_with_code("1308");
+    for frame in &mut frames {
+        let message = "/params/event/data/stream/1/chunk/reason/failure/message";
+        if let Some(message) = frame.pointer_mut(message) {
+            *message = json!(
+                r#"429: {"code":"1308","message":"private 您的限额将在 2099-12-21 19:35:26 重置。"}"#
+            );
+        }
+    }
+    let observed = dsh_finish(&mut dsh_worker("s".into()), frames);
+    let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+    let limit = error.provider_limit.unwrap();
+    assert_eq!(limit.kind, ProviderLimitKind::Quota);
+    assert_eq!(limit.effect, ProviderLimitEffect::None);
+    assert_eq!(limit.resets_at, Some(4_101_536_126_000));
 }
 
 #[test]
