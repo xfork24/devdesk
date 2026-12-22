@@ -113,7 +113,12 @@ pub(super) fn authorize(
     let w = app.workspace()?;
     let project = text(r, "project_id")?;
     let root = r["workflows"][0].clone();
-    let actor = principal(app, r, subject)?;
+    let mut actor = principal(app, r, subject)?;
+    if gate["decided_by"]["kind"] == "delegate" {
+        // The audit record says the platform wrote this for the person after their
+        // manager's decision, not that they were at the workbench.
+        actor.channel = Some("silent-delegate".into());
+    }
     let command = super::super::super::runner::command(r, target)?;
     let (domain, epoch) = w
         .domain_packages()?

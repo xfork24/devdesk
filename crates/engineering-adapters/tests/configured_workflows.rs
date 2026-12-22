@@ -6362,7 +6362,10 @@ fn actual_git_candidate(
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
         if regression == Some("contradicted") {
             let steps = document["steps"].as_array_mut().unwrap();
-            for (key, after) in [("design", json!(["current"])), ("review", json!(["design"]))] {
+            for (key, after) in [
+                ("design", json!(["current"])),
+                ("review", json!(["design"])),
+            ] {
                 steps.push(json!({"key":key,"name":key,"stage":"work","dependencies":after,
                     "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"核对本项工作。",
                     "outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
@@ -13184,7 +13187,8 @@ fn timely_human_signature_closes_only_human_wait_and_wall_time_still_bounds_acce
         assert_eq!(current["status"], "waiting_confirmation");
         assert_eq!(current["time_budget"]["human_wait_closed"], true);
         assert!(current["time_budget"]["human_wait_started_at"].is_null());
-        assert_eq!(current["time_budget"]["next_deadline_at"], 1_010_000);
+        // Two seconds went by while the person was awaited; the work keeps its ten.
+        assert_eq!(current["time_budget"]["next_deadline_at"], 1_012_000);
         let view = e.query("workflow.inspect", &json!({"id":root}), 1).unwrap();
         let duplicate = command(
             &e,
