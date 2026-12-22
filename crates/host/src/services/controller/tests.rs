@@ -335,5 +335,11 @@ fn an_offered_call_goes_on_after_its_own_package_was_upgraded() -> Result<()> {
         accepted["controller_ticket"], ticket["digest"],
         "the same signed request"
     );
+    // Work the called service starts finds the calling run, whose grant covers it.
+    let child = text(&accepted["calls"][0], "child")?.to_owned();
+    let caller = crate::services::approval::caller(&w, &child)?.unwrap();
+    assert_eq!(caller.project_id, project);
+    assert_eq!(caller.root_instance_id, "root");
+    assert!(crate::services::approval::caller(&w, "nobody")?.is_none());
     Ok(())
 }
