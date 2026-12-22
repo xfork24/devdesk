@@ -1468,11 +1468,18 @@ fn holdout_outcome(archive: &std::path::Path, signed: &Value) -> Value {
             };
             let mut proof = json!({"passed":result["trial"]["passed"] == true,"cases":cases.len()});
             proof["project"] = result["trial"]["project"].clone();
-            proof["receipts"] = Value::Array(cases.iter().map(|case|json!({
-                "request_id":case["request_id"],"input_sha256":case["input_sha256"],
-                "recognition":case["recognition"],
-                "passed":case["passed"]
-            })).collect());
+            proof["receipts"] = Value::Array(
+                cases
+                    .iter()
+                    .map(|case| {
+                        json!({
+                            "request_id":case["request_id"],"input_sha256":case["input_sha256"],
+                            "recognition":case["recognition"],
+                            "passed":case["passed"]
+                        })
+                    })
+                    .collect(),
+            );
             proof
         }
         Err(error) => json!({"passed": false, "reason": error.message}),

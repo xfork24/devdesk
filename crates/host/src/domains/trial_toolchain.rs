@@ -124,8 +124,8 @@ fn runner_digest(sdk: &Path) -> Result<String> {
 pub(in crate::domains) fn browser_env() -> impl Iterator<Item = (&'static str, std::ffi::OsString)>
 {
     ["DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN"]
-    .into_iter()
-    .filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
+        .into_iter()
+        .filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
 }
 
 /// The identity of the platform an isolated trial runs on right now.
