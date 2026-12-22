@@ -12,7 +12,7 @@
 
 ## 03 排查更正与配置覆盖
 
-我最初按 `pi-glm-5-3-flash` 文件名筛选，漏掉了接入包的 operations.pi:1、reviewer.pi:7、tester.pi:2，在新数据集多建了三项能力和三个 Agent。按冻结引用回读后，模型、Harness、岗位、工具和技能均与相应内置项一致。继续保留本次申请的冻结身份。改用 Agent 引用的 Capability 内容匹配，按岗位技能选择组合。两个实际安装包各有 7 个业务岗位各 23 组，见 [矩阵](agent-matrix.csv)。
+我最初按 `pi-glm-5-3-flash` 文件名筛选，漏掉了接入包的 operations.pi:1、reviewer.pi:7、tester.pi:2，在新数据集多建了三项能力和三个 Agent。按冻结引用回读后，模型、Harness、岗位、工具和技能均与相应内置项一致。继续保留本次申请的冻结身份。改用 Agent 引用的 Capability 内容匹配，按岗位技能选择组合。两个实际安装包各有 7 个业务岗位各 23 组，本机矩阵见 `target/arch-utilities/records/agent-matrix.csv`。
 
 平台管理员位于内核，起始版本只有 Codex + GPT，原来按软件包 7 个岗位校验的测试把管理员单列。已在 core-v20 补 22 组，沿用相同岗位、技能、改进目标和平台工具，原生工具匹配各自 Harness。新增检查逐个核验内核、软件开发、领域接入角色，共 15 × 23。未对其余模型发起真实调用。本轮在原 Host 上为软件项目管理员显式绑定了同等 Pi 组合。
 
