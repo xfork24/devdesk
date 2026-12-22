@@ -1261,6 +1261,25 @@ function PublishedTools({
     </section>
   );
 }
+// The Host runs integration tools in the Codex image and refuses a binding of any
+// other harness, so the form offers only those whatever the domain's default is.
+const INTEGRATION_TOOL_PROVIDER = "codex";
+function bindingHarness(
+  targets: Row[] = [],
+  preferred?: string,
+): string | undefined {
+  const usable = targets
+    .filter(
+      (row) =>
+        row.target.kind === "harness" &&
+        row.provider === INTEGRATION_TOOL_PROVIDER &&
+        row.supported,
+    )
+    .sort((a, b) => b.version - a.version);
+  return (
+    usable.find((row) => row.target.revision_id === preferred) ?? usable[0]
+  )?.target.revision_id;
+}
 function BindingManager({
   source,
   request,
@@ -1332,14 +1351,21 @@ function BindingManager({
     ])
       .then(([resources, defaults]) => {
         if (!current) return;
-        bindingDefaults.current = defaults;
+        bindingDefaults.current = {
+          ...defaults,
+          harness_ref: bindingHarness(resources.targets, defaults.harness_ref),
+        };
         setPermissions(resources);
         setDraft((previous) =>
           previous.selected
             ? previous
             : {
                 ...previous,
-                harness_ref: previous.harness_ref || defaults.harness_ref || "",
+                harness_ref:
+                  bindingHarness(
+                    resources.targets,
+                    previous.harness_ref || defaults.harness_ref,
+                  ) || "",
                 sandbox_ref: previous.sandbox_ref || defaults.sandbox_ref || "",
               },
         );
@@ -1534,6 +1560,7 @@ function BindingManager({
             <RevisionSelect
               label="接入 Harness"
               records={catalog.filter((r) => r.type === "harness")}
+              accepts={(r) => r.data.provider === INTEGRATION_TOOL_PROVIDER}
               value={draft.harness_ref}
               onChange={(harness_ref) => {
                 captureFeedback();

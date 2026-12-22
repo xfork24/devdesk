@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { allConfigurations } from "./catalog";
 useMockCodexCatalog();
 test("工具核对保留首次编辑版本、证据和冲突请求身份", async ({ page }) => {
   let revision = 1;
@@ -258,11 +259,12 @@ test("Skills 导入保留 Markdown 原文与工具依赖，当前链接定位同
   await expect(
     page.getByRole("button", { name: new RegExp(name + " v1") }),
   ).toBeVisible();
-  const catalog = await rpc(page, "query.configurations", {
+  const skills = await allConfigurations(page, {
     kind: "skill",
     include_history: true,
   });
-  const skill = catalog.records.find((r: any) => r.name === name);
+  const skill = skills.find((r: any) => r.name === name);
+  expect(skill, name).toBeDefined();
   const pkg = await rpc(page, "skill.export", { id: skill.id });
   expect(pkg.body).toBe(body);
   expect(pkg.requires_tools).toEqual(["builtin-tool-codex-native:2"]);
@@ -397,20 +399,20 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
 }, info) => {
   await setup(page);
   const resources = await rpc(page, "query.permission_resources");
-  const bindings = resources.targets
-    .filter((r: any) =>
-      ["builtin-harness-codex-managed:2", "builtin-sandbox-docker:2"].includes(
-        r.target.revision_id,
-      ),
-    )
-    .map((r: any) => ({
-      target: r.target,
-      permission_revision_id:
-        r.target.kind === "harness"
-          ? "builtin-permission-harness-full-access:2"
-          : "builtin-permission-sandbox-full-access:2",
-      expected_revision: r.active?.revision || 0,
-    }));
+  const { sandbox_ref } = await rpc(page, "query.configuration_defaults");
+  const granted = ["builtin-harness-codex-managed:2", sandbox_ref];
+  const targets = resources.targets.filter((r: any) =>
+    granted.includes(r.target.revision_id),
+  );
+  expect(targets).toHaveLength(2);
+  const bindings = targets.map((r: any) => ({
+    target: r.target,
+    permission_revision_id:
+      r.target.kind === "harness"
+        ? "builtin-permission-harness-full-access:2"
+        : "builtin-permission-sandbox-full-access:2",
+    expected_revision: r.active?.revision || 0,
+  }));
   await rpc(page, "permission.bindings.apply", {
     command_id: crypto.randomUUID(),
     payload: { bindings },
@@ -472,6 +474,17 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
   } finally {
     releaseDefaults();
   }
+  // The package's default harness cannot run integration tools: the form starts
+  // from one that can and offers no other.
+  const harness = account.getByRole("combobox", {
+    name: "接入 Harness",
+    exact: true,
+  });
+  await expect(harness).toHaveValue("builtin-harness-codex-managed:2");
+  await expect(harness.locator("option")).toHaveText([
+    "请选择",
+    "Codex Harness · v2",
+  ]);
   await account
     .getByLabel("绑定名称", { exact: true })
     .fill("MCP Account " + name);
@@ -531,11 +544,8 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
     (r: any) => r.type === "integration" && r.name === name,
   );
   const tools = (
-    await rpc(page, "query.configurations", {
-      kind: "tool",
-      include_history: true,
-    })
-  ).records.filter((r: any) => r.data.integration_ref === src.id);
+    await allConfigurations(page, { kind: "tool", include_history: true })
+  ).filter((r: any) => r.data.integration_ref === src.id);
   expect(tools).toHaveLength(1);
   const tool = tools[0];
   await account
@@ -789,11 +799,8 @@ test("HTTP 与 MCP 在列表内新建，接入源和发布工具可删除", asyn
     );
     expect(
       (
-        await rpc(page, "query.configurations", {
-          kind: "tool",
-          include_history: true,
-        })
-      ).records.some((r: any) => r.id === tool.id),
+        await allConfigurations(page, { kind: "tool", include_history: true })
+      ).some((r: any) => r.id === tool.id),
     ).toBe(false);
     const removeSource = manage.getByRole("button", {
       name: "删除接入源",
