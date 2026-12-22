@@ -33,10 +33,12 @@ export function useFeatureDelegations(projectId: string, request: Request) {
     const lifetime = new AbortController();
     let timer: number | undefined;
     async function read() {
+      // Polled, so ask for the summary: a full record carries every sample
+      // file of its acceptance cases.
       const get = (view: string) =>
         request(
           "query.workflow_delegation",
-          { project_id: projectId, view },
+          { project_id: projectId, view, summary: true },
           { fresh: true, signal: lifetime.signal },
         );
       try {

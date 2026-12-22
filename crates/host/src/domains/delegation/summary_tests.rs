@@ -22,7 +22,8 @@ fn scene() -> (tempfile::TempDir, Arc<Workspace>, String, String) {
     let destination = project(&w, "arch-utilities");
     let image = "A".repeat(200_000);
     let row = json!({"id":ID,"source":source,"root":"source-root","status":"accepted","revision":1,
-        "request":{"destination":destination,"entry":"package","request_key":"arch-utilities","data":{"sample":image}},
+        "request":{"destination":destination,"entry":"package","request_key":"arch-utilities",
+            "data":{"title":"生成日报","initial_requirement":"核对缺失字段。","sample":image}},
         "source_basis":{"confirmation_id":"signed","acceptance_criteria":{"verification":image}},
         "report_digest":"digest","report":{"status":"completed"},"deadline":7});
     for (owner, key) in [(&source, "out"), (&destination, "in")] {
@@ -63,7 +64,8 @@ fn a_summary_names_the_other_party_and_leaves_the_frozen_evidence_out() {
         assert_eq!(value["source_basis"], json!({"confirmation_id":"signed"}));
         assert_eq!(
             value["request"],
-            json!({"destination":destination,"entry":"package","request_key":"arch-utilities"})
+            json!({"destination":destination,"entry":"package","request_key":"arch-utilities",
+                "data":{"title":"生成日报","initial_requirement":"核对缺失字段。"}})
         );
         assert_eq!(
             value["peer"],

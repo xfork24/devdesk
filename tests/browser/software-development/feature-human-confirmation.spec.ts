@@ -75,6 +75,9 @@ test("待接单委托和本地 Feature 共用工作队列，接单后沿用来�
         };
         break;
       case "query.workflow_delegation":
+        // The list is polled, and a full record carries its sample files.
+        if (call.params.view !== "entries")
+          expect(call.params.summary).toBe(true);
         result =
           call.params.view === "entries"
             ? { items: [{ value: { name: value.request.entry, type_ref } }] }

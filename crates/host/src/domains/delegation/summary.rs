@@ -5,6 +5,9 @@ use super::*;
 use std::collections::BTreeMap;
 
 const REQUEST_FIELDS: [&str; 3] = ["destination", "entry", "request_key"];
+/// What a worklist shows of the work asked for; the rest of the data, however
+/// large, is read with the exact record.
+const DATA_FIELDS: [&str; 2] = ["title", "initial_requirement"];
 const BASIS_FIELDS: [&str; 1] = ["confirmation_id"];
 
 fn pick(value: &Value, fields: &[&str]) -> Value {
@@ -63,10 +66,11 @@ pub(super) fn rows(
                 .filter(|(key, _)| !matches!(key.as_str(), "request" | "source_basis"))
                 .map(|(key, field)| (key.clone(), field.clone()))
                 .collect::<serde_json::Map<_, _>>();
-            value.insert(
-                "request".into(),
-                pick(&row.value["request"], &REQUEST_FIELDS),
-            );
+            let mut request = pick(&row.value["request"], &REQUEST_FIELDS);
+            if row.value["request"]["data"].is_object() {
+                request["data"] = pick(&row.value["request"]["data"], &DATA_FIELDS);
+            }
+            value.insert("request".into(), request);
             value.insert(
                 "source_basis".into(),
                 pick(&row.value["source_basis"], &BASIS_FIELDS),
