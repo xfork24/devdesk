@@ -114,11 +114,18 @@ def main():
 
     entries = {**core_entries, **eng_entries}
     ignored = set(inventory["non_methods"]) | set(eng_inventory.get("non_methods", []))
+    workflow_handlers = set(inventory.get("workflow_only_handlers", []))
+    platform = production.text(ROOT / "crates/core/src/platform/platform_facts.rs")
+    host_handlers = production.text(ROOT / "crates/host/src/domains/mod.rs")
+    for handler in workflow_handlers:
+        assert f'("{handler}", plan_' in platform, f"missing workflow planner: {handler}"
+        assert f'("{handler}", service_' in host_handlers, f"missing workflow handler: {handler}"
     found = {
         name for paths in path_sets.values() for path in paths
-        for name in rpc_literals(production.text(path), ignored)
+        for name in rpc_literals(production.text(path), ignored | workflow_handlers)
     }
-    require_classified(found, entries, ignored)
+    assert not workflow_handlers & ignored, "workflow handler classified as a non-method"
+    require_classified(found, entries, ignored | workflow_handlers)
     governance = production.text(ROOT / "crates/core/src/entity/governance.rs")
     require_generic_ingress(governance, core_entries)
     for method, entry in entries.items():

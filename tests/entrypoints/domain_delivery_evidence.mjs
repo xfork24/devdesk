@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { executionGroups } from "../../plugins/software-development/web/src/workflow/records/workflow-record-data.ts";
 import { lowerPhases } from "../../sdk/domain/lib/phase-workflow.mjs";
 import { readFileSync } from "node:fs";
-import { authorizeDelivery, connectProject, discoverTests } from "../../plugins/software-development/runtime/worker.mjs";
+import { authorizeDelivery, connectProject } from "../../plugins/software-development/runtime/worker.mjs";
 
 import { deliveryReview, preflightReview, preflightWorkflow } from "../../plugins/software-development/web/src/workflow/manager/delivery-review.ts";
 
@@ -125,25 +125,22 @@ test("Task merge consumes the current independent phase review while legacy Task
   assert.equal(authorizeDelivery(input).allowed, true);
 });
 
-test("only a signed exploration waiver covers an unexecuted project suite, never independent tests", () => {
+test("an unconfigured project regression can be skipped while independent tests still run", () => {
   for (const input of [task(), feature()]) {
-    const waiver = { mode: "exploration", reason: "initial prototype",
-      authorization: { command_id: "save", subject_id: "owner", project_id: "project" } };
-    Object.assign(input.context.test_configuration, { regression: null, waiver });
     for (const name of ["source_regression", "candidate_regression"]) {
       Object.assign(input.facts[name].result, {
-        skipped: true, waived: true, waiver: structuredClone(waiver), reason: "exploration",
+        skipped: true, reason: "no_regression_configured",
         exit_code: null, execution: null, counts: { tests: 0, passed: 0, failed: 0 },
       });
     }
     if (input.facts.approval) sign(input);
+    deny(input);
+    input.context.test_configuration.regression = null;
     assert.equal(authorizeDelivery(input).allowed, true);
     if (input.facts.green) {
       input.facts.green.result.skipped = true; deny(input); delete input.facts.green.result.skipped;
     }
     input.facts.source_regression.result.reason = "unavailable"; deny(input);
-    input.facts.source_regression.result.reason = "exploration";
-    delete waiver.authorization; deny(input);
   }
 });
 
@@ -208,7 +205,7 @@ test("approval UI requires current material, a live request and one reason per p
   assert.equal(check(["one","two"]).valid,false);
 });
 
-test("approval UI distinguishes a skipped candidate from a signed exploration waiver", () => {
+test("approval UI distinguishes no configured regression from a failed or missing run", () => {
   const detail = {record:{id:"R"},output:{value:feature().facts.approval.result}};
   const packet = detail.output.value.inputs;
   const check = () => deliveryReview("R",detail,true);
@@ -216,13 +213,14 @@ test("approval UI distinguishes a skipped candidate from a signed exploration wa
   assert.equal(check().valid,false);
   assert.match(check().rows[0].text,/已执行/);
   assert.match(check().rows[1].text,/已跳过/);
-  const waiver = {mode:"exploration", reason:"prototype",
-    authorization:{command_id:"save",subject_id:"operator", project_id:"p"}};
-  assert.throws(() => discoverTests({files:{".devdesk/tests.json":JSON.stringify({waiver})}}));
-  for (const item of [packet.source_regression,packet.merge_regression])
-    Object.assign(item,{skipped:true, waived:true, reason:"exploration", waiver, execution:null, exit_code:null, counts:{tests:0}});
-  assert.equal(check().valid,true);
-  assert.match(check().rows[1].text,/已豁免.*prototype.*operator/);
+  for (const item of [packet.source_regression, packet.merge_regression]) {
+    Object.assign(item, {
+      skipped: true, reason: "no_regression_configured",
+      execution: null, exit_code: null, counts: { tests: 0 },
+    });
+  }
+  assert.equal(check().valid, true);
+  assert.match(check().rows[1].text, /已跳过 · 项目未配置回归/);
 });
 
 test("P5c baseline and candidate CI failures require additive repairs after a real Task merge", async () => {
@@ -285,24 +283,26 @@ test("Engineering Standard dispatches four Feature and two Task phases with requ
   const catalog = new URL("../../plugins/software-development/catalog/", import.meta.url);
   const read = (file) => JSON.parse(readFileSync(new URL(file, catalog)));
   const defaults = read("defaults.json");
-  const latest = read("standards/builtin-standard-engineering-delivery-v21.json");
+  const revisionOf = ref => ref.split(":").at(-1);
+  const latest = read(`standards/builtin-standard-engineering-delivery-v${revisionOf(defaults.standard_ref)}.json`);
   assert.equal(defaults.standard_ref, `${latest.identity}:${latest.revision}`);
   assert.deepEqual(latest.root_workflow_refs, [defaults.workflow_ref, defaults.task_workflow_ref]);
-  for (const [family, revision, phaseKeys, expectedGates] of [
+  for (const [family, ref, phaseKeys, expectedGates] of [
     [
       "feature",
-      21,
+      defaults.workflow_ref,
       ["phase_requirements", "phase_design", "phase_integration", "phase_delivery"],
       ["requirements_review", "design_review", "plan_review", "approval"],
     ],
     [
       "task",
-      17,
+      defaults.task_workflow_ref,
       ["phase_tdd", "phase_integrate"],
       [],
     ],
   ]) {
-    const source = read(`workflows/builtin-workflow-${family}-development-v${revision}.json`);
+    const source = read(`workflows/builtin-workflow-${family}-development-v${revisionOf(ref)}.json`);
+    assert.equal(`${source.identity}:${source.revision}`, ref);
     assert.deepEqual(source.data.steps.map(s => s.key), phaseKeys);
     assert.ok(source.data.steps.every(s => s.executor.type === "phase" && s.executor.reviews.length));
     const current = lowerPhases(source).data;
@@ -311,7 +311,9 @@ test("Engineering Standard dispatches four Feature and two Task phases with requ
     assert.deepEqual(gates(current), expectedGates);
     const checks = current.operation_evidence["git.delivery"].checks["git.delivery.merge"];
     assert.ok(checks.includes("source_regression") && checks.includes("candidate_regression"));
-    assert.equal(current.inputs.feature.delivery_ref, "software-development.delivery-feature-request:2");
+    const requestRef = current.inputs.feature.delivery_ref;
+    const request = read(`deliveries/software-development.delivery-feature-request-v${revisionOf(requestRef)}.json`);
+    assert.equal(`${request.identity}:${request.revision}`, requestRef);
     const changed = structuredClone(source);
     changed.data.steps[0].executor.reviews = [];
     assert.throws(() => lowerPhases(changed), /独立验收/);

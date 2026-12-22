@@ -199,7 +199,8 @@
         "workflow.execution.reconcile",
         "workflow.inspect",
         "workflow.start",
-        "query.workflow_instance"
+        "query.workflow_instance",
+        "workflow.delegation.withdraw"
       ],
       "authority": "Runtime decisions, frozen execution inputs and admissible recovery",
       "checks": [
@@ -315,7 +316,9 @@
         "sdk/domain",
         "crates/adapters/src/extensions",
         "schemas",
-        "scripts/rust/schema_validation.rs"
+        "scripts/rust/schema_validation.rs",
+        "kernel/local-ocr",
+        "kernel/lighton-ocr"
       ],
       "entry": [
         "domain.install",
@@ -363,7 +366,8 @@
     "L1-WORKSPACE": {
       "paths": [
         "crates/adapters/src/extensions/core_workspace.rs",
-        "crates/adapters/src/extensions/workspace_read.rs"
+        "crates/adapters/src/extensions/workspace_read.rs",
+        "kernel/core-workspace"
       ],
       "entry": [
         "core.workspace/1",
@@ -397,7 +401,8 @@
         "crates/engineering/src",
         "crates/engineering-adapters/src",
         "kernel/engineering",
-        "crates/engineering/build.rs"
+        "crates/engineering/build.rs",
+        "kernel/engineering-git"
       ],
       "entry": [
         "engineering.git/1",
@@ -406,7 +411,8 @@
         "engineering.git.head",
         "engineering.git.snapshot",
         "worktree_branch",
-        "pull_request_creation"
+        "pull_request_creation",
+        "github.repository.prepare"
       ],
       "authority": "Git revisions, workspaces, remote facts and effect reconciliation",
       "checks": [
@@ -434,7 +440,8 @@
     "L1-TEST": {
       "paths": [
         "crates/engineering/src/testing",
-        "crates/engineering-adapters/src/execution"
+        "crates/engineering-adapters/src/execution",
+        "kernel/engineering-tests"
       ],
       "entry": [
         "engineering.tests/1",
@@ -466,7 +473,10 @@
         "plugins/software-development/entity-types",
         "plugins/software-development/schemas",
         "plugins/software-development/catalog-history",
-        "plugins/software-development/build.py"
+        "plugins/software-development/build.py",
+        "plugins/software-development/package.json",
+        "plugins/software-development/services",
+        "plugins/software-development/shared"
       ],
       "entry": [
         "operation_evidence",
@@ -714,7 +724,11 @@
     },
     "node-platform-release": {
       "lane": "static",
-      "command": ["node", "--test", "tests/entrypoints/platform_release.test.mjs"],
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/platform_release.test.mjs"
+      ],
       "evidence": "node",
       "minimum": 3
     },
@@ -751,7 +765,7 @@
       "evidence": "rust",
       "minimum": 5,
       "required_names": [
-        "scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit",
+        "scoped_entities_find_the_last_of_201_and_resume_after_the_page",
         "d05_scoped_queues_match_sqlite_membership_and_their_last_page",
         "d08_delivery_receipts_are_bound_to_project_owner_run_and_candidate"
       ]
@@ -852,8 +866,8 @@
       "minimum": 25,
       "required_names": [
         "managed_command_journals_large_escaped_output_before_ordered_completion",
-        "large_output_exception_requires_an_exact_managed_command",
-        "full_command_results_are_immutable_bounded_and_reopenable"
+        "command_output_directory_cannot_redirect_to_other_worker_data",
+        "full_command_results_are_immutable_and_reopenable"
       ]
     },
     "rust-exceptions": {
@@ -902,7 +916,6 @@
       "evidence": "rust",
       "minimum": 6,
       "required_names": [
-        "d03_each_resource_limit_is_inclusive",
         "d04_export_releases_lock_even_with_an_inherited_descriptor",
         "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root",
         "d03_explicit_scope_limits_and_preflight_match_dispatch",

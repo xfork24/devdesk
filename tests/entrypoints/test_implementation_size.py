@@ -26,9 +26,13 @@ class SizeContract(unittest.TestCase):
     def test_new_roots_tests_and_excluded_package(self):
         for path in ('crates/a/src/main.rs', 'crates/a/build.rs', 'scripts/rust/catalog_build.rs',
                      'scripts/release/platform-release.mjs', 'scripts/release/domains.py',
-                     'plugins/sample/runtime/task.py', 'plugins/sample/web/entry.tsx', 'sql/init.sql'):
+                     'plugins/sample/runtime/task.py', 'plugins/sample/web/entry.tsx',
+                     'plugins/sample/services/echo/src/handler.mjs',
+                     'plugins/sample/shared/util/src/index.mjs',
+                     'extensions/material-document/extension/main.sh', 'sql/init.sql'):
             self.assertTrue(product(Path(path)), path)
-        for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs'):
+        for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs',
+                     'plugins/sample/services/echo/tests/handler.test.mjs'):
             self.assertFalse(product(Path(path)), path)
         source = Path('web/src/a.ts')
         for name in ('app/a.ts', 'scripts/moved.ts', 'scripts/release/unknown.mjs', 'backend/new.mts', 'web/src/new.unknown'):

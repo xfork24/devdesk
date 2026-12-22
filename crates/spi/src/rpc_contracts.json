@@ -3481,7 +3481,11 @@
       ]
     }
   ],
+  "workflow_only_handlers": [
+    "workflow.delegation.withdraw"
+  ],
   "non_methods": [
+    "agent_context.v1",
     "build.sh",
     "calibration.py",
     "call.accepted",
@@ -3523,12 +3527,14 @@
     "devdesk.ocr.reconciliation.v1",
     "devdesk.release.holdout.v1",
     "devdesk.release.v1",
+    "devdesk.spec_lint",
     "devdesk.workflow.delegation.v1",
     "documents.py",
     "domain.entities",
     "domain.json",
     "domain.service",
     "domain.work.purged",
+    "engineering.trial_snapshot",
     "events.shared_read",
     "execution.cleanup_retry_requested",
     "execution.output_repair_available",
@@ -3556,6 +3562,8 @@
     "layout.py",
     "manifest.json",
     "material.available",
+    "material.process.local_render",
+    "material.process.plan_render",
     "model.json",
     "native.manager.action",
     "native.manager.delivery",
@@ -3569,6 +3577,8 @@
     "office.py",
     "office_documents.py",
     "orchestration.history_body",
+    "package.prepare.holdout",
+    "package.prepare.managed",
     "package.zip",
     "plan.schema.json",
     "platform.improvement.delivery",
@@ -3635,6 +3645,8 @@
     "scheduler.trigger_to_tick",
     "service.call",
     "service.file",
+    "service.title",
+    "spec.lint.workflow_step",
     "stream.ready",
     "stream.reset",
     "template.reset.active",

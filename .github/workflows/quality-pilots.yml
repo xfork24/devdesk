@@ -58,17 +58,19 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane static
       - name: Prepare coverage and credential-free test images
-        if: github.event_name != 'pull_request'
+        id: prepare
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         run: |
           npm --prefix web exec -- playwright install --with-deps chromium
           cargo install cargo-llvm-cov --locked --version 0.6.21
           python3 tests/entrypoints/prepare_domain_worker_runtime.py
           python3 tests/entrypoints/prepare_project_test_runtime.py
       - name: Build exact Release artifacts
-        if: github.event_name != 'pull_request'
+        id: build
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane artifacts
       - name: Install the named Linux sandbox policy
-        if: github.event_name != 'pull_request'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sudo ./target/release/devdesk-host sandbox-policy --install
       - name: Run Rust tests, independent L0 acceptance and dependency checks
         if: always() && github.event_name != 'pull_request'

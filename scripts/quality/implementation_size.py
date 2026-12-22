@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CODE = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py'}
 OTHER = {'.rs', '.sql', '.go', '.c', '.cc', '.cpp', '.swift', '.java', '.kt', '.sh', '.wasm',
          '.mts', '.cts', '.pyi', '.vue', '.svelte', '.rb', '.scala', '.lua', '.zig', '.cs'}
+TEMPLATE_ASSETS = {
+    '.devdesk/ci/sdk.tar.gz', '.devdesk/ci/sdk.tar.gz.sha256',
+    '.github/workflows/devdesk.yml', '_gitignore', 'services/.gitkeep', 'shared/.gitkeep',
+}
 
 
 def git(*args):
@@ -27,12 +31,17 @@ def product(path):
                     and (path.parts[2] == 'src' or path.name == 'build.rs')))
     if path.suffix == '.sql':
         return path.parts[0] == 'sql'
-    if path in (Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py')):
+    if path in {
+        Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py'),
+        Path('scripts/release/catalog-cascade.py'), Path('scripts/domain/list-services.py'),
+    }:
         return True
+    if path.parts[:2] == ('extensions', 'material-document'):
+        return path.suffix in CODE | {'.sh'}
     if path.parts[0] == 'sdk' and path.suffix in {'.swift', '.sh'}:
         return True
     return path.suffix in CODE and re.match(
-        r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/|[^/]+\.mjs$))',
+        r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/|(?:services|shared)/[^/]+/src/|[^/]+\.mjs$))',
         path.as_posix())
 
 
@@ -45,10 +54,16 @@ def check_scope(base, candidate, moves=()):
             continue
         if path.parts[0] in {'tests', 'docs'} or path.parts[2:3] == ('tests',):
             continue
+        if (path.parts[0] == 'plugins' and path.parts[2:3] in {('services',), ('shared',)}
+                and path.parts[4:5] == ('tests',)):
+            continue
         if (path.parts[:2] in {('scripts', 'quality'), ('scripts', 'check'), ('scripts', 'dev')}
                 and path.suffix in {'.py', '.mjs', '.sh'}):
             continue
         if len(path.parts) == 3 and path.parts[0] == 'plugins' and path.name == 'build.py':
+            continue
+        if (path.parts[:4] == ('sdk', 'domain', 'templates', 'package-v3')
+                and Path(*path.parts[4:]).as_posix() in TEMPLATE_ASSETS):
             continue
         if path.suffix.lower() not in CODE | OTHER:
             if path.parts[0] not in {'crates', 'sdk', 'web', 'plugins', 'sql'}:
