@@ -8,9 +8,9 @@
 //! receipt keeps the operation id of its own call, so it is never mistaken for
 //! the run itself.
 //!
-//! `regression_pair_cases.json` is the shared case table: the package's delivery
-//! verifier (`plugins/software-development/runtime/worker.mjs`) implements the
-//! same pair rule and is tested against the same cases.
+//! `regression_pair_cases.json` is the shared case table: the delivery verifier a
+//! package supplies implements the same pair rule and is tested against the same
+//! cases.
 use crate::runtime_support::*;
 use std::collections::BTreeSet;
 
