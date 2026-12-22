@@ -1,0 +1,33 @@
+{
+  "about": "跨请求状态操作与实体类型的绑定规则。sdk/domain/lib/package.mjs 的 checkStateBindings 与 crates/adapters/src/domain_packages/manifest.rs 的 state_binding_issue 是两份实现，用同一张表核对。包标识固定为 demo，实体文件声明 declared 里的键。design 是只看契约时的结论，package 是连同实体文件一起核对时的结论。",
+  "package": "demo",
+  "declared": ["demo.batch:1", "demo.batch:12", "demo.order-line_2:3"],
+  "cases": [
+    { "name": "读取已声明的本包类型", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:1", "design": true, "package": true },
+    { "name": "写入已声明的本包类型", "effect": "state_put", "kind": "command", "target": "domain.entity.put", "type_ref": "demo.batch:1", "design": true, "package": true },
+    { "name": "两位修订号", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:12", "design": true, "package": true },
+    { "name": "名称含连字符、下划线和数字", "effect": "state_put", "kind": "command", "target": "domain.entity.put", "type_ref": "demo.order-line_2:3", "design": true, "package": true },
+    { "name": "未声明的修订", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:2", "design": true, "package": false },
+    { "name": "未声明的类型", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.missing:1", "design": true, "package": false },
+    { "name": "只写短名", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "batch", "design": false, "package": false },
+    { "name": "短名带修订", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "batch:1", "design": false, "package": false },
+    { "name": "缺少修订", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch", "design": false, "package": false },
+    { "name": "修订为空", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:", "design": false, "package": false },
+    { "name": "修订为零", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:0", "design": false, "package": false },
+    { "name": "修订以零开头", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:01", "design": false, "package": false },
+    { "name": "修订不是数字", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:v1", "design": false, "package": false },
+    { "name": "修订超过十位", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:12345678901", "design": false, "package": false },
+    { "name": "两段修订", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.batch:1:2", "design": false, "package": false },
+    { "name": "其他包的类型", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "other.batch:1", "design": false, "package": false },
+    { "name": "只有包前缀", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.:1", "design": false, "package": false },
+    { "name": "包名相近但不是本包", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demos.batch:1", "design": false, "package": false },
+    { "name": "名称含空格", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.ba tch:1", "design": false, "package": false },
+    { "name": "名称含路径", "effect": "state_get", "kind": "query", "target": "query.domain.entity", "type_ref": "demo.a/b:1", "design": false, "package": false },
+    { "name": "没有 type_ref", "effect": "state_put", "kind": "command", "target": "domain.entity.put", "design": false, "package": false },
+    { "name": "type_ref 不是文本", "effect": "state_put", "kind": "command", "target": "domain.entity.put", "type_ref": 1, "design": false, "package": false },
+    { "name": "读取写成 command", "effect": "state_get", "kind": "command", "target": "query.domain.entity", "type_ref": "demo.batch:1", "design": false, "package": false },
+    { "name": "读取指向写入的 RPC", "effect": "state_get", "kind": "query", "target": "domain.entity.put", "type_ref": "demo.batch:1", "design": false, "package": false },
+    { "name": "写入写成 query", "effect": "state_put", "kind": "query", "target": "domain.entity.put", "type_ref": "demo.batch:1", "design": false, "package": false },
+    { "name": "写入指向读取的 RPC", "effect": "state_put", "kind": "command", "target": "query.domain.entity", "type_ref": "demo.batch:1", "design": false, "package": false }
+  ]
+}
