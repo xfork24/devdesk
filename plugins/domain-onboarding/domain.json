@@ -117,6 +117,7 @@
       "workflow.release.holdout",
       "workflow.release.reconcile",
       "workflow.release.withdraw",
+      "workflow.approval.revoke",
       "workflow.resume",
       "workflow.step.accept",
       "workflow.step.approve",

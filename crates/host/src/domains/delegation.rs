@@ -709,7 +709,7 @@ fn answer_origin(w: &Workspace, ticket: &Value) -> Result<Arc<Engine>> {
                 && received["digest"] == parent["digest"]
                 && received["target_root"] == parent["target_root"]
                 && received["status"] == "running"
-                && parent["deadline"].as_u64().is_some_and(|d| d > now())
+                && ledger::within_deadline(&parent, now())
                 && relay_answer(&parent)? == child["answer"],
             "上游补件授权已失效",
         )?;
@@ -1132,15 +1132,16 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         }
         return Ok(());
     }
-    // The receiver's provider wait stops the clock. A receiver that cannot be
+    // A provider wait, or a person awaited on either side, stops the clock. A receiver that cannot be
     // opened has no wait to report, so the plain deadline still applies.
     if status != "cancelling"
         && let Ok(target) = w.project_engine(Some(field(&o["request"], "destination")?))
-        && ledger::hold_for_provider(source, &target, &out)?.revision != out.revision
+        && (ledger::hold_for_provider(source, &target, &out)?.revision != out.revision
+            || ledger::hold_for_person(source, &target, &out)?.revision != out.revision)
     {
         return Ok(());
     }
-    if status != "cancelling" && now() >= o["deadline"].as_u64().unwrap_or_default() {
+    if status != "cancelling" && !ledger::within_deadline(o, now()) {
         ledger::update(
             source,
             &out,

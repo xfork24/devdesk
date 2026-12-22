@@ -749,7 +749,7 @@ fn check_ticket_authority(
                         | "reported"
                         | "accepted"
                 )
-            ) && ticket["deadline"].as_u64().is_some_and(|d| d > now()),
+            ) && devdesk_core::workflow_delegation::within_deadline(ticket, now()),
             "委托已停止或过期",
         )?;
         return Err(err(SOURCE_RECOVERY, "接入流程待恢复，暂缓委托"));

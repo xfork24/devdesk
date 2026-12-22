@@ -442,6 +442,7 @@ impl InvocationContext {
                 | "workflow.release.holdout"
                 | "workflow.release.reconcile"
                 | "workflow.release.withdraw"
+                | "workflow.approval.revoke"
                 | "workflow.delegation.accept"
                 | "workflow.delegation.reject"
                 | "workflow.delegation.publish"

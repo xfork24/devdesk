@@ -91,7 +91,7 @@ impl Engine {
             budget.human_wait_started_at = Some(effective);
         }
         if !human && !closed {
-            budget.human_wait_started_at = None;
+            budget.resume_after_person(effective);
             budget.human_wait_closed = false;
         }
         if changed {
@@ -100,7 +100,7 @@ impl Engine {
                 ..clock
             };
         }
-        budget.next_deadline_at = (!closed).then(|| budget.deadline(limits));
+        budget.next_deadline_at = (!closed).then(|| budget.deadline(limits)).flatten();
         Ok(())
     }
     pub(crate) fn update_native_workflow_budget(

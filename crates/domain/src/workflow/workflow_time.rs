@@ -72,37 +72,37 @@ impl ExecutionTimeBudget {
             next_deadline_at: None,
         }
     }
-    pub fn deadline(&self, limits: &ExecutionTimeLimits) -> u64 {
-        let wall = self
-            .started_at
-            .saturating_add(limits.wall_seconds.saturating_mul(1000));
-        self.human_wait_started_at.map_or(wall, |start| {
-            wall.min(start.saturating_add(limits.human_wait_seconds.saturating_mul(1000)))
+    /// The moment the execution runs out of time, or `None` while a person is awaited:
+    /// that has no limit, and `human_wait_seconds` of older plans no longer ends it.
+    pub fn deadline(&self, limits: &ExecutionTimeLimits) -> Option<u64> {
+        self.human_wait_started_at.is_none().then(|| {
+            self.started_at
+                .saturating_add(limits.wall_seconds.saturating_mul(1000))
         })
+    }
+    /// Ends the wait for a person. The clock goes on where it stood before it.
+    pub fn resume_after_person(&mut self, now: u64) {
+        if let Some(since) = self.human_wait_started_at.take() {
+            self.started_at = self.started_at.saturating_add(now.saturating_sub(since));
+        }
     }
     pub fn for_successor(&self, limits: &ExecutionTimeLimits) -> Self {
         let mut successor = self.clone();
-        successor.human_wait_started_at = None;
+        successor.resume_after_person(successor.clock.wall_ms);
         successor.human_wait_closed = false;
-        successor.next_deadline_at = Some(successor.deadline(limits));
+        successor.next_deadline_at = successor.deadline(limits);
         successor
     }
     pub fn check(&self, limits: &ExecutionTimeLimits, clock: &ExecutionClockAnchor) -> Result<u64> {
         let now = self.clock.effective_now(clock)?;
-        if now
-            >= self
-                .started_at
-                .saturating_add(limits.wall_seconds.saturating_mul(1000))
+        if self
+            .deadline(limits)
+            .is_some_and(|deadline| now >= deadline)
         {
             return Err(err(
                 "execution_wall_timeout",
-                "逻辑执行总墙钟期限已到，等待和技术重试不重置期限",
+                "逻辑执行总墙钟期限已到，技术重试不重置期限",
             ));
-        }
-        if self.human_wait_started_at.is_some_and(|start| {
-            now >= start.saturating_add(limits.human_wait_seconds.saturating_mul(1000))
-        }) {
-            return Err(err("human_wait_timeout", "当前人类等待期限已到"));
         }
         Ok(now)
     }
@@ -142,22 +142,22 @@ mod tests {
         );
     }
     #[test]
-    fn human_deadline_is_bounded_by_wall_time_and_uses_the_original_start() {
+    fn a_person_may_take_days_and_the_work_then_has_the_time_it_had_left() {
         let limits = ExecutionTimeLimits {
             version: 1,
             wall_seconds: 10,
             human_wait_seconds: 3,
         };
         let mut b = ExecutionTimeBudget::new("original", clock(10_000, "a", 0));
+        assert_eq!(b.deadline(&limits), Some(20_000));
         b.human_wait_started_at = Some(11_000);
-        assert_eq!(b.deadline(&limits), 14_000);
-        assert_eq!(b.check(&limits, &clock(13_999, "b", 0)).unwrap(), 13_999);
-        assert_eq!(
-            b.check(&limits, &clock(14_000, "b", 0)).unwrap_err().code,
-            "human_wait_timeout"
-        );
-        b.human_wait_started_at = Some(19_000);
-        assert_eq!(b.deadline(&limits), 20_000);
+        assert_eq!(b.deadline(&limits), None);
+        let days = 11_000 + 5 * 86_400_000;
+        assert_eq!(b.check(&limits, &clock(days, "b", 0)).unwrap(), days);
+        b.resume_after_person(days);
+        assert_eq!(b.deadline(&limits), Some(days + 9_000));
+        let late = b.check(&limits, &clock(days + 9_000, "b", 0));
+        assert_eq!(late.unwrap_err().code, "execution_wall_timeout");
         for bad in [
             ExecutionTimeLimits {
                 version: 2,

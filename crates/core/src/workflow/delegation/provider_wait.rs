@@ -77,7 +77,9 @@ pub fn hold_for_provider(
     let deadline = if wait.is_object() {
         let wake_at = wait["wake_at"].as_u64().unwrap_or_default();
         let remaining = match held["remaining_ms"].as_u64() {
-            Some(remaining) => remaining,
+            Some(remaining) => Some(remaining),
+            // Nothing to stop: the ticket states no deadline.
+            None if ticket["deadline"].is_null() => None,
             None => {
                 let since = wait["since"].as_u64().unwrap_or_default();
                 let deadline = ticket["deadline"].as_u64().unwrap_or_default();
@@ -85,27 +87,47 @@ pub fn hold_for_provider(
                     // It was already overdue before the provider refused anything.
                     return Ok(out.clone());
                 }
-                deadline - since
+                Some(deadline - since)
             }
         };
         wait["remaining_ms"] = json!(remaining);
         if &wait == held {
             return Ok(out.clone());
         }
-        wake_at.saturating_add(remaining)
-    } else if let Some(remaining) = held["remaining_ms"].as_u64() {
-        now().saturating_add(remaining)
+        remaining.map(|remaining| wake_at.saturating_add(remaining))
+    } else if held.is_object() {
+        let remaining = held["remaining_ms"].as_u64();
+        remaining.map(|remaining| now().saturating_add(remaining))
     } else {
         return Ok(out.clone());
     };
-    if !matches!(
-        local.value["status"].as_str(),
-        Some("accepted" | "cancelled" | "rejected")
-    ) {
-        let status = local.value["status"].as_str().unwrap_or_default();
+    move_receiver_deadline(target, ticket, deadline)?;
+    update(
+        source,
+        out,
+        status,
+        json!({"provider_wait":wait,"deadline":deadline}),
+    )
+}
+
+/// Gives the receiver's copies of a ticket the same deadline, or none.
+pub(super) fn move_receiver_deadline(
+    target: &Engine,
+    ticket: &Value,
+    deadline: Option<u64>,
+) -> Result<()> {
+    let id = ticket["id"].as_str().unwrap_or_default();
+    let Some(local) = get(target, &format!("in:{id}"))? else {
+        return Ok(());
+    };
+    let status = local.value["status"].as_str().unwrap_or_default();
+    if !matches!(status, "accepted" | "cancelled" | "rejected") {
         update(target, &local, status, json!({"deadline":deadline}))?;
     }
-    if let Some(owner) = &owner
+    let owner = ticket["target_owner"]
+        .as_str()
+        .or_else(|| local.value["target_owner"].as_str());
+    if let Some(owner) = owner
         && let Some(parent) = get(target, &format!("parent:{owner}"))?
         && parent.value["id"] == id
     {
@@ -115,10 +137,5 @@ pub fn hold_for_provider(
             .store
             .extension_state_put(NAMESPACE, &parent.key, Some(parent.revision), &next)?;
     }
-    update(
-        source,
-        out,
-        status,
-        json!({"provider_wait":wait,"deadline":deadline}),
-    )
+    Ok(())
 }

@@ -3292,6 +3292,15 @@
       ]
     },
     {
+      "method": "workflow.approval.revoke",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/approval/grant.rs"
+      ]
+    },
+    {
       "method": "workflow.pause",
       "access": "mutation",
       "scope": "explicit",

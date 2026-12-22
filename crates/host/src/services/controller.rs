@@ -143,11 +143,17 @@ fn anchor(tx: &Tx<'_>, w: &Workspace, o: &Value) -> Result<Value> {
         "files":[],"decisions":[],"workflows":[],"effects":[],"jobs":[],"revision":0});
     parent["scope"] = json!(scope(&parent)?);
     let (digest, contract) = definition(w, &parent)?;
-    require(origin["digest"] == digest, "服务消费方版本已变化")?;
+    // The consumer's package may have been upgraded since this offer. The signed request
+    // stays as it was and goes on under the installed version of the same service; the
+    // binding below decides whether that version may still call.
+    parent["digest"] = json!(digest);
     parent["contract"] = contract;
     let (b, def) = registry::binding(tx, w, &parent, origin)?;
     require(
-        b["binding_id"] == origin["binding_id"]
+        // Renewing the authorization after an upgrade gives the binding a new id. What
+        // was agreed is the caller, the service and where the work goes.
+        b["target"]["service"] == origin["service"]
+            && b["target"]["version"] == origin["version"]
             && b["target"]["project_id"] == o["request"]["destination"]
             && def["delegation_entry"].is_null(),
         "服务的目标或授权已更改",
@@ -260,7 +266,7 @@ pub(crate) fn drive(w: &Workspace, source: &Engine, row: &ExtensionRecord) -> Re
         || root.instance.cancel_requested
         || root.instance.status == StepExecutionStatus::Cancelled
         || !devdesk_core::workflow_delegation::issuer_alive(&root.instance, o)
-        || (state != "waiting_input" && o["deadline"].as_u64().is_none_or(|t| t <= now()));
+        || (state != "waiting_input" && o["deadline"].as_u64().is_some_and(|t| t <= now()));
     if state == "failed"
         && ledger::get(source, &format!("root:{}", root.record.id))?.is_some_and(|gate| {
             gate.value["pending"]

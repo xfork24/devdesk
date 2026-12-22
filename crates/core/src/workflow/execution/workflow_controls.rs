@@ -81,6 +81,15 @@ impl Engine {
         {
             return Ok(Some(result));
         }
+        if method == "workflow.approval.revoke" {
+            let root = c
+                .target
+                .as_deref()
+                .ok_or_else(|| err("invalid_params", "缺少流程目标"))?;
+            return self
+                .revoke_approval(root, &c.command_id, context)
+                .map(|grant| Some(json!({"approval_grant":grant})));
+        }
         if method == "workflow.segment.dispatch" {
             return self
                 .native_segment_dispatch(c, fingerprint, context)
@@ -1275,7 +1284,7 @@ impl Engine {
     ) -> Result<()> {
         let mut next = resources.execution.clone();
         if let Some(budget) = next.time_budget.as_mut() {
-            budget.human_wait_started_at = None;
+            budget.resume_after_person(now());
             budget.human_wait_closed = true;
             commit.step(resources, &mut next)?;
         }

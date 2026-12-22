@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 mod observed;
+mod person_wait;
 mod provider_wait;
 mod thread;
 pub use provider_wait::hold_for_provider;
@@ -27,6 +28,7 @@ mod prior_basis;
 mod retry;
 pub(crate) mod reuse;
 pub(crate) use observed::observed_watches;
+pub use person_wait::{hold_for_person, within_deadline};
 pub(crate) use prior_basis::previous_basis;
 pub(crate) use retry::{attach_receipts, record_latest};
 #[cfg(any(test, feature = "test-fixtures"))]
@@ -222,8 +224,8 @@ fn validate(
     chain: &[String],
     available: u64,
     at: u64,
-    expiry: u64,
-) -> Result<(u64, u64)> {
+    expiry: Option<u64>,
+) -> Result<(u64, Option<u64>)> {
     require(
         spec.target_host.as_deref().is_none_or(|h| h == "local"),
         "本版本不支持跨 Host 委托",
@@ -237,9 +239,11 @@ fn validate(
         "委托请求缺少目标、修订或输入",
     )?;
     require(!chain.contains(&spec.destination), "委托产生等待环")?;
-    let deadline = spec.deadline.unwrap_or(expiry);
+    // Only a deadline somebody stated limits the work. Either side may have to wait for
+    // people, so the platform sets none of its own.
+    let deadline = spec.deadline.or(expiry);
     require(
-        at < deadline && deadline <= expiry,
+        deadline.is_none_or(|stated| at < stated && expiry.is_none_or(|limit| stated <= limit)),
         "委托已超时或超过上级期限",
     )?;
     let budget = spec.budget.unwrap_or(1);
@@ -442,7 +446,7 @@ fn prepare_intent(
         .as_u64()
         .or_else(|| ancestor["remaining"].as_u64())
         .unwrap_or(u64::MAX);
-    let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
+    let expiry = ancestor["deadline"].as_u64();
     let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
     let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":member.record.id,
         "execution":step.id,"node":step.node_id,"plan_revision":member.instance.active_plan_revision_id,"owner":member.instance.owner_id,
@@ -790,7 +794,7 @@ pub(crate) fn waiting_for_recipient(watches: &[Value], id: &str) -> bool {
 fn require_report(ticket: &Value, root: &str, at: u64) -> Result<()> {
     require(ticket["root"] == root, "委托等待不属于当前根工作")?;
     let status = ticket["status"].as_str().unwrap_or("unknown");
-    if status != "reported" || ticket["deadline"].as_u64().is_none_or(|d| d <= at) {
+    if status != "reported" || !within_deadline(ticket, at) {
         let id = ticket["id"].as_str().unwrap_or_default();
         return Err(err(
             "delegation_pending",
@@ -930,7 +934,7 @@ pub fn update(
 
 fn may_admit(ticket: &Value, entry: &Value, version: u64, at: u64) -> bool {
     ticket["status"] == "received"
-        && ticket["deadline"].as_u64().is_some_and(|d| d > at)
+        && within_deadline(ticket, at)
         && ticket["entry_version"] == version
         && ticket["request"]["entry"] == entry["name"]
         && entry["automatic"] == false
@@ -1117,7 +1121,7 @@ pub fn resume_observation(
             && original["status"] == "failed"
             && original["report"]["status"] == "failed"
             && original["source"] == project(engine)?
-            && original["deadline"].as_u64().is_some_and(|d| d > at)
+            && within_deadline(original, at)
             && value(&rows[1])["pending"]
                 .as_array()
                 .is_some_and(|items| items.contains(&original["id"]))
@@ -1237,7 +1241,7 @@ pub(crate) fn review_report(
             && original["status"] == "reported"
             && original["report"]["status"] == "completed"
             && original["report_digest"] == report_digest
-            && original["deadline"].as_u64().is_some_and(|d| d > now()),
+            && within_deadline(original, now()),
         "回报版本、时限或执行状态不允许签收",
     )?;
     let active = WorkflowHeaderFacts::read(engine, original["member"].as_str().unwrap_or(""))?;
@@ -1648,18 +1652,26 @@ mod tests {
     #[test]
     fn delegation_caps_budget_deadline_and_scope() {
         let mut r = request();
-        assert_eq!(validate(&r, &["a".into()], 1, 1, 10).unwrap(), (1, 10));
-        assert!(validate(&r, &["b".into()], 1, 1, 10).is_err());
+        assert_eq!(
+            validate(&r, &["a".into()], 1, 1, Some(10)).unwrap(),
+            (1, Some(10))
+        );
+        assert!(validate(&r, &["b".into()], 1, 1, Some(10)).is_err());
         // no depth limit: a long chain not containing the destination is fine
-        assert!(validate(&r, &vec!["a".into(); 9], 1, 1, 10).is_ok());
+        assert!(validate(&r, &vec!["a".into(); 9], 1, 1, Some(10)).is_ok());
         r.budget = Some(3);
-        assert!(validate(&r, &[], 2, 1, 10).is_err());
+        assert!(validate(&r, &[], 2, 1, Some(10)).is_err());
+        assert_eq!(
+            validate(&r, &[], 1, 1, None).unwrap(),
+            (1, None),
+            "no deadline of the platform's own"
+        );
         r.deadline = Some(11);
-        assert!(validate(&r, &[], 3, 1, 10).is_err());
+        assert!(validate(&r, &[], 3, 1, Some(10)).is_err());
         r.deadline = Some(1);
-        assert!(validate(&r, &[], 3, 1, 10).is_err());
+        assert!(validate(&r, &[], 3, 1, Some(10)).is_err());
         r.deadline = None;
         r.target_host = Some("remote".into());
-        assert!(validate(&r, &[], 3, 1, 10).is_err());
+        assert!(validate(&r, &[], 3, 1, Some(10)).is_err());
     }
 }

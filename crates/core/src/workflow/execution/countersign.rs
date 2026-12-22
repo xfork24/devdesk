@@ -294,16 +294,13 @@ impl InvocationContext {
         });
         let open = data["status"] == "pending";
         let can_delegate =
-            open && eligible && !expired && seat && named.is_some() && !voted && direct.is_none();
-        let can_revoke = open && eligible && !expired && direct.is_some();
+            open && eligible && seat && named.is_some() && !voted && direct.is_none();
+        let can_revoke = open && eligible && direct.is_some();
         let can_decide = open
-            && if expired {
-                independent
-                    && (request["escalation"] == *subject
-                        || (request["escalation"].is_null() && eligible && seat))
-            } else {
-                eligible && !voted && ((seat && direct.is_none()) || proxy.is_some())
-            };
+            // Past its time a request also goes to whoever it escalates to. Nobody
+            // loses the right to answer it: a request ends when its basis changes.
+            && ((eligible && !voted && ((seat && direct.is_none()) || proxy.is_some()))
+                || (expired && independent && request["escalation"] == *subject));
         let transfer = direct.or_else(|| proxy.map(|(_, d)| d));
         json!({"can_decide":can_decide, "can_delegate":can_delegate,"can_revoke":can_revoke,
             "minimum_approvals":request["minimum_approvals"].as_u64().unwrap_or(1),"approvals":counted.len(),"counted":counted,
@@ -380,10 +377,7 @@ pub(super) fn vote(
         history.push(event);
         return Ok(true);
     }
-    require(
-        options["can_decide"] == true && (!approved || options["requires_escalation"] != true),
-        "无有效签署资格、已表态或决定已超时",
-    )?;
+    require(options["can_decide"] == true, "无有效签署资格或已表态")?;
     let holder = options["delegated_by"].as_str().unwrap_or(&subject);
     event["holder"] = json!(holder);
     event["approved"] = json!(approved);

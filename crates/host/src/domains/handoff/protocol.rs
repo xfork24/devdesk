@@ -323,7 +323,7 @@ impl DeliveryProtocol for DomainPackage {
         validate(source, t, &published.value)?;
         if t["service_binding"].is_null() {
             require(
-                t["status"] == "offered" && t["deadline"].as_u64().is_some_and(|d| d > now()),
+                t["status"] == "offered" && ledger::within_deadline(t, now()),
                 "委托已失效",
             )?;
             let start = baseline(source, t)?;

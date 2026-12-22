@@ -410,7 +410,7 @@ fn prepare_reuse(
         .as_u64()
         .or_else(|| ancestor["remaining"].as_u64())
         .unwrap_or(u64::MAX);
-    let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
+    let expiry = ancestor["deadline"].as_u64();
     let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
     let base = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,
         "member":member.record.id,"execution":step.id,"node":step.node_id,

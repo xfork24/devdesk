@@ -290,3 +290,50 @@ fn a_running_request_waits_for_the_renewed_binding_when_its_own_package_changes(
     assert_eq!(find(&w).unwrap_err().code, "permission_denied");
     Ok(())
 }
+
+#[test]
+fn an_offered_call_goes_on_after_its_own_package_was_upgraded() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let (target, _) = install(&w, "beta", None)?;
+    let dep = json!({"service":"beta.check","version":1,"workflows":["alpha.flow:1"]});
+    let (project, _) = install(&w, "alpha", Some(dep.clone()))?;
+    let spec = json!({"service":"alpha.check","version":1,"project_id":project,"enabled":true,"source":"workflow",
+        "target_project_id":target,"target_service":"beta.check","target_version":1});
+    let bind = |spec: &Value| -> Result<Value> {
+        Ledger::open(&w)?.write(|tx| {
+            let op = Access::authorize(tx, &Credential::Local("op".into(), true), spec)?;
+            registry::admin(tx, &w, &op, "service.bind", spec)
+        })
+    };
+    let first = bind(&spec)?;
+    let (offered_under, _) = definition(&w, &spec)?;
+    let id = hash(&"offered before the upgrade");
+    // No deadline is stated, so none ends the work.
+    let ticket = json!({"id":id,"digest":"signed","root":"root","source":project,"remaining":0,
+        "chain":[project],"deadline":null,"created_at":now(),"status":"offered",
+        "service_origin":{"consumer":"alpha.check","consumer_version":1,"service":"beta.check","version":1,
+            "digest":offered_under,"mode":"interactive","binding_id":first["binding_id"]},
+        "request":{"destination":target,"data":{"input":{"question":"precision"}}}});
+
+    let service = json!({"id":"alpha.check","version":1,"title":"Check v2","handler":"alpha.check",
+        "internal":true,"input_schema":{"type":"object"},"modes":["interactive"],"dependencies":[dep]});
+    let packages = w.domain_packages()?;
+    let installed = packages.install(&test_archive("alpha", "1.1.0", Some(service)))?;
+    let digest = text(&installed, "digest")?;
+    packages.activate(digest, packages.epoch()?, |_| Ok(()), |_| Ok(()))?;
+    let accept = || Ledger::open(&w)?.write(|tx| anchor(tx, &w, &ticket));
+    // Until the binding is renewed the call waits; it is not refused for good.
+    assert_eq!(accept().unwrap_err().code, registry::BINDING_STALE);
+    let mut again = spec.clone();
+    again["expected_binding_id"] = first["binding_id"].clone();
+    bind(&again)?;
+    let accepted = accept()?;
+    assert_eq!(accepted["digest"], definition(&w, &spec)?.0);
+    assert_ne!(accepted["digest"], offered_under);
+    assert_eq!(
+        accepted["controller_ticket"], ticket["digest"],
+        "the same signed request"
+    );
+    Ok(())
+}

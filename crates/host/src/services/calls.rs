@@ -108,7 +108,7 @@ pub(super) fn copy_file(
     Ok(copy)
 }
 
-pub(super) fn limits(r: &Value, e: &Value, target: &Value) -> Result<(u64, u64)> {
+pub(super) fn limits(r: &Value, e: &Value, target: &Value) -> Result<(u64, Option<u64>)> {
     let chain = r["chain"].as_array().ok_or_else(denied)?;
     let budget = e
         .get("budget")
@@ -116,19 +116,19 @@ pub(super) fn limits(r: &Value, e: &Value, target: &Value) -> Result<(u64, u64)>
         .transpose()?
         .unwrap_or(1);
     let remaining = r["remaining_budget"].as_u64().unwrap_or_default();
-    let limit = r["deadline"].as_u64().ok_or_else(denied)?;
+    // Work without a stated deadline passes none on.
+    let limit = r["deadline"].as_u64();
     let deadline = e
         .get("deadline")
         .map(|v| v.as_u64().ok_or_else(invalid))
         .transpose()?
-        .unwrap_or(limit);
+        .or(limit);
     require(
         chain.len() < 8
             && !chain.contains(&target["project_id"])
             && budget > 0
             && budget <= remaining
-            && deadline <= limit
-            && deadline > now(),
+            && deadline.is_none_or(|at| at > now() && limit.is_none_or(|limit| at <= limit)),
         "调用环、深度、预算或期限超限",
     )?;
     Ok((budget, deadline))
