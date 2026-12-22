@@ -414,8 +414,6 @@ def run(origin, action, args):
         for ref in (feature, task):
             for step in definitions[ref]["steps"]:
                 if step["executor"]["type"] == "agent":
-                    if ref == feature and step["key"] == "plan_review":
-                        assert not step.get("access", {}).get("workspace_input")
                     writable = ref == task and step["key"] in ("tests", "implementation")
                     harness = full_access if writable else read_only
                     assert step["harness_permission_ref"] == harness
@@ -423,10 +421,12 @@ def run(origin, action, args):
                         "builtin-permission-sandbox-full-access:2" if writable
                         else "builtin-permission-sandbox-read-only:1"
                     )
-        design_review = next(step for step in definitions[feature]["steps"] if step["key"] == "design_review")
-        assert design_review["inputs"]["workspace"]["source"]["step"] == "source_workspace"
-        assert design_review["access"]["workspace_input"] == "workspace"
-        assert design_review["confirmation"] == "human"
+        for key in ("design_review", "plan_review"):
+            review = next(step for step in definitions[feature]["steps"] if step["key"] == key)
+            assert review["executor"]["type"] == "agent"
+            assert review["inputs"]["workspace"]["source"]["step"] == "source_workspace"
+            assert review["access"]["workspace_input"] == "workspace"
+            assert review["confirmation"] == "human"
         implementation = next(row for row in definitions[feature]["steps"] if row["key"] == "implementation")
         assert implementation["executor"]["workflow_ref"] == task
         coordinate = {"path": path, "revision": revision}
