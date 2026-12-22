@@ -224,7 +224,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     if (productManager) {
       expect(role.name).toBe("Project Manager");
       expect(capability.skills).toContain(
-        "software-development.skill-product-acceptance:1",
+        "software-development.skill-product-acceptance:2",
       );
     }
     const title = productManager ? "Product Manager" : role.name;

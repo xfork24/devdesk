@@ -936,7 +936,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 composition
                     .skills
                     .iter()
-                    .any(|id| id == "software-development.skill-deliverable-validation:1"),
+                    .any(|id| id == "software-development.skill-deliverable-validation:2"),
                 "{vendor}/{role} lacks Deliverable Validation"
             );
             if role == "tester" {
@@ -1226,8 +1226,8 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         selected.skills,
         [
             "software-development.skill-engineering-context:4",
-            "software-development.skill-deliverable-validation:1",
-            "software-development.skill-product-acceptance:1"
+            "software-development.skill-deliverable-validation:2",
+            "software-development.skill-product-acceptance:2"
         ]
     );
     assert_eq!(
