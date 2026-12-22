@@ -379,6 +379,7 @@ impl DomainPackages {
                 primary_domain,
             }),
             slots: RwLock::new(slots),
+            builtin: RwLock::default(),
         })
     }
     pub fn installed(&self) -> Result<Value> {

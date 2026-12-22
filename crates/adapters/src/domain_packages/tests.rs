@@ -80,7 +80,7 @@ fn zip(files: BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn archive(manifest: Value, extra: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn archive(manifest: Value, extra: &[(&str, &[u8])]) -> Vec<u8> {
     devdesk_engineering::register();
     let mut files = BTreeMap::from([(ENTRY.to_owned(), b"export const handlers = {};".to_vec())]);
     for (name, body) in extra {

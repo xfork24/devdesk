@@ -458,6 +458,26 @@ impl DomainPackages {
         prepare: impl FnOnce(Vec<String>) -> Result<()>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
+        self.switch(digest, expected, (release, false), prepare, quiescent)
+    }
+    /// A newer version of a domain that is already enabled. The primary domain is
+    /// the operator's choice and stays as it is.
+    pub(super) fn replace_enabled(
+        &self,
+        digest: &str,
+        expected: u64,
+        prepare: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
+        self.switch(digest, expected, (None, true), prepare, |_| Ok(()))
+    }
+    fn switch(
+        &self,
+        digest: &str,
+        expected: u64,
+        (release, keep_primary): (Option<&str>, bool),
+        prepare: impl FnOnce(Vec<String>) -> Result<()>,
+        quiescent: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
         let archive = registered_archive(&*self.registry_connection()?, &self.root, digest)?;
         let package = Arc::new(Package::read(&archive, Some(&self.root))?);
         self.release_trust.enforce(&package)?;
@@ -502,6 +522,10 @@ impl DomainPackages {
         }
         let mut clock_guard = self.write_clock()?;
         let epoch = next_epoch(clock_guard.epoch)?;
+        let primary = match &clock_guard.primary_domain {
+            Some(current) if keep_primary => current.clone(),
+            _ => domain_id.clone(),
+        };
         let mut db = self.registry_connection()?;
         let tx = db.transaction().map_err(storage)?;
         tx.execute(
@@ -512,7 +536,7 @@ impl DomainPackages {
         .map_err(storage)?;
         tx.execute(
             "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
-            params![epoch, &domain_id],
+            params![epoch, &primary],
         )
         .map_err(storage)?;
         tx.commit().map_err(storage)?;
@@ -523,7 +547,7 @@ impl DomainPackages {
         *slot_guard = Some(EnabledDomain { epoch, package });
         *clock_guard = ClockState {
             epoch,
-            primary_domain: Some(domain_id),
+            primary_domain: Some(primary),
         };
         drop(clock_guard);
         drop(slot_guard);

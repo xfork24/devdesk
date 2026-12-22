@@ -21,6 +21,7 @@ pub use worker::limits as worker_limits;
 
 pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
 
+mod builtin;
 mod extension;
 mod invocation;
 mod lifecycle;
@@ -128,6 +129,8 @@ pub struct DomainPackages {
     pub(crate) db: Mutex<Connection>,
     clock: RwLock<ClockState>,
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
+    /// The archives this Host was started with, see `builtin`.
+    builtin: RwLock<Vec<builtin::Supplied>>,
 }
 
 #[cfg(test)]
