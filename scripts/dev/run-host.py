@@ -95,6 +95,37 @@ def run_child(executable, arguments):
     return status if status >= 0 else 128 - status
 
 
+def configure_trial_workbench(arguments):
+    """Discover the checkout's own test browser, never a trial package's runtime."""
+    if "--port" not in arguments or any(key in os.environ for key in (
+        "DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN",
+    )):
+        return
+    web = Path(__file__).resolve().parents[2] / "web"
+    if not (web / "src/kit/ServiceWorkbench.tsx").is_file():
+        return
+    if not (web / "node_modules/playwright/package.json").is_file():
+        lifecycle("trial_browser_unavailable", reason="playwright")
+        return
+    try:
+        result = subprocess.run(
+            ["node", "-p", "require('./node_modules/playwright').chromium.executablePath()"],
+            cwd=web, env={k: os.environ[k] for k in ("HOME", "PATH", "PLAYWRIGHT_BROWSERS_PATH")
+                          if k in os.environ},
+            timeout=5, check=True, capture_output=True, text=True,
+        )
+        browser = Path(result.stdout.strip())
+        if not (browser.is_absolute() and browser.is_file() and os.access(browser, os.X_OK)):
+            raise FileNotFoundError("Chromium")
+    except (OSError, subprocess.SubprocessError):
+        lifecycle("trial_browser_unavailable", reason="chromium")
+        return
+    os.environ["DEVDESK_TRIAL_WEB_ROOT"] = str(web)
+    os.environ["DEVDESK_TRIAL_BROWSER_BIN"] = str(browser)
+    os.environ.setdefault("DEVDESK_TRIAL_OCR_SCALE_PERCENT", "75")
+    lifecycle("trial_browser_ready")
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit("Usage: run-host.py HOST_BINARY [HOST_ARGUMENTS...]")
@@ -104,6 +135,7 @@ def main():
             os.environ["DEVDESK_ENV_FILE"] = str(default_env)
     binary = Path(sys.argv[1]).resolve(strict=True)
     arguments = sys.argv[2:]
+    configure_trial_workbench(arguments)
     if sys.platform != "darwin":
         os.execv(binary, [str(binary), *arguments])
     import fcntl

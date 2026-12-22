@@ -158,6 +158,43 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
     );
     assert_eq!(status["discovery"]["at"], 19);
     assert!(!status.to_string().contains("private"));
+    assert!(
+        status["first"]["downloads"][0]
+            .get("trial_verified_header_cells")
+            .is_none()
+    );
+    job["candidate"]["archive"] = json!({"sha256":"b".repeat(64)});
+    job["candidate"]["trial"] = json!({"archive_sha256":"b".repeat(64),"passed":true,
+        "cases":[{"passed":true,"kind":"positive","service":"target.read","version":1,
+            "digest":"b".repeat(64),"workbooks":[{"stage":"final","sha256":"c".repeat(64),
+            "verified_header_cells":9,"rows":"private"}]}]});
+    let view = controller_projection("flow", "release", &job).unwrap();
+    assert_eq!(
+        view["first"]["downloads"][0]["trial_verified_header_cells"],
+        9
+    );
+    assert!(!view.to_string().contains("private"));
+    for (pointer, bad) in [
+        ("/archive_sha256", json!("e".repeat(64))),
+        ("/passed", json!(false)),
+        ("/cases/0/kind", json!("holdout")),
+        ("/cases/0/passed", json!(false)),
+        ("/cases/0/service", json!("other")),
+        ("/cases/0/version", json!(2)),
+        ("/cases/0/digest", json!("f".repeat(64))),
+        ("/cases/0/workbooks/0/stage", json!("draft")),
+        ("/cases/0/workbooks/0/sha256", json!("a".repeat(64))),
+    ] {
+        let mut mismatch = job.clone();
+        *mismatch["candidate"]["trial"].pointer_mut(pointer).unwrap() = bad;
+        let status = controller_projection("flow", "release", &mismatch).unwrap();
+        assert!(
+            status["first"]["downloads"][0]
+                .get("trial_verified_header_cells")
+                .is_none(),
+            "{pointer}"
+        );
+    }
     job["discovery"]["digest"] = json!("old");
     assert!(
         controller_projection("flow", "release", &job)
@@ -165,4 +202,42 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
             .get("discovery")
             .is_none()
     );
+}
+
+#[test]
+fn signed_report_survives_handover_resume_without_exposing_private_checks() {
+    let hash = "a".repeat(64);
+    let job = json!({"release_id":"release","approvals":["h1","h2","h3"],"candidate":{
+        "build_id":"build:one","archive":{"sha256":"b".repeat(64)},"sample":{"sha256":"c".repeat(64)}}});
+    let report = json!({"passed":true,"build_id":"build:one","archive_sha256":"b".repeat(64),
+        "sample_sha256":"c".repeat(64),"checks":[format!("private 0{hash}"),format!("private {hash}。")]});
+    let initial = json!({"release_id":"release","first":{"downloads":[{"sha256":hash}]}});
+    let mut view = initial.clone();
+    let persisted: Value = serde_json::from_slice(&serde_json::to_vec(&job).unwrap()).unwrap();
+    attach_signed_acceptance(&mut view, &persisted, "h2", &report).unwrap();
+    assert_eq!(view["acceptance"]["check_count"], 2);
+    assert_eq!(
+        view["first"]["downloads"][0]["signed_check_numbers"],
+        json!([2])
+    );
+    assert!(
+        view["first"]["downloads"][0]
+            .get("trial_verified_header_cells")
+            .is_none()
+    );
+    assert!(!view.to_string().contains("private"));
+    assert!(attach_signed_acceptance(&mut initial.clone(), &job, "other", &report).is_err());
+    for (field, bad) in [
+        ("build_id", json!("old")),
+        ("archive_sha256", json!("e".repeat(64))),
+        ("sample_sha256", json!("f".repeat(64))),
+        ("passed", json!(false)),
+        ("checks", json!([])),
+    ] {
+        let mut stale = report.clone();
+        stale[field] = bad;
+        let mut view = initial.clone();
+        assert!(attach_signed_acceptance(&mut view, &job, "h2", &stale).is_err());
+        assert!(view.get("acceptance").is_none());
+    }
 }

@@ -3,12 +3,14 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 LAUNCHER = Path(__file__).resolve().parents[2] / "scripts/dev/run-host.py"
 WRAPPER = """
@@ -20,6 +22,31 @@ sys.argv = [launcher, worker, *arguments]
 with patch('pathlib.Path.home', return_value=Path(home)), patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
     runpy.run_path(launcher, run_name='__main__')
 """
+
+
+class TrialWorkbench(unittest.TestCase):
+    def test_discover_only_for_server_and_keep_explicit_configuration(self):
+        configure = runpy.run_path(str(LAUNCHER))["configure_trial_workbench"]
+        with patch.dict(os.environ, {"DEVDESK_TRIAL_OCR_SCALE_PERCENT": "85"}, clear=True), \
+                patch("pathlib.Path.is_file", return_value=True), \
+                patch("subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=sys.executable + "\n")) as run:
+            configure(["--setup"])
+            run.assert_not_called()
+            configure(["--port", "4317"])
+            self.assertEqual(os.environ["DEVDESK_TRIAL_BROWSER_BIN"], sys.executable)
+            self.assertEqual(os.environ["DEVDESK_TRIAL_OCR_SCALE_PERCENT"], "85")
+            self.assertTrue(Path(os.environ["DEVDESK_TRIAL_WEB_ROOT"]).is_absolute())
+            configure(["--port", "4317"])
+            run.assert_called_once()
+
+    def test_missing_browser_never_claims_browser_verification(self):
+        configure = runpy.run_path(str(LAUNCHER))["configure_trial_workbench"]
+        with patch.dict(os.environ, {}, clear=True), patch("pathlib.Path.is_file", return_value=True), \
+                patch("subprocess.run", side_effect=FileNotFoundError()):
+            configure(["--port", "4317"])
+            self.assertNotIn("DEVDESK_TRIAL_WEB_ROOT", os.environ)
+            self.assertNotIn("DEVDESK_TRIAL_BROWSER_BIN", os.environ)
 
 
 @unittest.skipUnless(sys.platform == "darwin", "macOS launcher owns the signed child")

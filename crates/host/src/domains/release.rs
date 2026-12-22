@@ -1449,6 +1449,13 @@ pub(super) fn controller_status(
             return Ok(None);
         };
         let mut view = controller_projection(&root.record.id, id, &row.value)?;
+        if view["state"] == "handed_over" && view["service"].is_object() && lifecycle::managed(root)
+        {
+            // The last step may not read arbitrary earlier outputs. Resolve the
+            // original signed decision here, even when recovering an old plan.
+            let (proof, report) = signed_output(engine, root, "required-decision:acceptance")?;
+            attach_signed_acceptance(&mut view, &row.value, &proof, &report)?;
+        }
         view["execution_id"] = json!(step.id);
         view["output_id"] = json!(output);
         view["revision"] = json!(row.revision);
@@ -1493,6 +1500,87 @@ fn controller_attention(root: &str, observed: &Value, row: &ExtensionRecord) -> 
                 "awaiting_first" | "awaiting_discovery" | "blocked" | "rolled_back" | "handed_over"
             )
         )
+}
+
+fn attach_signed_acceptance(
+    view: &mut Value,
+    job: &Value,
+    proof: &str,
+    report: &Value,
+) -> Result<()> {
+    let candidate = &job["candidate"];
+    lifecycle::check_decision("acceptance", report, candidate)?;
+    require(
+        view["release_id"] == job["release_id"]
+            && job["approvals"][1] == proof
+            && report["passed"] == true
+            && report["archive_sha256"].as_str().is_some_and(is_digest)
+            && report["archive_sha256"] == candidate["archive"]["sha256"]
+            && report["sample_sha256"].as_str().is_some_and(is_digest)
+            && report["sample_sha256"] == candidate["sample"]["sha256"],
+        "交接验收报告与发布签署、归档或试装回执不符",
+    )?;
+    let checks = report["checks"]
+        .as_array()
+        .ok_or_else(|| storage("缺少签署验收条目"))?;
+    view["acceptance"] = json!({
+        "passed":true,"build_id":report["build_id"],"archive_sha256":report["archive_sha256"],
+        "sample_sha256":report["sample_sha256"],"report_sha256":configuration_hash(report),
+        "check_count":checks.len()
+    });
+    // In older reports the examiner recorded file digests in prose. Report
+    // only exact references, never infer a successful file check from text.
+    for download in view["first"]["downloads"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        let Some(sha) = download["sha256"].as_str().filter(|s| is_digest(s)) else {
+            continue;
+        };
+        let refs: Vec<_> = checks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, line)| {
+                line.as_str()?
+                    .split(|c: char| !c.is_ascii_hexdigit())
+                    .any(|word| word.eq_ignore_ascii_case(sha))
+                    .then_some(index + 1)
+            })
+            .collect();
+        if !refs.is_empty() {
+            download["signed_check_numbers"] = json!(refs);
+        }
+    }
+    Ok(())
+}
+
+// Reuse only final workbooks actually downloaded in the signed public trial.
+// Never copy the H2 narrative, the private holdout or the requester's rows.
+fn trial_workbook_headers(job: &Value, sha: &Value) -> Option<u64> {
+    let trial = &job["candidate"]["trial"];
+    let archive = &job["candidate"]["archive"]["sha256"];
+    if trial["passed"] != true
+        || trial["archive_sha256"] != *archive
+        || archive != &job["installed_digest"]
+        || !archive.as_str().is_some_and(is_digest)
+        || !sha.as_str().is_some_and(is_digest)
+    {
+        return None;
+    }
+    trial["cases"]
+        .as_array()?
+        .iter()
+        .filter(|case| {
+            case["kind"] == "positive"
+                && case["passed"] == true
+                && case["digest"] == *archive
+                && case["service"] == job["first"]["service"]
+                && case["version"] == job["first"]["version"]
+        })
+        .flat_map(|case| case["workbooks"].as_array().into_iter().flatten())
+        .filter(|book| book["stage"] == "final" && book["sha256"] == *sha)
+        .find_map(|book| book["verified_header_cells"].as_u64().filter(|n| *n > 0))
 }
 
 fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value> {
@@ -1546,7 +1634,13 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
                                 && d["result"] == first["result_sha256"]
                                 && d["at"].is_u64()
                         })
-                        .map(|d| json!({"sha256":d["sha256"],"at":d["at"]}))
+                        .map(|d| {
+                            let mut download = json!({"sha256":d["sha256"],"at":d["at"]});
+                            if let Some(count) = trial_workbook_headers(job, &d["sha256"]) {
+                                download["trial_verified_header_cells"] = json!(count);
+                            }
+                            download
+                        })
                         .collect(),
                 );
                 if let Some(expected) = job["candidate"]["plan"]["first"]["expected"].as_object() {
@@ -1558,7 +1652,7 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
                     view["discovery"] =
                         json!({"digest":job["discovery"]["digest"],"at":job["discovery"]["at"]});
                     view["verification_guidance"] = json!(
-                        "平台逐项核对原提交身份、原件摘要、模式、签署首单 expected 中的字段和所有最终文件取件摘要。matched_signed_fields 列明实际与已签值逐项相等的字段。请对照已签首单核验，并将 downloads 与同归档工作簿验收摘要比对。discovery 是原试点账号在正式目录发现该版本的回执。勿索取其他项目的原件、重复办理或重发。"
+                        "平台核对原提交身份、原件摘要、模式、已签首单字段和最终取件摘要。matched_signed_fields 列明与已签值相等的字段。acceptance 是绑定同一构建、归档和试装的已签 H2，已验项直接引用。downloads 的 signed_check_numbers 是引用该摘要的 H2 条目序号，trial_verified_header_cells 是同归档公开试装已回读同摘要正式文件的表头格数。勿将摘要出现当作回读，勿另设字节相同的门槛。discovery 是原试点账号发现正式版本的回执。仅复核签署约定的上线新增事实，勿跨项目索取原件、重复办理或重发。"
                     );
                 }
             }
