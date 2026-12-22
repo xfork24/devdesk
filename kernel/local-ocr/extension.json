@@ -2,12 +2,11 @@
   "format": 1,
   "id": "ocr.local",
   "version": 1,
-  "description": "本机回环地址上的 OCR 模型服务（例如 Ollama 提供的 GLM-OCR），供材料处理的 recognize 操作优先使用。不提供工具。",
+  "description": "Host 自带的 GLM-OCR 识别模型，由本机回环地址上的模型服务（例如 Ollama）运行。领域服务在契约的 ocr 里选择它，未写时默认使用它。不提供工具。",
   "environment": [
     {
       "name": "DEVDESK_LOCAL_OCR_MODEL",
-      "description": "本地 OCR 模型名称，例如 glm-ocr:latest。未设置时不注册本扩展。",
-      "enables": true
+      "description": "可选。改用另一个名称的 GLM-OCR 模型，默认 glm-ocr:latest。"
     },
     {
       "name": "DEVDESK_LOCAL_OCR_ENDPOINT",

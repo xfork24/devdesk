@@ -52,10 +52,12 @@
 | `service.modes` | `service.json` 的 `modes`，集合相同 |
 | `service.input_schema`、`service.output_schema` | 原样写入同名字段（`description`、`title`、`$comment`、`examples` 不参与比对，`required` 顺序无关） |
 | `service.materials`、`service.dependencies` | 原样写入；验收标准里是空数组就不写 |
+| `service.ocr` | 原样写入（有序的识别引擎列表，顺序也要相同）；验收标准里没有就不写，平台默认只用 GLM-OCR（`ocr.local/1`） |
 | `service.operations`、`service.resources` | 原样写入；验收标准里是 `null` 就不写 |
 | `service.min_files`、`service.max_files` | 原样写入整数（没有上限）。`max_files` 不写则 Host 不接收任何文件 |
 | `service.interactions` | 原样写入（交互协议）。处理器按它发起交互：同一 `role`、同样的 `actions`，答复按 `answer_schema` 解析；验收用例的 `responses` 就按它作答 |
 | `requires_rpc` | `domain.json` 的 `requires.rpc`，集合相同 |
+| `requires_extensions` | `domain.json` 的 `requires.extensions`，集合相同；验收标准里没有或是空数组就不写 |
 | `first_package` | 首次交付才有：只有一个业务、只有这一个服务，`has_ui` 为 `first_package.has_ui` |
 | `unchanged_services` | 修改已有包时才有（R10），见下 |
 
@@ -126,7 +128,7 @@
 
 以下区块由 `devdesk-domain rules --write` 生成，勿手改。
 
-<!-- devdesk-rules sha256=b8daa66fb837 -->
+<!-- devdesk-rules sha256=260cceed5d6c -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -174,7 +176,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
 - `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
 - 在设计、编码、独立评审使用同一份已签的 `acceptance_criteria`。跨请求状态操作 `state_get` 用 `query/query.domain.entity`，`state_put` 用 `command/domain.entity.put`，`fixed.type_ref` 须逐字等于 `entity_types` 文件中的完整键（如包 `demo` 的 `demo.batch:1`）。不能只写本地名、文件路径或省略版本。此前首次建包的签署稿若仅含裸名，只能对应同名、唯一的本包首版类型；代码与测试均使用全名。不要改变权限和业务字段。
-- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
+- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。

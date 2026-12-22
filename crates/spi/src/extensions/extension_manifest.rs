@@ -55,9 +55,6 @@ pub struct ManifestProvidedInput {
 pub struct EnvironmentSetting {
     pub name: String,
     pub description: String,
-    /// Without it the extension is not registered at all.
-    #[serde(default)]
-    pub enables: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

@@ -29,6 +29,13 @@ fn service_block(id: Value, version: Value, modes: &Value, schema: &Value) -> Va
             block[list] = schema[list].clone();
         }
     }
+    // The engines `recognize` may use, in order. Unsigned, the Host's default reads.
+    if schema["ocr"]
+        .as_array()
+        .is_some_and(|names| !names.is_empty())
+    {
+        block["ocr"] = schema["ocr"].clone();
+    }
     // The interaction protocol: who is asked, with which actions, and what an
     // answer looks like. Test cases answer through it, so it is signed too.
     if schema["interactions"]
@@ -72,6 +79,12 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
         "service": service_block(field("service"), field("version"), &signed["delivery_modes"], schema),
         "requires_rpc": signed["requires_rpc"].as_array().cloned().unwrap_or_default(),
     });
+    if signed["requires_extensions"]
+        .as_array()
+        .is_some_and(|names| !names.is_empty())
+    {
+        out["requires_extensions"] = signed["requires_extensions"].clone();
+    }
     match h1.get("extension") {
         None => out["first_package"] = json!({"businesses": 1, "has_ui": false}),
         // R10: a change to an existing package leaves every other service of the
@@ -279,7 +292,8 @@ pub(in crate::domains) fn manifest_issues(h1: &Value) -> Vec<String> {
         "businesses": [{"id": criteria["business"]["id"], "title": "title",
             "services": [{"id": service["id"], "version": service["version"]}]}],
         "services": [service],
-        "requires": {"rpc": criteria["requires_rpc"]},
+        "requires": {"rpc": criteria["requires_rpc"],
+            "extensions": criteria["requires_extensions"].as_array().cloned().unwrap_or_default()},
     });
     devdesk_adapters::domain_packages::manifest_part_issues(&part)
         .into_iter()

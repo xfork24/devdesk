@@ -247,6 +247,7 @@ fn public_contract(mut def: Value) -> Value {
     for field in [
         "handler",
         "materials",
+        "ocr",
         "operations",
         "dependencies",
         "internal",

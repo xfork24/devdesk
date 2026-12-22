@@ -124,6 +124,12 @@ class Recognition(unittest.TestCase):
         page = self.run_sdk(request, [self.engine()])["result"]["materials"][0]
         self.assertEqual([r["text"] for r in page["regions"]], ["A1", ""])
 
+    def test_form_alignment_needs_engines_of_this_machine(self):
+        request = {"materials": [image()], "regions": [region("a")],
+                   "document": {"form_frame": [0.1, 0.1, 0.8, 0.8]}}
+        refused = self.run_sdk(request, [self.engine()])
+        self.assertIn("本机识别引擎", refused["error"]["message"])
+
     def test_a_batch_continues_request_numbers_and_budget(self):
         regions = [region(str(i)) for i in range(4)]
         whole = self.run_sdk({"materials": [image(1), image(2)], "regions": regions}, [self.engine()])["result"]

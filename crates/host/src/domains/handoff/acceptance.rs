@@ -8,6 +8,7 @@
 //! document does not state, and the two do not share code.
 use super::*;
 use crate::domains::release::{acceptance_criteria, rules::Rule};
+use devdesk_adapters::local_ocr::chosen_engines;
 
 fn same_set(actual: &Value, expected: &Value) -> bool {
     let values = |v: &Value| {
@@ -119,7 +120,7 @@ fn rule_of(field: &str) -> Rule {
         "service.modes" => Rule::R3,
         "businesses" => Rule::R4,
         "service.input_schema" | "service.output_schema" => Rule::R5,
-        "requires_rpc" => Rule::R7,
+        "requires_rpc" | "requires_extensions" => Rule::R7,
         "has_ui" | "business_count" | "unauthorized_services" => Rule::R8,
         "unchanged_services" => Rule::R10,
         "package_title" | "service.title" => Rule::R11,
@@ -177,6 +178,12 @@ fn differences(want: &Value, manifest: &Value) -> Vec<String> {
     }
     if !same_set(&manifest["requires"]["rpc"], &want["requires_rpc"]) {
         found.push("requires_rpc".into());
+    }
+    if !same_set(
+        &manifest["requires"]["extensions"],
+        &want["requires_extensions"],
+    ) {
+        found.push("requires_extensions".into());
     }
     let entry_required = want["business"]["entry"] == "required";
     if !manifest["businesses"].as_array().is_some_and(|items| {
@@ -240,6 +247,10 @@ fn differences(want: &Value, manifest: &Value) -> Vec<String> {
     differ(
         "materials",
         !same_set(&service_want["materials"], &service["materials"]),
+    );
+    differ(
+        "ocr",
+        chosen_engines(service_want) != chosen_engines(service),
     );
     differ(
         "dependencies",
@@ -447,6 +458,8 @@ mod tests {
             ("service.modes", "R3"),
             ("service.output_schema", "R5"),
             ("service.max_files", "R6"),
+            ("service.ocr", "R6"),
+            ("requires_extensions", "R7"),
             ("unchanged_services:demo.other:1", "R10"),
         ] {
             assert_eq!(rule_of(field).id(), rule);

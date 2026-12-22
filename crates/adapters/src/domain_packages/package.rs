@@ -777,13 +777,13 @@ impl Package {
         let mut out = body;
         if !self.manifest.businesses.is_empty() {
             out["businesses"] = json!(self.manifest.businesses);
-            out["service_permissions"]=json!(self.manifest.services.iter().map(|s|json!({
+            out["service_permissions"]=json!(self.manifest.services.iter().map(|s|{let mut row=json!({
                 "id":s["id"],"version":s["version"],"internal":s["internal"]==true,
                 "modes":s["modes"],"materials":s["materials"],"dependencies":s["dependencies"],
                 "min_files":s["min_files"],"max_files":s["max_files"],
                 "operations":s["operations"].as_object().into_iter().flatten()
                     .map(|(id,op)|json!({"id":id,"kind":op["kind"],"target":op["target"]})).collect::<Vec<_>>()
-            })).collect::<Vec<_>>());
+            }); if s["ocr"].is_array() { row["ocr"] = s["ocr"].clone(); } row }).collect::<Vec<_>>());
         }
         let review_digest = digest(out.to_string().as_bytes());
         out["review_digest"] = json!(review_digest);

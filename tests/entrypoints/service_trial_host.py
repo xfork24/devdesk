@@ -105,7 +105,7 @@ def package(work):
                 "season": {"type": "string", "enum": ["winter", "spring"]}}},
             "output_schema": {"type": "object", "required": ["list", "scores", "sheet"], "properties": {
                 "list": {"type": "array", "items": row}, "scores": {"type": "array", "items": mark}, "sheet": text}},
-            "materials": ["recognize", "sheet_write"], "min_files": 1, "max_files": 40,
+            "materials": ["recognize", "sheet_write"], "ocr": ["apple_vision", "tesseract"], "min_files": 1, "max_files": 40,
             "ui": {"result": {"table": "list", "confidence": "scores", "threshold": 0.6,
                               "labels": {"plant": "植物", "photo": "照片"}},
                    "interaction": {"rows": "list", "cells": "doubts"}}},

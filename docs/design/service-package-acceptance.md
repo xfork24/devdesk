@@ -33,8 +33,8 @@
 | R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项照抄 acceptance_criteria.service.modes |
 | R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | 研发 implementation | businesses[].services 写 {id, version}，省略业务 entry |
 | R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
-| R6 | 资源与文件数 | services[].materials、dependencies、operations、resources、min_files、max_files | 授权范围或文件数范围与已签不同（文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表 |
-| R7 | 平台 RPC | requires.rpc | 与已签 requires_rpc 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、min_files、max_files | 授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表 |
+| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
 | R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交 |
 | R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 研发 implementation | 从基线提交开始修改，只动 changed 列出的服务 |
@@ -208,7 +208,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | `acceptance.public_cases` | E2 | 公开用例 | 全部候选 | build 采信的回执或本次隔离试装 | 重新执行 build |
 | `acceptance.holdout` | E3 | 留验达到质量政策 | 已签用例含留验 | build 用保密材料独立运行的留验 | 修复委托交付后，新一次 build 的留验达标 |
 | `acceptance.answers` | E8 | 交互作答 | 公开用例写有答复 | 隔离试装按已签答复实际作答 | 重新执行 build |
-| `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作后，重新执行 build |
+| `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build |
 | `acceptance.files` | E8 | 文件下载核对 | 已签预期含文件 | 隔离试装实际下载并按签署核对的文件 | 重新执行 build |
 | `acceptance.restart` | E8 | 重启后状态 | 服务声明跨请求写入，且已签用例能在正例之后再次办理 | 隔离试装在正例之后重启 Host 并核对 | 重新执行 build |
 | `acceptance.page` | E8 | 统一页面 | 由平台页面办理的服务 | 隔离试装用真实浏览器核对的平台页面 | 负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build |

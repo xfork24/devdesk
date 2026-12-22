@@ -88,6 +88,14 @@
           "type": "array",
           "minItems": 1
         },
+        "ocr": {
+          "description": "The recognition engines the service may use, in the order to try them.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
         "dependencies": {
           "type": "array",
           "minItems": 1
@@ -139,6 +147,14 @@
     },
     "requires_rpc": {
       "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requires_extensions": {
+      "description": "The Host extensions the package must declare. Left out, it declares none.",
+      "type": "array",
+      "minItems": 1,
       "items": {
         "type": "string"
       }

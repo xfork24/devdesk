@@ -229,9 +229,13 @@ def transcribe(images, regions, *, form_frame=None, batch=None):
     Host's recognition batches); numbering and budget continue from there."""
     batch = batch or {}
     selected = _CONTEXT.get("selected", "local")
-    require(form_frame is None or selected == "local", "表格边框定位只支持本机默认识别")
     profile = next((p for p in profiles() if p["id"] == selected), None)
     require(profile and profile["engines"], "OCR 配置不可用")
+    require(
+        form_frame is None
+        or all(e["kind"] in (*_LOCAL, _MODEL_KIND) for e in profile["engines"]),
+        "表格边框定位只支持本机识别引擎",
+    )
     identity = _CONTEXT.get("batch_id") or digest(os.urandom(32))
     usage = {
         "budget_micros": profile.get("budget_micros", 0),

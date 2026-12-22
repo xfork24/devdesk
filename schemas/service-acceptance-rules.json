@@ -56,8 +56,8 @@
       "id": "R6",
       "group": "delivery",
       "title": "资源与文件数",
-      "field": "services[].materials、dependencies、operations、resources、min_files、max_files",
-      "reason": "授权范围或文件数范围与已签不同（文件数缺省按 0）",
+      "field": "services[].materials、ocr、dependencies、operations、resources、min_files、max_files",
+      "reason": "授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0）",
       "owner": "研发 implementation",
       "fix": "出现的字段照抄，没有出现的字段不写，不写空列表",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
@@ -65,11 +65,11 @@
     {
       "id": "R7",
       "group": "delivery",
-      "title": "平台 RPC",
-      "field": "requires.rpc",
-      "reason": "与已签 requires_rpc 的集合不同",
+      "title": "平台 RPC 与扩展",
+      "field": "requires.rpc、requires.extensions",
+      "reason": "与已签 requires_rpc 或 requires_extensions 的集合不同",
       "owner": "研发 implementation",
-      "fix": "requires.rpc 照抄 acceptance_criteria.requires_rpc",
+      "fix": "requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -689,7 +689,7 @@
         "applies": "服务获准使用结果不确定的平台操作",
         "field": "candidate.trial.cases[].recognition",
         "source": "隔离试装记录的实际引擎和模型",
-        "unblocked_by": "交付实际调用已获准的识别操作后，重新执行 build"
+        "unblocked_by": "交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build"
       },
       {
         "id": "acceptance.files",

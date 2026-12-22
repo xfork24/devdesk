@@ -43,12 +43,8 @@ from report_materials import ROOT, material
 
 IMAGE = ROOT / "tests/e2e/pile_driving/inputs/pile-record-SB07-19.png"
 MODELS = {
-    "ocr.local": ("DEVDESK_LOCAL_OCR_MODEL", "glm-ocr:latest", "ocr.local/1"),
-    "ocr.lighton": (
-        "DEVDESK_LIGHTON_OCR_MODEL",
-        "maternion/LightOnOCR-3:4b",
-        "ocr.lighton/1",
-    ),
+    "ocr.local": ("glm-ocr:latest", "ocr.local/1"),
+    "ocr.lighton": ("maternion/LightOnOCR-3:4b", "ocr.lighton/1"),
 }
 PROFILES = ("ocr.local", "ocr.lighton", "tesseract")
 # Boxes are pixels of the record scaled to 811x1200; the Host gets normalized rects.
@@ -245,7 +241,7 @@ def accept_options(options):
     model digest the local service reports; `local` tries them first."""
     digests = ollama_digests()
     listed = {p["id"]: p for p in options["profiles"]}
-    for profile, (_, model, reference) in MODELS.items():
+    for profile, (model, reference) in MODELS.items():
         engines = listed[profile]["engines"]
         assert listed[profile]["status"] == "ready", listed[profile]
         assert [(e["kind"], e["model"], e["extension"]) for e in engines] == [
@@ -266,7 +262,7 @@ def accept_receipts(profile, page):
         if profile == "tesseract":
             assert attempt["engine"] == "tesseract", attempt
             continue
-        _, model, reference = MODELS[profile]
+        model, reference = MODELS[profile]
         assert (attempt["engine"], attempt["extension"], attempt["model"]) == (
             "local_model",
             reference,
@@ -489,7 +485,6 @@ def main():
             DEVDESK_SDK=str(ROOT / "sdk/domain"),
             DEVDESK_OCR_CONFIG=str(config),
             DEVDESK_ACCESS_TOKEN=secrets.token_hex(32),
-            **{variable: model for variable, model, _ in MODELS.values()},
         )
         os.environ.pop("DEVDESK_TEST_SESSION_COOKIE", None)
         os.environ["DEVDESK_VERIFY_ACCESS_TOKEN"] = env["DEVDESK_ACCESS_TOKEN"]

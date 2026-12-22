@@ -735,14 +735,22 @@ fn process_scoped(
     }
     let align_form = operation == "recognize" && params["document"].get("form_frame").is_some();
     // Never expand a crop authorized for a remote OCR provider. Form alignment
-    // is available only on the implicit local path, which has no external grants.
+    // is available only with engines of this machine, which hold no external grants.
+    let own_engines = params.get("ocr").is_some_and(ocr_policy::on_device);
     if align_form {
         require(
-            params.get("ocr").is_none() && params.get("calibration").is_none(),
-            "表格边框定位只支持本机默认识别",
+            (params.get("ocr").is_none() || own_engines) && params.get("calibration").is_none(),
+            "表格边框定位只支持本机识别引擎",
         )?;
     }
     let digest = match operation {
+        "recognize" if align_form && own_engines => configuration_hash(&(
+            "recognize/form-frame/2",
+            &refs,
+            &params["regions"],
+            &params["document"]["form_frame"],
+            &params["ocr"],
+        )),
         "recognize" if align_form => configuration_hash(&(
             "recognize/form-frame/1",
             &refs,

@@ -2,6 +2,7 @@
 //! by the isolated Host, never assertions supplied in the candidate archive.
 use super::rules::Rule;
 use super::*;
+use devdesk_adapters::local_ocr::chosen_engines;
 
 fn same_set(actual: &Value, expected: &Value) -> bool {
     let values = |v: &Value| {
@@ -93,6 +94,9 @@ fn schema_mismatch(
     if !same_set(&want["materials"], &spec["materials"]) {
         return Some("materials");
     }
+    if chosen_engines(want) != chosen_engines(spec) {
+        return Some("ocr");
+    }
     if !same_set(&want["dependencies"], &spec["dependencies"]) {
         return Some("dependencies");
     }
@@ -171,6 +175,12 @@ pub(super) fn contract(manifest: &Value, want: &Value) -> Result<()> {
     }
     if !same_set(&manifest["requires"]["rpc"], &want["requires_rpc"]) {
         differ(Rule::R7, "requires_rpc");
+    }
+    if !same_set(
+        &manifest["requires"]["extensions"],
+        &want["requires_extensions"],
+    ) {
+        differ(Rule::R7, "requires_extensions");
     }
     if !manifest["businesses"].as_array().is_some_and(|items| {
         items.iter().any(|b| {

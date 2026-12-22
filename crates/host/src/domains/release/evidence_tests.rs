@@ -50,8 +50,7 @@ fn complete(definition: &Value, mut candidate: Value) -> Value {
     candidate["trial"]["acceptance"] = json!({"mode":"adopted","rules":rules});
     for row in candidate["trial"]["cases"].as_array_mut().unwrap() {
         if row["kind"] != "negative" {
-            row["recognition"] =
-                json!([{"operation":"recognize","engines":[{"engine":"local","model":"m"}]}]);
+            row["recognition"] = json!([{"operation":"recognize","engines":[{"engine":"local_model","extension":"ocr.local/1","model":"m"}]}]);
         }
     }
     candidate["trial"]["cases"][0]["restart_verified"] = json!(true);
@@ -411,4 +410,24 @@ fn the_examiner_cites_every_receipt_and_answers_only_what_is_open() {
     }
     // A candidate from before the list existed keeps the earlier report.
     check_opinions(&json!({}), &json!({})).unwrap();
+}
+
+/// A package signed for GLM-OCR was once served by Apple Vision, which reports
+/// full confidence for every reading, wrong ones included.
+#[test]
+fn only_the_engines_the_contract_chose_are_evidence_of_recognition() {
+    let glm = json!({"engine":"local_model","extension":"ocr.local/1","model":"m"});
+    let vision = json!({"engine":"apple_vision","model":"Vision"});
+    let states_none = json!({"materials":["recognize"]});
+    assert!(signed_engine(&states_none, &glm));
+    assert!(!signed_engine(&states_none, &vision));
+    let both = json!({"materials":["recognize"],"ocr":["ocr.lighton/1","apple_vision"]});
+    assert!(signed_engine(&both, &vision));
+    assert!(!signed_engine(&both, &glm));
+    // A project profile the service looked up is the project's authorization.
+    let looks_up = json!({"materials":["ocr_options","recognize"]});
+    assert!(signed_engine(
+        &looks_up,
+        &json!({"engine":"vision_llm","model":"m"})
+    ));
 }

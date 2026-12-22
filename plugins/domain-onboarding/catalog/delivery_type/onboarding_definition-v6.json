@@ -806,6 +806,20 @@
                     "minLength": 1
                   }
                 },
+                "ocr": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ocr.local/1",
+                      "ocr.lighton/1",
+                      "apple_vision",
+                      "tesseract"
+                    ]
+                  }
+                },
                 "operations": {
                   "type": "object"
                 },
@@ -860,6 +874,15 @@
             },
             "requires_rpc": {
               "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "requires_extensions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
               "items": {
                 "type": "string",
                 "minLength": 1

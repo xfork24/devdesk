@@ -261,7 +261,41 @@ fn prepare(
     )
 }
 
+/// Whether the selector names engines of this machine (`{"engines": [..]}`), as a
+/// service call does. They hold no grant, so there is no policy to pin.
+pub(super) fn on_device(selector: &Value) -> bool {
+    selector.get("engines").is_some()
+}
+
+/// The profile a service's contract chose: only its engines, in its order.
+fn chosen(selector: &Value, offered: &[Value]) -> Result<Value> {
+    let names = selector["engines"]
+        .as_array()
+        .filter(|names| !names.is_empty() && selector.as_object().is_some_and(|o| o.len() == 1))
+        .ok_or_else(|| err("invalid_params", "OCR 引擎列表无效"))?;
+    // An engine this Host failed to register is an unavailable one: the next listed
+    // engine reads. With none left the call fails, never on an engine not listed.
+    let engines: Vec<_> = names
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|name| devdesk_adapters::local_ocr::offered_engine(name, offered))
+        .collect();
+    if engines.is_empty() {
+        return Err(err(
+            "extension_unavailable",
+            format!(
+                "本 Host 没有提供服务契约选择的 OCR 引擎 {}",
+                selector["engines"]
+            ),
+        ));
+    }
+    Ok(json!({"id":"service","label":"服务契约选择的引擎","engines":engines}))
+}
+
 pub(super) fn validate_revision(project: &str, selector: &Value) -> Result<()> {
+    if on_device(selector) {
+        return Ok(());
+    }
     let policy = project_policy(project)?;
     require(
         selector["policy_revision"] == configuration_hash(&("ocr/1", project, &policy)),
@@ -276,14 +310,18 @@ pub(super) fn resolve(
     refs: &[MaterialRef],
     key: &str,
 ) -> Result<Value> {
-    let legacy = params["operation"] == "recognize" && params.get("ocr").is_none();
+    let own = params.get("ocr").filter(|selector| on_device(selector));
+    let legacy =
+        params["operation"] == "recognize" && (params.get("ocr").is_none() || own.is_some());
     let policy = if legacy {
         Value::Null
     } else {
         project_policy(project)?
     };
     let revision = configuration_hash(&("ocr/1", project, &policy));
-    let selected = if let Some(selector) = params.get("ocr") {
+    let selected = if own.is_some() {
+        None
+    } else if let Some(selector) = params.get("ocr") {
         require(
             selector.as_object().is_some_and(|o| o.len() == 2)
                 && selector["policy_revision"] == revision,
@@ -293,9 +331,10 @@ pub(super) fn resolve(
     } else {
         None
     };
-    // L1 extensions (`ocr.local/1`, `ocr.lighton/1`) may offer local OCR models;
-    // the `local` chain tries them first, and each also offers a profile of its
-    // own id. Loopback only, so crops never leave the machine.
+    // The Host offers its local OCR models as L1 extensions (`ocr.local/1`,
+    // `ocr.lighton/1`). A service names the ones it wants; the `local` chain tries
+    // them first, and each also offers a profile of its own id. Loopback only, so
+    // crops never leave the machine.
     let local_models = devdesk_core::registered_text_recognition()
         .into_iter()
         .filter(|model| {
@@ -341,6 +380,11 @@ pub(super) fn resolve(
     require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
     let mut context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
         "metered":metered,"concurrency":concurrency,"policy_revision":revision,"batch_id":key});
+    if let Some(selector) = own {
+        let profile = chosen(selector, &local_models)?;
+        context["selected"] = profile["id"].clone();
+        context["profiles"] = json!([profile]);
+    }
     context["local_models"] = json!(local_models);
     if let Some(version) = policy["calibration"]["version"].as_str() {
         context["calibration_version"] = json!(version);
@@ -535,6 +579,31 @@ mod tests {
         }
         proof["payload"] = json!(proof["payload"].as_str().unwrap().replace(":5}", ":4}"));
         assert_eq!(verify_receipt(&proof, &public, &engine, &id), None);
+    }
+
+    #[test]
+    fn a_service_gets_only_the_engines_it_chose_in_its_order() {
+        let offered = [
+            json!({"extension":"ocr.local/1","profile":"ocr.local"}),
+            json!({"extension":"ocr.lighton/1","profile":"ocr.lighton"}),
+        ];
+        let engines = |names: Value| chosen(&json!({ "engines": names }), &offered);
+        assert_eq!(
+            engines(json!(["ocr.lighton/1", "tesseract"])).unwrap()["engines"],
+            json!([{"kind":"local_model","profile":"ocr.lighton"},{"kind":"tesseract"}])
+        );
+        assert_eq!(
+            engines(json!(["ocr.local/1"])).unwrap()["engines"],
+            json!([{"kind":"local_model","profile":"ocr.local"}])
+        );
+        let missing = engines(json!(["ocr.other/1"])).unwrap_err();
+        assert_eq!(missing.code, "extension_unavailable");
+        assert_eq!(
+            engines(json!(["ocr.other/1", "tesseract"])).unwrap()["engines"],
+            json!([{"kind":"tesseract"}])
+        );
+        assert!(engines(json!([])).is_err());
+        assert!(chosen(&json!({"engines":["tesseract"],"profile":"x"}), &offered).is_err());
     }
 
     #[test]

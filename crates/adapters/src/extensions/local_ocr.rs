@@ -3,19 +3,20 @@
 //! Each offers one local OCR model service on loopback to the platform's
 //! material processing:
 //!
-//! - `ocr.local/1`: GLM-OCR (0.9B), `DEVDESK_LOCAL_OCR_MODEL` (for example
-//!   `glm-ocr:latest`), prompted with `Text Recognition:`.
-//! - `ocr.lighton/1`: LightOnOCR-3, `DEVDESK_LIGHTON_OCR_MODEL` (for example
-//!   `maternion/LightOnOCR-3:4b`), told to transcribe, with thinking turned off.
+//! - `ocr.local/1`: GLM-OCR (0.9B), prompted with `Text Recognition:`.
+//! - `ocr.lighton/1`: LightOnOCR-3, told to transcribe, with thinking turned off.
 //!
-//! The L0 `recognize` operation tries the enabled models first in the `local`
-//! chain, in this order, and keeps Apple Vision and Tesseract as fallbacks.
-//! Each extension also offers a profile of its own id that uses only its model.
-//! A package that must have one declares `requires.extensions: ["<ref>"]`.
+//! The Host always offers both; no setting turns one on. Which of them reads is
+//! the domain service's choice: its contract lists engines in `ocr`, in the order
+//! to try them, and only those are asked ([`chosen_engines`]). A service that
+//! states nothing gets GLM-OCR. A model that does not answer fails the call.
 //!
-//! Each model has an optional endpoint setting (default
-//! `http://127.0.0.1:11434/api/chat`). Only loopback endpoints are accepted, so
-//! crops of sealed materials never leave the machine through these extensions.
+//! A `recognize` call outside a service that names no profile uses the `local`
+//! chain: these models in this order, then Apple Vision and Tesseract.
+//!
+//! An operator may rename a model or move its service with the two optional
+//! settings of its manifest. Only loopback endpoints are accepted, so crops of
+//! sealed materials never leave the machine through these extensions.
 use devdesk_core::{BuiltinExtensionManifest, ExtensionDescriptor, PlatformExtension};
 use devdesk_domain::{Result, err};
 use serde_json::{Value, json};
@@ -31,6 +32,8 @@ pub struct LocalOcrModel {
     pub reference: &'static str,
     /// Identity and settings; the extension offers no tools, so it registers none.
     pub manifest: &'static str,
+    /// The model the Host offers unless the operator names another build of it.
+    pub default_model: &'static str,
     pub model_env: &'static str,
     pub endpoint_env: &'static str,
     /// The model's task prompt for plain transcription.
@@ -44,6 +47,7 @@ pub const GLM_OCR: LocalOcrModel = LocalOcrModel {
     id: "ocr.local",
     reference: "ocr.local/1",
     manifest: include_str!("../../../../kernel/local-ocr/extension.json"),
+    default_model: "glm-ocr:latest",
     model_env: "DEVDESK_LOCAL_OCR_MODEL",
     endpoint_env: "DEVDESK_LOCAL_OCR_ENDPOINT",
     prompt: "Text Recognition:",
@@ -58,6 +62,7 @@ pub const LIGHTON_OCR: LocalOcrModel = LocalOcrModel {
     id: "ocr.lighton",
     reference: "ocr.lighton/1",
     manifest: include_str!("../../../../kernel/lighton-ocr/extension.json"),
+    default_model: "maternion/LightOnOCR-3:4b",
     model_env: "DEVDESK_LIGHTON_OCR_MODEL",
     endpoint_env: "DEVDESK_LIGHTON_OCR_ENDPOINT",
     prompt: "Transcribe the text in this image.",
@@ -66,6 +71,32 @@ pub const LIGHTON_OCR: LocalOcrModel = LocalOcrModel {
 
 /// Built-in local OCR extensions, in the order the `local` chain tries them.
 pub const MODELS: [&LocalOcrModel; 2] = [&GLM_OCR, &LIGHTON_OCR];
+
+/// The engines a service's contract lets read its materials, in the order to try
+/// them: its `ocr` list, or GLM-OCR when it states none. No other engine is asked.
+pub fn chosen_engines(service: &Value) -> Vec<&str> {
+    let named: Vec<&str> = service["ocr"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if named.is_empty() {
+        vec![GLM_OCR.reference]
+    } else {
+        named
+    }
+}
+
+/// The engine a contract calls `name`, as the material processor takes it.
+/// `None` when this Host does not offer it.
+pub fn offered_engine(name: &str, offered: &[Value]) -> Option<Value> {
+    if matches!(name, "apple_vision" | "tesseract") {
+        return Some(json!({"kind": name}));
+    }
+    let model = offered.iter().find(|model| model["extension"] == name)?;
+    Some(json!({"kind": "local_model", "profile": model["profile"]}))
+}
 
 pub struct LocalOcrExtension {
     spec: &'static LocalOcrModel,
@@ -83,18 +114,15 @@ impl LocalOcrExtension {
     }
 }
 
-/// Registers each local OCR extension whose model the Host names. Without the
-/// setting nothing is registered for it and `recognize` keeps its other engines.
-/// One invalid setting does not keep the other extension from registering; the
-/// rejected ones are returned with the reason.
-pub fn register_from_env() -> Vec<(&'static str, devdesk_domain::Error)> {
+/// Registers every local OCR extension. Whether its model answers is found out
+/// when it is asked. One invalid setting does not keep the other extension from
+/// registering; the rejected ones are returned with the reason.
+pub fn register() -> Vec<(&'static str, devdesk_domain::Error)> {
     MODELS
         .into_iter()
         .filter_map(|spec| {
-            let model = std::env::var(spec.model_env).ok()?;
-            let endpoint =
-                std::env::var(spec.endpoint_env).unwrap_or_else(|_| DEFAULT_ENDPOINT.into());
-            match LocalOcrExtension::new(spec, model.trim(), endpoint.trim()) {
+            let (model, endpoint) = settings(spec, |name| std::env::var(name).ok());
+            match LocalOcrExtension::new(spec, &model, &endpoint) {
                 Ok(extension) => {
                     let _ = devdesk_core::register_platform_extension(Arc::new(extension));
                     None
@@ -103,6 +131,20 @@ pub fn register_from_env() -> Vec<(&'static str, devdesk_domain::Error)> {
             }
         })
         .collect()
+}
+
+/// The model and endpoint to offer: the operator's settings, else the built-in ones.
+fn settings(spec: &LocalOcrModel, var: impl Fn(&str) -> Option<String>) -> (String, String) {
+    let or = |name: &str, default: &str| {
+        var(name)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| default.to_owned())
+    };
+    (
+        or(spec.model_env, spec.default_model),
+        or(spec.endpoint_env, DEFAULT_ENDPOINT),
+    )
 }
 
 /// The settings an isolated trial Host needs to offer the same local OCR models,
@@ -256,6 +298,45 @@ mod tests {
         assert_eq!(extension.descriptors()[0].reference(), "ocr.lighton/1");
         assert!(
             LocalOcrExtension::new(&LIGHTON_OCR, "m", "http://192.168.1.2:11434/api/chat").is_err()
+        );
+    }
+
+    #[test]
+    fn the_host_offers_its_models_without_any_setting() {
+        assert_eq!(
+            settings(&GLM_OCR, |_| None),
+            ("glm-ocr:latest".into(), DEFAULT_ENDPOINT.into())
+        );
+        for spec in MODELS {
+            let (model, endpoint) = settings(spec, |_| Some("  ".into()));
+            assert!(LocalOcrExtension::new(spec, &model, &endpoint).is_ok());
+        }
+        let renamed = settings(&GLM_OCR, |name| {
+            (name == GLM_OCR.model_env).then(|| "glm-ocr:bf16".into())
+        });
+        assert_eq!(renamed.0, "glm-ocr:bf16");
+    }
+
+    #[test]
+    fn a_contract_chooses_the_engines_and_glm_ocr_is_the_default() {
+        assert_eq!(chosen_engines(&json!({})), ["ocr.local/1"]);
+        assert_eq!(chosen_engines(&json!({"ocr": []})), ["ocr.local/1"]);
+        assert_eq!(
+            chosen_engines(&json!({"ocr": ["ocr.lighton/1", "tesseract"]})),
+            ["ocr.lighton/1", "tesseract"]
+        );
+        let offered = [LocalOcrExtension::new(&GLM_OCR, "m", DEFAULT_ENDPOINT)
+            .unwrap()
+            .text_recognition()
+            .unwrap()];
+        assert_eq!(
+            offered_engine("ocr.local/1", &offered).unwrap(),
+            json!({"kind": "local_model", "profile": "ocr.local"})
+        );
+        assert!(offered_engine("ocr.lighton/1", &offered).is_none());
+        assert_eq!(
+            offered_engine("tesseract", &[]).unwrap(),
+            json!({"kind": "tesseract"})
         );
     }
 

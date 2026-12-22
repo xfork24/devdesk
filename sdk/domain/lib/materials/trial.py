@@ -118,8 +118,8 @@ def isolated_host(binary, *, web=None, directory=None):
         endpoint = os.environ.get("DOCKER_HOST", "")
         if endpoint.startswith("unix:///"):
             env["DOCKER_HOST"] = endpoint
-        # The same local OCR models as the delegating Host (L1 ocr.local/1,
-        # ocr.lighton/1).
+        # The same model names and endpoints behind L1 ocr.local/1 and
+        # ocr.lighton/1 as the delegating Host, where it overrides them.
         for name in (
             "DEVDESK_LOCAL_OCR_MODEL",
             "DEVDESK_LOCAL_OCR_ENDPOINT",

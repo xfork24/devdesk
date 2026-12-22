@@ -441,6 +441,24 @@ pub(super) fn exposed(f: &Value) -> Value {
     reference["file_id"] = f["file_id"].clone();
     reference
 }
+/// The signed contract, not the handler, says which engines read: those it lists
+/// in `ocr`, or the Host's default. Only a contract that grants `ocr_options` and
+/// lists no engines leaves the choice of an authorized profile to the handler.
+fn choose_engines(contract: &Value, args: &mut Value) -> Result<()> {
+    if let Some(selector) = args.get("ocr") {
+        let delegated = contract["ocr"].is_null()
+            && contract["materials"]
+                .as_array()
+                .is_some_and(|granted| granted.iter().any(|op| op == "ocr_options"));
+        return require(
+            delegated && selector.get("engines").is_none(),
+            "识别引擎由服务契约的 ocr 决定，处理器不能另选",
+        );
+    }
+    args["ocr"] = json!({"engines": devdesk_adapters::local_ocr::chosen_engines(contract)});
+    Ok(())
+}
+
 // Only the disposable trial Host requests this projection. Do not expose
 // OCR text, credentials, prompts or billable effects on the service API.
 fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
@@ -456,7 +474,10 @@ fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
                     }) else {
                         continue;
                     };
-                    let source = json!({"engine":chosen["engine"],"model":chosen["model"],"revision":chosen["revision"]});
+                    let mut source = json!({"engine":chosen["engine"],"model":chosen["model"],"revision":chosen["revision"]});
+                    if chosen["extension"].is_string() {
+                        source["extension"] = chosen["extension"].clone();
+                    }
                     if !engines.contains(&source) {
                         engines.push(source);
                     }
@@ -489,6 +510,31 @@ fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn the_contract_chooses_the_ocr_engines_and_the_handler_cannot() {
+    let chosen = |contract: Value, mut args: Value| {
+        choose_engines(&contract, &mut args).map(|()| args["ocr"].take())
+    };
+    let glm = json!({"engines":["ocr.local/1"]});
+    assert_eq!(chosen(json!({}), json!({})).unwrap(), glm);
+    let picked = json!({"ocr":["ocr.lighton/1","apple_vision"]});
+    assert_eq!(
+        chosen(picked.clone(), json!({})).unwrap(),
+        json!({"engines":["ocr.lighton/1","apple_vision"]})
+    );
+    let profile = json!({"ocr":{"profile":"p","policy_revision":"r"}});
+    let delegated = json!({"materials":["recognize","ocr_options"]});
+    assert_eq!(
+        chosen(delegated.clone(), profile.clone()).unwrap(),
+        profile["ocr"]
+    );
+    // Without that grant the default is as binding as a written choice.
+    assert!(chosen(json!({"materials":["recognize"]}), profile.clone()).is_err());
+    assert!(chosen(picked, profile).is_err());
+    assert!(chosen(delegated, json!({"ocr":{"engines":["tesseract"]}})).is_err());
 }
 
 #[cfg(test)]
@@ -615,6 +661,9 @@ fn advance(
             .collect::<Result<Vec<_>>>()?;
         args["materials"] = json!(refs);
         args["command_id"] = json!(cmd);
+        if op == "recognize" {
+            choose_engines(&r["contract"], &mut args)?;
+        }
         let engine = w.project_engine(Some(project))?;
         if stop.load(Ordering::Acquire) {
             return Ok(());

@@ -5,6 +5,7 @@
 //! collects the facts and `lifecycle.rs` judges a build by the same list.
 use super::rules::{Rule, returns_uncertain_values, step_evidence};
 use super::*;
+use devdesk_adapters::local_ocr::chosen_engines;
 use std::collections::BTreeSet;
 
 /// One missing item, with the sentence that names its source and what ends it.
@@ -106,6 +107,27 @@ fn digest(value: &Value) -> bool {
 
 fn holds(held: bool, detail: &str) -> std::result::Result<(), String> {
     held.then_some(()).ok_or_else(|| detail.to_owned())
+}
+
+/// Whether the contract lets this engine read: one it lists in `ocr` (or the
+/// Host's default), or any the project authorized for a service that states none
+/// and may look the authorized profiles up (`ocr_options`).
+fn signed_engine(service: &Value, engine: &Value) -> bool {
+    if service["ocr"].is_null()
+        && list(&service["materials"])
+            .iter()
+            .any(|op| op == "ocr_options")
+    {
+        return true;
+    }
+    let chosen = chosen_engines(service);
+    match (engine["extension"].as_str(), engine["engine"].as_str()) {
+        (Some(extension), _) => chosen.contains(&extension),
+        // Trials recorded before the extension was: only the kind is known.
+        (None, Some("local_model")) => chosen.iter().any(|name| name.starts_with("ocr.")),
+        (None, Some(kind)) => chosen.contains(&kind),
+        (None, None) => false,
+    }
 }
 
 /// The signed file fields of one expectation: a digest or a whole workbook.
@@ -376,6 +398,14 @@ impl Facts<'_> {
         holds(
             !engines.is_empty(),
             "没有一条用例留下实际调用识别引擎的记录",
+        )?;
+        let service = &self.definition["contract"]["service_schema"];
+        holds(
+            engines.iter().all(|engine| signed_engine(service, engine)),
+            &format!(
+                "有用例由契约没有选择的识别引擎完成，契约选择的是 {}",
+                chosen_engines(service).join("、")
+            ),
         )?;
         let distinct: BTreeSet<String> = engines.iter().map(|e| e.to_string()).collect();
         Ok(

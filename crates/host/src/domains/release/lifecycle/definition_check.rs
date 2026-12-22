@@ -476,6 +476,7 @@ fn is_strict_machine_key(key: &str) -> bool {
             | "delivery_modes"
             | "service_schema"
             | "requires_rpc"
+            | "requires_extensions"
             | "exceptions"
             | "baseline_commit"
             | "package_dir"

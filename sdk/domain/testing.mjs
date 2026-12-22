@@ -88,6 +88,9 @@ export function effectProblems(effect, contract = null, mode = "none") {
         `服务契约没有授权材料操作 ${effect.operation}`);
       if (effect.operation === "recognize") {
         const { materials, regions } = effect;
+        need(effect.ocr === undefined || (!effect.ocr?.engines
+          && (!contract || (!contract.ocr && (contract.materials ?? []).includes("ocr_options")))),
+          "识别引擎由服务契约的 ocr 决定，处理器不能另选");
         // 数量没有上限：平台按引擎的单次容量分批，并按传入顺序合并结果。
         need(Array.isArray(materials) && materials.length >= 1 && materials.every(text),
           "recognize 需要至少一个输入文件 id");
