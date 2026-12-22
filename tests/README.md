@@ -198,6 +198,16 @@ Linux 宿主需用 `--listen` 指向本地 Docker 网桥地址。mcode 可以在
 
 `tests/live/probe_mixed_harness_workflow.py` 为六个通用岗位中的五个配置测试专用 Agent，在独立验收 ZIP 中验证五种 Harness 的调度、冻结模型、产物及 Codex 调度回执。提供 MiniMax Key、签名 Host、真实 Codex 认证源、软件开发 ZIP 和新证据目录。`--feature-entry` 使用标准出厂 Agent 验证 Feature 启动至第一个人工门禁。
 
+`tests/live/probe_default_combinations.py` 对每个出厂默认的 Harness 与模型组合各跑一轮只读会话，检查可见工具、写入被拒、首轮输出封套和限流错误分类。不带 `--run-real-sessions` 时只列出要覆盖的组合，不连接 Host，不启动容器，不调用模型：
+
+```bash
+python3 tests/live/probe_default_combinations.py                                  # 只列出组合
+DEVDESK_VERIFY_ACCESS_TOKEN=<Host 令牌> python3 tests/live/probe_default_combinations.py \
+  --run-real-sessions --url http://127.0.0.1:<端口> --report /新的/smoke.json      # 每个组合一次真实模型调用
+```
+
+目标 Host 须已启用软件开发包、准备好运行时并登录各供应商。探针新建自己的项目，不改动已有项目。`--harness pi` 可只跑一种，`--every-role` 覆盖全部默认岗位。没有真的遇到限流时，限流一项改为回放该 Harness 的已录拒绝，报告里标为 `recorded`。判定规则的离线测试为 `python3 -m unittest discover -s tests/live -p test_probe_default_combinations.py`。
+
 Standard 捕获、采用、历史冻结与项目隔离由 `crates/adapters/tests/standard_snapshots.rs` 覆盖。当前出厂精简版的真实完整工程使用 `probe_streamlined_workflow.py`；`probe_standard_snapshots.py` 和 `verify_standard_history.py` 保留用于旧版本独立两 Task 的历史证据复核，不作为当前出厂默认验收入口。
 
 Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_performance.rs`，通过 `DEVDESK_WORKFLOW_PERF_OUTPUT` 指定全新输出文件，测量确定性隔离流程；`frozen_history_performance.rs` 只读取明确选择的备份，使用 `DEVDESK_HISTORY_DATASET`、`DEVDESK_HISTORY_PROJECT` 和 `DEVDESK_HISTORY_OUTPUT`。两者默认 ignored，不启动模型或恢复原 worker。它们不是 100 前端或完整原生往返验收。
