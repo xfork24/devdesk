@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "plugins"
+COVERAGE = json.loads(Path(__file__).with_name("role-coverage.json").read_text())
 REFERENCE_FIELDS = (
     "capability_ref",
     "rsi_agent_ref",
@@ -53,6 +54,71 @@ def check_agent_matrix(sources, archived):
             raise ValueError(f"{role}: missing Harness/Model pairs: {missing}")
     if roles:
         print(f"check-defaults: {len(roles)} roles x {len(expected)} Harness/Model pairs")
+
+
+def split(reference):
+    identity, _, revision = reference.rpartition(":")
+    return identity, int(revision)
+
+
+def carried(references, identity):
+    """The newest revision of `identity` in a capability's list, 0 when absent."""
+    return max((r for i, r in map(split, references) if i == identity), default=0)
+
+
+def check_role_coverage(sources, archived, coverage):
+    """A plan or a runtime switch may pick any combination of a role, so each one carries
+    the role's skills and tools, and exactly the skills the current workflows name."""
+    records = {f"{s['identity']}:{s['revision']}": s for s in sources}
+    latest = {}
+    for key, s in records.items():
+        if key not in archived and s["revision"] > latest.get(s["identity"], {"revision": 0})["revision"]:
+            latest[s["identity"]] = s
+    problems, regular = [], {}
+    for agent in (s for s in latest.values() if s["type"] == "agent"):
+        capability = records.get(agent["capability_ref"])
+        role = split(agent["role_ref"])[0]
+        special = next((rule for prefix, rule in coverage["specialists"].items()
+                        if agent["identity"].startswith(prefix)), None)
+        rule = special or coverage["roles"].get(role)
+        if capability is None or rule is None:
+            problems.append(f"{agent['identity']}: role {role} has no entry in role-coverage.json")
+            continue
+        if special and special["role"] != role:
+            problems.append(f"{agent['identity']}: specialist of {special['role']} serves {role}")
+        if not special:
+            regular.setdefault(role, []).append((agent["identity"], capability))
+        for field in ("skills", "tools"):
+            for identity, minimum in map(split, rule.get(field, [])):
+                found = carried(capability.get(field, []), identity)
+                if found < minimum:
+                    problems.append(f"{agent['identity']}:{agent['revision']} carries {identity}:{found or '-'}, "
+                                    f"{role} needs {minimum}")
+    for role, agents in regular.items():
+        for identity, _ in map(split, coverage["roles"][role]["skills"]):
+            revisions = {carried(c["skills"], identity) for _, c in agents}
+            if len(revisions) > 1:
+                problems.append(f"{role}: combinations carry different revisions of {identity}: {sorted(revisions)}")
+
+    def steps(value):
+        if isinstance(value, dict):
+            if value.get("required_skill_refs"):
+                yield (value.get("executor") or value).get("role_ref"), value
+            for child in value.values():
+                yield from steps(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from steps(child)
+
+    for workflow in (s for s in latest.values() if s["type"] == "workflow"):
+        for role, step in steps(workflow["data"]):
+            for identity, capability in regular.get(split(role)[0], []) if role else []:
+                if missing := set(step["required_skill_refs"]) - set(capability["skills"]):
+                    problems.append(f"{workflow['identity']} step {step.get('key')}: {identity} lacks {sorted(missing)}")
+    if problems:
+        raise ValueError("role coverage:\n  " + "\n  ".join(sorted(set(problems))))
+    if regular:
+        print(f"check-defaults: {len(regular)} roles carry their required skills and tools in every combination")
 
 
 def check_neutral(root):
@@ -121,7 +187,9 @@ def check_catalog(directory, dependencies, domain=None):
             for reference in [value] if isinstance(value, str) else value:
                 resolve(reference, source["identity"])
 
-    check_agent_matrix(sources, set(manifest.get("archived_sources", [])))
+    archived = set(manifest.get("archived_sources", []))
+    check_agent_matrix(sources, archived)
+    check_role_coverage(sources, archived, COVERAGE)
     defaults = json.loads((directory / manifest["defaults"]).read_text())
     for key, value in defaults.items():
         if key.endswith("_ref"):

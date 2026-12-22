@@ -16,6 +16,13 @@ for one skill change in round 9.
 
 New records copy their source with references renamed; a skill's body file is copied too.
 Each new file is listed in the manifest right after the one it replaces.
+
+    python3 scripts/release/catalog-cascade.py --catalog plugins/<package>/catalog --cover \
+        [--update <file> ...] [--dry-run]
+
+--cover       give every Harness/Model combination the skills and tools its role needs, as
+              scripts/check/role-coverage.json declares them: a new capability revision with
+              the missing or outdated references, and a new agent revision that uses it
 """
 
 import argparse
@@ -23,6 +30,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+COVERAGE = Path(__file__).resolve().parents[1] / "check/role-coverage.json"
 
 
 def key(text):
@@ -114,6 +123,78 @@ def cascade(catalog, changed, in_place, updates, dry_run):
     for record in in_place:
         path = catalog / records[record]
         path.write_text(rename(path.read_text()))
+    update(updates, renames)
+    print("Regenerate the usage index: node sdk/domain/cli/usage-index.mjs --write " + str(catalog))
+
+
+def refreshed(references, required):
+    """`references` with each required one present at least at its revision."""
+    result = list(references)
+    for identity, minimum in map(key, required):
+        held = [r for r in result if key(r)[0] == identity]
+        if any(key(r)[1] >= minimum for r in held):
+            continue
+        wanted = f"{identity}:{minimum}"
+        result = [wanted if r == held[-1] else r for r in result] if held else [*result, wanted]
+    return result
+
+
+def cover(catalog, coverage, updates, dry_run):
+    manifest, names = load(catalog)
+    latest = {}
+    for identity, revision in names:
+        latest[identity] = max(latest.get(identity, 0), revision)
+    renames, new = {}, []
+
+    def successor(source, record):
+        target = re.sub(r"-v\d+\.json$", f"-v{record['revision']}.json", source)
+        if target == source or (catalog / target).exists():
+            raise SystemExit(f"catalog-cascade: cannot name the next revision of {source}")
+        new.append((source, target, record))
+
+    for identity, revision in sorted(latest.items()):
+        source = names[(identity, revision)]
+        agent = json.loads((catalog / source).read_text())
+        if agent["type"] != "agent":
+            continue
+        special = next((r for p, r in coverage["specialists"].items() if identity.startswith(p)), None)
+        rule = special or coverage["roles"].get(key(agent["role_ref"])[0])
+        if rule is None:
+            raise SystemExit(f"catalog-cascade: {agent['role_ref']} is not in the coverage file")
+
+        def lacking(record):
+            return any(refreshed(record.get(f, []), rule.get(f, [])) != record.get(f, [])
+                       for f in ("skills", "tools") if rule.get(f))
+
+        held = json.loads((catalog / names[key(agent["capability_ref"])]).read_text())
+        if not lacking(held):
+            continue
+        # A newer capability revision may already comply while the agent still names an old one.
+        capability = (held["identity"], latest[held["identity"]])
+        record = json.loads((catalog / names[capability]).read_text())
+        if lacking(record):
+            fields = {f: refreshed(record.get(f, []), rule[f]) for f in ("skills", "tools") if rule.get(f)}
+            record = {**record, **fields, "revision": record["revision"] + 1}
+            successor(names[capability], record)
+        reference = f"{record['identity']}:{record['revision']}"
+        renames[f"{identity}:{revision}"] = f"{identity}:{revision + 1}"
+        renames[agent["capability_ref"]] = reference
+        successor(source, {**agent, "capability_ref": reference, "revision": revision + 1})
+    for _, target, _ in new:
+        print(f"new  {target}")
+    if dry_run or not new:
+        return
+    for source, target, record in new:
+        (catalog / target).write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        files = next(f for f in manifest["types"].values() if isinstance(f, list) and source in f)
+        files.insert(files.index(source) + 1, target)
+    (catalog / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    update(updates, renames)
+    print("Regenerate the usage index: node sdk/domain/cli/usage-index.mjs --write " + str(catalog))
+
+
+def update(updates, renames):
+    """Quoted references in files outside the catalog follow the new revisions."""
     for name in updates:
         path = Path(name)
         before = path.read_text()
@@ -123,17 +204,22 @@ def cascade(catalog, changed, in_place, updates, dry_run):
         if after != before:
             path.write_text(after)
             print(f"edit {name}")
-    print("Regenerate the usage index: node sdk/domain/cli/usage-index.mjs --write " + str(catalog))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--catalog", required=True, type=Path)
-    parser.add_argument("--changed", action="append", default=[], required=True)
+    parser.add_argument("--changed", action="append", default=[])
+    parser.add_argument("--cover", action="store_true")
     parser.add_argument("--in-place", action="append", default=[])
     parser.add_argument("--update", action="append", default=[])
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if bool(args.changed) == args.cover:
+        parser.error("give either --changed or --cover")
+    if args.cover:
+        cover(args.catalog, json.loads(COVERAGE.read_text()), args.update, args.dry_run)
+        return 0
     cascade(
         args.catalog,
         [key(item) for item in args.changed],

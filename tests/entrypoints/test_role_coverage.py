@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""The role coverage check refuses a combination that misses a role's skills or tools, and the
+cascade's --cover repairs exactly those. python3 tests/entrypoints/test_role_coverage.py"""
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def module(path):
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+check = module(ROOT / "scripts/check/check-defaults.py")
+cascade = module(ROOT / "scripts/release/catalog-cascade.py")
+COVERAGE = {
+    "roles": {"d.role-clerk": {"skills": ["d.skill-filing:2"], "tools": ["t-read:3"]}},
+    "specialists": {"d.agent-auditor-": {"role": "d.role-clerk", "skills": ["d.skill-audit:1"]}},
+}
+
+
+class RoleCoverage(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.catalog = Path(self.directory.name)
+        self.types = {"agent": [], "capability": []}
+        for name, revision, skills, tools in (
+            ("one", 1, ["d.skill-other:1", "d.skill-filing:2"], ["t-read:3"]),
+            ("two", 1, ["d.skill-filing:1", "d.skill-other:1"], ["t-write:1"]),
+            ("late", 1, [], []),
+            ("late", 2, ["d.skill-filing:2"], ["t-read:3"]),
+            ("auditor-one", 1, ["d.skill-audit:1"], []),
+        ):
+            self.write("capability", f"d.capability-{name}", revision, skills=skills, tools=tools, permission="kept")
+            if revision == 1:
+                self.write("agent", f"d.agent-{name}", 1, role_ref="d.role-clerk:1",
+                           capability_ref=f"d.capability-{name}:1")
+        (self.catalog / "manifest.json").write_text(json.dumps({"types": self.types}))
+        self.defaults = self.catalog / "defaults.json"
+        self.defaults.write_text(json.dumps({"agent": "d.agent-two:1", "capability": "d.capability-two:1"}))
+
+    def write(self, kind, identity, revision, **fields):
+        name = f"{identity}-v{revision}.json"
+        record = {"type": kind, "identity": identity, "revision": revision, "data": {}, **fields}
+        (self.catalog / name).write_text(json.dumps(record))
+        self.types[kind].append(name)
+
+    def sources(self):
+        manifest = json.loads((self.catalog / "manifest.json").read_text())
+        return {f"{s['identity']}:{s['revision']}": s for names in manifest["types"].values()
+                for s in (json.loads((self.catalog / n).read_text()) for n in names)}
+
+    def problems(self, extra=()):
+        try:
+            check.check_role_coverage([*self.sources().values(), *extra], set(), COVERAGE)
+        except ValueError as error:
+            return str(error)
+        return ""
+
+    def test_cover_repairs_what_the_check_refuses(self):
+        before = self.problems()
+        self.assertIn("d.agent-two:1 carries d.skill-filing:1", before)
+        self.assertIn("d.agent-two:1 carries t-read:-", before)
+        self.assertIn("d.agent-late:1", before)
+        self.assertNotIn("d.agent-one:", before)
+        self.assertNotIn("auditor", before)
+        cascade.cover(self.catalog, COVERAGE, [self.defaults], False)
+        self.assertEqual(self.problems(), "")
+        now = self.sources()
+        self.assertEqual(now["d.capability-two:2"]["skills"], ["d.skill-filing:2", "d.skill-other:1"])
+        self.assertEqual(now["d.capability-two:2"]["tools"], ["t-write:1", "t-read:3"])
+        self.assertEqual(now["d.capability-two:2"]["permission"], "kept")
+        self.assertEqual(now["d.capability-two:1"]["skills"], ["d.skill-filing:1", "d.skill-other:1"])
+        self.assertEqual(now["d.agent-late:2"]["capability_ref"], "d.capability-late:2")
+        self.assertNotIn("d.capability-late:3", now)
+        self.assertNotIn("d.agent-one:2", now)
+        self.assertNotIn("d.agent-auditor-one:2", now)
+        self.assertEqual(json.loads(self.defaults.read_text()),
+                         {"agent": "d.agent-two:2", "capability": "d.capability-two:2"})
+        size = len(now)
+        cascade.cover(self.catalog, COVERAGE, [], False)
+        self.assertEqual(len(self.sources()), size)
+
+    def test_a_workflow_step_names_only_skills_every_combination_carries(self):
+        cascade.cover(self.catalog, COVERAGE, [], False)
+        step = {"key": "file", "executor": {"role_ref": "d.role-clerk:1"}, "required_skill_refs": ["d.skill-other:1"]}
+        workflow = {"type": "workflow", "identity": "d.workflow", "revision": 1, "data": {"steps": [step]}}
+        self.assertIn("d.agent-late lacks ['d.skill-other:1']", self.problems([workflow]))
+
+
+if __name__ == "__main__":
+    unittest.main()
