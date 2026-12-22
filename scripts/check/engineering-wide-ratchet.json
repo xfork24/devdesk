@@ -4,7 +4,7 @@
   "crates/adapters/src/domain_packages/storage.rs": 4,
   "crates/adapters/src/extensions/core_workspace.rs": 1,
   "crates/adapters/src/harness/docker.rs": 2,
-  "crates/adapters/src/harness/runtime_workers.rs": 6,
+  "crates/adapters/src/harness/runtime_workers.rs": 5,
   "crates/adapters/src/lifecycle/domain_work_purge.rs": 1,
   "crates/adapters/src/lifecycle/feature_pack/archive.rs": 3,
   "crates/adapters/src/lifecycle/feature_pack/retirement.rs": 4,

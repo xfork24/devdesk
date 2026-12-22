@@ -162,6 +162,18 @@ pub enum ExtensionReconcileOutcome {
     Unknown(String),
 }
 
+/// What an Agent container really offers, as the Host is about to start it.
+pub struct EnvironmentFacts<'a> {
+    /// The mounted workspace, or none when the session received no files.
+    pub workspace: Option<&'a FrozenResourceLease>,
+    /// The Agent has a command shell.
+    pub shell: bool,
+    /// Its commands can create files outside the workspace.
+    pub temporary_files: bool,
+    /// Guidance `prepare_private_scratch` returned for this session.
+    pub private_scratch: Option<&'a str>,
+}
+
 /// Executable L1 host extension contract.
 pub trait PlatformExtension: Send + Sync {
     /// Stable extension identifier (for example `"sample.workspace"` or `"core.workspace"`).
@@ -169,6 +181,12 @@ pub trait PlatformExtension: Send + Sync {
 
     /// Extension group descriptors to publish into `PlatformRegistry`.
     fn descriptors(&self) -> Vec<ExtensionDescriptor>;
+
+    /// Statements about a session's environment in this extension's own terms,
+    /// keyed by subject. The kernel never words them.
+    fn describe_environment(&self, _facts: &EnvironmentFacts<'_>) -> Vec<(&'static str, Value)> {
+        Vec::new()
+    }
 
     /// Identifies the approved executable behind a persisted platform intent.
     fn execution_revision(&self) -> Option<&str> {

@@ -34,28 +34,6 @@ pub(super) fn command(session: &str, connection: &ModelConnection, model: &str) 
     .collect()
 }
 
-// Pi advertises its four built-ins by default, even when the frozen
-// extension will reject every edit, write and shell call. Keep the extension
-// authoritative on each call, including reads of a specific path.
-pub(super) fn read_only_tools(policy: &ToolPermission, definitions: &[Value]) -> Vec<String> {
-    let mut names = Vec::new();
-    let read = match policy {
-        ToolPermission::AllAvailable => true,
-        ToolPermission::Restricted { allow, deny } => {
-            allow.iter().any(|name| name == "read") && !deny.iter().any(|name| name == "read")
-        }
-    };
-    if read {
-        names.push("read");
-    }
-    names.extend(definitions.iter().filter_map(|tool| tool["name"].as_str()));
-    if names.is_empty() {
-        vec!["--no-tools".into()]
-    } else {
-        vec!["--tools".into(), names.join(",")]
-    }
-}
-
 fn initial_state(wire: &mut JsonlProcess) -> Result<Value> {
     // Pi sends the policy notification before get_state replies. Keep these
     // frames for validation, unlike ACP session/load's replay-only history.
@@ -592,27 +570,6 @@ fn reply(worker: &mut Worker, id: &str, method: &str, value: Option<String>) -> 
 mod tests {
     use super::*;
     use std::time::Duration;
-
-    #[test]
-    fn read_only_advertisement_preserves_bridged_tools_and_read_denials() {
-        let tools = [
-            json!({"name":"devdesk_spec_lint"}),
-            json!({"name":"devdesk_material_process"}),
-        ];
-        assert_eq!(
-            read_only_tools(&ToolPermission::AllAvailable, &tools),
-            ["--tools", "read,devdesk_spec_lint,devdesk_material_process"]
-        );
-        let denied = ToolPermission::Restricted {
-            allow: vec!["read".into()],
-            deny: vec!["read".into()],
-        };
-        assert_eq!(
-            read_only_tools(&denied, &tools),
-            ["--tools", "devdesk_spec_lint,devdesk_material_process"]
-        );
-        assert_eq!(read_only_tools(&denied, &[]), ["--no-tools"]);
-    }
 
     #[test]
     fn policy_notification_before_state_is_required_and_preserved() {

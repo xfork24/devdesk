@@ -20,6 +20,7 @@ mod bridge;
 mod contract;
 mod dsh;
 pub(crate) mod egress;
+mod environment;
 pub use egress::register_control_plane;
 mod pi;
 mod protocol;
@@ -28,6 +29,7 @@ mod routing;
 mod runtime_workers;
 mod startup;
 mod stop_fence;
+mod tool_visibility;
 mod worker;
 mod workspace;
 

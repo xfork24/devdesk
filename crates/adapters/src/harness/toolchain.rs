@@ -129,6 +129,36 @@ pub(crate) fn domain_sdk(meta: &Path) -> Result<Option<DomainSdkMount>> {
     }))
 }
 
+/// Where the SDK is in this container, for the Agent's context.
+pub(super) fn describe(mount: Option<&DomainSdkMount>, shell: bool) -> Value {
+    let Some(mount) = mount else {
+        return json!({
+            "available":false,
+            "rule":"This session has no domain SDK. Do not download one; say which checks were not run.",
+        });
+    };
+    let beside = |name: &str| {
+        mount
+            .mounts
+            .iter()
+            .find(|(_, target)| target == &format!("{TOOLCHAIN_ROOT}/{name}"))
+            .map(|(_, target)| target.clone())
+            .unwrap_or_else(|| format!("{}/{name}", mount.sdk_target))
+    };
+    let mut described = json!({
+        "available":true,
+        "path":mount.sdk_target,
+        "schemas":beside("schemas"),
+        "testing_module":format!("{}/testing.mjs", mount.sdk_target),
+        "access":"read_only",
+        "rule":"The SDK is already installed offline and is the version the platform's own checks use. No package registry serves it: never run npm install, npx or another download for it. Import its test helpers through the DEVDESK_SDK_TESTING environment variable.",
+    });
+    if shell {
+        described["command"] = json!("devdesk-domain");
+    }
+    described
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

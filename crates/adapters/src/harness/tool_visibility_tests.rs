@@ -1,0 +1,264 @@
+use super::*;
+use FilesystemPermission::{FullAccess, ReadOnly};
+
+fn permissions(
+    provider: HarnessProvider,
+    filesystem: FilesystemPermission,
+    writable: &[&str],
+    tools: ToolPermission,
+    network: NetworkPermission,
+) -> ExecutionPermissions {
+    let layer = |filesystem, tools, network| ResolvedPermission {
+        reference: PermissionRef {
+            revision_id: "fixture".into(),
+        },
+        policy: PermissionPolicy {
+            filesystem,
+            network,
+            tools,
+        },
+        sources: vec![],
+    };
+    crate::permissions::compile_resolved_permissions(
+        provider,
+        ExecutionScope {
+            work_type: WorkType::Workflow,
+            writable_paths: writable.iter().map(|p| (*p).to_owned()).collect(),
+            read_only_paths: vec![],
+        },
+        layer(filesystem, tools, network),
+        layer(
+            FullAccess,
+            ToolPermission::AllAvailable,
+            NetworkPermission::Enabled,
+        ),
+        ApprovalPolicy::Never,
+    )
+    .unwrap()
+}
+
+fn scoped() -> FilesystemPermission {
+    FilesystemPermission::Scoped {
+        rules: vec![
+            PathPermission {
+                path: "/".into(),
+                access: FileAccess::Read,
+            },
+            PathPermission {
+                path: "/work/src".into(),
+                access: FileAccess::ReadWrite,
+            },
+        ],
+    }
+}
+
+fn plain(provider: HarnessProvider, mode: &str) -> ExecutionPermissions {
+    let (filesystem, writable): (_, &[&str]) = match mode {
+        "read_only" => (ReadOnly, &[]),
+        "scoped_write" => (scoped(), &["src"]),
+        "full" => (FullAccess, &["."]),
+        _ => unreachable!(),
+    };
+    permissions(
+        provider,
+        filesystem,
+        writable,
+        ToolPermission::AllAvailable,
+        NetworkPermission::Enabled,
+    )
+}
+
+fn unavailable(view: &ToolView, p: &ExecutionPermissions) -> Vec<String> {
+    view.describe(p, &[])["unavailable_native_tools"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// Per Harness and mode: the tools left, the launch configuration that carries
+/// them, and the tools only the context can take away.
+#[test]
+fn every_harness_shows_what_the_frozen_permission_allows() {
+    let bridged = [json!({"name":"devdesk_spec_lint"})];
+    let read = ["read", "glob", "grep"];
+    for (mode, writes, shell) in [
+        ("read_only", false, false),
+        ("scoped_write", true, false),
+        ("full", true, true),
+    ] {
+        let p = plain(HarnessProvider::Pi, mode);
+        let view = derive(HarnessProvider::Pi, &p);
+        let expected = match mode {
+            "read_only" => "read,devdesk_spec_lint",
+            "scoped_write" => "read,edit,write,devdesk_spec_lint",
+            _ => "read,bash,edit,write,devdesk_spec_lint",
+        };
+        assert_eq!(view.pi_arguments(&bridged), ["--tools", expected], "{mode}");
+        assert!(unavailable(&view, &p).is_empty());
+
+        let p = plain(HarnessProvider::Opencode, mode);
+        let view = derive(HarnessProvider::Opencode, &p);
+        let denied: Vec<String> = view
+            .opencode_permissions()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| {
+                assert_eq!(
+                    (&rule["resource"], &rule["effect"]),
+                    (&json!("*"), &json!("deny"))
+                );
+                rule["action"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        assert!(read.iter().all(|name| view.allowed.contains(name)));
+        assert_eq!(denied.contains(&"edit".into()), !writes, "{mode}");
+        assert_eq!(denied.contains(&"shell".into()), !shell, "{mode}");
+        assert!(denied.contains(&"webfetch".into()) && denied.contains(&"subagent".into()));
+        assert!(!denied.iter().any(|action| read.contains(&action.as_str())));
+        // The script tool stays in the list, and so does patch beside edit.
+        assert_eq!(
+            unavailable(&view, &p),
+            if writes {
+                vec!["execute", "patch"]
+            } else {
+                vec!["execute"]
+            }
+        );
+
+        let p = plain(HarnessProvider::Dsh, mode);
+        let view = derive(HarnessProvider::Dsh, &p);
+        let rows = view.dsh_rows();
+        if writes {
+            assert_eq!(rows, "", "{mode}");
+        } else {
+            assert_eq!(
+                rows,
+                "- id: tool-fs\n  config:\n    read: true\n    readImage: true\n    write: false\n    edit: false\n    applyPatch: false\n"
+            );
+        }
+        // Its commands run in the provider's own sandbox in every mode.
+        assert!(view.allows_shell() && unavailable(&view, &p).is_empty());
+
+        let p = plain(HarnessProvider::Zcode, mode);
+        let view = derive(HarnessProvider::Zcode, &p);
+        let config = view.zcode_permission();
+        let mut allowed = vec!["Read", "Glob", "Grep", "LS"];
+        if writes {
+            allowed.extend(["Write", "Edit", "MultiEdit"]);
+        }
+        if shell {
+            allowed.extend(["Bash", "Shell"]);
+        }
+        assert_eq!(config["allowedTools"], json!(allowed), "{mode}");
+        let refused: Vec<String> =
+            serde_json::from_value(config["disallowedTools"].clone()).unwrap();
+        assert_eq!(refused.contains(&"Bash".into()), !shell);
+        let mut named = unavailable(&view, &p);
+        assert!(refused.contains(&"Task".into()));
+        let mut sorted: Vec<String> = refused.into_iter().filter(|name| name != "Task").collect();
+        named.sort();
+        sorted.sort();
+        assert_eq!(named, sorted, "a tool that stays visible is named: {mode}");
+
+        let p = plain(HarnessProvider::Mcode, mode);
+        let view = derive(HarnessProvider::Mcode, &p);
+        let named = unavailable(&view, &p);
+        assert_eq!(named.contains(&"write".into()), !writes, "{mode}");
+        assert_eq!(named.contains(&"bash".into()), !shell, "{mode}");
+        assert!(named.contains(&"web_fetch".into()));
+
+        let p = plain(HarnessProvider::Codex, mode);
+        let view = derive(HarnessProvider::Codex, &p);
+        let expected: Vec<String> = if writes {
+            vec![]
+        } else {
+            vec!["apply_patch".into()]
+        };
+        assert_eq!(unavailable(&view, &p), expected, "{mode}");
+        assert!(view.allows_shell());
+        assert_eq!(view.describe(&p, &[])["shell_scope"].is_string(), !writes);
+    }
+}
+
+#[test]
+fn named_grants_and_offline_tools_narrow_the_same_way() {
+    let only = |allow: &[&str], deny: &[&str]| ToolPermission::Restricted {
+        allow: allow.iter().map(|s| (*s).to_owned()).collect(),
+        deny: deny.iter().map(|s| (*s).to_owned()).collect(),
+    };
+    let restricted = |provider, tools| {
+        let p = permissions(provider, ReadOnly, &[], tools, NetworkPermission::Enabled);
+        derive(provider, &p)
+    };
+    let pi = restricted(HarnessProvider::Pi, only(&["read"], &["read"]));
+    assert_eq!(pi.pi_arguments(&[]), ["--no-tools"]);
+    assert_eq!(
+        pi.pi_arguments(&[json!({"name":"devdesk_spec_lint"})]),
+        ["--tools", "devdesk_spec_lint"]
+    );
+    let zcode = restricted(HarnessProvider::Zcode, only(&["read"], &[]));
+    assert_eq!(zcode.zcode_permission()["allowedTools"], json!(["Read"]));
+    let dsh = restricted(HarnessProvider::Dsh, only(&["read", "glob"], &[]));
+    let rows = dsh.dsh_rows();
+    assert!(rows.contains("- id: tool-bash\n  disabled: true\n"));
+    assert!(rows.contains("readImage: false"));
+    // One row registers both searches, so the refused one is named instead.
+    assert!(!rows.contains("tool-fs-search"));
+    assert!(!dsh.hidden("grep"));
+
+    let p = permissions(
+        HarnessProvider::Dsh,
+        ReadOnly,
+        &[],
+        only(&["bash", "ask_user_question"], &[]),
+        NetworkPermission::Disabled,
+    );
+    let offline = derive(HarnessProvider::Dsh, &p);
+    assert_eq!(offline.allowed, ["bash", "ask_user_question"]);
+    assert_eq!(unavailable(&offline, &p), ["exit_plan_mode"]);
+}
+
+/// The table answers as the shipped policy scripts do. A tool the script would
+/// let through on a granted path is allowed here, and no other.
+#[test]
+fn the_derivation_agrees_with_the_shipped_call_policies() {
+    for (provider, script) in [
+        (HarnessProvider::Opencode, "acp/tool-policy.mjs"),
+        (HarnessProvider::Mcode, "acp/tool-policy.mjs"),
+        (HarnessProvider::Zcode, "zcode/tool-policy.mjs"),
+    ] {
+        let module = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../permissions/backends")
+            .join(script);
+        for mode in ["read_only", "scoped_write", "full"] {
+            let p = plain(provider, mode);
+            let view = derive(provider, &p);
+            for (name, _) in native(provider) {
+                let output = std::process::Command::new("node")
+                    .args([
+                        "--input-type=module",
+                        "-e",
+                        "const {permitted}=await import(process.argv[1]);const p=JSON.parse(process.argv[2]);process.stdout.write(String(permitted(p,process.argv[3],{path:'/work/src/a',command:'x'})))",
+                    ])
+                    .arg(format!("file://{}", module.display()))
+                    .arg(serde_json::to_string(&p).unwrap())
+                    .arg(name)
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(
+                    String::from_utf8_lossy(&output.stdout),
+                    view.allows(name).to_string(),
+                    "{provider:?} {mode} {name}"
+                );
+            }
+        }
+    }
+}
