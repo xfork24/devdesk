@@ -136,3 +136,33 @@ fn a_finished_release_job_skips_the_workflow_recovery_read() {
         assert!(!finished(&json!({"state": state})));
     }
 }
+
+#[test]
+fn service_handover_carries_only_bound_download_and_discovery_facts() {
+    let mut job = receipt();
+    job["installed_digest"] = json!("b".repeat(64));
+    job["candidate"]["plan"] = json!({"kind":"service","service":"target.read","version":1,
+        "first":{"expected":{"rows":["private"],"sequence":1}}});
+    job["first"] = json!({"request_id":"r","root":"r","entity":"r","service":"target.read","version":1,
+    "received_at":16,"verified_at":18,"sha256":"a".repeat(64),"result_sha256":"a".repeat(64),
+    "digest":"b".repeat(64),"downloads":[
+        {"request_id":"r","sha256":"c".repeat(64),"at":17,"result":"a".repeat(64),"owner":"private"},
+        {"request_id":"other","sha256":"d".repeat(64),"at":17,"result":"a".repeat(64)}
+    ]});
+    job["discovery"] = json!({"owner":"private","at":19,"digest":"b".repeat(64)});
+    let status = controller_projection("flow", "release", &job).unwrap();
+    assert_eq!(status["first"]["downloads"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        status["first"]["matched_signed_fields"],
+        json!(["rows", "sequence"])
+    );
+    assert_eq!(status["discovery"]["at"], 19);
+    assert!(!status.to_string().contains("private"));
+    job["discovery"]["digest"] = json!("old");
+    assert!(
+        controller_projection("flow", "release", &job)
+            .unwrap()
+            .get("discovery")
+            .is_none()
+    );
+}

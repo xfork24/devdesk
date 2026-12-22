@@ -67,6 +67,26 @@ class FormFrameTests(unittest.TestCase):
 
 
 class TrialFiles(unittest.TestCase):
+    def test_columns_are_verified_on_download_independently_of_the_writer(self):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from service_trial import verify_headers
+
+        def output(row):
+            book = Workbook()
+            sheet = book.active
+            sheet.append(row)
+            buf = BytesIO()
+            book.save(buf)
+            return buf.getvalue()
+
+        headers = [{"sheet": "Sheet", "start": "A1", "width": 2,
+                    "sha256": digest('["姓名","编号"]'.encode())}]
+        self.assertEqual(verify_headers(output(["姓名", "编号"]), "check.xlsx", headers), 2)
+        for row in [["编号", "姓名"], ["A", "001"], ["姓名", "=1"]]:
+            with self.assertRaises(Invalid):
+                verify_headers(output(row), "check.xlsx", headers)
+
     def test_dual_mode_selects_interaction_only_for_signed_answers(self):
         modes = ["none", "interactive"]
         sample = {"responses": [{"role": "requester"}]}
@@ -164,13 +184,16 @@ class TrialFiles(unittest.TestCase):
         self.assertEqual(check()["ocr"], {"matched": 1, "total": 2, "unflagged_errors": 0})
         self.assertEqual(check()["expected"]["rows"], rows("correct"))
         self.assertEqual(check()["actual"]["rows"], rows("misread"))
+        self.row["result"] = {**result, "rows": rows("")}
+        self.assertEqual(check()["ocr"]["matched"], 1)
+        self.row["result"] = result
         with self.assertRaises(Invalid):
             check(False)
         with self.assertRaises(Invalid):
             check(kind="positive")
         with self.assertRaises(Invalid):
             check(expected={**expected, "sequence": 2})
-        for field, bad in [("pending", []), ("rows", []), ("rows", rows("")),
+        for field, bad in [("pending", []), ("rows", []), ("rows", rows(None)),
                            ("confidence", result["confidence"] * 2)]:
             with self.subTest(field=field), self.assertRaises(Invalid):
                 self.row["result"] = {**result, field: bad}

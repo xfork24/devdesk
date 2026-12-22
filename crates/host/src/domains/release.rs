@@ -1521,6 +1521,47 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
             )?;
             view["first"] = json!({"root":first["root"], "entity":first["entity"], "sha256":first["sha256"],
                 "received_at":first["received_at"],"verified_at":first["verified_at"]});
+            // verify_first checks every signed field and each download, then
+            // the original requester must rediscover the published digest.
+            // Carry those facts, never the requester, grants or field values.
+            if job["candidate"]["plan"]["kind"] == "service"
+                && first["digest"].is_string()
+                && first["digest"] == job["installed_digest"]
+                && first["request_id"].is_string()
+                && first["request_id"] == first["root"]
+                && first["service"] == job["candidate"]["plan"]["service"]
+                && first["version"] == job["candidate"]["plan"]["version"]
+            {
+                let out = &mut view["first"];
+                out["request_id"] = first["request_id"].clone();
+                out["result_sha256"] = first["result_sha256"].clone();
+                out["downloads"] = Value::Array(
+                    first["downloads"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|d| {
+                            d["request_id"] == first["request_id"]
+                                && d["sha256"].as_str().is_some_and(is_digest)
+                                && d["result"] == first["result_sha256"]
+                                && d["at"].is_u64()
+                        })
+                        .map(|d| json!({"sha256":d["sha256"],"at":d["at"]}))
+                        .collect(),
+                );
+                if let Some(expected) = job["candidate"]["plan"]["first"]["expected"].as_object() {
+                    out["matched_signed_fields"] = json!(expected.keys().collect::<Vec<_>>());
+                    out["signed_expected_sha256"] = json!(configuration_hash(expected));
+                }
+                if job["discovery"]["digest"] == first["digest"] && job["discovery"]["at"].is_u64()
+                {
+                    view["discovery"] =
+                        json!({"digest":job["discovery"]["digest"],"at":job["discovery"]["at"]});
+                    view["verification_guidance"] = json!(
+                        "平台逐项核对原提交身份、原件摘要、模式、签署首单 expected 中的字段和所有最终文件取件摘要。matched_signed_fields 列明实际与已签值逐项相等的字段。请对照已签首单核验，并将 downloads 与同归档工作簿验收摘要比对。discovery 是原试点账号在正式目录发现该版本的回执。勿索取其他项目的原件、重复办理或重发。"
+                    );
+                }
+            }
             json!(
                 "首单结果已核验并完成交接。原不可变发布意图仍为 approved，以本条同一 release_id 的 handed_over 为交接凭证。核对原输出后接纳尚待验收的发布步骤并按原计划完成流程。不得重复发布或再次索取取件确认。"
             )

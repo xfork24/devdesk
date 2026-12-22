@@ -1,13 +1,65 @@
 """Exercise an untrusted service through an isolated Host, with no admin cookie."""
 
+import base64
+import io
 import json
+import os
+import subprocess
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from uuid import uuid4
 
-from inputs import Invalid, digest, get_input, require
+from inputs import Invalid, digest, get_input, require, workbook
+from openpyxl.utils.cell import coordinate_to_tuple
+
+
+def verify_headers(data, name, headers):
+    """Compare downloaded cells against the original area declarations."""
+    book = workbook(data, name)
+    try:
+        for entry in headers:
+            sheet = entry["sheet"]
+            require(sheet in book.sheetnames, "下载文件缺少约定工作表", sheet)
+            row, col = coordinate_to_tuple(entry["start"])
+            cells = [book[sheet].cell(row, col + i) for i in range(entry["width"])]
+            require(all(cell.data_type == "s" for cell in cells), "表头必须为文本", sheet)
+            raw = json.dumps([cell.value for cell in cells], ensure_ascii=False, separators=(",", ":"))
+            require(digest(raw.encode()) == entry["sha256"], "下载文件与声明的表头或列顺序不同", sheet)
+        return sum(entry["width"] for entry in headers)
+    finally:
+        book.close()
+
+
+def review_page(row, sample, described):
+    """Opt-in trusted browser probe. No grant or signed answer is sent to the page."""
+    task, files = row["interaction"], sample.get("files", [])
+    data = task.get("data") or {}
+    if not (os.environ.get("DEVDESK_TRIAL_WEB_ROOT") and len(files) == 1
+            and len(data.get("rows") or []) == 1 and isinstance(data.get("cells"), list)
+            and isinstance(data.get("keys"), list) and "confirm" in task.get("actions", [])
+            and all(isinstance(c, dict) and c.get("box") for c in data["cells"])):
+        return None
+    inputs = [f for f in row["files"] if f["kind"] == "input"]
+    if len(inputs) != 1 or inputs[0].get("media_type") != "image/png":
+        return None
+    _, content = get_input(files[0])
+    require(digest(content) == inputs[0]["sha256"], "工作台预览与提交图片不符")
+    payload = {
+        "item": {"request_id": row["request_id"], "interaction": task, "files": inputs},
+        "preview": {"file_id": inputs[0]["file_id"], "data": base64.b64encode(content).decode()},
+        "ui": described.get("ui"), "contract": described, "input": sample["input"],
+    }
+    try:
+        result = subprocess.run(
+            ["node", str(Path(__file__).with_name("trial-records.mjs"))],
+            input=json.dumps(payload).encode(), capture_output=True, timeout=30, check=True,
+        )
+        return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise Invalid("工作台复核失败，检查浏览器配置、原图区域、待确认格与预填回传", "interaction.data") from None
 
 
 def trial_mode(sample, modes):
@@ -94,7 +146,7 @@ def ocr_score(actual, expected, files):
         if type(index) is not int or type(file) is not int or not 0 <= file < files:
             return None
         for key, value in values.items():
-            if (index, key) in fields or not all(isinstance(v, str) and v.strip() for v in (value, wanted[key])):
+            if (index, key) in fields or not isinstance(value, str) or not isinstance(wanted[key], str):
                 return None
             fields[index, key] = (file, value == wanted[key])
     cells = actual.get("confidence", actual.get("cells"))
@@ -253,6 +305,25 @@ class ServiceClient:
             "file_id"
         ]
 
+    def verify_downloads(self, request_id, row, stage, checks):
+        for fact in row.get("trial_materials", []):
+            if fact["operation"] != "sheet_write":
+                continue
+            for file in row["files"]:
+                if file["kind"] == "input" or file["sha256"] != fact["sha256"]:
+                    continue
+                if stage == "final" and file["kind"] != "final":
+                    continue
+                if any(c["stage"] == stage and c["sha256"] == file["sha256"] for c in checks):
+                    continue
+                query = urllib.parse.urlencode({**self.scope, "request_id": request_id,
+                    "file_id": file["file_id"], "revision": file["revision"]})
+                self.operations.append("service.file")
+                data = self.request("/service/file?" + query)
+                require(len(data) == file["size"] and digest(data) == file["sha256"], "工作簿下载内容不符")
+                count = verify_headers(data, file["name"], fact["headers"])
+                checks.append({"stage": stage, "sha256": file["sha256"], "verified_header_cells": count})
+
     def collect(self, request_id, result, expected, capture):
         actual = dict(result["result"])
         for key, value in expected.items():
@@ -318,7 +389,7 @@ class ServiceClient:
         )
         request_id = created["request_id"]
         until = time.monotonic() + timeout
-        interactions = []
+        interactions, downloads = [], []
         replies = list(sample.get("responses", []))
         while True:
             row = self.call("get", request_id=request_id)
@@ -326,6 +397,7 @@ class ServiceClient:
                 break
             if row["status"] == "waiting_interaction":
                 task = row["interaction"]
+                self.verify_downloads(request_id, row, "draft", downloads)
                 cells = page_cell_problems(task.get("data"), len(sample.get("files", [])))
                 require(not cells, "试装交互的图片或单元格定位不符：" + "；".join(cells[:3]))
                 require(
@@ -346,11 +418,15 @@ class ServiceClient:
                 if isinstance(data.get("rows"), list):
                     interactions.append({
                         "action": response["action"], "role": task["role"],
+                        "interaction_id": task["interaction_id"],
                         "empty_corrections": response["answer"] == {"values": {}},
                         "rows_match_expected": data["rows"] == sample["expected"].get("rows"),
                         "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
                         "pending": len(data["keys"]) if isinstance(data.get("keys"), list) else None,
                     })
+                    view = review_page(row, sample, described)
+                    if view:
+                        interactions[-1]["workbench"] = view
                 # Owner-bound interactions must use the exact submitting grant.
                 responder = self if task["role"] == "requester" else ServiceClient(
                     admin, self.target, self.scope, task["role"]
@@ -430,8 +506,20 @@ class ServiceClient:
                         expected[key] = value
             cells = page_cell_problems(row["result"], len(sample.get("files", [])))
             require(not cells, "试装结果的图片或单元格定位不符：" + "；".join(cells[:3]))
+            evidence["input_sha256"] = [f["sha256"] for f in row["files"] if f["kind"] == "input" and "sha256" in f]
             if interactions:
+                answers = {d["interaction_id"]: d for d in row.get("decisions", [])}
+                for trace in interactions:
+                    if answer := answers.get(trace["interaction_id"]):
+                        trace["answered_at"] = answer["at"]
+                        trace["answer_digest"] = answer.get("answer_digest")
                 evidence["interactions"] = interactions
+            recognition = [f for f in row.get("trial_materials", []) if f["operation"] == "recognize"]
+            if recognition:
+                evidence["recognition"] = recognition
+            self.verify_downloads(request_id, row, "final", downloads)
+            if downloads:
+                evidence["workbooks"] = downloads
             # An operator may request aggregate scoring on an isolated private
             # OCR draft. Public contracts and final files always compare exactly.
             if (review_ocr and sample["kind"] == "holdout" and args["interaction_mode"] == "none"
@@ -471,6 +559,40 @@ def first_file_digests(row, expected):
     return extra
 
 
+def scaled_public_check(admin, domain, epoch, target, primary, sample, timeout, percent):
+    """An operator-enabled diagnostic on a public sample, outside the signed sequence."""
+    from PIL import Image
+
+    source = sample["files"][0]
+    name, data = get_input(source)
+    if not name.lower().endswith(".png"):
+        return None
+    with Image.open(io.BytesIO(data)) as image:
+        if image.format != "PNG" or image.width * image.height > 24000000:
+            return None
+        size = tuple(max(1, round(n * percent / 100)) for n in image.size)
+        output = io.BytesIO()
+        image.resize(size, Image.Resampling.LANCZOS).save(output, format="PNG")
+    raw = output.getvalue()
+    project = admin.call(
+        "domain.project.create", epoch=epoch, domain_id=domain,
+        title="公开样本缩放复核", command_id=uuid4().hex,
+    )["id"]
+    scope = {"project_id": project, "service": primary[0], "version": primary[1]}
+    require(admin.call("service.publish", **scope, enabled=True)["digest"] == target, "公开缩放试装版本不符")
+    case = {
+        "kind": "regression", "interaction_mode": "none", "input": sample["input"],
+        "files": [{"name": name, "sha256": digest(raw), "content_base64": base64.b64encode(raw).decode()}],
+        "expected": {},
+    }
+    result = ServiceClient(admin, target, scope).exercise(None, case, None, timeout=timeout)
+    score = ocr_score(result["actual"], sample["expected"], 1)
+    require(score is not None, "缩放后无法核对字段、原图位置或待确认格")
+    return {"project": project, "request_id": result["request_id"], "source_sha256": digest(data),
+            "input_sha256": digest(raw), "scale_percent": percent, "ocr": score,
+            "recognition": result.get("recognition"), "workbooks": result.get("workbooks")}
+
+
 def run_services(admin, manifest, verification, archive_digest, epoch, capture, *, review_ocr=False):
     domain = manifest["id"]
     primary = (verification["service"], verification["version"])
@@ -504,7 +626,7 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture, 
     )["id"]
     services = {}
     cases = []
-    for sample in verification["cases"]:
+    for pos, sample in enumerate(verification["cases"]):
         entry = sample.get("entry", verification)
         key = (entry["service"], entry["version"])
         if key not in services:
@@ -532,6 +654,21 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture, 
                     ),
                 )
             )
+            # Exercise persistence without another submission. Reissue the same
+            # requester identity and resume the signed sequence after restart.
+            if (sample["kind"] == "positive" and hasattr(admin, "restart")
+                    and "sequence" in sample["expected"]
+                    and any(later["kind"] == "regression" and "sequence" in later["expected"]
+                            for later in verification["cases"][pos + 1:])):
+                previous = cases[-1]
+                admin = admin.restart()
+                services = {k: ServiceClient(admin, archive_digest, v.scope) for k, v in services.items()}
+                saved = services[key].call("get", request_id=previous["request_id"])
+                require(saved["status"] == "completed" and saved["digest"] == archive_digest
+                        and saved["result"]["sequence"] == previous["actual"]["sequence"]
+                        and saved["result"].get("rows") == previous["actual"].get("rows"),
+                        "重启后无法核对原请求、序号或记录")
+                previous["restart_verified"] = True
         except Invalid as error:
             # Name the public case, so the implementer can find it in the signed criteria.
             label = sample.get("name") or f'第 {len(cases) + 1} 条用例'
@@ -541,6 +678,26 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture, 
                 error.details.get("code", "invalid_material"),
             ) from None
     require(primary in services, "没有实际调用签署服务")
+    # Only a public positive/regression pair already signed for both modes
+    # authorizes this shape of comparison. Never derive it from private inputs.
+    scale = os.environ.get("DEVDESK_TRIAL_OCR_SCALE_PERCENT")
+    if scale and capture is not None:
+        require(scale.isdecimal() and 50 <= int(scale) < 100, "公开缩放比例应为 50 到 99 的整数")
+        for case, sample in zip(cases, verification["cases"]):
+            if (case["kind"] == "regression" and case["interaction_mode"] == "none"
+                    and (case["service"], case["version"]) == primary
+                    and case.get("recognition") and len(case.get("input_sha256", [])) == 1
+                    and case["actual"].get("status") == "draft"
+                    and ocr_score(case["actual"], case["expected"], 1) is not None
+                    and any(c["kind"] == "positive" and c["service"] == primary[0]
+                            and c["version"] == primary[1] and c["input"] == case["input"]
+                            and c.get("input_sha256") == case["input_sha256"]
+                            and c["expected"].get("rows") == case["expected"].get("rows") for c in cases)):
+                proof = scaled_public_check(admin, domain, epoch, archive_digest, primary, sample,
+                                            trial_seconds(manifest, primary), int(scale))
+                if proof:
+                    case["scaled_public"] = proof
+                break
     return {
         "domain": {"id": domain, "version": manifest["version"]},
         "defaults": {},

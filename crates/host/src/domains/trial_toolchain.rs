@@ -97,8 +97,42 @@ fn runner_digest(sdk: &Path) -> Result<String> {
         .find(|p| p.is_dir())
         .ok_or_else(|| storage("SDK 缺少 schemas"))?;
     collect(&schemas, "schemas", &mut files)?;
+    if let Some(web) = std::env::var_os("DEVDESK_TRIAL_WEB_ROOT") {
+        let web = Path::new(&web);
+        let browser = std::env::var_os("DEVDESK_TRIAL_BROWSER_BIN")
+            .ok_or_else(|| storage("工作台试装需要指定浏览器"))?;
+        if !web.is_absolute() || !Path::new(&browser).is_absolute() {
+            return Err(storage("工作台试装需要绝对路径"));
+        }
+        for key in [
+            "src/kit/ServiceViews.tsx",
+            "src/kit/ServiceWorkbench.tsx",
+            "src/kit/ServiceRequests.tsx",
+            "src/kit/service-view-data.ts",
+            "package.json",
+            "package-lock.json",
+        ] {
+            files.push((format!("web/{key}"), file_digest(&web.join(key))?));
+        }
+        files.push(("web/browser".into(), file_digest(Path::new(&browser))?));
+    }
+    if let Some(scale) = std::env::var_os("DEVDESK_TRIAL_OCR_SCALE_PERCENT") {
+        files.push(("ocr/scale".into(), scale.to_string_lossy().into_owned()));
+    }
     files.sort();
     Ok(configuration_hash(&files))
+}
+
+/// Only configuration from the trusted operator is forwarded, never package paths.
+pub(in crate::domains) fn browser_env() -> impl Iterator<Item = (&'static str, std::ffi::OsString)>
+{
+    [
+        "DEVDESK_TRIAL_WEB_ROOT",
+        "DEVDESK_TRIAL_BROWSER_BIN",
+        "DEVDESK_TRIAL_OCR_SCALE_PERCENT",
+    ]
+    .into_iter()
+    .filter_map(|k| std::env::var_os(k).map(|v| (k, v)))
 }
 
 /// The identity of the platform an isolated trial runs on right now.

@@ -1130,12 +1130,16 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                     }
                     plan.permission_locks
                         .insert(format!("{}:{}", workflow.id, step.key), permission_lock);
-                    require(
-                        step.required_skill_refs
-                            .iter()
-                            .all(|id| composition.skills.contains(id)),
-                        format!("{location}: Agent 缺少必需 Skill"),
-                    )?;
+                    for skill in &step.required_skill_refs {
+                        require(
+                            composition.skills.contains(skill),
+                            format!(
+                                "{}{location}: Agent {} 缺少必需 Skill {skill}",
+                                workflow.id, agent.id
+                            ),
+                        ).map_err(|error| error.with_context("missing_required_skill",
+                            json!({"workflow":workflow.id,"step":step.key,"agent":agent.id,"skill":skill})))?;
+                    }
                     require(
                         step.access.tool_refs.iter().all(|id| {
                             composition.tools.contains(id)

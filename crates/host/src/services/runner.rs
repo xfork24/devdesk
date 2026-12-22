@@ -389,6 +389,69 @@ pub(super) fn exposed(f: &Value) -> Value {
     reference["file_id"] = f["file_id"].clone();
     reference
 }
+// Only the disposable trial Host requests this projection. Do not expose
+// OCR text, credentials, prompts or billable effects on the service API.
+fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
+    match effect["operation"].as_str()? {
+        "recognize" => {
+            let mut engines = Vec::new();
+            for page in receipt["materials"].as_array()? {
+                for region in page["regions"].as_array().into_iter().flatten() {
+                    let Some(chosen) = region["candidates"].as_array().and_then(|items| {
+                        items.iter().find(|c| {
+                            c["request_id"].is_string() && c["request_id"] == region["request_id"]
+                        })
+                    }) else {
+                        continue;
+                    };
+                    let source = json!({"engine":chosen["engine"],"model":chosen["model"],"revision":chosen["revision"]});
+                    if !engines.contains(&source) {
+                        engines.push(source);
+                    }
+                }
+            }
+            Some(
+                json!({"operation":"recognize","command_id":receipt["command_id"],"engines":engines}),
+            )
+        }
+        "sheet_write" => {
+            let mut headers = Vec::new();
+            for sheet in effect["document"]["sheets"].as_array()? {
+                for area in sheet["ranges"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or(std::slice::from_ref(sheet))
+                {
+                    if let Some(columns) = area["columns"].as_array() {
+                        headers.push(json!({"sheet":sheet["name"],"start":area["start"].as_str().unwrap_or("A1"),
+                            "width":columns.len(),"sha256":hash(columns)}));
+                    }
+                }
+            }
+            if headers.is_empty() {
+                return None;
+            }
+            Some(
+                json!({"operation":"sheet_write","sha256":receipt["output"]["sha256"],"headers":headers}),
+            )
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn trial_material_uses_selected_engine_and_header_digest_only() {
+    let fact = trial_material(&json!({"operation":"recognize"}), &json!({"command_id":"op","materials":[{"regions":[
+        {"request_id":"y","candidates":[{"model":"unused","request_id":"x"},{"request_id":"y","model":"actual","text":"private"}]}
+    ]}]})).unwrap();
+    assert_eq!(fact["engines"][0]["model"], "actual");
+    assert!(!fact.to_string().contains("private"));
+    let sheet=trial_material(&json!({"operation":"sheet_write","document":{"sheets":[{"name":"sheet","columns":["private"]}]}}),&json!({"output":{"sha256":"file"}})).unwrap();
+    assert_eq!(sheet["headers"][0]["sha256"], hash(&json!(["private"])));
+    assert!(!sheet.to_string().contains("private"));
+}
+
 fn advance(
     app: &App,
     w: &Workspace,
@@ -583,6 +646,11 @@ fn advance(
         if matches!(kind,"business"|"workflow") && let Some(root)=receipt["execution_id"].as_str()
             && r["workflows"].as_array().is_some_and(|ids|ids.contains(&receipt["execution_id"])) {
             tx.put("workflow_owner",&hash(&(project,root)),&r["id"])?;
+        }
+        if kind=="material" && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
+            && let Some(fact)=trial_material(effect,&receipt) {
+            if r["trial_materials"].is_null(){r["trial_materials"]=json!([]);}
+            r["trial_materials"].as_array_mut().unwrap().push(fact);
         }
         r["receipt"]=receipt;
         r["step"]=json!(step+1);

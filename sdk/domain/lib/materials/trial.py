@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext, ExitStack
 from pathlib import Path
 from uuid import uuid4
 
@@ -100,9 +100,9 @@ class Client:
 
 
 @contextmanager
-def isolated_host(binary, *, web=None):
+def isolated_host(binary, *, web=None, directory=None):
     require(binary.is_absolute() and binary.is_file(), "需要已安装的 Host 可执行文件")
-    with tempfile.TemporaryDirectory(prefix="devdesk-trial-") as directory:
+    with (nullcontext(directory) if directory else tempfile.TemporaryDirectory(prefix="devdesk-trial-")) as directory:
         root = Path(directory)
         token = secrets.token_hex(32)
         env = {
@@ -111,6 +111,7 @@ def isolated_host(binary, *, web=None):
             "HOME": directory,
             "TMPDIR": directory,
             "DEVDESK_ACCESS_TOKEN": token,
+            "DEVDESK_ISOLATED_TRIAL": "1",
             "DEVDESK_SDK": str(SDK),
             "DEVDESK_PYTHON": sys.executable,
         }
@@ -171,6 +172,19 @@ def isolated_host(binary, *, web=None):
                 except subprocess.TimeoutExpired:
                     host.kill()
                     host.wait()
+
+
+@contextmanager
+def service_host(binary):
+    """A persistence case may restart only its own disposable Host."""
+    with tempfile.TemporaryDirectory(prefix="devdesk-trial-") as directory, ExitStack() as stack:
+        def start():
+            stack.close()
+            return stack.enter_context(isolated_host(binary, directory=directory))
+
+        client = start()
+        client.restart = start
+        yield client
 
 
 def trial(client, request):

@@ -9,7 +9,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from inputs import Invalid, digest, require
-from trial import isolated_host
+from trial import isolated_host, service_host
 
 
 def legacy_standard_page(archive, manifest, verification):
@@ -218,7 +218,8 @@ def run(request):
         capture = archive.parent / "products"
         capture.mkdir(mode=0o700)
     raw = archive.read_bytes()
-    with isolated_host(Path(request["host"])) as client:
+    launch = service_host if contract.get("kind") == "service" else isolated_host
+    with launch(Path(request["host"])) as client:
         encoded = base64.b64encode(raw).decode()
         review = client.call("domain.review", archive=encoded)
         receipt = client.call(

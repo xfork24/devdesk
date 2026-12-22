@@ -43,6 +43,12 @@ fn snapshot(r: &Value, a: &Access) -> Value {
     ] {
         value[k] = r[k].clone();
     }
+    if a.role == "requester"
+        && r["trial_materials"].is_array()
+        && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
+    {
+        value["trial_materials"] = r["trial_materials"].clone();
+    }
     if signer(&a.role) {
         value["input"] = Value::Null;
         value["files"]

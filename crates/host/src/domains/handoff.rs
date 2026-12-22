@@ -371,6 +371,7 @@ mod build {
             .args(["-E", "-B"])
             .arg(sdk.join("lib/materials/domain_trial.py"))
             .envs(devdesk_adapters::local_ocr::trial_env())
+            .envs(crate::domains::trial_toolchain::browser_env())
             .current_dir(root);
         if let Some(endpoint) = crate::material_processor::docker_endpoint() {
             cmd.env("DOCKER_HOST", endpoint);

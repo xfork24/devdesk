@@ -287,7 +287,25 @@ pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
                 .is_some_and(|rows| rows.iter().all(|row| row["passed"] == true)),
         "候选未通过委托契约中的验收用例",
     )?;
-    Ok(json!({"passed": true, "cases": cases, "archive_sha256": reply["result"]["archive_sha256"]}))
+    let mut verdict = json!({"passed": true, "cases": cases, "archive_sha256": reply["result"]["archive_sha256"]});
+    let receipts: Vec<_> = trial["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| {
+            c.get("recognition").is_some()
+                || c.get("workbooks").is_some()
+                || c.get("interactions").is_some()
+        })
+        .map(|c| {
+            json!({"request_id":c["request_id"],"kind":c["kind"],"recognition":c["recognition"],
+        "interactions":c["interactions"],"workbooks":c["workbooks"],"restart_verified":c["restart_verified"],"scaled_public":c["scaled_public"]})
+        })
+        .collect();
+    if !receipts.is_empty() {
+        verdict["receipts"] = json!(receipts);
+    }
+    Ok(verdict)
 }
 
 #[cfg(test)]
@@ -340,6 +358,19 @@ mod tests {
         assert!(failed.message.contains("反例未按约定拒绝"));
         let passed = json!({"ok":true,"result":{"archive_sha256":"z","trial":{"passed":true,"cases":[{"passed":true}]}}});
         assert_eq!(tests_verdict(&passed).unwrap()["cases"], 1);
+        let mut evidenced = passed.clone();
+        evidenced["result"]["trial"]["cases"][0] = json!({
+            "passed":true,"request_id":"trial","recognition":[{"engines":[{"model":"local"}]}],
+            "actual":{"rows":["private"]},"restart_verified":true,
+            "workbooks":[{"stage":"final","verified_header_cells":3}]
+        });
+        let summary = tests_verdict(&evidenced).unwrap();
+        assert_eq!(summary["receipts"][0]["restart_verified"], true);
+        assert_eq!(
+            summary["receipts"][0]["workbooks"][0]["verified_header_cells"],
+            3
+        );
+        assert!(!summary.to_string().contains("private"));
         let without = json!({"source_basis":{"acceptance_criteria":{"package_id":"demo"}}});
         assert!(
             tests_request(
