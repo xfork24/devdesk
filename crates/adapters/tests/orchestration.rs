@@ -33,6 +33,8 @@ mod provider_waits;
 mod review_fields;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
+#[path = "support/step_context.rs"]
+mod step_context;
 #[path = "support/superseded_decisions.rs"]
 mod superseded_decisions;
 

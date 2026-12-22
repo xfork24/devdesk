@@ -8,6 +8,9 @@ use crate::{
     workflow_resources::{WorkflowResources, version},
     *,
 };
+#[path = "step_inputs.rs"]
+mod step_inputs;
+
 pub(crate) const ROUND_PREFIX: &str = "step-round:";
 
 pub(crate) fn same_responsibility(
@@ -262,6 +265,22 @@ pub(crate) fn refresh(
     crate::workflow_delegation::attach_receipts(commit, resources, step, context)?;
     if resources.execution.step_session_id.is_some() {
         context["step_session"] = session_context(commit, resources, step)?;
+    }
+    if matches!(step.executor, StepExecutor::Agent { .. }) {
+        context["step_inputs"] =
+            step_inputs::guide(&resources.instance, step, &resources.execution)?;
+    }
+    // Answers given while the workflow runs. A step that starts or resumes later
+    // reads them as they stand now, never the set an earlier round was given.
+    let clarifications = match &commit.engine.domain_reader {
+        Some(reader) => reader.step_context(commit.engine, &resources.instance.root_instance_id)?,
+        None => None,
+    };
+    if let Some(fields) = context.as_object_mut() {
+        fields.remove("clarifications");
+        if let Some(current) = clarifications {
+            fields.insert("clarifications".into(), current);
+        }
     }
     if context["retry_instruction"].is_object() {
         let source = &context["retry_instruction"]["source_failure"];

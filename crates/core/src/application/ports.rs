@@ -398,6 +398,13 @@ pub trait DomainReader: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// What the project's own services add to the context of a step of this root
+    /// workflow, read afresh each time a step starts, resumes or is retried: for
+    /// example the clarifications given since the work was accepted.
+    fn step_context(&self, _engine: &crate::Engine, _root: &str) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
     /// Bounded, read-only status of a managed operation on the authorized
     /// workflow. The caller cannot supply a service identifier or a project.
     fn workflow_service_status(
