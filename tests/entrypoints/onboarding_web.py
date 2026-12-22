@@ -9,11 +9,11 @@ A fresh data directory, keys and generated samples are mandatory.
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from uuid import uuid4
+from zipfile import ZipFile
 
 import release_smoke as probe
 from openpyxl import load_workbook
@@ -56,12 +56,24 @@ def source():
 
 
 def prepare_ui(package):
-    onboarding = ROOT / "plugins/domain-onboarding"
-    production = json.loads((onboarding / "domain.json").read_text())
+    # Last UI with the legacy report signing flow, built from fa02dc44.
+    # Current onboarding only launches service requests.
+    with ZipFile(ROOT / "tests/fixtures/domain-packages/domain-onboarding-legacy-ui.zip") as archive:
+        production = json.loads(archive.read("manifest.json"))
+        schema = json.loads(archive.read("configurations/entity-types/model.json"))
+        for member in archive.namelist():
+            if member.startswith("ui/") and not member.startswith("ui/web/devdesk-"):
+                archive.extract(member, package)
     path = package / "domain.json"
     manifest = json.loads(path.read_text())
     manifest["ui"] = production["ui"]
-    manifest["workbench"] = production["workbench"]
+    # Rebuild the SDK workbench wrapper around the frozen page.
+    manifest["ui"]["targets"][0]["bindings"][0].update(
+        entry="ui/web/workbench.mjs", export="Onboarding"
+    )
+    manifest["workbench"] = json.loads(
+        (ROOT / "plugins/domain-onboarding/domain.json").read_text()
+    )["workbench"]
     # Keep the production workbench bindings. Only the isolated synthetic
     # workflow runs here, so do not publish an asynchronous intake handler.
     manifest["services"] = [
@@ -84,19 +96,10 @@ def prepare_ui(package):
     # models. Factory history may be pruned without changing the current UI.
     models = package / "configurations/entity-types/model.json"
     catalog = json.loads(models.read_text())
-    schema = json.loads(
-        (onboarding / "configurations/entity-types/model.json").read_text()
-    )
     for current, definition in schema.items():
         if current.rsplit(":", 1)[0] == DOMAIN + ".onboarding":
             catalog[current] = {k: v for k, v in definition.items() if k != "workflows"}
     models.write_text(json.dumps(catalog))
-    shutil.copytree(onboarding / "ui", package / "ui", dirs_exist_ok=True)
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("onboarding_build", onboarding / "build.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    mod.stage_ui(package / "ui/web")
     worker = package / "runtime" / "worker.mjs"
     worker.write_text(worker.read_text().replace(probe.DOMAIN + ".", DOMAIN + "."))
 

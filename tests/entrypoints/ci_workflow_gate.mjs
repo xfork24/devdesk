@@ -94,7 +94,7 @@ test('PR browser checks still run independently from candidate-only requirements
 
 test('native acceptance reads the exact event commit and the historical export baseline', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
-  const job = workflow.split('\n  e2e:\n')[1];
+  const job = workflow.split('\n  acceptance:\n')[1].split('\n  e2e:\n')[0];
   const checkout = job.split('      - uses: actions/checkout@')[1].split('\n      - ')[0];
   assert.match(checkout, /^          ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}$/m);
   assert.match(checkout, /^          fetch-depth: 0$/m);
@@ -112,4 +112,16 @@ test('release CI and its default domain set require only repository-owned source
   assert.match(execFileSync('python3', [domains.pathname, 'list', '--include-external'], {
     encoding: 'utf8',
   }), /^pile-driving-report$/m);
+});
+
+test('only a successful native, debug and release matrix authorizes the E2E receipt', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
+  const [matrix, receipt] = workflow.split('\n  e2e:\n');
+  assert.ok(matrix.includes('suite: [native, debug, release]'));
+  for (const suite of ['native', 'debug', 'release'])
+    assert.ok(matrix.includes("if: matrix.suite == '" + suite + "'"));
+  assert.ok(receipt.includes('needs: [prerequisites, acceptance]'));
+  assert.ok(receipt.includes('RESULT: ${{ needs.acceptance.result }}'));
+  assert.ok(receipt.includes('run: test "$RESULT" = success'));
+  assert.ok(receipt.includes('ref: ${{ github.event.workflow_run.head_sha }}'));
 });

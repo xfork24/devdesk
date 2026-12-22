@@ -1206,9 +1206,14 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_archived: true,
     include_history: true,
   });
-  expect(standardHistory.records.map((row: any) => row.id).sort()).toEqual([
-    defaults.standard_ref,
-  ]);
+  const history = standardHistory.records.map((row: any) => row.id).sort();
+  expect(history).toEqual(
+    [21, 22, 23, 24, 25].map(
+      (revision) =>
+        "software-development.standard-engineering-delivery:" + revision,
+    ),
+  );
+  expect(history.at(-1)).toBe(defaults.standard_ref);
   await standard.focus();
   await expect(
     standard.locator("option").filter({ hasText: "Core Maintenance Standard" }),

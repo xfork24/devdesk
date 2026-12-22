@@ -160,7 +160,7 @@ for (const phase of ["目录", "详情"] as const) {
 test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存草稿", async ({
   page,
 }) => {
-  const original = "builtin-sandbox-docker:2";
+  const original = "builtin-sandbox-docker:3";
   await page.goto(
     `/?tab=components&config_tab=sandbox&config_object=${encodeURIComponent(original)}`,
   );
@@ -973,7 +973,18 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
         filtered.filter({ hasText: item.expected }).first(),
       ).toBeVisible();
       if (item.url.includes("config_tab=agent")) {
-        await expect(filtered).toHaveCount(1);
+        // The original project-manager agent and the Pi-specific agent have
+        // distinct identities but the same display name. Keep both matches.
+        await expect(filtered.locator("strong")).toHaveText([
+          item.expected,
+          item.expected,
+        ]);
+        await expect(filtered.filter({ hasText: "v1 · Global" })).toHaveCount(
+          1,
+        );
+        await expect(filtered.filter({ hasText: "v3 · Global" })).toHaveCount(
+          1,
+        );
         await page.screenshot({
           path: info.outputPath("agent-search-filter.png"),
           fullPage: false,

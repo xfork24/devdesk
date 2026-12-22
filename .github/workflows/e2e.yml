@@ -40,10 +40,14 @@ jobs:
             const gate = require('./.github/scripts/e2e-gate.cjs');
             await gate({ github, context, core });
 
-  e2e:
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [native, debug, release]
     # A late provisional trigger must not cancel a run that already owns a valid gate.
     concurrency:
-      group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}
+      group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}-${{ matrix.suite }}
       cancel-in-progress: true
     needs: prerequisites
     if: needs.prerequisites.outputs.ready == 'true'
@@ -64,6 +68,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.13.11'
+      - name: Use the setup-python interpreter for browser fixtures
+        run: echo "DEVDESK_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
       - run: python3 -m pip install -r scripts/check/requirements.txt -r sdk/domain/lib/materials/requirements.txt
       - run: npm --prefix web ci
       - run: npm --prefix web run build:core
@@ -86,14 +92,19 @@ jobs:
           python3 plugins/software-development/build.py target/web/software-development.zip
           python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
       - name: Verify the isolated intake, delegation, report and release contracts
+        if: matrix.suite == 'native'
         run: bash scripts/check/check-domain-onboarding.sh
       - name: Kernel recovery browser acceptance
+        if: matrix.suite == 'native'
         run: npm --prefix web run test:e2e -- --grep @kernel-reliability
       - name: Docker native acceptance (enumerated external tests, no paid models)
+        if: matrix.suite == 'native'
         run: python3 tests/entrypoints/native_acceptance.py --docker-only --prepare --reports /tmp/devdesk-native-acceptance
       - name: Prepare the selected browser Docker runtime
+        if: matrix.suite != 'native'
         run: python3 tests/entrypoints/prepare_browser_runtime.py
       - name: Debug HTTP and browser acceptance
+        if: matrix.suite == 'debug'
         run: |
           python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
           python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
@@ -101,7 +112,9 @@ jobs:
           python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host --development-dotenv
           npm --prefix web run test:e2e
       - run: cargo build --release --locked -p devdesk-host
+        if: matrix.suite == 'release'
       - name: Release standalone HTTP and browser acceptance
+        if: matrix.suite == 'release'
         env:
           DEVDESK_E2E_PROFILE: release
         run: |
@@ -110,6 +123,32 @@ jobs:
           python3 tests/entrypoints/dataset_protocol.py target/release/devdesk-host
           python3 tests/entrypoints/runtime_preparation.py target/release/devdesk-host
           npm --prefix web run test:e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.suite }}-${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}
+          path: |
+            target/web/test-results/
+            /tmp/devdesk-native-acceptance/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # This remains the single required status. A skipped or cancelled suite
+  # cannot produce a successful candidate receipt.
+  e2e:
+    needs: [prerequisites, acceptance]
+    if: always() && needs.prerequisites.result == 'success' && needs.prerequisites.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Require all three acceptance suites
+        env:
+          RESULT: ${{ needs.acceptance.result }}
+        run: test "$RESULT" = success
       - name: Record the candidate and exact prerequisite runs
         if: always()
         env:
@@ -143,8 +182,5 @@ jobs:
         if: always()
         with:
           name: e2e-evidence-${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}
-          path: |
-            candidate.json
-            target/web/test-results/
-            /tmp/devdesk-native-acceptance/
+          path: candidate.json
           retention-days: 7

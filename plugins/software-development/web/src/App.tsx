@@ -1,3 +1,5 @@
+import { PlatformIntake } from "./PlatformIntake";
+import { platformFeature } from "./platformFeature";
 import {
   type DomainContext,
   type MaterialRef,
@@ -687,9 +689,30 @@ function App({
     () => ({
       request: configurationRequest,
       projectId: projectId || undefined,
-      navigateConfiguration: navigateReading,
+      navigateConfiguration: (href: string) => {
+        // Keep package-owned definitions in the same catalog, including links
+        // into a workflow step or port. Core has a different configuration set.
+        const params = new URLSearchParams(href);
+        const tab = params.get("tab");
+        if (
+          params.get("view") !== "core" ||
+          !tab ||
+          !["actors", "workflows", "components"].includes(tab)
+        ) {
+          navigateReading(href);
+          return;
+        }
+        const project = params.get("project_id") ?? (projectId || undefined);
+        params.delete("project_id");
+        params.delete("view");
+        domain.navigate({
+          view: contribution,
+          project,
+          params: Object.fromEntries(params),
+        });
+      },
     }),
-    [configurationRequest, projectId],
+    [configurationRequest, projectId, contribution, domain],
   );
   const [error, setError] = useState("");
   const [workspaceError, setWorkspaceError] = useState("");
@@ -1705,12 +1728,19 @@ function App({
         })),
       ],
     });
-  const openFeatureForm = async (feature?: Row) => {
+  const openFeatureForm = async (feature?: Row, intake?: string) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     const selection = routeVersion.current;
     try {
       if (!project) return;
+      const imported = intake
+        ? await platformFeature(
+            intake,
+            project.id,
+            project.workspace_definition.repository,
+          )
+        : undefined;
       const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
@@ -1755,7 +1785,16 @@ function App({
       if (feature && (!draft || !isUnstartedFeature(draft))) {
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
-      const { title, initial_requirement, ...featureData } = draft?.data || {};
+      if (imported && records.some((record) => record.id === imported.id))
+        throw new Error("此定义已导入，请在工作队列继续原 Feature。");
+      const { title, initial_requirement, ...featureData } =
+        draft?.data ||
+        (imported
+          ? {
+              title: imported.title,
+              initial_requirement: imported.initial_requirement,
+            }
+          : {});
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
         "software-development.delivery-feature-request:3";
@@ -1773,6 +1812,7 @@ function App({
         payload: {
           project_id: project.id,
           featureData,
+          intakeId: imported?.id,
           selectionCursor: cursor,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
@@ -2180,6 +2220,15 @@ function App({
             </div>
           </div>
 
+          {tab === "overview" && project && repositoryReady && (
+            <PlatformIntake
+              key={project.id}
+              project={project.id}
+              repository={project.workspace_definition.repository}
+              disabled={!data?.configuration_ready || busy}
+              open={(raw) => void openFeatureForm(undefined, raw)}
+            />
+          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>

@@ -22,7 +22,7 @@ const command = (page: Page, method: string, payload: Row, target?: Row) =>
     expected_revision: target?.revision,
   });
 
-test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生产和消费步骤", async ({
+test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生产和消费步骤", async ({
   page,
 }, info) => {
   await page.goto(
@@ -55,7 +55,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     await usage.evaluate(
       (node, body) =>
         !!(
-          node.compareDocumentPosition(body!) & Node.DOCUMENT_POSITION_FOLLOWING
+          node.compareDocumentPosition(body!) & Node.DOCUMENT_POSITION_PRECEDING
         ),
       await body.elementHandle(),
     ),
@@ -165,10 +165,10 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     }),
   ).toBeVisible();
   await expect(featureUsage).toContainText(
-    "阶段：需求分析 · 步骤：Draft Product Requirements · 输出：result",
+    "阶段：需求分析 · 步骤：起草产品需求文档 · 输出：result",
   );
   await expect(featureUsage).toContainText(
-    "阶段：需求分析 · 步骤：Review and Approve PRD · 输入：work",
+    "阶段：需求分析 · 步骤：评审需求文档 · 输入：work",
   );
   await page.screenshot({
     path: info.outputPath("delivery-reference-positions.png"),
@@ -181,12 +181,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   });
   await featureUsage
     .getByRole("link", {
-      name: "阶段：需求分析 · 步骤：Draft Product Requirements · 输出：result",
+      name: "阶段：需求分析 · 步骤：起草产品需求文档 · 输出：result",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
-    "Draft Product Requirements",
+    "起草产品需求文档",
   );
   await expect(page.getByLabel("所属阶段", { exact: true })).toHaveValue(
     "phase_requirements",
@@ -215,12 +215,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
   await featureUsage
     .getByRole("link", {
-      name: "阶段：需求分析 · 步骤：Review and Approve PRD · 输入：work",
+      name: "阶段：需求分析 · 步骤：评审需求文档 · 输入：work",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
-    "Review and Approve PRD",
+    "评审需求文档",
   );
   await expect(page.locator('[id="workflow-port:input:work"]')).toHaveAttribute(
     "open",
@@ -238,12 +238,12 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
     [
       "software-development.spec-feature-code-review:3",
       "Feature Development",
-      "Review Feature Changes",
+      "评审 Feature 代码",
     ],
     [
       "software-development.spec-task-code-review:3",
       "Task Development",
-      "Review Task Changes Independently",
+      "独立评审 Task 改动",
     ],
   ];
   const usage = page.getByLabel("被引用情况", { exact: true });
@@ -375,12 +375,12 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
       }),
     })
     .getByRole("link", {
-      name: "阶段：TDD 开发 · 步骤：Run Red Tests · 工具参数：recipe",
+      name: "阶段：测试驱动开发 · 步骤：运行 Red 测试 · 工具参数：recipe",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
-    "Run Red Tests",
+    "运行 Red 测试",
   );
   const argument = page.locator('[id="workflow-port:argument:recipe"]');
   await expect(argument).toBeInViewport();
@@ -402,12 +402,12 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
       }),
     })
     .getByRole("link", {
-      name: "阶段：开发与集成 · 步骤：Execute Task Dependency Graph · 遍历来源",
+      name: "阶段：开发与集成 · 步骤：执行全部任务 · 遍历来源",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
-    "Execute Task Dependency Graph",
+    "执行全部任务",
   );
   const collection = page.locator('[id="workflow-port:collection"]');
   await expect(collection).toBeInViewport();
@@ -572,13 +572,13 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   });
   await expect(taskDevelopmentUsage).toBeVisible();
   const redStep = taskDevelopmentUsage.getByRole("link", {
-    name: "阶段：TDD 开发 · 步骤：Run Red Tests · 执行工具",
+    name: "阶段：测试驱动开发 · 步骤：运行 Red 测试 · 执行工具",
     exact: true,
   });
   await expect(redStep).toHaveAttribute("href", /workflow_node=step%3Ared/);
   await expect(
     taskDevelopmentUsage.getByRole("link", {
-      name: /步骤：Run Independent Green Tests/,
+      name: /步骤：运行独立 Green 测试/,
     }),
   ).toBeVisible();
   await detail.getByText("工具输入与输出合同", { exact: true }).click();
@@ -593,7 +593,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   await expect(detail.locator("code").first()).toHaveText("tests.run");
   await redStep.click();
   await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
-    "Run Red Tests",
+    "运行 Red 测试",
   );
   await page
     .getByRole("link", { name: "查看 Run Independent Tests · v3", exact: true })

@@ -9,11 +9,27 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "../support/kernel";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const catalog = (path: string) =>
+  JSON.parse(
+    readFileSync(
+      resolve(repo, "plugins/domain-onboarding/catalog", path + ".json"),
+      "utf8",
+    ),
+  );
+const defaults = catalog("defaults");
+const bindings = defaults.role_agent_bindings;
+const analyst = bindings["domain-onboarding.role.analyst:1"];
+const capability = catalog(
+  "agent/agent.role.analyst-v" + analyst.split(":")[1],
+).capability_ref;
+const skill = catalog(
+  "capability/cap.role.analyst-v" + capability.split(":")[1],
+).skills[0];
 let files: string;
 test.use({
   forceDomainIframe: true,
   offlineDocker: true,
-  domainPackages: async ({ browserName }, use) => {
+  domainPackages: async ({ browserName }, use, testInfo) => {
     const inputs = mkdtempSync(
       resolve(tmpdir(), `devdesk-intake-${browserName}-`),
     );
@@ -22,10 +38,12 @@ test.use({
       files = resolve(inputs, "public");
       const python =
         process.env.DEVDESK_PYTHON || resolve(repo, ".venv/bin/python");
-      execFileSync(python, [
-        resolve(repo, "plugins/domain-onboarding/build.py"),
-        archive,
-      ]);
+      const legacy = testInfo.tags.includes("@legacy-discovery");
+      if (!legacy)
+        execFileSync(python, [
+          resolve(repo, "plugins/domain-onboarding/build.py"),
+          archive,
+        ]);
       execFileSync(python, [
         resolve(repo, "scripts/dev/report_samples.py"),
         "--out",
@@ -46,17 +64,23 @@ with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as source, zipfile.ZipFile(p
 `,
         resolve(files, "工程量.xlsx"),
       ]);
-      await use([process.env.DEVDESK_E2E_ONBOARDING_ARCHIVE || archive]);
+      await use([
+        legacy
+          ? resolve(
+              repo,
+              "tests/fixtures/domain-packages/domain-onboarding-legacy-ui.zip",
+            )
+          : process.env.DEVDESK_E2E_ONBOARDING_ARCHIVE || archive,
+      ]);
     } finally {
       rmSync(inputs, { recursive: true, force: true });
     }
   },
 });
 
-test("旧规范接入页在隔离环境处理工作簿并进入补充与确认", async ({
-  page,
-  kernel,
-}) => {
+const legacyWorkbook = "旧规范接入页在隔离环境处理工作簿并进入补充与确认";
+const historical = { tag: "@legacy-discovery" };
+test(legacyWorkbook, historical, async ({ page, kernel }) => {
   const failures: string[] = [];
   let advertised: string[] = [];
   page.on("pageerror", (e) => failures.push(e.message));
@@ -101,8 +125,21 @@ test("旧规范接入页在隔离环境处理工作簿并进入补充与确认",
   const scope = { project_id, domain_epoch: epoch };
   const project = (await kernel.rpc("query.workspace", scope)).result!
     .active_project as { revision: number };
+  const entry = "domain-onboarding.discovery:2";
+  const captured = await kernel.rpc("standard.capture", {
+    ...scope,
+    command_id: crypto.randomUUID(),
+    payload: {
+      name: "历史业务访谈",
+      scope: "project:" + project_id,
+      root_workflow_refs: [entry],
+      default_workflow_ref: entry,
+    },
+  });
+  expect(captured.error).toBeUndefined();
   const payload = {
-    workflow_ref: "domain-onboarding.discovery:2",
+    workflow_ref: entry,
+    standard_ref: captured.result!.id,
     orchestration: defaults.orchestration,
     orchestrator_role_ref: defaults.orchestrator_role_ref,
     role_agent_bindings: defaults.role_agent_bindings,
@@ -381,19 +418,17 @@ test.describe("接入工作台", () => {
     await tab("Agent");
     await frame
       .getByRole("button", {
-        name: /^Domain Business Analyst · Codex · GPT-6\.2 Sol High v2/,
+        name: /^Domain Business Analyst · Codex · GPT-6\.2 Sol High v\d+ /,
       })
       .click();
     await tab("Capability");
     await frame
       .getByRole("button", {
-        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v3/,
+        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v\d+ /,
       })
       .click();
     await expect(
-      frame.locator(
-        'select option:checked[value="domain-onboarding.skill.analyst:4"]',
-      ),
+      frame.locator(`select option:checked[value="${skill}"]`),
     ).toHaveCount(1);
     await expect(
       frame.locator(
@@ -414,12 +449,12 @@ test.describe("接入工作台", () => {
     await section("流程与规范");
     await expect(
       frame.getByRole("button", {
-        name: /^Business Discovery & Domain Package Definition/,
+        name: /^Business Clarification/,
       }),
     ).toBeVisible();
     await expect(
       frame.getByRole("button", {
-        name: /^Domain Service Onboarding, Retest & First-Use Handover/,
+        name: /^Domain Service Onboarding & First-Use Handover/,
       }),
     ).toContainText("包默认入口");
     await shot("flows");
@@ -469,24 +504,27 @@ test.describe("接入工作台", () => {
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
     for (const [role, agent] of [
-      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:7"],
-      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:4"],
-      ["Domain Architect", "domain-onboarding.agent.role.architect:4"],
+      [
+        "Onboarding Coordinator",
+        bindings["domain-onboarding.plan.coordinator:1"],
+      ],
+      ["Domain Business Analyst", bindings["domain-onboarding.role.analyst:1"]],
+      ["Domain Architect", bindings["domain-onboarding.role.architect:1"]],
       [
         "Domain Package Engineer",
-        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:6",
+        bindings["domain-onboarding.role.engineer:1"],
       ],
       [
         "Deployment & Operations Engineer",
-        "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
+        bindings["domain-onboarding.role.operations:1"],
       ],
       [
         "Independent Requirements Reviewer",
-        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:4",
+        bindings["domain-onboarding.role.reviewer:1"],
       ],
       [
         "Independent Acceptance Engineer",
-        "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:2",
+        bindings["domain-onboarding.role.tester:1"],
       ],
     ]) {
       await expect(
@@ -517,7 +555,7 @@ test.describe("接入工作台", () => {
       "domain-onboarding.role.analyst",
     );
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
-      "domain-onboarding.agent.role.analyst:4",
+      bindings["domain-onboarding.role.analyst:1"],
     );
     await expect(
       frame
@@ -668,7 +706,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:8" },
+    data: { workflow_ref: defaults.workflow_ref },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";
@@ -716,14 +754,14 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   await expect(
     frame.getByRole("region", { name: "接入进度" }).locator("li"),
   ).toHaveCount(4);
-  await expect(frame.getByRole("button", { name: "开发与验收" })).toBeEnabled();
-  await expect(frame.getByRole("button", { name: "上线与运行" })).toBeEnabled();
-
-  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
-  await frame.getByRole("button", { name: "领域包定义", exact: true }).click();
-  await expect(frame.getByRole("region", { name: "全自动规划" })).toHaveCount(
-    0,
+  await expect(frame.getByRole("region", { name: "接入进度" })).toContainText(
+    "实现与工程交付",
   );
+  await expect(
+    frame.getByRole("heading", { name: "尚未提交上线" }),
+  ).toBeVisible();
+  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
+  await expect(frame.getByRole("heading", { name: "业务原文" })).toBeVisible();
   await expect(
     frame
       .getByRole("heading", { name: /^原始材料 · 36 份/ })
@@ -761,8 +799,8 @@ test("接入服务沿用项目显式选择的服务入口和规范", async ({ pa
   const project = (await kernel.rpc("query.workspace", scope)).result!
     .active_project as { revision: number };
   const payload = {
-    workflow_ref: "domain-onboarding.onboarding:3",
-    standard_ref: "domain-onboarding.standard:9",
+    workflow_ref: "domain-onboarding.onboarding:13",
+    standard_ref: "domain-onboarding.standard:19",
     orchestration: defaults.orchestration,
     orchestrator_role_ref: defaults.orchestrator_role_ref,
     role_agent_bindings: defaults.role_agent_bindings,
@@ -920,7 +958,7 @@ for (const missing of [true, false])
           return ok({
             id: owner,
             project_id: p.project_id,
-            type_ref: "domain-onboarding.onboarding:3",
+            type_ref: "domain-onboarding.onboarding:11",
             data: { request: "核对现场编号和补录日期", materials: [material] },
           });
         }
@@ -1144,7 +1182,7 @@ for (const missing of [true, false])
       if (!legacy) {
         await expect(tab("团队主管")).toHaveAttribute("aria-selected", "true");
         await expect(
-          frame.getByRole("button", { name: "补充与确认" }),
+          frame.getByRole("region", { name: "接入进度" }),
         ).toBeVisible();
         await shot("manager");
       }

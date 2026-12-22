@@ -13,6 +13,11 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   const domain_id = "software-development";
   const active = await kernel.rpc("query.domain.active", { domain_id });
   const domain_epoch = active.result!.epoch;
+  const workflow_ref = (active.result!.defaults as { workflow_ref: string })
+    .workflow_ref;
+  expect(workflow_ref).toMatch(
+    /^software-development\.workflow-feature-development:\d+$/,
+  );
   const project = async (title: string) => {
     const created = await kernel.rpc("domain.project.create", {
       domain_id,
@@ -39,8 +44,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
       if (json.result)
         json.result.configuration = {
           data: {
-            workflow_ref:
-              "software-development.workflow-feature-development:21",
+            workflow_ref,
           },
         };
       return route.fulfill({ response, json });
@@ -71,9 +75,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   await frame.getByText("接单入口（0）").click();
   await frame.getByLabel("入口名称").fill("engineering");
   await frame.getByLabel("工作类型引用").fill("software-development.feature:1");
-  await frame
-    .getByLabel("工作流引用")
-    .fill("software-development.workflow-feature-development:21");
+  await frame.getByLabel("工作流引用").fill(workflow_ref);
   await frame.getByLabel("允许的来源项目 ID").fill(source);
   await frame.getByRole("button", { name: "保存入口" }).click();
   await expect(frame.getByText("接单入口（1）")).toBeVisible();
