@@ -2,9 +2,17 @@ import { operationCall } from "../support/service-operation";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const catalogAgents = fileURLToPath(
+  new URL(
+    "../../../plugins/software-development/catalog/agents",
+    import.meta.url,
+  ),
+);
 
 test("项目管理只保存配置并统一设置团队主管", async ({ page }) => {
   await page.goto("/");
@@ -85,23 +93,38 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   });
   const stepAgents = stepRoles.getByRole("combobox");
   await expect(stepAgents).toHaveCount(6);
-  for (const name of [
-    "Requirements Analyst",
-    "Software Architect",
-    "Software Developer",
-    "Project Manager",
-    "Independent Reviewer",
-    "Test Engineer",
+  // The catalog decides which role an agent belongs to; names and identities vary.
+  const roleOf = new Map(
+    readdirSync(catalogAgents).map((file) => {
+      const agent = JSON.parse(readFileSync(join(catalogAgents, file), "utf8"));
+      return [
+        `${agent.identity}:${agent.revision}`,
+        agent.role_ref.split(":")[0],
+      ];
+    }),
+  );
+  for (const [name, role] of [
+    ["Requirements Analyst", "analyst"],
+    ["Software Architect", "architect"],
+    ["Software Developer", "developer"],
+    ["Project Manager", "product-project-manager"],
+    ["Independent Reviewer", "reviewer"],
+    ["Test Engineer", "tester"],
   ]) {
     const choices = stepRoles.getByRole("combobox", {
       name: `${name} 的 Agent`,
     });
     await choices.focus();
-    const labels = await choices
+    const agents = await choices
       .locator("option[value]:not([value=''])")
-      .allTextContents();
-    expect(labels.length).toBeGreaterThan(0);
-    expect(labels.every((label) => label.startsWith(name))).toBe(true);
+      .evaluateAll((options) =>
+        options.map((option) => (option as HTMLOptionElement).value),
+      );
+    expect(agents.length).toBeGreaterThan(0);
+    const identity = `software-development.role-${role}`;
+    expect(agents.filter((agent) => roleOf.get(agent) !== identity)).toEqual(
+      [],
+    );
   }
   const starts: string[] = [];
   page.on("request", (request) => {

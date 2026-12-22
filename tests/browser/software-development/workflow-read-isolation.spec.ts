@@ -2235,7 +2235,7 @@ test("Agent 模式在经理页展示步骤人工确认并保留失败结果给�
     });
 });
 
-test("流程经理只保留审批入口和接管操作，状态刷新恢复后清除超时提示", async ({
+test("协作中的团队主管可回复、可接管，状态刷新恢复后清除超时提示", async ({
   page,
 }) => {
   const url = await fixture(page);
@@ -2301,12 +2301,9 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   failRead = false;
   await page.getByRole("button", { name: "刷新管理状态", exact: true }).click();
   await expect(manager).not.toContainText("暂时无法刷新经理状态");
-  await expect(manager.getByLabel("回复团队主管", { exact: true })).toHaveCount(
-    0,
-  );
   await expect(
-    manager.getByRole("button", { name: "发送回复", exact: true }),
-  ).toHaveCount(0);
+    manager.getByLabel("回复团队主管", { exact: true }),
+  ).toBeVisible();
   await manager.getByRole("button", { name: "人工接管", exact: true }).click();
   await expect(
     manager.getByRole("button", { name: "恢复团队主管", exact: true }),
