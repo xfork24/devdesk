@@ -118,11 +118,11 @@ pub(super) fn run(
     input: &Value,
     sizes: &[u64],
     call: impl Fn(Value) -> Result<Value>,
-) -> std::result::Result<Value, (Error, bool)> {
+) -> std::result::Result<Value, Box<(Error, bool)>> {
     let regions = input["regions"].as_array().map(Vec::len);
     let plan = batches(sizes, regions);
     if plan.len() <= 1 {
-        return call(input.clone()).map_err(|error| (error, false));
+        return call(input.clone()).map_err(|error| Box::new((error, false)));
     }
     let materials = input["materials"].as_array().cloned().unwrap_or_default();
     let mut joined: Option<Value> = None;
@@ -137,8 +137,9 @@ pub(super) fn run(
             "regions": batch.regions.as_ref().map_or(1, ExactSizeIterator::len),
             "reserved_micros": joined.as_ref().map_or(json!(0), |r| r["usage"]["reserved_micros"].clone()),
         });
-        let mut result = call(part).map_err(|error| (error, joined.is_some()))?;
-        let read = pages(&mut result, batch.materials.len()).map_err(|error| (error, true))?;
+        let mut result = call(part).map_err(|error| Box::new((error, joined.is_some())))?;
+        let read =
+            pages(&mut result, batch.materials.len()).map_err(|error| Box::new((error, true)))?;
         if first_region == 0 {
             output.extend(read);
         } else {
@@ -228,7 +229,7 @@ mod tests {
     fn a_failing_batch_fails_the_request_and_says_that_an_earlier_one_ran() {
         let images = LIMITS.images_per_call + 1;
         let input = json!({"materials": (0..images).collect::<Vec<_>>(), "regions": regions(1)});
-        let (error, ran) = run(&input, &vec![1; images], |part| {
+        let (error, ran) = *run(&input, &vec![1; images], |part| {
             if part["batch"]["first_material"] == 0 {
                 read(part)
             } else {

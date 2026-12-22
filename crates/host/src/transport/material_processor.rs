@@ -918,11 +918,12 @@ fn process_scoped(
         let sizes: Vec<u64> = refs.iter().map(|item| item.size).collect();
         recognition_batches::run(&input, &sizes, call)
     } else {
-        call(input).map_err(|error| (error, false))
+        call(input).map_err(|error| Box::new((error, false)))
     };
     let result = match served {
         Ok(result) => result,
-        Err((error, earlier)) => {
+        Err(failure) => {
+            let (error, earlier) = *failure;
             let billable = metered && (earlier || may_have_been_sent(&error));
             if metered && !billable {
                 ocr_policy::withdraw_intent(engine, &key)?;

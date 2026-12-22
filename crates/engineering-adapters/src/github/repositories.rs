@@ -3,7 +3,7 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::io::Write;
 
-pub(super) trait RepositoryApi {
+pub(crate) trait RepositoryApi {
     fn call(&self, method: &str, endpoint: &str, body: Option<Value>) -> Result<Option<Value>>;
 }
 impl RepositoryApi for GitHubPullRequests {
