@@ -1,6 +1,28 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { operationCall } from "../support/service-operation";
 import { intakePackage, softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
+
+const catalog = fileURLToPath(
+  new URL("../../../plugins/software-development/catalog", import.meta.url),
+);
+const source = (path: string) =>
+  JSON.parse(readFileSync(join(catalog, path), "utf8"));
+const defaultAnalyst: string =
+  source("defaults.json").role_agent_bindings[
+    "software-development.role-analyst:2"
+  ];
+/** The analyst a user can choose instead of the default, at its newest revision. */
+const otherAnalyst = readdirSync(join(catalog, "agents"))
+  .map((file) => source(join("agents", file)))
+  .filter(
+    (agent) =>
+      agent.identity ===
+      "software-development.agent-analyst-zcode-glm-5-3-flash",
+  )
+  .sort((a, b) => b.revision - a.revision)[0];
 
 test.use({ domainPackages: [softwarePackage, intakePackage] });
 
@@ -321,9 +343,7 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
     if (tab === "Agent") {
       await expect(
         catalog.getByLabel("Capability 精确版本", { exact: true }),
-      ).toHaveValue(
-        "software-development.capability-analyst-zcode-glm-5-3-flash:4",
-      );
+      ).toHaveValue(otherAnalyst.capability_ref);
     } else {
       await expect(catalog.getByLabel("名称", { exact: true })).toHaveValue(
         name,
@@ -339,7 +359,7 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
     choice.locator("option[value^='software-development.agent-']"),
   ).toHaveCount(23);
   await choice.selectOption(
-    "software-development.agent-analyst-zcode-glm-5-3-flash:4",
+    `${otherAnalyst.identity}:${otherAnalyst.revision}`,
   );
 });
 
@@ -820,7 +840,7 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
   await expect(content.getByLabel("Agent", { exact: true })).toHaveValue(
-    "software-development.agent-gpt-6-2-sol-analyst:9",
+    defaultAnalyst,
   );
   await expect(page).toHaveURL(/tab=discussion/);
 });
