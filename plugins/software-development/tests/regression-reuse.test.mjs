@@ -90,3 +90,50 @@ test("a merge refuses a reuse of a failed or partial run, another tree or anothe
     assert.equal(authorizeDelivery(merge(original, merged)).allowed, false, change.toString());
   }
 });
+
+// The same merge, decided by a manager under a silent grant instead of a person.
+function delegated(opinion, deferred) {
+  const original = ran(source, "first");
+  const input = merge(original, reused(original));
+  input.facts.candidate_advisory.result = opinion;
+  input.facts.approval = {
+    delegate_confirmation: "decided",
+    delegate_decision: { on_behalf_of: "keeper", conclusion: "accept", deferred },
+    result: { inputs: { ...input.facts.approval.result.inputs, product_acceptance: opinion } },
+  };
+  return input;
+}
+const confirming = (input) => ({ operation: "$confirmation", contract: input.contract,
+  context: { test_configuration: input.context.test_configuration },
+  facts: { approval: { result: input.facts.approval.result, delegate_decision: input.facts.approval.delegate_decision } } });
+
+test("a merge accepts a manager's decision on an accepting opinion", () => {
+  const input = delegated({ recommendation: "ready", open_issues: [] }, []);
+  assert.deepEqual(authorizeDelivery(input), { allowed: true });
+  assert.deepEqual(authorizeDelivery(confirming(input)), { allowed: true });
+});
+
+test("a manager hands each open product item to a later step and accepts no risk", () => {
+  const opinion = { recommendation: "needs_attention", open_issues: ["长标题换行", "空列表提示"] };
+  const later = opinion.open_issues.map((item) => ({ item, owner_step: "acceptance" }));
+  const allowed = (deferred) => {
+    const input = delegated(opinion, deferred);
+    return [authorizeDelivery(input).allowed, authorizeDelivery(confirming(input)).allowed];
+  };
+  assert.deepEqual(allowed(later), [true, true]);
+  for (const missing of [[], later.slice(1), [{ ...later[0], owner_step: "" }, later[1]]]) {
+    assert.deepEqual(allowed(missing), [false, false]);
+  }
+});
+
+test("a merge refuses a decision without its authority or next to a signature", () => {
+  for (const change of [
+    (a) => { delete a.delegate_confirmation; }, (a) => { delete a.delegate_decision; },
+    (a) => { a.delegate_decision.conclusion = "needs_decision"; },
+    (a) => { a.delegate_decision.on_behalf_of = ""; }, (a) => { a.human_confirmation = "signed"; },
+  ]) {
+    const input = delegated({ recommendation: "ready", open_issues: [] }, []);
+    change(input.facts.approval);
+    assert.equal(authorizeDelivery(input).allowed, false, change.toString());
+  }
+});

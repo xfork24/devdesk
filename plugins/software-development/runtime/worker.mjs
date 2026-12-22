@@ -297,6 +297,15 @@ export function regressionPair(source, candidate) {
     && (source.container_id === candidate.container_id) === shared;
 }
 
+// A person's signature, or a manager's decision under a silent grant with an accepting
+// opinion. Never both, and never a decision the opinion did not support.
+function signedOff(approval) {
+  if (present(approval?.human_confirmation)) return !approval.delegate_confirmation;
+  return present(approval?.delegate_confirmation)
+    && approval.delegate_decision?.conclusion === "accept"
+    && present(approval.delegate_decision.on_behalf_of);
+}
+
 function approvalDecision(approval, config) {
   const packet = approval?.result?.inputs;
   const candidate = packet?.publication?.revision;
@@ -315,6 +324,16 @@ function approvalDecision(approval, config) {
     return deny("产品意见缺失或要求暂停。请先处理问题并重新评估");
   }
   if (opinion.recommendation === "needs_attention" || risks.length) {
+    // A manager deciding on a person's behalf accepts no risk. Each open item has to be
+    // handed to a later step that checks it.
+    const delegated = approval.delegate_decision;
+    if (delegated) {
+      const later = Array.isArray(delegated.deferred) ? delegated.deferred : [];
+      return risks.length && risks.every((risk) => present(risk)
+        && later.some((row) => row?.item === risk && present(row.owner_step)))
+        ? { allowed: true }
+        : deny("受托决定不能接受产品风险。每个待关注事项都须由后续步骤核对");
+    }
     const signed = approval.human_acknowledgements;
     if (!risks.length || !present(signed?.subject_id) || !present(signed.reason)
       || signed.items?.length !== risks.length || risks.some((risk, i) => {
@@ -375,10 +394,10 @@ export function authorizeDelivery({ operation, context, facts }) {
     const approval = facts.approval;
     const packet = approval?.result?.inputs;
     const opinion = facts.candidate_advisory?.result;
-    if (!present(approval?.human_confirmation) || packet?.publication?.revision !== candidate
+    if (!signedOff(approval) || packet?.publication?.revision !== candidate
       || packet.publication.source_revision !== source || !same(packet.source_regression, original)
       || !same(packet.merge_regression, merged) || !same(packet.product_acceptance, opinion)
-      || !same(packet.review, facts.review.result)) return deny("正式合入需要本次候选和全部材料的真实人工签署");
+      || !same(packet.review, facts.review.result)) return deny("正式合入需要对本次候选和全部材料的人工签署，或静默授权下的受托决定");
     return approvalDecision(approval, config);
   }
   return { allowed: true };

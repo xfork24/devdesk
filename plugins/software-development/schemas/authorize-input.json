@@ -79,6 +79,20 @@
           "human_confirmation": {
             "type": "string",
             "minLength": 1
+          },
+          "delegate_confirmation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "delegate_decision": {
+            "type": "object",
+            "required": ["on_behalf_of", "conclusion", "deferred"],
+            "properties": {
+              "on_behalf_of": {"type":"string","minLength":1},
+              "conclusion": {"const":"accept"},
+              "deferred": {"type":"array"}
+            },
+            "additionalProperties": false
           }
         }
       }
