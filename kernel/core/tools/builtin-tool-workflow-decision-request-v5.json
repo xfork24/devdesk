@@ -62,7 +62,6 @@
             },
             "materials": {
               "type": "array",
-              "maxItems": 32,
               "items": {
                 "type": "object",
                 "properties": {
@@ -94,7 +93,6 @@
             },
             "evidence": {
               "type": "array",
-              "maxItems": 32,
               "items": {
                 "type": "object",
                 "properties": {

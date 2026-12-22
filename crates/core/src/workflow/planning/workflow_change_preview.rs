@@ -565,10 +565,6 @@ impl Engine {
                     .ok_or_else(|| err("storage", "缺少新增节点用量"))?,
             )
         };
-        require(
-            count < 8 && added <= 8,
-            "自动修订达到上限，请交由项目负责人决定",
-        )?;
         let extension = if let [WorkflowChangeOperation::UpsertStep { step }] =
             change.operations.as_slice()
             && let Some(prior) = instance
@@ -627,7 +623,6 @@ impl Engine {
                 &instance.plan.document,
                 &instance.plan.workflow_revision_id,
                 change,
-                (8 - added) as usize,
             )?
         };
         let mut evidence = BTreeMap::new();
@@ -1566,7 +1561,7 @@ mod decision_tests {
                 operations: vec![WorkflowChangeOperation::UpsertStep { step }],
                 reason: "核对新增的工程结算说明".into(),
             };
-            StructuralGrant::runtime_revision(original, base, &change, 8)
+            StructuralGrant::runtime_revision(original, base, &change)
         };
         let phase = before.iter().position(|s| s.key == "implement").unwrap();
         let mut adjusted = before[phase].clone();

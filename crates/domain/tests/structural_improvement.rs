@@ -60,6 +60,28 @@ fn t05_split_and_rebind_preserve_human_gate_and_impact() {
     assert_eq!(next.steps[1].node_id, doc.steps[1].node_id);
 }
 #[test]
+fn a_running_plan_may_gain_as_many_steps_as_its_evidence_calls_for() {
+    let (doc, _, proposal) = scenario();
+    let mut change = proposal["change"].clone();
+    let operations = change["operations"].as_array_mut().unwrap();
+    let first = operations[0].clone();
+    for number in 0..12 {
+        let key = format!("verify_{number}");
+        let mut added = first.clone();
+        added["step"]["key"] = json!(key);
+        added["step"]["name"] = json!(key);
+        let conclude = &mut operations.iter_mut().rev().nth(1).unwrap()["step"];
+        conclude["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(key));
+        operations.insert(0, added);
+    }
+    let change = serde_json::from_value(change).unwrap();
+    let summary = StructuralGrant::runtime_revision(&doc, "audit:1", &change).unwrap();
+    assert_eq!(summary["added"].as_array().unwrap().len(), 13);
+}
+#[test]
 fn split_steps_preserve_the_template_prerequisites_even_through_an_intermediate() {
     let (mut doc, grant, mut proposal) = scenario();
     let mut review = doc.steps[0].clone();
@@ -77,7 +99,7 @@ fn split_steps_preserve_the_template_prerequisites_even_through_an_intermediate(
     ops[1]["step"]["dependencies"] = json!(["verify", "review"]);
     let revision = |v: &Value| {
         let change = serde_json::from_value(v["change"].clone()).unwrap();
-        StructuralGrant::runtime_revision(&doc, "audit:1", &change, 1)
+        StructuralGrant::runtime_revision(&doc, "audit:1", &change)
     };
     // The final delivery still waits for review. Its split must wait too.
     assert!(revision(&proposal).is_err());
@@ -237,7 +259,7 @@ fn amend(doc: &WorkflowDefinition, step: Value) -> Result<Value> {
     let change: WorkflowChangeSet = serde_json::from_value(json!({"plan_revision_id":"build:1",
         "reason":"补充缺失的必填参数","operations":[{"type":"upsert_step","step":step}]}))
     .unwrap();
-    StructuralGrant::runtime_revision(doc, "build:1", &change, 8)
+    StructuralGrant::runtime_revision(doc, "build:1", &change)
 }
 
 fn with_argument(prepare: &Value, name: &str, binding: Value) -> Value {
@@ -387,7 +409,7 @@ fn a_tool_step_that_carries_a_human_decision_or_extra_rights_is_not_amendable() 
     let change: WorkflowChangeSet = serde_json::from_value(json!({"plan_revision_id":"build:1",
         "reason":"重复调用","operations":[{"type":"upsert_step","step":copy}]}))
     .unwrap();
-    assert!(StructuralGrant::runtime_revision(&doc, "build:1", &change, 8).is_err());
+    assert!(StructuralGrant::runtime_revision(&doc, "build:1", &change).is_err());
 }
 
 #[test]

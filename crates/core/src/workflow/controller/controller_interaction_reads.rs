@@ -717,10 +717,7 @@ impl Engine {
         value: &Value,
         arguments: &Value,
     ) -> Result<Value> {
-        require(
-            value.is_object() && value.to_string().len() <= 32768,
-            "需要有界的人类交互说明",
-        )?;
+        require(value.is_object(), "需要人类交互说明")?;
         for key in [
             "title",
             "background",
@@ -739,10 +736,6 @@ impl Engine {
         let evidence = value["evidence"]
             .as_array()
             .ok_or_else(|| err("invalid_params", "需要执行依据清单"))?;
-        require(
-            materials.len() <= 32 && evidence.len() <= 32,
-            "交互引用过多",
-        )?;
         let mut normalized = value.clone();
         for field in ["materials", "evidence"] {
             for (index, reference) in normalized[field]

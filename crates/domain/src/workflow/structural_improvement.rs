@@ -135,7 +135,6 @@ impl StructuralGrant {
         original: &WorkflowDefinition,
         workflow_ref: &str,
         change: &WorkflowChangeSet,
-        remaining: usize,
     ) -> Result<Value> {
         change.validate()?;
         require(
@@ -146,7 +145,7 @@ impl StructuralGrant {
                         | WorkflowChangeOperation::BindInput { .. }
                 )
             }),
-            "自动修订仅允许补充有界的执行步骤、依赖与交接，原授权和审核保持不变",
+            "自动修订仅允许补充执行步骤、依赖与交接，原授权和审核保持不变",
         )?;
         // Compare source contracts. The compiler derives tool lists and path
         // access again, and the caller must compare the resolved locks too.
@@ -176,7 +175,8 @@ impl StructuralGrant {
                 .collect(),
             optional_steps: BTreeSet::new(),
             alternative_roles: BTreeMap::new(),
-            max_added_steps: remaining.min(8),
+            // The caller demands new evidence for every revision; that ends a loop.
+            max_added_steps: usize::MAX,
         };
         grant.validate(&document)?;
         let (_, summary) = grant.analyze(&document, workflow_ref, &operations)?;

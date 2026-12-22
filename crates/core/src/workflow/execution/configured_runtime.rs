@@ -511,7 +511,7 @@ pub(crate) fn task_input_with_renderer(
         contract["properties"]["recovery"] = json!({
             "type":"object","additionalProperties":false,
             "required":["diagnosis","attempted_actions"],
-            "properties":{"diagnosis":{"type":"string","minLength":1,"maxLength":2048},
+            "properties":{"diagnosis":{"type":"string","minLength":1},
                 "attempted_actions":{"type":"array","minItems":1,"maxItems":8,
                     "items":{"type":"string","minLength":1,"maxLength":512}}}
         });
@@ -537,7 +537,7 @@ pub(crate) fn task_input_with_renderer(
                 .unwrap()
                 .push(json!("self_repair"));
             contract["properties"]["recovery"]["properties"]["proposed_action"] =
-                json!({"type":"string","minLength":1,"maxLength":2048});
+                json!({"type":"string","minLength":1});
             contract["allOf"].as_array_mut().unwrap().push(json!({
                 "if":{"properties":{"status":{"const":"self_repair"}}},
                 "then":{"required":["recovery"],"properties":{"recovery":{"required":["proposed_action"]}}}

@@ -654,8 +654,8 @@ impl Engine {
     ) -> Result<(Vec<Value>, Value)> {
         let action = action.trim();
         require(
-            !action.is_empty() && action.chars().count() <= 2048,
-            "恢复动作不能为空或超过 2048 字符，请保留具体错误、纠正动作和核验方法，长证据使用原始引用",
+            !action.is_empty(),
+            "恢复动作不能为空，请写明具体错误、纠正动作和核验方法",
         )?;
         let previous = self.workflow_repair_history(resources)?;
         commit.witness([version(&previous)])?;
