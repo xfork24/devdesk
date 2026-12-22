@@ -151,18 +151,21 @@ pub(super) fn binding(tx: &Tx<'_>, w: &Workspace, r: &Value, e: &Value) -> Resul
         Some(v) => v,
         None => find(&Value::Null)?.ok_or_else(denied)?,
     };
-    if b.is_null()
-        || b["consumer"] != r["digest"]
-        || b["scope"] != scope
-        || b["organization"] != r["organization"]
-    {
+    if b.is_null() || b["scope"] != scope || b["organization"] != r["organization"] {
         return Err(denied());
     }
+    // The binding authorizes this service of this project. It counts for a request
+    // that started before the consumer's package changed once the operator has
+    // authorized it again; until then the request waits, like for a changed target.
+    let current = definition(w, r)?.0;
+    if b["consumer"] != current {
+        return Err(err(
+            BINDING_STALE,
+            "本服务的领域包已换版，等待重新授权服务绑定",
+        ));
+    }
     let (d, def) = definition(w, &b["target"])?;
-    require(
-        def["internal"] == true && definition(w, r)?.0 == b["consumer"],
-        "内部服务已换版，请重新授权",
-    )?;
+    require(def["internal"] == true, "内部服务已换版，请重新授权")?;
     // The target package was reinstalled: the binding waits for the operator's
     // re-authorization. The request waits with it instead of failing.
     if b["digest"] != d {

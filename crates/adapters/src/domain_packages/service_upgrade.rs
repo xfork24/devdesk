@@ -115,20 +115,6 @@ impl DomainPackages {
         let old = Package::read(&self.release_source(domain, active)?, Some(&self.root))?;
         Ok(steady(&old, &Package::read(bytes, Some(&self.root))?))
     }
-
-    /// The services unchanged between two installed packages of `domain`.
-    pub fn steady_between(&self, domain: &str, old: &str, new: &str) -> Result<Vec<String>> {
-        if old == new {
-            let package = Package::read(&self.release_source(domain, new)?, Some(&self.root))?;
-            return Ok(service_digests(&package)
-                .as_object()
-                .map(|m| m.keys().cloned().collect())
-                .unwrap_or_default());
-        }
-        let before = Package::read(&self.release_source(domain, old)?, Some(&self.root))?;
-        let after = Package::read(&self.release_source(domain, new)?, Some(&self.root))?;
-        Ok(steady(&before, &after))
-    }
 }
 
 /// Each service's two digests, keyed `id:version`: the contract (the service's

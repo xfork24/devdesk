@@ -223,14 +223,18 @@
     "git.delivery",
     "git.push_exact_lease",
     "github.com",
+    "github.identity",
     "go.mod",
     "job.json",
     "package.json",
     "pyproject.toml",
     "pytest.ini",
     "reporter.mjs",
+    "repository.target",
+    "repository.template",
     "result.json",
     "rpc_contracts.json",
-    "setup.cfg"
+    "setup.cfg",
+    "tests.reporter"
   ]
 }

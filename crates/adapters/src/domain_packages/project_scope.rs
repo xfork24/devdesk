@@ -385,6 +385,20 @@ impl DomainPackages {
         }
     }
 
+    /// The extension groups the package of a project requires, and whether its handlers
+    /// run in the pinned worker container.
+    pub fn project_needs(&self, project: &str) -> Result<(Vec<String>, bool)> {
+        Ok(self
+            .bound_package(project)?
+            .map(|(package, _)| {
+                (
+                    package.manifest.requires.extensions.clone(),
+                    package.runtime().is_some_and(|r| r.entry.ends_with(".mjs")),
+                )
+            })
+            .unwrap_or_default())
+    }
+
     /// What a project may inherit from the global catalog: every known package id (to identify
     /// domain-owned copies), this project's own `{id}.` namespace, and the extension tool
     /// identities its package's extension groups provide.

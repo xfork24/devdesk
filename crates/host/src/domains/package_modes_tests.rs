@@ -216,7 +216,38 @@ struct Case {
     data: Value,
 }
 
+/// The newest revision of a workflow family that an entity type binds.
+fn newest_bound(types: &str, kind: &str, family: &str) -> &'static str {
+    let types: Value = serde_json::from_str(types).unwrap();
+    types[kind]["workflows"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter_map(|reference| reference.rsplit_once(':'))
+        .filter(|(identity, _)| *identity == family)
+        .map(|(_, revision)| revision.parse::<u64>().unwrap())
+        .max()
+        .map(|revision| format!("{family}:{revision}").leak() as &str)
+        .unwrap_or_else(|| panic!("{kind} binds no {family}"))
+}
+
 fn cases() -> Vec<Case> {
+    let software = |kind, family| {
+        newest_bound(
+            include_str!("../../../../plugins/software-development/entity-types/engineering.json"),
+            kind,
+            family,
+        )
+    };
+    let onboarding = |kind, family| {
+        newest_bound(
+            include_str!(
+                "../../../../plugins/domain-onboarding/configurations/entity-types/model.json"
+            ),
+            kind,
+            family,
+        )
+    };
     let business = |title: &str| {
         json!({"title":title,"request":"把桩基施工日报接入为领域服务","materials":[],
             "acceptance":"给出可复核的结论"})
@@ -226,41 +257,59 @@ fn cases() -> Vec<Case> {
         Case {
             domain: "software-development",
             entity_type: "software-development.feature:1",
-            workflow: "software-development.workflow-feature-development:25",
+            workflow: software(
+                "software-development.feature:1",
+                "software-development.workflow-feature-development",
+            ),
             data: json!({"title":"导出日报为 Excel"}),
         },
-        // software-development.workflow-task-development:21 is bound to the task entity but
+        // software-development.workflow-task-development is bound to the task entity but
         // needs `design`, `requirements` and `feature` from the parent feature workflow; it
         // only runs as a child, so it has no standalone start to check here.
         Case {
             domain: "software-development",
             entity_type: "software-development.repository:1",
-            workflow: "software-development.repository-preflight:2",
+            workflow: software(
+                "software-development.repository:1",
+                "software-development.repository-preflight",
+            ),
             data: repository.clone(),
         },
         Case {
             domain: "software-development",
             entity_type: "software-development.repository:1",
-            workflow: "software-development.project-test-preflight:2",
+            workflow: software(
+                "software-development.repository:1",
+                "software-development.project-test-preflight",
+            ),
             data: repository,
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.onboarding:11",
-            workflow: "domain-onboarding.onboarding:16",
+            workflow: onboarding(
+                "domain-onboarding.onboarding:11",
+                "domain-onboarding.onboarding",
+            ),
             data: json!({"title":"桩基日报","request":"把桩基施工日报接入为领域服务",
                 "materials":[], "naming":{"package_title":"示例包","service_title":"日报"}}),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.clarification:1",
-            workflow: "domain-onboarding.clarification:7",
+            workflow: onboarding(
+                "domain-onboarding.clarification:1",
+                "domain-onboarding.clarification",
+            ),
             data: business("日报口径澄清"),
         },
         Case {
             domain: "domain-onboarding",
             entity_type: "domain-onboarding.model_review:1",
-            workflow: "domain-onboarding.model_review:7",
+            workflow: onboarding(
+                "domain-onboarding.model_review:1",
+                "domain-onboarding.model_review",
+            ),
             data: business("日报模型复核"),
         },
     ]
@@ -693,3 +742,5 @@ fn builtin_packages_run_in_every_driver_mode() {
     .unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+mod upgrade;

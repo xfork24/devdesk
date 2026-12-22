@@ -5,6 +5,8 @@ use super::*;
 use devdesk_core::handler_registry::registered_group_for_resource;
 use github::preflight::item;
 
+pub(super) const QUESTION: &str = "extension.preflight";
+
 /// `extensions`: the extension groups the project's package requires.
 /// `request`: the submitted form, only for the project that receives it.
 /// Returns `items` and the pinned `images` the project's saved tests name.

@@ -20,6 +20,7 @@ mod materials;
 mod services;
 #[path = "transport/sessions.rs"]
 mod sessions;
+mod startup;
 #[cfg(test)]
 #[path = "../../../tests/support/runtime.rs"]
 mod test_runtime;
@@ -781,6 +782,7 @@ fn startup_workspace(
     require_credentials: bool,
 ) -> devdesk_domain::Result<Arc<Workspace>> {
     let workspace = Workspace::open(path)?;
+    startup::packages(&workspace)?;
     if require_credentials || !cfg!(debug_assertions) {
         workspace.prepare_saved_credentials(require_credentials)?;
     }
@@ -1110,7 +1112,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.iter().any(|a| a == "--help") {
         println!(
-            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--bootstrap-file PATH] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\n       devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
+            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--bootstrap-file PATH] [--prepare-credentials]\n                    [--builtin-packages DIR [--enable-builtin-packages]] [--trial-web-root DIR --trial-browser FILE]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\n       devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.\n--builtin-packages compares the enabled packages with the ZIPs in DIR and reports differences. With --enable-builtin-packages newer versions are installed and enabled at start.\n--trial-web-root and --trial-browser select the page check of service trials (same as DEVDESK_TRIAL_WEB_ROOT and DEVDESK_TRIAL_BROWSER_BIN).",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -1236,6 +1238,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("credential_authorized");
         return Ok(());
     }
+    startup::apply_trial_options(&args)?;
+    startup::configure(&args)?;
     let port = option("--port")
         .unwrap_or_else(|| "4317".into())
         .parse::<u16>()?;

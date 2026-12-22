@@ -923,6 +923,13 @@
         "precondition": "command_id_and_active_epoch",
         "scope": "explicit"
       },
+      "domain.preflight": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "command_id_and_active_epoch",
+        "scope": "explicit"
+      },
       "domain.project.create": {
         "access": "mutation",
         "extension": null,
@@ -1783,6 +1790,13 @@
         "layer": "L0",
         "precondition": "none",
         "scope": "global"
+      },
+      "query.domain.preflight": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "active_epoch",
+        "scope": "explicit"
       },
       "query.domain.sandbox": {
         "access": "read",
@@ -3431,6 +3445,7 @@
     "domain.entity.put",
     "domain.install",
     "domain.integration.instantiate",
+    "domain.preflight",
     "domain.project.create",
     "domain.project.remove",
     "domain.review",
@@ -3554,6 +3569,7 @@
     "query.domain.installed",
     "query.domain.invoke",
     "query.domain.l1_catalog",
+    "query.domain.preflight",
     "query.domain.sandbox",
     "query.domain.services",
     "query.domain.storage",

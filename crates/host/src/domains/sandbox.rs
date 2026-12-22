@@ -41,6 +41,7 @@ const SAFE_READS: &[&str] = &[
     "query.project_directory",
 ];
 const DOMAIN_CALLS: &[&str] = &[
+    "domain.preflight",
     "domain.project.create",
     "query.domain.storage",
     "query.ui_bootstrap",

@@ -516,6 +516,15 @@
       ]
     },
     {
+      "method": "domain.preflight",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_active_epoch",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "domain.project.create",
       "access": "mutation",
       "scope": "explicit",
@@ -1594,6 +1603,15 @@
       "access": "read",
       "scope": "global",
       "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "query.domain.preflight",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "active_epoch",
       "sites": [
         "crates/host/src/domains.rs"
       ]
@@ -3485,6 +3503,16 @@
     "workflow.delegation.withdraw"
   ],
   "non_methods": [
+    "acceptance.answers",
+    "acceptance.build",
+    "acceptance.delivery_rules",
+    "acceptance.files",
+    "acceptance.holdout",
+    "acceptance.page",
+    "acceptance.public_cases",
+    "acceptance.recognition",
+    "acceptance.restart",
+    "acceptance.trust",
     "agent_context.v1",
     "build.sh",
     "calibration.py",
@@ -3515,6 +3543,7 @@
     "controller.failed",
     "controller.wait.attempt",
     "decision.changed",
+    "delegate.project",
     "delegation.accepted",
     "delegation.authorized",
     "delegation.entry_published",
@@ -3525,6 +3554,7 @@
     "devdesk.material.received.v1",
     "devdesk.ocr.intent.v1",
     "devdesk.ocr.reconciliation.v1",
+    "devdesk.preflight.v1",
     "devdesk.release.holdout.v1",
     "devdesk.release.v1",
     "devdesk.spec_lint",
@@ -3533,6 +3563,7 @@
     "domain.entities",
     "domain.json",
     "domain.service",
+    "domain.sig.json",
     "domain.work.purged",
     "engineering.trial_snapshot",
     "events.shared_read",
@@ -3543,10 +3574,16 @@
     "expected.xlsx",
     "experience.imported",
     "experience.lookup",
+    "extension.preflight",
     "extract.py",
     "file.available",
     "github.repository.prepare",
     "global.sqlite3",
+    "handover.acceptance",
+    "handover.discovery",
+    "handover.downloads",
+    "handover.first_order",
+    "handover.released",
     "harness.native",
     "holdout.xlsx",
     "human.confirmed",
@@ -3577,6 +3614,7 @@
     "office.py",
     "office_documents.py",
     "orchestration.history_body",
+    "package.baseline",
     "package.prepare.holdout",
     "package.prepare.managed",
     "package.zip",
@@ -3592,6 +3630,12 @@
     "query.workflow.completion",
     "query.workflow.readiness",
     "recognize.swift",
+    "release.acceptance",
+    "release.baseline",
+    "release.candidate",
+    "release.in_flight",
+    "release.open",
+    "release.trust",
     "report.py",
     "report_v2.py",
     "repository.completed",
@@ -3614,6 +3658,7 @@
     "run_v4.py",
     "runtime.controller.finalize_replaced",
     "runtime.controller.observe",
+    "runtime.controller.restart_refused",
     "runtime.controller.timeout_restart",
     "runtime.controller.unlimit",
     "runtime.controller_calls",
@@ -3643,8 +3688,12 @@
     "scheduler.stage_admission",
     "scheduler.stage_worker_delay",
     "scheduler.trigger_to_tick",
+    "service.bindings",
     "service.call",
     "service.file",
+    "service.input_schema",
+    "service.modes",
+    "service.output_schema",
     "service.title",
     "spec.lint.workflow_step",
     "stream.ready",
@@ -3652,6 +3701,7 @@
     "template.reset.active",
     "trial.json",
     "trial.xlsx",
+    "trial_rules.json",
     "ui.bootstrap",
     "verify.py",
     "worker.queue_wait",
@@ -3663,6 +3713,7 @@
     "workflow.driver.recovery_handoff",
     "workflow.driver.retire_controller",
     "workflow.driver.selected",
+    "workflow.provider_wait.cancel",
     "workflow.runtime",
     "workflow.updated"
   ],

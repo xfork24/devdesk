@@ -563,6 +563,11 @@
     },
     {
       "effect": "status",
+      "kind": "command",
+      "target": "domain.preflight"
+    },
+    {
+      "effect": "status",
       "kind": "query",
       "target": "query.domain.extension_targets"
     },

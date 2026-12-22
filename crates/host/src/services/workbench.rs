@@ -138,18 +138,15 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
     let packages = w.domain_packages()?;
     let (digest, epoch, catalog) = packages.service_catalog(project)?;
     require(request["project_id"] == project, "接单版本已变化")?;
-    // A request that started on an earlier package continues only if the
-    // switch left its service exactly as it was (same contract and code).
-    if request["digest"] != digest {
-        let (domain, _) = packages.project_binding(project)?.ok_or_else(denied)?;
-        let key = format!("{}:{}", text(request, "service")?, request["version"]);
-        require(
-            packages
-                .steady_between(&domain, text(request, "digest")?, &digest)?
-                .contains(&key),
-            "接单版本已变化",
-        )?;
-    }
+    // Enabling another package version does not touch running requests. One that
+    // started on an earlier package keeps that package's code (`service_step`) and
+    // the operations it was accepted with. The Host still checks every write
+    // against the types and workflows that are active now.
+    let catalog = if request["digest"] == digest {
+        catalog
+    } else {
+        vec![request["contract"].clone()]
+    };
     let name = text(effect, "operation")?;
     let op = operation(&catalog, request, name)?;
     let id = text(request, "id")?;
@@ -164,7 +161,25 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
     let mut params = json!({"domain_id":domain,"epoch":epoch,"domain_epoch":epoch,"project_id":project,
         "command_id":format!("service:{id}:{name}"),"entity_id":id});
     let target = text(op, "target")?;
+    let command = format!("service:{id}:{name}");
+    let submitted = domains::preflight::Request {
+        project,
+        id,
+        command: &command,
+        service: &request["contract"],
+        input: &request["input"],
+        files: request["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|file| file["kind"] == "input")
+            .map(|file| file["reference"].clone())
+            .collect(),
+    };
     match (op["effect"].as_str(), target) {
+        (Some("status"), domains::preflight::RPC) => {
+            domains::preflight::run(&w, &domains::preflight::Local, &submitted)
+        }
         (Some("intake"), "domain.entity.put") => {
             params["expected_revision"] = json!(0);
             params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
@@ -174,6 +189,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
         }
         (Some("start"), "domain.workflow.start") => {
+            domains::preflight::admit(&w, &domains::preflight::Local, &submitted)?;
             params["expected_revision"] = json!(1);
             // A package may publish a new entry without silently changing the
             // selected agents, orchestration mode or historical project default.

@@ -240,3 +240,53 @@ fn a_binding_goes_stale_when_the_provider_is_reinstalled_and_is_authorized_again
     assert_eq!(status(&w)?["status"], "bound");
     Ok(())
 }
+
+/// Enabling a new package version must not end the requests that run. A request
+/// that needs an internal service waits while its binding is not renewed, and goes
+/// on with the renewed one although it began on the earlier package.
+#[test]
+fn a_running_request_waits_for_the_renewed_binding_when_its_own_package_changes() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let (target, _) = install(&w, "beta", None)?;
+    let dep = json!({"service":"beta.check","version":1});
+    let (project, _) = install(&w, "alpha", Some(dep.clone()))?;
+    let spec = json!({"service":"alpha.check","version":1,"project_id":project,"enabled":true,
+        "target_project_id":target,"target_service":"beta.check","target_version":1});
+    let bind = |w: &Workspace, spec: &Value| -> Result<Value> {
+        Ledger::open(w)?.write(|tx| {
+            let op = Access::authorize(tx, &Credential::Local("op".into(), true), spec)?;
+            registry::admin(tx, w, &op, "service.bind", spec)
+        })
+    };
+    let first = bind(&w, &spec)?;
+    let (digest, contract) = definition(&w, &spec)?;
+    let running = json!({"project_id":project,"service":"alpha.check","version":1,"digest":digest,
+        "contract":contract,"scope":scope(&spec)?,"source":"site","organization":null});
+    let find = |w: &Workspace| registry::binding(&Ledger::open(w)?.read(), w, &running, &dep);
+    assert_eq!(find(&w)?.0["binding_id"], first["binding_id"]);
+
+    let service = json!({"id":"alpha.check","version":1,"title":"Check v2","handler":"alpha.check",
+        "internal":true,"input_schema":{"type":"object"},"modes":["interactive"],"dependencies":[dep]});
+    let packages = w.domain_packages()?;
+    let installed = packages.install(&test_archive("alpha", "1.1.0", Some(service)))?;
+    packages.activate(
+        text(&installed, "digest")?,
+        packages.epoch()?,
+        |_| Ok(()),
+        |_| Ok(()),
+    )?;
+    assert_ne!(definition(&w, &spec)?.0, digest);
+    assert_eq!(find(&w).unwrap_err().code, registry::BINDING_STALE);
+
+    let mut again = spec.clone();
+    again["expected_binding_id"] = first["binding_id"].clone();
+    let renewed = bind(&w, &again)?;
+    assert_eq!(find(&w)?.0["binding_id"], renewed["binding_id"]);
+    // Taking the authorization away still refuses it.
+    let mut off = spec.clone();
+    off["enabled"] = json!(false);
+    bind(&w, &off)?;
+    assert_eq!(find(&w).unwrap_err().code, "permission_denied");
+    Ok(())
+}

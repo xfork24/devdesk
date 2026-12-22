@@ -3,6 +3,7 @@ use super::*;
 pub(crate) mod delegation;
 mod handoff;
 mod l1;
+pub(crate) mod preflight;
 mod protocol;
 pub(crate) mod release;
 mod trial_toolchain;
@@ -645,6 +646,14 @@ fn dispatch_inner(
             )
         }
         "query.domain.installed" => packages.installed(),
+        preflight::RPC => preflight::dispatch(&workspace, packages, &params, epoch()?),
+        "query.domain.preflight" => {
+            let project = text("project_id")?;
+            packages.with_project(project, epoch()?, |_| {
+                let engine = workspace.project_engine(Some(project))?;
+                preflight::stored(&engine, text("entity_id")?)
+            })
+        }
         "query.domain.services" => services_overview(&workspace, packages),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {

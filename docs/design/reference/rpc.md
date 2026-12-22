@@ -57,6 +57,8 @@
 | `domain.integration.instantiate` | 按活动包的集成模板建立 Host 接入来源并发布工具，可传入项目作用域 |
 | `query.domain.contribution` | 提交 `epoch`、贡献 ID 与 `input`，读取声明了 `projection: true` 的领域公开投影 |
 | `query.domain.invoke` | 提交 `epoch`、包内 `handler` 与 `input` 调用沙箱只读处理器；使用 `domain.entities` 内核输入时需附带 `project_id`。业务拒绝返回 `domain_handler_rejected`，worker 异常返回 `domain_worker_failed` |
+| `domain.preflight` | 提交 `project_id`、`epoch`、`command_id`、`entity_id`（申请编号）、`service`、`version`、`input` 与可选的 `files`（已封存材料引用）。在任何工作流启动之前检查一次，返回并保存[回执](../../../schemas/preflight-receipt.schema.json)：`passed`、逐项的 `items`，以及列明全部缺项和处理办法的 `message`。同一 `command_id` 返回原回执，换一个编号会重新检查。只用于操作里声明了 `domain.preflight` 的服务，不改变环境 |
+| `query.domain.preflight` | 按 `project_id`、`epoch`、`entity_id` 读取已保存的回执，没有时为 `null` |
 | `domain.project.create` | 提交 `epoch`、`title`、`command_id` 与可选 `connection`（由包 `project_connection` 处理器规范化，原样保存不超过 64 KiB）。声明 `engineering.git/1` 的包会同步登记仓库，设 `reuse_connection: true` 可按领域 ID + 仓库 + 主分支复用已有或曾移除的项目 |
 | `domain.project.remove` | 提交 `epoch`、`project_id`、`command_id` 从工作台列表移除项目并保留原目录数据；存在在途工作流或待核对仓库操作时返回 `domain_busy` |
 | `query.domain.storage` | 按 `epoch` 读取 `data_parent`、`configured_root`、生效目录 `data_root`、状态、版本及目录内项目清单 |

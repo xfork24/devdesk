@@ -272,9 +272,10 @@ pub(super) fn embedded_schema(text: &str) -> jsonschema::Validator {
 /// and the Host apply to the delivered package. A contract whose fixed parts
 /// this refuses could never be delivered, so it is refused when it is signed.
 /// The (effect, target) pairs a service worker's `business` effect can run.
-pub const SERVICE_OPERATIONS: [(&str, &str); 7] = [
+pub const SERVICE_OPERATIONS: [(&str, &str); 8] = [
     ("intake", "domain.entity.put"),
     ("start", "domain.workflow.start"),
+    ("status", "domain.preflight"),
     ("status", "query.domain.extension_targets"),
     ("status", "query.workflow_instance"),
     ("track", "domain.entity.put"),

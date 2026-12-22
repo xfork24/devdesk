@@ -303,9 +303,11 @@ impl PlatformExtension for EngineeringPlatformExtension {
         params: Value,
     ) -> Result<Option<Value>> {
         let host_root = ctx.host_root_path();
+        // Asked by the Host only; not an RPC a client can call.
+        if method == preflight::QUESTION {
+            return preflight::run(ctx, &host_root, &params).map(Some);
+        }
         match method {
-            // Asked by the Host only; not an RPC a client can call.
-            "extension.preflight" => preflight::run(ctx, &host_root, &params).map(Some),
             "query.core.git.head" => Ok(Some(git::local_git(&params, false)?)),
             "query.core.git.diff" => Ok(Some(git::local_git(&params, true)?)),
             "github.auth_status" => {
