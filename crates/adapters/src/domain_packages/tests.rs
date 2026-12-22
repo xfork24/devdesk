@@ -1249,25 +1249,21 @@ fn managed_zip_is_pinned_not_copied_and_survives_archive_and_restart() {
     assert!(restored.release_source("sample", &sha).is_err());
 }
 
+/// History stays in the package, so its file count grows with every revision.
+/// Only paths and content are checked, never how many files there are.
 #[test]
-fn versioned_catalogs_can_exceed_512_files_but_remain_bounded() {
+fn versioned_catalogs_have_no_file_count_limit() {
     crate::factory_bundle::initialize().unwrap();
-    let manifest = json!({"format":2,"id":"catalog-budget","version":"1.0.0","domain_protocol":3,"requires":{}});
-    let names: Vec<_> = (0..600)
+    let manifest = json!({"format":2,"id":"catalog-history","version":"1.0.0","domain_protocol":3,"requires":{}});
+    let names: Vec<_> = (0..1500)
         .map(|i| format!("assets/config-{i}.json"))
         .collect();
-    let files: Vec<_> = names
+    let mut files: Vec<_> = names
         .iter()
         .map(|name| (name.as_str(), b"{}".as_slice()))
         .collect();
     Package::read(&archive(manifest.clone(), &files), None).unwrap();
-    let names: Vec<_> = (0..1024)
-        .map(|i| format!("assets/config-{i}.json"))
-        .collect();
-    let files: Vec<_> = names
-        .iter()
-        .map(|name| (name.as_str(), b"{}".as_slice()))
-        .collect();
+    files.push(("../outside.json", b"{}".as_slice()));
     assert!(Package::read(&archive(manifest, &files), None).is_err());
 }
 

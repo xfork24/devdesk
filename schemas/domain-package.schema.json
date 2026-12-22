@@ -16,7 +16,6 @@
     "integration_templates": { "$ref": "#/$defs/path", "pattern": "^configurations/integration-templates/.+[.]json$" },
     "files": {
       "type": "object",
-      "maxProperties": 1023,
       "propertyNames": { "$ref": "#/$defs/path" },
       "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
     },
