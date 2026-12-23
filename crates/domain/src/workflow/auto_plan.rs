@@ -245,6 +245,24 @@ pub struct ProposedNode {
     pub workspace_input: Option<String>,
 }
 
+impl ProposedNode {
+    /// What the node waits for: the dependencies it states and every node its inputs read.
+    /// A result cannot be read before it exists, so naming the source is enough.
+    fn waits_for(&self, keys: &BTreeSet<&str>) -> Vec<String> {
+        let mut waits = self.dependencies.clone();
+        for source in self
+            .inputs
+            .values()
+            .filter_map(|input| input["source"]["step"].as_str())
+        {
+            if keys.contains(source) && source != self.key && !waits.iter().any(|w| w == source) {
+                waits.push(source.to_owned());
+            }
+        }
+        waits
+    }
+}
+
 impl AgentPlanProposal {
     fn checked(&self) -> Result<BTreeSet<&str>> {
         require(!self.reason.trim().is_empty(), "计划需要简短的规划依据")?;
@@ -283,6 +301,35 @@ impl AgentPlanProposal {
     /// Dynamically composes a workflow graph constrained by the authorized role,
     /// tool, child-workflow, and permission whitelists plus domain I/O contracts.
     pub fn compose_with_contract(
+        &self,
+        planner: &str,
+        roles: &BTreeMap<Id, Id>,
+        default_delivery: &str,
+        contract: &ComposeContract,
+    ) -> Result<WorkflowDefinition> {
+        self.with_plain_deliveries(contract)
+            .compile(planner, roles, default_delivery, contract)
+    }
+
+    /// `delivery#step` names one of several base steps that produce the same delivery type.
+    /// The node's own key already says which step it stands for, so a plan that copies the
+    /// longer name from the contract means the delivery type itself.
+    fn with_plain_deliveries(&self, contract: &ComposeContract) -> Self {
+        let mut plan = self.clone();
+        for node in &mut plan.nodes {
+            if let Some((kind, _)) = node
+                .delivery_ref
+                .as_deref()
+                .filter(|given| contract.step_profiles.contains_key(*given))
+                .and_then(|given| given.rsplit_once('#'))
+            {
+                node.delivery_ref = Some(kind.to_owned());
+            }
+        }
+        plan
+    }
+
+    fn compile(
         &self,
         planner: &str,
         roles: &BTreeMap<Id, Id>,
@@ -419,7 +466,7 @@ impl AgentPlanProposal {
                         "tool_ref": tool_ref,
                         "arguments": step_inputs,
                     },
-                    "dependencies": node.dependencies,
+                    "dependencies": node.waits_for(&keys),
                     "confirmation": confirmation,
                     "outputs": {"result": {"delivery_ref": delivery}},
                 });
@@ -445,7 +492,7 @@ impl AgentPlanProposal {
                         "type": "workflow",
                         "workflow_ref": workflow_ref,
                     },
-                    "dependencies": node.dependencies,
+                    "dependencies": node.waits_for(&keys),
                     "inputs": step_inputs,
                     "confirmation": confirmation,
                     "outputs": {"result": {"delivery_ref": delivery}},
@@ -482,7 +529,7 @@ impl AgentPlanProposal {
                     "name": node.key,
                     "executor": {"type": "agent", "role_ref": role},
                     "task_instructions": node.task,
-                    "dependencies": node.dependencies,
+                    "dependencies": node.waits_for(&keys),
                     "inputs": step_inputs,
                     "confirmation": confirmation,
                     "required_skill_refs": node.required_skill_refs,
@@ -773,6 +820,51 @@ mod tests {
         assert_eq!(
             workflow.steps[3].outputs["result"].delivery_ref,
             "software-development.delivery-merge-sync:2"
+        );
+    }
+
+    #[test]
+    fn a_plan_may_copy_the_names_of_its_contract_and_name_only_what_it_reads() {
+        let mut contract = domain_contract();
+        contract
+            .step_profiles
+            .insert(shared_step_id("d.note:1", "check"), StepProfile::default());
+        let source = |step: &str| json!({"type":"source","source":{"step":step,"port":"result"}});
+        let plan: AgentPlanProposal = serde_json::from_value(json!({
+            "reason": "按约定里的名称填写",
+            "nodes": [
+                {"key":"draft","dependencies":[],"role_ref":"role-dev:1","task":"起草"},
+                {"key":"check","dependencies":[],"role_ref":"role-dev:1","task":"核对",
+                 "delivery_ref":"d.note:1#check","inputs":{"work":source("draft")}},
+                {"key":"merge","dependencies":["check"],"tool_ref":"engineering-tool-delivery-merge:2",
+                 "inputs":{"publication":source("draft")}}
+            ],
+            "result": "merge"
+        }))
+        .unwrap();
+        // The `$input` source names a workflow input, never a node to wait for.
+        let mut plan = plan;
+        plan.nodes[1].inputs.insert(
+            "feature".into(),
+            json!({"type":"source","source":{"step":"$input","port":"feature"}}),
+        );
+        let steps = plan
+            .compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )
+            .unwrap()
+            .steps;
+        assert_eq!(steps[1].outputs["result"].delivery_ref, "d.note:1");
+        assert_eq!(steps[1].dependencies, ["draft"]);
+        assert_eq!(steps[2].dependencies, ["check", "draft"]);
+        // Only a name the contract itself uses is shortened.
+        plan.nodes[1].delivery_ref = Some("d.other:1#check".into());
+        assert_eq!(
+            plan.with_plain_deliveries(&contract).nodes[1].delivery_ref,
+            Some("d.other:1#check".into())
         );
     }
 

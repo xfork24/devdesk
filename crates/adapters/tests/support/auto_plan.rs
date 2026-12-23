@@ -606,6 +606,47 @@ fn t13_repeated_invalid_plan_pauses_and_keeps_the_unresolved_goal_on_restart() {
 }
 
 #[test]
+fn a_manager_that_corrects_what_it_is_told_is_not_paused_for_the_refusal_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let r = reserve(&e, request(&e, false));
+    let node = |role: &str, dependency: Value| json!({"reason":"核验","nodes":[{"key":"check","dependencies":dependency,"role_ref":role,"task":"核验"}],"result":"check"});
+    e.harness = Arc::new(NativeManager {
+        // The first refusal is dealt with; the plan then keeps failing for another reason.
+        plan_change: Some(node("unavailable:1", json!([]))),
+        corrected_plan: Some(node(ROLE, json!(["missing"]))),
+        ..Default::default()
+    });
+    let id = r["data"]["controller_id"].as_str().unwrap();
+    let read = |e: &Engine| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(id)
+            .unwrap()
+            .data
+            .clone()
+    };
+    for _ in 0..32 {
+        drive_manager(&e);
+        if read(&e)["status"] == "paused" {
+            break;
+        }
+    }
+    assert_eq!(read(&e)["status"], "paused");
+    assert_eq!(read(&e)["plan_rejections"].as_array().unwrap().len(), 3);
+    let refused = e
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .iter()
+        .filter(|row| row.data["method"] == "workflow.start" && row.data["status"] == "failed")
+        .count();
+    assert_eq!(refused, 4, "the corrected refusal does not count");
+}
+
+#[test]
 fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());

@@ -1595,12 +1595,7 @@ impl ports::Harness for NativeManager {
         let turn = self.turns.lock().unwrap()[&s.id].clone();
         if !r.success
             && let Some(proposal) = &self.corrected_plan
-            && self.replies.lock().unwrap().len()
-                <= if self.corrected_plan == self.plan_change {
-                    3
-                } else {
-                    1
-                }
+            && self.replies.lock().unwrap().len() <= 4
         {
             let attempt = self.replies.lock().unwrap().len();
             let input = self.deliveries.lock().unwrap();
@@ -2939,6 +2934,28 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
 
 #[test]
 fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
+    a_manager_cut_off_once_gets_one_successor(|state, turn, _| {
+        let source = state.turns.iter_mut().find(|item| item.id == turn).unwrap();
+        source.started = Some(1);
+    });
+}
+
+/// A Host that stops takes the running worker with it. What the turn did is unknown then, and
+/// it can do nothing more: its manager must not wait for a person to say so.
+#[test]
+fn a_manager_whose_worker_died_with_the_host_gets_one_automatic_successor() {
+    a_manager_cut_off_once_gets_one_successor(|state, _, session| {
+        for worker in state
+            .executions
+            .iter_mut()
+            .filter(|worker| worker.session_id == session)
+        {
+            worker.writer_revoked = true;
+        }
+    });
+}
+
+fn a_manager_cut_off_once_gets_one_successor(cut_off: fn(&mut ProjectState, &str, &str)) {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     e.harness = Arc::new(NativeManager::default());
@@ -2968,11 +2985,28 @@ fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
     let (turn, session) = source.expect("a real provider turn");
     e.store
         .seed_fixture_state(None, &mut |state| {
-            let source = state.turns.iter_mut().find(|item| item.id == turn).unwrap();
-            source.started = Some(1);
+            cut_off(state, &turn, &session);
             Ok(Value::Null)
         })
         .unwrap();
+    if e.store
+        .snapshot()
+        .unwrap()
+        .executions
+        .iter()
+        .all(|w| w.writer_revoked)
+    {
+        // The Host first notices the dead worker.
+        e.tick_conversations(1).unwrap();
+        assert!(
+            e.store
+                .snapshot()
+                .unwrap()
+                .turns
+                .iter()
+                .any(|item| { item.id == turn && item.status == TurnStatus::NeedsReconciliation })
+        );
+    }
     e.drive_controllers().unwrap();
     let state = e.store.snapshot().unwrap();
     let old = &state.configuration(controller).unwrap().data;

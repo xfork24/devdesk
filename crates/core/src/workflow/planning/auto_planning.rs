@@ -274,6 +274,25 @@ fn allow_step_permissions(contract: &mut ComposeContract, doc: &WorkflowDefiniti
     }
 }
 
+/// The planning request a successor or a resumed manager goes on with. The contract was
+/// drawn up when the work was taken on; what the workflows it may run grant is read again,
+/// so that a manager is not held to less than a new one would be told.
+pub(crate) fn renewed_planning(state: &ProjectState, request: &Value) -> Result<Value> {
+    let mut renewed = request.clone();
+    if request["compose_contract"].is_object() {
+        let mut contract: ComposeContract =
+            serde_json::from_value(request["compose_contract"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+        for reference in contract.allowed_workflows.clone() {
+            if let Ok(record) = state.configuration(&reference) {
+                allow_step_permissions(&mut contract, &state.resolve_workflow_source(record)?);
+            }
+        }
+        renewed["compose_contract"] = json!(contract);
+    }
+    Ok(renewed)
+}
+
 fn build_compose_contract(
     state: &ProjectState,
     owner: &WorkOwnerFacts,
@@ -992,5 +1011,72 @@ impl Engine {
         let result = self.store.encode_runtime_record(&receipt)?;
         let result = commit.finish(fingerprint, result)?;
         self.store.restore_runtime_record(&result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_renewed_planning_request_allows_what_its_workflows_grant_now() {
+        let mut state = ProjectState::default();
+        let child = json!({"schema_version":6,"orchestrator_role_ref":"role:1",
+            "stages":[{"key":"do","name":"Do"}],
+            "steps":[{"key":"build","name":"Build","stage":"do",
+                "executor":{"type":"agent","role_ref":"role:1"},
+                "harness_permission_ref":"builtin-permission-harness-full-access:2","sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
+                "outputs":{"result":{"delivery_ref":"note:1"}}}],
+            "outputs":{"result":{"step":"build","port":"result"}}});
+        let workflow = record(
+            "workflow",
+            "child".into(),
+            Scope::global(),
+            "Child".into(),
+            1,
+            None,
+            child,
+            true,
+        );
+        let reference = workflow.id.clone();
+        state.governance.push(workflow);
+        for source in [
+            include_str!(
+                "../../../../../kernel/core/permissions/profiles/builtin-permission-harness-full-access-v2.json"
+            ),
+            include_str!(
+                "../../../../../kernel/core/permissions/profiles/builtin-permission-sandbox-full-access-v2.json"
+            ),
+        ] {
+            let source: Value = serde_json::from_str(source).unwrap();
+            state.governance.push(record(
+                "permission_profile",
+                source["identity"].as_str().unwrap().into(),
+                Scope::global(),
+                "Full access".into(),
+                2,
+                None,
+                source["data"].clone(),
+                true,
+            ));
+        }
+        let request = json!({"goal":"g","compose_contract":{"allowed_workflows":[reference,"retired:1"],
+            "allowed_harness_permissions":["read:1"],"default_harness_permission":"read:1"}});
+
+        let renewed = renewed_planning(&state, &request).unwrap();
+        let contract = &renewed["compose_contract"];
+        assert_eq!(
+            contract["allowed_harness_permissions"],
+            json!(["builtin-permission-harness-full-access:2", "read:1"])
+        );
+        assert_eq!(
+            contract["allowed_sandbox_permissions"],
+            json!(["builtin-permission-sandbox-full-access:2"])
+        );
+        assert_eq!(contract["default_harness_permission"], "read:1");
+        assert_eq!(renewed["goal"], "g");
+        // A request without a contract is handed on as it is.
+        let plain = json!({"goal":"g"});
+        assert_eq!(renewed_planning(&state, &plain).unwrap(), plain);
     }
 }

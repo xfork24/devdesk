@@ -143,7 +143,7 @@ impl WorkflowControlPolicy {
 pub struct WorkflowController {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planning: Option<serde_json::Value>,
-    /// Failed planning call IDs since the last accepted plan or operator input.
+    /// Planning calls refused for the same reason since the last accepted plan or operator input.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plan_rejections: Vec<Id>,
     #[serde(default)]
