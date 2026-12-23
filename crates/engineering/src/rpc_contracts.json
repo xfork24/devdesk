@@ -213,6 +213,8 @@
   ],
   "non_methods": [
     "cancelled.json",
+    "delegate.repository",
+    "delegate.tests",
     "engineering.git",
     "engineering.git.head",
     "engineering.git.snapshot",
