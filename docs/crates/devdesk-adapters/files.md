@@ -186,6 +186,7 @@
 | [tests/conversations.rs](../../../crates/adapters/tests/conversations.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（会话并发预留与取消测试） |
 | [tests/credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/dataset_preflight.rs](../../../crates/adapters/tests/dataset_preflight.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
+| [tests/dataset_upgrade.rs](../../../crates/adapters/tests/dataset_upgrade.rs) | A data set initialised by an older kernel is opened by a newer one. |
 | [tests/delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（离线交付传输迁移校验） |
 | [tests/directory_publication.rs](../../../crates/adapters/tests/directory_publication.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（派生目录快照发布测试） |
 | [tests/docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
