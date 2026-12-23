@@ -220,6 +220,8 @@ pub struct AgentPlanProposal {
 #[serde(deny_unknown_fields)]
 pub struct ProposedNode {
     pub key: String,
+    /// Nodes named in `inputs` are waited for without being repeated here.
+    #[serde(default)]
     pub dependencies: Vec<String>,
     #[serde(default)]
     pub task: Option<String>,
@@ -264,6 +266,30 @@ impl ProposedNode {
 }
 
 impl AgentPlanProposal {
+    /// Reads a manager's plan and names every node that is not readable, by its place and key,
+    /// so that one correction is enough.
+    pub fn parse(plan: &Value) -> Result<Self> {
+        let unreadable = plan["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(index, node)| {
+                let error = serde_json::from_value::<ProposedNode>(node.clone()).err()?;
+                let key = node["key"].as_str().unwrap_or("未写 key");
+                Some(format!("第 {} 个节点（{key}）：{error}", index + 1))
+            })
+            .collect::<Vec<_>>();
+        if !unreadable.is_empty() {
+            return Err(err(
+                "invalid_workflow",
+                format!("计划节点格式不对。{}", unreadable.join("；")),
+            ));
+        }
+        serde_json::from_value(plan.clone())
+            .map_err(|error| err("invalid_workflow", format!("计划格式不对：{error}")))
+    }
+
     fn checked(&self) -> Result<BTreeSet<&str>> {
         require(!self.reason.trim().is_empty(), "计划需要简短的规划依据")?;
         require(!self.nodes.is_empty(), "计划需要至少一个节点")?;
@@ -821,6 +847,29 @@ mod tests {
             workflow.steps[3].outputs["result"].delivery_ref,
             "software-development.delivery-merge-sync:2"
         );
+    }
+
+    #[test]
+    fn an_unreadable_plan_names_every_node_to_correct() {
+        let node = |value: Value| json!({"reason": "依据", "nodes": value});
+        let refused = AgentPlanProposal::parse(&node(json!([
+            {"key": "draft", "task": "起草"},
+            {"task": "核对"},
+            {"key": "merge", "steps": []}
+        ])))
+        .unwrap_err();
+        assert_eq!(refused.code, "invalid_workflow");
+        assert!(!refused.message.contains("第 1 个节点"), "{refused:?}");
+        for part in [
+            "第 2 个节点（未写 key）",
+            "`key`",
+            "第 3 个节点（merge）",
+            "`steps`",
+        ] {
+            assert!(refused.message.contains(part), "{part}: {refused:?}");
+        }
+        let plan = AgentPlanProposal::parse(&node(json!([{"key": "draft"}]))).unwrap();
+        assert!(plan.nodes[0].dependencies.is_empty());
     }
 
     #[test]
