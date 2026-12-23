@@ -250,6 +250,27 @@ fn a_sandbox_can_pin_python_packages_for_agent_tools() {
     }
 }
 
+/// OpenCode fetches ripgrep on its first search, which a sandbox without a way
+/// out can never do: every search of a whole run failed. The image carries it.
+#[test]
+fn the_factory_sandbox_carries_the_search_tool_harnesses_would_download() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = engine(directory.path(), false);
+    let state = engine.store.snapshot().unwrap();
+    let defaults: serde_json::Value =
+        serde_json::from_str(include_str!("../../../kernel/core/defaults.json")).unwrap();
+    let recipe = compose_execution_recipe(
+        state
+            .configuration("builtin-harness-opencode-managed:2")
+            .unwrap(),
+        state
+            .configuration(defaults["sandbox_ref"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(recipe.files[0].content.contains(" ripgrep "));
+}
+
 #[test]
 fn new_harness_install_inputs_preserve_factory_recipe_digests() {
     let directory = tempfile::tempdir().unwrap();

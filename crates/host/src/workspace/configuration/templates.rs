@@ -1547,7 +1547,7 @@ mod tests {
         );
         assert_eq!(first["data"]["orchestration"], json!({"mode":"agent_auto"}));
         assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
-        assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:3");
+        assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:4");
         assert_eq!(
             engine.ensure_project_configuration().unwrap()["id"],
             first["id"]

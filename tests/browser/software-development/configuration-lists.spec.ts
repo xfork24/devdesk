@@ -161,7 +161,7 @@ for (const phase of ["目录", "详情"] as const) {
 test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存草稿", async ({
   page,
 }) => {
-  const original = "builtin-sandbox-docker:3";
+  const original = "builtin-sandbox-docker:4";
   await page.goto(
     `/?tab=components&config_tab=sandbox&config_object=${encodeURIComponent(original)}`,
   );

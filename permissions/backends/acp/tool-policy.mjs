@@ -27,6 +27,8 @@ function canonical(path) {
   }
 }
 
+// The domain SDK is mounted read-only and every role is told where it is.
+const READABLE = ['/work', '/skills', '/opt/devdesk/toolchain'];
 const within = (path, root) => path === root || path.startsWith(root + '/');
 
 export function permitted(permission, name, input) {
@@ -51,7 +53,7 @@ export function permitted(permission, name, input) {
   if (typeof target !== 'string' || target.startsWith('file:') || target.includes('\0')) return false;
   try {
     const path = canonical(resolve('/work', target));
-    if (!['/work', '/skills'].some((root) => within(path, root))) return false;
+    if (!READABLE.some((root) => within(path, root))) return false;
     if (!write) return true;
     if (!within(path, '/work') || [policy, permission.sandbox.policy].some((p) => p.filesystem.mode === 'read_only')) return false;
     if (permission.scope.read_only_paths.some((root) => within(path, resolve('/work', root)))) return false;

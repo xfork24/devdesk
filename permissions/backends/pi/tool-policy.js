@@ -24,6 +24,9 @@ function within(path, parent) {
   return path === parent || path.startsWith(parent + sep);
 }
 
+// The domain SDK is mounted read-only and every role is told where it is.
+const READABLE = ['/work', '/skills', '/tmp/devdesk-runtime', '/opt/devdesk/toolchain'];
+
 const denied = { block: true, reason: 'The frozen DevDesk Permission denies this tool or path.' };
 
 export default function devdesk(pi) {
@@ -60,7 +63,7 @@ export default function devdesk(pi) {
       } catch {
         return denied;
       }
-      if (!['/work', '/skills', '/tmp/devdesk-runtime' ].some((root) => within(path, root))) return denied;
+      if (!READABLE.some((root) => within(path, root))) return denied;
       if (name !== 'read') {
         if ([policy, permission.sandbox.policy].some((layer) => layer.filesystem.mode === 'read_only')) return denied;
         if (!within(path, '/work') || readOnly.some((root) => within(path, root))) return denied;
