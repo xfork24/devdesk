@@ -469,3 +469,52 @@ test("固定合同区分最近确认版、相邻未签草稿和当前签署依�
     ),
   ).toEqual({ rules: { session_id: session.id, digest: "a".repeat(64) } });
 });
+
+test("工作台载入后打开全局页面不经过加载占位", async ({ page }) => {
+  await page.goto("/?view=packages");
+  await expect(
+    page.getByRole("heading", { name: "领域管理", exact: true }).first(),
+  ).toBeVisible();
+  // The global pages are fetched once the workbench is idle; give them that chance.
+  await page
+    .waitForFunction(
+      () =>
+        ["CorePages-", "ProjectOperations-"].every((chunk) =>
+          performance
+            .getEntriesByType("resource")
+            .some((e) => e.name.includes(chunk) && e.name.endsWith(".js")),
+        ),
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { placeholders: seen });
+    new MutationObserver(() => {
+      // Under its own heading a page may show the same words while it reads.
+      const titled = [...document.querySelectorAll("h1")].some((h) =>
+        ["历史记录", "工作与待办"].includes(h.textContent ?? ""),
+      );
+      for (const status of document.querySelectorAll('[role="status"]')) {
+        const text = status.textContent ?? "";
+        if (
+          !titled &&
+          ["正在读取工作台…", "正在读取工作…", "正在载入页面…"].includes(text)
+        )
+          seen.add(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  for (const name of ["历史记录", "工作与待办"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true, level: 1 }),
+    ).toBeVisible();
+  }
+  expect(
+    await page.evaluate(() => [
+      ...(window as unknown as { placeholders: Set<string> }).placeholders,
+    ]),
+  ).toEqual([]);
+});

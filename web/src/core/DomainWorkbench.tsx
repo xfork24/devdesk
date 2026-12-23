@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,6 +16,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { ActionButton } from "../sdk/ActionFeedback";
+import { deferPage } from "../sdk/deferred-page";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
 import {
   KernelAuthentication,
@@ -62,14 +61,21 @@ import {
   type Package,
 } from "./workbench-domain";
 
-const OperationsPage = lazy(() =>
-  import("../kit/ProjectOperations").then(({ OperationsPage }) => ({
-    default: OperationsPage,
-  })),
+// Not React.lazy: once a Suspense placeholder shows, React keeps it for 300 ms
+// however quickly the code arrives.
+const { Page: OperationsPage, preload: preloadOperationsPage } = deferPage(() =>
+  import("../kit/ProjectOperations").then((module) => module.OperationsPage),
 );
-const CorePages = lazy(() =>
-  import("./CorePages").then(({ CorePages }) => ({ default: CorePages })),
+const { Page: CorePages, preload: preloadCorePages } = deferPage(() =>
+  import("./CorePages").then((module) => module.CorePages),
 );
+
+/** Fetches the pages every domain can open. A failure is left to the page itself,
+ * which asks again when opened and reports it there. */
+function preloadPlatformPages() {
+  void preloadOperationsPage().catch(() => {});
+  void preloadCorePages().catch(() => {});
+}
 
 /** A service page needs a project. With one project in the domain it is
  * chosen at once; with several the person picks; with none it says so. */
@@ -323,6 +329,16 @@ export function AppRoot() {
     },
     [refresh],
   );
+  useEffect(() => {
+    // Safari has no requestIdleCallback.
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(preloadPlatformPages, 200);
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(preloadPlatformPages, { timeout: 2_000 });
+    return () => cancelIdleCallback(idle);
+  }, []);
+
   useEffect(() => {
     if (auth) return;
     const lifetime = new AbortController();
@@ -750,26 +766,24 @@ export function AppRoot() {
       />
     );
   const worklist = (
-    <Suspense fallback={<p role="status">正在读取工作…</p>}>
-      <OperationsPage
-        request={standaloneRequest}
-        key={project}
-        domains={enabledDomains.map((domain) => ({
-          id: domain.id,
-          epoch: domain.epoch,
-          goal: domain.contributions?.find((c) => c.id === domain.id + ".goal"),
-        }))}
-        projectId={project}
-        route={route}
-        selectProject={(id, domain, params) =>
-          navigate({
-            view: "operations",
-            project: id,
-            params: { ...params, domain },
-          })
-        }
-      />
-    </Suspense>
+    <OperationsPage
+      request={standaloneRequest}
+      key={project}
+      domains={enabledDomains.map((domain) => ({
+        id: domain.id,
+        epoch: domain.epoch,
+        goal: domain.contributions?.find((c) => c.id === domain.id + ".goal"),
+      }))}
+      projectId={project}
+      route={route}
+      selectProject={(id, domain, params) =>
+        navigate({
+          view: "operations",
+          project: id,
+          params: { ...params, domain },
+        })
+      }
+    />
   );
   if (restricted) return <main>{worklist}</main>;
   const navigationDomain =
@@ -997,14 +1011,12 @@ export function AppRoot() {
               onManagement={() => select("packages")}
             >
               {() => (
-                <Suspense fallback={<p role="status">正在读取工作台…</p>}>
-                  <CorePages
-                    page={corePage}
-                    route={route}
-                    onShutdown={shutdown}
-                    streamGeneration={streamGeneration}
-                  />
-                </Suspense>
+                <CorePages
+                  page={corePage}
+                  route={route}
+                  onShutdown={shutdown}
+                  streamGeneration={streamGeneration}
+                />
               )}
             </PageBoundary>
           ) : selected === "workflow" && activeDirectory?.active ? (
