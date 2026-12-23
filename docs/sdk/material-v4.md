@@ -97,6 +97,6 @@ const calibration = {
 1. 每个 `source` 指定唯一的 `id`、精确文件名 `name`、工作表、按次序排列的键列、业务日列、数量列和单位。可用 `unit_column` 逐行核对单位。含可选模板总计最多 8 个文件。业务日使用单个 ISO 日期。
 2. 每源独立汇总，同组多行只计入一次。缺键默认拒绝，只有显式选择 `missing: "zero"` 才补零并记录缺失键。`metrics` 依次定义 sum、count、add、subtract、multiply 或 divide。二元指标的左右来源分别为 `source` 和 `right`。加减必须同单位，分母不能为零。合计默认保留精度，计数为整数，二元运算默认两位。可声明 0–8 位精度和 half_up、half_even 或 down 舍入。
 3. 输出列按键列、指标顺序排列。按规则、业务日、有序原件摘要和结果行计算 `projection_digest`。需要锁定试算时，将该值传给 `render.expected_projection`，不一致会在生成文件前被拒绝。模板另以 `template_sha256` 固定。成品先独立读取源表并用有理数复算，再回读 Excel 数值和类型，Host 核验文件摘要并封存。
-4. 回执包括样例输出行、来源单元格、计数、排除及缺键摘要。报表 `partial` 表示回执仅列样例，成品仍按完整封存输入核算。溯源时可按原件摘要和规则重新读取全表。旧版 [双表计划](grouped-reports.md) 继续使用工具修订 1。旧版受管双表试装与留验沿用原合同，v2 通过 SDK 生成报表包并独立试装。
+4. 回执包括样例输出行、来源单元格、计数、排除及缺键摘要。报表 `partial` 表示回执仅列样例，成品仍按完整封存输入核算。溯源时可按原件摘要和规则重新读取全表。旧版 [双表计划](grouped-reports.md)仍受支持，新构建的包同样绑定工具修订 4。旧版受管双表试装与留验沿用原合同，v2 通过 SDK 生成报表包并独立试装。
 
 [Web 类型](../../web/src/sdk/material-processing.ts) · [实施与验收记录](../plans/l1-material-capabilities/EXECUTION.md)

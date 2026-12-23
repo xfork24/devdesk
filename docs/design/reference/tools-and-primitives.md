@@ -8,25 +8,27 @@
 
 - **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 62 个 `builtin-` 工具定义，其中 **56 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **13 个** `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
-- **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
-- **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
+- **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L174)
+- **已注册平台处理器**。默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
 - **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v1.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)）。
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
 ## 1. 内核平台工具（56 个）
 
-### 同一 Host 内的 Agent 讨论（1 个）
+### Agent 讨论与经验（3 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
 | `agent.message` | [Agent Message](../../../kernel/core/tools/builtin-tool-agent-message-v1.json) | `{}` 读通信记录，发送时 `message` 需要 `message_id`、`kind`、`text`，答复另附原回执 ID `reply_to` |
+| `agent.experience.list` | [List Agent Experience](../../../kernel/core/tools/builtin-tool-agent-experience-list-v1.json) | 无 |
+| `agent.experience.read` | [Read Agent Experience](../../../kernel/core/tools/builtin-tool-agent-experience-read-v1.json) | `snapshot_id`、`source_project_id` |
 
 在同一项目中为两个不同 Agent 实例各开一个普通项目讨论。两个 Capability 仅配上述平台工具，分别选择只读 Sandbox 和只读、禁网的 Harness。具有 `conversation.send` 权限的操作员通过 `agent.channel.configure` 指定发起会话、对端会话、过期时间和额度，初始版本为 0。每个会话只能加入一组，重新授权需新会话。授权人可按最新修订撤销。仅具项目操作员授权而无讨论发送权限时，创建请求会在占用两个会话之前被拒绝。双方凭原消息工具读写，授权人和项目审计员通过 `query.agent_messages` 核查。通信会话的控制权保留给原授权人。后继讨论不会继承私有快照，通信内容也不会自动进入共享经验。
 
 问题和委托各触发一次答复机会，接单再触发一次独立的只读工作准入。建议、答复、拒绝、进度、结果、取消不会自动派发。接单回执、工作轮次和结果分别可查。工作结果仅表明接单者报告完成，不会改变正式工作流。材料仅可引用本会话已完成、尚未删除轮次的摘要。发送身份来自原生调用，拒绝伪造来源、自动转委托和未结束任务上的循环委托。
 
-授权最长 24 小时，最多 32 条消息，全部消息 JSON 总共最多 65536 字节，按最大自动轮次控制调度。额度用尽可另发一条不带材料、正文最多 256 字节的取消。可选 `spend` 覆盖双方会话累计的已核算模型估价，按币种及百万分之一货币单位在准入前检查，缺价或币种不符时停止投递。计量存在延迟，单次在途调用可能超过预估额度。撤权、取消或过期后停止新增执行，保留原投递与已发生的效果。
+授权最长 24 小时，消息条数、全部消息 JSON 的总字节数和自动轮次由 `budget` 的 `max_messages`、`max_bytes`、`max_turns` 限定。额度用尽时仍可发送不带材料的取消。可选 `spend` 覆盖双方会话累计的已核算模型估价，按币种及百万分之一货币单位在准入前检查，缺价或币种不符时停止投递。计量存在延迟，单次在途调用可能超过预估额度。撤权、取消或过期后停止新增执行，保留原投递与已发生的效果。
 
 ### 项目之间的委托
 
@@ -71,7 +73,7 @@
 
 `outbox` 的 `pending` 表示投递未确认。重连先按原 ID 和摘要查 `inbox`，无需重新发起业务。撤销后即停止新增授权，`withdraw` 标明对端是否已确认。原授权人按本地条件核验结果后，可在最新修订上调用同一配置命令，提交 `result_review` 中的结果回执 `message_id`、`digest`、`accepted` 和 `reason`。每份结果只能核验一次，记录保留在本端，不授予对方工作流审批权。
 
-### 项目读取与内容检查（6 个）
+### 项目读取与内容检查（7 个）
 
 > 副作用：纯只读或校验，不改变工作流终态。授权重点：`project.read`；`spec.lint` 属于 `configuration.preview`。
 
@@ -82,7 +84,8 @@
 | `project.record.read` | [Read Project Record](../../../kernel/core/tools/builtin-tool-project-record-read-v2.json) | `kind`、`id` |
 | `project.artifact.read` | [Read Project Artifact](../../../kernel/core/tools/builtin-tool-project-artifact-read-v2.json) | `id` |
 | `project.resources` | [Inspect Project Resources](../../../kernel/core/tools/builtin-tool-project-resources-v2.json) | 无（仍需运行上下文） |
-| `spec.lint` | [Validate Specification](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` |
+| `spec.lint` | [Validate Specification](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` 配 `delivery_ref`、`delivery` 或 `specification` 之一，或 `edits` 配 `delivery_ref` |
+| `spec.lint` | [Validate Step Delivery](../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v1.json) | `delivery_ref`，另附 `value` 或 `edits`。工作流步骤中使用的变体，同一处理器 |
 
 `spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform/platform_reads.rs)）。
 
@@ -104,7 +107,7 @@
 | `configuration.transfer.apply` | [Apply Configuration Transfer](../../../kernel/core/tools/builtin-tool-configuration-transfer-apply-v3.json) | `id`、`expected_revision` |
 | `configuration.transfer.cancel` | [Cancel Configuration Transfer](../../../kernel/core/tools/builtin-tool-configuration-transfer-cancel-v3.json) | `id`、`expected_revision` |
 
-### 工作流与编排控制（24 个）
+### 工作流与编排控制（25 个）
 
 > 副作用：检视状态/输出，或执行派发、控制、返工与计划变更（写操作可触发后台执行）。授权重点：工作流控制权、`plan_revision_id` 与 `control_version`；绝不能伪造 Human 决定。
 
@@ -140,31 +143,31 @@
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
-| `entities.create` | [Create Domain Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条，每条上限 16 KiB；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
-| `entities.patch` | [Update Domain Entities](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
-| `materials.capture` | [Capture Input Materials](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
+| `entities.create` | [Create Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
+| `entities.patch` | [Patch Entities](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
+| `materials.capture` | [Capture Input Artifacts](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
 | `material.process` | [Inspect Authorized Materials](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json) | `operation=inspect`、`materials`，最多 8 项 |
 | `material.process` | [Process Project Materials](../../../kernel/core/tools/builtin-tool-material-process-v4.json) | `operation`、`materials`，支持试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
 
 材料以项目范围内带修订和 SHA-256 的引用传递。Host 负责收件、校验、授权与封存，SDK 中的独立处理进程只接收授权字节。分析返回位置和是否截断。制表核对原件后回读成品，返回材料引用。参见[双表日报接入指南](../../sdk/grouped-reports.md)。
 
-### 工作流委托与受管发布（6 个）
+### 工作流委托与受管发布（7 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
-| `workflow.service` | [Call Domain Service](../../../kernel/core/tools/builtin-tool-workflow-service-v1.json) | `action` 取 `catalog`、`call`、`answer` 或 `cancel`。调用绑定实际执行、服务修订和请求键 |
-| `workflow.delegation.offer` | [Offer Project Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
-| `query.workflow_delegation` | [Inspect Workflow Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
-| `workflow.delegation.adopt` | [Adopt Delegation Report](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
+| `workflow.service` | [Delegate and Manage Authorized Services](../../../kernel/core/tools/builtin-tool-workflow-service-v1.json) | `action` 取 `catalog`、`call`、`answer` 或 `cancel`。调用绑定实际执行、服务修订和请求键 |
+| `workflow.delegation.offer` | [Delegate Project Work](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
+| `query.workflow_delegation` | [Inspect Work Delegations and Escalated Questions](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
+| `workflow.delegation.adopt` | [Review and Adopt Delegation Results](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
 | `workflow.delegation.withdraw` | [Withdraw a Stuck Work Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-withdraw-v1.json) | `delegation_id`、`reason`。只撤回本根工作发出、尚在 offered/received/blocked/waiting_input 的委托 |
 | `package.prepare` | [Build and Verify Domain Package](../../../kernel/core/tools/builtin-tool-package-prepare-v2.json) | 生命周期：`definition`、`implementation`、`review`、`title`；或旧制表：`plan`、`day`、`materials`、`title`、`implementation` |
-| `package.release` | [Submit Package Release](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
+| `package.release` | [Publish Approved Domain Package](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
 
 工作流委托与上文的讨论消息分别登记。目标项目通过 `workflow.delegation.publish` 发布可用入口和授权源项目，并声明证据信任 `trust`（`internal` 本运营方内部直接引用对方证据，默认 `external` 只认 Host 签发且绑定平台的证据）；入口上的服务类型 `service_kinds` 由 Host 从受托包 `service.json` 的 `delegation_kind` 派生，使用当前项目保存的配置创建和启动工作。委托可从嵌套流程发起，源根工作保留待签收记录。对方需要澄清时，按确切问题和步骤修订答复。源方用 `workflow.delegation.review` 核对报告版本和摘要后签收。传输目前只在同一 Host 内执行。
 
 受管构建和发布须由工作流具名步骤执行。构建核对完整需求签署并在临时 Host 试装。发布复核需求、业务验收和上线三份不可覆盖的人审记录，核对可信候选和影响范围。可用 `query.workflow_release` 查安装、激活、目标项目选择和首单状态。收到客户端回执并独立复算首单后完成交接。
 
-## 2. 工程扩展工具（10 个）
+## 2. 工程扩展工具（对外 10 个）
 
 由 `engineering.git/1` 与 `engineering.tests/1` 扩展组提供。领域包须在 `requires.extensions` 声明依赖，且步骤需具备相应授权与证据门禁。
 
@@ -183,7 +186,7 @@
 
 ## 授权分组与其余工具类别
 
-- **`CONTROL_TOOLS` 与 `MANAGER_TOOLS`**：两者是不同的内核授权分组，分别定义于 [`controllers.rs`](../../../crates/core/src/workflow/controller/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/workflow/controller/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
+- **`control_tools()` 与 `manager_tools()`**：两者是不同的内核授权分组，由处理器登记的 `categories` 派生，分别见 [`controllers.rs`](../../../crates/core/src/workflow/controller/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/workflow/controller/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
 - **其余四类工具**：
 
 | 类别 | 入口与来源 | 执行位置与边界 |
@@ -191,7 +194,7 @@
 | **领域工具** | 领域包发布的 `implementation: "domain"` 定义 | 受限 Docker 领域 Worker（禁网、只读、128 MiB、15s），在冻结工具锁中独立成类 |
 | **Harness 原生工具** | 6 个内置 `builtin-tool-*-native-v2.json`（`harness.native`） | 容器内模型程序原生执行，受 Harness 与 Sandbox 双层权限后端拦截 |
 | **外部 HTTP / MCP 工具** | 已发现的 `ToolDefinition` + 项目 `IntegrationBinding` | 独立受管 Docker 工具 Worker，受项目绑定凭据与出站白名单限制 |
-| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/session/agent_context.rs) 生成与处理，提供跨项目只读检索，不计入静态工具定义 |
+| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/session/agent_context.rs) 处理，定义由 `tool_selections` 的 `agent_context.v1` 选定，使用上下文协议时自动附加，提供跨项目只读检索 |
 
 ## 3. Host 内部 Rust 端口与 Docker 原语
 

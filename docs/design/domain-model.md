@@ -10,7 +10,7 @@ flowchart TD
     DE <-->|"Typed Relation"| DE
     P --> WI["WorkflowInstance (工作流实例)"]
     DE -->|"归属 WorkOwner"| WI
-    WD["WorkflowDefinition (不可变配置修订)"] -.->|"启动时冻结采用"| WI
+    WD["WorkflowDefinition (配置修订)"] -.->|"启动时冻结采用"| WI
     WI --> SE["StepExecution (步骤执行)"]
     SD["StepDefinition"] -.->|"定义端口与执行器"| SE
     SE --> WO["WorkflowOutput & Artifact"]
@@ -26,7 +26,7 @@ flowchart TD
 | 概念 | 内核职责 | 说明 |
 |---|---|---|
 | **Project** | 工作空间、隔离存储与并发额度的归属边界 | 每个项目拥有独立的 SQLite 工程库、产物存储与可选的不透明 `connection` 载荷 |
-| **DomainEntity** | 领域包声明的业务工作对象（UUID 标识） | 内核按包声明的 JSON Schema 校验其 `data`（单条上限 16 KiB），并维护修订号与工作流关联 |
+| **DomainEntity** | 领域包声明的业务工作对象（UUID 标识） | 内核按包声明的 JSON Schema 校验其 `data`，并维护修订号与工作流关联 |
 | **Relation** | 领域实体间的有向强类型关系 | 关系类型与基数由领域包 `entity_types` 声明，删除实体前内核核对传入关系与工作流归属 |
 | **MaterialOwner** | 材料的归属作用域 | 内核枚举严格限定为两类：`MaterialOwner::Global`（全局讨论与跨项目材料）与 `MaterialOwner::Project { id }`（项目内材料） |
 
@@ -36,7 +36,7 @@ flowchart TD
 
 | 概念 | 性质 | 含义 |
 |---|---|---|
-| **WorkflowDefinition** | 不可变配置源 | 声明步骤 DAG、输入输出端口、`orchestrator_role_ref`、预算、`operation_evidence` 门禁、`rework_policies`、`review_policies` 与 `CompletionRule` |
+| **WorkflowDefinition** | 按修订发布的配置源 | 声明步骤 DAG、输入输出端口、`orchestrator_role_ref`、预算、`operation_evidence` 门禁、`rework_policies`、`review_policies` 与 `CompletionRule` |
 | **WorkflowInstance** | 运行时实例 | 为某个 Project 或 DomainEntity 启动的一次具体流程。启动时冻结选定的配置闭包与计划修订（`plan_revision_id`），支持嵌套子工作流（深度和单实例步数不设平台上限） |
 | **StepDefinition** | 计划中的步骤规格 | 声明执行器类型（`agent` / `tool` / `workflow` / `control`）、输入绑定、输出端口、访问权限、预算与人工确认策略 |
 | **StepExecution** | 某一步的单次尝试 | 记录本次执行的序号、输入摘要、关联会话或外部操作、状态变迁、产出与核对回执。重试或返工会创建新的 `StepExecution`，保留旧记录 |
@@ -73,8 +73,8 @@ DevDesk 中有两类经常同时出现但语义完全不同的“版本”：
 
 | 维度 | 配置源修订（Source Revision） | 运行时修订（Runtime Revision） |
 |---|---|---|
-| **标识形式** | `identity:revision`（如 `builtin-sandbox-docker:2`） | 整数单调计数器（如实体 `revision`、`control_version`、`step_revision`、`plan_revision_id`） |
-| **作用对象** | 15 类不可变配置源定义 | Project、DomainEntity、WorkflowInstance、StepExecution、Session、Setting 等可变状态 |
+| **标识形式** | `identity:revision`（如 `builtin-sandbox-docker:4`） | 整数单调计数器（如实体 `revision`、`control_version`、`step_revision`、`plan_revision_id`） |
+| **作用对象** | 15 类配置源定义 | Project、DomainEntity、WorkflowInstance、StepExecution、Session、Setting 等可变状态 |
 | **核心目的** | **可追溯性与冻结隔离**：编辑产生新修订，既有执行继续使用启动时冻结的旧修订 | **乐观并发控制（OCC/CAS）**：写入时比对 `expected_revision` / `preconditions`，防止并发覆盖 |
 
 详细 Schema 与字段定义见[数据格式与契约](reference/contracts.md)，纯类型实现见 [domain 手册](../crates/devdesk-domain/overview.md)。

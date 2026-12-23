@@ -16,15 +16,17 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `add-service` | `devdesk-domain add-service <服务短名> [DIR] [--business B] [--title T] [--shared a,b]` | 生成 `services/<服务短名>/` 骨架并登记处理器和业务 |
 | `add-shared` | `devdesk-domain add-shared <库名> [DIR]` | 生成 `shared/<库名>/` 骨架 |
 | `template upgrade` | `devdesk-domain template upgrade [DIR]` | 整份覆盖托管文件并显示差异，不合并本地改动 |
+| `template refresh-sdk` | `devdesk-domain template refresh-sdk` | 维护者用：改动模板或规则后刷新 SDK 内置模板 |
 | `rules` | `devdesk-domain rules [--check FILE \| --write FILE]` | 输出编写规则（SDK 是唯一来源）；`--write` 刷新文件里的规则区块 |
 | `ci` | `devdesk-domain ci [DIR] [--baseline ZIP\|DIR] [--changed a,b] [--out FILE]` | 依次 check、test、build，打印每个服务的两个摘要；给基线时做 R10 对比 |
 | `digests` | `devdesk-domain digests [DIR\|ZIP] [--baseline ZIP\|DIR]` | 只打印每个服务的契约摘要、代码摘要和与基线的对比 |
 | `migrate` | `devdesk-domain migrate --to v3 [DIR]` | 把单文件 worker 的旧包拆成包结构 v3，并写迁移报告 |
+| `service-page` | `devdesk-domain service-page [DIR] [--service ID]` | 输出服务在平台上的页面链接 |
 | `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 装配并校验领域包。`--write` 可刷新引用索引 |
 | `test` | `devdesk-domain test [DIR] [--sdk DIR]` | 逐个模块（v3 为链接后的单文件）验证 Worker 的 `describe` 响应，并运行 `tests/`、`services/*/tests/`、`shared/*/tests/` 下的 `*.test.mjs` |
-| `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行完整 `check` 后写出确定性 ZIP 归档 |
-| `keygen` | `devdesk-domain keygen [--out-private FILE] [--out-public FILE]` | 生成 Ed25519 发布者密钥对 |
-| `sign` | `devdesk-domain sign ZIP --key PEM [--out FILE]` | 签名已有领域 ZIP |
+| `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui] [--sign-key PEM] [--key-id ID] [--publisher NAME]` | 执行完整 `check` 后写出确定性 ZIP 归档，给出私钥时同时签名 |
+| `keygen` | `devdesk-domain keygen [--out-private FILE] [--out-public FILE]` | 生成 Ed25519 发布者密钥对，默认写入当前目录的 `publisher.ed25519.pem` 和 `publisher.ed25519.pub` |
+| `sign` | `devdesk-domain sign ZIP --key PEM [--out FILE] [--key-id ID] [--publisher NAME]` | 签名已有领域 ZIP，省略 `--out` 时覆盖原文件 |
 | `dev` | `devdesk-domain dev [DIR] [--url HOST] [--watch]` | 校验、测试和构建，指定 Host 时推送开发更新 |
 | `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
 | `discover` | `devdesk-domain discover [--url HOST \| --catalog FILE] [--sdk DIR]` | 输出 Host 能力、可用工具及其输入输出契约的 JSON |
@@ -35,6 +37,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `process-materials` | `devdesk-domain process-materials REQUEST.json` | 本地分析材料、编译、试算或制表。支持路径的模式只供本机调试 |
 | `build-report` | `devdesk-domain build-report PLAN.json --out FILE.zip [--manifest FILE.json] [--source-dir DIR] [--sign-key PEM] [--previous-archive ZIP]` | 校验[双表日报规则](grouped-reports.md)、生成可启动的领域包、执行契约测试并构建归档。增量构建可保留项目所用的旧版规范和流程 |
 | `compile-rules` | `devdesk-domain compile-rules SESSION --project ID --digest HASH --url HOST --out DIR` | 读取同范围内最新已确认的规则。全局讨论用 `--global` 取代 `--project ID` |
+| `joint-start`、`joint-report` | `devdesk-domain joint-start FILE --url HOST`、`devdesk-domain joint-report FILE --url HOST` | 联合交付中启动本方工作、导出本方对账数据，见[双域演练](../onboard/business-pair.md) |
+| `joint-compare` | `devdesk-domain joint-compare LEFT RIGHT` | 核对两方导出的对账数据 |
 | `select-model` | `devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]` | 预演或按摘要采用目标团队。回退使用上次采用回执 |
 
 ### 能力发现与领域模型
@@ -154,7 +158,7 @@ v3 的构建：
 
 - **包 ID 校验**：`<id>` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`。未传 `[DIR]` 时默认在当前工作目录下创建 `./<id>`；若目标目录已存在 `domain.json` 则报错中止。
 - 两种骨架都包含 `domain.json` 和 `tests/handlers.test.mjs`。`<id>.ping` 接收空对象，返回 `{ "pong": "<id>.ping" }`。
-- 默认的 `--runtime mjs` 生成 `runtime/worker.mjs`，导出 `handlers` 表。
+- `--layout v2` 搭配默认的 `--runtime mjs` 生成 `runtime/worker.mjs`，导出 `handlers` 表。
 - `--runtime wasm` 生成预编译的 `runtime/worker.wasm` 以及配套的 `Cargo.toml` 和 `src/lib.rs`。可以立即用 Node 24+ 和现有的 Python Schema 校验环境运行 `check`、`test` 和 `build`。Rust 源码、锁文件和 `target/` 目录由 `exclude` 保留在本地。
 
 在生成的目录内修改 Rust 处理器后，用以下命令更新 WASM 入口。清单或处理器名称变更时一并更新 `domain.json` 和测试。
@@ -172,7 +176,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 
 - `--write`：当校验全部通过且 `catalog/manifest.json` 声明了 `usage_index` 时，将最新计算出的反向引用索引写回对应文件（此时跳过“引用索引已过期”检查）。
 - `--sdk DIR`：显式指定 SDK 目录。
-- `--asset DIR:PREFIX`（可重复）：将外部构建目录 `DIR` 中的普通文件挂载到 ZIP 内的 `PREFIX` 路径下（与 `domain.json` 中 `assets` 数组叠加）；源目录本身会被排除出顶层遍历，避免重复收录。
+- `--asset DIR:PREFIX`（可重复）：将外部构建目录 `DIR` 中的普通文件挂载到 ZIP 内的 `PREFIX` 路径下（与 `domain.json` 中 `assets` 数组叠加）。相对路径按领域包目录解析，不按当前工作目录；源目录本身会被排除出顶层遍历，避免重复收录。
 - `--no-ui`：剥离顶层 `ui` 声明及包内 `ui/` 下的所有文件，用于生成或检查纯运行时（runtime-only）领域包。
 
 校验成功后，CLI 按装配后的清单分别统计 L2 的 `runtime.handlers` 和自带 L3 的 `ui.targets`。使用 `--no-ui` 时前端目标为零。外部 L3 独立部署，不参与统计。处理器数量与公开的领域服务数量没有一一对应关系。
@@ -182,12 +186,12 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 `check`（以及 `build` 写入 ZIP 前）依次执行以下检查并汇总所有问题：
 
 1. **目录装配与 `catalog/` 转换（`lib/package.mjs`）**：
-   - 扫描包目录（跳过隐藏文件、`node_modules`、`__pycache__`、`catalog`、`schemas`、`domain.json`、`README.md` 以及 `domain.json` 的 `exclude` 列表）。
+   - 扫描包目录（跳过隐藏文件、`node_modules`、`__pycache__`、`catalog`、`schemas`、`domain.json`、`README.md`、`build.sh`、`BUILD.md`、`dist` 以及 `domain.json` 的 `exclude` 列表）。
    - 解析 `catalog/manifest.json`：校验源类型合法、路径无越界、源 `type` 与分类一致、无重复 `identity:revision`、无未收录的孤立文件；内联 `*_file` 正文并生成 `configurations/` 文件集合与实时引用索引。
    - 解析处理器 Schema 中的 `{"$file": "..."}` 相对引用，并自动推导 `requires.handlers` 与全量文件 SHA-256。
 2. **格式与协议版本核对**：先于 Schema 校验核对包格式及协议版本。入口为 `.wasm` 时，检查装配后的模块存在、二进制有效、没有导入，并导出 ABI v1 要求的内存与函数。
 3. **引用索引新鲜度核对**：若 `catalog/manifest.json` 声明了 `usage_index` 且未传 `--write`，逐字段比对磁盘上保存的索引与实时计算结果，不一致时提示运行 `devdesk-domain check --write`。
-4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。
+4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。v3 的服务契约、工作流源和集成模板也分别按对应 Schema 校验。
 5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.handlers`、`requires.extensions` 与 `requires.rpc`。
 6. **工具命名空间与扩展依赖核对（`toolProblems()`）**：遍历包发布的及工作流/能力引用的全部工具：
    - `implementation: "domain"`：要求 `qualified_name` 具备 `{id}.` 前缀且 `handler` 已在本包 `runtime.handlers` 注册。
@@ -212,12 +216,14 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
   - 无第三方依赖，仅用 Node 内置 `node:zlib`（`crc32`、`deflateRawSync`）。
   - 所有条目按 UTF-8 路径名升序写入，设置 UTF-8 标志位（`0x0800`）、Deflate 压缩等级 **9**，DOS 时间固定为 `00:00:00`（`0`）、日期固定为 **`1980-01-01`**（`0x21`）。同一输入在不同机器与时间打包均产出逐字节一致的 ZIP。
 
-### 2.4 `verify [DIR] --url <host> [--sdk DIR]`
+### 2.4 `verify [DIR|ZIP] [--url HOST] [--public-key B64] [--sdk DIR]`
 
-用于核对目标运行中的 Host 是否满足本领域包的全部运行前提：
+传入 ZIP 时核对包内的 Ed25519 签名，未签名的 ZIP 会报错。`--public-key` 要求签名来自指定公钥，加 `--url` 则另向 Host 请求权限审阅。
+
+传入目录时必须给出 `--url`，核对目标运行中的 Host 是否满足本领域包的全部运行前提。目录模式不接受 `--asset` 和 `--no-ui`，页面产物须已在包内或由 `domain.json` 的 `assets` 引入：
 
 1. 使用本地 SDK 装配领域包以计算完整的 `manifest`（含自动推导的 `requires.handlers`）。
-2. 向 `<host>/session` 发送 `POST` 请求建立会话（超时 15 秒，禁止重定向）；若设置了 `DEVDESK_VERIFY_ACCESS_TOKEN` 则以 `{"access_token": "..."}` 提交。返回 HTTP `401` 时提示设置该环境变量。
+2. 向 `<host>/session` 发送 `POST` 请求建立会话（超时 15 秒，禁止重定向），以 `{"access_token": "..."}` 提交连接密钥。密钥依次取自 `DEVDESK_VERIFY_ACCESS_TOKEN`、`DEVDESK_VERIFY_BOOTSTRAP_FILE` 指向的文件和本机 Host 的默认密钥文件，后两者只用于回环地址。
 3. 携返回的会话 Cookie 请求 `GET <host>/capabilities`。
 4. 核对 `package_format`、`domain_protocol` 与 `negotiate(catalog, manifest.requires)`；全部满足输出确认信息，否则逐条列出缺失能力。
 
@@ -297,7 +303,7 @@ devdesk-domain check-team confirmed.json --package candidate.zip --baseline-pack
 
 启用 `settings` 页后，业务包可在 `workbench` 中添加 `"projectSettings": {"export": "ProjectPreferences"}`。首页模块导出同名 React 组件，在当前项目的通用团队设置上方显示。组件通过 `useDomain()` 读取项目及代次，使用包已声明的 RPC 保存业务参数并回读核对。未选择项目时不会挂载。使用此入口需要支持 `projectSettings` 的 SDK 和 Web Core。
 
-手工维护的源码也可直接声明 `workbench.businesses`。第一项的 `id` 对应原首页，不重复写 `entry` 与 `export`。其余项各自声明页面，`workflows` 可包含多条精确入口流程引用，`required` 只检查已声明的 RPC。公共目录由 `pages` 统一装配。升级时用 `workbench.upgrade` 的 `digest` 和 `business` 指明基线 ZIP 和新增业务标识。Host 激活前会核对当前包、旧版契约、原入口和业务顺序。变更基线后必须重新比对，避免覆盖并行升级。
+手工维护的源码也可直接声明 `workbench.businesses`。第一项的 `id` 对应原首页，不重复写 `entry` 与 `export`。其余项各自声明页面，`workflows` 可包含多条精确入口流程引用，`required` 只检查已声明的 RPC。公共目录由 `pages` 统一装配。升级时用 `workbench.upgrade` 的 `digest` 和 `business` 指明基线 ZIP 和新增业务标识。`extend-team` 和 `check-team --baseline-package` 对照基线核对旧版契约、原入口和业务顺序，Host 激活时只核对领域标识一致。变更基线后必须重新比对，避免覆盖并行升级。
 
 ## 3. `usage-index.mjs` 反向引用索引工具
 
@@ -330,7 +336,8 @@ cat sources.json | node sdk/domain/cli/usage-index.mjs --stdin
 |---|---|---|
 | `DEVDESK_SDK` | 指定包含 `catalog.json` 的 SDK 根目录 | 未设置时按发现优先级回退 |
 | `DEVDESK_PYTHON` | `check`/`build` 调用 `lib/validate.py` 时使用的 Python 解释器路径 | `python3` |
-| `DEVDESK_VERIFY_ACCESS_TOKEN` | `verify` 连接启用了远程访问密钥的 Host 时提交的连接令牌 | 未设置（本机免密会话） |
+| `DEVDESK_VERIFY_ACCESS_TOKEN` | `verify`、`dev`、`discover` 等连接 Host 的命令提交的连接密钥，远程 Host 必须设置 | 未设置（本机 Host 读取密钥文件） |
+| `DEVDESK_VERIFY_BOOTSTRAP_FILE` | 本机 Host 的连接密钥文件 | `~/.devdesk-host-auth/<端口>.token` |
 | `TEMPDIR` / `TMPDIR` | Schema 校验临时目录父路径（优先 `TEMPDIR`，次之 `TMPDIR`） | `/tmp` |
 
 ### SDK 目录发现优先级（`lib/sdk.mjs` `loadSdk()`）

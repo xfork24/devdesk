@@ -4,7 +4,7 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 
 [构建清单](../../scripts/release/domains.json)列出三包。软件开发和领域接入在主仓开发，纳入默认发行及 CI。日报从清单 `path` 指定的独立仓库目录按需构建。安装、激活和项目访问授权分别管理。
 
-- **[领域接入包（`domain-onboarding`）](domain-onboarding.md)** 通过 SDK 生成七个岗位和接入工作台，支持业务复盘、建模、委托和试装发布。已有[分项记录](../plans/domain-onboarding/COVERAGE.md)，[P5 整体验收](../plans/domain-onboarding/P5.md)待执行。
+- **[领域接入包（`domain-onboarding`）](domain-onboarding.md)** 通过 SDK 生成七个岗位和接入工作台，支持业务复盘、建模、委托和试装发布。
 - **[软件开发领域（`software-development`）](software-development.md)** 使用 L1 工程扩展 `engineering.git/1`、`engineering.tests/1` 和受控删除 RPC `domain.entity.purge`，支持 Git 仓库、独立 Red/Green 测试、项目回归与 Pull Request 交付。
 - **打桩日报（`pile-driving-report`）** 提供图片识别、日报生成、复核和审批。独立网站可作为 L3，自带页面用于内部验证和故障排查。详见[交付语义和验收](../plans/domain-services/ACCEPTANCE.md)。
 
@@ -44,7 +44,7 @@ python3 plugins/domain-onboarding/build.py target/web/domain-onboarding.zip
 
 # 软件开发包常用参数
 #   --web-dir <dir>    复用已构建好的前端产物目录
-#   --rebuild-web      强制重新编译前端产物
+#   --rebuild-web      与 --web-dir 同用时，先重新编译前端产物到该目录
 #   --runtime-only     跳过 UI（等价于传递 --no-ui），用于构建纯运行时/测试夹具 ZIP
 #   --version          打印当前插件版本号
 ```

@@ -12,9 +12,7 @@ DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、�
 | `devdesk-adapters` | 通用适配器层 | 实现 SQLite、Docker、Harness、权限、凭据与外部集成。承载 L0 外部扩展桥、扩展账本及内置 L1 通用工作区 | `RoutingHarness`、`SqliteStore`、`CoreWorkspaceExtension` |
 | `devdesk-engineering` | L1 工程扩展应用层 | 注册 `engineering.git/1` 与 `engineering.tests/1`，定义工程端口、工具语义、操作计划、回执校验及恢复 | 工程扩展声明、仓库操作、测试配置提供者、重试和核对 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
-| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、认证、领域管理、页面授权与后台调度 | `main.rs`、`workspace/`、`domains.rs`、`domain_sandbox.rs` |
-
-> 仓库中另有 `crates/tools/` 作为开发辅助工具箱，不参与 Host 生产依赖图。
+| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、认证、领域管理、页面授权与后台调度 | `main.rs`、`workspace/`、`domains/`、`services/`、`transport/` |
 
 ## 编译期依赖 DAG
 
@@ -49,7 +47,7 @@ flowchart TD
 应用层定义端口，适配器依赖对应的应用层并实现端口。Host 在启动与项目装配时注入具体实现。
 
 - L0 的 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources` 和 `ToolExecutor` 在 `core` 定义，生产实现主要在通用适配器。 [L0 端口](../../crates/core/src/application/ports.rs) · [通用适配器](../crates/devdesk-adapters/overview.md)
-- L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/extension/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L401) · [Host 装配](../../crates/host/src/workspace/projects.rs#L69)
+- L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/extension/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L492) · [Host 装配](../../crates/host/src/composition.rs)
 
 以派发一轮 Agent 执行为例：`core` 在事务中校验步骤依赖、额度与版本后，生成持久化的外部操作记录；`host` 后台调度读取待执行操作，经 `Harness::dispatch_turn` 进入 `RoutingHarness`；适配器将通用请求翻译为 Codex 的 `turn/start`、DSH 的 `session/prompt` 或 ACP 的协议帧；收到响应后，适配器将其规整为统一的 `ConversationObservation` 回传 `core`，再由 `core` 执行输出校验与状态提交。
 

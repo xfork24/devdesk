@@ -25,7 +25,8 @@ npm --prefix "$PLUGIN_DIR/web" run build
 node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$PLUGIN_DIR" \
   --asset "$PLUGIN_DIR/web/dist:ui/web"
 
-# 4. 核对目标 Host 能力（有认证密钥时设置 DEVDESK_VERIFY_ACCESS_TOKEN）
+# 4. 核对目标 Host 能力（远程 Host 设置 DEVDESK_VERIFY_ACCESS_TOKEN；
+#    本命令不接受 --asset，页面产物须已在包内或由 domain.json 的 assets 引入）
 node "$DEVDESK_SDK/cli/devdesk-domain.mjs" verify "$PLUGIN_DIR" \
   --url "$DEMO_HOST_URL"
 
@@ -59,8 +60,9 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$PLUGIN_DIR" \
 |---|---|---|
 | **`devdesk-domain check` 报错：路径不匹配 / 未收录文件 / 索引过期** | ① `entity_types` 未映射到 `configurations/entity-types/*.json`；② `catalog/` 残留未登记文件；③ 引用变更后未刷新 `usage_index`；④ CSS 选择器漏加 `ui.style_prefix` | ① 配置 `"assets": [{"directory": "entity-types", "prefix": "configurations/entity-types"}]`；② 清理 `catalog/` 多余文件；③ 执行 `devdesk-domain check <dir> --write`；④ 核对每条 CSS 规则是否含 `.${style_prefix}...` |
 | **`docker pull` 报 `invalid reference format`** | 直接对 `GET /capabilities` 返回的裸摘要执行了 `docker pull "$worker_image"` | 必须带仓库名前缀执行 `docker pull "node@$worker_image"` |
-| **ZIP 构建通过，但激活失败（`domain_worker_failed` / `domain_worker_unavailable` / 握手不符）** | ① 目标 Host 缺少所需能力或扩展组；② 本地未拉取固定 Worker 镜像或 Docker 未启动；③ `runtime/worker.mjs` 导出的 `handlers` 键与清单不一致、或含外部 `import`/语法错误；④ 证据验证器声明了 `core` | ① 先跑 `devdesk-domain verify <dir> --url <host>`；② 用 `docker image inspect "$worker_image"` 确认镜像存在；③ 用 `bootstrap.mjs` 跑 `describe` 核对导出列表；④ 移除 `operation_evidence` 验证器的 `core` 声明 |
-| **导入时报版本/摘要冲突或容量超限** | ① 同一 `id` + `version` 存在内容不同的已安装包；② ZIP 超过体积或条目数上限 | ① 递增 `domain.json` 的 `version`；② 若确需替换本地同版本测试包，先停用并删除旧测试包再导入；③ 排查 `exclude` 是否漏排 `web` / `node_modules` |
+| **ZIP 构建通过，但激活失败（`domain_worker_failed` / `domain_worker_unavailable` / 握手不符）** | ① 目标 Host 缺少所需能力或扩展组；② 本地未拉取固定 Worker 镜像或 Docker 未启动（后者报 `docker_daemon_unavailable`）；③ `runtime/worker.mjs` 导出的 `handlers` 键与清单不一致、或含外部 `import`/语法错误；④ 证据验证器声明了 `core` | ① 先跑 `devdesk-domain verify <dir> --url <host>`；② 用 `docker image inspect "node@$worker_image"` 确认镜像存在；③ 用 `bootstrap.mjs` 跑 `describe` 核对导出列表；④ 移除 `operation_evidence` 验证器的 `core` 声明 |
+| **安装时提示 ZIP 过大** | 「领域管理」页面只接受不超过 2 MiB 的 ZIP，`/rpc` 请求体上限为 4 MiB | 排查 `exclude` 是否漏排 `web` / `node_modules` |
+| **列表中出现多个相同版本** | Host 允许同一 `id` + `version` 的不同构建并存，以构建摘要区分 | 每次发布递增 `domain.json` 的 `version`；按构建摘要确认要激活的一行，删除不再需要的测试包 |
 | **激活成功，页面加载失败或提示不兼容** | SDK/Kit 版本不匹配、模块导出名错误、ZIP 缺页面入口或样式 | 核对 `sdk`、`kit` 和 `bindings[].export`，再检查实际 ZIP。默认隔离模式查看 `/domain-sandbox/` 与 `/sandbox-assets/` 响应 |
 | **隔离页面的 RPC 返回 `permission_denied`** | 方法缺少声明、超出页面能力，或项目归属与领域不符 | 核对 `requires.rpc`、目标领域和项目 ID。全局管理操作从核心工作台发起 |
 | **页面使用 `@devdesk/web-kit` 报错或无数据** | 直接传了 `useDomain().project` 给 Kit 组件，或未包裹 `ConfigurationScope.Provider` | 通过 `query.ui_bootstrap` 取出 `data?.active_project` 与 `data?.runtime_installations`，并包在 `<ConfigurationScope.Provider value={{ request, projectId, storageNamespace }}>` 内 |
@@ -75,7 +77,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$PLUGIN_DIR" \
 
 ### 包体建议
 
-Host 不再对压缩包大小、解压后大小和条目数设平台上限（详见 [包格式与限制](../sdk/kernel-sdk.md#包格式与限制)）。仍建议：将 `web/`、`build.py`、测试夹具写入 `exclude`；前端依赖保持 React/SDK/Kit external；不在包内塞入大二进制文件或海量碎片文件。
+Host 不再对压缩包大小、解压后大小和条目数设平台上限（详见 [包格式与限制](../sdk/kernel-sdk.md#包格式与限制)）。上传通道仍有上限：「领域管理」页面限 2 MiB，`/rpc` 请求体限 4 MiB。仍建议：将 `web/`、`build.py`、测试夹具写入 `exclude`；前端依赖保持 React/SDK/Kit external；不在包内塞入大二进制文件或海量碎片文件。
 
 ### 激活、热更新、卸载、删除与「强制」操作
 
@@ -83,14 +85,14 @@ Host 不再对压缩包大小、解压后大小和条目数设平台上限（详
 
 1. **常规版本升级与回滚**：
    - 同一领域 `id` 的多个版本可同时安装在 Host 中，点击目标版本行的「激活」即可切换或回切；所有兼容版本共享 `data/<domain-id>/projects/` 下的项目与历史。
-   - **同领域在线热更新**。未依赖 L1 扩展的领域包若保留原运行入口、处理器签名、对象类型结构和已有源修订，可以在流程运行期间启用兼容的新版本，例如仅更新 Web 界面或追加源修订。
+   - **同领域在线切换**。切换到同一 `id` 的另一版本不检查在途流程，也不比对两个版本的处理器、对象类型和源修订。兼容性由发布者保证，应保留在途工作仍要使用的处理器、对象类型和源修订。
 2. **「卸载」（`domain.deactivate`）vs「删除」（`domain.uninstall`）**：
-   - **卸载**：停用当前活动领域（回到空领域），**保留安装记录、ZIP 包和全部项目数据**，随时可再次激活。
-   - **删除**：移除 Host 中的安装包记录和 ZIP 数据，**仍然保留已保存的项目数据**。默认仅允许删除未激活的版本；已有在途工作流或待核对仓库操作时，卸载/切换/删除会返回包含项目名的 `domain_busy`。
+   - **卸载**：停用该领域，其他已启用的领域不受影响，**保留安装记录、ZIP 包和全部项目数据**，随时可再次激活。
+   - **删除**：移除 Host 中的安装包记录和 ZIP 数据，**仍然保留已保存的项目数据**。默认仅允许删除未激活的版本；已有在途工作流或待核对仓库操作时，卸载或删除会返回包含项目名的 `domain_busy`。
 3. **每行独立的「强制」复选框（`force: true`）**：
    - 在「领域管理」已安装包列表中，每一行的「删除」按钮旁都有一个独立的**「强制」**复选框。
-   - 勾选后，该行的「激活」「卸载」「删除」操作将传入 `force: true`，**跳过项目活动检查**（允许在有在途工作流或待核对操作时切换、停用，或在确认后直接删除当前活动包）。
-   - 强制操作**仍会校验活动代次 `epoch` 和包完整性**，并且**保留全部项目数据、冻结的工作流修订与仓库操作记录**；重新导入并激活同一领域包后可继续打开原项目。
+   - 勾选后，该行的「激活」「卸载」「删除」操作将传入 `force: true`，**跳过项目活动检查**（允许在有在途工作流或待核对操作时停用，或在确认后直接删除当前活动包）。
+   - 强制操作**仍会校验活动代次 `epoch`**，并且**保留全部项目数据、冻结的工作流修订与仓库操作记录**；重新导入并激活同一领域包后可继续打开原项目。
 4. **并行调试隔离**：需要同时调试两个不兼容版本或两个测试场景时，为不同 `devdesk-host` 进程指定各自独立的 `--data` 目录与 `--port`。
 
 ---

@@ -102,6 +102,7 @@ export DEVDESK_SDK=/absolute/path/to/unpacked-sdk
 domain_sdk() { node "$DEVDESK_SDK/cli/devdesk-domain.mjs" "$@"; }
 
 domain_sdk init work-requests ./work-requests
+domain_sdk add-service intake ./work-requests
 domain_sdk check ./work-requests
 domain_sdk test ./work-requests
 domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
@@ -111,7 +112,8 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 | --- | --- |
 | `domain.json` | Package ID and version, `requires.rpc`, `requires.extensions`, and the runtime and UI entries. |
 | `entity-types/` and `catalog/` | Business object schemas and relationships, role bindings, workflows, standards and tool definitions. |
-| `runtime/` | Optional ESM or WASM handlers for calculations, rules and evidence checks. Use `init --runtime wasm` to scaffold a WASM worker. |
+| `services/` | One directory per service, with its contract, ESM handler, fixtures and tests. `add-service` scaffolds one. |
+| `runtime/` | Single-worker layout for shared ESM or WASM handlers. Use `init --layout v2` or `init --runtime wasm` to scaffold it. |
 | `ui/` and `web/` | Optional UI contributions and React source using the shared Web SDK and Kit. |
 
 The Host can instantiate HTTP, OpenAPI and MCP integration templates from the package. Configure
@@ -124,8 +126,8 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
 1. For an ESM worker, pull the Node image pinned in the target Host's `/capabilities` on the
    Docker Engine used by that Host. WASM workers run inside the Host.
 2. In **Domain Management**, import the ZIP, review its signature and requested capabilities,
-   and confirm installation. The Host checks package format 2, domain protocol 3, file digests
-   and capability dependencies.
+   and confirm installation. The Host checks package format 2, domain protocol 3 and capability
+   dependencies, and verifies the Ed25519 signature when the package carries one.
 3. Activate the installed version. Each domain has one active version, and the Host can keep
    multiple domains active. The domain switcher selects which workbench this tab opens.
 
@@ -159,8 +161,9 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
   defaults to `data/<domain-id>/projects/<project-id>/`. A Host holds an exclusive dataset
   lock, and each project database has its own lock.
 - **Compatibility.** Global SQLite uses v25. Project and global discussion databases use v66.
-  The Host rejects v64 and older project and discussion databases before writing. Archive
-  the original dataset and initialize a new one in an empty directory.
+  The Host rejects older project and discussion databases before writing. Use
+  `devdesk-host storage migrate --data PATH` to migrate v64 datasets offline. For v65 and
+  other versions, archive the original dataset and initialize a new one in an empty directory.
   [Storage and recovery](docs/design/data-and-recovery.md)
 
 ## Build and test DevDesk

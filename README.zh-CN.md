@@ -94,6 +94,7 @@ export DEVDESK_SDK=/absolute/path/to/unpacked-sdk
 domain_sdk() { node "$DEVDESK_SDK/cli/devdesk-domain.mjs" "$@"; }
 
 domain_sdk init work-requests ./work-requests
+domain_sdk add-service intake ./work-requests
 domain_sdk check ./work-requests
 domain_sdk test ./work-requests
 domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
@@ -103,7 +104,8 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 | --- | --- |
 | `domain.json` | 包 ID 与版本、`requires.rpc`、`requires.extensions`，以及运行时和页面入口。 |
 | `entity-types/` 与 `catalog/` | 业务对象 Schema 与关系、角色绑定、流程、标准和工具定义。 |
-| `runtime/` | 可选的 ESM 或 WASM 处理器，用于业务计算、规则与证据核验。可用 `init --runtime wasm` 创建 WASM 骨架。 |
+| `services/` | 每个服务一个目录，包含服务契约、ESM 处理器、样例和测试，用 `add-service` 生成。 |
+| `runtime/` | 单一 Worker 布局，存放共用的 ESM 或 WASM 处理器。用 `init --layout v2` 或 `init --runtime wasm` 创建。 |
 | `ui/` 与 `web/` | 可选的页面贡献和 React 源码，复用 Web SDK 与 Kit。 |
 
 包可以声明 HTTP、OpenAPI 或 MCP 集成模板。目标连接、凭据和项目绑定由 Host 管理。用
@@ -114,8 +116,8 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 
 1. 使用 ESM Worker 时，在 Host 使用的 Docker 引擎上拉取该 Host 的 `/capabilities` 固定的 Node 镜像。
    WASM Worker 在 Host 内运行。
-2. 在「领域管理」导入 ZIP，核对签名与申报能力后确认安装。Host 校验清单格式 2、领域协议 3、文件摘要
-   和能力依赖。
+2. 在「领域管理」导入 ZIP，核对签名与申报能力后确认安装。Host 校验清单格式 2、领域协议 3 和能力依赖，
+   包内带有 Ed25519 签名时一并验证。
 3. 激活已安装的版本。一个 Host 可同时启用多个领域，每个领域有一个活动版本。在领域切换器中选择当前
    标签页要打开的工作台。
 
@@ -141,8 +143,9 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
   [RPC 参考](docs/design/reference/rpc.md)
 - **本地数据。** 核心数据库和包登记库位于 `data/core/`，项目默认位于
   `data/<domain-id>/projects/<project-id>/`。Host 独占数据集，项目库也有各自的独占锁。
-- **版本兼容。** 全局 SQLite 库为 v25，项目库与全局讨论库为 v65。Host 在写入前拒绝 v64 及更旧的项目库
-  和讨论库。保留并归档旧数据集，再用空目录初始化。 [存储与恢复](docs/design/data-and-recovery.md)
+- **版本兼容。** 全局 SQLite 库为 v25，项目库与全局讨论库为 v66。Host 在写入前拒绝更旧的项目库
+  和讨论库。v64 数据集可用 `devdesk-host storage migrate --data PATH` 离线迁移，v65 及其他版本请保留并
+  归档旧数据集，再用空目录初始化。[存储与恢复](docs/design/data-and-recovery.md)
 
 ## 从源码构建与验证
 

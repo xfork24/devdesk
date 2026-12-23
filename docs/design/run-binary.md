@@ -30,7 +30,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | **软件开发领域包** | `software-development-<版本>.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台。版本以包内 `domain.json` 为准 |
-| **打桩日报领域包** | `pile-driving-report-0.3.2.zip` | 按[发行清单](../../scripts/release/domains.json)核对独立来源和版本 |
+| **打桩日报领域包** | `pile-driving-report-<版本>.zip` | 来源见[发行清单](../../scripts/release/domains.json)，版本以来源仓库的 `domain.json` 为准 |
 | **领域接入包** | `domain-onboarding-<版本>.zip` | 支持业务访谈、领域包定义、研发交接和验收。版本以包内 `domain.json` 为准 |
 
 ### 导入与激活领域包
@@ -134,7 +134,7 @@ JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理�
 ./devdesk-host storage migrate --data /path/to/data
 ```
 
-`migrate` 支持同一数据集混合全局 v24/v25、项目及讨论 v64/v65。仅更新全局 v24 时可执行 `storage upgrade-global --data /path/to/data`。旧版项目和讨论的支持范围、备份位置、回退与历史只读导出见[存储、并发与恢复](data-and-recovery.md#离线存储升级与回退)。
+`migrate` 支持同一数据集混合全局 v24/v25、项目及讨论 v64/v66。项目与讨论 v65 没有迁移路径，只能只读导出。仅更新全局 v24 时可执行 `storage upgrade-global --data /path/to/data`。旧版项目和讨论的支持范围、备份位置、回退与历史只读导出见[存储、并发与恢复](data-and-recovery.md#离线存储升级与回退)。
 
 ### 优雅退出与开发态环境变量
 
@@ -170,7 +170,7 @@ export DEVDESK_OPERATOR_ID="operations"
 ```
 
 - 浏览器访问工作台后输入连接密钥。页面加载和跨源 `/connection` 探测都不签发会话。工作台在内存中保留本次显式输入，原标签页可在 Host 重启后重新交换。没有可用会话或内存凭证时重新登录。
-- CLI 用 `POST /session` 提交 `{"access_token":"…"}`，在后续请求中使用返回的 HttpOnly Cookie。通过 `DELETE /session` 撤销当前会话。会话最长有效 12 小时，Host 重启后重新登录。领域 SDK 的 `verify/dev` 支持默认本机凭证文件，也支持 `DEVDESK_VERIFY_BOOTSTRAP_FILE` 和显式的 `DEVDESK_VERIFY_ACCESS_TOKEN`。
+- CLI 用 `POST /session` 提交 `{"access_token":"…"}`，在后续请求中使用返回的 HttpOnly Cookie。通过 `DELETE /session` 撤销当前会话。会话最长有效 12 小时。操作员和只读客户端的会话在 Host 重启后继续有效，更换连接密钥或操作员标识后失效。Host 只在 `core/sessions-<端口>.json` 保存会话令牌的摘要。项目个人授权的会话不保存，重启后重新登录。领域 SDK 的 `verify/dev` 支持默认本机凭证文件，也支持 `DEVDESK_VERIFY_BOOTSTRAP_FILE` 和显式的 `DEVDESK_VERIFY_ACCESS_TOKEN`。
 - 初始化、停机、凭据与配置写入、人工确认和批准需要操作员。隔离领域页只能发起声明过的请求，涉及操作员权力时由工作台展示确切请求并征得确认。新人工决定保存操作员标识及连接来源。
 - 经反向代理提供 HTTPS 时，通过 `--public-url https://desk.example` 指定有效源，代理透传匹配的 `Host` 与 `Origin`。Host 按直接 TCP 对端和全局预算限制失败交换，忽略请求提供的 `Forwarded` 与 `X-Forwarded-For`。代理前有多个客户端时，在代理层按真实来源限速。
 - 监听 `0.0.0.0` 或 `::` 要求指定 `--public-url`。远程浏览器通过「连接内核」探测后进入目标工作台，凭证通过目标工作台提交。明文 HTTP 仅限可信内网或加密隧道。
@@ -202,7 +202,7 @@ export DEVDESK_OPERATOR_ID="operations"
 | 角色 | 额外权限 |
 |---|---|
 | `operator` | 派发步骤、暂停和恢复流程，通过 `workflow.decision.request` 提交确切请求，读写本项目的工作流改进策略 |
-| `approver` | 通过 `workflow.decision.resolve` 对指定请求和修订批准或拒绝 |
+| `approver` | 通过 `workflow.decision.resolve` 对指定请求和修订批准或拒绝，查看并确认讨论中的业务规则 |
 | `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目的角色授权变更、个人主体登录、写请求与拒绝记录，通过 `query.workflow_improvement` 查改进委托 |
 | `service` | 只读工作流，不能代签 |
 
@@ -212,7 +212,7 @@ export DEVDESK_OPERATOR_ID="operations"
 
 启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。
 
-需要会签时，`workflow.decision.request` 的 `payload` 可附 `reviewers:["bob","charlie"]` 和 `minimum_approvals:2`。省略人数表示全员通过，任何一人拒绝即退回。可用 `decision_by` 约束任职的 `position_id`，保留值 `project_operator` 使用原项目审批权限。全自动流程按已确认规则中的同名字段和 `within_minutes` 冻结决定职责。普通请求可用 `decision_deadline` 指定截止毫秒，另用 `escalation` 指定独立升级人。到期后仅允许退回。
+需要会签时，`workflow.decision.request` 的 `payload` 可附 `reviewers:["bob","charlie"]` 和 `minimum_approvals:2`。省略人数表示全员通过，任何一人拒绝即退回。可用 `decision_by` 约束任职的 `position_id`，保留值 `project_operator` 使用原项目审批权限。全自动流程按已确认规则中的同名字段和 `within_minutes` 冻结决定职责。普通请求可用 `decision_deadline` 指定截止毫秒，另用 `escalation` 指定独立升级人。到期后请求仍然有效，升级人也可以决定，原审批人不失去决定资格。
 
 从运营待办读取请求 ID 和最新修订，调用 `workflow.decision.resolve`。每次操作都写 `reason`，另填三者之一，表态用 `approved`，一次转交用 `delegate_to` 加 `delegate_until`，撤回用 `revoke_delegation:true`。转交仅限同项目符合岗位且未占用席位的独立审批人，最长 24 小时，不得超过决定期限。代理不能再转交。中间回执为 `pending`，以返回的 `revision` 继续。达标生效前会核对每位签署人的当前授权与原产物，失效票保留在最终回执中并标明 `counted:false`。
 

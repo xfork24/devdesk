@@ -65,7 +65,7 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 }
 ```
 
-只使用 Web SDK 时声明 `"sdk": 1` 即可。使用 Web Kit 时还需声明与目标 Web Core 匹配的 `"kit": "0.6"`。目标默认使用 `isolation: "iframe"`，显式声明 `"inline"` 还需当前受信任的包签名。Host 可强制全部使用 iframe。
+只使用 Web SDK 时声明 `"sdk": 1` 即可。使用 Web Kit 时还需声明 `"kit": "0.6"`，主版本须与目标 Web Core 一致。目标默认使用 `isolation: "iframe"`，显式声明 `"inline"` 还需当前受信任的包签名。Host 可强制全部使用 iframe。
 
 ---
 
@@ -331,7 +331,7 @@ SDK 提供 [`sdk/domain/eslint.mjs`](../../sdk/domain/eslint.mjs) 的 `createDom
 
 CLI、桌面端或移动端客户端完全不需要加载 Web 资产，只需走标准 HTTP + JSON-RPC + SSE 协议即可消费你的领域插件：
 
-1. **建立会话**：`POST /session`（无密钥传 `{}`，远程认证传 `{"access_token": "..."}`），保存返回的 `HttpOnly` Cookie。
+1. **建立会话**：`POST /session` 传 `{"access_token": "..."}`（本机密钥在 Host 启动时打印的连接密钥文件中，缺少密钥返回 401），保存返回的 `HttpOnly` Cookie。
 2. **发现活动领域与贡献目录**：调用 `query.domain.active`，获取 `epoch`、`active`（ID、版本、摘要）、`contributions` 与源修订列表。
 3. **读取声明式投影**：对任意 `"projection": true` 的贡献，调用 `query.domain.contribution`：
 

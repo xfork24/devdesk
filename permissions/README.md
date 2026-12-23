@@ -10,7 +10,7 @@ UI 保存追加权限修订，原绑定保持不变。“应用到该目标版�
 
 项目选择 Sandbox 及可选的 Harness/Sandbox Profile，Workflow 步骤可直接选择 Profile；显式选择替换同层默认绑定。Agent 和 Capability 不保存权限。执行固定实际目标和 Profile，恢复按原源修订重建。
 
-核心预设从 Host 二进制直接读取，RPC 用 `builtin://permission-presets` 标识该来源。Permission 页面通过“打开文件夹”指定自定义来源，选择在重启后保留。“重新加载预设”读取当前来源，“重新加载内置预设”读取内置资源并在成功后设为当前来源。导入只追加新的权限修订，同一修订内容冲突、同版本不同 ID、缺少前序或非法字段均整批拒绝。活动绑定可通过“应用到该目标版本”修改。
+核心预设从 Host 二进制直接读取，RPC 用 `builtin://permission-presets` 标识该来源。`permission.source.browse` 与 `permission.source.select` 指定自定义来源，选择在重启后保留。`permission.profile.reload` 重新读取预设。Permission 页面支持导入、导出权限文件，并显示当前与历史来源。导入只追加新的权限修订，同一修订内容冲突、同版本不同 ID、缺少前序或非法字段均整批拒绝。活动绑定可通过“应用到该目标版本”修改。
 
 绑定预检检查目标兼容；实际范围预览直接从两层 Profile 推导。正式执行核验真实挂载并冻结，客户端预览不构成写入权限。规则无法由目标执行合同落实时返回 `permission_unsupported`；v2 受限 profile 的 `on_request` 在无法维持最大授权范围时拒绝。
 
@@ -24,7 +24,7 @@ UI 保存追加权限修订，原绑定保持不变。“应用到该目标版�
 
 工具网络与模型连接分别处理：Sandbox 禁网会影响模型连接；需要模型联网而工具禁网时，在 Harness profile 上设置禁网并选择支持该限制的执行器。
 
-目前网络 allowlist 返回 `permission_unsupported`，普通 bridge 不提供域名过滤。DSH 工具禁网要求受限文件模式以及显式的 `bash`/`ask_user_question` 工具范围；文件 FullAccess 会跳过其原生沙箱，因此不能声称 wrapper 仍然生效。Docker 不理解工具名，工具规则应绑定 Harness。
+Harness 层的网络 allowlist 返回 `permission_unsupported`。Sandbox 层的 allowlist 只接受精确 HTTPS 源，由隔离网络中的出站中继放行。DSH 工具禁网要求受限文件模式，限定工具名单时只能包含 `bash` 与 `ask_user_question`；文件 FullAccess 会跳过其原生沙箱，因此不能声称 wrapper 仍然生效。Docker 不理解工具名，工具规则应绑定 Harness。
 
 DSH 原生 `workspace-write` 始终允许会话 cwd 写入；`scoped` 中比 ExecutionScope 挂载更窄的写规则在预检时拒绝。限定测试写目录、实施阶段只读测试目录由冻结挂载落实。需要任意 worktree 子目录规则时，当前可使用 Codex 原生命名权限 profile。
 
@@ -32,7 +32,7 @@ DSH 原生 `workspace-write` 始终允许会话 cwd 写入；`scoped` 中比 Exe
 
 Codex 0.167.0 全权限使用 App Server externalSandbox；受限配置使用原生命名权限 profile。DSH 0.2.2-rc.1 使用原生 permission preset、sandbox-policy 和 approval；额外的工具过滤器读取同一份只读冻结策略。Pi 1.6.0 用受管扩展执行冻结文件范围、工具名单与人工审批。Pi Shell 只在两层均为 Full Access 且允许容器信任时执行。受限执行使用文件工具及 Docker 冻结挂载，Pi 工具级禁网当前不可用。
 
-OpenCode 2.4.1 使用私有 v2 插件，mcode 0.7.9 使用冻结的 `PreToolUse` Hook。两者在只读挂载下执行冻结工具和文件规则。宿主 MCP 工具使用 core 对会话和轮次生效的授权。工具级禁网配置暂不适用于这两个驱动。
+OpenCode 2.4.1 使用私有 v2 插件，mcode 0.7.9 使用冻结的 `PreToolUse` Hook，ZCode 3.18.2 使用桥接与策略模块。三者在只读挂载下执行冻结工具和文件规则。宿主 MCP 工具使用 core 对会话和轮次生效的授权。工具级禁网配置不适用于这三个驱动。
 
 `docker-default-v1` 使用 Docker 默认 seccomp/AppArmor，无需安装专用嵌套策略。`docker-nested-v1` 使用 `docker/seccomp/nested-v1.json`；启用 AppArmor 的 Linux 宿主还需安装命名 profile：
 

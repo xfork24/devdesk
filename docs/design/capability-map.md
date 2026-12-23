@@ -1,8 +1,8 @@
 # DevDesk L0–L3 能力全景图
 
-**2026-12-15 增强前快照** · DevDesk `10370967` · [增强后目标全景图](assets/l0-l3-target.svg) · [L1 增强计划](../plans/l1-material-capabilities/PLAN.md) · [修订 4 的实现与验收](../plans/l1-material-capabilities/EXECUTION.md) · [分层原则](domain-platform.md) · [编译依赖](layers.md)
+[计划期全景大图](assets/l0-l3-target.svg)（2026-12-15 评审稿，图中 M1–M3 已实现，M4 未引入） · [材料处理修订 4 的实现与验收](../plans/l1-material-capabilities/EXECUTION.md) · [分层原则](domain-platform.md) · [编译依赖](layers.md)
 
-图中展示[当前发行清单](../../scripts/release/domains.json)的三包，版本快照保留增强前的时间和来源。实线表示业务使用关系，虚线表示按条件选用。L2 定义业务契约，通过 L0 接入。L3 可部署于主工作台或外部站点。
+图中展示[当前发行清单](../../scripts/release/domains.json)的三包。实线表示业务使用关系，虚线表示按条件选用。L2 定义业务契约，通过 L0 接入。L3 可部署于主工作台或外部站点。
 
 ```mermaid
 flowchart TB
@@ -20,7 +20,7 @@ flowchart TB
     S["软件开发<br/>需求 · 实现 · 交付"]
   end
   subgraph Services["L1 · 可复用宿主操作"]
-    M["材料处理<br/>7 类服务 · 17 项操作"]
+    M["材料处理<br/>7 类服务 · 19 项操作"]
     G["工程 Git<br/>工作树 · 分支 · PR"]
     T["工程测试<br/>独立测试 · 项目回归"]
     W["通用工作区<br/>准备 · 写入 · 快照 · 导出"]
@@ -34,6 +34,7 @@ flowchart TB
   U4 --> P
   P -->|OCR 和工作簿| M
   O -->|附件检查| M
+  O -.->|声明 engineering.git/1| G
   S -.->|获准的附件| M
   S --> G
   S --> T
@@ -72,11 +73,11 @@ flowchart LR
   C["打桩日报"] --> C1["归属日与批次<br/>表式定位和七项识别"] -->|交互模式| C2["按项目阈值复核<br/>改值、留空与异常分析"] --> C3["生成送审工作簿<br/>核验行数和来源"] --> C4["工作台审批<br/>下载与历史修订"]
 ```
 
-| 包与快照状态 | 业务对象、规则及交付 | 与平台的接口 |
+| 包 | 业务对象、规则及交付 | 与平台的接口 |
 |---|---|---|
-| [领域接入](../../plugins/domain-onboarding/domain.json) 0.5.1 · 已启用 | 新建和增量扩展共用主流程。岗位协同产出定义、差异、试装与验收依据、发布和首单记录 | [附件检查](../../plugins/domain-onboarding/attachments.mjs)调用 `inspect`。旧双表路径另有试算。研发请求沿 L0 跨项目委托交给软件开发包 |
-| [软件开发](../../plugins/software-development/domain.json) 0.6.65 · 已启用 | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v21.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
-| `pile-driving-report` 0.2.7 · 已启用，独立仓库 | 三个桩号和四项测量值。两种表式、分值标注、异常分析、反馈改进、送审稿、发布修订和按秒显示的历史记录 | 快照中的 L3 工作台使用 `ocr_options`、`recognize` 与 `workbook`。L2 校验单位和决定复核，L0 核对人工批准。外部包内入口为 `ui/web/ocr.mjs`、`ui/web/batches.mjs` 和 `runtime/worker.mjs` |
+| [领域接入](../../plugins/domain-onboarding/domain.json) | 新建和增量扩展共用主流程。岗位协同产出定义、差异、试装与验收依据、发布和首单记录 | [附件检查](../../plugins/domain-onboarding/attachments.mjs)调用 `inspect`。旧双表路径另有试算。研发请求沿 L0 跨项目委托交给软件开发包。声明 `engineering.git/1` |
+| [软件开发](../../plugins/software-development/domain.json) | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v28.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
+| `pile-driving-report`，独立仓库 | 三个桩号和四项测量值。两种表式、分值标注、异常分析、反馈改进、送审稿、发布修订和按秒显示的历史记录 | L2 服务 `pile-driving-report.generate` v1 声明使用 `ocr_options`、`recognize`、`layout`、`extract` 与 `workbook`。L2 校验单位和决定复核，L0 核对人工批准。外部包内入口为 `ui/web/workbench.mjs` 和 `runtime/worker.mjs` |
 
 ## 同一 Host 的跨领域互操作
 
@@ -117,9 +118,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-  M["material.process<br/>工具修订 3"]
-  M --> A["文档解析"] --> A1["inspect · document_capabilities"]
-  M --> B["场景图片"] --> B1["image_info · image_transform"]
+  M["material.process<br/>工具修订 4"]
+  M --> A["文档解析"] --> A1["inspect · document_capabilities<br/>extract"]
+  M --> B["场景图片"] --> B1["image_info · image_transform<br/>layout"]
   M --> C["OCR 识别"] --> C1["ocr_options · recognize"]
   M --> D["PDF 处理"] --> D1["pdf_read · pdf_render · pdf_merge"]
   M --> E["Word 文档"] --> E1["word_read · word_write"]
@@ -129,23 +130,24 @@ flowchart LR
 
 | 服务 | 具体实现与边界 |
 |---|---|
-| [文档解析](../../sdk/domain/lib/materials/inputs.py) | 检查格式和依赖，预览文本、CSV、JSON、图片和办公材料。预览可能截断 |
-| [场景图片](../../sdk/domain/lib/materials/documents.py) | Pillow 读取尺寸、选帧、纠正方向、裁剪、四点透视和坐标回映。表式锚点由领域包指定 |
-| [OCR 识别](../sdk/ocr.md) | Apple Vision、Tesseract、专用 OCR 与视觉模型适配。返回原文、区域、评分来源、分歧和调用回执。模型使用受项目授权约束 |
+| [文档解析](../../sdk/domain/lib/materials/inputs.py) | 检查格式和依赖，预览文本、CSV、JSON、图片和办公材料。预览可能截断。[`extract`](../../sdk/domain/lib/materials/extract.py) 按字段和表格描述提取明细，附原件定位 |
+| [场景图片](../../sdk/domain/lib/materials/documents.py) | Pillow 读取尺寸、选帧、纠正方向、裁剪、四点透视和坐标回映。[`layout`](../../sdk/domain/lib/materials/layout.py) 按领域包指定的锚点定位表式 |
+| [OCR 识别](../sdk/ocr.md) | Apple Vision、Tesseract、专用 OCR、视觉模型与本机识别模型适配。返回原文、区域、评分来源、分歧和调用回执，可选用项目校准表。模型使用受项目授权约束 |
 | [PDF 处理](../sdk/office-materials.md) | Poppler 读取文本、按页或区域渲染、合并。使用项目 OCR 时先渲染再显式识别 |
 | [Word 文档](../../sdk/domain/lib/materials/office_documents.py) | 读取 DOCX 段落、表格、页眉页脚、图片索引，创建文档及填充模板 |
 | [Excel 工作簿](../../sdk/domain/lib/materials/office.py) | openpyxl 处理 XLSX 的多表分区、类型、格式、模板与回读。公式文本和缓存值分开，未提供 Excel 重算引擎 |
-| [报表生成](../sdk/grouped-reports.md) | 依据 v1 计划对两张来源表分别分组、按键核对、计算和生成工作簿。打桩日报直接写行，未走此双表路径 |
+| [报表生成](../sdk/grouped-reports.md) | v1 计划对两张来源表分别分组、按键核对、计算和生成工作簿。[v2 计划](../sdk/material-v4.md)支持单业务日的多表关联与独立复算。打桩日报直接写工作簿，不走报表计划 |
 
-### 三组已注册扩展
+### 已注册扩展
 
 | 扩展与处理器数 | 处理器 | 配套能力 |
 |---|---|---|
 | [core.workspace/1](../../crates/adapters/src/extensions/core_workspace.rs) · 4 | `core.workspace.prepare`、`core.workspace.write`、`core.workspace.snapshot`、`core.workspace.export` | 通用目录租约、有界快照、文件导出，独立于工程扩展 |
-| [engineering.git/1](../../crates/engineering/src/lib.rs) · 10 | `workspace.current`、`workspace.snapshot`、`workspace.checkpoint`、`workspace.target`、`git.candidate`、`git.advance`、`git.publish`、`git.source.publish`、`git.delivery.open`、`git.delivery.merge` | Git 工作树、提交与远端发布、GitHub PR、交付核对，调用 L2 的分支和 PR 文案钩子 |
+| [engineering.git/1](../../crates/engineering/src/platform/platform_plan.rs) · 11 | `github.repository.prepare`、`workspace.current`、`workspace.snapshot`、`workspace.checkpoint`、`workspace.target`、`git.candidate`、`git.advance`、`git.publish`、`git.source.publish`、`git.delivery.open`、`git.delivery.merge` | Git 工作树、提交与远端发布、GitHub PR、交付核对，调用 L2 的分支和 PR 文案钩子 |
 | [engineering.tests/1](../../crates/engineering/src/testing/mod.rs) · 2 | `tests.run`、`tests.project` | 独立测试、项目回归、测试配置输入、发现钩子、容器运行及报告 |
+| [ocr.local/1、ocr.lighton/1](../../crates/adapters/src/extensions/local_ocr.rs) · 0 | 无，不提供工具 | 本机回环地址上的 GLM-OCR 与 LightOnOCR-3 识别模型，由领域服务契约的 `ocr` 选择 |
 
-本次目录的 23 个 L1 RPC 还覆盖仓库连接、刷新与核对、GitHub 授权与诊断、HEAD 与差异、项目测试配置及重新交付。目录可见、领域声明、项目授权和实际执行分别核对。独立进程扩展按 [L1 公开契约](../crates/devdesk-core/domain-protocol-and-extensions.md)注册。
+[工程扩展登记的 L1 RPC](../../crates/engineering/src/rpc_contracts.json) 除部分处理器外，还覆盖仓库连接、刷新与核对、GitHub 授权与诊断、HEAD 与差异、项目测试配置及重新交付。目录可见、领域声明、项目授权和实际执行分别核对。独立进程扩展按 [L1 公开契约](../crates/devdesk-core/domain-protocol-and-extensions.md)注册。
 
 ## L0 · 通用内核的职责
 

@@ -41,10 +41,12 @@ domain_cli() { node "$DEVDESK_SDK/cli/devdesk-domain.mjs" "$@"; }
 ```bash
 export DEMO_DOMAIN="$PWD/plugins/onboard-demo"
 
-domain_cli init onboard-demo "$DEMO_DOMAIN"
+domain_cli init onboard-demo "$DEMO_DOMAIN" --layout v2
 domain_cli check "$DEMO_DOMAIN"
 "$DEMO_DOMAIN/build.sh"
 ```
+
+本教程用 `--layout v2` 生成带示例处理器的单文件骨架。`init` 默认生成的包结构 v3 不含示例服务，正式的新包请用默认结构并通过 `add-service` 添加服务，见[包结构 v3](../sdk/cli-and-packaging.md#20-包结构-v3基础模板与托管文件)。
 
 在新建的示例目录下，输出文件为 `dist/onboard-demo-0.1.0.zip`。`init` 会生成以下文件。
 
@@ -86,6 +88,8 @@ cd ~/devdesk-plugin-lab
   --port 4317
 ```
 
+Host 启动时会打印「本机连接密钥文件」的路径，默认是 `~/.devdesk-host-auth/<端口>.token`。浏览器和脚本都用其中的密钥建立会话，不要把内容写进日志或提交到仓库。
+
 其中 `dev-data` 是数据父目录：Core 数据放在 `dev-data/core`，激活 `onboard-demo` 后，它的项目数据自动归入 `dev-data/onboard-demo`。
 
 **回到构建终端**，先用 `verify` 核对目标 Host 是否具备本包声明的能力，再读取 Host 要求的固定 Worker 镜像摘要并预拉取镜像：
@@ -94,38 +98,46 @@ cd ~/devdesk-plugin-lab
 export DEMO_HOST_URL="http://127.0.0.1:4317"
 domain_cli verify "$DEMO_DOMAIN" --url "$DEMO_HOST_URL"
 
+# 本机连接密钥文件，路径以 Host 启动时打印的为准
+export DEMO_TOKEN_FILE="$HOME/.devdesk-host-auth/4317.token"
+
 cookie_file="$(mktemp)"
-curl -fsS -c "$cookie_file" -H 'Content-Type: application/json' \
-  -d '{}' "$DEMO_HOST_URL/session" >/dev/null
+"$DEVDESK_PYTHON" -c 'import json, sys; print(json.dumps({"access_token": open(sys.argv[1]).read().strip()}))' \
+  "$DEMO_TOKEN_FILE" |
+  curl -fsS -c "$cookie_file" -H 'Content-Type: application/json' \
+    -d @- "$DEMO_HOST_URL/session" >/dev/null
 worker_image="$(curl -fsS -b "$cookie_file" "$DEMO_HOST_URL/capabilities" |
   "$DEVDESK_PYTHON" -c 'import json, sys; print(json.load(sys.stdin)["worker"]["image"])')"
 rm -f "$cookie_file"
 
 # 关键：GET /capabilities 返回的是裸 digest（sha256:...），必须带上 node@ 前缀拉取！
-docker image inspect "$worker_image" >/dev/null 2>&1 || docker pull "node@$worker_image"
+docker image inspect "node@$worker_image" >/dev/null 2>&1 || docker pull "node@$worker_image"
 ```
 
-> **重要避坑（Docker 镜像拉取格式）**：`GET /capabilities` 返回的 `worker.image` 是不含仓库名的裸摘要（例如 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`）。直接执行 `docker pull "$worker_image"` 会报 `invalid reference format`。必须执行 `docker pull "node@$worker_image"`；拉取后 Host 在运行沙箱容器时会直接以该本地摘要 `--pull=never` 启动。
+> **重要避坑（Docker 镜像拉取格式）**：`GET /capabilities` 返回的 `worker.image` 是不含仓库名的裸摘要（例如 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`）。直接执行 `docker pull "$worker_image"` 会报 `invalid reference format`。必须执行 `docker pull "node@$worker_image"`；Host 以 `node@<摘要>` 和 `--pull=never` 启动沙箱容器，不会代为拉取。
 >
-> 若目标 Host 启用了远程连接密钥，为 `verify` 设置 `DEVDESK_VERIFY_ACCESS_TOKEN`，并在 `POST /session` 的 JSON 请求体中传入 `{"access_token":"..."}`。详见 [远程连接](../design/run-binary.md#远程连接)。
+> `verify` 连接本机回环地址时会自动读取默认的密钥文件，路径不同时设置 `DEVDESK_VERIFY_BOOTSTRAP_FILE`。目标是远程 Host 时设置 `DEVDESK_VERIFY_ACCESS_TOKEN`。详见 [远程连接](../design/run-binary.md#远程连接)。
 
 ---
 
 ## 第四步：导入、激活并通过 RPC 验证 `0.1.0`
 
-1. 在浏览器打开 `http://127.0.0.1:4317`。
-2. 在左侧进入**「领域管理」**，选择 `onboard-demo-0.1.0.zip`，点击**「导入」**（支持一次多选多个 ZIP 逐个导入）。
+1. 在浏览器打开 `http://127.0.0.1:4317`，在「连接密钥」中填入密钥文件的内容，点击**「验证并连接」**。
+2. 在左侧进入**「领域管理」**，选择 `onboard-demo-0.1.0.zip`，点击**「审阅权限」**，核对后点击**「确认安装」**。
 3. 在「已安装的领域包」列表中找到 `onboard-demo 0.1.0`，点击**「激活」**。
 
 `0.1.0` 还没有 Web 页面，回到**构建终端**执行下面的 Node 脚本，端到端验证会话认证、活动代次 `epoch`、Docker Worker 沙箱与 Schema 校验：
 
 ```bash
 node --input-type=module <<'JS'
+import { readFileSync } from "node:fs";
+
 const base = process.env.DEMO_HOST_URL;
+const access_token = readFileSync(process.env.DEMO_TOKEN_FILE, "utf8").trim();
 const session = await fetch(new URL("/session", base), {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: "{}",
+  body: JSON.stringify({ access_token }),
 });
 if (!session.ok) throw new Error(`Session failed: ${session.status}`);
 const cookie = session.headers.get("set-cookie").split(";", 1)[0];
@@ -164,7 +176,7 @@ JS
 
 ## 第五步：升级至 `0.1.1`，为同一个包加上第一个 Web 页面
 
-现在保留已有处理器，把版本升到 `0.1.1`（同一 ID 与版本不允许覆盖不同内容，升级必须递增版本号），并添加最小 Web 界面、类型检查、ESLint 边界检查与样式表。
+现在保留已有处理器，把版本升到 `0.1.1`（Host 允许同一 ID 与版本的不同构建并存，仅以构建摘要区分，因此每次升级都应递增版本号），并添加最小 Web 界面、类型检查、ESLint 边界检查与样式表。
 
 ### 1. 更新 `$DEMO_DOMAIN/domain.json`
 
@@ -358,17 +370,18 @@ export default await createDomainEslintConfig({
 
 # 通过 --asset 将 Vite 输出的 dist/ 合并到包内 ui/web/，同时保留源码中的 ui/web/demo.css
 domain_cli check "$DEMO_DOMAIN" --asset "$DEMO_DOMAIN/web/dist:ui/web"
-domain_cli verify "$DEMO_DOMAIN" --url "$DEMO_HOST_URL"
 domain_cli build "$DEMO_DOMAIN" \
   --asset "$DEMO_DOMAIN/web/dist:ui/web" \
   --out "$PWD/onboard-demo-0.1.1.zip"
 ```
 
+> `verify <目录>` 不接受 `--asset`，对页面放在 `web/dist` 的包会报告首页模块不存在。本次没有新增 `requires`，沿用第三步对 `0.1.0` 的核对结果即可。
+
 ### 5. 导入并激活 `0.1.1`
 
-回到浏览器中的**「领域管理」**，导入 `onboard-demo-0.1.1.zip`，然后点击 `0.1.1` 行上的**「激活」**。
+回到浏览器中的**「领域管理」**，按同样步骤审阅并安装 `onboard-demo-0.1.1.zip`，然后点击 `0.1.1` 行上的**「激活」**。
 
-激活后页面会自动跳转到 `home: true` 绑定的 **Onboard Demo** 首页。点击**「调用处理器」**，页面应显示 `{"pong":"onboard-demo.ping"}`。
+激活后进入 SDK 自动装配的**「业务总览」**，`home: true` 绑定的页面是其中名为 **Onboard Demo** 的业务。点击**「进入业务」**打开页面，再点击**「调用处理器」**，页面应显示 `{"pong":"onboard-demo.ping"}`。
 
 > 为什么把 Vite 输出写到 `web/dist` 再用 `--asset "$DEMO_DOMAIN/web/dist:ui/web"` 装包？因为 [`sdk/domain/vite.mjs`](../../sdk/domain/vite.mjs) 默认开启 `emptyOutDir: true`，直接输出到 `ui/web` 会把你手写的 `ui/web/demo.css` 清空。用独立构建目录 + `--asset` 既干净又安全，也是两个内置插件的标准做法。
 

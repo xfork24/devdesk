@@ -1,6 +1,6 @@
 # 配置生命周期
 
-DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权限策略”拆分为不可变配置源。执行启动时，内核将选中的全部配置解析并冻结为确定闭包，确保历史复盘、技术重试与故障核对始终基于同一配置基线，而非漂移到“当前最新”。
+DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权限策略”拆分为按修订发布的配置源。执行启动时，内核将选中的全部配置解析并冻结为确定闭包，确保历史复盘、技术重试与故障核对始终基于同一配置基线，而非漂移到“当前最新”。
 
 ## 15 类配置源
 
@@ -20,9 +20,9 @@ DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权
 
 | 目录来源 | 资产位置 | 职责与可见范围 |
 |---|---|---|
-| **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、42 个内核平台工具、6 个 Harness 原生工具组及空领域基础自检流程。对所有项目与空领域工作台可用 |
-| **工程扩展目录** | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的 8 个工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
-| **通用工作区扩展** | [`CoreWorkspaceExtension::configuration_bundle()`](../../crates/adapters/src/extensions/core_workspace.rs#L253) | 在 Rust 中定义文件工作区工具，随 `core.workspace/1` 注册。领域包声明该扩展后可引用工具 |
+| **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、内核平台工具、6 个 Harness 原生工具组、管理员岗位与 Agent、Agent 改进 Capability，以及通用 Delivery 和 Spec。对所有项目与空领域工作台可用 |
+| **工程扩展目录** | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
+| **通用工作区扩展** | [`kernel/core-workspace/manifest.json`](../../kernel/core-workspace/manifest.json) | 发布文件工作区工具定义，随 `core.workspace/1` 注册。领域包声明该扩展后可引用工具 |
 | **领域包目录** | 各领域 ZIP `configurations/`（如 [`plugins/software-development/catalog/manifest.json`](../../plugins/software-development/catalog/manifest.json)） | 发布领域专属的 Role、Capability、Agent、Workflow、Delivery、Spec、Standard、领域工具与默认绑定。领域激活后，项目创建前即可从配置目录读取；包内及领域内新建的 Role/配置按领域作用域展示 |
 
 编辑 Agent 时，可选 Capability 按所选 Role 过滤（优先读取 Capability 声明的 `role_refs`，未声明时参考已有 Agent 搭配）。仅供领域对象入口触发的专用工作流（例如仓库预检）不出现在日常可选配置列表中。详细内置目录说明见[核心目录](../kernel/core-catalog.md)与[工程扩展目录](../kernel/engineering-catalog.md)。
@@ -33,7 +33,7 @@ DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权
 
 项目操作员启用改进策略时，Host 核对提案 Agent 的 Capability 是否支持该资产类别。策略绑定确切资产、可改范围、独立验收、采用权限及提案和反馈 Workflow。领域包在 Workflow 中绑定各自的 Delivery 与 Spec。已有运行保留原来的冻结配置。 [内置 Capability](../../kernel/core/capabilities/builtin-capability-agent-improvement-v1.json) · [Agent 改进闭环](../plans/architecture-quality-governance/RSI.md)
 
-当前试点每个项目启用一套改进策略和一个提案 Agent。Capability 可在多种角色和项目中复用。
+一个项目可按 `policy_id` 保存多套改进策略，每套指定一个提案 Agent。Capability 可在多种角色和项目中复用。
 
 ## 不可变修订生命周期
 
@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 1. **草稿（Draft）**：用户在编辑器中修改配置；目录与模型候选查询仅辅助填写，不触碰运行态。
-2. **发布（Publish）**：保存时校验 JSON Schema、允许的根引用类型与依赖闭包，写入不可变的新 `identity:revision`。旧修订永不被原地覆写。
+2. **发布（Publish）**：保存时校验 JSON Schema、允许的根引用类型与依赖闭包，写入新的 `identity:revision`，行为变化必须使用新修订。数据库禁止删除已发布的源修订，但不拦截更新：[`catalog_source_update`](../../sql/project/schema.sql) 触发器只推进目录时钟。因此旧修订不变是发布流程的约定，没有存储层强制，也不能把它当作防篡改保证。
 3. **采用（Adopt）**：通过全局默认、领域默认、项目绑定或工作配置（`work_configuration`）显式指向新修订。仅创建领域对象（如 Feature）尚未冻结执行；在工作流启动前保存的项目配置可立即在启动时生效。升级领域包后保存项目配置时，Host 会将当前活动领域的新修订纳入项目目录，再校验 Standard 预览与 Agent 绑定。
 4. **冻结（Freeze）**：启动工作流实例或打开会话时，core 将所有涉及的源修订、Standard 快照、权限绑定与运行时凭据引用解析并持久化到执行记录中。后续重试、核对或重启恢复均严格沿用这份冻结闭包；若需在运行中途改变权限或流程结构，必须走后继会话或专门的计划变更流程。
 
@@ -66,7 +66,7 @@ flowchart LR
 停用 Model、Capability 等配置源或删除外部接入时，Host 会扫描全局目录及各项目的只读配置目录，检查直接与间接引用：
 
 - 若任一项目仍通过 Capability、Agent、Workflow 或 Standard 间接引用该定义，停用请求将被拒绝并指出引用关系。
-- 停用成功后，该定义不再出现在新草稿的可选目录中，但原始不可变修订仍保留在历史存储中，确保已冻结的历史执行与审计记录始终可读。
+- 停用成功后，该定义不再出现在新草稿的可选目录中，但原始修订仍保留在历史存储中，确保已冻结的历史执行与审计记录始终可读。
 
 ## 多库模板重置与崩溃续传
 

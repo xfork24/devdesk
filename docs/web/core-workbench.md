@@ -13,6 +13,8 @@
 | `DomainManagementPage.tsx` | ZIP 审阅、安装、生命周期操作和信任公钥管理 |
 | `DomainPageHost.tsx` | 动态装载领域页面并提供未绑定页面的通用查询 |
 | `DomainSandboxHost.tsx` / `sandbox-entry.tsx` | 为隔离 iframe 申请并释放能力。通过 `MessageChannel` 提供领域上下文、RPC 与项目事件 |
+| `shared-events.ts` / `event-transport.ts` / `event-worker.ts` | 跨标签页共享事件流、游标续接与重连 |
+| `PackageOverview.tsx` | 领域包概览页 |
 | `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
 | `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
@@ -23,7 +25,7 @@
 
 ## 和领域业务分析师讨论
 
-打开[领域接入包](../plugins/domain-onboarding.md)，从左侧选择项目并进入「角色讨论」。分析师的 Skill、工具和规范可在这里核对。需要形成正式定义时，从「领域接入」提交事项，从请求列表选择「继续办理」，在「执行与交付 → 团队主管」中补件、答复和核对「领域包定义」。单独的角色讨论不代表已签署定义。
+打开[领域接入包](../plugins/domain-onboarding.md)，从左侧选择项目并进入「角色讨论」。分析师的 Skill、工具和规范可在这里核对。需要形成正式定义时，从「领域接入」提交事项，从请求列表选择「继续办理」，在「执行与交付 → 团队主管」中补件、答复和核对领域包定义。单独的角色讨论不代表已签署定义。
 
 旧数据集按历史会话固定的 Agent 修订保留已确认的原文、正反例与版本依据。
 
@@ -37,12 +39,13 @@ sequenceDiagram
   participant Host as devdesk-host
   Core->>Host: GET /capabilities
   alt HTTP 401 (未建会话)
-    Core->>Host: POST /session {} (尝试无口令本机自动建会话)
-    alt 200 OK
+    opt 本页内存中有本次登录的连接密钥
+      Core->>Host: POST /session (用该密钥重建会话)
       Core->>Host: GET /capabilities (重试)
-    else 401 Unauthorized (启用了访问口令)
-      Core-->>Core: 渲染 <KernelAuthentication /> 登录表单
     end
+    Core-->>Core: 仍为 401 时渲染 <KernelAuthentication /> 登录表单
+  else HTTP 403 (受限身份)
+    Core-->>Core: 只显示工作列表
   end
   Host-->>Core: { protocol_version: 1, setup_required, lifecycle }
   alt setup_required === true
@@ -64,7 +67,7 @@ sequenceDiagram
 ## Host 重启检测、SSE 保活与流预算控制
 
 ### Host 重启检测
-`AppRoot` 通过 `loadedHost` 引用记录上次成功加载时的 `capabilities.lifecycle.instance_id`。一旦检测到新的 `instance_id`，以 `replace = true` 强制刷新 `directory` 与 `packages`（忽略单调递增 `epoch` 防倒退保护），并在 `DomainPage` 上使用包含 `${lifecycle?.instance_id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}` 的 React `key` 触发完整重挂载，确保旧 Host 的任何内存态不会残留。
+`AppRoot` 通过 `loadedHost` 引用记录上次成功加载时的 `capabilities.lifecycle.instance_id`。一旦检测到新的 `instance_id`，以 `replace = true` 强制刷新 `directory` 与 `packages`（忽略单调递增 `epoch` 防倒退保护），并在 `DomainPage` 上使用包含 `${lifecycle?.instance_id}:${directory.active?.id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}` 的 React `key` 触发完整重挂载，确保旧 Host 的任何内存态不会残留。
 
 ### 共享尾流、HTTP/1 预算与重连
 
@@ -80,16 +83,16 @@ sequenceDiagram
 ### URL 参数分工
 Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth），所有跳转均先写 `history.pushState`/`replaceState` 再由 `readLocation()` 回读并监听 `popstate`：
 
-- Core 持有 `view`、`project_id` 和 `domain`。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
+- Core 持有 `view`、`project_id` 和 `domain`。`view` 除 Core 页面和领域贡献外，还可取 `operations`（工作与待办）、`overview`（领域包概览）和 `service:<id>@<version>`（平台提供的服务页）。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
 - **跨贡献保留项目**：调用 `navigate({ view, project, params })` 时，若未显式指定 `project` 且源 `view` 与目标 `view` 均为当前领域的 Contribution，则自动延续当前 `project_id`；跳转至 Core 视图（如 `packages`、`core`、`history`、`settings`）时则丢弃 `project_id`。若刷新检查发现 URL 中的 `project_id` 已被删除（`query.project_directory` 返回 `not_found`），Core 自动清理失效项目参数。
 - **重新进入领域**：Core 在当前浏览器标签页的会话中按领域记住上次选择的项目。通过侧栏或领域管理重新进入时，Core 在 Host 确认项目可用后恢复 `project_id`。手动清空选择或确认项目已移除时，Core 清除该领域保存的选择。
 
 ### SDK / Kit 版本兼容门禁
-SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
+SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 - `WEB_SDK_MAJOR = 1`
-- `WEB_KIT_RELEASE = version.split(".").slice(0, 2).join(".")`（当前 `web/package.json` 为 `0.6.0` → `"0.6"`）
+- `WEB_KIT_MAJOR = version.split(".")[0]`（取自 `web/package.json`）
 
-`supportedTarget(directory)` 仅接受 `renderer === "web.react"` 且 `sdk === 1` 且（未声明 `kit` 或 `kit === "0.6"`）的目标。若领域包声明了 `web.react` 目标但版本不匹配，Web Core 整包拒绝装载并显示 `领域包与 Web Core 版本不兼容。`，避免运行期渲染错位。
+`supportedTarget(directory)` 仅接受 `renderer === "web.react"` 且 `sdk === 1` 且（未声明 `kit` 或 `kit` 的主版本等于 `WEB_KIT_MAJOR`）的目标。若领域包声明了 `web.react` 目标但版本不匹配，Web Core 整包拒绝装载并显示 `领域包与 Web Core 版本不兼容。`，避免运行期渲染错位。
 
 ---
 
@@ -129,8 +132,6 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 未激活领域包时，工作台提供以下 Core 级能力。
 - **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
 - **执行镜像准备**期间，设置页在准备按钮旁显示动态进度条，并从 `runtime.preparation_status` 读取所选 Harness 的阶段和已用时间。
-
-旧版基础测试与依赖已退出目录。历史项目和执行仍可按精确修订读取回执与依据。
 
 ### 项目改进
 

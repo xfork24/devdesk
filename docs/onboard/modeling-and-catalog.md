@@ -15,7 +15,7 @@
 
 ## 1. 领域包目录结构与源 → ZIP 映射
 
-一个完整业务领域包的标准目录布局如下：
+一个完整业务领域包的目录布局如下。单文件 Worker 写在 `runtime/`，包结构 v3 则把每个服务放在 `services/<服务>/`、共享库放在 `shared/<库>/`，见[包结构 v3](../sdk/cli-and-packaging.md#20-包结构-v3基础模板与托管文件)，其余目录相同。
 
 ```text
 my-domain/
@@ -84,7 +84,7 @@ my-domain/
 
 ### 对象 Schema、关系与 `owner_relations`
 
-对象类型文件顶层以 `<domain-id>.<type>:<revision>` 为键（最多 32 个类型），每个类型包含四部分：
+对象类型文件顶层以 `<domain-id>.<type>:<revision>` 为键（数量不设上限），每个类型包含以下部分：
 
 - **`name`**：中文或业务可读名称。
 - **`schema`**：`type: "object"` 的 JSON Schema，由 Host 在 `domain.entity.put` 与工作流交付提交时强制校验。
@@ -129,7 +129,7 @@ my-domain/
 流程 `intake-register.register:1` 完成时，Host 在同一事务内用已接纳的 `result` 创建 `intake-register.receipt:1`，并把回执的 `original` 关系指向原来件。安装时检查以下约束。
 
 - `owner_relations` 的每个键必须存在于 `outputs` 中；
-- 声明的每个关系名必须在目标对象类型的 `relations` 中存在，且其 `target` 等于当前归属对象类型、`min_items <= 1`。
+- 声明的每个关系名必须在目标对象类型的 `relations` 中存在，且其 `target` 等于当前归属对象类型、`min_items <= 1`、`max_items >= 1`；目标类型的其他关系不能有必填项（`min_items` 为 0）。
 
 工作流提交产出的对象受内核保护，不能被人工调用 `domain.entity.put` 覆盖或直接 `domain.entity.delete`，确保审计链完整。
 
@@ -137,7 +137,7 @@ my-domain/
 
 ## 3. 组织配置目录（`catalog/`）
 
-配置源体系采用**不可变修订 + 显式引用**模型：所有引用均写作 `identity:revision`（如 `my-domain.role-reviewer:1`），工作流启动时冻结整棵配置依赖树。概念详述见 [配置与冻结](../design/configuration.md)。
+配置源体系采用**按修订发布 + 显式引用**模型，改变行为时发布新修订，不改写已发布的修订。存储层只禁止删除源修订，不拦截改写，这条约定由发布者遵守。所有引用均写作 `identity:revision`（如 `my-domain.role-reviewer:1`），工作流启动时冻结整棵配置依赖树。概念详述见 [配置与冻结](../design/configuration.md)。
 
 ### 源类型全景与命名空间规则
 

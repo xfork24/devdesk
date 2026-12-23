@@ -9,7 +9,7 @@
 | **Host** | 管理数据集、暴露协议接口并驱动后台调度的单机控制进程（`devdesk-host`） | [系统总览](overview.md) |
 | **Engine** | `devdesk-core` 中承载应用用例与状态机、持有外部端口 trait 的核心对象 | [分层与依赖](layers.md) |
 | **Port / Adapter** | `core` 声明的外部能力 trait（Port）及其在 `adapters` / `engineering-adapters` 中的具体实现（Adapter） | [分层与依赖](layers.md) |
-| **Source Revision** | 15 类配置源的不可变修订，以 `identity:revision` 精确引用 | [配置生命周期](configuration.md) |
+| **Source Revision** | 15 类配置源的已发布修订，以 `identity:revision` 精确引用 | [配置生命周期](configuration.md) |
 | **Freeze（冻结）** | 执行或会话启动时，将解析后的配置、权限、输入与凭据引用固化到运行记录的过程 | [配置生命周期](configuration.md) |
 | **Delivery / Spec** | 输出端口的结构与来源要求（Delivery）以及内容质量检查规则（Spec） | [领域中立数据模型](domain-model.md) |
 | **Standard** | 将一组工作流、交付、规范与角色配置打包为固定基线的配置源 | [配置生命周期](configuration.md) |
@@ -26,9 +26,9 @@
 | **L2 领域服务层** | 集中定义领域对象、规则、流程、可执行操作与交付条件，按需使用 L1，由 L0 执行与记录 | [四层职责](domain-platform.md#四层职责与源码) |
 | **L3 领域前端层（Domain UI）** | 自带工作台、内部验证页或独立外部前端，承担业务展示和用户交互 | [前端边界](domain-platform.md#领域服务的目标分工) |
 | **领域包（Domain Package）** | 业务与版本化发布单元。格式 2 / 协议 3 的 ZIP 可交付 L2 配置、实体 Schema、沙箱处理器和集成模板，也可附带 L3 页面 | [领域平台架构](domain-platform.md) |
-| **Domain Service（领域服务）** | L2 声明、项目授权发布、L0 统一接入的一项有版本的业务服务 | [目标设计](domain-services.md#三个公开概念) |
-| **ServiceRequest（服务请求）** | 一次已受理的业务请求，关联执行、待办和文件，可跨连接恢复，未结束时可以取消 | [目标设计](domain-services.md#未结束的请求均可外部取消) |
-| **Interaction（交互请求）** | 服务执行中需要答复的具体待办，例如补件、复核或审批。直接交付无需等待答复 | [目标设计](domain-services.md#交互模式与审批要求) |
+| **Domain Service（领域服务）** | L2 声明、项目授权发布、L0 统一接入的一项有版本的业务服务 | [领域服务](domain-services.md#三个公开概念) |
+| **ServiceRequest（服务请求）** | 一次已受理的业务请求，关联执行、待办和文件，可跨连接恢复，未结束时可以取消 | [领域服务](domain-services.md#未结束的请求均可外部取消) |
+| **Interaction（交互请求）** | 服务执行中需要答复的具体待办，例如补件、复核或审批。直接交付无需等待答复 | [领域服务](domain-services.md#交互模式与审批要求) |
 | **Domain Entity（领域实体）** | 领域包通过 `entity_types` 声明的业务对象（如 Feature、Task、订单），由内核按 Schema 持久化 | [领域中立数据模型](domain-model.md) |
 | **Extension Group（扩展组）** | Host 提供的可选平台能力集合（如 `engineering.git/1`、`engineering.tests/1`），由领域包按需声明启用 | [领域平台架构](domain-platform.md) |
 | **Epoch（活动代次）** | 已启用领域的运行版本标识，用于约束项目、SSE 与页面资源访问。`/domain-events` 同时报告目录时钟和各领域代次 | [领域平台架构](domain-platform.md) |
@@ -40,7 +40,7 @@
 | 术语 | 含义 | 详见 |
 |---|---|---|
 | **Harness** | 与模型服务通信并驱动原生/动态工具的模型程序及协议适配（Codex、DSH、Pi、OpenCode、mcode、ZCode） | [Agent 运行与通信](agent-runtime.md) |
-| **Sandbox** | 运行 Harness 或工具 Worker 的容器隔离环境（`builtin-sandbox-docker:2`） | [Agent 运行与通信](agent-runtime.md) |
+| **Sandbox** | 运行 Harness 或工具 Worker 的容器隔离环境（`builtin-sandbox-docker:4`） | [Agent 运行与通信](agent-runtime.md) |
 | **Recipe（执行配方）** | 将选定 Harness 与 Sandbox 组合后用于镜像构建、校验与协议探针的完整定义 | [Agent 运行与通信](agent-runtime.md) |
 | **Session / Turn** | 一次持续交互会话及其内部的一轮输入、工具调用与响应 | [领域中立数据模型](domain-model.md) |
 | **Permission Profile / Binding** | 权限规则集（Profile）与目标 Harness/Sandbox 的绑定关系（Binding），双层强制落地 | [权限与凭据](security.md) |

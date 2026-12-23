@@ -19,6 +19,10 @@
 | `delegation-acceptance-criteria.schema.json` | 软件开发委托的验收标准：委托方发起委托时写进委托契约，两侧只按它验收（包结构与公开验收用例）。 |
 | `acceptance-opinion.schema.json` | 决策点的验收意见：判据与依据、阻断项及责任步骤、留到后续核对的事项和结论。人和受托主管看同一份。 |
 | `preflight-receipt.schema.json` | 受理前检查的回执：逐项状态、缺项的补法，以及受理时还无法知道的事项在哪一步检查。 |
+| `delegation-acceptance-receipt.schema.json` / `service-acceptance-rules.json` | Host 对受托交付签发的验收回执，以及各条验收规则的登记表。 |
+| `domain-service.schema.json` / `service-api.schema.json` | 单个领域服务的契约，以及 `service.*` 与 `/service/*` 的结果、事件和错误形状。 |
+| `domain-model-v1.schema.json` / `domain-capability-discovery.schema.json` | SDK 的领域模型与 Host 能力清单导出格式。 |
+| `domain-integration-templates.schema.json` | 领域包声明的 HTTP、OpenAPI 与 MCP 集成模板。 |
 | `permission*.schema.json` / `sandbox.schema.json` | 完整权限 profile、确切绑定、冻结权限闭包及执行后端。 |
 
 Schema 校验数据形状。跨修订引用、作用域、依赖 DAG、Role→Agent 兼容、真实来源、权限落实与人工确认摘要由领域层和执行器核验。通过 Schema 不等于业务内容通过。
@@ -30,7 +34,8 @@ Agent 输出统一为 `status`、`summary`、`outputs`。各输出按显式 Deli
 验证命令：
 
 ```bash
-cargo test -p devdesk-adapters --test schema_contracts --test configured_workflows --locked
+cargo test -p devdesk-adapters --test schema_contracts --locked
+cargo test -p devdesk-engineering-adapters --test configured_workflows --locked
 ```
 
 回归离线编译每个文件和 `$defs`，验证当前资源、Serde 默认值、实际冻结计划和运行实例、权限预设及非法输入。JSON Schema 的字符限制不能替代 Rust 对 UTF-8 字节数的精确限制。

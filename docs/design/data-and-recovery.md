@@ -10,7 +10,7 @@ DevDesk 采用嵌入式 SQLite 承载结构化状态与索引，采用内容寻�
 |---|---|---|
 | 数据集标记文件 | `devdesk-profile-runtime-v2` | 不兼容旧数据集原地拒载，避免静默破坏数据 |
 | 全局库布局与版本 | `single-host-domain-packages-v1` / **`user_version = 25`** | 全局库 `v24` 须停机运行离线升级命令 `devdesk-host storage upgrade-global --data PATH` 升至 `v25` |
-| 项目库与全局讨论库版本 | **`user_version = 65`** | v64 可离线迁移。更早版本在写入前拒绝，使用只读归档导出 |
+| 项目库与全局讨论库版本 | **`user_version = 66`** | v64 可离线迁移到 v66。v65 和 v64 以前的版本没有迁移路径，在写入前拒绝，使用只读归档导出 |
 
 项目工程库通过 `dataset_layout` 表记录其演进形态，当前包含 4 种布局契约：
 
@@ -29,12 +29,12 @@ data/
 │   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
 │   ├── domain-services.sqlite3                  # 服务账本，按需创建，含请求与事件正文
-│   ├── conversations/global/project.sqlite3 # 全局讨论库 (v65，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
+│   ├── conversations/global/project.sqlite3 # 全局讨论库 (v66，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
 │   └── projects/<project-id>/                   # 空领域 / Core 项目目录
 └── <domain-id>/
     ├── .devdesk-domain-storage                  # 领域目录归属校验标记
     └── projects/<project-id>/                   # 领域项目目录（或位于用户配置的外部 domain_storage）
-        ├── project.sqlite3                  # 项目工程库 (v65)
+        ├── project.sqlite3                  # 项目工程库 (v66)
         ├── artifacts/                           # 封存产物元数据与引用
         ├── payloads/                            # 内容寻址大正文存储
         ├── history/                             # 32 MiB Gzip 冷历史归档块
@@ -44,7 +44,7 @@ data/
 
 外部调用者必须通过带显式作用域的 RPC 接口访问数据，严禁直接修改 SQLite 表或目录文件绕过校验。SQL 迁移基线索引见 [`sql/README.md`](../../sql/README.md)。
 
-### v65 通用扩展账本
+### 通用扩展账本
 
 | 表 | 作用 |
 |---|---|
@@ -84,7 +84,7 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 
 先停机，确认外部领域存储已挂载，且项目路径和归属登记保持原样。按 Core 数据集锁、规范绝对路径排序的项目锁获取独占访问。外部项目候选文件写在原目录，确保替换在同一文件系统内原子完成。旧模型不兼容、项目锁已占用、归属不清楚或正文缺失时，升级会给出失败原因。
 
-迁移将在数据父目录的同级 `.devdesk-storage-backups/<迁移ID>/` 保存备份。每个需转换的库有一份可打开的 `original.sqlite3`，原库有非空 WAL 时另存检查点前的 SQLite 与 WAL。已是当前版的参与库有独立快照。清单保存数据库、版本、文件摘要及备份路径。已封存正文、归档包、冷历史和登记库随备份保留。系统凭据与工作树继续由运维备份负责，迁移保持其路径和不透明凭据引用。
+迁移将在数据父目录的同级 `.devdesk-storage-backups/<迁移ID>/` 保存备份。每个需转换的库有一份可打开的 `original.sqlite3`，原库有非空 WAL 时另存检查点前的 SQLite 与 WAL。已是当前版的参与库有独立快照。清单保存数据库、版本、文件摘要及备份路径。已封存正文、归档包、冷历史和登记库随备份保留。服务账本 `domain-services.sqlite3`、系统凭据与工作树继续由运维备份负责，迁移保持其路径和不透明凭据引用。
 
 所有候选完成 SQLite 完整性检查、外键检查及其引用文件核对后，Host 才持久化切换清单。中断后再次运行 `storage migrate` 可继续。也可在回执持久化前执行 `storage rollback`。Host 有未完成清单时会在数据库写入前拒绝启动；共享外部项目在切换完成前也有自己的写入门禁。切换回执为 `receipt.json`。成功后再次运行升级返回 `unchanged`。备份保存期限按现有备份保留政策处理。
 
@@ -151,7 +151,7 @@ devdesk-host storage restore --data /rehearsal/team --from /backup/team-01
 devdesk-host storage admit --data /rehearsal/team --reconciliation /rehearsal/decision.json
 ```
 
-1. 备份对全局、登记、项目及讨论库短暂取得写入屏障，固定同一时点的只读事务，释放屏障后再复制。返回切点、屏障耗时、待核对清单和 manifest 摘要。繁忙、迁移未完成、文件变化或引用缺失时保留上一份已封存备份，以新目录重试。校验制品、正文、历史、工作包、库完整性和外键。外部领域目录以独立归属标记保存。系统凭据、外部仓库与运行环境需另行保管。
+1. 备份对全局、登记、项目及讨论库短暂取得写入屏障，固定同一时点的只读事务，释放屏障后再复制。返回切点、屏障耗时、待核对清单和 manifest 摘要。繁忙、迁移未完成、文件变化或引用缺失时保留上一份已封存备份，以新目录重试。校验制品、正文、历史、工作包、库完整性和外键。外部领域目录以独立归属标记保存。服务账本 `domain-services.sqlite3`、系统凭据、外部仓库与运行环境需另行保管。
 2. 恢复只写新目录。正式打开前先核实清单与源备份摘要，重新绑定副本中的领域存储，核对实际项目。存在 `.devdesk-recovery` 时 Host 拒绝启动。不要直接删除该文件。查看返回的 `pending`，逐项从外部系统及业务记录核对真实结果。先隔离外发、停止原写者、核对切点以后的已确认写入和外部回执并重新授权。离线核对不等于自动重放增量，缺失已确认写入时改用补齐后取得的新快照。无法证明时继续隔离。
 3. 操作员提供独立保存的核对记录。JSON 应包含恢复输出的 `manifest`、`copy`、实际 `operator`、原始证据引用 `evidence`，以及经核对为真的 `old_writer_stopped`、`journal_checked`、`reauthorized`。`resolutions` 是从每个待核对 ID 到对应核对回执的对象。无待核对项时传空对象。准入重新计算副本摘要并保留本次运维决定，外部事实由操作员负责核实。准入后仍按正常 Host 权限和未决操作核对流程接续，禁止重发效果未知的操作。
 

@@ -54,7 +54,7 @@
 
 1. **接入侧（`domain-onboarding`）**：在 `blueprint`（D01–D12）中区分复用项（`reference` / `configuration` / `skill` / `workflow`）、L2 领域开发增量（`domain`）与平台缺口（`platform`）；发单时在 `scope`、`constraints` 中明确复用边界。
 2. **平台投影（Host `contract.rs`）**：向受托 Feature 的 `implementation_context` 自动注入实时 `platform` 能力摘要（`domain_protocol`、`package_format`、L0 通用概念、已注册 L1 扩展组、可复用平台处理器）与脱敏后的 `blueprint_scope`（`reused` / `domain` / `platform_gaps`），并附带显式复用指导。
-3. **研发侧（`software-development` v21 工作流）**：
+3. **研发侧（`software-development` 当前功能开发工作流）**：
    - **需求分析（PRD）**：对照 `platform` 与 `blueprint_scope` 明确哪些能力直接复用 L0/L1/SDK、哪些由 L2 新建，发现 L0/L1 缺口须回传确认；
    - **架构设计**：优先组合 L0 概念（Skill / Delivery / Spec / Workflow / Role / Service Registry）与 L1 扩展/平台工具及 `@devdesk/domain-sdk` 声明式契约，最小权限声明；
    - **任务规划**：只为 `blueprint_scope.domain` 增量与声明式接入拆建 Task，禁止拆出重复实现 L0/L1 平台能力的任务。

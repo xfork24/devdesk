@@ -33,7 +33,7 @@ flowchart LR
 | **L0 Host 与 Web Core** | 管理项目、领域对象、配置、流程调度、会话、权限与证据。提供 HTTP / JSON-RPC / SSE、连接认证、领域切换和页面隔离。 | 使用公开 RPC、通用工具和 Web SDK。用目标 Host 的 `/capabilities` 校验部署依赖。 |
 | **L1 宿主扩展** | 提供通用工作区、Git/GitHub、测试或第三方本机能力。 | 复用现有扩展时在 `requires.extensions` 声明所需组。新增宿主原语才需开发和注册扩展。 |
 | **L2 领域服务** | 定义业务对象、规则、流程与交付标准，按需提供集成模板和 ESM/WASM 处理器。 | 在 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 声明或实现业务。 |
-| **L3 领域前端** | 按用户角色提供输入、查询、进度、复核、取消与文件展示。 | 自带界面通过 `ui.targets` 登记，常用 `web/` 或 `ui/`。外部前端独立发布。业务统一接入 L2 的方式见[目标设计](../design/domain-services.md)。 |
+| **L3 领域前端** | 按用户角色提供输入、查询、进度、复核、取消与文件展示。 | 自带界面通过 `ui.targets` 登记，常用 `web/` 或 `ui/`。外部前端独立发布。业务统一接入 L2 的方式见[领域服务](../design/domain-services.md)。 |
 | **领域 SDK** | 打包 `devdesk-domain` CLI、JSON Schema、Host 能力快照、Worker 引导模块、Web `.d.ts` 类型、Vite/ESLint 配置工厂 | 在开发机或 CI 独立完成校验、构建与远端能力核对，无需克隆内核源码 |
 
 部署浏览器工作台需要 **Host + Web Core + 领域 ZIP**；开发端只需要 **领域 SDK 制品 + 领域源码**。详见 [制品依赖与运行关系](../design/domain-platform.md#构建与运行依赖)。
@@ -80,11 +80,11 @@ flowchart LR
 按顺序阅读以下 6 篇实操与规范文档，可从零跑通一个完整领域插件的生命周期：
 
 0. **[领域包复用 L0 / L1 平台能力开发标准](./l0-l1-reuse-standard.md)** — 新建或受托开发领域包前必读：明确如何复用 L0 通用抽象（Skill、Delivery、Spec、Role、Agent、Workflow、服务注册、步骤会话）与 L1 扩展/工具能力，避免在 L2 重复造轮子。
-1. **[15 分钟快速上手](./quickstart.md)** — 解压 SDK 制品 → `init onboard-demo` → 本地 `bootstrap.mjs` 自测 → 启动 Host 并正确拉取 `node@$worker_image` 镜像 → 导入激活并调用 RPC → 升级至 `0.1.1` 加入第一个带 ESLint/TypeScript/Vite 构建的 Web 页面。
+1. **[15 分钟快速上手](./quickstart.md)** — 解压 SDK 制品 → `init onboard-demo --layout v2` → 本地 `bootstrap.mjs` 自测 → 启动 Host 并正确拉取 `node@$worker_image` 镜像 → 导入激活并调用 RPC → 升级至 `0.1.1` 加入第一个带 ESLint/TypeScript/Vite 构建的 Web 页面。
 2. **[业务建模与配置目录](./modeling-and-catalog.md)**。对照仅采用 L0 的来件登记测试包和采用 L1 工程扩展的软件开发包，学习 L2 的实体关系、配置目录、工作流及返工策略。
-3. **[处理器、工具与证据门禁](./runtime-handlers.md)** — 编写零依赖纯 ESM `runtime/worker.mjs`、区分业务拒绝（`domain_handler_rejected`）与运行故障（`domain_worker_failed`）、使用 `{"$file": "..."}` 拆分 Schema、接入 `core` 输入与 `project_connection`、发布领域工具、编写 `operation_evidence` 验证器，并掌握 Docker 沙箱边界。
+3. **[处理器、工具与证据门禁](./runtime-handlers.md)** — 编写零依赖纯 ESM 处理器、区分业务拒绝（`domain_handler_rejected`）与运行故障（`domain_worker_failed`）、使用 `{"$file": "..."}` 拆分 Schema、接入 `core` 输入与 `project_connection`、发布领域工具、编写 `operation_evidence` 验证器，并掌握 Docker 沙箱边界。
 4. **[Web 界面与非浏览器客户端](./web-and-clients.md)** — 声明 `ui/contributions.json`、使用 `@devdesk/web-sdk` 布局与上下文、正确接入 `@devdesk/web-kit` 共享工作台（`ConfigurationScope.Provider`、`query.ui_bootstrap`、`WorkbenchSettings` 等）、配置 CSS `style_prefix` 与 `--asset` 防清空构建、启用 `eslint.mjs` 边界规则，以及对接非浏览器客户端。
-5. **[日常测试、排查与发布上线](./testing-and-release.md)** — 建立日常开发与 CI 自动化脚本（`build.py` 模式）、按症状快速定位 `check`/激活/前端/`domain_epoch_conflict`/流程卡住等高频问题、掌握 ZIP 体积限制、热更新与「强制」操作边界，以及上线前验收清单。
+5. **[日常测试、排查与发布上线](./testing-and-release.md)** — 建立日常开发与 CI 自动化脚本（`build.py` 模式）、按症状快速定位 `check`/激活/前端/`domain_epoch_conflict`/流程卡住等高频问题、掌握 ZIP 体积限制、版本切换与「强制」操作边界，以及上线前验收清单。
 
 ### 延伸参考索引
 

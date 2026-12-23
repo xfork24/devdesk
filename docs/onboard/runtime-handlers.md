@@ -16,12 +16,12 @@
 
 ### 纯 ESM 入口契约
 
-在 `domain.json` 中 `runtime.entry` 必须匹配 `^runtime/.+[.]mjs$`（通常为 `runtime/worker.mjs`）。容器内真正启动的进程是内核提供的引导模块 `bootstrap.mjs`（挂载在 `/bootstrap.mjs`），它会读取 stdin 上的 JSON-RPC 请求、动态 `import("/entry.mjs")`、调用对应处理器并写回 stdout。
+在 `domain.json` 中 `runtime.entry` 必须匹配 `^runtime/.+[.](?:mjs|wasm)$`（ESM 通常为 `runtime/worker.mjs`）。包结构 v3 的源码写在 `services/<服务>/src/handler.mjs`，由 SDK 链接成单文件，处理器用 `entry` 指向 `services/<服务>/handler.mjs`，每个入口使用独立的 Worker，下列规则对每个入口分别适用。容器内真正启动的进程是内核提供的引导模块 `bootstrap.mjs`（挂载在 `/bootstrap.mjs`），它会读取 stdin 上的 JSON-RPC 请求、动态 `import("/entry.mjs")`、调用对应处理器并写回 stdout。
 
 因此你的入口文件必须遵守以下规则：
 
 1. **单文件零依赖**：容器只以只读方式挂载 `/bootstrap.mjs` 与 `/entry.mjs` 两个文件，**不能有相对路径 `import`、不能引用 `node_modules`、不能访问文件系统或网络**。
-2. **只导出 `handlers` 表**：导出的键集合必须与 `domain.json` 中 `runtime.handlers` 的键**完全一致**（激活时 Host 会执行 `describe` 握手核对，多一个或少一个都会拒绝激活）。
+2. **只导出 `handlers` 表**：导出的键集合必须与 `domain.json` 中归属该入口的 `runtime.handlers` 键**完全一致**（激活时 Host 会执行 `describe` 握手核对，多一个或少一个都会拒绝激活）。
 3. **不向 stdout 写日志**：不要在模块顶层或处理器内调用 `console.log`；所有返回值必须直接由函数返回（同步或 `async` 返回 Promise 均可）。
 
 ```js
@@ -51,7 +51,7 @@ export const handlers = {
 |---|---|---|---|
 | **业务拒绝（带 `code`）** | `throw Object.assign(new Error("库存不足"), { code: "insufficient_stock" })` | `domain_handler_rejected` | `message` 保留；`data.context` 含 `{ handler, handler_code: "insufficient_stock" }`。`code` 必须匹配 `^[a-z][a-z0-9_]{0,63}$` |
 | **处理器抛普通 Error** | `throw new Error("未预期分支")`（无合法 `code`） | `domain_handler_rejected` | `data.context.handler_code` 退化为 `"handler_failed"` |
-| **模块加载/协议/沙箱失败** | 语法错误、未导出 `handlers`、内存超限、超时、Docker 异常 | `domain_worker_failed` | 基础设施或包入口故障（激活握手超时报 `domain_worker_unavailable`） |
+| **模块加载/协议/沙箱失败** | 语法错误、未导出 `handlers`、内存超限、容器异常退出 | `domain_worker_failed` | 基础设施或包入口故障。激活握手超时报 `domain_worker_unavailable`，单次调用超时报 `needs_reconciliation`，Docker 未启动报 `docker_daemon_unavailable` |
 | **证据门禁拒绝放行** | `return { allowed: false, reason: "质检未通过" }` | **正常返回（非错误）** | 步骤进入阻塞并记录 `reason`，事实未变前不重复调用验证器 |
 
 > 处理器在调用前后都会由 Host 按声明的 `input_schema` 和 `output_schema` 做 JSON Schema 校验；返回结构不符合 `output_schema` 也会被拒绝。
@@ -104,7 +104,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 }
 ```
 
-- `entities.types`：需要读取的对象类型修订列表（1–32 项）。
+- `entities.types`：需要读取的对象类型修订列表（至少 1 项）。
 - `entities.max_items`：每页最多返回条数（至少 1；不设总载荷上限）。
 - 处理器中从 `core.entities` 读取对象数组，每项包含 `id`、`type_ref`、`revision`、`relations`、`data` 与 `workflow` 摘要。
 - **前端/RPC 调用注意**：通过 `query.domain.invoke` 调用声明了 `core: "domain.entities"` 的处理器时，**必须传入 `project_id`**（详见 [Web 界面与非浏览器客户端](./web-and-clients.md)）。
@@ -113,7 +113,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 
 仅当 `requires.extensions` 声明了 `"engineering.git/1"` 时可用：
 - `engineering.git.head`：向处理器传入 `{"head": "<oid>"}`。
-- `engineering.git.snapshot`：配合 `git_snapshot` 声明最多 16 个读取文件（`files`）和最多 8 组文件内容检索（`searches` 的 `glob` + `needles`），Host 按声明收集只读仓库快照后交给处理器（例如 `software-development.tests.discover`）。
+- `engineering.git.snapshot`：配合 `core_selection` 声明最多 16 个读取文件（`files`）和最多 8 组文件内容检索（`searches` 的 `glob` + `needles`），Host 按声明收集只读仓库快照后交给处理器（例如 `software-development.tests.discover`）。
 
 ### `runtime.project_connection`
 
@@ -132,7 +132,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 }
 ```
 
-- 调用 `domain.project.create` 传入 `connection` 时，Host 先调用该处理器解析与校验，将返回值原样保存为项目的 `connection`（最大 64 KiB JSON 对象），前端可通过 `query.workspace` 读回。
+- 调用 `domain.project.create` 传入 `connection` 时，Host 先调用该处理器解析与校验，将返回值原样保存为项目的 `connection`（JSON 对象），前端可通过 `query.workspace` 读回。
 - 校验不通过时抛出带 `code` 的错误即可拒绝建项目。
 - 只有同时声明了 `engineering.git/1` 的包，内核工程部分才会进一步从 `connection` 中提取仓库与主分支并登记 Git 仓库。
 
@@ -237,7 +237,7 @@ Host 按包摘要与入口复用受限 ESM Worker 容器。各项限制可通过
 | **内存** | `128 MiB`（`--memory=128m`） | 避免在处理器内构造超大字符串或深度拷贝巨型数组 |
 | **CPU** | `1 CPU`（`--cpus=1`） | 保持算法时间复杂度可控 |
 | **进程数** | `48 PIDs`（`--pids-limit=48`） | 禁止 `child_process` / Worker Threads 派生子进程 |
-| **超时** | 单次 `invoke` 宿主侧 `15 秒`（激活 `describe` 握手 `45 秒`） | 包含容器冷启动开销；逻辑计算应控制在毫秒级 |
+| **超时** | 单次 `invoke` 宿主侧 `15 秒`（激活 `describe` 握手 `45 秒`） | 新容器先按 45 秒时限完成握手，冷启动不计入 15 秒；逻辑计算应控制在毫秒级 |
 | **网络与文件系统** | `--network=none`、`--read-only`、`--cap-drop=ALL`、`no-new-privileges` | 无临时目录写入权限；只读挂载 `/bootstrap.mjs` 与 `/entry.mjs` |
 
 ### 用 `bootstrap.mjs` 编写快速本地测试

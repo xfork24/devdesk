@@ -38,4 +38,5 @@ DevDesk 的 L0 通用内核负责项目、权限、流程和持久化，L1 提�
 
 - **项目介绍与仓库指南**：[README.md](../README.md)（English）· [README.zh-CN.md](../README.zh-CN.md)（简体中文）· [AGENT.md](../AGENT.md)
 - **基础契约与工程资产**：[SQLite 结构](../sql/README.md) · [JSON Schema](../schemas/README.md) · [权限目录](../permissions/README.md) · [测试索引](../tests/README.md) · [脚本索引](../scripts/README.md)
+- **阶段性审计与差距记录**（带日期的快照，不代表当前行为）：[代码瘦身审计](cleanup-audit.md) · [调度与版本审查](audit-orchestration-versioning.md) · [架构差距计划](architecture-gap-plan.md)及[进度](architecture-gap-progress.md)
 - **历史方案与性能记录**：[计划与验收归档](plans/README.md) · [性能基准归档](benchmarks/README.md) · [术语表](design/glossary.md)

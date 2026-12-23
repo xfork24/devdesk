@@ -22,6 +22,9 @@
 | `vite.mjs` | Vite 构建配置工厂 | 导出 `createDomainConfig()`，将共享 Web 运行时外部化并输出 `workbench.mjs` 与分块 |
 | `eslint.mjs` | ESLint 扁平配置工厂 | 导出 `createDomainEslintConfig()`，守卫 Web SDK 导入、全局对象与入口组件导出边界 |
 | `tsconfig.web.json` | TypeScript 编译基线 | 供领域 `web/tsconfig.json` 通过 `extends` 继承 |
+| `testing.mjs` | 服务测试夹具 | 导出为 `@devdesk/domain-sdk/testing`，按 Host 的服务步骤协议运行服务 |
+| `templates/`、`rules/` | 基础模板与编写规则 | 供 `init`、`template upgrade` 和 `rules` 使用 |
+| `service-client/` | 外部平台客户端 | 源码在 `sdk/service-client/`（`@devdesk/service-client`），供外部 JS/TS 程序用服务凭据调用领域服务，含重试、断点续传、请求进度 SSE 和 Webhook 验签 |
 
 ## 2. 发行制品组装链路（`scripts/release/package.sh sdk`）
 
@@ -35,7 +38,7 @@ flowchart LR
   Web["web/tsconfig.sdk.json"] -->|"tsc --outDir .../web"| Types["web/ (.d.ts)"]
   Schemas["schemas/"] --> Stage["stage/devdesk-domain-sdk-0.6.0/"]
   Kernel["kernel/core + kernel/engineering"] --> Stage
-  SdkSrc["sdk/domain/{cli,lib,worker,vite.mjs,eslint.mjs,tsconfig.web.json,package.json}"] --> Stage
+  SdkSrc["sdk/domain/{cli,lib,worker,templates,rules,testing.mjs,vite.mjs,eslint.mjs,tsconfig.web.json,package.json}<br/>sdk/service-client"] --> Stage
   Cat --> Stage
   Types --> Stage
   Stage --> Tar["devdesk-domain-sdk-0.6.0.tar.gz (+ .sha256)"]
@@ -61,9 +64,10 @@ flowchart LR
 ### 本目录
 
 - [内核 SDK 契约（`kernel-sdk.md`）](kernel-sdk.md)：L0/L1/L2/L3 分层扩展模型、包格式与大小限制、`/capabilities` 能力协商与错误码、内核输入、`domain` 工具、`operation_evidence`、`entity_types` 与项目接入。
-- [CLI 与打包参考（`cli-and-packaging.md`）](cli-and-packaging.md)：`devdesk-domain`（`init`、`check`、`build`、`verify`）与 `usage-index.mjs` 完整命令参数、校验阶段、目录转换规则、环境变量与退出码。
-- [Worker 运行时与沙箱契约（`worker-runtime.md`）](worker-runtime.md)：纯 ESM 入口规范、单次 JSON-RPC 2.0 协议、错误分类、Docker 沙箱隔离参数与本地测试方法。
+- [CLI 与打包参考（`cli-and-packaging.md`）](cli-and-packaging.md)：`devdesk-domain` 全部子命令与 `usage-index.mjs` 完整命令参数、校验阶段、目录转换规则、环境变量与退出码。
+- [Worker 运行时与沙箱契约（`worker-runtime.md`）](worker-runtime.md)：纯 ESM 入口规范、JSON-RPC 2.0 协议、错误分类、Docker 沙箱隔离参数与本地测试方法。
 - [Web 工具链与 UI 契约（`web-tooling.md`）](web-tooling.md)：`ui` 清单声明、W1–W11 规则、`vite.mjs` 外部化机制、`eslint.mjs` 边界规则、`tsconfig.web.json` 与 `--devdesk-*` 设计令牌。
+- [文档、图像、OCR 与 Excel](office-materials.md) · [材料处理修订 4](material-v4.md) · [项目 OCR 引擎](ocr.md) · [双表日报](grouped-reports.md)
 
 ### 相关文档
 

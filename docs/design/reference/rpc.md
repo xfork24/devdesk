@@ -14,10 +14,14 @@
 | `POST /session` | 生命周期 | 用连接密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie（请求体上限 4 KiB）；密钥绝不进入 URL |
 | `DELETE /session` | 生命周期 | 撤销当前 Cookie 对应的会话，断开该会话的事件流，并清除浏览器 Cookie |
 | `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 4 MiB）；必须携带 `id`，不支持 batch 与 notification |
+| `GET /session/audit` | 读取 | 当前操作员或审计员会话分页读取访问审计。`own=1` 只返回本会话自身的访问信息 |
+| `POST /materials/chunk` | 材料 | 按会话、项目、上传、偏移与分块摘要续传 `material.begin` 登记的材料 |
+| `POST /materials/content` | 材料 | 按会话、项目与封存引用读取材料，分段读取每次最多 1 MiB |
 | `POST /service/chunk` | 服务文件 | 按项目、服务、版本、上传主体、偏移与分块摘要续传 |
 | `GET /service/file` | 服务文件 | 校验请求权限、文件 ID 和修订，按封存字节取件 |
 | `GET /service/events` | 读取（SSE） | 校验单请求权限，按请求事件序号恢复 |
 | `GET /service/feed` | 读取（长轮询） | 校验范围权限，按全局游标返回可见请求的事件 |
+| `/v1/projects/…`、`/v1/requests/…` | 服务 REST | 只接受服务令牌，是 `service.*` 的 HTTP 绑定，逐条路由见[REST 绑定](domain-service-api.md#rest-绑定) |
 | `GET /oauth/integrations/callback` | 回调 | 外部接入 OAuth 2.0（Auth Code + PKCE S256）授权回调，校验 `intent_revision` |
 | `POST /setup` | 生命周期 | 首次或 `--setup` 模式下打开数据集，须校验 `instance_id` 与生命周期版本 |
 | `POST /shutdown` | 生命周期 | 请求 Host 优雅停机，须来自可信用户会话并核对 `instance_id` 与生命周期修订 |
@@ -50,9 +54,11 @@
 
 | 方法 | 职责与关键约束 |
 |---|---|
-| `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时提交相应摘要 |
-| `domain.install` | 提交 Base64 编码 ZIP `archive`，校验格式 2/协议 3、SHA-256 与依赖协商，返回 ZIP 摘要；同内容幂等重放 |
+| `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时附带该摘要，Host 目前不核对 |
+| `domain.install` | 提交 Base64 编码 ZIP `archive`，校验格式 2/协议 3 与依赖协商，包内有签名时验证 Ed25519，返回 ZIP 摘要；同内容幂等重放。`require_trusted_signature: true` 时只接受受信签名。不核对清单里的逐文件 SHA-256 |
 | `domain.activate` / `domain.deactivate` / `domain.uninstall` | 提交 `digest`、原 `epoch` 及可选 `force`（默认 `false`）。切换与停用检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对记录允许切换）；删除活动包检查正在执行的工作流；受阻返回含项目名的 `domain_busy`。`force: true` 跳过活动检查但保留全部项目数据与修订 |
+| `domain.trust.add` / `domain.trust.list` / `domain.trust.remove` | 维护受信发布者公钥（`key_id`、`publisher`、`public_key`） |
+| `query.domain.services` / `query.domain.l1_catalog` / `query.domain.extension_targets` | 依次列出已启用领域的服务与绑定项目、Host 的 L1 扩展目录、调用方以外可扩展的已安装包 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
 | `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |
 | `query.domain.sandbox` / `domain.sandbox.release` | 供 Web Core 为确定的领域页面申请和释放能力。Host 按当前包与项目作用域核对经桥接的 RPC 和项目 SSE |
@@ -61,11 +67,11 @@
 | `query.domain.invoke` | 提交 `epoch`、包内 `handler` 与 `input` 调用沙箱只读处理器；使用 `domain.entities` 内核输入时需附带 `project_id`。业务拒绝返回 `domain_handler_rejected`，worker 异常返回 `domain_worker_failed` |
 | `domain.preflight` | 提交 `project_id`、`epoch`、`command_id`、`entity_id`（申请编号）、`service`、`version`、`input` 与可选的 `files`（已封存材料引用）。在任何工作流启动之前检查一次，返回并保存[回执](../../../schemas/preflight-receipt.schema.json)：`passed`、逐项的 `items`，以及列明全部缺项和处理办法的 `message`。同一 `command_id` 返回原回执，换一个编号会重新检查。只用于操作里声明了 `domain.preflight` 的服务，不改变环境 |
 | `query.domain.preflight` | 按 `project_id`、`epoch`、`entity_id` 读取已保存的回执，没有时为 `null` |
-| `domain.project.create` | 提交 `epoch`、`title`、`command_id` 与可选 `connection`（由包 `project_connection` 处理器规范化，原样保存不超过 64 KiB）。声明 `engineering.git/1` 的包会同步登记仓库，设 `reuse_connection: true` 可按领域 ID + 仓库 + 主分支复用已有或曾移除的项目 |
+| `domain.project.create` | 提交 `epoch`、`title`、`command_id` 与可选 `connection`（由包 `project_connection` 处理器规范化后原样保存）。声明 `engineering.git/1` 的包会同步登记仓库，设 `reuse_connection: true` 可按领域 ID + 仓库 + 主分支复用已有或曾移除的项目 |
 | `domain.project.remove` | 提交 `epoch`、`project_id`、`command_id` 从工作台列表移除项目并保留原目录数据；存在在途工作流或待核对仓库操作时返回 `domain_busy` |
 | `query.domain.storage` | 按 `epoch` 读取 `data_parent`、`configured_root`、生效目录 `data_root`、状态、版本及目录内项目清单 |
 | `domain.storage.configure` | 提交 `epoch`、`expected_revision` 与绝对父目录 `data_root`（传 `null` 恢复默认父目录）；自动接回归属相符且兼容的项目，跳过已被其他 Host 锁定的项目 |
-| `domain.entity.put` / `delete` | 按 `epoch`、`project_id`、`entity_id`（UUID）、`expected_revision` 与 `command_id` 增改删领域实体，按包 `entity_types` Schema 与 16 KiB 预算校验；新建用修订 0，支持 `require_unstarted: true` 与 `workflow_inputs`；删除核对传入关系与工作流归属 |
+| `domain.entity.put` / `delete` | 按 `epoch`、`project_id`、`entity_id`（UUID）、`expected_revision` 与 `command_id` 增改删领域实体，按包 `entity_types` Schema 校验；新建用修订 0，支持 `require_unstarted: true` 与 `workflow_inputs`（上限 16 KiB）；删除核对传入关系与工作流归属 |
 | `service.history.purge` | 工作台操作员永久清除已结束的根提交和专属数据。需 `domain_id`、`domain_epoch`、`project_id`、`service`、`version`、`request_id`、`expected_revision`。同一确认重复调用幂等。共享文件保留至最后一个引用删除。服务令牌无权调用 |
 | `domain.entity.purge` | 操作员确认后永久清理，携带 `project_id`、`command_id` 与 `expected_revision`。按对象清理时传 `epoch`、`entity_id`、`type_ref`、`child_type_ref`、`child_relation`。按执行清理时传 `domain_id`、`domain_epoch`、`root_instance_id`，修订取自主流程。按接入请求清理时传 `domain_id`、`domain_epoch`、`request_id`、`request_service` 和 `request_version`，修订取自服务请求。仅有事项的旧申请改传 `type_ref` 和事项修订，省略服务名与版本。三种目标互斥。活动执行或未结委托返回 `domain_entity_busy`，修订过期返回 `revision_conflict` |
 | `query.domain.entity` / `entities` | 按对象 ID 精查或按 `types` 分页（`after` 游标上限 100；或 `filter.window` 按创建倒序窗口分页并返回 `summary` 与 `event_cursor`），支持 `filter.search` 与 `filter.related_to`，每条附带 `workflow.active`、`workflow.last` 与 `waiting_confirmation`/`blocked` 摘要 |
@@ -92,13 +98,14 @@
 
 ## 方法族概览
 
-默认 Host 的内置清单由 289 个 L0 方法合同和 23 个工程 L1 方法合同组成。方法注册后，调用依然需要满足其访问类别、作用域和准入前提。下表列出主要方法族。
+默认 Host 的内置清单由 [L0 方法清单](../../../crates/spi/src/rpc_contracts.json)与[工程 L1 方法清单](../../../crates/engineering/src/rpc_contracts.json)组成。方法注册后，调用依然需要满足其访问类别、作用域和准入前提。下表列出主要方法族。
 
 | 业务域 | 主要方法族 | 核心实现入口 |
 |---|---|---|
 | **查询与读模型** | `query.*`，覆盖工作台、领域、流程、会话、历史和设置 | [workspace](../../../crates/host/src/workspace/mod.rs)、[read_models.rs](../../../crates/core/src/entity/read_models.rs)、[runtime_reads.rs](../../../crates/host/src/workspace/runtime/runtime_reads.rs) |
 | **工作流与编排** | `workflow.*`、`orchestration.*`、`manager.*`、`execution.*`、`interaction.*`、`work.*` | [workflow_controls.rs](../../../crates/core/src/workflow/execution/workflow_controls.rs) |
 | **领域平台与外部扩展管理** | `domain.*`、`query.domain.*`、`entities.*`、`materials.*`、`extension.external.*` | [domains.rs](../../../crates/host/src/domains/mod.rs) |
+| **领域服务与材料** | `service.*`、`material.*`、`package.*` | [services](../../../crates/host/src/services/mod.rs)、[materials.rs](../../../crates/host/src/transport/materials.rs)、[release.rs](../../../crates/host/src/domains/release.rs) |
 | **配置源与目录** | `configuration.*`、`agent.*`、`tool.*`、`skill.*`、`standard.*`、`role.*`、`spec.*`、`capability.*`、`delivery_type.*`、`harness.*`、`model.*`、`model_catalog.*`、`model_provider.*`、`sandbox.*`、`models.*`、`snapshot.*`、`document.*` | [governance.rs](../../../crates/host/src/workspace/records/governance.rs)、[model_providers.rs](../../../crates/host/src/workspace/configuration/model_providers.rs) |
 | **运行时、权限与凭据** | `runtime.*`、`permission.*`、`credentials.*`、`codex.*`、`settings.*` | [runtime_setup.rs](../../../crates/host/src/workspace/runtime/runtime_setup.rs)、[permission_resources.rs](../../../crates/host/src/workspace/configuration/permission_resources.rs) |
 | **会话、提案与经验** | `proposal.*`、`session.*`、`conversation.*`、`experience.*`、`context.*` | [session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[governance.rs](../../../crates/host/src/workspace/records/governance.rs) |
@@ -116,7 +123,7 @@
 
 ### 关键查询与会话契约要点
 
-- **分层视图读取**：`query.orchestration` 支持 `view: "current" | "history" | "decision"` 分离待处理与历史决定；`query.workflow_driver` 的 `view: "actions"` 一次最多核对 20 个步骤；`query.workflow_instance` 的 `view: "reason"` 补全被截断的调度与核对原因；`query.workflow_executions` 支持 `owners` / `without_facts` / `directory`（及 `include_default: true`）；`query.workflow_materials` 同样支持 `include_default: true`。
+- **分层视图读取**：`query.orchestration` 支持 `view: "current" | "history" | "decision"` 分离待处理与历史决定；`query.workflow_driver` 的 `view: "actions"` 按 `steps` 列表精确核对待处理步骤；`query.workflow_instance` 的 `view: "reason"` 补全被截断的调度与核对原因；`query.workflow_executions` 支持 `owners` / `without_facts` / `directory`（及 `include_default: true`）；`query.workflow_materials` 同样支持 `include_default: true`。
 - **业务规则**。用 `query.discussion_rules` 传会话 `id` 和唯一范围（`scope=global` 或 `project_id`）。只读取该范围的分析师讨论中最新完成的人工输入及对应答复。若有更新轮次在途，须等待终态。返回 `basis`、`digest`、`revision`、`confirmation`，来源可查到原轮次和输入摘要。`changes` 以同会话最近可见的确认版为准，附其 `digest`。`draft_changes` 仅比较紧邻的可读未确认稿。两者均返回 `turn_id`、变更规则 `rule_ids`、目标和待决问题变更标记 `goal`、`questions`，无可用基准时为 `null`。差异只用于展示，不参与签署摘要。用 `conversation.confirm_rules` 指定相同范围、唯一 `command_id`、会话 `target`、`expected_revision` 及只含 `digest` 的 `payload`。Host 重新编译并核实签署身份、未撤回材料和当前版本，按轮次存储确认和审计。业务确认不签署工作流决策。
 - **会话消息与续接**：`query.session` 支持独立 `cursor`、`action_cursor`、`reply_cursor`、`events_turn_id`（按轮次过滤）、`compact_completed_events: true`（合并已完成轮次的增量文本）并返回 `delivery_receipts` 与 `active_turn`；`session.open` 通过 `continue_from` 续接原会话或指定 `turn_id` + `turn_revision` 开启独立讨论；`session.delete` 与 `conversation.delete_turn` 清理讨论视图而保留底层审计。
 - **经验查询与删除**：`query.agent_experience` / `query.role_experience` 支持 `offset`/`limit`、`summary_only` 与 `work_name_relation`；`experience.delete`（以 `snapshot_id` 为 `target`、`expected_revision: 0`）与 `experience.restore` 控制目录可见性。
@@ -136,11 +143,11 @@
 
 用 `query.workflow_improvement` 传 `project_id` 和 `policy_id` 可查单项，`view=policies` 按策略名分页。传 `view=match` 及 [trigger](../../../schemas/rpc.schema.json) 可预演失败或讨论命中情况。系统按资产修订分组，先比 `matching.scope` 的具体资产、具体角色、团队默认，再比 `priority` 的数值大小。只有最高位唯一时才可派发。并列冲突保存在 `view=decisions`，保留原始证据和候选理由，修改策略不会重新授权已处理事件。预演不写入请求。
 
-用 `view=team` 查询团队队列。沿用项目运行状态索引，每页至多 16 项，`next_after` 原样传给 `after`。活动请求优先，随后是阻塞与已结束的请求。翻页期间状态可能改变，核对时以请求详情及其修订为准。队列只给出角色、资产、执行与使用引用、用量及配对汇总。原问题失败次数、重试或返工次数、首步等待和总耗时按相同任务与冻结环境的全部重复累计。未知用量和未按币种计价的成本保留为空。已独立评审、采用、实际使用且未回退的结果可继续跟踪，少于 10 个不同的留出任务仍须补样。工作级全自动规划下，已采用的流程等候真实所有者完成新工作，按采用选择的继承链和确切流程修订核对完成决定。单次改计划不改变项目选择。
+用 `view=team` 查询团队队列。沿用项目运行状态索引，每页至多 16 项，`next_after` 原样传给 `after`。活动请求优先，随后是阻塞与已结束的请求。翻页期间状态可能改变，核对时以请求详情及其修订为准。队列只给出角色、资产、执行与使用引用、用量及配对汇总。原问题失败次数、重试或返工次数、首步等待和总耗时按相同任务与冻结环境的全部重复累计。未知用量和未按币种计价的成本保留为空。评价合格且已独立评审、采用、实际使用、签收并未回退的结果标记 `comparison.eligible_for_followup`。工作级全自动规划下，已采用的流程等候真实所有者完成新工作，按采用选择的继承链和确切流程修订核对完成决定。单次改计划不改变项目选择。
 
 执行失败以原执行与失败来源去重，讨论以轮次和已核实的快照集合去重。两者均绑定项目和资产修订。提案、试验、验证、反馈自身的失败不会重复触发，采用后真实使用的失败可成为新来源。相同原因的独立事件在当前授权修订内汇集，达到 `threshold` 且冷却期 `cooldown_ms` 已过才可新建请求，活动请求只追加证据。用 `view=sources` 和请求 `id` 反查该根因的来源链，`view=source` 和来源 `id` 读取原件。分页以 `next_after` 为下一次 `after`，策略页上限 100，来源页上限 16。授权到达 `expires_at`（Unix 毫秒）后停止新匹配，活动请求按 `policy_expired` 停止。
 
-按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
+按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待反馈签收人，即触发时冻结的项目主管，没有时为提案 Agent。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
 
 ### 基于实证的责任路由
 
@@ -161,7 +168,7 @@
 
 ### 项目采用与回退
 
-`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。原有项目权限保持不变。
+`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。增删步骤或替换执行角色须由策略的 `structure` 另行授权，并经过配对评价与独立评审。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。原有项目权限保持不变。
 
 若提案 Agent 与基线主管同属一个 Role，Host 在委托中记录项目日常主管。实际工作触发改进时，优先沿用原工作的冻结主管与运行时覆盖。项目经验讨论可向受托提案人或该项目日常岗位发起。请求保留原工作、执行、输入与失败证据，单独展示提案人与反馈签收人。
 
@@ -171,18 +178,19 @@ Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
+- `adoption_mode` 默认为 `auto`，评价合格后直接采用。`human` 与 `require_human_decision=true` 等效，对 Workflow 和 Skill 都先停在 `awaiting_decision`，平台策略不适用。`canary` 自动采用后由 Host 复跑原例，断言未通过时自动回退到之前的选择。等待正常工作接纳的采用只登记使用回执，不触发自动回退。
 - 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。原采用回执绑定请求与策略 ID。只复核该策略的当前委托和修订。策略撤销或到期、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。
 - 按请求 ID 查询仍可读取原始 `data.adoption`、`data.use_receipt` 和反馈。回退后顶层另有 `rollback`，记录操作员、之前与之后的选择、原采用版本和摘要。工作包可归档原请求，项目采用凭证随项目保留。
 
 ### 配对评价与独立评审
 
-Workflow 和 Skill 策略的 `evaluation` 固定独立评审 Agent 修订 `reviewer_ref`、单步只读流程 `review_workflow_ref`、每侧重复数 `repetitions`（3 至 12）、整组被测运行的 `max_tokens` 与 `max_elapsed_ms`。若有费用硬上限，另填 `cost_limit.currency` 和 `cost_limit.max_micros`。未登记费用上限的试验不出具费用达标结论。缺有效用量、已登记上限但缺价格或币种不符，都阻止采用。未设置 `evaluation` 的小样本策略只供试跑，不能自动采用。
+Workflow 和 Skill 策略的 `evaluation` 固定独立评审 Agent 修订 `reviewer_ref`、只读评审流程 `review_workflow_ref`、每侧重复数 `repetitions`（3 至 12）、整组被测运行的 `max_tokens` 与 `max_elapsed_ms`。若有费用硬上限，另填 `cost_limit.currency` 和 `cost_limit.max_micros`。未登记费用上限的试验不出具费用达标结论。缺有效用量、已登记上限但缺价格或币种不符，都阻止采用。未设置 `evaluation` 的小样本策略只供试跑，不能自动采用。
 
 `verification_cases` 需 5 至 16 项，各有独立的 key、输入和断言。第一项 `class=original` 且 `baseline_passes=false`，另含至少两个 `holdout` 及两个 `retained`，既有例需 `baseline_passes=true`。Host 在首次试跑各项输入时登记项目内摘要，在配置、提案与实际派发时核对留出任务。再次使用已经暴露的任务应转为回归，并补入新的留出任务。提案工作流只收到原问题的证据和委托范围。
 
 每项任务的基线与候选交替先跑。请求的 `baseline_verification` 和 `verification` 按各侧轮次保留原执行与计量摘要，`evaluation_report` 按任务给出成功数、样本数和 95% Wilson 区间。基线须在至少三分之二的原例运行中复现，既有例及候选全部通过。重复运行只解释本次准入。基线稳定通过、混合样本无法归因、环境变化、证据不全、预算超限或评审拒绝均不能采用。
 
-评审流程从输入 `feedback` 接收原请求、候选、样本与报告，单个 Agent 步骤 `review` 将 `request_id`、`candidate_digest`、`evidence_digest`、布尔值 `approve` 和非空 `reason` 写入 `receipt`。Host 核对真实会话、角色、模型族、只读运行权限、签署摘要和原操作员委托，保留 `independent_review`。仅切换 Harness 或给同一模型换名不构成独立评审。
+评审流程可含一个或多个步骤，全部由评审岗位的 Agent 执行，不得声明可写路径或工具引用。流程从输入 `feedback` 接收原请求、候选、样本与报告，最后一步 `review` 将 `request_id`、`candidate_digest`、`evidence_digest`、布尔值 `approve` 和非空 `reason` 写入 `receipt`。Host 核对真实会话、角色、模型族、只读运行权限、签署摘要和原操作员委托，保留 `independent_review`。仅切换 Harness 或给同一模型换名不构成独立评审。
 
 ### 项目运行与待办
 
@@ -198,8 +206,8 @@ L0 的 `query.project_workflow_summary` 在 `view=operations` 时只读请求的
 
 - 使用 `limit` 按 Turn 分页。首屏省略 `cursor`，续页保留原筛选并原样传回上一页的 `next_cursor`，直到返回 null。用量查询拒绝非零 `offset`。游标固定首次读取的 Turn 边界，新建轮次在新一轮查询中可见。如果原有轮次的状态、计量、归属变化，或更换筛选条件，返回 `usage_snapshot_changed`，此时舍弃已读取的页并从头核对。
 - `scope_totals` 汇总全部匹配轮次，`page_totals` 只汇总本页。两者均含轮次数、已验证调用数、原始计数的已知部分、分币种已知金额和缺测轮次。可逐页累加 `page_totals` 与一次 `scope_totals` 对账。每轮列出全部 `improvement_request_ids`。讨论触发的多个请求按本轮已封存的反馈回执关联，同一次调用在每个关联请求下均可查，项目范围只计一次。按项目统计时直接使用无筛选的 `scope_totals`。
-- 选中范围非空且每轮均可计价时，`complete` 为真，`cost_micros_by_currency` 是全范围按冻结规则计算的金额，其他情况返回 null。缺乏可核实的逐次账单时 `actual_bill` 始终为 null。OpenAI 订阅未预置费率。断连前已落库的原生计数按调用保留，缺少可确认终态的轮次仍计入缺测，未上报值不补零。
-- Codex 的 `thread/tokenUsage/updated` 按线程累计量核对逐次 `last`。Pi 的 `message_end` 按供应商和原生 `responseId` 跨会话去重，先在整个项目按接收时间和事件 ID 确认首次记录，再筛选会话、角色和请求。重复归属标记为 `duplicate_provider_response`，原生独立的缓存读写并入总输入。缺调用标识、累计断档或计数矛盾时保留缺测。DSH 按 `assistant/message` 的消息 ID 跨会话去重，使用消息级 `usage`，将独立的缓存读写计入总输入，核对总数，忽略同一消息流内的重复片段。标识缺失或计量矛盾按缺测处理。OpenCode、Mcode、Zcode 尚无核实的逐次计量通道。等待、工具和其余供应商观测时长使用同一 Host 时钟，时段缺失时为 null，模型纯推理时长未知。
+- 选中范围非空且每轮均可计价时，`complete` 为真，`cost_micros_by_currency` 是全范围按冻结规则计算的金额，其他情况返回 null。缺乏可核实的逐次账单时 `actual_bill` 始终为 null。内置 Model 未预置费率。断连前已落库的原生计数按调用保留，缺少可确认终态的轮次仍计入缺测，未上报值不补零。
+- Codex 的 `thread/tokenUsage/updated` 按线程累计量核对逐次 `last`。Pi 的 `message_end` 按供应商和原生 `responseId` 跨会话去重，先在整个项目按接收时间和事件 ID 确认首次记录，再筛选会话、角色和请求。重复归属标记为 `duplicate_provider_response`，原生独立的缓存读写并入总输入。缺调用标识、累计断档或计数矛盾时保留缺测。DSH 按 `assistant/message` 的消息 ID 跨会话去重，使用消息级 `usage`，将独立的缓存读写计入总输入，核对总数，忽略同一消息流内的重复片段。标识缺失或计量矛盾按缺测处理。OpenCode 取 ACP 终态结果的 `usage`，每轮计一次。Zcode 读取受管会话的原生 `model_io` 日志，按 `requestId` 逐次计量。两者结果缺失或计数矛盾时按缺测处理。Mcode 尚无计量通道。等待、工具和其余供应商观测时长使用同一 Host 时钟，时段缺失时为 null，模型纯推理时长未知。
 - 由项目配置维护者在 Model 修订中提供 `pricing`，填写 `revision`、三位大写 `currency`、`rule="micros_per_million_half_up_v1"` 和按输入量升序的 `tiers`。单次总输入落入第一个包含它的 `through_input_tokens` 上限，末档不限。各档的 `input`、`cached_input`、`cache_write_input`、`output` 均以每百万 token 对应的百万分之一币种单位计。普通输入扣除缓存读写，推理已含在输出内。各项乘积相加后除以一百万，单次四舍五入。缺缓存写入价且有实际写入时，金额保持未知。改价发布新修订，历史按会话绑定的原修订复算。
 
 ## 生命周期与并发设置默认值
@@ -222,7 +230,7 @@ JSON-RPC 标准错误码为 `-32600`（无效请求）、`-32601`（方法不存
 | `needs_reconciliation` | 禁止盲目重发，先执行核对确认真实外部状态 |
 | `dataset_locked` | 检查同数据集是否已有另一 Host 实例正在运行 |
 | `domain_handler_rejected` / `domain_worker_failed` | 区分领域处理器业务拒绝（带 `data.context` 错误码）与沙箱运行故障 |
-| `domain_protocol_unsupported` / `host_version_unsupported` / `handler_unsupported` / `extension_unavailable` / `rpc_unsupported` | 领域包安装能力协商失败，按提示升级 Host、补齐扩展声明或更换兼容包 |
+| `domain_protocol_unsupported` / `handler_unsupported` / `extension_unavailable` / `rpc_unsupported` | 领域包安装能力协商失败，按提示升级 Host、补齐扩展声明或更换兼容包 |
 | `storage` / `provider_failure` | 保留 `X-DevDesk-Request-Id` 与关联执行 ID，排查存储或外部服务故障 |
 
 Host 在响应头提供 `Server-Timing` 与 `X-DevDesk-Request-Id` 辅助定位。生命周期协议 Schema 见 [`host-lifecycle.schema.json`](../../../schemas/host-lifecycle.schema.json)。

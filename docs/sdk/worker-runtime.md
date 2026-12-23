@@ -10,7 +10,7 @@ DevDesk 支持纯 ESM 和原生 WASM 领域入口。ESM 由 Host 的引导模块
 
 ## 2. 纯 ESM 入口契约
 
-领域包的运行入口路径在 `domain.json` 的 `runtime.entry` 中声明（必须匹配 `^runtime/.+[.]mjs$`），需遵守以下规则：
+领域包的运行入口路径在 `domain.json` 的 `runtime.entry` 中声明（ESM 必须匹配 `^runtime/.+[.]mjs$`）。处理器可用 `entry` 指定独立入口 `services/<服务>/<文件>.mjs`，每个入口使用各自的 Worker。入口需遵守以下规则：
 
 1. **单文件、零外部依赖**：容器内仅挂载 `/bootstrap.mjs` 与 `/entry.mjs`，入口不能 `import` 相对路径本地文件，也不能依赖 `node_modules` 或网络资源。
 2. **仅导出 `handlers` 具名对象**：不得读写 `stdin`/`stdout`、不得访问环境变量或本地文件系统。每个键值对应 `domain.json` `runtime.handlers` 中声明的处理器名称：
@@ -44,7 +44,7 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
   ```json
   { "jsonrpc": "2.0", "id": "1", "result": { "api": 2, "handlers": ["pkg.a", "pkg.b"] } }
   ```
-  引导模块自动将 `Object.keys(handlers)` 按字典序排序返回。Host 要求 `result.api === 2` 且 `result.handlers` 与清单 `runtime.handlers` 键集合完全吻合。
+  引导模块自动将 `Object.keys(handlers)` 按字典序排序返回。Host 要求 `result.api === 2` 且 `result.handlers` 与清单中归属该入口的 `runtime.handlers` 键集合完全吻合。
 
 ### `invoke`（处理器调用）
 
@@ -77,6 +77,7 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
 | 请求不是合法 JSON、入口语法错误、未导出非数组对象 `handlers`、缺少目标处理器、处理器非函数或未知 RPC method | `{ "code": "worker_failed" }`（无 `refused`） | `domain_worker_failed` | 判定为 Worker/入口异常，而非正常业务拒绝 |
 | 容器非零退出、输出截断、响应非 JSON-RPC 或 `id` 不匹配 | — | `domain_worker_failed` | 附加脱敏后的 Docker stderr 摘要 |
 | `describe` 激活握手超时（Host 返回 `needs_reconciliation`） | — | `domain_worker_unavailable` | 标记为技术性未生效（`technical_not_applied`），提示检查 Docker 就绪状态 |
+| `invoke` 超过 15 秒未返回 | — | `needs_reconciliation` | Host 移除该容器，标记为技术性未生效 |
 | Docker Daemon 不可用 | — | `docker_daemon_unavailable` | 容器无网络且无写挂载，标记为技术性未生效 |
 
 > 注意：证据验证器（`operation_evidence.verifier`）判定不允许放行时应**正常返回** `{ "allowed": false, "reason": "..." }`，不要通过抛异常表达拒绝。
@@ -87,13 +88,13 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
 
 | 参数 / 维度 | 强制取值 | 说明 |
 |---|---|---|
-| 基础镜像 | `node-24` 固定摘要 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` | `--pull=never`，须提前在宿主机拉取该摘要镜像 |
-| 生命周期 | 常驻处理，按包摘要和入口隔离 | 空闲、调用次数达上限、版本停用或运行时故障时由 Host 回收 |
+| 基础镜像 | `node-24` 固定摘要 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` | 以 `node@<摘要>` 和 `--pull=never` 启动，须提前在宿主机拉取该镜像 |
+| 生命周期 | 常驻处理，按包摘要和入口隔离 | 空闲、调用次数达上限、版本停用或运行时故障时由 Host 回收。上限见 `/capabilities` 的 `worker.pool` |
 | 网络隔离 | `--network=none` | 完全断网，无法发起任何外部请求 |
 | 文件系统 | `--read-only` | 根文件系统只读；仅以 `readonly` 绑定挂载两个 `0444` 临时文件：`/bootstrap.mjs` 与 `/entry.mjs` |
 | 权限降级 | `--cap-drop=ALL`、`--security-opt=no-new-privileges` | 剥离全部 Linux Capabilities 并禁止提权 |
 | 资源配额 | `--memory=128m`、`--cpus=1`、`--pids-limit=48` | 限制内存、CPU 与进程数防滥用 |
-| 超时控制 | `invoke` 宿主侧 **15 秒**；`describe` 宿主侧 **45 秒** | 容器入口通过 `timeout --kill-after=2s <timeout + 3s> node /bootstrap.mjs` 兜底终止 |
+| 超时控制 | `invoke` 宿主侧 **15 秒**；`describe` 宿主侧 **45 秒** | 超时后 Host 终止并移除容器。新容器先完成握手，冷启动不计入 `invoke` 时限 |
 
 ## 6. 本地离线调试与回归测试
 

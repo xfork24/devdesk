@@ -2,7 +2,7 @@
 
 新版请参阅[材料处理修订 4](material-v4.md)，包括表单定位、校准分、结构化明细和命名多表报表。原版本调用仍有效。
 
-`builtin-tool-material-process:3` 提供两个与业务无关的操作。工作流按精确版本绑定工具，工作台通过项目授权的 `material.process` 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
+`builtin-tool-material-process:4` 提供两个与业务无关的操作。工作流按精确版本绑定工具，工作台通过项目授权的 `material.process` 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
 
 ## 先查询，再选择
 
@@ -30,7 +30,7 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 领域服务由契约的 `ocr` 决定引擎，见[领域服务怎样选择引擎](#领域服务怎样选择引擎)。其他调用未传 `ocr` 时使用 `local`，依次尝试本地模型、Apple Vision 和 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。图片和区域的数量不限，所有图片共用同一份区域列表，区域的 `key` 互不相同。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
 
-固定表单在扫描时可能有不同的页边距。本机默认 `recognize` 可在 `document.form_frame` 传入参考页表格外边框的相对坐标 `[x,y,w,h]`。仍按参考页整图定义各 `regions[].rect`。平台逐页寻找横竖线，按本页表格位置换算各区域，并在回执中返回实际的 `rect`。未检测到可靠边框时保留原区域。画框时应使用回执坐标。该选项不与显式 `ocr` 或 `calibration` 合用，避免改变获准向外传输的区域。
+固定表单在扫描时可能有不同的页边距。本机默认 `recognize` 可在 `document.form_frame` 传入参考页表格外边框的相对坐标 `[x,y,w,h]`。仍按参考页整图定义各 `regions[].rect`。平台逐页寻找横竖线，按本页表格位置换算各区域，并在回执中返回实际的 `rect`。未检测到可靠边框时保留原区域。画框时应使用回执坐标。该选项不与显式 `ocr` 或 `calibration` 合用，避免改变获准向外传输的区域。服务契约用 `ocr` 选定本机引擎时仍可使用。
 
 一次引擎调用能处理的图片数、区域数和时间只在 [limits.json](../../sdk/domain/lib/materials/limits.json) 里定义，Host 编译时读入，SDK 运行时读取。Host 据此把一次请求拆成多次引擎调用，再按输入顺序合并成一份回执。请求编号、预算和图片序号按整次请求计算，与拆分方式无关。服务、技能和工作流不需要自行分批。
 
@@ -98,7 +98,7 @@ ollama pull maternion/LightOnOCR-3:4b
 - 每个扩展另提供一个同名、只用它的选项（`ocr.local`、`ocr.lighton`），可在 `recognize` 的 `ocr.profile` 中显式选择。`ocr_options` 实时探测模型服务，并以模型摘要作为 `revision`。
 - 每次调用首次用到某个模型时，先发一次不带图片的加载请求（最长 40 秒，并为后续引擎留出 15 秒），再逐区域识别。冷启动的 3.4 GB 模型加载需要十几到二十几秒，超过单区域的时限，因此不能让第一个区域去承担加载。加载失败时，该模型在本次调用中视为不可用，区域交给方案里的下一个引擎。所有引擎都没有回答时整次识别失败。
 - 每个区域单独请求，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑，避免错读的字段凭较高的平均值被自动接受。空白区域返回空文本，交给下一个引擎。
-- 输出会规整成页面上的字符：去掉 Markdown 代码围栏；数学排版的读数（LightOnOCR 常见，如 `300 \times 300`、`\mathrm{TT} \mathrm{F} 3-21940`）会去掉 `$…$`、`\mathrm{}`、`\frac{}{}` 等标记，并删除数学模式里的空格，得到 `300×300`、`TTF3-21940`。模型返回的 `<figure>` 图片描述不算读数，按空结果处理。LightOnOCR 用空提示词（整页模式）时，常把“横线上一个手写数值”描述成插图，所以这里用显式的转写提示词。
+- 输出会规整成页面上的字符：去掉 Markdown 代码围栏；数学排版的读数（LightOnOCR 常见，如 `300 \times 300`、`\mathrm{TT} \mathrm{F} 3-21940`）会去掉 `$…$`、`\mathrm{}`、`\frac{}{}` 等标记，并删除数学模式里的空格，得到 `300×300`、`TTF3-21940`。HTML 表格按单元格展开为文字。模型返回的 `<figure>` 图片描述不算读数，按空结果处理。LightOnOCR 用空提示词（整页模式）时，常把“横线上一个手写数值”描述成插图，所以这里用显式的转写提示词。
 - 回执记录 `engine: "local_model"`、扩展引用（`ocr.local/1` 或 `ocr.lighton/1`）、模型名与摘要，以及提示和生成的 token 数。不产生费用，裁剪图不离开本机。
 - 领域包声明 `requires.extensions: ["ocr.local/1"]` 表示激活时必须有该扩展。接入委托交付的包也可以声明，集合须与已签的 `requires_extensions` 一致（R7）。只为选择 OCR 引擎不需要声明它，写 `ocr` 即可。
 - 实机验收与三引擎对比：`python tests/entrypoints/ocr_local_models.py --host <devdesk-host>`。它启动一次性 Host，经 `material.process` 分别用 `ocr.local`、`ocr.lighton`、`tesseract` 识别打桩记录上标注好的字段，输出准确率、字符错误率与耗时。
@@ -161,6 +161,7 @@ ollama pull maternion/LightOnOCR-3:4b
 | --- | --- |
 | `engine` | 引擎给出的区域分。Apple Vision 适配器取该区域各行首选读数的最低分。 |
 | `min_words`、`min_lines`、`min_cells` | 没有区域分时，依次检查词、行、单元格。整组文本按顺序拼接并去掉空白后必须与区域文本相符，且所有非空项都有分值，取最低分。Tesseract 先把百分制词分换算为 0 至 1。 |
+| `token_min` | 本地 OCR 模型给出的逐词概率中的最低值。 |
 | `model_estimate` | 视觉模型给出的整段转写自评。展示时带“估”，不保证与其它引擎的分值等价。 |
 | `unavailable` | 缺少可用评分，保留 `null`，与零分区分。 |
 

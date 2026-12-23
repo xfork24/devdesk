@@ -7,7 +7,7 @@ DevDesk 将平台职责划分为 **L0 通用内核、L1 宿主能力扩展、L2 
 | 运行时层 | 代码归属 | 前端归属 | 出厂配置与资源 |
 |---|---|---|---|
 | **L0 通用内核** | `crates/{domain,spi,core,adapters,host}/` 中的通用实现和装配。内核持有项目、配置与执行的权威状态，提供运行和持久化机制。 | `web/src/core` 是共享外壳，`web/src/sdk` 提供客户端运行时，`web/src/kit` 提供通用工作台组件。 | `kernel/core/` 发布模型、Harness、Sandbox、权限预设、通用工具和空领域自检。底层权限资产位于 `permissions/backends/`，共用契约和存储基线位于 `schemas/`、`sql/`。 |
-| **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面归 L3。 | `kernel/engineering/` 发布工程工具定义。通用工作区的工具定义随其 Rust 扩展注册。 |
+| **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面归 L3。 | `kernel/engineering/` 发布工程工具定义，`kernel/engineering-git/` 与 `kernel/engineering-tests/` 存放两个工程扩展的清单。通用工作区的清单和工具定义在 `kernel/core-workspace/`。 |
 | **L2 领域服务** | `plugins/<id>/` 的 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 定义业务对象、规则、流程、交付标准及 Worker 校验。 | 定义业务可读的状态、允许的操作、待决定事项和结果。业务判断由后台负责。 | 实体 Schema、默认绑定、角色、Workflow、Spec、Delivery、Worker 与集成模板随领域包发布。 |
 | **L3 领域前端** | 自带工作台、内部验证页、外部网站和移动端实现业务交互。 | 负责导航、输入、进度、预览、复核、提交决定、取消和取件。共用的 Web Core、SDK 与 Kit 仍归 L0。 | 自带页面常位于 `plugins/<id>/web/`，由 `ui.targets` 声明，也可由脚本生成。外部前端独立部署，无需装入 ZIP。 |
 
@@ -55,9 +55,9 @@ L0 定义 Model、Harness、Sandbox、Role、Capability、Agent、Skill、Tool�
 
 | 扩展组 | 暴露能力 | 主要实现 |
 |---|---|---|
-| `core.workspace/1` | `core.workspace.prepare`、`.write`、`.snapshot`、`.export` 四个处理器，另提供工作区租约和有界快照输入。 | [描述符、操作实现与工具定义](../../crates/adapters/src/extensions/core_workspace.rs) |
-| `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L78)、[操作计划](../../crates/engineering/src/platform/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery/recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
-| `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L167)、[测试配置求解](../../crates/engineering/src/testing/mod.rs)、[真实测试执行器](../../crates/engineering-adapters/src/execution/command_tests.rs) |
+| `core.workspace/1` | `core.workspace.prepare`、`.write`、`.snapshot`、`.export` 四个处理器，另提供工作区租约和有界快照输入。 | [描述符与操作实现](../../crates/adapters/src/extensions/core_workspace.rs)、[清单与工具定义](../../kernel/core-workspace/) |
+| `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L95)、[操作计划](../../crates/engineering/src/platform/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery/recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
+| `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L103)、[测试配置求解](../../crates/engineering/src/testing/mod.rs)、[真实测试执行器](../../crates/engineering-adapters/src/execution/command_tests.rs) |
 
 材料处理也属于 L1 的可复用能力，包括 OCR、表单定位和工作簿生成。其入口 `material.process` 是 L0 的通用材料通道，不要求新增 `requires.extensions` 组。字段的业务含义与复核条件归 L2，用户在 L3 查看原图和更正。参见[材料修订 4](../sdk/material-v4.md)。
 
@@ -66,7 +66,7 @@ L0 定义 Model、Harness、Sandbox、Role、Capability、Agent、Skill、Tool�
 ### 软件开发包如何使用平台
 
 - **产品模型与执行规则**。软件开发包定义仓库、测试配置、Feature 和 Task 实体，提供仓库预检、Feature/Task 工作流以及岗位、Standard、Spec 和 Delivery。L0 按声明存储实体、冻结配置和执行流程。 [软件开发领域对象与流程](../plugins/software-development.md#领域对象模型)
-- **领域处理器与工程钩子**。L2 Worker 实现项目连接规范化、分支规划、PR 内容、测试发现、分支列表和交付授权。测试发现使用 L1 的 Git 快照，分支列表使用 L0 的有界领域实体输入。包还提供报告器供 L1 的容器测试运行使用。 [清单和钩子](../../plugins/software-development/domain.json) · [六个 Worker 处理器](../../plugins/software-development/runtime/worker.mjs)
+- **领域处理器与工程钩子**。L2 Worker 实现项目连接规范化、分支规划、PR 内容、测试发现、分支列表和交付授权。测试发现使用 L1 的 Git 快照，分支列表使用 L0 的有界领域实体输入。包还提供报告器供 L1 的容器测试运行使用。 [清单和钩子](../../plugins/software-development/domain.json) · [Worker 处理器](../../plugins/software-development/runtime/worker.mjs)
 - **交付与工作台**。L2 声明源回归、候选回归、独立 Green 或人工决定等通过条件。L1 产生测试和 GitHub 回执，L0 核对版本、权限与证据后提交终态。分支、交付和工程设置页面归 L3，通过共享 Web SDK 调用 Host。 [交付证据链](../plugins/software-development.md#交付证据链与受保护分支合并) · [Web 贡献声明](../../plugins/software-development/ui/contributions.json)
 
 ## 接入新领域时改哪一层
@@ -95,7 +95,7 @@ L0 定义 Model、Harness、Sandbox、Role、Capability、Agent、Skill、Tool�
 
 ### 隐式领域描述语言
 
-DSL 是规划中的领域接入方式。业务人员用自然语言和实际材料说明业务，通过可读的流程、规则和例子确认语义。领域分析师 Agent 将确认后的内容生成并维护为精确、可版本化的领域描述。文档正文和操作指导可保留自然语言，类型、关系、状态转换、输入输出、权限和通过条件采用可校验结构。领域描述保留到业务依据和验收场景的关联。
+DSL 是逐步实现的领域接入方式。SDK 已能用 `compile-model` 把[领域模型 v1](../../schemas/domain-model-v1.schema.json) 编译成角色、实体、交付和流程的配置源（见 [CLI 与打包](../sdk/cli-and-packaging.md)），下文是完整目标。业务人员用自然语言和实际材料说明业务，通过可读的流程、规则和例子确认语义。领域分析师 Agent 将确认后的内容生成并维护为精确、可版本化的领域描述。文档正文和操作指导可保留自然语言，类型、关系、状态转换、输入输出、权限和通过条件采用可校验结构。领域描述保留到业务依据和验收场景的关联。
 
 第一版以现有 DevDesk 公共抽象为基础，组合 Model、Harness、Role、Agent、Skill、Capability、Tool、MCP 等定义，使用 Workflow、Delivery、Spec 和 Standard 描述推进过程与验收。领域自己的实体和关系由 L2 定义，例如一个订单包含多条质检记录。公共概念之间可声明可校验的引用，例如 Workflow 步骤输出一个 Delivery，Delivery 引用 Spec 验证内容。未来遇到现有契约无法表达的通用语义或平台尚未提供的动作，按上面的分层原则扩展契约和能力，再补充 DSL 映射。
 
@@ -153,14 +153,13 @@ flowchart TB
 
 ### 清单格式 2 与协议 3 协商
 
-领域包使用清单 `format: 2` 与 `domain_protocol: 3`。`requires` 声明最低 Host 版本 (`host`)、平台处理器 (`handlers`)、所需扩展组 (`extensions`) 和可选的 RPC 方法 (`rpc`)。SDK 从引用推导平台处理器。Host 通过 `GET /capabilities` 发布对等的能力目录及 `worker` 沙箱规格。
+领域包使用清单 `format: 2` 与 `domain_protocol: 3`。`requires` 声明平台处理器 (`handlers`)、所需扩展组 (`extensions`) 和可选的 RPC 方法 (`rpc`)。旧包可能带有 `host`，仅作构建信息，不参与协商。SDK 从引用推导平台处理器。Host 通过 `GET /capabilities` 发布对等的能力目录及 `worker` 沙箱规格。
 
 安装时 Host 逐项比对，不满足即拒绝并给出精确错误码：
 
 | 错误码 | 触发原因 |
 |---|---|
 | `domain_protocol_unsupported` | 包清单格式或领域协议版本不被当前 Host 接受 |
-| `host_version_unsupported` | 包声明的最低 Host 版本高于当前版本 |
 | `handler_unsupported` | Host 缺少所声明的平台处理器，或处理器引用了未知的 `core_inputs` |
 | `extension_unavailable` | Host 未提供所需扩展组，或包使用了某扩展组的工具、内核输入、钩子或资源却未在 `requires.extensions` 声明 |
 | `rpc_unsupported` | 包依赖了当前 Host 不支持的 RPC 方法 |
@@ -207,16 +206,16 @@ WASM Worker 使用 ABI v1，受到线性内存与执行燃料限制，模块没�
 
 ## 安装激活和版本
 
-1. **审阅与安装（`domain.review`、`domain.install`）**。领域管理页展示包的签名、权限和风险，并在确认安装时提交审阅摘要。Host 校验 Schema、逐文件 SHA-256、能力依赖和引用。相同内容重复安装保持幂等，同 ID 同版本的包必须具有同一内容摘要。
+1. **审阅与安装（`domain.review`、`domain.install`）**。领域管理页展示包的签名、权限和风险，由操作员确认安装。Host 校验 Schema、能力依赖和引用，不核对清单中的逐文件 SHA-256，也不比对审阅摘要。包内带签名时校验 Ed25519 签名，不符报 `domain_signature_invalid`；请求、`DEVDESK_REQUIRE_SIGNED_DOMAINS` 或发行信任配置要求可信签名时，缺签名或签名不受信任分别报 `domain_signature_required`、`domain_signature_untrusted`。包按内容摘要识别，相同内容重复安装保持幂等。
 2. **激活与代次切换（`domain.activate`）**：同一 Host 可以同时启用多个领域，每个领域同一时刻启用一个版本。激活或停用更新目录时钟和目标领域代次，通过 `/domain-events` 通知客户端。目标领域上一代的项目 SSE 流终止，其他领域可以继续运行。
-3. **停用（`domain.deactivate`）与删除（`domain.uninstall`）**：停用停止当前领域但保留安装包与项目数据；删除移除包记录与 ZIP 但仍保留项目数据。默认状态下，切换与停用会检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对历史记录的流程允许切换，重新激活后仍可核对），删除活动包检查正在执行的工作流；受阻时返回包含项目名称的 `domain_busy`。
+3. **停用（`domain.deactivate`）与删除（`domain.uninstall`）**：停用停止当前领域但保留安装包与项目数据；删除移除包记录与 ZIP 但仍保留项目数据。默认状态下，停用会检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对历史记录的流程允许停用，重新激活后仍可核对），删除活动包检查正在执行的工作流，删除任何版本都检查依赖该版本的在途服务请求；受阻时返回包含项目名称的 `domain_busy`。
 4. **强制模式（`force: true`）**：跳过项目活动阻塞检查（仍核对 `epoch` 与包校验），保留所有项目数据、工作流修订与仓库操作记录，原工作流状态不变，重新激活同一领域包后可继续打开原项目。
-5. **同领域就地兼容更新**：对于不依赖扩展组的同领域新版本，只要原有运行文件、处理器签名、对象 Schema 与既有源文件保持兼容，允许在仍有未结束流程时平滑更新 UI 并追加新源修订。同一领域的不同版本共享项目目录、实体与历史记录。
+5. **同领域就地更新**：激活同一领域的另一版本不检查在途流程，也不比较两个版本的运行文件与源文件是否兼容，兼容性由发布方负责。同一领域的不同版本共享项目目录、实体与历史记录。
 
 ## 不透明项目接入与外部领域存储
 
-- **不透明 `project_connection`**。调用 `domain.project.create` 传入 `connection` 时，由领域包的处理器校验和规范化。L0 将结果保存为不超过 64 KiB 的 JSON，项目可读回。当包采用 `engineering.git/1` 时，该扩展解析仓库和主分支，执行仓库登记与 `reuse_connection` 复用。
-- **通用扩展账本**。v65 的 `extension_operations`、`extension_resources` 和 `extension_state` 由 L0 按扩展与项目作用域持久化，并按工作归属归档与清理。工程扩展通过通用端口记录仓库操作、Worktree 和代码版本。外部 L1 可通过限定作用域的回调读写自身扩展状态。v64 项目和全局讨论库在写入前被拒绝。参见 [存储与恢复](data-and-recovery.md)。
+- **不透明 `project_connection`**。调用 `domain.project.create` 传入 `connection` 时，由领域包的处理器校验和规范化。L0 将结果保存为 JSON 对象，项目可读回。当包采用 `engineering.git/1` 时，该扩展解析仓库和主分支，执行仓库登记与 `reuse_connection` 复用。
+- **通用扩展账本**。项目库 v65 引入的 `extension_operations`、`extension_resources` 和 `extension_state` 由 L0 按扩展与项目作用域持久化，并按工作归属归档与清理。工程扩展通过通用端口记录仓库操作、Worktree 和代码版本。外部 L1 可通过限定作用域的回调读写自身扩展状态。旧版项目和全局讨论库在写入前被拒绝，需离线迁移或导出。参见 [存储与恢复](data-and-recovery.md)。
 - **独立领域存储目录（`domain_storage`）与项目独占锁**：
   - 默认布局下，Core 数据位于 `./data/core/`，各领域项目位于 `./data/<domain-id>/projects/<project-id>/`。
   - 通过 `domain.storage.configure` 可为指定领域配置自定义父目录（Host 仍在其下分配 `<domain-id>` 子目录，并通过目录标记文件 `.devdesk-domain-storage` 校验归属，拒绝把 Core、领域或项目自身目录误配为父目录）。

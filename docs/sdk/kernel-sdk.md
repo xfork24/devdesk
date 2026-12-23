@@ -7,11 +7,11 @@
 | 分层 | SDK 面向的契约 | 版本轴 |
 |---|---|---|
 | **L0 通用内核** | Host 与 Web Core 提供包加载、配置源、对象与关系、工作流执行、证据门禁、Worker 协议、客户端贡献和通用工具。 | Host 版本、包格式 `2`、领域协议 `3`、Web SDK `1`、Web Kit `0.6` |
-| **L1 宿主扩展** | 提供额外工具、内核输入、钩子、资源和工作流输入提供者。内置组包括 `core.workspace/1`、`engineering.git/1` 和 `engineering.tests/1`。Host 可注册经过审阅的外部扩展。 | 扩展各自的 `<id>/<version>` |
+| **L1 宿主扩展** | 提供额外工具、内核输入、钩子、资源和工作流输入提供者。内置组包括 `core.workspace/1`、`engineering.git/1`、`engineering.tests/1`、`ocr.local/1` 和 `ocr.lighton/1`。Host 可注册经过审阅的外部扩展。 | 扩展各自的 `<id>/<version>` |
 | **L2 领域服务** | 通过领域包提供业务对象、配置、工作流、交付规则与处理器。在 `requires` 中声明需要的 L0 接口和 L1 扩展。 | 领域包 `id`、`version` 与内容摘要 |
 | **L3 领域前端** | 自带页面通过 `ui.targets` 声明，随包发布。外部前端独立部署，无需声明为包内页面。 | 自带页面按包版本、渲染器和 Web SDK 协商。外部前端按所用的公开业务契约适配 |
 
-L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Host 提供的 L0/L1 能力。统一业务接口和服务版本发现见[领域服务草案](../design/domain-services.md)，尚未加入当前协议。
+L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Host 提供的 L0/L1 能力。清单的 `services` 与 `businesses` 声明公开服务及其版本，见[领域服务](../design/domain-services.md)。
 
 `/capabilities` 汇总当前 Host 提供的 L0 接口、注册的 L1 扩展和运行时边界。SDK 以能力快照做构建期协商，Host 在安装与运行期继续校验。参见 [领域平台架构](../design/domain-platform.md#四层职责与源码)。
 
@@ -25,7 +25,7 @@ L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Ho
 | 确定性归档 | 按文件名排序、Deflate level 9 压缩、固定 DOS 时间戳 `1980-01-01 00:00:00` | 由 `sdk/domain/lib/zip.mjs` 生成，保证同输入产生一致 SHA-256 |
 | 清单格式与协议 | `format: 2`、`domain_protocol: 3` | 在 Schema 校验前优先核对，版本不符直接报错 |
 | 包 ID 命名空间 | 匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`，禁止保留名 `core`（大小写无关） | 处理器名、对象类型、领域工具 `qualified_name`、贡献 ID 及源定义 `identity` 均须以 `{id}.` 开头 |
-| 逐文件完整性 | `manifest.files` 列出除 `manifest.json` 外每个文件的 64 位小写 hex SHA-256 | 多余、缺失或摘要不符一律拒绝 |
+| 文件清单与签名 | `manifest.files` 由 SDK 写入除 `manifest.json` 外每个文件的 SHA-256 | Host 不逐项核对摘要，也不因多余文件拒绝；清单引用的入口、配置等文件缺失时拒绝。包内带有 Ed25519 签名时，签名覆盖的内容有改动即以 `domain_signature_invalid` 拒绝 |
 
 ## 2. `domain.json`（源码声明）与生成的 `manifest.json`
 
@@ -33,7 +33,7 @@ L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Ho
 
 | 字段 | 维护位置 | 说明 |
 |---|---|---|
-| `id`、`version` | `domain.json` | 领域标识与版本号；同 `id` 同 `version` 已安装时，Host 要求内容摘要一致 |
+| `id`、`version` | `domain.json` | 领域标识与版本号；同 `id` 同 `version` 的不同构建可以并存，由包摘要区分，发布时应递增版本 |
 | `format`、`domain_protocol` | 构建自动填充 | 取自 SDK 能力快照，当前分别为 `2` 和 `3` |
 | `requires.host` | 旧包可携带，SDK 不再自动生成 | 兼容读取的发行元数据，不参与准入；使用协议与能力列表协商 |
 | `requires.handlers` | 自动推导 + 手工补充 | 构建工具扫描包内配置对平台工具的引用自动推导，并与 `domain.json` 中显式列出的条目合并去重 |
@@ -63,10 +63,10 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 | `package_format` | `2` | 支持的清单格式版本 |
 | `domain_protocol` | `3` | 支持的领域协议主版本 |
 | `core_inputs` | `["domain.entities"]` | 所有领域包均可用的通用内核输入 |
-| `extensions` | `core.workspace/1`，默认构建另含 `engineering.git/1` 与 `engineering.tests/1` | 每个扩展组的 `id`、`version`、`handlers`、`core_inputs`、`hooks`、`provided_inputs` |
+| `extensions` | `core.workspace/1`、`ocr.local/1`、`ocr.lighton/1`，默认构建另含 `engineering.git/1` 与 `engineering.tests/1` | 每个扩展组的 `id`、`version`、`satisfies`、`handlers`、`core_inputs`、`hooks`、`provided_inputs` |
 | `platform_handlers` | Host 提供的处理器列表 | 包含通用内核及已注册扩展提供的处理器 |
 | `rpc` | Host 提供的 RPC 方法列表 | 用于核对 `requires.rpc` |
-| `worker`（HTTP `/capabilities` 返回） | `{ api: 2, image, runtime: "node-24", timeout_seconds: 15, memory_mb: 128, cpus: 1, pids: 48, network: "none", filesystem: "read-only" }` | 领域 Worker 沙箱边界 |
+| `worker`（HTTP `/capabilities` 返回） | `{ api: 2, image, runtime: "node-24", timeout_seconds: 15, memory_mb: 128, cpus: 1, pids: 48, network: "none", filesystem: "read-only", pool, wasm }` | 领域 Worker 沙箱边界、容器复用上限与 WASM 限制 |
 
 ### 安装期协商顺序与错误码
 
@@ -86,20 +86,20 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 | 内核输入名 | 提供者 | 必填选择声明 | 返回数据与预算限制 |
 |---|---|---|---|
 | `domain.entities` | L0 查询与 L1 输入装配 | `entities: { types: [...], max_items?: >=1, scope?: {...} }`。`types` 为本包声明的不重复类型，默认 `max_items: 100` | 当前项目的对象与 `workflow` 摘要。不设总载荷上限，按 `max_items` 分页续读 |
-| `engineering.git.head` | `engineering.git/1`（L1 提供，L2 使用） | 无（禁止附带 `git_snapshot` 或 `entities`） | `{"head": "<oid>"}` |
-| `engineering.git.snapshot` | `engineering.git/1`（L1 提供，L2 使用） | `git_snapshot: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
+| `engineering.git.head` | `engineering.git/1`（L1 提供，L2 使用） | 无（禁止附带 `core_selection` 或 `entities`） | `{"head": "<oid>"}` |
+| `engineering.git.snapshot` | `engineering.git/1`（L1 提供，L2 使用） | `core_selection: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
 
-未声明 `core` 的处理器为纯函数处理器，禁止附带 `entities` 或 `git_snapshot` 字段。
+未声明 `core` 的处理器为纯函数处理器，禁止附带 `entities` 或 `core_selection` 字段。
 
 ### 领域对象范围与续读
 
-处理器可在 `entities` 里声明 `"scope": {"key":"/owner","relation":"owner"}`。`key` 是取自调用输入的 JSON Pointer。省略 `index` 与 `relation` 时按对象 ID 读取。`relation` 指定已声明的关系，按目标 ID 读取。两种方式都接受一个 ID 或 1–100 个规范 UUID。按 `index` 查询则提供单个精确值。每个所选类型都必须声明相应索引或关系。
+处理器可在 `entities` 里声明 `"scope": {"key":"/owner","relation":"owner"}`。`key` 是取自调用输入的 JSON Pointer。省略 `index` 与 `relation` 时按对象 ID 读取。`relation` 指定已声明的关系，按目标 ID 读取。两种方式都接受一个 ID 或非空的规范 UUID 数组。按 `index` 查询则提供单个精确值。每个所选类型都必须声明相应索引或关系。
 
 有 `scope` 且未指定 `page_after` 时，内核只提交完整结果。数量不够会返回 `evidence_incomplete`。列表声明 `"page_after":"/after"` 后，首轮省略输入中的 `after`，后续原样传回 `next_after`，直到 `truncated` 为假。未声明范围的旧处理器仍接收有界列表，不能从截断列表推断对象不存在。
 
 `query.domain.entities` 的 ID 分页同样使用不透明的 `next_after`。切换项目、包摘要、激活代次、类型、筛选条件或项目事件版本会收到 `entity_cursor_stale`，应从头读取。按创建顺序展示独立窗口时，首次请求传 `filter.window.offset` 和可选的 `activity`。连续阅读时，后续窗口须在 `filter.window.snapshot` 中附上首次响应的 `window_snapshot`，仅改变偏移。不带快照的随机定位会重新取数，各次结果不可拼接为完整证据。索引和指定关系均须在查询的每个类型中声明。依据结果做 `domain.entity.put` 或 `domain.entity.delete` 时，将 `event_cursor` 原样传入 `expected_event_cursor`，同时保留对象 `expected_revision`。两者在同一写事务中核对。项目日志变化会保守拒绝写入，调用方需重新读取并作决定。
 
-关系查询可在 `scope` 增加 `target_type`，须等于该关系声明的目标类型。输入键此时仅接受单个 ID，缺少目标返回 `not_found`。处理器从 `core.target` 取得目标，关联记录从 `core.entities` 取得，二者共用输入字节上限。显式声明 `workflow_receipts: true` 时可读取扩展为当前项目、对象和最近执行提供的交付摘要。目标、列表和回执的读取版本必须一致。该摘要只供展示，写入仍由正式命令的权限与版本门禁核对。
+关系查询可在 `scope` 增加 `target_type`，须等于该关系声明的目标类型。输入键此时仅接受单个 ID，缺少目标返回 `not_found`。处理器从 `core.target` 取得目标，关联记录从 `core.entities` 取得。显式声明 `workflow_receipts: true` 时可读取扩展为当前项目、对象和最近执行提供的交付摘要。目标、列表和回执的读取版本必须一致。该摘要只供展示，写入仍由正式命令的权限与版本门禁核对。
 
 ## 5. 领域工具（`implementation: "domain"`）
 
@@ -164,7 +164,7 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 ### 7.1 `entity_types` 声明
 
 - 路径约束：清单 `entity_types` 字段必须匹配 `^configurations/entity-types/.+[.]json$`，由 `schemas/domain-entity-types.schema.json` 校验。
-- 规模与命名：单包对象类型数量不设上限，键形如 `{id}.<type>:<revision>`，均须在 `{id}.` 命名空间下；每种类型包含 `name`（1–140 字符）、顶层 `type: "object"` 的 JSON `schema`、可选 `relations`（最多 16 条，基数 `0 <= min_items <= max_items <= 16`，目标类型须在本包声明且运行期关系图无环）与可选 `workflows`（最多 32 条，将工作流输入端口、`outputs` 与 `owner_relations` 绑定至对象类型）。
+- 规模与命名：单包对象类型数量不设上限，键形如 `{id}.<type>:<revision>`，均须在 `{id}.` 命名空间下；每种类型包含非空的 `name`、顶层 `type: "object"` 的 JSON `schema`、可选 `relations`（基数须满足 `0 <= min_items <= max_items` 且 `max_items >= 1`，目标类型须在本包声明且运行期关系图无环）与可选 `workflows`（将工作流输入端口、`outputs` 与 `owner_relations` 绑定至对象类型）。
 - 作用域可见性：仅被对象工作流闭包引用、未被普通源或默认值引用的源定义归入自动化私有闭包，日常配置目录仅展示可编辑源。
 
 ### 7.2 平台工具 `entities.create`
@@ -172,16 +172,16 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 授权工作流步骤或 Agent 可调用内置平台工具 `builtin-tool-entities-create:1`（`entities.create`）批量创建领域对象与关系：
 
 - **批量上限**：单次调用接受 **1 至 64** 个对象条目。
-- **单项大小**：每条对象 `data` 序列化后不超过 **16 KiB**（`16,384` 字节）；可选 `key` 为 1–64 字符字符串。
+- **条目标识**：可选 `key` 为 1–64 字符字符串。对象 `data` 不设单项大小上限。
 - **校验与归属**：对象类型必须由当前活动领域包声明，内核校验对象 JSON Schema 及关系类型/基数；关系目标支持 `$owner` 指向当前工作流归属对象。
-- **人工读写限制**：`domain.entity.put` 同样执行 16 KiB 单项上限与类型不可变检查，禁止覆盖工作流已提交的产物对象；`query.domain.entities` 单页最多返回 100 条。
+- **人工读写限制**：`domain.entity.put` 不允许改变已有对象的类型，禁止覆盖工作流已提交的产物对象；`query.domain.entities` 单页最多返回 100 条。
 
 ## 8. 项目接入处理器（`runtime.project_connection`）
 
 任何领域均可在 `runtime.project_connection` 声明一个接入解析处理器：
 
 - **处理器约束**：必须是同一包内注册的纯处理器——**不能声明 `core`**，且必须同时声明 `input_schema` 与 `output_schema`。
-- **调用与存储**：调用 `domain.project.create` 传入 `connection` 时，Host 先通过该处理器校验并规范化接入参数，再将结果原样保存为项目的不透明 `connection` 载荷（大小上限 **64 KiB**，`MAX_PROJECT_CONNECTION = 65,536` 字节）。
+- **调用与存储**：调用 `domain.project.create` 传入 `connection` 时，Host 先通过该处理器校验并规范化接入参数，再将结果原样保存为项目的不透明 `connection` 载荷，不设单独的大小上限。
 - **扩展解释**：通用内核不解析 `connection` 内部字段；仅当包声明了 `engineering.git/1` 时，工程模块才通过 `git_connection()` 读取其中的 `repository` 与 `mainline`。
 
 ## 相关文档

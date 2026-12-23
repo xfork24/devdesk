@@ -11,6 +11,6 @@ L2 领域服务负责业务定义、接入流程和交付条件，L3 接入工�
 - [包清单](domain.json) · [声明式目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [领域服务](services/)（每个服务一个目录，[共享库](shared/)由 SDK 构建时链接）
 - [包内导航与配置](../../sdk/domain/lib/workbench.mjs) · [原始材料和分页清单](attachments.mjs)
 - [业务分析师](ANALYSIS.md) · [接入主管](COORDINATION.md) · [软件委托](DELEGATION.md)
-- [接入工作台](web.mjs) · [部署说明与阶段记录](../../docs/plugins/domain-onboarding.md)
+- [接入工作台](web.mjs) · [部署与使用说明](../../docs/plugins/domain-onboarding.md)
 
 选择「向已有领域包新增业务」，或从其他已激活包点击「新增业务」进入。分析师会核对既有业务、触发与交接条件，架构师增量合并完整定义，独立评审核对新旧反例。签署绑定原包摘要和公开来源。遇到目标变更须重新复核，研发交接仅限原软件项目。[配置来源和装配业务页面](../../docs/sdk/cli-and-packaging.md#已有领域包新增业务)。

@@ -1,6 +1,6 @@
 # Web SDK 参考（`@devdesk/web-sdk`）
 
-`web/src/sdk/`（共 **18 个源文件**）是 DevDesk 面向领域插件与 Web Kit 的稳定运行时契约层（契约主版本 `sdk: 1`）。它被 Web Core 构建为固定模块 `/assets/devdesk-ui.mjs`，同时在 SDK 发布包中由 `tsc -p web/tsconfig.sdk.json` 生成完整 `.d.ts` 类型声明。领域插件只能通过 `@devdesk/web-sdk`（与 `@devdesk/web-kit`）与内核及外壳交互，严禁直接调用全局 `fetch`、`EventSource`、`location` 或 `history`。
+`web/src/sdk/` 是 DevDesk 面向领域插件与 Web Kit 的稳定运行时契约层（契约主版本 `sdk: 1`）。它被 Web Core 构建为固定模块 `/assets/devdesk-ui.mjs`，同时在 SDK 发布包中由 `tsc -p web/tsconfig.sdk.json` 生成完整 `.d.ts` 类型声明。领域插件只能通过 `@devdesk/web-sdk`（与 `@devdesk/web-kit`）与内核及外壳交互，严禁直接调用全局 `fetch`、`EventSource`、`location` 或 `history`。
 
 ---
 
@@ -23,6 +23,7 @@
 | `useDomain()` | 读取当前 `DomainContext`；若脱离工作台挂载则抛出 `"领域页面必须由工作台挂载"` |
 | `DomainContext` | 上下文对象，字段见下表 |
 | `DomainProject` / `DomainRoute` / `DomainDestination` / `Data` | 配套类型别名（`Data = Record<string, unknown>`） |
+| `READING_NAVIGATION` | 页内阅读导航的事件名 |
 
 `DomainContext` 完整字段：
 
@@ -31,6 +32,7 @@
 | `epoch` | `number` | 当前激活领域的单调递增纪元号（所有 `domain.*` 命令和 `query.domain.*` 查询均需携带） |
 | `isolated` | `boolean?` | 当前页面是否在隔离 iframe 中运行 |
 | `canRequest` | `((method: string) => boolean)?` | 查询隔离连接公布的 RPC 清单，用于展示可用操作。Host 每次仍校验作用域和目标。 |
+| `intakeServices` | `ReadonlyArray<{ type, workflowReplies, service, version }>?` | 可受理实体的服务。只有声明了工作流回复处理器的服务可接收补充 |
 | `contribution` | `string` | 当前挂载的 Contribution ID |
 | `project` | `{ id: string; select: (id: string) => void }` | 当前选中项目 ID（未选时为空字符串）及切换函数（切换后会按项目重挂载领域页） |
 | `route` | `{ params: Readonly<Record<string, string>>; replace(changes); push(changes) }` | 领域专属 URL 查询参数读写器（自动排除 `view`/`project_id`，`null` 表示删除键） |
@@ -40,6 +42,8 @@
 | `streamGeneration?` | `number` | 外壳在恢复 Host 会话或断线重连后递增，领域页应将其加入 `useEffect` 依赖以重建项目级 SSE |
 | `navigate` | `(target: DomainDestination) => void` | 在本领域贡献页或 Core 页面间导航（同领域内省略 `project` 会延续当前项目） |
 | `shutdown` | `() => Promise<void>` | 触发连接内核的受控停机 |
+| `sidebar` | `SidebarBridge?` | 隔离页面向 Core 左栏提交导航的桥，由 `DomainLayout` 使用 |
+| `receivers` / `openReceiver` | `ReadonlyArray<{ id, action }>?` / `((id: string) => void)?` | 明确接受其他包请求的已启用包，以及打开接收方的函数。来源领域与项目由外壳提供 |
 
 ### 3. 布局外壳与内核插槽（`workbench-layout.tsx`、`slots.tsx`、`DomainStorageSettings.tsx`）
 
@@ -59,11 +63,11 @@
 
 ### 5. 统一请求边界（`workbench-request.ts`、`use-read-request.ts`、`rpc-types.ts`）
 
-- **`createRequest(transport?)` & `standaloneRequest`**：所有 RPC 调用的统一入口（`POST /rpc` JSON-RPC 2.0）：
+- **`createRequest(transport?, services?)` & `standaloneRequest`**：所有 RPC 调用的统一入口（`POST /rpc` JSON-RPC 2.0）：
   - **链路追踪头**：每次请求生成去横线 UUID 写入 `X-DevDesk-Trace-Id`。
   - **分级超时**：
     - **25 分钟**（`1,500,000 ms`）：`session.open`、`experience.restore`、`runtime.prepare`
-    - **5 分钟**（`300,000 ms`）：`codex.auth.start`、`configuration.templates.reset`
+    - **5 分钟**（`300,000 ms`）：`codex.auth.start`、`configuration.templates.reset`、`domain.entity.purge`、`service.history.purge`
     - **30 秒**（`30,000 ms`）：其余全部查询与命令
     - 超时且非调用方主动取消时抛出 `RpcResponseTimeout`（查询提示“读取超时，可重新读取”，写命令提示“内核响应超时，操作结果待确认”并附方法名与 `traceId`）。
   - **模板代际自动注入**：识别 `isTemplateMutation(method)` 的全部配置变更命令，若本地尚未获知 `catalog_generation` 则先拉取 `query.template_catalog`，再自动附加 `expected_catalog_generation`。
@@ -72,7 +76,7 @@
   - **自动缓存失效**：写命令成功后自动联动 `observeConfigurationResponse`、`observeCatalogGeneration`、`observeRuntimeCommand`、`invalidateConfigurationQueries` 与 `invalidateModelCatalogs`。
 - **`useReadRequest(parent)`**：为组件作用域创建独立 `AbortController`，组件卸载时自动中止所有非 `shared` 的只读查询（`query.*`、`models.list`、`codex.auth.models`），但不中断写命令。
 - **`ignoreCancelledRefresh(error)`**：仅吞掉 `AbortError`，其余异常继续上抛。
-- **类型与异常**：`RpcError`、`RpcResponseTimeout`、`Request`、`RequestOptions`（`signal`/`fresh`/`prefetch`/`shared`）、`ResourceVersion`、`HostVersion`、`Row`（全仓库唯一允许的 `Record<string, any>` 边界别名）。
+- **类型与异常**：`RpcError`、`RpcResponseTimeout`、`Request`、`RequestOptions`（`signal`/`fresh`/`prefetch`/`shared`）、`ResourceVersion`、`HostVersion`、`OrchestrationMode`、`Row`（全仓库唯一允许的 `Record<string, any>` 边界别名）。
 
 ### 6. 分层查询缓存与预取（`query-cache.ts`、`configuration-client.ts`）
 
@@ -81,7 +85,7 @@
   - 多个组件共享同一 Key 的在途请求时，取消单个消费方的 `AbortSignal` 只会递减 `consumers` 计数，仅当全部消费方均取消（且 `retainPending` 为 `false`）时才中止底层请求。
 - **配置查询缓存（`queries`）**：容量 **`64 条 / 8 MiB`**，缓存以下 **18 个**配置/目录只读方法：
   `query.configuration_index`、`query.configuration_records`、`query.configuration_usage`、`query.configuration_defaults`、`query.project_configuration`、`query.project_standard_preview`、`query.project_directory`、`query.ui_bootstrap`、`query.standard`、`query.standard_catalog`、`query.workflow_requirements`、`query.workflows`、`query.roles`、`query.model_providers`、`query.permission_resources`、`query.integrations`、`query.integration_bindings`、`query.discussion_agents`。
-  - 缓存 Key 绑定 `[origin, identity(data_root), host, globalVersion, project_sources, project_id, projectVersion, serial]`，切换 Host 或数据目录时自动整体失效；读取期间若版本变化最多自动退避重试 4 次（`25/50/75ms`）。
+  - 缓存 Key 绑定 `[origin, identity(data_root), host, globalVersion, project_sources, project_id, projectVersion, serial]`，切换 Host 或数据目录时自动整体失效；读取期间若版本变化会退避重读，最多读取 4 次（间隔 `25/50/75ms`）。
 - **模型目录缓存（`models`）**：容量 **`16 条 / 1 MiB`**，**`retainPending = true`**（页面卸载仍保留后台发现请求），**5 分钟 TTL**，失败结果负缓存 **15 秒**；仅缓存脱敏元数据（`id`/`displayName`/`context_window`/`max_output_tokens`），不缓存凭据。
 - **受控预取队列（`prefetchConfiguration`）**：队列上限与并发上限均为 **2**，延迟 `150ms` 启动，且**只要存在任意前台请求（`foreground > 0`）即自动暂停让路**，永不把模型发现、安装、历史记录或 Standard 闭包计算放入预取。
 - **公开观测 API**：`configurationIndexParams`、`getConfigurationQueryEpoch`、`getConfigurationSession`、`subscribeConfigurationQueries`、`subscribeConfigurationSession`、`observeConfigurationVersion`、`invalidateConfigurationQueries`、`invalidateModelCatalogs`、`prefetchConfiguration`。
@@ -102,3 +106,5 @@
 - **`displayText(value)` & `shortId(value)`**（`display-text.ts`）：仅在展示层将长 UUID（含可选资源前缀与修订后缀）缩写为前 8 位十六进制标签，不改动底层存储值、表单值或链接目标。
 - **`byConversationStart`、`byConversationFinish`、`conversationTime`**（`conversation-time.ts`）：按 `zh-CN` 24 小时制带毫秒格式展示与排序会话时间。
 - **`noteAgentRevision(revision)`**（`discussion-role-options.ts`）：记录已归档 Agent 修订，配合 `ActionSelect` 隐藏过时选项（但保留当前历史会话已选中的项）。
+- **`localDateInputValue(date?)`**：按用户本地时区生成 `<input type="date">` 的日期值。
+- **`uploadMaterial`、`readMaterial`、`readMaterialRange`、`downloadMaterial`**（`materials.ts`）：项目材料的上传、读取与下载，配套类型 `MaterialRef`、`MaterialUploadOptions` 及 `material-processing.ts` 的处理类型。

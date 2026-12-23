@@ -50,7 +50,7 @@ flowchart TD
 | --- | --- |
 | [Web Core 工作台外壳](core-workbench.md) | `web/src/core/` 启动认证、数据集初始化、Host 重启检测、`/domain-events` SSE、URL 路由、动态领域装载、空领域冒烟与领域管理 |
 | [Web SDK 参考（`@devdesk/web-sdk`）](sdk.md) | `web/src/sdk/` 全部公开导出、`DomainContext`、布局插槽、`ActionFeedback`、统一请求边界、`QueryCache` 与运行态事件订阅 |
-| [Web Kit 组件参考（`@devdesk/web-kit`）](kit.md) | `web/src/kit/` 47 个公开模块与 8 个内部模块，覆盖配置管理、工作流编排/执行、角色讨论与经验、设置/运行环境/权限与阅读器 |
+| [Web Kit 组件参考（`@devdesk/web-kit`）](kit.md) | `web/src/kit/` 的主要模块（公开导出见 `kit-main.ts`），覆盖配置管理、工作流编排/执行、角色讨论与经验、设置/运行环境/权限与阅读器 |
 | [构建、规范、样式与测试](build-and-standards.md) | Vite/TypeScript 构建、边界守卫、ESLint/Prettier 规范、状态/异步/草稿约定、`--devdesk-*` CSS Design Tokens 与 Playwright E2E |
 
 ---
@@ -66,7 +66,7 @@ npm --prefix web run build:core        # 等价于 npm --prefix web run build
 # 全量 ESLint 静态检查（零警告门禁 --max-warnings 0，覆盖 web/ 与 tests/browser/）
 npm --prefix web run lint
 
-# Prettier 格式检查（覆盖 web/、两套内置插件 web/ 与 tests/browser/）
+# Prettier 格式检查（覆盖 web/、plugins/software-development/web 与 tests/browser/）
 npm --prefix web run format:check
 
 # TypeScript 类型检查（覆盖 web/src 与 tests/browser）

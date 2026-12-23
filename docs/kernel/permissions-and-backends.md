@@ -14,9 +14,9 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 
 - **两层独立绑定**：Harness 权限与 Sandbox 权限分别通过不可变修订绑定到具体 Harness/Sandbox 资源修订；未显式覆写时追随目标默认绑定（内置默认为 `builtin-permission-harness-full-access:2` 与 `builtin-permission-sandbox-full-access:2`）。
 - **只接受 v2 策略**：项目级或步骤级显式选择的 Profile 替换同层默认绑定，执行启动时冻结实际目标、挂载与两层策略，完整策略只在内存中生成，不持久化展开闭包。
-- **无法落实即拒绝**：Harness 层不支持 `network.allowlist`（返回 `permission_unsupported`）；Sandbox 禁网会阻断模型连接（返回 `permission_conflict`），需要模型联网而工具禁网时必须在支持该能力的 Harness 层配置；Docker 不识别工具名，工具白/黑名单仅允许配置在 Harness 层。
+- **无法落实即拒绝**：Harness 层不支持 `network.allowlist`（返回 `permission_unsupported`）；Sandbox 层的 allowlist 只接受精确 HTTPS 源，由隔离网络中的出站中继放行；Sandbox 禁网会阻断模型连接（返回 `permission_conflict`），需要模型联网而工具禁网时必须在支持该能力的 Harness 层配置；Docker 不识别工具名，工具白/黑名单仅允许配置在 Harness 层。
 
-新项目默认只在工作区写入。软件包中的规划、评审和产品验收采用只读预设。普通工具禁网，模型连接和受权平台调用通过 Host 确定的通道。Codex 在容器临时目录使用同一镜像的原生启动器，工具无法读取 `/state`。DSH 仅开放隔离的 Bash 和用户问答，宿主工具仍需逐项授权。无法分别限制普通工具和模型连接的 Harness 将拒绝该预设。原有全权限配置保留在目录中，使用时须单独确认其风险范围。
+内置默认绑定是全权限，内置预设都不关闭工具网络。软件包中的规划、评审和产品验收采用只读预设，编写测试与实现采用全权限预设。Worker 接在隔离的 Docker 网络上，出站只放行模型服务、宿主工具桥和授权的 HTTPS 源。配置了工具禁网时，Codex 在容器临时目录使用同一镜像的原生启动器，工具无法读取 `/state`。DSH 仅开放隔离的 Bash 和用户问答，宿主工具仍需逐项授权。无法分别限制普通工具和模型连接的 Harness 将拒绝该预设。
 
 ## 2. 8 个执行后端一览
 
@@ -37,10 +37,10 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 
 ## 3. 编译期嵌入与运行时防漂移
 
-`crates/adapters/src/permissions.rs` 在编译阶段使用 `include_str!` / `include_bytes!` 将 `permissions/backends/manifest.json` 与全部运行资产直接编入 `devdesk-host` 二进制，无需在运行环境中携带源码目录：
+`crates/adapters/src/security/permissions.rs` 在编译阶段使用 `include_str!` / `include_bytes!` 将 `permissions/backends/manifest.json` 与全部运行资产直接编入 `devdesk-host` 二进制，无需在运行环境中携带源码目录：
 
-- 嵌入资产包括：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v1.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`。
-- 每次调用 `compile_resolved_permissions()` 生成 `ExecutionPermissions`（`compiler_version: "permission-compiler/v2"`）时，Host 会核对所有嵌入资产的实时 SHA-256 与内嵌 `manifest.json` 是否一致；若出现漂移立即返回 `permission_asset_mismatch` 并拒绝执行。
+- 参与摘要核对的嵌入资产：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v1.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`。`dsh/package.json` 随 DSH 镜像配方嵌入，不在此核对列表。
+- 每次调用 `compile_resolved_permissions()` 生成 `ExecutionPermissions`（`compiler_version: "permission-compiler/v2"`）时，Host 会核对上述资产的 SHA-256 与内嵌 `manifest.json` 是否一致；若出现漂移立即返回 `permission_asset_mismatch` 并拒绝执行。
 - 当非 ACP 且非 Pi 的 Harness（即 Codex 或 DSH）处于受限文件模式或工具禁网模式时，编译器自动将沙箱后端由 `docker-default-v1` 切换为 `docker-nested-v1` 并开启 `nested_sandbox: true`。
 
 ## 4. Linux AppArmor 策略安装

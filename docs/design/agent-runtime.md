@@ -4,12 +4,12 @@ Agent 通过受管 **Harness** 与模型服务交互，Harness 运行在受控�
 
 ## 6 种受管 Harness 与 Docker Sandbox
 
-当前内置目录提供 6 种受管 Harness（均支持根工作流编排、工作流步骤与独立角色讨论）以及统一的 Docker 容器沙箱（`builtin-sandbox-docker:2`）：
+当前内置目录提供 6 种受管 Harness（均支持根工作流编排、工作流步骤与独立角色讨论）以及统一的 Docker 容器沙箱（当前默认修订 `builtin-sandbox-docker:4`）：
 
 | Harness | 配置标识与修订 | 受管运行时版本 | 会话协议 | 动态工具传输方式 |
 |---|---|---|---|---|
 | **Codex** | `builtin-harness-codex-managed:2` | `0.167.0` | app-server（`thread/start`、`thread/resume`、`turn/start`） | 会话内 `item/tool/call` 请求与回复 |
-| **DeepSeek Harness (DSH)** | `builtin-harness-dsh-multi-provider:2` | `0.2.2-rc.1` | 受管 SDK 会话（`session/prompt`） | 会话内 `devdesk/tool/call` 请求与回复 |
+| **DeepSeek Harness (DSH)** | `builtin-harness-dsh-multi-provider:3` | `0.2.2-rc.1` | 受管 SDK 会话（`session/prompt`） | 会话内 `devdesk/tool/call` 请求与回复 |
 | **Pi** | `builtin-harness-pi-managed:2` | `1.6.0` | 受管 RPC（固定 `--session-id` + `get_state`、`prompt`） | 受管私有扩展 `extension_ui_request` / `extension_ui_response` |
 | **OpenCode** | `builtin-harness-opencode-managed:2` | `2.4.1` | 受管 ACP v1（`session/new`、`session/load`、`session/prompt`） | 宿主 MCP 桥 `tools/call`（按 worker 与轮次授权） |
 | **MiniMax Code (mcode)** | `builtin-harness-mcode-managed:2` | `0.7.9` | 受管 ACP v1（`session/new`、`session/load`、`session/prompt`） | 宿主 MCP 桥 `tools/call`（按 worker 与轮次授权） |
@@ -43,16 +43,16 @@ sequenceDiagram
 
 ### 编排检视分页与事件等待
 
-- **`workflow.inspect` 分页**：经理调用 `workflow.inspect` 默认每页返回 4 个步骤；响应超限时 Host 自动缩小页幅并在回执中给出 `page.next_arguments` 与 `children_page.next_arguments`。同一轮次重复请求相同页面且状态未变时，返回原回执引用与翻页参数，避免消耗上下文窗口。大型返工工作区信息保留在原执行事实中按需查询。
-- 经理调用 `workflow.controller.wait` 时提供原 `plan_revision_id`、本轮 `delivery_id` 与工作摘要。可省略 `waiting_for` 等待整个根流程事件，也可指定流程实例、步骤执行、委托或人工决定的原始 ID。无效目标会被拒绝并返回可重试参数。经理唤醒依赖持久化工作流事件，与浏览器是否在线无关。
+- **`workflow.inspect` 分页**：经理调用 `workflow.inspect` 默认每页返回 4 个步骤，可用 `limit` 指定 1 至 64。回执在 `page.next_arguments` 与 `children_page.next_arguments` 中给出翻页参数。同一轮次重复请求相同页面且状态未变时，返回原回执引用与翻页参数，避免消耗上下文窗口。大型返工工作区信息保留在原执行事实中按需查询。
+- 经理调用 `workflow.controller.wait` 时提供原 `plan_revision_id`、本轮 `delivery_id` 与工作摘要。可省略 `waiting_for` 等待整个根流程事件，也可指定流程实例、步骤名或步骤执行、委托或人工决定。根流程的事件都会唤醒经理，与列出的目标无关。无法识别的目标不影响等待，在回执的 `waiting_for_ignored` 中列出。缺少必填参数或投递编号不符时拒绝，并返回可重试参数。经理唤醒依赖持久化工作流事件，与浏览器是否在线无关。
 - 收到 `waiting` 或 `pending_events` 后结束本轮。后者表示已有事件等待下一轮投递，反复调用 `workflow.events.read` 不会推进投递游标。收到 `pending_dispatch` 时先处理已就绪的工作，再登记等待。根取消后，主管已有轮次仍须停止，不能把尚可返工的步骤失败当作停止回执。
 
 ## Host 与容器通信协议及每轮 MCP 桥
 
 Host 与容器进程之间不暴露开放式管理 HTTP 接口，而是通过 `docker start --attach --interactive` 建立标准输入/输出（stdio）**JSONL 协议通道**：
 
-- JSONL 协议与标准错误分开。普通帧上限为 1 MiB，按编码后的字节计。已登记请求 ID 对应的会话恢复回复，以及受管 Codex 的原生命令完成通知，单帧硬上限为 16 MiB。恢复时保留完整脱敏日志，队列不重复传输旧轮次。
-- 超过 1 MiB 的命令完成通知必须没有请求 ID，且能确定线程、轮次与命令项。只有 `aggregatedOutput` 字符串可使用扩展额度。脱敏协议日志和不可覆盖的命令文件均写入成功后，队列才接收含原执行状态、退出码、脱敏字节数与文件名的记录。普通命令事件仍保留正文。超限或落盘失败须核对原执行。这些文件只作工具观察，不能代替平台测试回执。
+- JSONL 协议与标准错误分开，单帧不设大小上限。接收队列按 8 MiB 计量，占满时读取端等待消费，不断开连接。恢复会话时保留完整脱敏日志，队列不重复传输旧轮次。
+- 受管 Codex 的命令完成通知超过 1 MiB 时，队列中的 `aggregatedOutput` 换成脱敏字节数与文件名，执行状态和退出码照常保留。脱敏协议日志和不可覆盖的命令文件均写入成功后，队列才接收该记录。普通命令事件仍保留正文。落盘失败须核对原执行。这些文件只作工具观察，不能代替平台测试回执。
 - 适配器将各 Harness 的异构事件流统一规整为 `ConversationObservation` 交给 `core` 处理。
 - **每轮宿主 MCP 桥**：OpenCode、mcode 与 ZCode 通过本地 Docker 访问宿主 MCP 桥调用 DevDesk 工具。Host 在派发 Turn 前为该 worker 与当前轮次动态绑定最小权限令牌与冻结工具锁；提前到达的工具请求可触发宿主调度，每次调用均经 `core` 鉴权并审计持久化；一旦该轮次结算、超时或取消，Host 立即撤销该轮授权。
 
@@ -71,7 +71,7 @@ Host 与容器进程之间不暴露开放式管理 HTTP 接口，而是通过 `d
 ```
 
 - `outputs` 中每个命名端口的值必须匹配该步骤冻结的 Delivery Schema（结构化交付直接提交 JSON 对象或数组，文本文档提交 JSON 字符串）。
-- **受限格式修复（`MAX_FORMAT_EDITS = 16`）**：为避免模型微小标点失误导致昂贵重跑，[`agent_output.rs`](../../crates/core/src/session/agent_output.rs) 允许最多 **16 处**确定性修复，仅限字符串字面量之外的尾逗号、多余单个右花括号，以及完整 `completed` 封套缺失唯一最外层右花括号；同时对严格可解析的裸 `completed` 封套容忍已知格式的独立尾注（如并发警告或固定英文存档尾注）。
+- **受限格式修复**：为避免模型微小失误导致昂贵重跑，[`agent_output.rs`](../../crates/core/src/session/agent_output.rs) 只做结果唯一的确定性修复。标点方面限于字符串字面量之外的尾逗号、多余单个右花括号，以及完整 `completed` 封套缺失的一个右花括号。封套前的普通说明文字可以忽略，严格可解析的裸 `completed` 封套容忍已知格式的独立尾注（如并发警告或固定英文存档尾注）。步骤只有一个交付端口时，写在端口旁边的已声明字段会归回交付，纯文本交付旁的附注会忽略。
 - **严格拒绝条件**：任意非受控尾随文本、重复键、多个候选封套或截断字段一律拒绝为 `output_invalid`。
 - **可审计留痕**：触发修复时，原 Turn 文本原样保留，并提交不可变的格式修复记录与 `execution.output_format_repaired` 事件（含原文摘要及每处编辑从 0 起算的 UTF-8 字节偏移）。解析通过后再校验端口、Delivery/Spec 与输入证据，最终封存 `Artifact` 与 `workflow_output`。
 

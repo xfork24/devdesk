@@ -40,7 +40,7 @@ GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json �
                 "domain-onboarding":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}],
                 "pile-driving-report":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}]}}
 
-策略只管所列领域的安装、激活和重启恢复。发布者信任保持在该策略内，Web 内联授权仍由平台单独审批。领域贡献默认使用 iframe，外部 L1 和其他领域沿用各自的安装策略。轮换时先为对应领域登记新旧公钥并重启，再发布并验证以新密钥签名的新包版本，部署完成后移除旧公钥并重启。撤销时立即从每个相关领域移除旧键，留空数组可暂停该领域的所有发布者信任。重启会停用失去信任的活动包并保留安装登记与数据。更换同一已安装版本的 ZIP 需先处理该版本的内容冲突，正常轮换发布新版本。 [正式发布工作流](../../.github/workflows/domain-release.yml)
+策略只管所列领域的安装、激活和重启恢复。发布者信任保持在该策略内，Web 内联授权仍由平台单独审批。领域贡献默认使用 iframe，外部 L1 和其他领域沿用各自的安装策略。轮换时先为对应领域登记新旧公钥并重启，再发布并验证以新密钥签名的新包版本，部署完成后移除旧公钥并重启。撤销时立即从每个相关领域移除旧键，留空数组可暂停该领域的所有发布者信任。重启会停用失去信任的活动包并保留安装登记与数据。安装登记以归档摘要区分，同一版本号可以登记内容不同的 ZIP，因此轮换应发布新版本，避免混淆。没有列入策略的领域默认接受未签名的包，设置 `DEVDESK_REQUIRE_SIGNED_DOMAINS=1` 后安装时也要求可信签名。Host 不再逐个比对清单中的文件摘要，包内容是否被改动由签名验证发现。 [正式发布工作流](../../.github/workflows/domain-release.yml)
 
 ## 工程交付 GitHub 身份
 

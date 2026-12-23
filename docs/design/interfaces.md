@@ -8,7 +8,7 @@ DevDesk 内部严格区分三个容易混淆的调用面：**面向客户端的�
 
 | 调用面 | 调用者与传输入口 | 核心用途 | 身份与授权来源 |
 |---|---|---|---|
-| **HTTP / JSON-RPC / SSE** | Web Core、CLI 或其他客户端访问 Host | 项目/领域管理、配置编辑、查询投影、工作流控制、人工签署与事件订阅 | Host 会话（Cookie）、Host/Origin 校验、显式 `project_id` 与 `domain_epoch` |
+| **HTTP / JSON-RPC / SSE** | Web Core、CLI 或其他客户端访问 Host | 项目/领域管理、配置编辑、查询投影、工作流控制、人工签署与事件订阅 | Host 会话（Cookie）、Host/Origin 校验、显式 `project_id` 与 `domain_epoch`。外部系统调用领域服务时使用限定范围的 Bearer 凭据 |
 | **Agent 动态工具面** | 受管 Harness 通过会话协议或每轮宿主 MCP 桥发起调用 | Agent 在授权范围内读取上下文、派发/控制流程、调用工程或领域处理器、访问外部接入与经验 | 关联的 `AgentInstance`、`Session`、`Turn`、冻结工具锁、Capability 与双层权限 |
 | **Rust 内部端口** | `devdesk-core` Engine 与 `devdesk-host` 后台调度器 | 启动/轮询/停止 Harness、管理 Docker 容器、执行 Git/测试、读写存储与产物 | 应用层校验完毕并持久化的执行请求（Intent） |
 
@@ -22,11 +22,11 @@ DevDesk 内部严格区分三个容易混淆的调用面：**面向客户端的�
 
 | 工具类别 | 声明与命名 | 执行位置与边界 |
 |---|---|---|
-| **内核与工程平台工具** | `kernel/core/tools/`（42 个）与 `kernel/engineering/tools/`（8 个），模型调用名为 `devdesk_<qualified_name>` | Host 进程内经 `core` 校验并执行；工程工具仅对声明对应扩展组的领域项目开放 |
+| **内核与工程平台工具** | `kernel/core/tools/` 与 `kernel/engineering/tools/`，模型调用名为 `devdesk_<qualified_name>` | Host 进程内经 `core` 校验并执行；工程工具仅对声明对应扩展组的领域项目开放 |
 | **领域工具** | 领域包发布的 `implementation: "domain"` 工具，调用名同为 `devdesk_<qualified_name>` | 经与平台只读工具相同的准入后，在受限 Docker 领域 Worker 中执行；在冻结工具锁中独立成类 |
 | **Harness 原生工具** | `harness.native` 能力组（6 个内置定义） | 由容器内模型程序原生执行（文件读写、Shell 等），受 Harness 与 Sandbox 双层权限后端强制限制 |
 | **外部接入工具** | 已发现并经项目绑定授权的 HTTP / OpenAPI / MCP 工具 | 由 Host 接入执行器拉起独立受管 Docker 工具 Worker 执行，使用绑定凭据与出站白名单 |
-| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 `core` 上下文引擎直接生成与处理，提供跨项目只读经验检索，不计入静态工具定义 |
+| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 定义发布在 `kernel/core/tools/`，由 `core` 上下文引擎处理，供 Agent 只读检索自己的跨项目经验 |
 
 历史审计记录完整保留上述五类工具的来源与回执差异，确保业务规则与人工评审能区分“模型自述”“原生命令输出”与“内核平台回执”。
 

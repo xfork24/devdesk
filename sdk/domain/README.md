@@ -24,14 +24,14 @@ node sdk/domain/cli/devdesk-domain.mjs init <id>            # 包结构 v3，随
 node sdk/domain/cli/devdesk-domain.mjs ci <DIR>              # check、test、build 和每个服务的摘要
 node sdk/domain/cli/devdesk-domain.mjs check plugins/software-development --write
 node sdk/domain/cli/devdesk-domain.mjs build plugins/software-development \
-  --asset target/web/software:ui/web --out dist/software-development.zip
+  --asset "$PWD/target/web/software:ui/web" --out dist/software-development.zip
 ```
 
 新建的 v3 仓库在 `.devdesk/ci/` 携带构建 SDK 及校验文件，克隆后直接执行 `./build.sh`，运行 `./build.sh ci` 可检查、测试并构建。平台建仓和 SDK 初始化使用同一份模板。环境要求与离线构建方式见[构建说明](templates/package-v3/BUILD.md)。
 
 维护者修改模板、规则或构建逻辑后，先运行 `node sdk/domain/cli/devdesk-domain.mjs template refresh-sdk`，再运行 `./scripts/release/package.sh sdk-template` 更新模板随附的 SDK。该压缩包复用发行版组装步骤，省略 Web 类型和模板内部的旧 SDK。已建仓库通过新版 SDK 的 `template upgrade` 同步脚本、配套 SDK 及哈希，仓库自有说明不会被覆盖。
 
-`check` 按最终装配清单分别显示 L2 领域处理器和 L3 自带前端目标数。外部前端独立发布。`--no-ui` 用于检查和构建不含自带 L3 的 ZIP。`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
+`check` 按最终装配清单分别显示 L2 领域处理器和 L3 自带前端目标数。外部前端独立发布。`--no-ui` 用于检查和构建不含自带 L3 的 ZIP。`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物，`--asset` 的相对目录按领域包目录解析，因此这里传绝对路径。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
 
 ## 读取确认的业务规则
 

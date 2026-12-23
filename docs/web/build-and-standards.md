@@ -13,6 +13,7 @@
      - `app`: `src/core/index.html` → `index.html` + `assets/app-[hash].js`
      - `devdesk-ui`: `src/sdk/domain-sdk.ts` → 固定路径 `assets/devdesk-ui.mjs`
      - `devdesk-kit`: `src/kit/kit-main.ts` → 固定路径 `assets/devdesk-kit.mjs`
+     - `domain-sandbox`: `src/core/sandbox-entry.tsx` → 固定路径 `assets/domain-sandbox.mjs`（隔离页面可用的共享资产另列入 `sandbox-assets.json`）
    - 内置 **`core-workbench-imports`** 构建守卫插件：在 `generateBundle` 阶段遍历全部输出 Chunk 的模块清单，一旦发现包含 `../plugins/` 下的任何源码或已迁出的领域遗留模块（`src/core/App.tsx`、`src/kit/FeatureBranchQueue.tsx`、`src/kit/RepositorySettings.tsx`），立即中止构建并报错。
 2. **三份 TypeScript 配置**：
    - `web/tsconfig.json`：全量严格类型检查（`ES2022`、`moduleResolution: "bundler"`、`strict: true`、`noUnusedLocals`、`noUnusedParameters`、`noEmit: true`）。
@@ -22,7 +23,7 @@
 ### 发布打包命令（`scripts/release/package.sh`）
 
 ```bash
-# 打包正式 Web Core 静态站点与 SDK 类型/Schema（输出 dist/devdesk-core-web-0.6.0.tar.gz）
+# 打包正式 Web Core 静态站点与 SDK 类型/Schema（输出 dist/devdesk-core-web-<版本>.tar.gz）
 ./scripts/release/package.sh web
 
 # 打包独立领域开发 SDK（含 CLI、Worker 引导、Vite/ESLint 配置、.d.ts、Schemas、kernel/core 与 engineering 目录）
@@ -44,13 +45,15 @@
 2. **领域插件前端 ESLint 守卫（`sdk/domain/eslint.mjs`）**：
    - 领域工程使用 `createDomainEslintConfig`：禁止导入 `**/web/src/**` 与 `**/web/dist/**`；**全局与 `window.*` 均禁止直接调用 `fetch`、`EventSource`、`location`、`history`**（强制走 `useDomain()`）；并对入口文件 `entry.tsx` 将 `react-refresh/only-export-components` 提升为 `error`（确保每个导出都是 React 组件）。
 3. **跨仓库物理 Import 边界检查（`scripts/check/check-web-boundaries.mjs`）**：
-   - 使用 TypeScript 编译器 `preProcessFile` 扫描所有静态 `import`、重导出、`require` 与动态 `import()`，核对两条硬边界：
+   - 使用 TypeScript 编译器 `preProcessFile` 扫描所有静态 `import`、重导出、`require` 与动态 `import()`，核对四条硬边界：
      - `core-to-domain`：`web/src` 不得引用 `plugins/`
-     - `domain-to-core`：`plugins/*/web` 不得引用 `web/src` 或 `web/dist`
-   - 历史豁免清单保存在 `scripts/check/web-boundaries.json`，当前两侧违例均为 **零（`[]` / `[]`）**，任何新增越界导入都会立刻令检查失败。
+     - `domain-to-core`：`plugins/*` 不得引用 `web/src` 或 `web/dist`
+     - `L2-to-L3`：`plugins/*/runtime` 不得引用领域包的 `web/`、`ui/` 或 `web.mjs`
+     - `L3-to-L2`：`plugins/*` 的 `web/`、`ui/` 和 `web.mjs` 不得引用 `runtime/`
+   - 历史豁免清单保存在 `scripts/check/web-boundaries.json`，当前四项均为**空**，任何新增越界导入都会立刻令检查失败。
    - `web/src/core/`、`kit/` 和 `sdk/` 禁止工程专用词汇及工程 RPC 名称。与特定领域相关的 Markdown 转换由领域插件传入 `remarkPlugins`。
 4. **全仓库风格门禁脚本（`./scripts/check/check-style.sh`）**：
-   - 依次执行 `cargo fmt --check`、Web Core 与两套内置插件的 `lint` 与 `typecheck`、Prettier `format:check`、`npm --prefix web run build` 以及 `cargo clippy -- -D warnings`。
+   - 依次执行 `cargo fmt --check`、Web Core 与 `plugins/software-development/web` 的 `lint` 与 `typecheck`、Prettier `format:check`、`npm --prefix web run build` 以及 `cargo clippy --workspace --all-targets --locked -- -D warnings`。
 
 ---
 
@@ -92,7 +95,7 @@
 响应式断点（定义于 `web/src/core/style.css`）：
 - **大屏扩展**：`@media (min-width: 1500px)`
 - **中等桌面收窄**：`max-width: 1100px`、`1000px`
-- **平板与单栏折叠**：`max-width: 760px`、`700px`
+- **平板与单栏折叠**：`max-width: 850px`、`760px`、`700px`
 - **紧凑窄屏**：`max-width: 650px`、`600px`
 
 ---
