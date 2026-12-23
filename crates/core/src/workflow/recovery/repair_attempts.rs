@@ -366,6 +366,18 @@ impl Engine {
                     "reason":error.message
                 }));
             }
+            // A check that broke down says nothing about the Agent. What the Agent really
+            // called still shows whether it may start over, and checking again only reads.
+            if !transient
+                && attempts <= retry_limit.max(1)
+                && self.unresolved_agent_may_start_over(commit, resources)?
+            {
+                return Ok(json!({
+                    "status":"needs_manager","kind":"reconciliation","human_required":false,
+                    "operation":"workflow.step.retry","attempts":attempts,"error":data["error"],
+                    "reason":"上次核对没有完成，原执行没有外部影响，可以重试此步骤"
+                }));
+            }
         }
         Ok(match data["status"].as_str() {
             Some("prepared" | "inspecting" | "retry_ready") => json!({

@@ -10245,6 +10245,17 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
 
 #[test]
 fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
+    the_manager_retries_an_unknown_worker_failure(false);
+}
+
+/// The first check failed through an error of the platform itself. That says nothing about
+/// what the Agent did, so the manager may have it checked again.
+#[test]
+fn a_check_that_failed_by_itself_does_not_take_the_retry_from_the_manager() {
+    the_manager_retries_an_unknown_worker_failure(true);
+}
+
+fn the_manager_retries_an_unknown_worker_failure(earlier_check_failed: bool) {
     const MANAGER_ROLE: &str = "software-development.role-team-manager:2";
     const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:13";
     let dir = tempfile::tempdir().unwrap();
@@ -10275,6 +10286,31 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
     })).unwrap();
     let root = run["id"].as_str().unwrap();
     drive_platform_fixture(&e, 8);
+    if earlier_check_failed {
+        let stopped = instance(&e, &run["id"]);
+        command(
+            &e,
+            "workflow.execution.reconcile",
+            Some(root),
+            json!({"execution_id":stopped["steps"][0]["id"],"resolution":"inspect"}),
+        )
+        .unwrap();
+        e.store
+            .seed_fixture_state(None, &mut |state| {
+                let check = state
+                    .governance
+                    .iter_mut()
+                    .find(|row| row.r#type == "workflow_reconciliation")
+                    .unwrap();
+                check.data["status"] = json!("unresolved");
+                check.data["error"] =
+                    json!({"code":"blocked","message":"冻结权限资产版本无法还原"});
+                check.revision += 1;
+                check.content_hash = content_digest(&check.refs, &check.data);
+                Ok(Value::Null)
+            })
+            .unwrap();
+    }
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
     let step = &view["steps"][0];
     let execution = &step["execution"]["id"];
