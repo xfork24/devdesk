@@ -16,6 +16,8 @@ use std::{
 
 #[path = "material_delegate.rs"]
 mod material_delegate;
+#[path = "material_operations.rs"]
+pub(crate) mod material_operations;
 #[path = "material_v4.rs"]
 mod material_v4;
 #[path = "ocr_policy.rs"]
@@ -632,24 +634,9 @@ fn process_scoped(
     let operation = params["operation"]
         .as_str()
         .ok_or_else(|| err("invalid_params", "需要材料操作"))?;
-    let (minimum, maximum, extension) = match operation {
-        "recognize" => (1, usize::MAX, None),
-        "inspect" | "preview" | "render" => (1, 8, None),
-        "layout" | "extract" | "workbook_read" | "image_info" | "pdf_read" | "sheet_read"
-        | "word_read" => (1, 1, None),
-        "ocr_options" | "document_capabilities" => (0, 0, None),
-        "workbook" => (0, 0, Some(".xlsx")),
-        "pdf_merge" => (2, 8, Some(".pdf")),
-        "pdf_render" | "image_transform" => (1, 1, Some(".png")),
-        "word_write" => (0, 1, Some(".docx")),
-        "sheet_write" => (0, 1, Some(".xlsx")),
-        _ => return Err(err("invalid_params", "未知材料操作")),
-    };
-    let raw = params["materials"]
-        .as_array()
-        .filter(|items| (minimum..=maximum).contains(&items.len()))
-        .ok_or_else(|| err("invalid_params", "材料数量超出此操作的范围"))?;
-    parameters_given(operation, params)?;
+    material_operations::admit(operation, params)?;
+    let extension = material_operations::produces(operation);
+    let raw = params["materials"].as_array().into_iter().flatten();
     require(
         params.get("ocr").is_none() || operation == "recognize",
         "仅识别操作可选择 OCR 配置",
@@ -666,7 +653,7 @@ fn process_scoped(
         "校准须指定 OCR 方案",
     )?;
     require(params.get("_evidence").is_none(), "不可直接传入识别回执")?;
-    let refs = raw.iter().map(|item| {
+    let refs = raw.map(|item| {
         // For inspection a model can use the exact immutable identity without
         // transcribing media types, purposes and sizes from an earlier turn.
         // Never silently repair conflicting fields in a supplied full pin.
@@ -800,7 +787,7 @@ fn process_scoped(
                         && !name.contains(['/', '\\'])
                         && !name.chars().any(char::is_control)
                 })
-                .ok_or_else(|| err("invalid_params", format!("输出需要安全的 {ext} 文件名")))?,
+                .ok_or_else(|| err("invalid_params", format!("参数 filename 须是以 {ext} 结尾的文件名，不超过 128 字节，不含路径和控制字符")))?,
         )
     } else {
         None
@@ -977,36 +964,6 @@ fn process_scoped(
         ),
         Err(error) => Err(error),
     }
-}
-
-/// Refuses an operation that lacks what it works from, naming the parameter
-/// and, for a caller that only wanted to look at the file, what does that.
-fn parameters_given(operation: &str, params: &Value) -> Result<()> {
-    let (needed, purpose): (&[&str], &str) = match operation {
-        "preview" | "render" => (
-            &["plan", "day"],
-            "它按报表规则计算，不用来查看原件：核对原件用 inspect，图片尺寸用 image_info，读取文字用 recognize",
-        ),
-        "layout" | "extract" => (
-            &["document"],
-            "它按 document 里的模板或字段定位内容，依据是先前的识别回执",
-        ),
-        "word_write" | "sheet_write" => (&["document"], "它按 document 的内容生成文件"),
-        "workbook" => (&["workbook"], "它按 workbook 的内容生成工作簿"),
-        _ => return Ok(()),
-    };
-    let missing: Vec<&str> = needed
-        .iter()
-        .copied()
-        .filter(|name| params.get(*name).is_none_or(Value::is_null))
-        .collect();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    Err(err(
-        "invalid_params",
-        format!("{operation} 缺少参数 {}。{purpose}", missing.join("、")),
-    ))
 }
 
 /// Whether a metered provider may have received a request. Only the processor can rule it out.

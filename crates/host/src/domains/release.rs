@@ -134,7 +134,7 @@ pub(in crate::domains) mod acceptance_criteria;
 pub(in crate::domains) mod addenda;
 mod batches;
 mod candidates;
-mod case_files;
+pub(in crate::domains) mod case_files;
 mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
@@ -808,7 +808,7 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                 // The implementer runs the same cases: the files they submit
                 // travel with the contract, read once from the sealed materials.
                 if criteria["verification"].is_object() {
-                    criteria["verification"] = case_files::resolve(
+                    criteria["verification"] = case_files::resolve_public(
                         engine,
                         &h.instance.project_id,
                         &criteria["verification"],

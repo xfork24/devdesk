@@ -136,6 +136,53 @@ pub(super) fn check(definition: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The files the first order brings that the implementing side may have. One
+/// that a hold-out case submits stays with the delegating side, unless a
+/// public case submits it as well.
+pub(in crate::domains) fn first_files(verification: &Value) -> impl Iterator<Item = &Value> {
+    let submitted = |holdout: bool| -> Vec<&Value> {
+        verification["cases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|case| (case["kind"] == "holdout") == holdout)
+            .flat_map(|case| case["files"].as_array().into_iter().flatten())
+            .map(|file| &file["sha256"])
+            .collect()
+    };
+    let (kept, public) = (submitted(true), submitted(false));
+    verification["first"]["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(move |file| !kept.contains(&&file["sha256"]) || public.contains(&&file["sha256"]))
+}
+
+/// The cases and the first order as they may leave the source project: nothing
+/// sealed for a hold-out is among their files.
+pub(super) fn resolve_public(
+    engine: &Engine,
+    project: &str,
+    verification: &Value,
+) -> Result<Value> {
+    for (label, case) in cases(verification) {
+        for file in case["files"].as_array().into_iter().flatten() {
+            // `resolve` answers for a file that carries its content or no id.
+            let Some(id) = file["material_id"].as_str() else {
+                continue;
+            };
+            require(
+                !engine
+                    .describe_material(project, id)?
+                    .purpose
+                    .starts_with("holdout:"),
+                format!("验收用例 {label} 不能使用留验材料"),
+            )?;
+        }
+    }
+    resolve(engine, project, verification)
+}
+
 /// The cases with their files read from the project's sealed materials, in the
 /// form the SDK trial runner uploads (`name`, `sha256`, `content_base64`).
 pub(super) fn resolve(engine: &Engine, project: &str, verification: &Value) -> Result<Value> {
@@ -273,5 +320,54 @@ mod tests {
             json!({"name":"a.png","sha256":"aa"})
         );
         assert!(!stored.to_string().contains("content_base64"));
+    }
+
+    #[test]
+    fn a_file_sealed_for_the_hold_out_never_leaves_the_source_project() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = crate::workspace::Workspace::open_with_adapters(
+            root.path(),
+            crate::test_runtime::adapters(),
+        )
+        .unwrap();
+        let project = workspace
+            .dispatch(
+                "project.create",
+                json!({"command_id":devdesk_core::id(),"payload":{"title":"cases"}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let engine = workspace.project_engine(Some(&project)).unwrap();
+        let file = |purpose: &str| {
+            let sealed = engine
+                .seal_material(&project, "a.txt", purpose, purpose.as_bytes())
+                .unwrap();
+            json!({"material_id":sealed.material_id,"name":"a.txt","sha256":sealed.sha256})
+        };
+        let (open, kept) = (file("reference"), file("holdout:input"));
+        let resolve = |case: &Value, first: &Value| {
+            let verification =
+                json!({"cases":[{"kind":"positive","files":[case]}],"first":{"files":[first]}});
+            resolve_public(&engine, &project, &verification)
+        };
+        let resolved = resolve(&open, &open).unwrap();
+        assert_eq!(
+            resolved["first"]["files"][0]["content_base64"],
+            STANDARD.encode("reference")
+        );
+        // What already carries its content is left as it is.
+        assert_eq!(
+            resolve_public(&engine, &project, &resolved).unwrap(),
+            resolved
+        );
+        for (case, first, label) in [(&open, &kept, "first"), (&kept, &open, "cases[0]")] {
+            let message = resolve(case, first).unwrap_err().message;
+            assert!(
+                message.contains(label) && message.contains("留验"),
+                "{message}"
+            );
+        }
     }
 }

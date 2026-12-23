@@ -19,10 +19,14 @@ mod idp;
 mod idp_tests;
 mod offers;
 mod openapi;
+pub(crate) mod page_data;
 pub(crate) mod pilot_run;
 mod problem;
 mod purge;
 pub(crate) use purge::purge;
+mod receipts;
+#[cfg(test)]
+pub(crate) use receipts::misfits;
 mod registry;
 pub(crate) mod release;
 mod requests;

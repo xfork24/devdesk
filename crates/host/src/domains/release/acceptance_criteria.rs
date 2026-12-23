@@ -5,7 +5,9 @@
 //! implementing side only reads the delegation contract
 //! (`schemas/delegation-acceptance-criteria.schema.json`); it never sees H1.
 //! Rules: `docs/design/service-package-acceptance.md`.
+use super::case_files;
 use super::rules::{Rule, platform_operation};
+use crate::services::page_data;
 use devdesk_core::ports::ToolExecutor;
 use devdesk_domain::Result;
 use serde_json::{Value, json};
@@ -109,6 +111,9 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
             if let Some(policy) = object.remove("quality_policy") {
                 out["quality_policy"] = policy;
             }
+        }
+        if tests["first"]["files"].is_array() {
+            tests["first"]["files"] = case_files::first_files(plan).cloned().collect();
         }
         if let Some(cases) = tests["cases"].as_array_mut() {
             cases.retain(|case| case["kind"] != "holdout");
@@ -216,18 +221,7 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
         return Vec::new();
     }
     let schema = &contract["service_schema"];
-    let lists: Vec<(&String, &Value)> = schema["output_schema"]["properties"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(name, property)| {
-            let items = &property["items"]["properties"];
-            (property["type"] == "array"
-                && items.get("confidence").is_some()
-                && (items.get("row").is_some() || items.get("field").is_some()))
-            .then_some((name, items))
-        })
-        .collect();
+    let lists = page_data::value_lists(&schema["output_schema"]);
     let mut issues = Vec::new();
     for (name, items) in &lists {
         if !allows_null(&items["confidence"]) {
@@ -243,10 +237,7 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
             ));
         }
         if let Some(region) = items.get("box")
-            && !(region["type"] == "object"
-                && ["x", "y", "w", "h"]
-                    .iter()
-                    .all(|side| ratio(&region["properties"][side])))
+            && !page_data::drawable(region)
         {
             issues.push(format!(
                 "output_schema.{name}[].box 须为对象 {{x, y, w, h}}，四项都写 {{type: number, minimum: 0, maximum: 1}}：相对图片宽高的比例，不是像素，平台页面按比例画框；平台 recognize 回执的 rect 数组须转换"
@@ -274,14 +265,6 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
         );
     }
     issues.into_iter().map(|i| Rule::P3.issue(i)).collect()
-}
-
-/// A side of a region the page can draw: a share of the picture's width or
-/// height. An integer type or an open range signs pixels, which it cannot.
-fn ratio(side: &Value) -> bool {
-    side["type"] == "number"
-        && side["minimum"].as_f64() == Some(0.0)
-        && side["maximum"].as_f64() == Some(1.0)
 }
 
 /// Why the manifest a delivery must carry could not exist: the parts the
@@ -436,6 +419,22 @@ pub(in crate::domains) fn operations_match(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_first_order_never_names_a_file_of_the_hold_out() {
+        let file =
+            |digest: &str| json!({"material_id":digest,"name":digest,"sha256":digest.repeat(64)});
+        let h1 = json!({"blueprint":{"domain":"pkg"},"contract":{"service_schema":{}},
+            "verification":{"kind":"service","first":{"files":[file("a"),file("b"),file("c")]},
+                "cases":[{"kind":"positive","files":[file("a")]},
+                         {"kind":"holdout","files":[file("a"),file("b")]}]}});
+        let criteria = state(&h1).unwrap();
+        assert_eq!(
+            criteria["verification"]["first"]["files"],
+            json!([file("a"), file("c")])
+        );
+        assert!(!criteria.to_string().contains(&"b".repeat(64)));
+    }
+
     #[test]
     fn legacy_state_name_only_resolves_to_an_unambiguous_first_package_type() {
         let manifest = json!({"id":"pkg","declared_types":["pkg.batch:1"]});

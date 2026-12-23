@@ -2,7 +2,8 @@
 //! in one call. Only a stated call is judged: a contract that merely allows
 //! more files than one call takes can still be met in several calls.
 use super::*;
-use crate::domains::release::rules::{Rule, platform_operation};
+use crate::domains::release::rules::Rule;
+use crate::material_processor::material_operations::unaccepted_files;
 
 pub(super) fn issues(d: &Value) -> Vec<String> {
     let granted = d["contract"]["service_schema"]["materials"].as_array();
@@ -17,19 +18,9 @@ pub(super) fn issues(d: &Value) -> Vec<String> {
                 )));
                 continue;
             }
-            let range = &platform_operation(name)["files_per_call"];
-            let Some(files) = call["files_per_call"].as_u64() else {
-                continue;
-            };
-            let (min, max) = (range["min"].as_u64().unwrap_or(0), range["max"].as_u64());
-            if range.is_object() && (files < min || max.is_some_and(|max| files > max)) {
-                let allowed = max.map_or(format!("不少于 {min}"), |max| {
-                    if min == max {
-                        min.to_string()
-                    } else {
-                        format!("{min} 到 {max}")
-                    }
-                });
+            if let Some(files) = call["files_per_call"].as_u64()
+                && let Some(allowed) = unaccepted_files(name, files)
+            {
                 found.push(Rule::P2.issue(format!(
                     "{id} 写明 {name} 单次传 {files} 个文件，平台单次只接受 {allowed} 个。改成范围内的数量，并写明分几次调用"
                 )));

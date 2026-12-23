@@ -463,6 +463,8 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
         ValidationErrorKind::MinLength { limit } => {
             format!("，{location} 至少 {limit} 个字符")
         }
+        ValidationErrorKind::Minimum { limit } => format!("，{location} 不能小于 {limit}"),
+        ValidationErrorKind::Maximum { limit } => format!("，{location} 不能大于 {limit}"),
         ValidationErrorKind::MaxItems { limit } => format!("，{location} 最多 {limit} 项"),
         ValidationErrorKind::MinItems { limit } => format!("，{location} 至少 {limit} 项"),
         ValidationErrorKind::AdditionalProperties { .. } => {

@@ -1,0 +1,165 @@
+//! What one call of a material operation takes: how many files, which
+//! parameters, which kind of file it writes. `platform_operations` in
+//! `schemas/service-acceptance-rules.json` states it once. The Host refuses a
+//! call by it, the H1 checks and the document tables read it, and the SDK's
+//! local tests report the same gaps before a trial does.
+use devdesk_domain::{Result, err};
+use serde_json::Value;
+use std::sync::LazyLock;
+
+static TABLE: LazyLock<Value> = LazyLock::new(|| {
+    let mut registry: Value = serde_json::from_str(include_str!(
+        "../../../../schemas/service-acceptance-rules.json"
+    ))
+    .expect("the acceptance rule registry is valid JSON");
+    registry["platform_operations"].take()
+});
+
+/// The row of an operation, or null for a name the platform does not have.
+pub(crate) fn operation(name: &str) -> &'static Value {
+    &TABLE[name]
+}
+
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    TABLE
+        .as_object()
+        .into_iter()
+        .flat_map(|rows| rows.keys().map(String::as_str))
+}
+
+/// The extension of the file the operation writes, if it writes one.
+pub(super) fn produces(name: &str) -> Option<&'static str> {
+    operation(name)["produces"].as_str()
+}
+
+/// Why the operation does not take this many files, as "接受 2 到 8 个".
+pub(crate) fn unaccepted_files(name: &str, files: u64) -> Option<String> {
+    let range = &operation(name)["files_per_call"];
+    let (min, max) = (range["min"].as_u64()?, range["max"].as_u64());
+    if files >= min && max.is_none_or(|max| files <= max) {
+        return None;
+    }
+    Some(match max {
+        None => format!("不少于 {min}"),
+        Some(max) if max == min => min.to_string(),
+        Some(max) => format!("{min} 到 {max}"),
+    })
+}
+
+/// One required parameter as people read it: its name, or the names of which
+/// one is enough, and what it is.
+fn described(item: &Value, quote: &str) -> String {
+    let names: Vec<String> = item["any"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|name| format!("{quote}{name}{quote}"))
+        .collect();
+    let meaning = item["is"].as_str().unwrap_or_default();
+    format!("{}（{meaning}）", names.join(" 或 "))
+}
+
+fn required(name: &str) -> impl Iterator<Item = &'static Value> {
+    operation(name)["requires"].as_array().into_iter().flatten()
+}
+
+/// The cell of the document table.
+#[cfg(test)]
+pub(crate) fn required_text(name: &str) -> String {
+    let all: Vec<String> = required(name).map(|item| described(item, "`")).collect();
+    if all.is_empty() {
+        "无".to_owned()
+    } else {
+        all.join("、")
+    }
+}
+
+/// Refuses a call that does not fit the table. It names everything that is
+/// missing at once and, for a caller that only wanted to look at the file, the
+/// operations that do that.
+pub(super) fn admit(name: &str, params: &Value) -> Result<()> {
+    if operation(name).is_null() {
+        return Err(err("invalid_params", format!("未知材料操作 {name}")));
+    }
+    let files = params["materials"].as_array().ok_or_else(|| {
+        err(
+            "invalid_params",
+            "materials 须为材料引用数组，不需要文件的操作传空数组",
+        )
+    })?;
+    if let Some(accepted) = unaccepted_files(name, files.len() as u64) {
+        return Err(err(
+            "invalid_params",
+            format!(
+                "材料数量超出范围：{name} 单次接受 {accepted} 个文件，收到 {} 个",
+                files.len()
+            ),
+        ));
+    }
+    let given = |path: &str| {
+        let found = path
+            .split('.')
+            .try_fold(params, |value, key| value.get(key));
+        found.is_some_and(|value| !value.is_null())
+    };
+    let missing: Vec<String> = required(name)
+        .filter(|item| {
+            let names = item["any"].as_array().into_iter().flatten();
+            !names.filter_map(Value::as_str).any(given)
+        })
+        .map(|item| described(item, ""))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let hint = operation(name)["hint"].as_str().unwrap_or_default();
+    Err(err(
+        "invalid_params",
+        format!("{name} 缺少参数 {}。{hint}", missing.join("、")),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// The tool an Agent reads says in words which operation needs a parameter.
+    #[test]
+    fn the_tool_definition_repeats_the_table() {
+        let tool: Value = serde_json::from_str(include_str!(
+            "../../../../kernel/core/tools/builtin-tool-material-process-v4.json"
+        ))
+        .unwrap();
+        let schema = &tool["data"]["input_schema"]["properties"];
+        let offered: BTreeSet<&str> = schema["operation"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(offered, names().collect());
+        let mut stated = 0;
+        for (parameter, property) in schema.as_object().unwrap() {
+            let text = property["description"].as_str().unwrap_or_default();
+            let Some(sentence) = text.split('。').find_map(|part| part.strip_suffix(" 必填"))
+            else {
+                continue;
+            };
+            stated += 1;
+            let said: BTreeSet<&str> = sentence.split(['、', '和']).map(str::trim).collect();
+            let needed: BTreeSet<&str> = names()
+                .filter(|name| {
+                    required(name).any(|item| {
+                        let mut paths = item["any"].as_array().unwrap().iter();
+                        paths
+                            .all(|path| path.as_str().unwrap().split('.').next() == Some(parameter))
+                    })
+                })
+                .collect();
+            assert_eq!(said, needed, "{parameter}");
+        }
+        assert_eq!(stated, 4);
+    }
+}

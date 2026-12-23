@@ -3,7 +3,7 @@
 //! An operation only selects capabilities declared by the installed package.
 //! The resolved call still passes through ordinary session admission, bridge
 //! authority, version checks, operator confirmation and command receipts.
-use super::{App, DomainPackages, Result, Value, denied, invalid, json, require, text};
+use super::{App, DomainPackages, Result, Value, denied, invalid, json, receipts, require, text};
 use crate::{domain_sandbox, domains, workspace::RequestOrigin};
 use devdesk_core::rpc_contracts::{Access, contract};
 
@@ -186,7 +186,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             params["data"] = effect["data"].clone();
             require(params["data"].is_object(), "接单需要业务内容")?;
             let entity = domains::dispatch(app, target, params, origin)?;
-            Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
+            Ok(receipts::entity(&entity))
         }
         (Some("start"), "domain.workflow.start") => {
             domains::preflight::admit(&w, &domains::preflight::Local, &submitted)?;
@@ -247,9 +247,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             if let Some(root) = result["execution_id"].as_str() {
                 super::approval::ensure(&w, request, root)?;
             }
-            Ok(
-                json!({"execution_id":result["execution_id"],"entity_id":id,"planning":result["planning"]}),
-            )
+            Ok(receipts::started(&result, id))
         }
         (Some("status"), "query.domain.extension_targets") => {
             let input = &request["input"];
@@ -313,7 +311,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
             params["data"] = effect["data"].clone();
             let entity = domains::dispatch(app, target, params, origin)?;
-            Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
+            Ok(receipts::entity(&entity))
         }
         // Cross-request service state: one entity of the package's own type per
         // service-chosen key, read and written with optimistic revisions.
@@ -326,9 +324,9 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                         found["type_ref"] == op["fixed"]["type_ref"],
                         "服务状态的对象类型与声明不符",
                     )?;
-                    Ok(json!({"key":key,"revision":found["revision"],"data":found["data"]}))
+                    Ok(receipts::state(&key, Some(&found)))
                 }
-                Err(e) if e.code == "not_found" => Ok(json!({"key":key,"revision":0,"data":null})),
+                Err(e) if e.code == "not_found" => Ok(receipts::state(&key, None)),
                 Err(e) => Err(e),
             }
         }
@@ -343,40 +341,10 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
             params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
             params["data"] = effect["data"].clone();
             require(params["data"].is_object(), "服务状态需要对象内容")?;
-            state_write_receipt(&key, effect, domains::dispatch(app, target, params, origin))
+            receipts::state_written(&key, effect, domains::dispatch(app, target, params, origin))
         }
         _ => Err(denied()),
     }
-}
-
-// A missed compare-and-set needs a fresh read, not a replay of the stale
-// write. Only return a conflict to handlers that explicitly handle it.
-fn state_write_receipt(key: &str, effect: &Value, result: Result<Value>) -> Result<Value> {
-    match result {
-        Ok(written) => Ok(json!({"key":key,"revision":written["revision"]})),
-        Err(e) if effect["on_conflict"] == "receipt" && e.code == "revision_conflict" => {
-            Ok(json!({"key":key,"conflict":true}))
-        }
-        Err(e) => Err(e),
-    }
-}
-
-#[test]
-fn conflict_receipts_are_opt_in_and_never_report_a_write() {
-    let effect = json!({"on_conflict":"receipt"});
-    let failed = |code| Err(super::err(code, "write failed"));
-    assert_eq!(
-        state_write_receipt("k", &effect, failed("revision_conflict")).unwrap(),
-        json!({"key":"k","conflict":true})
-    );
-    assert!(state_write_receipt("k", &Value::Null, failed("revision_conflict")).is_err());
-    for code in ["permission_denied", "storage_busy", "receipt_unknown"] {
-        assert!(state_write_receipt("k", &effect, failed(code)).is_err());
-    }
-    assert_eq!(
-        state_write_receipt("k", &effect, Ok(json!({"revision":3}))).unwrap(),
-        json!({"key":"k","revision":3})
-    );
 }
 
 /// The entity that holds a service's state under `effect.key`: derived from
@@ -446,6 +414,13 @@ mod tests {
             "outputs":{"o":{"execution_id":"a","value":{"text":"signed"}}}});
         let approved = approved_output(&view, &selector).unwrap();
         assert_eq!(approved["delivery"]["text"], "signed");
+        for receipt in [&approved, &json!({"status":"running"})] {
+            let shape = "status query.workflow_instance";
+            assert_eq!(
+                receipts::misfits("business", shape, receipt, &["status"]),
+                Vec::<String>::new()
+            );
+        }
         view["completion_status"]["b"]["confirmation"]["input_digest"] = json!("stale");
         assert!(approved_output(&view, &selector).unwrap()["delivery"].is_null());
     }
