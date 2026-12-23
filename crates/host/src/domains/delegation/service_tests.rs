@@ -59,3 +59,91 @@ fn public_question_excludes_private_summary_and_matches_only_one_exact_fact() {
         assert!(service_question(&t).is_none());
     }
 }
+
+const TICKET: &str = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3";
+const SERVICE: &str = "software-development.package-delivery";
+
+/// One offered ticket in a real project store, as the requester's service finds it.
+fn offered(deadline: Value) -> (tempfile::TempDir, Arc<Workspace>, Arc<Engine>) {
+    let root = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let source = w
+        .dispatch(
+            "project.create",
+            json!({"project_id":null,"command_id":devdesk_core::id(),"target":null,"payload":{"title":"source"}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let engine = w.project_engine(Some(&source)).unwrap();
+    let ticket = json!({"id":TICKET,"source":source,"root":"root","status":"offered","source_basis":null,
+        "service_origin":null,"deadline":deadline,"events":[{"status":"offered","at":0}],
+        "request":{"destination":"engineering","entry":handoff::SERVICE_ENTRY,"request_key":"demo",
+            "revision":1,"data":{"service":SERVICE}}});
+    let gate = json!({"latest_by_key":{"demo":{"id":TICKET,"revision":1}},"pending":[TICKET]});
+    for (key, value) in [
+        (format!("out:{TICKET}"), ticket),
+        ("root:root".to_owned(), gate),
+    ] {
+        engine
+            .store
+            .extension_state_put(ledger::NAMESPACE, &key, Some(0), &value)
+            .unwrap();
+    }
+    (root, w, engine)
+}
+
+fn check(engine: &Engine) -> Result<()> {
+    check_service_ticket(
+        engine,
+        "root",
+        TICKET,
+        "engineering",
+        handoff::SERVICE_ENTRY,
+        SERVICE,
+        &json!({"request_key":"demo","request_revision":1}),
+    )
+}
+
+#[test]
+fn a_ticket_without_a_stated_deadline_can_be_picked_up_by_its_service() {
+    for (deadline, open) in [
+        (Value::Null, true),
+        (json!(now() + 60_000), true),
+        (json!(now() - 1), false),
+    ] {
+        let (_root, _w, engine) = offered(deadline.clone());
+        assert_eq!(check(&engine).is_ok(), open, "deadline {deadline}");
+    }
+}
+
+#[test]
+fn a_question_on_a_ticket_without_a_stated_deadline_can_be_answered() {
+    for (deadline, open) in [(Value::Null, true), (json!(now() - 1), false)] {
+        let (_root, w, engine) = offered(deadline.clone());
+        let row = ledger::item(&engine, &format!("out:{TICKET}")).unwrap();
+        ledger::update(
+            &engine,
+            &row,
+            "waiting_input",
+            json!({"question":{"id":"question-one","text":"Time zone?"}}),
+        )
+        .unwrap();
+        // No recipient takes part, so delivery goes no further than the recorded answer.
+        let _ = service_answer(
+            &w,
+            &engine,
+            "root",
+            TICKET,
+            "question-one",
+            "requester",
+            &json!({"input":"UTC+8"}),
+        );
+        let status = ledger::item(&engine, &format!("out:{TICKET}"))
+            .unwrap()
+            .value["status"]
+            .clone();
+        assert_eq!(status == "answer_pending", open, "deadline {deadline}");
+    }
+}

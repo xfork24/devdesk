@@ -63,7 +63,7 @@ pub(crate) fn check_service_ticket(
                 t["status"].as_str(),
                 Some("rejected" | "cancelled" | "cancelling" | "expired")
             )
-            && t["deadline"].as_u64().is_some_and(|v| v > now()),
+            && ledger::within_deadline(t, now()),
         "原票已失效或被替代",
     )
 }
@@ -217,7 +217,7 @@ pub(crate) fn service_answer(
     require(
         t["question"]["id"] == question_id
             && t["rejected_answer"] != response
-            && t["deadline"].as_u64().is_some_and(|d| d > now()),
+            && ledger::within_deadline(t, now()),
         "当前追问已变化或已拒绝该答复",
     )?;
     if intent == "change_requirements" {
