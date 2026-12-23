@@ -213,16 +213,11 @@ impl WorkflowCommit<'_> {
             match extension.preserve_interrupted_workspace(self, resources, &session, turn) {
                 Ok(None) => {}
                 Ok(kept) => return Ok(Some(kept)),
-                // The files cannot be carried over as they are; that needs a decision.
-                Err(error)
-                    if matches!(
-                        error.code.as_str(),
-                        "workspace_recovery_required" | "blocked" | "git"
-                    ) =>
-                {
-                    return Ok(None);
+                Err(error) if error.code == "storage" || error.retryable_conflict() => {
+                    return Err(error);
                 }
-                Err(error) => return Err(error),
+                // The files cannot be carried over as they are; that needs a decision.
+                Err(_) => return Ok(None),
             }
         }
         Ok(None)

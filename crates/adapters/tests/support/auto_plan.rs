@@ -503,7 +503,7 @@ fn t10_receipt_opens_two_branches_and_join_without_repeating_the_probe() {
     dispatch.unwrap();
     e.drive_platform_tools().unwrap();
     e.evaluate_workflows().unwrap();
-    accept(&e, root, "discover");
+    // Its rules hold, so the platform accepted it already.
     let before = runtime(&e, root)["runtime"].clone();
     let proof = &before["steps"][0];
     assert_eq!(proof["status"], "completed");

@@ -256,8 +256,9 @@ pub enum WorkflowActor {
     Segment {
         authorization_id: Id,
     },
-    /// Kernel observation/continuation metadata. This origin cannot sign a
-    /// business decision or invoke public workflow controls.
+    /// Kernel observation/continuation metadata. This origin cannot sign a business decision
+    /// or invoke public workflow controls. The one result it accepts is that of a step the
+    /// platform ran itself, once the rules the step declares hold.
     Coordinator {
         source_id: Id,
     },

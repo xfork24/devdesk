@@ -189,6 +189,8 @@ mod platform_reads;
 #[path = "platform/workflow_lint.rs"]
 mod workflow_lint;
 pub use workflow_lint::workflow_lint_schema;
+#[path = "workflow/execution/platform_acceptance.rs"]
+mod platform_acceptance;
 #[path = "platform/platform_reconciliation.rs"]
 mod platform_reconciliation;
 #[path = "platform/platform_replies.rs"]

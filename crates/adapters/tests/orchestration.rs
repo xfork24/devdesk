@@ -33,6 +33,8 @@ mod manager_corrections;
 mod manager_replay;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
+#[path = "support/platform_acceptance.rs"]
+mod platform_acceptance;
 #[path = "support/provider_waits.rs"]
 mod provider_waits;
 #[path = "support/review_fields.rs"]

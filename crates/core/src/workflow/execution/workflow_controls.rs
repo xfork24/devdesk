@@ -295,6 +295,36 @@ impl Engine {
         Ok(json!({"id":root.record.id,"accepted":true,"control_version":next.control_version}))
     }
 
+    /// Completes a step on its result once every rule of the step holds, and records who
+    /// decided it: the actor of this commit.
+    pub(crate) fn accept_result(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        facts: &WorkflowFacts,
+        reason: &str,
+    ) -> Result<(StepExecution, Id)> {
+        commit.require_acceptance(resources, facts)?;
+        let (wait_reads, wait_changes) = self.resume_native_workflow_wait(&resources.execution)?;
+        commit.witness(wait_reads.versions().iter().cloned())?;
+        for change in wait_changes {
+            commit.change(change)?;
+        }
+        let mut next = resources.execution.clone();
+        next.status = StepExecutionStatus::Completed;
+        // Also settle legacy reconciled results whose positive
+        // outputs were admitted without clearing the old failure.
+        if let Some(failure) = next.failure.take()
+            && next.reason == failure.message
+        {
+            next.reason = "已接纳原执行结果".into();
+        }
+        commit.step(resources, &mut next)?;
+        let decision = commit.decision(root, Some(&resources.execution), "accept", reason)?;
+        Ok((next, decision))
+    }
+
     fn prepare_step_control(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -356,24 +386,8 @@ impl Engine {
                 "already_confirmed":true,"confirmation_id":existing["id"]}));
         }
         if method == "workflow.step.accept" {
-            commit.require_acceptance(&resources, &facts.facts)?;
-            let (wait_reads, wait_changes) =
-                self.resume_native_workflow_wait(&resources.execution)?;
-            commit.witness(wait_reads.versions().iter().cloned())?;
-            for change in wait_changes {
-                commit.change(change)?;
-            }
-            let mut next = resources.execution.clone();
-            next.status = StepExecutionStatus::Completed;
-            // Also settle legacy reconciled results whose positive
-            // outputs were admitted without clearing the old failure.
-            if let Some(failure) = next.failure.take()
-                && next.reason == failure.message
-            {
-                next.reason = "已接纳原执行结果".into();
-            }
-            commit.step(&resources, &mut next)?;
-            let decision = commit.decision(root, Some(&resources.execution), "accept", reason)?;
+            let (next, decision) =
+                self.accept_result(commit, root, &resources, &facts.facts, reason)?;
             Ok(
                 json!({"id":root.record.id,"execution":next,"decision_id":decision,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version}),
             )

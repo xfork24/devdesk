@@ -582,6 +582,10 @@ impl Engine {
                 .as_str()
                 .unwrap_or("workflow.step.dispatch"),
         )?;
-        commit.finish(fingerprint,json!({"id":root.record.id,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version}))
+        let result = commit.finish(fingerprint,json!({"id":root.record.id,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version}))?;
+        if next.status == StepExecutionStatus::AwaitingAcceptance {
+            self.accept_platform_result(&root.record.id, &next.id);
+        }
+        Ok(result)
     }
 }

@@ -1069,6 +1069,11 @@ impl Engine {
                             .insert(key.clone(), id.clone());
                         let resources = root.step(self, id)?;
                         self.native_workflow_step_observation(&root, &resources)?;
+                        if resources.execution.status == StepExecutionStatus::Running
+                            && resources.execution.turn_id.is_none()
+                        {
+                            self.accept_platform_result(&root.record.id, id);
+                        }
                     }
                     // Observations above may have changed these very steps.
                     // Do not feed our own pre-commit view into completion hints.
