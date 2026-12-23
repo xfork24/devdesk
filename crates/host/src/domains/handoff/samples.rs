@@ -1,13 +1,14 @@
-//! The public samples of a signed contract, inside the implementing project.
+//! The public samples and the first order's files of a signed contract, inside the implementing project.
 //! The contract's cases carry their files for the trial, but an implementer who
 //! cannot open them can only guess whatever has to be read off the original.
 use super::*;
+use crate::domains::release::case_files;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_domain::MaterialRef;
 
-pub(super) const USE: &str = "materials 是公开验收用例的原件，已放入本项目，把引用原样传给 material.process 即可读取。区域位置、版式、格式等要对着原件才能确定的值，写进代码前先实测：inspect 返回识别到的文字和像素位置，image_info 返回图片宽高，recognize 按候选区域试读，结果应与用例的预期一致。不要凭文字描述估计。留验材料不在其中，也不能索取。";
+pub(super) const USE: &str = "materials 是公开验收用例和首单的原件，已放入本项目，把引用原样传给 material.process 即可读取。区域位置、版式、格式等要对着原件才能确定的值，写进代码前先实测：inspect 返回识别到的文字和像素位置，image_info 返回图片宽高，recognize 按候选区域试读，结果应与用例的预期一致。不要凭文字描述估计。留验材料不在其中，也不能索取。";
 
-/// The files of the public cases, sealed once per project and content. Sealing
+/// The files of the public cases and of the first order, sealed once per project and content. Sealing
 /// the same file again returns the same reference. A hold-out never gets here.
 pub(super) fn placed(engine: &Engine, ticket: &Value) -> Result<Vec<MaterialRef>> {
     let tests = &ticket["source_basis"]["acceptance_criteria"]["verification"];
@@ -20,6 +21,7 @@ pub(super) fn placed(engine: &Engine, ticket: &Value) -> Result<Vec<MaterialRef>
         .iter()
         .filter(|case| case["kind"] != "holdout")
         .flat_map(|case| case["files"].as_array().into_iter().flatten())
+        .chain(case_files::first_files(tests))
     {
         let (Some(name), Some(content)) = (file["name"].as_str(), file["content_base64"].as_str())
         else {
@@ -90,6 +92,20 @@ mod tests {
         // Every step start asks again and gets the same reference.
         assert_eq!(placed(&engine, &shared).unwrap(), first);
         assert!(placed(&engine, &ticket(Value::Null)).unwrap().is_empty());
+        // A file only the first order brings is placed like a sample; one that a
+        // public case already brought is not placed twice, a hold-out's never.
+        let secret = file("secret.csv", "k,v\n3,4\n");
+        let mut ordered = ticket(json!([
+            {"kind":"positive","files":[public]},
+            {"kind":"holdout","files":[secret]}]));
+        ordered["source_basis"]["acceptance_criteria"]["verification"]["first"] =
+            json!({"files":[public, file("order.csv", "x,y\n5,6\n"), secret]});
+        let names: Vec<_> = placed(&engine, &ordered)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(names, ["a.csv", "order.csv"]);
         let mut damaged = file("a.csv", "x\n");
         damaged["sha256"] = json!("0".repeat(64));
         assert!(

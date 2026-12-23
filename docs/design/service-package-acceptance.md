@@ -25,6 +25,7 @@
 
 - 委托发起时，委托方按 H1 已签定义（含已返回的公开复测样例）写一次，存进委托的 `source_basis.acceptance_criteria`。委托发起后任何一方都不能改，也不重算。格式见 `schemas/delegation-acceptance-criteria.schema.json`。
 - 实施方在任务说明的 `facts.acceptance_criteria` 里看到它。委托里没有验收标准时，实施方拒绝受理，委托方不构建。
+- 公开用例和首单 `first` 的文件随验收标准一起交付，并放进实施方项目，供实施方打开原件。首单里属于留验用例、又没有公开用例提交的文件不写进验收标准，也不放进项目。
 - 内容只有已签的东西：
 
 <!-- rules-delivery:begin -->

@@ -5,6 +5,7 @@
 //! implementing side only reads the delegation contract
 //! (`schemas/delegation-acceptance-criteria.schema.json`); it never sees H1.
 //! Rules: `docs/design/service-package-acceptance.md`.
+use super::case_files;
 use super::rules::{Rule, platform_operation};
 use crate::services::page_data;
 use devdesk_core::ports::ToolExecutor;
@@ -110,6 +111,9 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
             if let Some(policy) = object.remove("quality_policy") {
                 out["quality_policy"] = policy;
             }
+        }
+        if tests["first"]["files"].is_array() {
+            tests["first"]["files"] = case_files::first_files(plan).cloned().collect();
         }
         if let Some(cases) = tests["cases"].as_array_mut() {
             cases.retain(|case| case["kind"] != "holdout");
@@ -415,6 +419,22 @@ pub(in crate::domains) fn operations_match(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_first_order_never_names_a_file_of_the_hold_out() {
+        let file =
+            |digest: &str| json!({"material_id":digest,"name":digest,"sha256":digest.repeat(64)});
+        let h1 = json!({"blueprint":{"domain":"pkg"},"contract":{"service_schema":{}},
+            "verification":{"kind":"service","first":{"files":[file("a"),file("b"),file("c")]},
+                "cases":[{"kind":"positive","files":[file("a")]},
+                         {"kind":"holdout","files":[file("a"),file("b")]}]}});
+        let criteria = state(&h1).unwrap();
+        assert_eq!(
+            criteria["verification"]["first"]["files"],
+            json!([file("a"), file("c")])
+        );
+        assert!(!criteria.to_string().contains(&"b".repeat(64)));
+    }
+
     #[test]
     fn legacy_state_name_only_resolves_to_an_unambiguous_first_package_type() {
         let manifest = json!({"id":"pkg","declared_types":["pkg.batch:1"]});
