@@ -107,11 +107,15 @@ fn workflow_lint_advertises_only_the_frozen_draft_contract_to_pi_and_dsh() {
                 .contains("delivery_ref")
         );
         let schema = &tool["inputSchema"];
-        assert_eq!(schema["required"], json!(["delivery_ref", "value"]));
+        // A whole draft, or edits of the one already checked: which of the two is the
+        // handler's to refuse, since providers do not take a top-level alternative.
+        assert_eq!(schema["required"], json!(["delivery_ref"]));
         assert!(schema.get("oneOf").is_none());
-        assert_eq!(schema["properties"].as_object().unwrap().len(), 2);
+        assert_eq!(schema["properties"].as_object().unwrap().len(), 3);
         assert_eq!(schema["additionalProperties"], false);
-        assert!(schema["properties"]["value"]["description"].is_string());
+        for given in ["value", "edits"] {
+            assert!(schema["properties"][given]["description"].is_string());
+        }
         for role in [WorkType::Orchestration, WorkType::Discussion] {
             binding.work_type = role;
             assert_eq!(
