@@ -458,12 +458,24 @@ impl Engine {
                 .map_err(|error| err("storage", error.to_string()))?;
                 let current = one(self.store.as_ref(), "workflow_turn_observation", &tid)?;
                 let calls = one(self.store.as_ref(), "step_platform_calls", &next.id)?;
-                commit.witness([version(&selected), version(&current), version(&calls)])?;
+                let made = one(self.store.as_ref(), "step_platform_effects", &next.id)?;
+                commit.witness([
+                    version(&selected),
+                    version(&current),
+                    version(&calls),
+                    version(&made),
+                ])?;
                 require(
                     !cancelled
                         && current.value.as_ref() == Some(&observation)
                         && is_original_agent_turn(resources, &observation)
-                        && can_restart_interrupted_agent(&session, &observation, &calls, attempt)
+                        && can_restart_interrupted_agent(
+                            &session,
+                            &observation,
+                            &calls,
+                            &made,
+                            attempt,
+                        )
                         && (attempt.data["retry_requested"] != true
                             || (request.data["retry_requested"] == true
                                 && request.data["actor"]["kind"] == "human")),

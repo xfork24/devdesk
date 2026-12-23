@@ -286,7 +286,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
 
     if matches!(
         key.kind.as_str(),
-        "step_platform_calls" | "retry_draft_lint_calls"
+        "step_platform_calls" | "step_platform_effects" | "retry_draft_lint_calls"
     ) {
         return current_revision(
             conn,

@@ -126,6 +126,40 @@ pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observatio
             .is_some_and(|binding| agent_calls_can_be_retried(binding, true))
 }
 
+/// The Agent could have called something with an outside effect, and did not: every
+/// platform call it made reads, or is answered by its receipt when made again.
+fn stopped_agent_made_repeatable_calls(
+    session: &Session,
+    observation: &Value,
+    made: &ResourceSnapshot,
+) -> bool {
+    let turn = &observation["turn"];
+    (is_failed_or_cancelled_agent_turn(turn) || turn["status"] == "needs_reconciliation")
+        && stopped_agent_turn(session, observation)
+        && session.runtime_binding.as_ref().is_some_and(|binding| {
+            binding.permissions.is_some()
+                && binding
+                    .agent_configuration
+                    .as_ref()
+                    .and_then(|agent| agent.integration_lock.as_ref())
+                    .is_some_and(|lock| lock.domain_tools.is_empty())
+        })
+        && made
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|handlers| {
+                handlers.iter().all(|handler| {
+                    handler
+                        .as_str()
+                        .and_then(crate::handler_registry::handler_semantics)
+                        .is_some_and(|semantics| {
+                            semantics.read_only_agent_call || semantics.replayed_by_receipt
+                        })
+                })
+            })
+}
+
 /// A user's retry accepts the risk of repeating a stopped attempt. It
 /// does not certify that nothing happened or change an automatic inspection.
 /// Admission verifies ownership, empty outputs and a quiescent executor.
@@ -133,6 +167,7 @@ pub(super) fn can_restart_interrupted_agent(
     session: &Session,
     observation: &Value,
     calls: &ResourceSnapshot,
+    made: &ResourceSnapshot,
     attempt: &ConfigurationRecord,
 ) -> bool {
     let turn = &observation["turn"];
@@ -151,12 +186,24 @@ pub(super) fn can_restart_interrupted_agent(
     {
         return true;
     }
+    stopped_agent_may_start_over(session, observation, calls, made)
+}
+
+/// Whether a stopped Agent may do its step again without a person, judged by what it may
+/// call and otherwise by what it really called.
+pub(super) fn stopped_agent_may_start_over(
+    session: &Session,
+    observation: &Value,
+    calls: &ResourceSnapshot,
+    made: &ResourceSnapshot,
+) -> bool {
     calls
         .value
         .as_ref()
         .and_then(Value::as_array)
         .is_some_and(Vec::is_empty)
         && (stopped_agent_can_preserve_workspace(session, observation)
+            || stopped_agent_made_repeatable_calls(session, observation, made)
             || stopped_read_only_turn_without_calls(session, observation, calls.revision))
 }
 

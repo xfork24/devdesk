@@ -157,6 +157,23 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
         &session,
         &interrupted
     ));
+    // It may publish. What it did before it was cut off decides.
+    let ledger = |value: Value| ResourceSnapshot {
+        resource: ResourceKey::new("step_platform_effects", "execution"),
+        revision: 1,
+        value: Some(value),
+    };
+    let may = |open: Value, made: Value, seen: &Value| {
+        stopped_agent_may_start_over(&session, seen, &ledger(open), &ledger(made))
+    };
+    let reads = json!(["query.workflow_delegation", "workflow.outputs.read"]);
+    assert!(may(json!([]), json!([]), &interrupted));
+    assert!(may(json!([]), reads.clone(), &interrupted));
+    assert!(may(json!([]), json!(["material.process"]), &interrupted));
+    assert!(!may(json!([]), json!(["git.source.publish"]), &interrupted));
+    assert!(!may(json!([]), json!([""]), &interrupted));
+    assert!(!may(json!([{"id":"open"}]), reads.clone(), &interrupted));
+    assert!(!may(json!([]), reads, &live));
 }
 
 #[test]

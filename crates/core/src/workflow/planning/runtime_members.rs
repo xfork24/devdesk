@@ -221,6 +221,10 @@ impl Engine {
                         .map_or(execution.status == S::NeedsReconciliation, |failure| {
                             failure.effect == ExecutionFailureEffect::Unknown
                         })
+                        && !self.unresolved_agent_may_start_over(
+                            commit,
+                            &facts.step(self, &execution.id)?,
+                        )?
                     {
                         result.refuse(entry("外部操作的结果未知，请先核对或重试这个步骤"));
                     } else if switched

@@ -398,6 +398,39 @@ fn a_failed_step_and_a_step_waiting_for_quota_continue_on_the_new_model() {
     }
 }
 
+/// The ledger of a step whose Agent called `handler` before it was cut off.
+fn called(e: &Engine, execution: &str, handler: &str, status: &str) {
+    let mut row = devdesk_core::extension_runtime::record(
+        "platform_call",
+        execution.into(),
+        Scope::global(),
+        handler.into(),
+        1,
+        None,
+        json!({"handler":handler,"status":status,"remote_effect":"applied"}),
+        false,
+    );
+    row.id = format!("platform-call-{handler}");
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.push(row.clone());
+            Ok(Value::Null)
+        })
+        .unwrap();
+}
+
+/// The provider ends its quota in the middle of the step's turn.
+fn cut_off_in_its_work(e: &Engine, provider: &Provider, root: &str, at: u64) -> Value {
+    send(e, root);
+    let mut late = limit(ProviderLimitKind::Quota, Some(at));
+    late.effect = ProviderLimitEffect::Unknown;
+    provider.refuse([Turn::Interrupted(json!(late.error("额度已用完")))]);
+    drive(e, 6);
+    let stopped = execution(e, root, "write");
+    assert_eq!(stopped["status"], "needs_reconciliation", "{stopped}");
+    stopped
+}
+
 #[test]
 fn an_unknown_effect_is_reconciled_before_any_switch() {
     with_clock(|clock| {
@@ -405,13 +438,13 @@ fn an_unknown_effect_is_reconciled_before_any_switch() {
         let provider = Arc::new(Provider::default());
         let (e, root, manager) = managed_work(directory.path(), &provider, work());
         takeover(&e, &manager);
-        send(&e, &root);
-        let mut late = limit(ProviderLimitKind::Quota, Some(clock.now() + HOUR));
-        late.effect = ProviderLimitEffect::Unknown;
-        provider.refuse([Turn::Interrupted(json!(late.error("额度已用完")))]);
-        drive(&e, 6);
-        let stopped = execution(&e, &root, "write");
-        assert_eq!(stopped["status"], "needs_reconciliation", "{stopped}");
+        let stopped = cut_off_in_its_work(&e, &provider, &root, clock.now() + HOUR);
+        called(
+            &e,
+            stopped["id"].as_str().unwrap(),
+            "workflow.delegation.offer",
+            "needs_reconciliation",
+        );
         save(&e, &[ANALYST, MANAGER]);
         let paused = controller(&e, &manager);
         let refused = resume(&e, &manager, json!({})).unwrap_err();
@@ -423,6 +456,40 @@ fn an_unknown_effect_is_reconciled_before_any_switch() {
         // The person can still go on with the frozen model.
         resume(&e, &manager, json!({"runtime":"frozen"})).unwrap();
         assert_eq!(controller(&e, &manager)["status"], "active");
+    });
+}
+
+/// Its quota ended after the Agent had only read: nothing holds the new model back.
+#[test]
+fn a_step_cut_off_after_reading_continues_on_the_new_model() {
+    with_clock(|clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, root, manager) = managed_work(directory.path(), &provider, work());
+        takeover(&e, &manager);
+        let stopped = cut_off_in_its_work(&e, &provider, &root, clock.now() + 5 * HOUR);
+        called(
+            &e,
+            stopped["id"].as_str().unwrap(),
+            "workflow.outputs.read",
+            "succeeded",
+        );
+        save(&e, &[ANALYST, MANAGER]);
+        let result = resume(&e, &manager, json!({})).unwrap();
+        assert_eq!(result["runtime"]["status"], "applied", "{result}");
+        let retry = json!({"execution_id":stopped["id"],"reason":"改用项目当前配置"});
+        cmd(&e, "workflow.step.retry", Some(&root), retry).unwrap();
+        for _ in 0..4 {
+            drive_manager_cycle(&e, true, true);
+            e.evaluate_workflows().unwrap();
+        }
+        if execution(&e, &root, "write")["status"] == "queued" {
+            send(&e, &root);
+        }
+        drive(&e, 6);
+        let done = execution(&e, &root, "write");
+        assert_eq!(done["previous_execution_id"], stopped["id"], "{done}");
+        assert!(session_on_glm(&e, &done["session_id"]));
     });
 }
 

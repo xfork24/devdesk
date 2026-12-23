@@ -167,7 +167,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 两侧用同一份标准和同一个试装器，判两遍结论必然相同。所以 R1–R11 只在实施方候选核验时由 Host 判定一次，委托方采信 Host 出具的回执。格式见 `schemas/delegation-acceptance-receipt.schema.json`。
 
 - **出具**：候选核验通过后，Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
-- **随交付回报**：回报时 Host 用合入后的源码树和包内容找回执。绑定的内容都相同才写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…}`。
+- **随交付回报**：回报时 Host 用合入后的源码树和包内容找回执。绑定的内容都相同才写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…,"consequence":…}`。`consequence` 告诉读到它的岗位：交付照常有效，接入侧构建会自己试装，不用退回研发。
 - **委托方采信**：build 用自己手里的委托记录、判据、收到的归档和当前试装器核对回执（`release/receipt.rs`），一致就采信，不再比较契约，也不再跑公开用例（`release/delivered.rs`）。
 - **只补验没有覆盖的部分**：回执没有本契约需要的凭据（例如统一页面未经验证）时，只重跑公开用例，契约结论照样采信。旧版回执只有 R9 的结论，其余规则在本侧比较。委托、归档、内容、判据或试装器任何一项对不上，回执整份不用。
 - **记录**：`trial.acceptance.rules` 逐条写明 `source`（`receipt` 采信，`rerun` 补验）和补验原因。`mode` 是 `adopted`、`partial` 或 `rerun`。

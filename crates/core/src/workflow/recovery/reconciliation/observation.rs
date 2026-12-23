@@ -83,6 +83,38 @@ impl Engine {
         )))
     }
 
+    /// Whether the manager may do this unresolved step again by itself.
+    pub(crate) fn unresolved_agent_may_start_over(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<bool> {
+        let (Some(sid), Some(tid)) = (
+            &resources.execution.session_id,
+            &resources.execution.turn_id,
+        ) else {
+            return Ok(false);
+        };
+        let store = self.store.as_ref();
+        let selected = one(store, "session", sid)?;
+        let observed = one(store, "workflow_turn_observation", tid)?;
+        let calls = one(store, "step_platform_calls", &resources.execution.id)?;
+        let made = one(store, "step_platform_effects", &resources.execution.id)?;
+        let (Some(session), Some(observation)) = (&selected.value, &observed.value) else {
+            return Ok(false);
+        };
+        let session: Session = serde_json::from_value(store.restore_runtime_value(session)?)
+            .map_err(|e| err("storage", e.to_string()))?;
+        commit.witness([
+            version(&selected),
+            version(&observed),
+            version(&calls),
+            version(&made),
+        ])?;
+        Ok(is_original_agent_turn(resources, observation)
+            && stopped_agent_may_start_over(&session, observation, &calls, &made))
+    }
+
     pub(super) fn inspect_workflow_reconciliation(
         &self,
         root: &WorkflowHeaderFacts,
@@ -188,8 +220,13 @@ impl Engine {
                 "step_platform_calls",
                 &resources.execution.id,
             )?;
+            let made = one(
+                self.store.as_ref(),
+                "step_platform_effects",
+                &resources.execution.id,
+            )?;
             if is_original_agent_turn(resources, &value)
-                && can_restart_interrupted_agent(&session, &value, &open, attempt)
+                && can_restart_interrupted_agent(&session, &value, &open, &made, attempt)
             {
                 return Ok(ReconciliationFact::InterruptedAgent { observation: value });
             }

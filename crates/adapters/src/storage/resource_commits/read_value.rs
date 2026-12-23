@@ -466,6 +466,12 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='platform_call' AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?1 AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled') ORDER BY id LIMIT 65)",&[&key.id])?;
             require(rows.len()<=64,"单个执行活动平台调用超出预算")?;Ok(Some(json!(rows)))
         }
+        // What the Agent of one step really asked the platform to do, by handler.
+        "step_platform_effects"=>{
+            let mut calls=conn.prepare("SELECT DISTINCT coalesce(json_extract(data,'$.handler'),'') FROM governance_records WHERE type='platform_call' AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?1 AND coalesce(json_extract(data,'$.remote_effect'),'')<>'not_applied' ORDER BY 1").map_err(storage)?;
+            let handlers=calls.query_map([&key.id],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<std::result::Result<Vec<_>,_>>().map_err(storage)?;
+            Ok(Some(json!(handlers)))
+        }
         "workflow_driver_root"|"workflow_children_source"=>{
             let kind=if key.kind=="workflow_driver_root"{"workflow_driver"}else{"workflow_children"};
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 ORDER BY rowid DESC LIMIT 1)",&[&kind,&key.id])?.into_iter().next())
