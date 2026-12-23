@@ -7,8 +7,8 @@
 | 专题 | 核心模块与实现 |
 |---|---|
 | [出厂配置嵌入与全局目录](factory-and-configuration.md) | `build.rs` 嵌入 `kernel/core/`。`configuration/factory_bundle.rs` 装载出厂源，`configuration/catalog.rs` 提供 `GlobalStore` |
-| [SQLite、资源提交与产物文件](storage-and-source-codecs.md) | `storage/` 负责连接池、资源提交与产物存储，`configuration/source_*.rs` 管理配置源，`workflow/` 提供有界读模型。SQLite 基线为全局 25、项目 65 |
-| [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md) | `lifecycle/feature_pack/` 保存终态工作包，`lifecycle/` 还承载归档、投影、缓存、迁移与清理。性能观测位于 `performance/` |
+| [SQLite、资源提交与产物文件](storage-and-source-codecs.md) | `storage/` 负责连接池、资源提交与产物存储，`configuration/source_*.rs` 管理配置源，`workflow/` 提供有界读模型。SQLite 基线为全局 25、项目 66 |
+| [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md) | `lifecycle/feature_pack/` 保存终态工作包，`lifecycle/` 还承载归档、投影、缓存、项目搬迁与清理，`storage/schema_migration/` 提供离线升级、备份与恢复。性能观测位于 `performance/` |
 | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) | `domain_packages/` 负责登记、作用域和 Worker，`experience/` 提供经验索引 |
 | [Harness 协议与 Docker 容器](harness-and-protocols.md) | `harness/` 负责供应商路由、容器启动、工作区租约、协议帧与宿主工具桥 |
 | [运行环境准备与验证](runtime-preparation.md) | `runtime/` 负责配方、镜像、会话资源和离线验收，`integrations/model_providers.rs` 读取模型目录与提供方状态 |

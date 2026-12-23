@@ -12,17 +12,20 @@
 | [workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | `ExecutionFailureDisposition`、`ExecutionFailureKind`、`ExecutionFailureEffect`（`NotApplied` / `Applied` / `Unknown`）与失败分类语义 |
 | [workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | 纯函数时间窗口与预算计算（由调用方注入时间戳，绝不读取系统时钟） |
 | [orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | `PlatformPermission`、`WorkflowController`、控制者 epoch、`OrchestrationWakeup`、`OrchestrationLease` 与不可变执行决策 |
+| [approval_grant.rs](../../../crates/domain/src/workflow/approval_grant.rs) | 静默运行的代批授权：以谁的权限运行，代批的决定必须携带哪些依据 |
+| [auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs)、[obligations.rs](../../../crates/domain/src/workflow/obligations.rs)、[phases.rs](../../../crates/domain/src/workflow/phases.rs) | 自动规划提案、基础流程对自由计划的义务，以及规划阶段 |
+| [improvement.rs](../../../crates/domain/src/workflow/improvement.rs)、[paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | 改进请求、策略授权与配对评估合同 |
 
 ## 定义、执行器与完成求值
 
-- **`StepExecutor`**：明确区分步骤由 Agent 会话、平台工具（kernel/extension/domain handler）还是子工作流执行；步骤 `key` 仅用于依赖图与端口引用，不隐式映射到任何隐藏实现。
-- **DAG 校验**：`workflow.rs` 与 `lib.rs` 的拓扑排序对工作流步骤图做无环与依赖存在性校验，且保持确定性的“首个就绪（first-ready）”输入顺序。
+- **`StepExecutor`**：`Agent`、`Tool`、`Workflow` 与 `Control` 四种，分别对应 Agent 会话、平台工具（kernel/extension/domain handler）、子工作流和纯控制步骤；步骤 `key` 仅用于依赖图与端口引用，不隐式映射到任何隐藏实现。
+- **DAG 校验**：`workflow/mod.rs` 与 `lib.rs` 的 `valid_dag` 的拓扑排序对工作流步骤图做无环与依赖存在性校验，且保持确定性的“首个就绪（first-ready）”输入顺序。
 - **`CompletionRule::evaluate(&WorkflowFacts)`**：接收 `core` 预先采集并验证过来源的 `WorkflowFacts`，纯函数求值 `All`/`Any`、相等、覆盖、先后顺序、独立评审者约束、测试回执结果与人工批准条件。它不查询数据库，因此无法被不完整的局部状态欺骗。
 - **`StepExecutionStatus`**：涵盖 `queued`、`running`、`waiting_input`、`waiting_confirmation`、`awaiting_acceptance`、`completed`、`failed`、`cancelled`、`skipped` 与 `needs_reconciliation`。
 
 ## 编排权限与失败三态
 
-- **`WorkflowController` 与 `PlatformPermission`**：声明控制者（经理或确定性驱动）持有的细粒度平台权限与代次（`epoch`）。旧代次控制者的迟到命令会被 `core` 拒绝；普通业务决策与人工门禁始终由真实 `Human` 签署，模型或驱动不可冒签。
+- **`WorkflowController` 与 `PlatformPermission`**：声明控制者（经理或确定性驱动）持有的细粒度平台权限与代次（`epoch`）。旧代次控制者的迟到命令会被 `core` 拒绝；普通业务决策与人工门禁默认由真实 `Human` 签署。唯一例外是人为整个运行授予代批权限后，经理可依据绑定确切产物的通过意见代为决定，记录中保留授权来源。
 - **`ExecutionFailureEffect`**：强制把失败分成“确认未生效（`NotApplied`）”、“已生效（`Applied`）”与“结果未知（`Unknown`）”。`Unknown` 必须进入只读核对（reconciliation）流程，防止重复执行带外部副作用的步骤。
 
 相关验证：`crates/domain/src/workflow/mod.rs` 内联纯规则测试、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。架构设计见[工作流设计](../../design/workflow.md)。

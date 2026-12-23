@@ -8,7 +8,7 @@
 
 | 文件 | 阅读入口或源码职责 |
 |---|---|
-| [Cargo.toml](../../../crates/adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`、SQLite/Axum/Tokio/Docker/Keychain 等，含 `test-fixtures` feature） |
+| [Cargo.toml](../../../crates/adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`、SQLite/Axum/Tokio 等，含 `test-fixtures` feature） |
 | [build.rs](../../../crates/adapters/build.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（通过[共用构建代码](../../../scripts/rust/catalog_build.rs)校验并嵌入 `kernel/core/`） |
 | [examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（导出当前出厂运行配方供原生验收使用） |
 | [runtime/domain-worker.mjs](../../../crates/adapters/runtime/domain-worker.mjs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域处理器容器内引导脚本） |
@@ -37,15 +37,15 @@
 | [src/conversation/tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
 | [src/domain_packages/builtin.rs](../../../crates/adapters/src/domain_packages/builtin.rs) | The packages a release or a launcher supplies with this Host, compared with the ones the data set has enabled. "Built-in" means exactly that: the package id is among the supplied archives. A package that was installed any other way is never read, reported or changed here. |
 | [src/domain_packages/extension.rs](../../../crates/adapters/src/domain_packages/extension.rs) | Public, package-authored inventory for an extension interview. Never read a tenant project, an execution, agent prompts, credentials, or local overlays. |
-| [src/domain_packages/invocation.rs](../../../crates/adapters/src/domain_packages/invocation.rs) | `contribution_projection`、`invoke`、`run_handler` |
-| [src/domain_packages/lifecycle.rs](../../../crates/adapters/src/domain_packages/lifecycle.rs) | `slot`、`slot_if_present`、`snapshot_slots` |
+| [src/domain_packages/invocation.rs](../../../crates/adapters/src/domain_packages/invocation.rs) | `service_catalog`、`validate_service`、`service_step` |
+| [src/domain_packages/lifecycle.rs](../../../crates/adapters/src/domain_packages/lifecycle.rs) | `EnabledSnapshot`、`registry_interrupted`、`registry_connection` |
 | [src/domain_packages/manifest.rs](../../../crates/adapters/src/domain_packages/manifest.rs) | `Manifest`、`Runtime`、`Extension` |
 | [src/domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
 | [src/domain_packages/overview.rs](../../../crates/adapters/src/domain_packages/overview.rs) | A read-only operator view of every enabled domain's services: which package version offers them, whether each is internal, what it depends on and which projects are bound to that package. Public contracts stay as `service.list` returns them; this view adds the fields an operator needs to audit them. |
 | [src/domain_packages/package/model_entry.rs](../../../crates/adapters/src/domain_packages/package/model_entry.rs) | The SDK's explicit workflow entry is a linked Standard, entity and workflow. A plain catalog, a goal and a package from another authoring format need not supply that entry. |
-| [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`execution_sources`、`retains_active_contract` |
+| [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`entity_workflow_binding`、`execution_sources` |
 | [src/domain_packages/project_scope.rs](../../../crates/adapters/src/domain_packages/project_scope.rs) | `projects`、`project_visibility`、`configuration_scope` |
-| [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `registry_exists`、`open`、`installed` |
+| [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `allow_package_rebuilds`、`ArchiveLocation`、`source` |
 | [src/domain_packages/release_gate.rs](../../../crates/adapters/src/domain_packages/release_gate.rs) | Durable admission control for a managed package switch. All mutating checks run under the domain lease, so installing a fence drains callers that already checked the old state before the snapshot is compared. |
 | [src/domain_packages/release_trust.rs](../../../crates/adapters/src/domain_packages/release_trust.rs) | Operator-provisioned publisher keys for specific domain IDs. |
 | [src/domain_packages/service_upgrade.rs](../../../crates/adapters/src/domain_packages/service_upgrade.rs) | Service identity survives a UI change. Old invocations always use the immutable runtime in their original ZIP, never the successor's code. |
@@ -86,25 +86,25 @@
 | [src/harness/native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（worker 脱敏命令结果展示投影） |
 | [src/harness/pi.rs](../../../crates/adapters/src/harness/pi.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Pi RPC 帧与工具传输） |
 | [src/harness/protocol.rs](../../../crates/adapters/src/harness/protocol.rs) | `SessionPath`、`log`、`dynamic_tools` |
-| [src/harness/protocol_tests.rs](../../../crates/adapters/src/harness/protocol_tests.rs) | `codex_turn_wire_uses_frozen_effort_or_model_default`、`foreign_tool_requests_are_denied_without_revoking_the_parent_turn`、`codex_flushes_late_experience_tool_evidence_before_terminal` |
+| [src/harness/protocol_tests.rs](../../../crates/adapters/src/harness/protocol_tests.rs) | `codex_turn_wire_uses_frozen_effort_or_model_default`、`foreign_tool_requests_are_denied_without_revoking_the_parent_turn`、`codex_flushes_late_tool_and_usage_evidence_before_terminal` |
 | [src/harness/provider_limit.rs](../../../crates/adapters/src/harness/provider_limit.rs) | Reads a model provider's refusal into one typed value for every Harness. Providers put the same facts in different places (HTTP status, vendor codes, prose), so this module is the only one that interprets their wording. |
 | [src/harness/provider_limit_tests.rs](../../../crates/adapters/src/harness/provider_limit_tests.rs) | Every Harness turns its own refusal shape into the same typed status event, and only a refusal without earlier output or tools is reported as free of effects. |
 | [src/harness/routing.rs](../../../crates/adapters/src/harness/routing.rs) | `new`、`check`、`subscribe_wakeup` |
 | [src/harness/runtime_workers.rs](../../../crates/adapters/src/harness/runtime_workers.rs) | `new`、`cell`、`location` |
 | [src/harness/startup.rs](../../../crates/adapters/src/harness/startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/stop_fence.rs](../../../crates/adapters/src/harness/stop_fence.rs) | Durable ordering between cold provider startup and a stop already authorized by the kernel. A fence forbids another open. It is never a stop receipt. |
-| [src/harness/tests.rs](../../../crates/adapters/src/harness/tests.rs) | `a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool`、`managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_assets`、`prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history` |
+| [src/harness/tests.rs](../../../crates/adapters/src/harness/tests.rs) | `tool_binding`、`a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool`、`workflow_lint_advertises_only_the_frozen_draft_contract_to_pi_and_dsh` |
 | [src/harness/tool_visibility.rs](../../../crates/adapters/src/harness/tool_visibility.rs) | Which native tools a frozen permission leaves an Agent, in one derivation for every Harness. Where the pinned version can drop a tool from the model's list the launch configuration does so; the rest is named in the first-turn context together with what to use instead. The policies in `permissions/backends` still decide each call. |
 | [src/harness/tool_visibility_tests.rs](../../../crates/adapters/src/harness/tool_visibility_tests.rs) | `permissions`、`scoped`、`plain` |
 | [src/harness/toolchain.rs](../../../crates/adapters/src/harness/toolchain.rs) | The domain SDK the Host itself uses, offered read-only to Agent containers so an implementer runs exactly the checks the candidate check will run. It holds public definitions only: no keys, no credentials, no project data. |
-| [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `receipt`、`dispatch`、`poll` |
+| [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `dsh_usage`、`codex_refusal`、`redacted` |
 | [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
 | [src/integrations/argument_schema.rs](../../../crates/adapters/src/integrations/argument_schema.rs) | Validation feedback for tool arguments, without echoing business data. |
 | [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
 | [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
 | [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/integrations/outbound_http.rs](../../../crates/adapters/src/integrations/outbound_http.rs) | Outbound HTTPS for webhooks. The Host has no general HTTP client on purpose: this one can only POST, only to a public address, and never follows a redirect. |
-| [src/integrations/peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs) | Optional two-Host loopback transport. Authenticate the listener before sending any payload. Both signatures cover the protocol and fresh handshake. No user login, shared datastore or remote project handle is used. |
+| [src/integrations/peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs) | Bilateral transport over local sockets or mutually authenticated TLS. Authenticate the listener before sending any payload. Both signatures cover the protocol and fresh handshake. No user login, shared datastore or remote project handle is used. |
 | [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION = 64`、`FileArtifacts`） |
 | [src/lifecycle/archive_plan_tests.rs](../../../crates/adapters/src/lifecycle/archive_plan_tests.rs) | Finished work is read through `UNION ALL` views over an archive that keeps every provider poll. A join that does not name its record type, or a correlated event lookup, materializes all of it before finding one row. |
 | [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
@@ -113,7 +113,7 @@
 | [src/lifecycle/feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
 | [src/lifecycle/feature_pack/retirement.rs](../../../crates/adapters/src/lifecycle/feature_pack/retirement.rs) | `clean_archived_project`、`retire_legacy_payloads`、`register_old_owners` |
 | [src/lifecycle/feature_pack/sources.rs](../../../crates/adapters/src/lifecycle/feature_pack/sources.rs) | Source dependencies are evidence, not owners. Ancestors copied here must never extend the set of live records eligible for retirement. |
-| [src/lifecycle/feature_pack/tests.rs](../../../crates/adapters/src/lifecycle/feature_pack/tests.rs) | `snapshot_copies_extension_resources_and_their_operation_by_full_identity`、`reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack` |
+| [src/lifecycle/feature_pack/tests.rs](../../../crates/adapters/src/lifecycle/feature_pack/tests.rs) | `archive_cleanup_keeps_stable_execution_mount_ancestors`、`improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen`、`experience_index_keeps_archived_and_live_work_visible_once` |
 | [src/lifecycle/feature_projection.rs](../../../crates/adapters/src/lifecycle/feature_projection.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（终结工作包的可丢弃 SQL 只读投影） |
 | [src/lifecycle/history_archive.rs](../../../crates/adapters/src/lifecycle/history_archive.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变带校验和冷历史归档块） |
 | [src/lifecycle/project_migration.rs](../../../crates/adapters/src/lifecycle/project_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目库离线迁移、归档与外部搬迁挂载） |
@@ -145,7 +145,7 @@
 | [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/resource_commits/read.rs](../../../crates/adapters/src/storage/resource_commits/read.rs) | `read`、`read_uncached`、`read_on` |
 | [src/storage/resource_commits/read_revision.rs](../../../crates/adapters/src/storage/resource_commits/read_revision.rs) | `revision_projection`、`snapshot`、`current_revision` |
-| [src/storage/resource_commits/read_value.rs](../../../crates/adapters/src/storage/resource_commits/read_value.rs) | `value`、`IN` |
+| [src/storage/resource_commits/read_value.rs](../../../crates/adapters/src/storage/resource_commits/read_value.rs) | `value`、`REFUSED`、`IN` |
 | [src/storage/resource_commits/schema.rs](../../../crates/adapters/src/storage/resource_commits/schema.rs) | `table`、`owner_documents` |
 | [src/storage/resource_commits/write.rs](../../../crates/adapters/src/storage/resource_commits/write.rs) | `SqlWrite`、`ColumnSpecs`、`encode_column` |
 | [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
@@ -155,7 +155,7 @@
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
 | [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
-| [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`drop`、`open` |
+| [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`HistoryCursor`、`due` |
 | [src/storage/store_impls/catalog.rs](../../../crates/adapters/src/storage/store_impls/catalog.rs) | `work_configuration_view`、`standard_work_snapshot`、`encode_runtime_record` |
 | [src/storage/store_impls/entity.rs](../../../crates/adapters/src/storage/store_impls/entity.rs) | `purge_domain_work`、`finish_domain_work_purges`、`operational_read` |
 | [src/storage/store_impls/resource.rs](../../../crates/adapters/src/storage/store_impls/resource.rs) | `replay_commit`、`read_resources`、`submit_changes` |
@@ -243,7 +243,7 @@
 | [tests/support/review_fields.rs](../../../crates/adapters/tests/support/review_fields.rs) | A review report carries the kernel's check results plus whatever its delivery declares. |
 | [tests/support/runtime_adoption.rs](../../../crates/adapters/tests/support/runtime_adoption.rs) | A person resumes a run after the project saved another harness and model. The provider is scripted, so the only difference between two runs is the configuration. |
 | [tests/support/scoped_segments.rs](../../../crates/adapters/tests/support/scoped_segments.rs) | Real bilateral Agent turns, durable grants, original commands and SQLite. |
-| [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |
+| [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | `unowned_result_requires_acceptance_before_the_manager_can_sleep`、`delegated_completion_must_fit_the_finite_operation_budget`、`overlapping_delegations_share_one_exact_human_request` |
 | [tests/support/silent_approval.rs](../../../crates/adapters/tests/support/silent_approval.rs) | Runs a person submitted as silent. The manager script only copies what the platform offers; the opinion comes from a stand-in Host whose answer each test sets. |
 | [tests/support/step_context.rs](../../../crates/adapters/tests/support/step_context.rs) | What a step is told about the work around it, when it starts and again when it resumes. The Agent is scripted; no model or container is involved. |
 | [tests/support/superseded_decisions.rs](../../../crates/adapters/tests/support/superseded_decisions.rs) | A request to sign one execution ends with that execution. Rework, a plan change or cancellation must not leave an approval that nobody can answer. |

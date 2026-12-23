@@ -14,6 +14,8 @@
 | HTTP / OpenAPI | 固定服务来源、输入映射、受管认证 Header 注入（禁止工具参数覆盖认证头）、结果体量与文件完整性校验；校验目标地址、私网 DNS 解析与重定向边界 |
 | MCP | 固定协议版本、目录发现（远端工具目录变更需重新发布，禁止在原工具身份下静默替换描述）、请求 ID 关联，并拒绝未支持的双向交互 |
 | OAuth（PKCE S256） | **[integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs)**：生成 PKCE S256 challenge 与 state，经 Host `/oauth/integrations/callback` 接收授权码，完成令牌交换、刷新、撤销与原操作身份核对 |
+| 出站 Webhook | [outbound_http.rs](../../../crates/adapters/src/integrations/outbound_http.rs)：只允许向公网地址发送 HTTPS POST，不跟随重定向 |
+| 双 Host 通信 | [peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs)：经本机套接字或双向认证 TLS 传输，发送载荷前先验证监听方 |
 | Skill 包导入 | 校验 Markdown、ZIP 归档与固定 Git commit 材料，保留来源与依赖元数据，准备只读容器挂载 |
 
 ## 3. 结果审计与未知副作用边界

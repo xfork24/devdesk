@@ -21,5 +21,6 @@
 ## 3. 仓库操作准备、执行与投影
 
 - **[repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs)** 在后台 `Extensions` 阶段读取通用扩展账本中的仓库意图，调用工程适配器并持久化回执。
+- **[provisioning.rs](../../../crates/engineering/src/repository/provisioning.rs)** 与 **[prepared.rs](../../../crates/engineering/src/repository/prepared.rs)** 负责项目仓库的准备与已准备仓库的接入。
 
 相关验证：[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。

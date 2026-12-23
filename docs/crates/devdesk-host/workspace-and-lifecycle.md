@@ -6,7 +6,7 @@
 
 `Workspace::open` 负责数据集启动与项目装配，测试通过 `open_with_adapters` 注入适配器。全局讨论和后台调度分别由各自的 Workspace 模块实现。 [项目与装配](../../../crates/host/src/workspace/projects.rs) · [全局讨论](../../../crates/host/src/workspace/global_discussion.rs) · [后台调度](../../../crates/host/src/workspace/scheduler.rs)
 
-1. **初始化出厂包并注册内置扩展**。Host 注册 `core.workspace/1`，默认构建再装配 [工程扩展适配器](../../../crates/engineering-adapters/src/lib.rs)。
+1. **初始化出厂包并注册内置扩展**。[composition.rs](../../../crates/host/src/composition.rs) 是唯一引用 L1 crate 的生产模块，它注册 `core.workspace/1` 与本地文字识别扩展，默认构建再装配[工程扩展适配器](../../../crates/engineering-adapters/src/lib.rs)。
 2. **打开全局与领域存储**。Host 持数据集独占锁打开 `GlobalStore`，按持久登记复验外部 L1，恢复兼容领域的启用状态，然后提供事件与后台调度。
 3. **构造 `Engine`**：为全局配置、全局讨论与每个明确项目分别构造并缓存独立 `Engine`，注入 `SqliteStore`、`FileArtifacts`、`NativeTools`、`experience::Reader`、`ConfigurationBackend`、执行适配器以及 [`domains::ProjectReader`](../../../crates/host/src/domains/mod.rs)（实现 `ports::DomainReader`）。一旦进入具体 `project_engine`，就不会受其他浏览器标签页切换项目的影响。
 
@@ -18,6 +18,7 @@
   - 若同 `command_id` 已完成，直接幂等重放原结果；
   - 若已有操作进行中，返回明确进行中状态；
   - 通过准入后颁发 `Ticket`，耗时加载或停机排空在锁外执行，即便发起请求的前端断开连接，正在进行的初始化或停机也不会中途丢失。
+- **排空停机**：[drain.rs](../../../crates/host/src/drain.rs) 处理 `POST /drain` 或进程收到的 SIGUSR1，等运行中的轮次全部结束后自行停机，不设截止时间。
 - **停机路径**：`/shutdown` 先阻断新调度与新写命令进入，关闭 SSE 流，调用 `Background::stop_and_drain` 排空后台阶段，再通过 `core::live_runs::stop_owned_runtime` 与 `stop_owned_external_tools` 核验所有归属本进程的 worker 与工具容器已安全停止。Host 重启后 `instance` 改变，旧页面无法误操作新进程。
 
 ## 3. 功能 RPC 分发模块

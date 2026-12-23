@@ -6,7 +6,7 @@
 
 - **[workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs)**：工作流实例创建与初始冻结计划提交，包括面向领域实体的 `start_domain_workflow`（在同一原子事务中绑定 `DomainWorkflowBinding` 并初始化已知的零次返工额度）。
 - **[workflow_resources.rs](../../../crates/core/src/workflow/evidence/workflow_resources.rs)** 与 **[workflow_commits.rs](../../../crates/core/src/workflow/evidence/workflow_commits.rs)**：按最小必要集合加载本次操作涉及的工作流、步骤、输出与控制资源，通过 `WorkflowCommit` 统一构造 `ReadSet` 见证、变更集与事件。
-- **[workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs)**：校验当前调用方（`Human`、授权经理控制会话或确定性驱动）及控制者 `epoch` 是否具备操作权限。
+- **[workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs)**：校验当前调用方（`Human`、授权经理控制会话、持有代批授权的经理或确定性驱动）及控制者 `epoch` 是否具备操作权限。
 
 ## 2. 就绪性、预算、派发与子流程
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | 就绪与动作资格 | [workflow_readiness.rs](../../../crates/core/src/workflow/execution/workflow_readiness.rs) | 检查上游依赖是否满足，计算 `WorkflowActionEligibility` 与 `WorkflowStepActions` |
 | 预算与时间上限 | [workflow_budget.rs](../../../crates/core/src/workflow/execution/workflow_budget.rs) | 校验尝试次数、操作预算与时间窗口 |
-| 材料输入与证据 | [workflow/reads/workflow_detail.rs](../../../crates/core/src/workflow/reads/workflow_detail.rs)、[workflow_material_inputs.rs](../../../crates/core/src/workflow/evidence/workflow_material_inputs.rs)、[workflow_observation_facts.rs](../../../crates/core/src/workflow/evidence/workflow_observation_facts.rs) | 从显式上游端口与输入引用收集材料；若冻结计划绑定独立 Red 配方，注入活动领域包的 `authoring_guidance` 至 `runtime_context.test_execution_policy` |
+| 材料输入与证据 | [workflow/reads/workflow_detail.rs](../../../crates/core/src/workflow/reads/workflow_detail.rs)、[workflow_material_inputs.rs](../../../crates/core/src/workflow/evidence/workflow_material_inputs.rs)、[workflow_observation_facts.rs](../../../crates/core/src/workflow/evidence/workflow_observation_facts.rs) | 从显式上游端口与输入引用收集材料；编写独立检查的步骤会读取活动领域包的 `authoring_guidance`，由工程扩展的 [prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) 写入 `test_execution_policy.independent_test_self_check` |
 | 步骤派发 | [workflow_dispatch.rs](../../../crates/core/src/workflow/execution/workflow_dispatch.rs) | `dispatch_step` 校验依赖/权限/预算后创建 `StepExecution`，经 `runtime_intent` 持久化 `session.open`（Agent）或 `workflow.tool.execute`（平台工具）意图 |
 | 子工作流 | [workflow_children.rs](../../../crates/core/src/workflow/execution/workflow_children.rs) | 父步骤创建、关联与汇总子工作流实例，复用零次返工额度初始化 |
 | 分段委托 | [workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | 管理经理授权的有限节点分段委托。`prepare_human_requests` 与 `complete_instance` 受 64 操作预算和人类门禁约束 |

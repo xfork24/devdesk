@@ -6,9 +6,9 @@
 
 | 专题 | 核心模块与内容 |
 |---|---|
-| [HTTP、认证、SSE 与 CLI 入口](http-and-security.md) | `main.rs` 装配入口，`transport/` 管会话和事件，`domains/sandbox.rs` 发放能力桥授权 |
+| [HTTP、认证、SSE 与 CLI 入口](http-and-security.md) | `main.rs` 装配入口，`transport/` 管会话、事件和材料传输，`services/` 提供领域服务与 REST 接口，`domains/sandbox.rs` 发放能力桥授权 |
 | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) | `workspace/` 路由项目和全局请求。`workspace/configuration/`、`workspace/records/`、`workspace/runtime/` 处理对应功能，`lifecycle/authority.rs` 管实例围栏和生命周期 |
-| [领域包目录、模板编排与性能回归](domains-and-templates.md) | `domains/` 负责领域安装、启停、查询和资源路由，`workspace/configuration/templates.rs` 编排模板，`diagnostics/` 保存性能夹具 |
+| [领域包目录、模板编排与性能回归](domains-and-templates.md) | `domains/` 负责领域安装、启停、查询、资源路由、跨项目委托、交接与发布，`workspace/configuration/templates.rs` 编排模板，`diagnostics/` 保存性能夹具 |
 | [后台调度与跨项目协调](background-scheduling.md) | `workspace/scheduler.rs` 装配调度，`workspace/runtime/background.rs` 推进 9 个 `SchedulingStage` 并在停机时排空 |
 
 ## 架构不变量

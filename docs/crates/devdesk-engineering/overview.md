@@ -4,24 +4,25 @@
 
 ## 两组内置工程扩展
 
-入口位于 [src/lib.rs](../../../crates/engineering/src/lib.rs)，导出两个扩展组常量与对应描述符构造函数：
+入口位于 [src/lib.rs](../../../crates/engineering/src/lib.rs)，导出两个扩展组常量与对应描述符构造函数。扩展的身份、输入、Hook 与资源来自 [engineering-git/extension.json](../../../kernel/engineering-git/extension.json) 和 [engineering-tests/extension.json](../../../kernel/engineering-tests/extension.json)，处理器语义来自代码中的 `HANDLERS`：
 
 ### 1. `ENGINEERING_GIT = "engineering.git/1"`（`git_extension()`）
 
-- **10 个平台处理器及 `ToolSemantics`**：
+- **11 个平台处理器及 `ToolSemantics`**（定义于 [platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) 的 `HANDLERS`）：
 
 | Handler | 关键 `ToolSemantics` 与 `ReconciliationKind` |
 |---|---|
-| `workspace.current` | `ToolSemantics::read_only()` |
+| `github.repository.prepare` | `requires_network: true` |
+| `workspace.current` | 纯读取（`HandlerContract::pure`） |
 | `workspace.snapshot` | `produces_workspace_snapshot: true` |
-| `workspace.checkpoint` | `produces_workspace_snapshot: true`、`is_workspace_checkpoint: true` |
+| `workspace.checkpoint` | `produces_workspace_snapshot: true`、`preserves_workspace_continuation: true` |
 | `workspace.target` | `ToolSemantics::standard()` |
-| `git.source.publish` | `reconciliation: ReconciliationKind::SourcePublication` |
-| `git.delivery.open` | `reconciliation: ReconciliationKind::DeliveryOpen` |
-| `git.delivery.merge` | `reconciliation: ReconciliationKind::DeliveryMerge` |
-| `git.candidate` | `ToolSemantics::standard()` |
-| `git.advance` | `ToolSemantics::standard()` |
-| `git.publish` | `requires_network: true`、`reconciliation: ReconciliationKind::RemotePublish` |
+| `git.source.publish` | `reconciliation: ReconciliationKind::StatePublication` |
+| `git.delivery.open` | `reconciliation: ReconciliationKind::DeliveryStart` |
+| `git.delivery.merge` | `reconciliation: ReconciliationKind::DeliveryFinalize` |
+| `git.candidate` | 默认语义，内部工具，不向 Agent 开放 |
+| `git.advance` | 默认语义，内部工具，不向 Agent 开放 |
+| `git.publish` | 内部工具，`requires_network: true`、`reconciliation: ReconciliationKind::RemotePublish` |
 
 - **内核输入（`core_inputs`）**：`engineering.git.head`、`engineering.git.snapshot`（其中 `engineering.git.snapshot` 登记在 `core_input_selections`，支持领域包声明受控快照筛选规则）。
 - **扩展 Hook（`hooks`）**：`worktree_branch`、`pull_request_creation`（供软件研发等领域包绑定分支命名与 PR 描述策略）。
@@ -33,8 +34,8 @@
 
 | Handler | 关键 `ToolSemantics` |
 |---|---|
-| `tests.run` | `read_only_agent_call: true`、`requires_runtime_lease: true`、`supports_test_recovery: true` |
-| `tests.project` | `optional_when_input_field_null: Some(("test_configuration", "regression"))`（当项目未配置回归测试条目时自动视为可选跳过） |
+| `tests.run` | `read_only_agent_call: true`、`requires_runtime_lease: true`、`emits_verification_report: true`、`supports_independent_check_authoring: true` |
+| `tests.project` | `reports_external_verification_failure: true`、`optional_when_input_field_null: Some(("test_configuration", "regression"))`（当项目未配置回归测试条目时自动视为可选跳过） |
 
 - **扩展 Hook（`hooks`）**：`test_discovery`（声明需要内核输入 `core: Some("engineering.git.snapshot")`）。
 - **扩展资源集合（`resources`）**：`reporters`（各测试框架报告器脚本）、`authoring_guidance`（独立 Red 测试自检说明）。
@@ -43,8 +44,8 @@
 ## 注册与连接解析入口
 
 - **`descriptors()`**：返回 `[git_extension(), tests_extension()]`。
-- **`register()`**。由工程适配器在装配时调用，幂等登记两组描述符、工程 RPC、配置包及 `EngineeringEngineExtension`。配置包来自本 crate 编译嵌入的 `kernel/engineering/`。 [构建脚本](../../../crates/engineering/build.rs) · [注册入口](../../../crates/engineering/src/lib.rs#L1170)
-- **`git_connection(connection: &Value)`**：解析领域包写入 `Project.connection` 的不透明 JSON，提取非空的 `(repository, mainline)`；缺少任一字段返回 `domain_contract` 错误。
+- **`register()`**。由工程适配器在装配时调用，幂等登记两组描述符、工程 RPC、配置包及 `EngineeringEngineExtension`。配置包来自本 crate 编译嵌入的 `kernel/engineering/`。 [构建脚本](../../../crates/engineering/build.rs) · [注册入口](../../../crates/engineering/src/lib.rs)
+- **`git_connection(connection: &Value)`**：解析领域包写入 `Project.connection` 的不透明 JSON，提取非空的 `(repository, mainline)` 并校验交付分支命名空间；缺少任一字段返回 `domain_contract` 错误。
 
 ## 工程操作实现入口
 
@@ -52,6 +53,7 @@
 |---|---|
 | 仓库连接、同步、工作副本和异步意图 | [repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs) · [repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) |
 | 工具计划、执行委托及回执核对 | [platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) · [platform/delivery/mod.rs](../../../crates/engineering/src/platform/delivery/mod.rs) |
+| 提示词贡献 | [prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) |
 | 测试配置、候选回归证据、交付与工作区恢复 | [testing/mod.rs](../../../crates/engineering/src/testing/mod.rs) · [candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) · [delivery_recovery/recovery.rs](../../../crates/engineering/src/delivery_recovery/recovery.rs) |
 
 ## 测试与边界

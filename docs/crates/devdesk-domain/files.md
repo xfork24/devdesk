@@ -10,12 +10,12 @@
 |---|---|
 | [Cargo.toml](../../../crates/domain/Cargo.toml) | Crate 清单（纯领域依赖，无 I/O / 异步运行时） |
 | [src/agent_context.rs](../../../crates/domain/src/agent_context.rs) | Versioned, read-only context access shared by every Agent identity. |
-| [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | Technical payload bounds shared by the canonical Workflow task renderer. |
+| [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | Constants shared by the canonical Workflow task renderer. |
 | [src/agents/agents.rs](../../../crates/domain/src/agents/agents.rs) | Agent identity/revisions are independent of runtime installation and model preferences. |
 | [src/agents/conversation.rs](../../../crates/domain/src/agents/conversation.rs) | Discussion is a persistent domain workflow, independent of engineering Attempts and Runs. |
 | [src/agents/experience.rs](../../../crates/domain/src/agents/experience.rs) | Portable observations have a closed vocabulary. Free text, locators and source ids stay local. |
 | [src/agents/lesson.rs](../../../crates/domain/src/agents/lesson.rs) | Distilled personal lessons: small, many, retrieved per task. A lesson is not a personal method: it is never inlined into the Skill, only offered as read-only context. |
-| [src/agents/messages.rs](../../../crates/domain/src/agents/messages.rs) | Peer addresses, message budgets and delegation transitions for same-Host Agent discussions. |
+| [src/agents/messages.rs](../../../crates/domain/src/agents/messages.rs) | Bounded, bilateral discussions. Acknowledging a letter, accepting a delegation and finishing the admitted work are three different facts. |
 | [src/agents/observations.json](../../../crates/domain/src/agents/observations.json) | src/agents/observations.json |
 | [src/configuration/agent_rsi.rs](../../../crates/domain/src/configuration/agent_rsi.rs) | Agent-level choice of personal improvement protocol. Asset grants remain project-owned. |
 | [src/configuration/configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | Independent configuration resources and explicit workflow specifications. |

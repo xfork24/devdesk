@@ -18,11 +18,11 @@
 1. 调用 `devdesk_engineering::register()` 登记工程扩展组、配置包、RPC 和运行编排，再注册 `EngineeringPlatformExtension`。
 2. 注册 `engineering.git.head` 和 `engineering.git.snapshot` 的 `CoreInputProvider`。快照提供者校验 `GitSnapshotSelection`，再调用 Git 适配器读取声明范围。
 3. 将 `CliGitWorkspaceViewProvider` 注册为 `WorkspaceLeaseProvider`，提供固定修订的工作区、隔离 rebase 材料及搬迁后的工作树修复。
-4. 登记项目 v64 的工程数据迁移与历史适配。 [注册实现](../../../crates/engineering-adapters/src/lib.rs#L385)
+4. 登记项目 v64 离线迁移所需的工程数据转换与历史适配。 [注册实现](../../../crates/engineering-adapters/src/lib.rs)
 
 ### 2. `execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters>`
 
-Host 启用 `builtin-engineering` 时使用该工厂。它构造通用的 `ExecutionAdapters`，将 `EngineeringServices` 注入 `extension_services`，实际外部调用发生在执行阶段。 [Host 装配](../../../crates/host/src/workspace/projects.rs#L71) · [工厂实现](../../../crates/engineering-adapters/src/lib.rs#L406)
+Host 启用 `builtin-engineering` 时使用该工厂。它构造通用的 `ExecutionAdapters`，将 `EngineeringServices` 注入 `extension_services`，实际外部调用发生在执行阶段。 [Host 装配](../../../crates/host/src/composition.rs) · [工厂实现](../../../crates/engineering-adapters/src/lib.rs)
 
 | 装配位置 | 具体实现 | 来源 Crate |
 |---|---|---|

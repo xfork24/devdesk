@@ -12,12 +12,16 @@
 | 前驱草稿继承 | [workflow/recovery/retry_drafts.rs](../../../crates/core/src/workflow/recovery/retry_drafts.rs) | 允许重试读取前驱尝试留下的精确草稿；草稿不具备正式 `workflow_output` 溯源，也不能单独满足任何完成规则 |
 | 修复尝试去重与升级 | [workflow/recovery/repair_attempts.rs](../../../crates/core/src/workflow/recovery/repair_attempts.rs) | 通过 `repair_attempt_id`、`action_digest` 防止重复修复环路，必要时触发 `workflow_notice_escalation` 升级提醒 |
 | 独立测试失败自动回溯 | [workflow/recovery/check_recovery.rs](../../../crates/core/src/workflow/recovery/check_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
+| 服务商限流等待 | [workflow/recovery/provider_waits.rs](../../../crates/core/src/workflow/recovery/provider_waits.rs) | 服务商拒绝服务时由 Host 挂起原执行并在恢复后继续，不计失败，也不消耗重试、返工或时间预算；暂停、取消和接管始终优先 |
+| 回复格式修复 | [workflow/recovery/output_repair.rs](../../../crates/core/src/workflow/recovery/output_repair.rs) | 工作已完成但回复外层格式有缺陷时，把诊断和位置发回原会话，只要求补交缺陷部分 |
+| 同因重试与矛盾证据 | [workflow/recovery/same_cause.rs](../../../crates/core/src/workflow/recovery/same_cause.rs)、[workflow/recovery/contradiction.rs](../../../crates/core/src/workflow/recovery/contradiction.rs) | 已报告缺口的步骤没有新依据时不再重跑；机器执行失败或其他岗位的否定结论可推翻已通过的评审，在返工额度内退回生产步骤 |
 | 候选测试证据读取 | [candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) | 为交付计划声明的建议步骤提供只读候选测试证据投影 |
 
 ## 2. 两阶段计划变更
 
 - **[workflow_change_preview.rs](../../../crates/core/src/workflow/planning/workflow_change_preview.rs)**：在不修改运行态的前提下计算目标变更影响的步骤集合、依赖端口变化、`operation_evidence` 差异与需要停止的活跃执行，生成供审阅的确定性预览。
 - **[workflow_change_commit.rs](../../../crates/core/src/workflow/planning/workflow_change_commit.rs)**：应用前核对所有受影响执行已安全停止或失去写权限，并验证原计划与控制版本未漂移；提交后完整保留旧计划与历史结果，不改写既有拒绝记录。
+- **[runtime_adoption.rs](../../../crates/core/src/workflow/planning/runtime_adoption.rs)** 与 **[runtime_change.rs](../../../crates/core/src/workflow/planning/runtime_change.rs)**：在安全点把运行中的根流程、活动子流程和经理一并切换到项目当前保存的 Harness 与模型，不改图、输入、权限和岗位身份；[carried_decisions.rs](../../../crates/core/src/workflow/planning/carried_decisions.rs) 保留已有的人工决定。
 - **[workflow_controls.rs](../../../crates/core/src/workflow/execution/workflow_controls.rs)** 与 **[workflow_execution_controls.rs](../../../crates/core/src/workflow/execution/workflow_execution_controls.rs)**：处理工作流暂停、恢复、取消、步骤停止与继续控制，保留原始草案与原生资源版本守卫。
 
 ## 3. 核对、重启恢复与交付迁移

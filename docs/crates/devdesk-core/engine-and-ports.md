@@ -4,9 +4,9 @@
 
 ## `Engine` 与 9 个 `SchedulingStage`（[lib.rs](../../../crates/core/src/lib.rs)）
 
-`Engine` 持有所有端口句柄以及按阶段隔离的进程内分页游标（`workflow_intent_cursor`、`provider_tool_cursor`、`provider_poll_cursor`、`conversation_*_cursor`、`context_call_cursor`、`tool_cursor`、`experience_cursor`、`runtime_callback_cursors`）和进程内防重入表 `effect_in_flight`（[in_flight.rs](../../../crates/core/src/runtime/in_flight.rs)）。
+`Engine` 持有所有端口句柄以及按阶段隔离的进程内分页游标（`workflow_intent_cursor`、`provider_tool_cursor`、`provider_poll_cursor`、`conversation_capture_cursor`、`peer_cursor`、`context_call_cursor`、`tool_cursor`、`experience_cursor`、`runtime_callback_cursors`）、进程内防重入表 `effect_in_flight`（[in_flight.rs](../../../crates/core/src/runtime/in_flight.rs)）和服务商限流后的放行次序 `provider_gate`（[provider_gate.rs](../../../crates/core/src/runtime/provider_gate.rs)）。L1 服务通过 `extension_services` 按类型注入。
 
-`SchedulingStage` 将后台推进拆为 9 个独立阶段，由 `devdesk-host` 的调度器按项目公平调度：
+`SchedulingStage` 将后台推进拆为 9 个独立阶段，由 `devdesk-host` 的调度器按项目公平调度。下表按职责排列，调度次序以 `SchedulingStage::ALL` 为准：
 
 | 阶段 | 职责 |
 |---|---|
@@ -26,7 +26,7 @@
 
 | 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
 |---|---|---|---|
-| `ProjectStore` | `ports.rs` | 有界资源读取、OCC 原子提交、幂等回执重放与专用查询 | `devdesk-adapters` (`SqliteStore`) |
+| `ProjectStore` | `ports.rs` | 组合端口，由 `ResourceCommitStore`（有界资源读取、OCC 原子提交、幂等重放）、`CatalogStore`（配置目录与源编解码）、`EntityStore`（领域实体与清除）、`WorkflowReadStore`、`RuntimeQueueStore` 与 `ExtensionStateStore` 组成 | `devdesk-adapters` (`SqliteStore`) |
 | `ArtifactStore` | `ports.rs` | 事务外产物封存写入、SHA-256 校验与按身份读取 | `devdesk-adapters` (`FileArtifacts`) |
 | `Harness` | `ports.rs` | 会话启动/轮询、轮次派发、观察拉取、工具回执、停止证明与清理 | `devdesk-adapters` (`RoutingHarness`) |
 | `Git` | `engineering/src/extension/ports.rs` | 固定修订的仓库检查、工作树快照、候选提交与推进 | `devdesk-engineering-adapters` (`CliGit`) |
@@ -38,10 +38,13 @@
 | `SessionResources` | `ports.rs` | 解析并核验本次会话的 Harness/Sandbox 安装、权限资产与凭据引用 | `devdesk-adapters` (`SessionResourceAdapter`) |
 | `CredentialCandidates` | `ports.rs` | 不可变凭据候选身份的核验与写入（不直接发布权威绑定） | `devdesk-adapters` (`credentials`) |
 | `ConfigurationBackend` | `ports.rs` | 配置目录后端能力检查与底层源校验 | `devdesk-adapters` (`configuration_backend`) |
-| `ProjectInventory` | `ports.rs` | 跨项目列表与目录元信息只读查询（供经理工作台使用） | `devdesk-host` (`workspace`) |
+| `ProjectInventory` | `ports.rs` | 跨项目列表与目录元信息只读查询（供经理工作台使用） | `devdesk-adapters` (`GlobalStore`) |
+| `MaterialProjects` | `ports.rs` | 解析材料引用所属的项目与领域，打开对应项目的 `Engine` | `devdesk-host` (`workspace/projects.rs`) |
 | `ApplicationEnvironment` | `ports.rs` | 注入 UUID 分配与单调/墙钟时间（[environment.rs](../../../crates/core/src/application/environment.rs)） | 默认生产环境 / 测试确定性环境 |
 | `QueryObservation` | `ports.rs` | 查询边界的性能/读取观测钩子 | `devdesk-adapters` (`performance`) |
 | `CoreInputProvider` | [`spi/src/extensions/handler_registry.rs`](../../../crates/spi/src/extensions/handler_registry.rs) | 为领域处理器声明的输入采集只读事实，如通用工作区快照或 Git 快照 | 通用工作区、工程适配器及外部扩展桥 |
+| `ReceiptVerifier` | [`spi/src/extensions/handler_registry.rs`](../../../crates/spi/src/extensions/handler_registry.rs) | 解释本扩展处理器的回执，给出结论与恢复建议 | 工程扩展 (`testing/`) |
+| `PeerTransport` | [`spi/src/extensions/peer_transport.rs`](../../../crates/spi/src/extensions/peer_transport.rs) | 两个 Host 之间双向认证的通信链路 | `devdesk-adapters` (`integrations/peer_link.rs`) |
 | `WorkspaceLeaseProvider` | [`core/src/extension_spi/extension_spi.rs`](../../../crates/core/src/extension_spi/extension_spi.rs) | 为受管会话提供受作用域约束的工作区租约 | 通用工作区、工程适配器及外部扩展桥 |
 
 ## OCC 资源提交（[concurrency.rs](../../../crates/spi/src/resources/concurrency.rs)）
@@ -50,7 +53,7 @@
 
 1. 命令准备阶段通过专用读取方法取得最小必要资源，并将所有参与决策的资源版本（含“目标必须不存在”的缺席版本）记录进 `ReadSet`。
 2. `ReadSet::merge` 若发现同一 `ResourceKey` 在同一次准备中出现不同版本，立即返回冲突，绝不静默覆盖。
-3. 外部 I/O（如写产物文件）在提交前完成；`ProjectStore::commit_resources` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
+3. 外部 I/O（如写产物文件）在提交前完成；`ResourceCommitStore::commit_changes` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
 
 ## RPC 合同、全局设置与在线停机
 

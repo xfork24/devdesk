@@ -1,6 +1,6 @@
 # 后台调度与跨项目协调
 
-Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `Workspace::tick` 与 [background.rs](../../../crates/host/src/workspace/runtime/background.rs) 的 `Background` 持续驱动所有持久化的待执行意图，同时保障多项目之间的并发公平性、故障隔离与可验证的优雅停机。
+Host 通过 [workspace/scheduler.rs](../../../crates/host/src/workspace/scheduler.rs) 的 `Workspace::tick` 与 [background.rs](../../../crates/host/src/workspace/runtime/background.rs) 的 `Background` 持续驱动所有持久化的待执行意图，同时保障多项目之间的并发公平性、故障隔离与可验证的优雅停机。
 
 ## 1. `Background` 调度循环（[background.rs](../../../crates/host/src/workspace/runtime/background.rs)）
 
@@ -11,7 +11,7 @@ Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `W
 
 ## 2. 驱动 9 个 `SchedulingStage`
 
-每轮 `Workspace::tick` 先回收已完成的后台任务，按需执行目录摘要、经验索引和配置同步维护，再读取各项目的 `scheduling_read` 提示与活跃运行计数，依次按可用并发配额安排 `devdesk_core::SchedulingStage` 中的 9 个阶段：
+每轮 `Workspace::tick` 先回收已完成的后台任务，按需执行目录摘要、经验索引和配置同步维护，再读取各项目的 `scheduling_read` 提示与活跃运行计数，按可用并发配额安排 `devdesk_core::SchedulingStage` 中的 9 个阶段。下面按职责列出，实际次序以 `SchedulingStage::ALL` 为准（从 `Conversations`、`Workflows` 开始）：
 
 1. `Controllers`（经理事件与唤醒）
 2. `Tools`（外部 HTTP/MCP 工具轮询与核对）

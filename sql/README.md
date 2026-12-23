@@ -10,14 +10,14 @@
 | 源版本 | 当前写入版本 | 固定源码与恢复路径 |
 |---|---|---|
 | 全局 v24 | v25 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[源基线](global/schema-v24.sql)、[迁移 SQL](global/migrate-24-to-25.sql) |
-| 项目与全局讨论 v64 | v65 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
+| 项目与全局讨论 v64 | v66 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
 | 项目 v62 | 只读导出 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[旧版只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 
 每次修改写入基线须同时提交版本矩阵、迁移或只读导出路径，以及对应制品的数据夹具结果。旧基线 SQL 作为离线校验输入，Host 运行只采用当前写入基线。
 
 global 24 使用 `devdesk-host storage upgrade-global --data PATH` 离线升级到 25。迁移保留安装登记、配置与凭据引用。命令在数据集独占锁下完成 WAL 检查点、库外备份和原子升级。
 
-`source_definitions` 是源配置的唯一存储，主键为 `(identity, revision)`，`reference` 为 `identity:revision` 的虚拟唯一列。源修订不可更新或删除。正文只属于一个源修订，Permission 正文不重复身份、名称及版本。没有 `definitions`、`harnesses`、`sandboxes` 投影表。
+`source_definitions` 是源配置的唯一存储，主键为 `(identity, revision)`，`reference` 为 `identity:revision` 的虚拟唯一列。源修订不可删除（`source_no_delete`）。更新不再由触发器拒绝，`catalog_source_update` 只推进目录时钟，行为变更仍应发布新修订。正文只属于一个源修订，Permission 正文不重复身份、名称及版本。没有 `definitions`、`harnesses`、`sandboxes` 投影表。
 
 `governance_records` 承载执行事件、Controller、Plan 采用记录、变更、决定、工具意图及回执。JSON 中的配置内容保存为确切源引用和实际选择；完整 Plan、Agent 执行配置、权限、工具与接入视图在读取时统一重建，不保存展开闭包。
 
@@ -25,7 +25,7 @@ project 60 的执行合同支持显式 time_limits v1 和步骤 time_budget 事�
 
 project 61 将运行记录的长正文字段改为不可变对象引用。SQLite 保留查询和校验所需的字段。归档表按摘要定位包内偏移和长度。project 60 通过显式命令迁移，Host 启动保持原版本。
 
-project 65 的工程执行事实迁入通用扩展账本。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
+project 65 的工程执行事实迁入通用扩展账本。project 66 为个人经验记录（`agent_lesson`、`lesson_use`、`lesson_outcome`）增加检索索引。v65 不在离线迁移的支持范围内。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
 
 project 64 移除内核 `features`、`tasks` 表及 `artifacts`/`documents`/`snapshots`/`sessions` 的 `feature_id`/`task_id` 专有列；内核工作流归属收敛为 `project` 与 `domain_entity` 两种，拒绝打开 v63 及更旧的项目库，不提供旧库迁移层。
 

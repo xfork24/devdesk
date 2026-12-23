@@ -13,6 +13,7 @@
 | 观察、捕获与交互 | [conversation_observations.rs](../../../crates/core/src/session/conversation/conversation_observations.rs)、[conversation_captures.rs](../../../crates/core/src/session/conversation/conversation_captures.rs)、[interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | 落盘供应商消息/终态、生成对话捕获快照，以及把合法人工回答回传给挂起的 `PendingInteraction` |
 | 控制、回收与核对 | [conversation_controls.rs](../../../crates/core/src/session/conversation/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/session/conversation/conversation_workers.rs)、[worker_reconciliation.rs](../../../crates/core/src/session/worker_reconciliation.rs) | 取消轮次、核对 worker 停止证明与容器清理；结果不明时保留核对状态 |
 | 工作区续跑 | [workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
+| 双边通信 | [agent_messages.rs](../../../crates/core/src/session/agent_messages.rs)、[delegation.rs](../../../crates/core/src/session/delegation.rs)、[peer_relay.rs](../../../crates/core/src/session/peer_relay.rs)、[peer_learning.rs](../../../crates/core/src/session/peer_learning.rs) | 项目讨论会话之间的 Agent 来信、委托进展与跨 Host 转发；操作者只负责开通或撤销通道，经验摘要须本地批准后才能分享 |
 | 讨论提案 | [proposal_commands.rs](../../../crates/core/src/entity/proposal_commands.rs) | `native_proposal_command`：基于真实完成讨论与精确目标版本创建、修订、拒绝或采用提案，绝不赋予工作流或平台执行证明 |
 
 原输入的成功派发观察已持久化后，本地接纳回调遇到 `storage_busy` 会延后到下一调度轮，继续同一持久状态机。恢复须核对确切会话、轮次、Worker、原开启意图及不可变 `dispatch` 成功观察，原派发资格不会授予第二次发送。缺少或不匹配回执时仍保留未知并要求核对，不能因本地存储繁忙推断外部输入未发送。
@@ -29,6 +30,7 @@
 ## 3. 上下文工具与经验目录
 
 - **[agent_context.rs](../../../crates/core/src/session/agent_context.rs)** 与 **[native_context_calls.rs](../../../crates/core/src/session/native_context_calls.rs)**：暴露受控的上下文读取工具定义（`context_tool_definition`）与调用事实追踪（`ContextCallFacts`），经 `AgentContextReader` 端口按显式引用读取项目资料、经验或上游输出。
+- **[lesson_records.rs](../../../crates/core/src/entity/lesson_records.rs)**：个人经验条目的权威记录。每条经验是一份带修订的治理记录，使用与结果是按派发编号的不可变事实。
 - **[experience_directory.rs](../../../crates/core/src/entity/experience_directory.rs)** 与 **[manager_publication.rs](../../../crates/core/src/workflow/controller/manager_publication.rs)**：维护跨库经验目录与共享目录投影；衍生索引支持后台修复，但不替代来源项目库的权威授权。
 
 相关验证：[conversations.rs](../../../crates/adapters/tests/conversations.rs)、[project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs)、[project_creation.rs](../../../crates/adapters/tests/project_creation.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)、[experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs)。

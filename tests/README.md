@@ -169,7 +169,7 @@ macOS 钥匙串的后台调用和显式授权隔离由 `cargo test -p devdesk-ad
 
 日志、JSON/JSONL、截图和临时脚本写入临时目录；计划目录只保留 Markdown 计划、合同和执行报告。
 
-Harness 编排回归由 `crates/adapters/tests/orchestration.rs` 验证显式驱动、版本、替代材料、绕过、有界委托和原生调用来源。`tests/entrypoints/dataset_protocol.py` 覆盖空目录初始化及不兼容旧库保护。全局 v24 → v25、项目及讨论 v64 → v65 和旧项目只读导出的结果见[存储兼容性验收](../docs/plans/architecture-review-2026-12-11/storage-compatibility/ACCEPTANCE.md)。
+Harness 编排回归由 `crates/adapters/tests/orchestration.rs` 验证显式驱动、版本、替代材料、绕过、有界委托和原生调用来源。`tests/entrypoints/dataset_protocol.py` 覆盖空目录初始化及不兼容旧库保护。离线迁移的当前目标为全局 v24 → v25、项目及讨论 v64 → v66。迁移到 v65 时的验收结果和旧项目只读导出见[存储兼容性验收](../docs/plans/architecture-review-2026-12-11/storage-compatibility/ACCEPTANCE.md)。
 
 使用存储基线兼容的旧版 Host 时，可用本地模型重演旧讨论、权限漂移、后继会话与升级后的 Pi 工具链。探针创建隔离数据集并执行实际 Docker，无需系统凭据。历史 v24 Host 的 v62 项目及讨论使用只读导出验收。
 
