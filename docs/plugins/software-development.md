@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.90`，出厂目录版本 `software-development-28`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.91`，出厂目录版本 `software-development-28`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -88,10 +88,6 @@
 通过 `sdk.domain-package.v2` 受托修复时，冻结的工程说明同时保留原签署口径 `contract.baseline_commit` 和实际修复起点 `service_baseline`。后者取自 `repair_of` 引用的已签收回报。对照工作区和本轮缺陷验证，从原交付提交继续。规划时每个开发任务要能独立验证产品改动。回归、合入后受管构建和接入方留验写入相应验收要求，分别由原有的验证环节执行。
 
 交付完成后，工程扩展核验合入与同步提交、真实源和候选回归，从确切提交导出 `implementation_context.package_path` 指定的 SDK 工程。Host 执行 SDK 构建与审阅，配置 `DEVDESK_DOMAIN_SIGN_KEY` 时独立签名。回报含源项目可读的 ZIP 材料、摘要、构建版本、来源清单与回归证据。受信签名及上线确认仍须满足发布条件。修复委托使用同一请求键，递增修订并引用上一版委托、回报摘要及问题。旧版回报不能替代当前修订。
-
-### 从接入项目导入平台需求
-
-在绑定目标仓库的软件项目内展开「从接入项目导入平台需求」，粘贴已核准共享的草案，选择「预填新 Feature」。预填会检查目标项目和仓库。核对内容、来源与是否已有同一请求后，再按普通 Feature 提交。导入不发送材料或触发工程执行，平台需求和本地新建需求共用工作队列。
 
 ### 永久删除 Feature（`domain.entity.purge`）
 

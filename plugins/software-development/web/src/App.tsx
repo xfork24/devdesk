@@ -1,5 +1,3 @@
-import { PlatformIntake } from "./PlatformIntake";
-import { platformFeature } from "./platformFeature";
 import {
   type DomainContext,
   type MaterialRef,
@@ -1606,7 +1604,7 @@ function App({
             ? await rpc("domain.entity.put", {
                 epoch: domain.epoch,
                 project_id: payload.project_id || projectId,
-                entity_id: target || payload.intakeId || crypto.randomUUID(),
+                entity_id: target || crypto.randomUUID(),
                 type_ref: FEATURE_ENTITY_TYPE,
                 command_id: crypto.randomUUID(),
                 expected_revision: revision ?? 0,
@@ -1728,19 +1726,12 @@ function App({
         })),
       ],
     });
-  const openFeatureForm = async (feature?: Row, intake?: string) => {
+  const openFeatureForm = async (feature?: Row) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     const selection = routeVersion.current;
     try {
       if (!project) return;
-      const imported = intake
-        ? await platformFeature(
-            intake,
-            project.id,
-            project.workspace_definition.repository,
-          )
-        : undefined;
       const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
@@ -1785,16 +1776,7 @@ function App({
       if (feature && (!draft || !isUnstartedFeature(draft))) {
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
-      if (imported && records.some((record) => record.id === imported.id))
-        throw new Error("此定义已导入，请在工作队列继续原 Feature。");
-      const { title, initial_requirement, ...featureData } =
-        draft?.data ||
-        (imported
-          ? {
-              title: imported.title,
-              initial_requirement: imported.initial_requirement,
-            }
-          : {});
+      const { title, initial_requirement, ...featureData } = draft?.data || {};
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
         "software-development.delivery-feature-request:3";
@@ -1812,7 +1794,6 @@ function App({
         payload: {
           project_id: project.id,
           featureData,
-          intakeId: imported?.id,
           selectionCursor: cursor,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
@@ -2220,15 +2201,6 @@ function App({
             </div>
           </div>
 
-          {tab === "overview" && project && repositoryReady && (
-            <PlatformIntake
-              key={project.id}
-              project={project.id}
-              repository={project.workspace_definition.repository}
-              disabled={!data?.configuration_ready || busy}
-              open={(raw) => void openFeatureForm(undefined, raw)}
-            />
-          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
