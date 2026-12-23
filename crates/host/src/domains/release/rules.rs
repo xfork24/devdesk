@@ -30,8 +30,8 @@ macro_rules! rules {
 
 rules!(
     R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11,
-    S12, S13, S14, S15, S16, S17, S18, S19, P1, P2, P3, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10,
-    E11, E12,
+    S12, S13, S14, S15, S16, S17, S18, S19, S20, P1, P2, P3, E1, E2, E3, E4, E5, E6, E7, E8, E9,
+    E10, E11, E12,
 );
 
 impl Rule {
@@ -199,6 +199,7 @@ mod tests {
             include_str!("lifecycle.rs"),
             include_str!("lifecycle/definition_check.rs"),
             include_str!("lifecycle/draft_lint.rs"),
+            include_str!("lifecycle/main_table.rs"),
             include_str!("lifecycle/operation_calls.rs"),
             include_str!("lifecycle/signed_workbook.rs"),
             include_str!("quality.rs"),

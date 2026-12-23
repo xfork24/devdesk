@@ -1,0 +1,433 @@
+{
+  "title": "结果主表的选择",
+  "description": "平台页面（web/src/kit/service-view-data.ts 的 resultLayout）和试装器（sdk/domain/lib/materials/page_layout.py）用同一条规则确定服务结果的主表和置信度列表，两边的测试都跑这里的每个判例。规则：ui.result.table 点名的优先；否则在置信度列表以外的对象数组里取，结果中有非空的就只看非空的，选列名与置信度明细匹配最多的，没有匹配时选 rows，没有 rows 选第一个。",
+  "cases": [
+    {
+      "name": "只有一个对象数组",
+      "output_schema": {
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {}
+              }
+            }
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "table": "items",
+      "confidence": null
+    },
+    {
+      "name": "置信度列表按形状识别，不当作主表",
+      "output_schema": {
+        "properties": {
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          }
+        }
+      },
+      "table": "records",
+      "confidence": "annotations"
+    },
+    {
+      "name": "点名的主表优先于其他任何依据",
+      "output_schema": {
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {},
+                "name": {}
+              }
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {},
+                "quantity": {}
+              }
+            }
+          }
+        }
+      },
+      "ui": {
+        "result": {
+          "table": "attachments"
+        }
+      },
+      "result": {
+        "attachments": [],
+        "annotations": [
+          {
+            "row": 1,
+            "field": "quantity",
+            "confidence": 0.9
+          }
+        ],
+        "records": [
+          {
+            "amount": "1",
+            "quantity": "2"
+          }
+        ]
+      },
+      "table": "attachments",
+      "confidence": "annotations"
+    },
+    {
+      "name": "点名的置信度列表优先，其余的都是候选",
+      "output_schema": {
+        "properties": {
+          "scores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "score": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          }
+        }
+      },
+      "ui": {
+        "result": {
+          "confidence": "scores"
+        }
+      },
+      "table": "records",
+      "confidence": "scores"
+    },
+    {
+      "name": "有多个时选置信度明细指向的",
+      "output_schema": {
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {},
+                "name": {}
+              }
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {},
+                "quantity": {}
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "attachments": [
+          {
+            "file": 0,
+            "name": "a"
+          }
+        ],
+        "annotations": [
+          {
+            "row": 1,
+            "field": "quantity",
+            "confidence": 0.9
+          }
+        ],
+        "records": [
+          {
+            "amount": "1",
+            "quantity": "2"
+          }
+        ]
+      },
+      "table": "records",
+      "confidence": "annotations"
+    },
+    {
+      "name": "置信度明细指向的数组是空的，就看非空的",
+      "output_schema": {
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {},
+                "name": {}
+              }
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {},
+                "quantity": {}
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "attachments": [
+          {
+            "file": 0,
+            "name": "a"
+          }
+        ],
+        "annotations": [
+          {
+            "row": 1,
+            "field": "quantity",
+            "confidence": 0.9
+          }
+        ],
+        "records": []
+      },
+      "table": "attachments",
+      "confidence": "annotations"
+    },
+    {
+      "name": "没有结果可看时取 rows",
+      "output_schema": {
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {}
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          }
+        }
+      },
+      "table": "rows",
+      "confidence": null
+    },
+    {
+      "name": "没有 rows 时取第一个",
+      "output_schema": {
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          }
+        }
+      },
+      "table": "attachments",
+      "confidence": null
+    },
+    {
+      "name": "rows 是空的，就取第一个非空的",
+      "output_schema": {
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {}
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "rows": [],
+        "records": [
+          {
+            "amount": "1"
+          }
+        ]
+      },
+      "table": "records",
+      "confidence": null
+    },
+    {
+      "name": "匹配数相同时保持先后",
+      "output_schema": {
+        "properties": {
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quantity": {}
+              }
+            }
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quantity": {}
+              }
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "left": [
+          {
+            "quantity": "1"
+          }
+        ],
+        "right": [
+          {
+            "quantity": "1"
+          }
+        ],
+        "annotations": [
+          {
+            "row": 1,
+            "field": "quantity",
+            "confidence": 0.9
+          }
+        ]
+      },
+      "table": "left",
+      "confidence": "annotations"
+    },
+    {
+      "name": "缺少 row 或 field 的列表是业务数据",
+      "output_schema": {
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {},
+                "confidence": {}
+              }
+            }
+          }
+        }
+      },
+      "table": "rows",
+      "confidence": null
+    }
+  ]
+}

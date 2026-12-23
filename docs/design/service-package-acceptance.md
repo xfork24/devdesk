@@ -15,7 +15,7 @@
 | 规则组 | 编号 | 谁先检查 |
 |---|---|---|
 | 交付规则 | R1–R11 | 实施方候选核验，委托方 build 再核对 |
-| 设计规则 | S1–S19 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
+| 设计规则 | S1–S20 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
 | 平台能力边界 | P1–P3 | 同设计规则 |
 | 证据规则 | E1–E12 | 研发检查点（E11）、build、acceptance 和 handover 派发前、H2、H3、交接核对的交付和流程关闭（E12） |
 
@@ -35,7 +35,7 @@
 | R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项照抄 acceptance_criteria.service.modes |
 | R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | 研发 implementation | businesses[].services 写 {id, version}，省略业务 entry |
 | R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
-| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、min_files、max_files | 授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表 |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示 |
 | R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
 | R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交 |
@@ -87,6 +87,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
 | S18 | 质量政策 | verification.quality_policy | 服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到 | 接入 outline，取值由业务方确认 | 向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors |
 | S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 写成 {"$workbook":{"sheets":[{"name","columns","rows"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对 |
+| S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一 | 接入 outline | 在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表 |
 <!-- rules-design:end -->
 
 S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。
@@ -254,6 +255,7 @@ H3 只核对发布范围、风险、在途请求、线上基线，以及 H2 仍�
 ## 留验与质量政策
 
 留验用例只在委托方保管和运行，从不进入验收标准或回执，防止实施方针对答案开发。
+发给实施方的每段文字都先核对一遍（`release/sealed.rs`）：委托、判据附录和对研发提问的答复。长文本按内容查找，数字、布尔和短文本按同名字段的等值查找。含答案的委托和答复被拒绝并指出字段，附录保留编号、去掉正文。
 
 - **不决定交付是否合格。** 研发交付只按委托里的公开判据接收。
 - **决定能否上线。** 委托方 build 独立运行留验，按已签质量政策判定（E3）。未达到时 build 以上游缺陷结束，候选不派给测试岗。
@@ -261,6 +263,7 @@ H3 只核对发布范围、风险、在途请求、线上基线，以及 H2 仍�
 - **回执**记在候选的 `holdout_cases`：政策、样本数、字段数、命中数、准确率、未提示的错误数和是否达标。
 - **保存**：结论一得出就保存，按包内容、留验用例与政策、试装器三者识别（`release/kept_holdout.rs`）。build 因别的原因失败后重试，或返工后包内容没有变化，都直接取用，不再运行留验。
 - 试装没能运行（例如识别引擎不可用）不是留验未达标，build 直接报错，恢复后重试。
+- 服务结果与留验不符时，结论列出全部不符的字段名和数量，不写任何取值。
 
 留验未达标是上游交付的缺陷，处理方式是在原交付上修复：
 

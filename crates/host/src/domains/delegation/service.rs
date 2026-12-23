@@ -257,6 +257,9 @@ pub(crate) fn service_answer(
         return Ok(ticket(source, root, id)?.value["status"] == "cancelled");
     }
     if t["status"] == "waiting_input" {
+        if let Some(protocol) = protocol::of_ticket(t) {
+            protocol.check_answer(source, t, &answer["input"])?;
+        }
         ledger::update(source, &row, "answer_pending", json!({"answer":response}))?;
     } else {
         require(

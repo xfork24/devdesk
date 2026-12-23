@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import type { Row } from "../../../web/src/sdk/rpc-types";
 import {
   resultLayout,
   recordCorrections,
@@ -27,6 +29,16 @@ test("同名交付按文件类型区分初稿和正式稿，顺序不影响签�
   );
 });
 
+const layoutCases: { cases: Row[] } = JSON.parse(
+  readFileSync(
+    new URL("../../../schemas/result-layout-cases.json", import.meta.url),
+    "utf8",
+  ),
+);
+const pick = (layout: ReturnType<typeof resultLayout>) => ({
+  table: layout.table,
+  confidence: layout.confidence ?? null,
+});
 function table(...fields: string[]) {
   return {
     type: "array",
@@ -70,6 +82,14 @@ test("结果表按服务契约和关联字段选择，不受附件排序影响",
   expect(resultLayout(output, undefined, { ...data, records: [] }).table).toBe(
     "attachments",
   );
+});
+test("主表按两边共用的判例选择", () => {
+  // The same cases drive the trial runner's test (test_trial_delivery.py).
+  for (const { name, output_schema, ui, result, ...want } of layoutCases.cases)
+    expect(
+      { name, ...pick(resultLayout(output_schema, ui, result)) },
+      name,
+    ).toEqual({ name, ...want });
 });
 test("没有标注时优先展示行记录，常规置信度列仍属业务数据", () => {
   const schema = {

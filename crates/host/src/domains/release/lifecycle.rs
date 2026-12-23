@@ -24,6 +24,7 @@ pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
 
 mod definition_check;
 mod draft_lint;
+mod main_table;
 mod operation_calls;
 mod signed_workbook;
 pub(super) use definition_check::{

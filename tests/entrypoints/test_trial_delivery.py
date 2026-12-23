@@ -1,5 +1,6 @@
 """File proof unit tests. No running Host, credentials, or production packages."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -8,9 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[2] / "sdk/domain/lib/materials")
-)
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 from inputs import Invalid, digest
 from service_trial import (
     ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
@@ -137,6 +137,21 @@ class TrialFiles(unittest.TestCase):
             self.client.exercise(None, case, None)
         self.assertIn("total", caught.exception.details["message"])
         self.assertNotIn("6", caught.exception.details["message"])
+
+    def test_a_refused_hold_out_names_every_differing_field_and_how_many(self):
+        """One name per run sent the implementer back once for each field."""
+        self.row["result"] = {"total": 5, "state": "open", "lines": [{"code": "A1", "unit": "kg"}, {"code": "B2", "unit": "kg"}]}
+        expected = {"total": 6117, "state": "closed", "owner": "someone",
+                    "lines": [{"code": "Q9", "unit": "ton"}, {"code": "B2", "unit": "ton"}]}
+        case = {"kind": "holdout", "input": self.row["input"], "expected": expected}
+        with self.assertRaises(Invalid) as caught:
+            self.client.exercise(None, case, None)
+        message = caught.exception.details["message"]
+        self.assertIn("4 个字段", message)
+        for text in ("total", "state", "owner（结果没有这个字段）", "lines（code 1 格、unit 2 格）"):
+            self.assertIn(text, message)
+        for value in ("6117", "closed", "someone", "Q9", "ton", "open", "A1"):
+            self.assertNotIn(value, message)
 
     def waiting(self, **changes):
         task = {"interaction_id": "i", "revision": 1, "data": {"rows": []}, "role": "requester",
@@ -375,15 +390,22 @@ class PageCells(unittest.TestCase):
                 "doubts": [{"key": "2:vendor", "confidence": 0.4, "file": 0}]}
         self.assertIn("drafts", page_cell_problems(data, 1, "drafts", ("doubts", "cells"))[0])
 
+    def test_the_main_table_is_the_one_the_page_shows(self):
+        """The same cases drive the page's own test (service-result.spec.ts)."""
+        shared = json.loads((ROOT / "schemas/result-layout-cases.json").read_text("utf-8"))
+        for case in shared["cases"]:
+            with self.subTest(case["name"]):
+                layout = page_layout(case, case.get("result"))
+                self.assertEqual(layout["table"], case["table"])
+                self.assertEqual(layout["confidence"], case["confidence"] or "confidence")
+
     def test_lists_without_a_name_are_found_by_their_shape(self):
         listed = lambda *names: {"type": "array", "items": {"type": "object", "properties": dict.fromkeys(names, {})}}
         schema = {"properties": {"confidences": listed("row", "field", "confidence", "box"),
                                  "readings": listed("row", "values"), "status": {"type": "string"}}}
         layout = page_layout({"output_schema": schema})
         self.assertEqual((layout["table"], layout["confidence"]), ("readings", "confidences"))
-        # Of several tables the default stays, and a stated name always wins.
-        schema["properties"]["attachments"] = listed("name")
-        self.assertEqual(page_layout({"output_schema": schema})["table"], "rows")
+        # A stated name always wins.
         named = {"output_schema": schema, "ui": {"result": {"table": "readings", "confidence": "scores"}}}
         self.assertEqual(page_layout(named)["confidence"], "scores")
 
@@ -445,7 +467,7 @@ class SignedWorkbook(unittest.TestCase):
             verify_signed(self.book(put("C3", 4)), "a.xlsx", self.SIGNED, reveal=False)
         self.assertNotIn("4", caught.exception.details["message"].split("!C3")[1])
 
-    def test_a_public_case_names_all_its_differences_and_a_holdout_only_the_first(self):
+    def test_a_public_case_shows_its_differences_and_a_holdout_only_where_they_are(self):
         from workbook_check import verify_signed
 
         def change(sheet):
@@ -453,9 +475,9 @@ class SignedWorkbook(unittest.TestCase):
 
         with self.assertRaisesRegex(Invalid, "有 2 格与签署不同：明细!C3 .*；明细!B4 "):
             verify_signed(self.book(change), "a.xlsx", self.SIGNED)
-        with self.assertRaises(Invalid) as first:
+        with self.assertRaises(Invalid) as places:
             verify_signed(self.book(change), "a.xlsx", self.SIGNED, reveal=False)
-        self.assertNotIn("B4", str(first.exception))
+        self.assertRegex(str(places.exception), "有 2 格与签署不同：明细!C3；明细!B4$")
 
         client = ServiceClient.__new__(ServiceClient)
         client.download = lambda *args: self.book(change)
@@ -466,9 +488,10 @@ class SignedWorkbook(unittest.TestCase):
             client.collect("r", result, expected, None)
         for text in ("字段 count", "missing", "明细!C3", "明细!B4"):
             self.assertIn(text, str(all_of_them.exception))
-        with self.assertRaises(Invalid) as hidden:
-            client.collect("r", result, expected, None, reveal=False)
-        self.assertNotIn("missing", str(hidden.exception))
+        hidden = {}
+        client.collect("r", result, expected, None, differing=hidden)
+        self.assertEqual(sorted(hidden), ["count", "missing", "report"])
+        self.assertNotIn("垫圈", str(hidden))
 
     def test_a_workbook_may_repeat_the_signed_table_under_shown_names(self):
         from workbook_check import follows_table
@@ -530,8 +553,8 @@ class QualityPolicy(unittest.TestCase):
 
     def test_a_certain_cell_must_be_equal(self):
         first, second = self.SIGNED["lines"]
-        with self.assertRaisesRegex(Invalid, "unit"):
-            self.measure([first, {**second, "unit": "g"}])
+        with self.assertRaisesRegex(Invalid, "1 个字段.*unit（2 格"):
+            self.measure([{**first, "unit": "g"}, {**second, "unit": "g"}])
 
     def test_rows_that_number_themselves_from_zero(self):
         from quality import evaluate

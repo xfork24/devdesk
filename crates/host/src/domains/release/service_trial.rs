@@ -106,6 +106,9 @@ fn schema_mismatch(
     if want["resources"] != spec["resources"] {
         return Some("resources");
     }
+    if !super::acceptance_criteria::hints_match(&want["ui"], &spec["ui"]) {
+        return Some("ui");
+    }
     if want["min_files"].as_u64().unwrap_or(0) != spec["min_files"].as_u64().unwrap_or(0) {
         return Some("min_files");
     }

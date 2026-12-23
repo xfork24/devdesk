@@ -154,7 +154,7 @@ mod tests {
 
     /// The Rust sources that decide a verdict: whole files, or single functions
     /// of files that also hold unrelated code.
-    const RULE_SOURCES: [(&str, &str, Option<&str>); 5] = [
+    const RULE_SOURCES: [(&str, &str, Option<&str>); 6] = [
         (
             "handoff/acceptance.rs",
             include_str!("handoff/acceptance.rs"),
@@ -179,6 +179,11 @@ mod tests {
             "release/acceptance_criteria.rs",
             include_str!("release/acceptance_criteria.rs"),
             Some("fn naming_mismatches("),
+        ),
+        (
+            "release/acceptance_criteria.rs",
+            include_str!("release/acceptance_criteria.rs"),
+            Some("fn hints_match("),
         ),
     ];
 

@@ -56,10 +56,10 @@
       "id": "R6",
       "group": "delivery",
       "title": "资源与文件数",
-      "field": "services[].materials、ocr、dependencies、operations、resources、min_files、max_files",
-      "reason": "授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0）",
+      "field": "services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files",
+      "reason": "授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0）",
       "owner": "研发 implementation",
-      "fix": "出现的字段照抄，没有出现的字段不写，不写空列表",
+      "fix": "出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -301,6 +301,16 @@
       "owner": "接入 outline",
       "fix": "写成 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对",
       "checked_by": "release/lifecycle/signed_workbook.rs"
+    },
+    {
+      "id": "S20",
+      "group": "design",
+      "title": "写明结果主表",
+      "field": "service_schema.ui.result.table",
+      "reason": "output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一",
+      "owner": "接入 outline",
+      "fix": "在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表",
+      "checked_by": "release/lifecycle/main_table.rs"
     },
     {
       "id": "P1",

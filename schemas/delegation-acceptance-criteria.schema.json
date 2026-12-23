@@ -106,6 +106,10 @@
         "resources": {
           "type": "object"
         },
+        "ui": {
+          "description": "The page hints the contract signs, such as the list shown as the result table. The delivered service carries them and may add others.",
+          "type": "object"
+        },
         "min_files": {
           "type": "integer",
           "minimum": 1

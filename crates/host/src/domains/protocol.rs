@@ -166,6 +166,11 @@ pub(super) trait DeliveryProtocol: Sync {
     fn public_question(&self, ticket: &Value) -> Option<Value> {
         plain_question(ticket)
     }
+    /// Refuses an answer to the recipient's question that tells it something the
+    /// delegating side keeps to itself. Asked before the answer is stored.
+    fn check_answer(&self, _source: &Engine, _ticket: &Value, _answer: &Value) -> Result<()> {
+        Ok(())
+    }
     /// Checks a service call against the ticket it controls.
     fn check_service_call(&self, _request: &Value, _service: &str, _input: &Value) -> Result<()> {
         Ok(())

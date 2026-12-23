@@ -96,6 +96,8 @@ export function resultLayout(
   // A response may include attachments and business rows in either order.
   // Prefer the columns referenced by cell metadata, unless the service
   // explicitly selected a table in its presentation contract.
+  // The trial's page_layout.py follows the same rule: both are tested with
+  // schemas/result-layout-cases.json.
   const tables = arrays.filter((key) => key !== confidence);
   const available = tables.filter(
     (key) => Array.isArray(result?.[key]) && result[key].length,

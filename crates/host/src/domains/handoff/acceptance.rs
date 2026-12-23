@@ -277,6 +277,10 @@ fn differences(want: &Value, manifest: &Value) -> Vec<String> {
         service_want["resources"] != service["resources"],
     );
     differ(
+        "ui",
+        !acceptance_criteria::hints_match(&service_want["ui"], &service["ui"]),
+    );
+    differ(
         "min_files",
         count(&service_want["min_files"]) != count(&service["min_files"]),
     );

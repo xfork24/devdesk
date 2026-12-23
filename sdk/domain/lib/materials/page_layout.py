@@ -12,24 +12,43 @@ def _object_arrays(schema):
             yield name, items.get("properties") or {}
 
 
-def page_layout(described):
+def _main_table(lists, confidence, result):
+    """The list the page shows as the table when the contract names none. The
+    page follows the same rule (service-view-data.ts, resultLayout); both are
+    tested with schemas/result-layout-cases.json."""
+    tables = [name for name in lists if name != confidence]
+    result = result if isinstance(result, dict) else {}
+    filled = [name for name in tables if isinstance(result.get(name), list) and result[name]]
+    candidates = filled or tables
+    if not candidates:
+        return "rows"
+    cells = result.get(confidence)
+    marked = {
+        cell["field"]
+        for cell in (cells if isinstance(cells, list) else [])
+        if isinstance(cell, dict) and isinstance(cell.get("field"), str)
+    }
+    table, best = "rows" if "rows" in candidates else candidates[0], 0
+    for name in candidates:
+        matches = len(marked & set(lists[name]))
+        if matches > best:
+            table, best = name, matches
+    return table
+
+
+def page_layout(described, result=None):
     """Names the service's own contract gives the parts the standard page reads
     (services[].ui). Without a name both lists are found in the output schema by
-    their shape, as the page does (service-view-data.ts, resultLayout)."""
+    their shape and, where there are several, by the delivered `result`."""
     ui = (described or {}).get("ui") or {}
-    result, interaction = ui.get("result") or {}, ui.get("interaction") or {}
-    found, tables = None, []
-    schema = (described or {}).get("output_schema") or {}
-    for name, items in _object_arrays(schema):
-        if found is None and _CELL <= set(items):
-            found = name
-        else:
-            tables.append(name)
-    confidence = result.get("confidence") or found or "confidence"
-    only = len(tables) == 1 and tables[0] != confidence
+    named, interaction = ui.get("result") or {}, ui.get("interaction") or {}
+    lists = dict(_object_arrays((described or {}).get("output_schema") or {}))
+    confidence = named.get("confidence") or next(
+        (name for name, items in lists.items() if _CELL <= set(items)), None
+    )
     return {
-        "table": result.get("table") or (tables[0] if only else "rows"),
-        "confidence": confidence,
+        "table": named.get("table") or _main_table(lists, confidence, result),
+        "confidence": confidence or "confidence",
         "rows": interaction.get("rows", "rows"),
         "keys": interaction.get("cells", "keys"),
     }

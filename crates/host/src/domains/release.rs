@@ -141,6 +141,8 @@ pub(crate) mod decisions;
 mod delegate;
 pub(super) mod delivered;
 mod dispatch;
+#[cfg(test)]
+pub(in crate::domains) use dispatch::scene;
 pub(in crate::domains) mod evidence;
 pub(super) mod extension;
 pub(crate) mod feedback;
@@ -157,7 +159,7 @@ pub(super) mod receipt;
 pub(crate) mod retests;
 mod review_cache;
 pub(in crate::domains) mod rules;
-mod sealed;
+pub(super) mod sealed;
 mod service_trial;
 pub(in crate::domains) mod verdicts;
 use impact::{fingerprint, report_config};
@@ -813,7 +815,10 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                 value["acceptance_criteria"] = acceptance_criteria::written(
                     criteria,
                     acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
-                    addenda::collected(engine, &h.record.id, &confirmation_id)?,
+                    sealed::without_answers(
+                        &h1,
+                        addenda::collected(engine, &h.record.id, &confirmation_id)?,
+                    ),
                 );
             }
         }

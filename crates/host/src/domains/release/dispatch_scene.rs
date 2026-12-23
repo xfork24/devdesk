@@ -5,7 +5,7 @@ use crate::workspace::Workspace;
 use devdesk_core::ConfiguredWorkflowInstance;
 use devdesk_core::concurrency::PreparedChangeSet;
 
-pub(in crate::domains::release) struct Scene {
+pub(in crate::domains) struct Scene {
     _root: tempfile::TempDir,
     pub w: Arc<Workspace>,
     pub engine: Arc<Engine>,
@@ -13,7 +13,7 @@ pub(in crate::domains::release) struct Scene {
     pub template: StepExecution,
 }
 
-pub(in crate::domains::release) fn open() -> Scene {
+pub(in crate::domains) fn open() -> Scene {
     let root = tempfile::tempdir().unwrap();
     let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
     let call = |method: &str, body: Value| w.dispatch(method, body).unwrap();
