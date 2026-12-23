@@ -228,6 +228,34 @@ class QualityEvidence(unittest.TestCase):
             self.assertEqual(run.run_step(self.out, name, self.source, retry=True)['status'], 'passed')
             self.assertEqual(run.os.environ['DEVDESK_TEST_CODEX_IMAGE'], 'original')
 
+    def test_the_project_image_exists_only_while_docker_steps_run(self):
+        seen = []
+
+        def step(output, name, identity, retry=False):
+            seen.append(name)
+            if name == 'boom':
+                raise RuntimeError('stopped')
+            return {'status': 'passed'}
+
+        def script(command, **_):
+            seen.append(command[-1].rsplit('/', 1)[-1])
+
+        prepare, remove = 'prepare_project_test_runtime.py', '--remove'
+        docker = {'docker': True}
+        steps = {'plain': {}, 'docker-handoffs': docker, 'image': docker, 'done': docker, 'boom': docker}
+        state = lambda output, name, identity: {'status': 'passed' if name == 'done' else 'not_run'}
+        with patch.dict(run.PLAN['steps'], steps), patch.object(run, 'run_step', step), \
+                patch.object(run, 'verified', state), patch.object(run.subprocess, 'run', script):
+            for names, expected in ((['plain', 'image'], [prepare, 'plain', 'image', remove]),
+                                    (['plain', 'docker-handoffs', 'done'], ['plain', 'docker-handoffs', 'done'])):
+                seen.clear()
+                run.run_steps(self.out, names, self.source)
+                self.assertEqual(seen, expected)
+            seen.clear()
+            with self.assertRaises(RuntimeError):
+                run.run_steps(self.out, ['boom'], self.source)
+            self.assertEqual(seen, [prepare, 'boom', remove])
+
     def test_regression_warning_and_denominator(self):
         row = dict(covered=12, lines=100)
         result = {'groups': {'total': row}, 'files': {'module.rs': row}}

@@ -341,6 +341,21 @@ def run_step(output, name, identity, retry=False):
     return record
 
 
+def run_steps(output, names, identity, retry=False):
+    # docker-handoffs prepares its own runtime. A step that already passed is not run again.
+    image = any(PLAN['steps'][name].get('docker') and name != 'docker-handoffs'
+                and verified(output, name, identity)['status'] != 'passed' for name in names)
+    script = [sys.executable, 'tests/entrypoints/prepare_project_test_runtime.py']
+    try:
+        if image:
+            # A failed build is reported by the steps that then miss the image.
+            subprocess.run(script, cwd=ROOT)
+        return [run_step(output, name, identity, retry) for name in names]
+    finally:
+        if image:
+            subprocess.run([*script, '--remove'], cwd=ROOT)
+
+
 def coverage_warning(path, value):
     covered, lines = PLAN['coverage_baseline'][path]
     groups = value['groups']
@@ -470,7 +485,7 @@ def main():
     else:
         selected = set(args.step or (name for name, step in PLAN['steps'].items()
                                     if not args.lane or step['lane'] in args.lane))
-    outcomes = [run_step(output, name, identity, args.retry) for name in PLAN['steps'] if name in selected]
+    outcomes = run_steps(output, [name for name in PLAN['steps'] if name in selected], identity, args.retry)
     return 0 if all(row['status'] == 'passed' for row in outcomes) else 1
 
 

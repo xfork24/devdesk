@@ -64,7 +64,6 @@ jobs:
           npm --prefix web exec -- playwright install --with-deps chromium
           cargo install cargo-llvm-cov --locked --version 0.6.21
           python3 tests/entrypoints/prepare_domain_worker_runtime.py
-          python3 tests/entrypoints/prepare_project_test_runtime.py
       - name: Build exact Release artifacts
         id: build
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
