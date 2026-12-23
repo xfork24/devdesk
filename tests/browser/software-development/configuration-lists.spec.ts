@@ -226,7 +226,7 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
 test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({ page }) => {
   await page.addInitScript((architect) => {
     localStorage.setItem(
-      "devdesk:source-flat-v1:resource:global:agent",
+      "core:devdesk:source-flat-v1:resource:global:agent",
       JSON.stringify({
         version: 2,
         value: {

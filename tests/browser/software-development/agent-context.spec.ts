@@ -627,7 +627,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     fullPage: true,
   });
   await first.getByRole("button", { name: "定位来源工作" }).click();
-  await expect(page.getByLabel("当前项目", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("讨论项目", { exact: true })).toHaveValue(
     source.id,
   );
   await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(

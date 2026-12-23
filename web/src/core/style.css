@@ -56,6 +56,13 @@ body {
   margin: 0;
 }
 
+.package-page {
+  display: contents;
+}
+/* A shared page is in front; the package page keeps what was typed into it. */
+.package-page[hidden] {
+  display: none;
+}
 .domain-sandbox-frame {
   display: block;
   width: 100%;

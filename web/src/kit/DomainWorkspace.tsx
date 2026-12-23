@@ -704,7 +704,11 @@ export function DomainWorkspace({
       id,
       label,
       icon,
-      current: id === overview.id && layout ? inBusiness : id === tab,
+      // A step's conversation is read within the execution it belongs to.
+      current:
+        id === overview.id && layout
+          ? inBusiness
+          : id === (linked ? "execution" : tab),
     }));
   const navigation = (
     <nav aria-label={label}>

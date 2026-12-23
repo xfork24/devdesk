@@ -233,14 +233,14 @@ const unifiedTypes = [
 ];
 // The workflow each type starts; older types started the workflow of their own name.
 const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
-const serviceEntries = [
-  unifiedFlow,
-  "domain-onboarding.onboarding:12",
-  "domain-onboarding.onboarding:13",
-  "domain-onboarding.onboarding:14",
-  "domain-onboarding.onboarding:15",
-  ...unifiedTypes,
-];
+// A project may keep any revision since 12, the first that is submitted as a service.
+const isServiceEntry = (workflow) => {
+  const [identity, revision] = String(workflow ?? "").split(":");
+  return (
+    unifiedTypes.includes(workflow) ||
+    (identity === "domain-onboarding.onboarding" && Number(revision) >= 12)
+  );
+};
 const handoffType = "domain-onboarding.handoff:1";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
@@ -473,7 +473,7 @@ function NewMatter({
               )
             ).configuration,
         );
-        if (!serviceEntries.includes(selected.data.workflow_ref))
+        if (!isServiceEntry(selected.data.workflow_ref))
           throw Error("项目的入口已变化，请核对项目设置后再提交。");
         if (approval === "silent" && !authorized && !(await authorize()))
           throw Error("受理前检查还有缺项，补齐后才能提交静默申请。");
@@ -2390,7 +2390,7 @@ function Case({ request, scope, matter, refreshWork }) {
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
   const currentChoice = choice?.data ?? selection;
-  const newEntry = serviceEntries.includes(currentChoice.workflow_ref);
+  const newEntry = isServiceEntry(currentChoice.workflow_ref);
   const progress = release.progress;
   async function adopt() {
     setBusy(true);

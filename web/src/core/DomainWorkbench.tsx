@@ -35,6 +35,7 @@ import { DomainSwitcher } from "./DomainSwitcher";
 import { PackageOverview } from "./PackageOverview";
 import { DiscussionScopeBar } from "./ProjectPicker";
 import { PageBoundary } from "./PageBoundary";
+import { useKeptPackagePage } from "./kept-package-page";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
@@ -800,6 +801,26 @@ export function AppRoot() {
     readLocation();
   }, [destination, selected, selectedDomain, readLocation]);
 
+  const kept = useKeptPackagePage(
+    !auth &&
+      !restricted &&
+      !stopped &&
+      !replacedHome &&
+      !serviceView &&
+      activeDirectory &&
+      contribution
+      ? {
+          id: `${lifecycle?.instance_id}:${activeDirectory.active?.id}:${activeDirectory.epoch}:${activeDirectory.active?.digest}:${contribution.id}`,
+          directory: activeDirectory,
+          contribution,
+          shell,
+          onManagement: () => select("packages"),
+          streamGeneration,
+        }
+      : undefined,
+    !auth && !stopped && !!corePage,
+    enabledDomains,
+  );
   if (auth)
     return (
       <KernelAuthentication
@@ -1031,37 +1052,27 @@ export function AppRoot() {
           )}
         </main>
       ) : activeDirectory && contribution ? (
-        <>
-          {sharedDiscussion && (
-            <DiscussionScopeBar
-              value={project || `@${activeDomain?.id}`}
-              domains={enabledDomains}
-              streamGeneration={streamGeneration}
-              onGlobal={() =>
-                navigate({ view: "core", params: { tab: "discussion" } })
-              }
-              onProject={(next) =>
-                next.domain
-                  ? openDiscussion(next.domain, next.id)
-                  : navigate({
-                      view: "core",
-                      params: {
-                        tab: "discussion",
-                        discussion_project: next.id,
-                      },
-                    })
-              }
-            />
-          )}
-          <DomainPageHost
-            key={`${lifecycle?.instance_id}:${activeDirectory.active?.id}:${activeDirectory.epoch}:${activeDirectory.active?.digest}:${contribution.id}`}
-            directory={activeDirectory}
-            contribution={contribution}
-            shell={shell}
-            onManagement={() => select("packages")}
+        sharedDiscussion && (
+          <DiscussionScopeBar
+            value={project || `@${activeDomain?.id}`}
+            domains={enabledDomains}
             streamGeneration={streamGeneration}
+            onGlobal={() =>
+              navigate({ view: "core", params: { tab: "discussion" } })
+            }
+            onProject={(next) =>
+              next.domain
+                ? openDiscussion(next.domain, next.id)
+                : navigate({
+                    view: "core",
+                    params: {
+                      tab: "discussion",
+                      discussion_project: next.id,
+                    },
+                  })
+            }
           />
-        </>
+        )
       ) : (
         <main>
           {needsDataset ? (
@@ -1114,6 +1125,18 @@ export function AppRoot() {
             />
           )}
         </main>
+      )}
+      {kept && (
+        <div className="package-page" hidden={kept.hidden}>
+          <DomainPageHost
+            key={kept.page.id}
+            directory={kept.page.directory}
+            contribution={kept.page.contribution}
+            shell={kept.page.shell}
+            onManagement={kept.page.onManagement}
+            streamGeneration={streamGeneration}
+          />
+        </div>
       )}
     </WorkbenchLayout>
   );
