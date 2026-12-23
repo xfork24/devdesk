@@ -115,10 +115,10 @@ class SkillBlocks(unittest.TestCase):
 
     def test_an_outdated_skeleton_or_reference_is_refused(self):
         check = lambda: skeletons.check(self.root, "domain-onboarding")  # noqa: E731
-        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:2", "trial_acceptance:1")
+        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:3", "trial_acceptance:1")
         said = self.refused(check)
         self.assertIn("skeleton node acceptance has delivery_ref domain-onboarding.trial_acceptance:1", said)
-        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:1", "trial_acceptance:2")
+        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:1", "trial_acceptance:3")
         self.edit_skill("domain-onboarding.skill.reviewer", "onboarding_outline:6", "onboarding_outline:4")
         self.assertIn("skill.reviewer names domain-onboarding.onboarding_outline:4", self.refused(check))
 

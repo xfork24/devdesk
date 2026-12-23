@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.dsh-deepseek-flash",
+  "revision": 4,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · DSH · DeepSeek Flash",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.dsh-deepseek-flash:4",
+  "data": {}
+}

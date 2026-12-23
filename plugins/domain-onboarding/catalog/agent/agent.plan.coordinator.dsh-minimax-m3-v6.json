@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.dsh-minimax-m3",
+  "revision": 6,
+  "scope": "global",
+  "name": "Onboarding Coordinator · DSH · MiniMax M3",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.dsh-minimax-m3:6",
+  "data": {}
+}

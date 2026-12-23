@@ -429,7 +429,7 @@
       "field": "trial_acceptance.receipts、trial_acceptance.opinions",
       "reason": "没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见",
       "owner": "接入 acceptance",
-      "fix": "receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}",
+      "fix": "receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交",
       "checked_by": "release/evidence.rs"
     }
   ],

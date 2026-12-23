@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.opencode-minimax-m3",
+  "revision": 5,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · OpenCode · MiniMax M3",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.opencode-minimax-m3:5",
+  "data": {}
+}

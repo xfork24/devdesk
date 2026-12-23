@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.opencode-glm-5-3",
+  "revision": 4,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · OpenCode · GLM 5.3",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.opencode-glm-5-3:4",
+  "data": {}
+}

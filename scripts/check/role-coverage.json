@@ -30,15 +30,15 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "domain-onboarding.plan.coordinator": {
-      "skills": ["domain-onboarding.skill.coordinator:22"],
+      "skills": ["domain-onboarding.skill.coordinator:23"],
       "not_its_call": ["workflow.delegation.offer"]
     },
     "domain-onboarding.role.analyst": {"skills": ["domain-onboarding.skill.analyst:9"]},
     "domain-onboarding.role.architect": {"skills": ["domain-onboarding.skill.architect:10"]},
     "domain-onboarding.role.engineer": {"skills": ["domain-onboarding.skill.engineer:13"]},
-    "domain-onboarding.role.operations": {"skills": ["domain-onboarding.skill.operations:4"]},
+    "domain-onboarding.role.operations": {"skills": ["domain-onboarding.skill.operations:5"]},
     "domain-onboarding.role.reviewer": {"skills": ["domain-onboarding.skill.reviewer:9", "domain-onboarding.skill.delegation-acceptance:1"]},
-    "domain-onboarding.role.tester": {"skills": ["domain-onboarding.skill.tester:5"]},
+    "domain-onboarding.role.tester": {"skills": ["domain-onboarding.skill.tester:6"]},
     "builtin-devdesk-role-administrator": {"skills": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"]}
   },
   "specialists": {

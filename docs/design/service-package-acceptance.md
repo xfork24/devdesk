@@ -188,7 +188,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |
 | E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按拒绝信息列出的缺项处理：平台配置由负责人补好后重试 build，服务没有做到的由主管退回 implement |
 | E9 | 交接凭据齐全 | runtime_context.service_status | 首单、取件、目录发现或已签 H2 的凭据还没有到齐 | 试点人员、平台 | 等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover |
-| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence} |
+| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -229,6 +229,14 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 <!-- step-evidence-handover:end -->
 
 `candidate.evidence.receipts` 列出 Host 已经判定的凭据和引用。`candidate.evidence.open` 是 Host 不能判定的事项：已签的业务验收说明逐条编号 `B1`、`B2` ……。测试岗只对 `open` 逐项给意见，并列出所依据的回执（E10），不重做回执已经判定的核对。
+
+意见有三种。凭据支持且没有反证写 `passed`。候选阶段看不到的事项写 `not_reviewed`，例如正式首单和审批人的确认，并注明缺什么记录、由谁核对。有反证写 `failed`。有 `failed` 或者一项都没确认时，报告不能提交；`not_reviewed` 随验收意见交给 H2 决定人，签署即接受，由首单交接继续核对。
+
+平台核对过的事项要写进凭据，写明核对了哪些字段，不写值。否则接收的岗位只能当作缺口报回来：
+
+- 留验回执的 `exact` 列出每条留验逐字核对一致的签署字段。
+- 上线步骤的 `runtime_context.platform_facts` 给出 H2 签署、线上基线、发布签名和在途请求此刻的核对结果，以及 H2 决定人接受的未核实项。
+- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。
 
 H3 只核对发布范围、风险、在途请求、线上基线，以及 H2 仍然有效且对应同一候选，不重复 H2 的检查。
 

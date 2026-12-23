@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.pi",
+  "revision": 5,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · Pi · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.pi:5",
+  "data": {}
+}

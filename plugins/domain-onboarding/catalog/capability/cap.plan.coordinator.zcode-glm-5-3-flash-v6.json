@@ -1,0 +1,49 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-3-flash",
+  "revision": 6,
+  "scope": "global",
+  "name": "Onboarding Coordination Capability · ZCode · GLM 5.3 Flash",
+  "role_refs": [
+    "domain-onboarding.plan.coordinator:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "harness_ref": "builtin-harness-zcode-managed:3",
+  "skills": [
+    "domain-onboarding.skill.coordinator:23"
+  ],
+  "tools": [
+    "builtin-tool-workflow-inspect:3",
+    "builtin-tool-workflow-execution-inspect:2",
+    "builtin-tool-workflow-execution-reconcile:3",
+    "builtin-tool-workflow-start:4",
+    "builtin-tool-workflow-step-dispatch:3",
+    "builtin-tool-workflow-step-accept:3",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-workflow-decision-request:5",
+    "builtin-tool-workflow-decision-accept:1",
+    "builtin-tool-workflow-step-input:3",
+    "builtin-tool-workflow-step-retry:3",
+    "builtin-tool-workflow-change-preview:4",
+    "builtin-tool-workflow-change-apply:5",
+    "builtin-tool-workflow-complete:3",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-spec-lint:2",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-delegation-adopt:1",
+    "builtin-tool-workflow-controller-wait:2",
+    "builtin-tool-workflow-events-read:2",
+    "builtin-tool-workflow-step-rework:4",
+    "builtin-tool-workflow-rework-preview:2",
+    "builtin-tool-workflow-execution-stop:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}
