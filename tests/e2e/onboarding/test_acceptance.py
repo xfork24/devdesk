@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 import acceptance  # noqa: E402
 import operate  # noqa: E402
 import record  # noqa: E402
+import relocate  # noqa: E402
 import scenario  # noqa: E402
 import verdict  # noqa: E402
 
@@ -145,6 +146,66 @@ class Recording(unittest.TestCase):
                 recorder.write(step())
             record.Recorder(replace(run)).write(step())
             self.assertEqual(len(run.record.read_text().splitlines()), 1)
+
+
+def data_set(home, written_in):
+    """A data set of one project whose stored paths all lie in `written_in`."""
+    root = f"{written_in}/software-development"
+    project = home / "software-development/projects/p"
+    (project / "execution/git-operations").mkdir(parents=True)
+    (home / "core").mkdir()
+    (home / "software-development" / relocate.MARKER).write_text(json.dumps({"host_root": str(written_in), "package_id": "software-development"}))
+    (project / "execution/git-operations/worktree-1.json").write_text(json.dumps({"path": f"{root}/projects/p/execution/worktrees/a"}))
+    tables = {
+        home / "core/domain-packages.sqlite3": {
+            "domain_storage(package_id, data_root)": [("software-development", None)],
+            "domain_project_storage(project, data_root)": [("p", root)]},
+        project / "project.sqlite3": {
+            "projects(id, workspace)": [("p", f"{root}/projects/p/repository")],
+            "extension_resources(id, data)": [("w", json.dumps({"path": f"{root}/projects/p/execution/worktrees/a"}))],
+            "governance_records(id, data, immutable)": [("open", json.dumps({"root": f"{root}/projects/p"}), 0),
+                                                        ("sealed", json.dumps({"root": f"{root}/projects/p"}), 1),
+                                                        ("sibling", json.dumps({"root": f"{written_in}-old/x"}), 0)]}}
+    for path, content in tables.items():
+        db = sqlite3.connect(path)
+        for table, rows in content.items():
+            db.execute(f"create table {table}")
+            db.executemany(f"insert into {table.split('(')[0]} values({','.join('?' * len(rows[0]))})", rows)
+        db.commit()
+        db.close()
+
+
+class Restore(unittest.TestCase):
+    """A copied data set opened the projects of the run it was copied from."""
+
+    def test_a_copy_opens_its_own_projects_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve() / "copy"
+            home.mkdir()
+            data_set(home, "/runs/first/data")
+            self.assertEqual(relocate.relocate(home), "/runs/first/data")
+            self.assertTrue(relocate.roots(home))
+            self.assertTrue(all(Path(root).is_relative_to(home) for root in relocate.roots(home)))
+            self.assertIn(str(home), (home / "software-development/projects/p/execution/git-operations/worktree-1.json").read_text())
+            db = sqlite3.connect(home / "software-development/projects/p/project.sqlite3")
+            stored = {name: json.loads(data)["root"] for name, data in db.execute("select id, data from governance_records")}
+            db.close()
+            self.assertTrue(stored["open"].startswith(str(home)))
+            self.assertEqual(stored["sealed"], "/runs/first/data/software-development/projects/p")
+            self.assertEqual(stored["sibling"], "/runs/first/data-old/x")
+            # Repeating it changes nothing.
+            self.assertEqual(relocate.relocate(home), str(home))
+
+    def test_a_copy_that_still_names_another_folder_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            data_set(home, "/runs/first/data")
+            db = sqlite3.connect(home / "core/domain-packages.sqlite3")
+            db.execute("update domain_storage set data_root='/runs/other/software-development'")
+            db.commit()
+            db.close()
+            with self.assertRaises(SystemExit):
+                relocate.relocate(home)
 
 
 if __name__ == "__main__":

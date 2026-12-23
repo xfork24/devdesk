@@ -21,6 +21,7 @@ import time
 from dataclasses import replace
 
 import legibility
+import relocate
 import scenario
 import verdict
 from scenario import RUNS, Run
@@ -117,6 +118,7 @@ def restore(args):
     if not source.exists():
         raise SystemExit(f"没有续跑点 {args.name}")
     copy(source, RUNS / args.run)
+    relocate.relocate(RUNS / args.run / "data")
     run = scenario.load(args.run).updated(name=args.run, submitted_ms=int(time.time() * 1000), **({"port": args.port} if args.port else {}))
     run.record.unlink(missing_ok=True)
     print(f"已恢复到 {run.home}，端口 {run.port}")
