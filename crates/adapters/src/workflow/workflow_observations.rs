@@ -17,7 +17,10 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
     let Some(raw) = raw else {
         return Ok(None);
     };
-    let actual: Value = serde_json::from_str(&raw).map_err(storage)?;
+    let mut actual: Value = serde_json::from_str(&raw).map_err(storage)?;
+    if actual["status"] == "failed" {
+        actual["error"] = json!(failure_words(conn, id)?);
+    }
     let source=load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 ORDER BY rowid LIMIT 1)",&[&id])?.into_iter().next();
     let assistant = if actual["status"] == "completed" {
         history_archive::assistant(conn, id)?
@@ -45,6 +48,18 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
     Ok(Some(
         json!({"turn":actual,"task_source":source,"assistant":assistant,"runtime":runtime,"stop_proofs":stop_proofs,"failure":failure}),
     ))
+}
+
+/// What the harness said when the turn failed, such as a provider's own words. Typed errors
+/// and stop proofs are JSON and have their own readers.
+fn failure_words(conn: &Connection, id: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT substr(content,1,1024) FROM conversation_events WHERE turn_id=?1 AND kind='status' AND NOT json_valid(content) ORDER BY sequence DESC LIMIT 1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(storage)
 }
 
 /// Only the actual execution's child tree contributes to its waiting budget.
@@ -238,6 +253,26 @@ mod tests {
             INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES('stop','session','turn',1,'worker:stop-proof','status','{\"operation_id\":\"operation\",\"writer_revoked\":true}',10);").unwrap();
         conn.execute("INSERT INTO executions(id,session_id,operation_id,image_digest,status,writer_revoked,kind) VALUES('worker',?1,?2,'image','released',?3,'harness')", rusqlite::params![session, operation, revoked]).unwrap();
         turn(&conn, "turn").unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_failed_turn_carries_the_words_of_its_failure() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=OFF; INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,finished,revision,cancel_requested) VALUES('turn','project','session','message','','digest','failed',1,10,1,0);
+            INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES
+            ('said','session','turn',2,'said','status','provider_error：connection reset',10),
+            ('stop','session','turn',3,'worker:stop-proof','status','{\"operation_id\":\"operation\"}',11);").unwrap();
+        let observed = turn(&conn, "turn").unwrap().unwrap();
+        assert_eq!(
+            observed["turn"]["error"],
+            "provider_error：connection reset"
+        );
+        assert!(observed["failure"].is_null());
+        conn.execute("UPDATE turns SET status='cancelled'", [])
+            .unwrap();
+        assert!(turn(&conn, "turn").unwrap().unwrap()["turn"]["error"].is_null());
     }
 
     #[test]

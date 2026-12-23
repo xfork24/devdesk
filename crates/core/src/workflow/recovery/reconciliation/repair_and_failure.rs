@@ -469,6 +469,35 @@ impl Engine {
         Ok(true)
     }
 
+    /// A failed turn whose executor stopped before it could change anything is a plain failure:
+    /// one retry is enough, and nobody has to find out first what it did.
+    pub(crate) fn settle_failed_agent_turn(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+        observed: &Value,
+    ) -> Result<bool> {
+        let Some(session) = next.session_id.as_deref() else {
+            return Ok(false);
+        };
+        let selected = one(self.store.as_ref(), "session", session)?;
+        let Some(raw) = &selected.value else {
+            return Ok(false);
+        };
+        let session: Session = serde_json::from_value(self.store.restore_runtime_value(raw)?)
+            .map_err(|e| err("storage", e.to_string()))?;
+        if !is_original_agent_turn(resources, observed)
+            || !stopped_agent_failure_without_effect(&session, observed)
+            || commit.execution_active(resources)?
+        {
+            return Ok(false);
+        }
+        commit.witness([version(&selected)])?;
+        record_stopped_agent_failure(next, &observed["turn"], false)?;
+        Ok(true)
+    }
+
     /// A later local proof may settle an unresolved inspection without reissuing its request.
     pub(crate) fn observe_unresolved_agent_failure(
         &self,

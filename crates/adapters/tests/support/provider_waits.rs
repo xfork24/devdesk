@@ -19,6 +19,8 @@ enum Turn {
     Rejected(Value),
     /// A tool runs first, then the provider refuses to go on.
     Interrupted(Value),
+    /// The call to the provider broke off before anything was done.
+    Broken(&'static str),
     /// The turn runs until the test calls `finish`.
     Running,
     Finished,
@@ -132,6 +134,12 @@ impl ports::Harness for Provider {
                 frames.push(message(&turn, Status, &error));
                 frames.push(end(&turn, ports::ProviderTerminal::Failed));
             }
+            Some(Turn::Broken(reason)) => frames.push(O::Terminal {
+                turn,
+                outcome: ports::ProviderTerminal::Failed,
+                reason: reason.into(),
+                quiescent: true,
+            }),
             Some(Turn::Interrupted(error)) => {
                 frames.push(message(&turn, Tool, &json!({"command":"write"})));
                 frames.push(message(&turn, Status, &error));
@@ -663,6 +671,34 @@ fn a_planning_manager_that_ran_out_of_time_gets_one_successor_per_interruption()
         time_out();
         assert_eq!(controller(&e, manager)["status"], "failed");
         assert!(stopped().unwrap().contains("超时"));
+    });
+}
+
+/// An outage of the provider is a plain failure: the step says what happened, nobody has to
+/// find out first whether it did anything, and one retry goes on.
+#[test]
+fn a_broken_connection_is_named_and_one_retry_goes_on() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, root) = worker(directory.path(), &provider);
+        provider.refuse([Turn::Broken("provider_error：connection reset")]);
+        drive(&e, 12);
+        let failed = step(&e, &root);
+        assert_eq!(failed["status"], "failed", "{failed}");
+        assert_eq!(failed["failure"]["effect"], "not_applied");
+        let reason = failed["reason"].as_str().unwrap();
+        assert!(reason.contains("connection reset"), "{reason}");
+        cmd(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"execution_id":failed["id"],"reason":"连接已恢复"}),
+        )
+        .unwrap();
+        let next = step(&e, &root);
+        assert_ne!(next["id"], failed["id"]);
+        assert_eq!(next["status"], "queued");
     });
 }
 
