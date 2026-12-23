@@ -525,8 +525,6 @@ function NewMatter({
             materials: attachments,
             ...(expanding && { business, baseline: snapshot }),
           };
-      if (new TextEncoder().encode(JSON.stringify(data)).length > 16 * 1024)
-        throw Error("说明过长，请把长篇内容作为文件上传，保留简短的业务目标。");
       await open(
         {
           id: draft?.id ?? id,

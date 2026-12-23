@@ -9,6 +9,18 @@ pub(super) struct Asset {
     sha256: String,
 }
 
+const EMPTY_WAL: [&str; 2] = ["domain-packages.sqlite3-wal", "domain-services.sqlite3-wal"];
+
+/// Whether the assets a migration must keep still match its journal. A journal written before
+/// the service ledger was backed up does not list it, so the ledger is not compared then.
+pub(super) fn unchanged(mut current: Vec<Asset>, recorded: &[Asset]) -> bool {
+    let ledger = |asset: &Asset| asset.path.to_string_lossy().starts_with(SERVICES);
+    if !recorded.iter().any(ledger) {
+        current.retain(|asset| !ledger(asset));
+    }
+    current == recorded
+}
+
 pub(super) fn mkdir(path: &Path) -> Result<()> {
     fs::DirBuilder::new()
         .mode(0o700)
@@ -85,7 +97,7 @@ fn inventory_path(
         if bytes == 0
             && input
                 .file_name()
-                .is_some_and(|name| name == "domain-packages.sqlite3-wal")
+                .is_some_and(|name| EMPTY_WAL.iter().any(|wal| name == *wal))
         {
             return Ok(());
         }
@@ -124,6 +136,8 @@ pub(super) fn collect(
             "domain-packages",
             "domain-packages.sqlite3",
             "domain-packages.sqlite3-wal",
+            SERVICES,
+            "domain-services.sqlite3-wal",
             "external-extensions",
         ]
     } else {

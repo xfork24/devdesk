@@ -2974,17 +2974,6 @@ function CommandDialog({
         else if (field.type === "number") payload[field.key] = Number(value);
         else if (value || !field.optional) payload[field.key] = value;
       }
-      if (spec.requestV2) {
-        const data = {
-          ...payload.featureData,
-          title: payload.title,
-          initial_requirement: payload.initial_requirement,
-        };
-        if (new TextEncoder().encode(JSON.stringify(data)).length > 16 * 1024)
-          throw new Error(
-            "需求摘要和材料引用超过 16 KiB。请将长说明另存为附件并缩短摘要。",
-          );
-      }
       await submit(payload);
     } catch (error) {
       setLocalError(String(error));

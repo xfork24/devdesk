@@ -432,6 +432,68 @@ fn t08_exhausted_non_billable_trial_stops_after_its_first_real_turn() {
     adoption_history(None, Some(1), false);
 }
 
+#[test]
+fn a_canary_that_regresses_in_use_returns_the_selection_and_still_reports_the_failure() {
+    adoption_history(Some("canary"), None, false);
+}
+
+/// The first real use of an adopted canary misses its check.
+fn regressed_canary(dir: &std::path::Path, e: &Engine, project: &str, key: &str, baseline: &str) {
+    let read = || {
+        e.query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":key}),
+            0,
+        )
+        .unwrap()
+    };
+    let drive_until = |done: &dyn Fn(&Value) -> bool| {
+        for _ in 0..260 {
+            let row = read();
+            if done(&row["data"]) {
+                return row;
+            }
+            assert_ne!(
+                row["data"]["status"], "blocked",
+                "{}",
+                row["data"]["reason"]
+            );
+            drive_manager(e);
+        }
+        panic!("the canary did not advance: {}", read()["data"]["status"]);
+    };
+    let adopted = drive_until(&|data| data["adoption"]["selection_id"].is_string());
+    assert_eq!(adopted["data"]["status"], "using");
+    let mut data = adopted["data"].clone();
+    data["policy"]["verification_cases"][0]["checks"][0]["equals"] = json!("regressed");
+    rusqlite::Connection::open(dir.join("project.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE governance_records SET data=json_set(data,'$.policy',json(?2)) WHERE id=?1",
+            [key, &data["policy"].to_string()],
+        )
+        .unwrap();
+
+    let used = drive_until(&|data| data["use_receipt"].is_object());
+    assert_eq!(used["data"]["status"], "notifying");
+    assert_eq!(used["data"]["outcome"], "adopted_use_failed");
+    assert_eq!(used["data"]["use_receipt"]["passed"], false);
+    assert_eq!(used["rollback"]["to_ref"], baseline);
+    assert_eq!(
+        used["data"]["policy_revision"],
+        used["rollback"]["policy_revision"]
+    );
+    let state = e.store.snapshot().unwrap();
+    let restored = state
+        .configuration(used["rollback"]["selection_id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(restored.data["workflow_ref"], baseline);
+
+    let told = drive_until(&|data| data["status"] == "finished");
+    assert!(told["data"]["feedback_output"].is_object());
+    assert_eq!(told["data"]["outcome"], "adopted_use_failed");
+}
+
 fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
@@ -570,6 +632,9 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) 
     other["enabled"] = json!(false);
     if let Some(name) = named {
         settings["policy_id"] = json!(name);
+        if name == "canary" {
+            settings["adoption_mode"] = json!("canary");
+        }
         settings["matching"] = json!({"expires_at":deadline});
         selector["policy_id"] = json!(name);
         configure(&e, other.clone(), 0).unwrap();
@@ -647,6 +712,9 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) 
         )
         .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()))
     };
+    if named == Some("canary") {
+        return regressed_canary(dir.path(), &e, &project, &key, &baseline);
+    }
     let interrupt = named == Some("restart");
     if interrupt {
         drop(e);

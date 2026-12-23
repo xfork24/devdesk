@@ -183,6 +183,8 @@ pub enum ImprovementEvent {
     DecisionRejected,
     Adopted,
     Used,
+    /// The use failed and the same commit returned the policy to its previous selection.
+    UseRolledBack,
     Acknowledged,
     Stop(ImprovementReason),
 }
@@ -377,6 +379,12 @@ impl ImprovementRequest {
             }
             (Using, Launch(Run::Use)) if !platform => Using,
             (Using, Used) if !platform => Notifying,
+            (Using, UseRolledBack) if !platform => {
+                self.policy_revision = revision
+                    .checked_add(1)
+                    .ok_or_else(|| err("revision_conflict", "策略版本超限"))?;
+                Notifying
+            }
             (Notifying, Launch(Run::Feedback)) => Notifying,
             (Notifying, Acknowledged) => Finished,
             _ => return Err(err("invalid_params", "改进事件与当前阶段或资产不匹配")),
@@ -459,6 +467,7 @@ mod tests {
             DecisionRejected,
             Adopted,
             Used,
+            UseRolledBack,
             Acknowledged,
         ]);
         let mut accepted = 0;
@@ -489,10 +498,10 @@ mod tests {
                             assert!(ImprovementStatus::ACTIVE.contains(&status));
                             assert_eq!(next.asset, asset);
                             assert_eq!(next.policy_id, base.policy_id);
-                            // Only adoption (which consumes the grant) and loss of the policy
+                            // Only adoption and its rollback (which rewrite the grant) and loss of the policy
                             // may change the revision a request runs under.
                             match event {
-                                Adopted => {
+                                Adopted | UseRolledBack => {
                                     assert_eq!(next.policy_revision, base.policy_revision + 1)
                                 }
                                 Stop(Reason::PolicyChanged) => {}

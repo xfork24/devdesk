@@ -175,3 +175,55 @@ fn empty_and_unknown_version_are_distinct() {
     assert!(run(&data, Action::Upgrade).is_err());
     assert_eq!(versions(&global, &discussion), (24, 63));
 }
+
+#[test]
+fn migration_backup_keeps_the_service_ledger_with_its_wal() {
+    let (_temp, data, _global, _discussion) = fixture();
+    let ledger = data.join("core").join(SERVICES);
+    let db = Connection::open(&ledger).unwrap();
+    db.execute_batch(
+        "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+        CREATE TABLE requests(id TEXT); INSERT INTO requests VALUES('kept');",
+    )
+    .unwrap();
+    let receipt = run(&data, Action::Upgrade).unwrap();
+    let backup = Path::new(receipt["journal"]["backup"].as_str().unwrap());
+    let copy = Connection::open(backup.join("0/assets").join(SERVICES)).unwrap();
+    let id: String = copy
+        .query_row("SELECT id FROM requests", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(id, "kept");
+}
+
+#[test]
+fn a_migration_interrupted_by_an_older_host_ignores_the_ledger_it_never_listed() {
+    for action in [Action::Upgrade, Action::Rollback] {
+        let (_temp, data, _global, _discussion) = fixture();
+        run_with(&data, Action::Upgrade, &mut |point| {
+            if point == "switch" {
+                return Err(err("interrupted", "test interruption"));
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        // The older journal has no entry for a ledger that was already there.
+        fs::write(data.join("core").join(SERVICES), b"ledger").unwrap();
+        run(&data, action).unwrap();
+    }
+}
+
+#[test]
+fn a_listed_service_ledger_must_not_change_during_a_migration() {
+    let (_temp, data, _global, _discussion) = fixture();
+    let ledger = data.join("core").join(SERVICES);
+    fs::write(&ledger, b"ledger").unwrap();
+    run_with(&data, Action::Upgrade, &mut |point| {
+        if point == "switch" {
+            return Err(err("interrupted", "test interruption"));
+        }
+        Ok(())
+    })
+    .unwrap_err();
+    fs::write(&ledger, b"changed").unwrap();
+    assert!(run(&data, Action::Upgrade).is_err());
+}

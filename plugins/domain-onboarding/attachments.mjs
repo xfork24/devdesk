@@ -11,7 +11,7 @@ const indexPurpose = "attachment-index";
 const encoder = new TextEncoder();
 const size = (value) => encoder.encode(JSON.stringify(value)).length;
 
-// A domain entity is limited to 16 KiB. Keep small lists inline. Large lists
+// Keep small lists inline in the domain entity. Large lists
 // use project-pinned JSON pages that fit a single inspect text preview, even
 // when the filenames contain multibyte characters.
 export async function sealAttachments(project, files, command) {

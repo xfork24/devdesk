@@ -376,6 +376,21 @@ struct Rollback {
     plan: Plan,
 }
 
+fn require_rollback_operator(
+    context: &InvocationContext,
+) -> Result<&crate::invocation::OperatorIdentity> {
+    context
+        .operator_identity()
+        .ok_or_else(|| err("permission_denied", "仅已认证的项目操作员可回退"))
+}
+
+/// A rollback ready to commit: its witnesses, its writes and the receipt they store.
+pub(super) struct PreparedRollback {
+    pub reads: ReadSet,
+    pub changes: Vec<ResourceChange>,
+    pub result: Value,
+}
+
 impl Engine {
     fn rollback_basis(&self, project: &str, id: &str) -> Result<Rollback> {
         let read = |kind| one(self.store.as_ref(), "governance", &fact_id(kind, id));
@@ -429,14 +444,10 @@ impl Engine {
     }
 
     /// A canary adoption that regresses in real use is rolled back by the coordinator itself, not
-    /// by a person. It runs the ordinary rollback with the preview it just recomputed, so every
-    /// precondition (same policy revision, same adopted selection, no earlier rollback) still
-    /// holds. Idempotent: an already rolled back adoption is left as it is.
-    pub(super) fn canary_rollback(&self, project: &str, id: &str) -> Result<bool> {
-        let done = one(self.store.as_ref(), "governance", &fact_id("rollback", id))?;
-        if done.value.is_some() {
-            return Ok(false);
-        }
+    /// by a person. It prepares the ordinary rollback, so every precondition (same policy
+    /// revision, same adopted selection, no earlier rollback) still holds. The caller commits it
+    /// together with the failed use: neither is ever saved without the other.
+    pub(super) fn canary_rollback(&self, project: &str, id: &str) -> Result<PreparedRollback> {
         let basis = self.rollback_basis(project, id)?;
         require(
             basis.grant.adoption_mode_is_canary(),
@@ -448,14 +459,12 @@ impl Engine {
             expected_revision: Some(basis.policy_row.revision),
             payload: json!({"preview_digest":basis.plan.preview["preview_digest"]}),
         };
-        let fingerprint = command_fingerprint("workflow.improvement.rollback", &command);
         let context = InvocationContext::operator(
             Some(project.to_owned()),
             "improvement-coordinator".into(),
             "canary_coordinator",
         );
-        self.rollback_improvement(&command, &fingerprint, &context)?;
-        Ok(true)
+        self.prepare_rollback(project, id, basis, &command, &context)
     }
 
     pub(super) fn rollback_preview(&self, project: &str, id: &str) -> Result<Value> {
@@ -473,9 +482,7 @@ impl Engine {
             .project_id()
             .ok_or_else(|| err("project_required", "回退需要明确项目"))?;
         context.require_project(&project)?;
-        let actor = context
-            .operator_identity()
-            .ok_or_else(|| err("permission_denied", "仅已认证的项目操作员可回退"))?;
+        require_rollback_operator(context)?;
         if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
             return Ok(receipt.result);
         }
@@ -483,6 +490,35 @@ impl Engine {
             .target
             .as_deref()
             .ok_or_else(|| err("invalid_params", "回退缺少改进请求"))?;
+        let basis = self.rollback_basis(&project, id)?;
+        if command.expected_revision != Some(basis.policy_row.revision)
+            || command.payload != json!({"preview_digest":basis.plan.preview["preview_digest"]})
+        {
+            return Err(err("revision_conflict", "回退预演或策略已变化，请重新核对"));
+        }
+        let prepared = self.prepare_rollback(&project, id, basis, command, context)?;
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: command.command_id.clone(),
+                fingerprint: fingerprint.into(),
+                read_set: prepared.reads,
+                changes: prepared.changes,
+                result: prepared.result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+
+    fn prepare_rollback(
+        &self,
+        project: &str,
+        id: &str,
+        basis: Rollback,
+        command: &Command,
+        context: &InvocationContext,
+    ) -> Result<PreparedRollback> {
+        let actor = require_rollback_operator(context)?;
         let Rollback {
             catalog,
             policy_row,
@@ -491,18 +527,13 @@ impl Engine {
             adopted,
             receipt,
             plan,
-        } = self.rollback_basis(&project, id)?;
-        if command.expected_revision != Some(policy_row.revision)
-            || command.payload != json!({"preview_digest":plan.preview["preview_digest"]})
-        {
-            return Err(err("revision_conflict", "回退预演或策略已变化，请重新核对"));
-        }
-        let owner = crate::work_owners::WorkOwnerFacts::read(self.store.as_ref(), &project)?;
+        } = basis;
+        let owner = crate::work_owners::WorkOwnerFacts::read(self.store.as_ref(), project)?;
         let (mut publish, outputs) = publication(
             self,
             &catalog,
             vec![ConfigurationOperation::SelectProject {
-                project_id: project.clone(),
+                project_id: project.to_owned(),
                 expected_revision: owner.owner.revision,
                 selection: plan.selection,
             }],
@@ -536,7 +567,7 @@ impl Engine {
             "policy_id":policy.definition_id,"policy_revision":policy.revision,"selection_id":selection["id"],
             "previous_selection_id":plan.preview["selection_id"],"adopted_selection_id":receipt["selection_id"],
             "preview_digest":plan.preview["preview_digest"],"from_ref":plan.preview["from_ref"],"to_ref":plan.preview["to_ref"]});
-        let rollback = fact(&project, id, "rollback", result.clone());
+        let rollback = fact(project, id, "rollback", result.clone());
         let guards = publish
             .read_set
             .merge(owner.read_set.versions().iter().cloned().chain([
@@ -559,17 +590,11 @@ impl Engine {
                 value: policy.to_storage(),
             },
         ]);
-        Ok(self
-            .store
-            .commit_changes(&PreparedChangeSet {
-                command_id: command.command_id.clone(),
-                fingerprint: fingerprint.into(),
-                read_set: guards,
-                changes: publish.changes,
-                result,
-                time: now() as i64,
-            })?
-            .result)
+        Ok(PreparedRollback {
+            reads: guards,
+            changes: publish.changes,
+            result,
+        })
     }
 }
 

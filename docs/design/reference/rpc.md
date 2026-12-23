@@ -178,7 +178,7 @@ Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
-- `adoption_mode` 默认为 `auto`，评价合格后直接采用。`human` 与 `require_human_decision=true` 等效，对 Workflow 和 Skill 都先停在 `awaiting_decision`，平台策略不适用。`canary` 自动采用后由 Host 复跑原例，断言未通过时自动回退到之前的选择。等待正常工作接纳的采用只登记使用回执，不触发自动回退。
+- `adoption_mode` 默认为 `auto`，评价合格后直接采用。`human` 与 `require_human_decision=true` 等效，对 Workflow 和 Skill 都先停在 `awaiting_decision`，平台策略不适用。`canary` 自动采用后由 Host 复跑原例，断言未通过时自动回退到之前的选择，并在同一次提交中记录 `adopted_use_failed` 与使用回执，随后照常反馈给责任 Agent。等待正常工作接纳的采用只登记使用回执，不触发自动回退。
 - 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。原采用回执绑定请求与策略 ID。只复核该策略的当前委托和修订。策略撤销或到期、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。
 - 按请求 ID 查询仍可读取原始 `data.adoption`、`data.use_receipt` 和反馈。回退后顶层另有 `rollback`，记录操作员、之前与之后的选择、原采用版本和摘要。工作包可归档原请求，项目采用凭证随项目保留。
 

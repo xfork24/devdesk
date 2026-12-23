@@ -17,6 +17,8 @@ const RESERVATION: &str = ".devdesk-schema-migration-project.json";
 const PROJECT_FILE: &str = "project.sqlite3";
 const GLOBAL_FILE: &str = "global.sqlite3";
 const REGISTRY: &str = "domain-packages.sqlite3";
+/// The Host's service ledger: requests, events, grants and webhook deliveries.
+const SERVICES: &str = "domain-services.sqlite3";
 const FORMAT: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -564,7 +566,10 @@ fn resume_locked(
             "原库备份已经变化",
         )?;
         require(
-            assets::inventory(&item.source.directory, item.source.kind, None)? == item.assets,
+            assets::unchanged(
+                assets::inventory(&item.source.directory, item.source.kind, None)?,
+                &item.assets,
+            ),
             "需保留的资产已变化，请先核对迁移备份",
         )?;
         let pending = candidate(&item.source, &journal.id);

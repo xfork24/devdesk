@@ -33,7 +33,7 @@ python3 plugins/domain-onboarding/build.py target/web/domain-onboarding.zip
 ./scripts/release/package.sh host web sdk          # targets: host web sdk software-development domain-onboarding pile-driving-report | all; output in dist/
 ```
 
-`./scripts/check/check.sh` (full gate), `check-docs.py` (3 known dead links to never-existing `catalog/workflow/*.json`), `check-live.sh` (needs real models) and `check-domain-onboarding.sh` exist again after the restore; the parts that need Docker, a real Host or Chromium were not run during the restore.
+`./scripts/check/check.sh` (full gate), `check-docs.py` (green), `check-live.sh` (needs real models) and `check-domain-onboarding.sh` exist again after the restore; the parts that need Docker, a real Host or Chromium were not run during the restore.
 
 ## Architecture
 
@@ -59,17 +59,19 @@ DevDesk is a local-first, domain-agnostic host for workflows run by agents, dete
 
 ## State after the cleanup
 
-The slimming has been reverted: `restore/cleanup-regressions` (merged into `main`) re-adds everything removed (RSI driver, `storage` commands, layered storage, tests/CI guards, `docs/plans`), on top of `before-code-cleanup` plus the real fix `ac2d7245`. RSI and layered storage are kept on purpose. `cargo test --workspace` and `check-style.sh` are green. **The guards stripped by the 12-18 checkpoint commit `690b8ceb` are deliberately not restored** (maintainer decision: sha256/digest checks are too strict for development and testing): the `source_immutable_update` trigger (replaced by `catalog_source_update`), `preview_hash`/`preview_digest`, content/package/review digests, package signature checks, `RegressionWaiver`. Do not assume config-source immutability, preview staleness rejection or package signing is enforced; tests for them were removed or relaxed. `fa02dc44` (12-17) is the last commit that has them. Details in [docs/cleanup-audit.md](docs/cleanup-audit.md).
+The slimming has been reverted: `restore/cleanup-regressions` (merged into `main`) re-adds everything removed (RSI driver, `storage` commands, layered storage, tests/CI guards, `docs/plans`), on top of `before-code-cleanup` plus the real fix `ac2d7245`. RSI and layered storage are kept on purpose. `cargo test --workspace` and `check-style.sh` are green. **Some guards stripped by the 12-18 checkpoint commit `690b8ceb` are deliberately not restored** (maintainer decision: sha256/digest checks are too strict for development and testing). What the current code does:
 
-The notes under "On `main`" below describe the slimmed `main` before this merge, kept for reference:
+- **Not enforced:** config-source immutability (`source_no_delete` only blocks deletes; `catalog_source_update` replaced `source_immutable_update`, and writes use `ON CONFLICT DO UPDATE`), the per-file SHA-256 in a package manifest, the review digest passed to `domain.install`, `preview_hash` on a direct `configuration.change.apply` command, compatibility between two versions of one domain (`retains_active_contract` compares only the package id), `RegressionWaiver`.
+- **Enforced:** an Ed25519 package signature whenever the ZIP carries one (`domain_packages/signature.rs`), a trusted signature when `DEVDESK_REQUIRE_SIGNED_DOMAINS=1`, a domain release policy or a managed release asks for it, `preview_hash` on workflow plan changes, rework and configuration changes a manager publishes, `preview_digest` on improvement adoption and rollback.
 
-On `main`:
+`fa02dc44` (12-17) is the last commit with all of the original guards. Details in [docs/cleanup-audit.md](docs/cleanup-audit.md).
+
+The notes below describe the slimmed `main` before this merge. They are history, not the current state:
 
 - Removed from Rust: `core/workflow/improvement/*` (the RSI driver: intake, evaluation, adoption, release, rollback) with the five `workflow.improvement.*` RPCs; `devdesk-host storage plan|migrate|upgrade-global|rollback|backup|restore|admit`; `feature_pack`, `history_archive`, `feature_cache`, `feature_projection`, `project_migration` (layered storage; only `payload_store`, `domain_work_purge`, `project_storage` remain). Still present: experience directory/index, `peer_learning`, `agent_rsi` config, the kernel `agent-improvement` capability and the software-development improvement workflows. These now have no backend driver.
 - `schemas/rpc.schema.json`, `scripts/release/platform-release.{mjs,md}` and `tests/browser/kernel/domain-onboarding.spec.ts` still name `workflow.improvement.*`.
 - The test suite shrank sharply (about 1388 to 601 Rust tests, 219 to 23 Playwright cases). `tests/entrypoints/`, `tests/live/`, `docs/plans/` and `docs/benchmarks/` are gone, so most links to them in AGENT.md and `docs/` are dead.
 - `cargo fmt --check` reports drift, and `check-architecture.sh` fails (missing `scripts/check/engineering-debt-ratchet.json`).
-- `crates/tools/` is an empty directory mentioned in `docs/design/layers.md`; it is not a workspace member.
-- Catalogs keep only the newest revision per family (Standard `engineering-delivery:22`, Feature workflow v22, Task v18). On `main` the `:21` revisions are gone; test fixtures such as `tests/support/defaults.rs` (`standard-engineering-delivery:21`) still name them. `crates/host/src/domains/release/lifecycle.rs` no longer hard-codes a revision: the delegation entry workflow is the highest bound revision, then the package default.
+- Catalogs keep only the newest revision per family (Standard `engineering-delivery:22`, Feature workflow v22, Task v18). There the `:21` revisions were gone; test fixtures such as `tests/support/defaults.rs` (`standard-engineering-delivery:21`) still name them. `crates/host/src/domains/release/lifecycle.rs` no longer hard-codes a revision: the delegation entry workflow is the highest bound revision, then the package default.
 
 Before deleting or refactoring, `rg` the entry points, references and load paths first, and compare with `git show before-code-cleanup:<path>` when something looks like it should exist.

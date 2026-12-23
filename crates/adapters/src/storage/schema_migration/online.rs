@@ -140,6 +140,43 @@ fn collect_pending(db: &Connection, project: &str, pending: &mut Vec<String>) ->
     Ok(())
 }
 
+/// Service work an admitted copy would resume by itself: unfinished requests run again and
+/// undelivered webhooks are sent again. Deliveries are listed once per webhook.
+fn collect_service_pending(db: &Connection, pending: &mut Vec<String>) -> Result<()> {
+    for (table, sql) in [
+        (
+            "requests",
+            "SELECT 'services/request/'||id FROM requests
+             WHERE status NOT IN ('completed','failed','cancelled')",
+        ),
+        (
+            "outbox",
+            "SELECT DISTINCT 'services/webhook/'||webhook FROM outbox
+             WHERE state IN ('pending','sending')",
+        ),
+    ] {
+        // The ledger gains tables as it is used, so an older one may lack them.
+        if !db.table_exists(None, table).map_err(storage)? {
+            continue;
+        }
+        let mut query = db.prepare(sql).map_err(storage)?;
+        for item in query
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(storage)?
+        {
+            pending.push(item.map_err(storage)?);
+        }
+    }
+    Ok(())
+}
+
+fn pin_existing(path: &Path, guards: &mut Vec<Connection>) -> Result<Option<Connection>> {
+    path.try_exists()
+        .map_err(storage)?
+        .then(|| pin(path, guards))
+        .transpose()
+}
+
 pub fn backup(data: &Path, out: &Path) -> Result<Value> {
     let data = data.canonicalize().map_err(storage)?;
     let core = data.join("core");
@@ -153,12 +190,8 @@ pub fn backup(data: &Path, out: &Path) -> Result<Value> {
     let start = Instant::now();
     let mut guards = vec![];
     let global = pin(&core.join(GLOBAL_FILE), &mut guards)?;
-    let registry = core.join(REGISTRY);
-    let registry = registry
-        .try_exists()
-        .map_err(storage)?
-        .then(|| pin(&registry, &mut guards))
-        .transpose()?;
+    let registry = pin_existing(&core.join(REGISTRY), &mut guards)?;
+    let services = pin_existing(&core.join(SERVICES), &mut guards)?;
     let mut roots = BTreeMap::new();
     let mut targets = project_targets(&core, &global)?;
     let mut dbs = vec![];
@@ -212,6 +245,10 @@ pub fn backup(data: &Path, out: &Path) -> Result<Value> {
         snapshot(&db, &dest.join("core").join(REGISTRY))?;
     }
     let mut pending = vec![];
+    if let Some(db) = services {
+        snapshot(&db, &dest.join("core").join(SERVICES))?;
+        collect_service_pending(&db, &mut pending)?;
+    }
     for (t, db) in targets.iter().zip(dbs) {
         check_owner(&db, t)?;
         require(version(&db)? == t.kind.target(), "请先完成数据库版本校验")?;
@@ -335,6 +372,10 @@ pub fn restore(backup: &Path, data: &Path) -> Result<Value> {
         tx.commit().map_err(storage)?;
         schema::integrity(&db)?;
     }
+    let services = core.join(SERVICES);
+    if services.exists() {
+        schema::integrity(&read_only(&services)?)?;
+    }
     let global = read_only(&core.join(GLOBAL_FILE))?;
     schema::integrity(&global)?;
     let targets = project_targets(&core, &global)?;
@@ -405,10 +446,7 @@ pub fn admit(data: &Path, receipt: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn online_copy_pins_committed_wal_and_fences_interrupted_restore() {
-        let tmp = tempfile::tempdir().unwrap();
-        let base = tmp.path().join("live");
+    fn live(base: &Path) -> Connection {
         let core = base.join("core");
         let discussion = core.join("conversations/global");
         fs::create_dir_all(&discussion).unwrap();
@@ -425,6 +463,14 @@ mod tests {
         source
             .execute_batch(include_str!("../../../../../sql/project/schema.sql"))
             .unwrap();
+        source
+    }
+
+    #[test]
+    fn online_copy_pins_committed_wal_and_fences_interrupted_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("live");
+        let source = live(&base);
         source.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO events(target,kind,detail,time) VALUES('x','waiting','receipt',1);").unwrap();
         let out = tmp.path().join("sealed");
         let data = tmp.path().join("recovered");
@@ -461,5 +507,61 @@ mod tests {
                 .unwrap(),
             2
         );
+    }
+
+    #[test]
+    fn service_ledger_is_copied_at_the_cut_and_its_open_work_needs_reconciliation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("live");
+        let _source = live(&base);
+        let ledger = Connection::open(base.join("core").join(SERVICES)).unwrap();
+        ledger
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+                CREATE TABLE requests(id TEXT PRIMARY KEY,status TEXT NOT NULL);
+                CREATE TABLE outbox(id INTEGER PRIMARY KEY,webhook TEXT NOT NULL,state TEXT NOT NULL);
+                INSERT INTO requests VALUES('done','completed'),('bad','failed'),('gone','cancelled'),
+                  ('stuck','blocked'),('wait','waiting_interaction');
+                INSERT INTO outbox(webhook,state) VALUES('sent','delivered'),('lost','dead'),
+                  ('hook','pending'),('hook','sending');",
+            )
+            .unwrap();
+        let out = tmp.path().join("sealed");
+        let receipt = backup(&base, &out).unwrap();
+        let open = json!([
+            "services/request/stuck",
+            "services/request/wait",
+            "services/webhook/hook"
+        ]);
+        assert_eq!(receipt["pending"], open);
+        ledger
+            .execute_batch("INSERT INTO requests VALUES('later','queued')")
+            .unwrap();
+        let data = tmp.path().join("recovered");
+        assert_eq!(restore(&out, &data).unwrap()["pending"], open);
+        let copy = read_only(&data.join("core").join(SERVICES)).unwrap();
+        assert_eq!(
+            copy.query_row("SELECT count(*) FROM requests", [], |r| r.get::<_, u64>(0))
+                .unwrap(),
+            5
+        );
+    }
+
+    #[test]
+    fn a_service_ledger_from_before_webhooks_is_backed_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("live");
+        let _source = live(&base);
+        Connection::open(base.join("core").join(SERVICES))
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE requests(id TEXT PRIMARY KEY,status TEXT NOT NULL);
+                INSERT INTO requests VALUES('open','running');",
+            )
+            .unwrap();
+        let out = tmp.path().join("sealed");
+        let receipt = backup(&base, &out).unwrap();
+        assert_eq!(receipt["pending"], json!(["services/request/open"]));
+        assert!(out.join("core").join(SERVICES).is_file());
     }
 }
