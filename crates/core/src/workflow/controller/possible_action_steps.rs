@@ -561,18 +561,33 @@ impl StepScene<'_> {
             .steps
             .iter()
             .find(|step| step.key == execution.step)?;
-        let producers = document
-            .ancestors(review)
-            .into_iter()
-            .filter_map(|key| {
-                let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
-                let output = producer.outputs.values().next()?;
-                Some(json!({"step":producer.step,"producer_output_id":output}))
-            })
-            .collect::<Vec<_>>();
+        let ancestors = document.ancestors(review);
+        let authors = document
+            .steps
+            .iter()
+            .filter(|step| step.is_authored() && ancestors.contains(step.key.as_str()))
+            .map(|step| step.key.as_str())
+            .collect::<BTreeSet<_>>();
+        // A tool only repeats what it did with the same inputs.
+        let producers = if authors.is_empty() {
+            ancestors
+        } else {
+            authors
+        }
+        .into_iter()
+        .filter_map(|key| {
+            let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
+            let output = producer.outputs.values().next()?;
+            Some(json!({"step":producer.step,"producer_output_id":output}))
+        })
+        .collect::<Vec<_>>();
         let entry_step = producers
             .iter()
-            .find(|item| item["step"] == rework.entry_step)
+            .find(|item| {
+                document
+                    .authoring_step(&rework.entry_step)
+                    .is_some_and(|step| item["step"] == step.key)
+            })
             .or_else(|| producers.first());
         let target = if rework.allowed_targets.contains(&ReworkTarget::ProducerStep) {
             ReworkTarget::ProducerStep

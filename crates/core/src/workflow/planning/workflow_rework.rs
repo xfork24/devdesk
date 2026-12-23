@@ -435,6 +435,18 @@ impl Engine {
                     "文档不是当前责任执行的确切产物",
                 )?;
                 commit.witness(producer.reads.versions().iter().cloned())?;
+                let document = &root.instance.plan.document;
+                if let Some(author) = document.authoring_step(&producer.execution.step)
+                    && author.key != producer.execution.step
+                {
+                    return Err(err(
+                        "invalid_params",
+                        format!(
+                            "步骤 {} 不产出内容，重做只会得到同样的结果。请退回产出内容的步骤 {}（producer_output_id 用它的 output ID），其后的工具步骤会随之重做",
+                            producer.execution.step, author.key
+                        ),
+                    ));
+                }
                 root.instance
                     .plan
                     .document

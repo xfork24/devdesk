@@ -13,6 +13,8 @@ use crate::{
 use devdesk_core::{HandlerContract, ReconciliationKind, ToolSemantics};
 use devdesk_domain::ToolCategory;
 
+/// The branch moved on before a seal began, so the frozen seal can never succeed.
+pub(crate) const CHECKPOINT_SOURCE_MOVED: &str = "checkpoint_source_moved";
 const DATA: &[ToolCategory] = &[ToolCategory::DataPlane];
 const INTERNAL: &[ToolCategory] = &[ToolCategory::Internal];
 const NETWORK: ToolSemantics = ToolSemantics {
@@ -1261,7 +1263,7 @@ impl Eng<'_> {
                 .any(|c| c.operation == CANDIDATE_UNDECIDED);
         let checkpoint = matches!(&action, EngineeringPlatformAction::Snapshot { operation, .. }
             if matches!(&operation.action, RepositoryAction::Checkpoint { .. })
-                && error.code == "checkpoint_not_applied");
+                && matches!(error.code.as_str(), "checkpoint_not_applied" | CHECKPOINT_SOURCE_MOVED));
         let repository = matches!(&action, EngineeringPlatformAction::Repository { .. })
             && matches!(
                 error.code.as_str(),
@@ -1297,8 +1299,10 @@ impl Eng<'_> {
                 "原仓库操作的未写入证明已变化，需要重新核对",
             )?;
         }
-        if error.code == "checkpoint_not_applied"
-            && let EngineeringPlatformAction::Snapshot { operation, .. } = &action
+        if matches!(
+            error.code.as_str(),
+            "checkpoint_not_applied" | CHECKPOINT_SOURCE_MOVED
+        ) && let EngineeringPlatformAction::Snapshot { operation, .. } = &action
         {
             require(
                 self.git()

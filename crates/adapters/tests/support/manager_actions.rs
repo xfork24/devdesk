@@ -862,6 +862,125 @@ fn a_contradicted_review_sends_its_producer_back_without_a_signature_or_a_new_ve
     assert_offers_are_callable(&script, &root);
 }
 
+/// The rejected review read what a tool sealed. Sealing the same files again changes nothing,
+/// so the list names the step that wrote them, and the tool step is refused by name.
+#[test]
+fn a_rejected_review_goes_back_to_the_author_and_not_to_the_tool_that_sealed_the_work() {
+    let directory = tempfile::tempdir().unwrap();
+    let refused = Arc::new(Mutex::new(Value::Null));
+    let seen = refused.clone();
+    let words = || json!({"rework.assessment":"空输入时少一行","rework.acceptance_requirements":"空输入时输出表头"});
+    let script = Script::new(
+        move |turn| {
+            let last = turn.replies.last();
+            if let Some(content) = last.and_then(|reply| reply.structured_content.as_ref())
+                && content["preview_hash"].is_string()
+            {
+                let actions = offered(turn);
+                let entry = review_entry(&actions).unwrap();
+                let Move::Call(_, mut arguments) = call(entry, words()) else {
+                    unreachable!()
+                };
+                let root = latest(turn);
+                let step = &root["steps"][0];
+                for (key, value) in [
+                    ("preview_hash", &content["preview_hash"]),
+                    ("expected_revision", &root["record"]["revision"]),
+                    ("control_version", &root["runtime"]["control_version"]),
+                    ("step", &json!("write")),
+                    ("execution_id", &step["execution"]["id"]),
+                    ("expected_step_revision", &step["step_revision"]),
+                    ("reason", &json!("空输入时少一行")),
+                ] {
+                    arguments[key] = value.clone();
+                }
+                return Move::Call("workflow.step.rework".into(), arguments);
+            }
+            if let Some(error) = last.and_then(|reply| reply.error.clone())
+                && seen.lock().unwrap().is_null()
+            {
+                *seen.lock().unwrap() = error;
+            }
+            let actions = offered(turn);
+            if turn.replies.len() % 2 == 1 {
+                return inspect(turn);
+            }
+            match review_entry(&actions) {
+                Some(entry) if seen.lock().unwrap().is_null() => {
+                    let sealed = latest(turn)["steps"][1]["execution"]["outputs"]["result"].clone();
+                    if !sealed.is_string() {
+                        return inspect(turn);
+                    }
+                    let mut entry = entry.clone();
+                    entry["arguments"]["rework"]["producer_output_id"] = sealed;
+                    call(&entry, words())
+                }
+                Some(entry) => call(entry, words()),
+                None => match actions["available"].as_array().unwrap().first() {
+                    Some(entry) => call(entry, json!({"reason":"按清单处理"})),
+                    None => Move::End,
+                },
+            }
+        },
+        |n, _| {
+            json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":n > 2}}})
+                .to_string()
+        },
+    );
+    let approve = |value: bool| json!({"op":"equals","source":{"step":"review","port":"result","pointer":"/approve"},"value":value});
+    let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        agent_step("write", ANALYST, json!({})),
+        {"key":"seal","name":"seal","stage":"work","dependencies":["write"],
+            "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+                "arguments":{"material":{"type":"constant","value":{"sealed":true}}}},
+            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
+        agent_step("review", "software-development.role-reviewer:2",
+            json!({"dependencies":["seal"],"completion":approve(true)}))],
+        "review_policies":{"review":{"review_step":"review","rejected_when":approve(false),"rework_policy":"repair","allow_human_approval":false}},
+        "rework_policies":{"repair":{"entry_step":"seal","allowed_targets":["producer_step"],"max_reworks":2}}});
+    let (e, root, _) = managed(directory.path(), &script, document);
+    let step = |n: usize| runtime(&e, &root)["runtime"]["steps"][n].clone();
+    for _ in 0..80 {
+        if step(2)["round"] == 2 && step(2)["status"] == "completed" {
+            break;
+        }
+        drive(&e, 1);
+        e.drive_platform_tools().unwrap();
+    }
+    let calls = records(&e, "controller_tool_call")
+        .iter()
+        .map(|row| json!([row.data["method"], row.data["status"], row.data["error"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(step(2)["status"], "completed", "{calls:?}");
+    assert_eq!(step(0)["round"], 2, "the author worked again: {calls:?}");
+    assert_eq!(step(1)["round"], 2, "and its new work was sealed");
+    let refusal = refused.lock().unwrap().clone();
+    assert!(
+        refusal["message"].as_str().unwrap().contains("write"),
+        "{refusal}"
+    );
+}
+/// The root as the manager last read it.
+fn latest(turn: &Turn) -> Value {
+    let read = turn
+        .replies
+        .iter()
+        .rev()
+        .filter_map(|reply| reply.structured_content.as_ref())
+        .find(|value| value["possible_actions"].is_object())
+        .unwrap_or(&turn.input);
+    match &read["root"] {
+        Value::Object(_) => read["root"].clone(),
+        _ => read.clone(),
+    }
+}
+fn review_entry(actions: &Value) -> Option<&Value> {
+    actions["available"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["kind"] == "review_rework")
+}
+
 #[test]
 fn an_archived_execution_is_named_with_its_successor() {
     let directory = tempfile::tempdir().unwrap();

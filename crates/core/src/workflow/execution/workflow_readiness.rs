@@ -8,6 +8,11 @@ use crate::{
     *,
 };
 use WorkflowActionEligibility as Eligibility;
+/// A step that may have made the delivered work: it writes files, or its children do.
+fn writes_work(step: &StepDefinition) -> bool {
+    !step.access.writable_paths.is_empty() || matches!(step.executor, StepExecutor::Workflow { .. })
+}
+
 impl Engine {
     /// The refusal for a step the domain holds, under the domain's own code if it has one.
     pub(crate) fn external_block_error(
@@ -415,7 +420,7 @@ impl Engine {
                 "upstream_writers":defect.map(|_| {
                     let doc=&root.instance.plan.document;
                     let ancestors=doc.ancestors(step);
-                    doc.steps.iter().filter(|s| ancestors.contains(s.key.as_str()) && !s.access.writable_paths.is_empty())
+                    doc.steps.iter().filter(|s| ancestors.contains(s.key.as_str()) && writes_work(s))
                       .filter_map(|s|root.instance.steps.iter().find(|e|e.step==s.key && e.status==StepExecutionStatus::Completed))
                       .map(|e| json!({"step":e.step,"execution_id":e.id})).collect::<Vec<_>>()
                 }),

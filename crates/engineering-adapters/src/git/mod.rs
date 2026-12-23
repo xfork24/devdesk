@@ -341,6 +341,18 @@ fn tracked_snapshot(
     Ok(snapshot)
 }
 
+/// Refused before anything was written: the seal was asked for an older source.
+fn checkpoint_source_moved(expected: &str, head: &str) -> Error {
+    err(
+        "checkpoint_source_moved",
+        format!(
+            "封存没有执行，也没有写入：要求封存的是 {}，工作区已推进到 {}。对同一版本重试不会成功，需由产出代码的步骤重做，其后的步骤会重新读取工作区",
+            &expected[..expected.len().min(12)],
+            &head[..head.len().min(12)],
+        ),
+    )
+    .technical_not_applied()
+}
 fn valid_oid(value: &str) -> bool {
     matches!(value.len(), 40 | 64)
         && value
@@ -2105,10 +2117,10 @@ impl CliGit {
                 {
                     return Ok(RepositoryReceipt::Snapshot { revision });
                 }
-                require(
-                    self.oid(&path, "HEAD")? == *expected,
-                    "接口准备前源版本已改变",
-                )?;
+                let head = self.oid(&path, "HEAD")?;
+                if head != *expected {
+                    return Err(checkpoint_source_moved(expected, &head));
+                }
                 let mut missing = Vec::new();
                 for interface in interfaces {
                     interface.validate()?;
@@ -2368,6 +2380,16 @@ impl CliGit {
                     }
                     self.validate_working_view(context, &revision, false)?;
                     return Ok(Some(RepositoryReceipt::Snapshot { revision }));
+                }
+                // A seal writes its ref and the branch in one transaction. Without the ref it
+                // did not happen, and on a branch that moved on it no longer can.
+                if saved.is_none() && conflict_resolution.is_none() && interfaces.is_empty() {
+                    let path = Path::new(&context.source.worktree);
+                    self.verify_worktree(&repo, path, &context.source.branch)?;
+                    let head = self.oid(path, "HEAD")?;
+                    if head != *expected {
+                        return Err(checkpoint_source_moved(expected, &head));
+                    }
                 }
                 if saved.is_some()
                     || conflict_resolution.is_some()

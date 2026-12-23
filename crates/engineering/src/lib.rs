@@ -476,7 +476,10 @@ impl EngineExtension for EngineeringEngineExtension {
     }
 
     fn is_upstream_defect_failure_code(&self, code: &str) -> bool {
-        code == platform_delivery::CANDIDATE_REFUSED
+        matches!(
+            code,
+            platform_delivery::CANDIDATE_REFUSED | platform_plan::CHECKPOINT_SOURCE_MOVED
+        )
     }
 
     fn rework_failed_step(
