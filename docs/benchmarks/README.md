@@ -34,7 +34,7 @@ python3 tests/performance/check_thresholds.py target/perf/<名称>
 
 任一指标超过基线 1.5 倍，或缺结果文件、缺指标、没有基线时，打印指标名并以 1 退出。入门禁的指标：服务调用并发 1、4 的 P50 和 P95，请求列表并行 P50，本地交接 P95，三档混合负载的读 P95 和依赖接纳到派发 P50，各热态页面的就绪 P95。写 P95 和 `legacy_*` 波动大或只作对比，不入门禁。服务调用的客户端每 10 ms 查一次结果，约 15 ms 的 P50 已接近测量下限，该项只用来防回退。
 
-生成或更新基线时，在空闲机器上跑三轮，每个指标取中位数；三轮最大值超过中位数 1.5 倍的指标不收，脚本会列出它们：
+生成或更新基线时，在空闲机器上跑三轮，每个指标取中位数；三轮最大值超过中位数 1.5 倍的指标不收，脚本会列出它们。`run.log` 末行不是 `finished failed=0` 的目录会被拒绝：
 
 ```bash
 for n in 1 2 3; do GATE=0 PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/baseline-$n; done
@@ -62,7 +62,7 @@ python3 tests/performance/trace_report.py target/perf/trace
 | --- | --- | --- |
 | 服务调用 | `domain_service_calls.py` | 领域服务上线路径、并发与突发调用、读接口随历史量变化、重启 |
 | 交接 | `workflow_handoffs.py` | 本地持久依赖交接 |
-| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，跑完前从夹具里已启动未驱动的工作流补一条） |
+| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，剩余步数不超过 `max(3, 总步数 // 32)` 时从夹具里已启动未驱动的工作流补一条，保持约四条链在跑） |
 | 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动 |
 | 组件 | `crates/adapters/tests/workflow_performance.rs` | 调度评估 |
 | 存储扩展 | `crates/adapters/tests/workflow_storage_scaling.rs` | 步骤数、实例数、尝试次数放大后的读写 |

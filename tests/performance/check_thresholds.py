@@ -6,7 +6,8 @@
 
 Exits 1 when a metric is above 1.5 times its baseline value, or when a file or a
 metric the gate reads is missing. A new baseline holds the median of three runs
-and leaves out a metric whose maximum exceeds 1.5 times that median.
+and leaves out a metric whose maximum exceeds 1.5 times that median; it is made
+only from runs whose run.log ends with "finished failed=0".
 """
 import argparse
 import json
@@ -128,9 +129,20 @@ def check(run: Path, baseline_path: Path) -> int:
     return 0
 
 
+def finished_cleanly(run: Path) -> bool:
+    """Benchmarks write their summary even when they fail, so ask run_all.sh's log."""
+    try:
+        lines = (run / "run.log").read_text().splitlines()
+    except (OSError, ValueError):
+        return False
+    return bool(lines) and lines[-1].endswith("finished failed=0")
+
+
 def make_baseline(runs: list[Path], baseline_path: Path) -> int:
     loaded = [read_run(run) for run in runs]
-    problems = [problem for _, found in loaded for problem in found]
+    problems = [f"failed or unfinished run {run}: run.log does not end with 'finished failed=0'"
+                for run in runs if not finished_cleanly(run)]
+    problems += [problem for _, found in loaded for problem in found]
     documents = [document for document, _ in loaded]
     scenes = list(dict.fromkeys(scene for document in documents for scene in warm_scenes(document)))
     if not scenes:

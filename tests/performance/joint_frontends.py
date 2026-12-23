@@ -40,6 +40,11 @@ def stats(values):
     return {"count": len(values), "p50_ms": p(.5), "p95_ms": p(.95), "p99_ms": p(.99), "max_ms": values[-1] if values else None}
 
 
+def renew_at(total):
+    """Remaining steps at which a chain's replacement starts: the two overlap until it ends."""
+    return max(3, total // 32)
+
+
 def dispatch_latency(project_databases, start_ms, end_ms):
     rows=[]
     for database in project_databases.values():
@@ -448,7 +453,7 @@ def run(args):
                         if value is None: raise RuntimeError('Renewal observation failed')
                         record_progress(root,value)
                         completed_by_root[root['id']]=value['counts']['completed']
-                        if value['counts']['total']-value['counts']['completed']>8: continue
+                        if value['counts']['total']-value['counts']['completed']>renew_at(value['counts']['total']): continue
                         project=root['project_id']
                         spare=next((item for item in queued if item['project_id']==project),None)
                         if spare is None: raise RuntimeError('No undriven workflow left; use a larger --scale')

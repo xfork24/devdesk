@@ -53,6 +53,11 @@ BASELINE = [
 ]
 
 
+def finished_log(failed):
+    return ("2026-12-24 05:00:00 start service-calls load=[1.0]\n"
+            f"2026-12-24 05:30:00 finished failed={failed}\n")
+
+
 class GateCase(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -133,7 +138,9 @@ class MakeBaselineTest(GateCase):
         for index, mutate in enumerate(mutations):
             files = measured_run()
             mutate(files)
-            directories.append(write_run(self.root / f"run-{index}", files))
+            directory = write_run(self.root / f"run-{index}", files)
+            (directory / "run.log").write_text(finished_log(0))
+            directories.append(directory)
         return directories
 
     def entries(self):
@@ -182,6 +189,26 @@ class MakeBaselineTest(GateCase):
         self.assertEqual(code, 1, output)
         self.assertIn(HOME, output)
         self.assertFalse(self.baseline.exists())
+
+    def refuses(self, spoil):
+        runs = self.runs(*[lambda files: None] * 3)
+        spoil(runs[1] / "run.log")
+        code, output = self.script("--make-baseline", *runs)
+        self.assertEqual(code, 1, output)
+        self.assertIn(str(runs[1]), output)
+        self.assertNotIn(str(runs[0]), output)
+        self.assertFalse(self.baseline.exists())
+
+    def test_refuses_a_run_whose_steps_failed(self):
+        # Every summary file is there: benchmarks write them even when they fail.
+        self.refuses(lambda log: log.write_text(finished_log(1)))
+
+    def test_refuses_a_run_that_did_not_finish(self):
+        self.refuses(lambda log: log.write_text(
+            finished_log(0) + "2026-12-24 05:31:00 start lifecycle load=[1.0]\n"))
+
+    def test_refuses_a_run_without_a_log(self):
+        self.refuses(lambda log: log.unlink())
 
 
 if __name__ == "__main__":
