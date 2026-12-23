@@ -230,6 +230,24 @@ impl PlatformExtension for EngineeringPlatformExtension {
     fn verify_start_head(&self, engine: &Engine, project: &str, baseline: &str) -> Result<()> {
         handoff::verify_start_head(engine, project, baseline)
     }
+    fn check_prepared_repository(
+        &self,
+        source: &Engine,
+        root: &str,
+        target: &Engine,
+        project: &str,
+    ) -> Result<()> {
+        devdesk_engineering::check_prepared_repository(source, root, target, project)
+    }
+    fn bind_prepared_repository(
+        &self,
+        source: &Engine,
+        root: &str,
+        target: &Engine,
+        project: &str,
+    ) -> Result<bool> {
+        devdesk_engineering::bind_prepared_repository(source, root, target, project)
+    }
     fn verify_baseline(&self, receipt: &Value, revision: &str) -> Result<()> {
         handoff::validate_regression(receipt, revision)
     }

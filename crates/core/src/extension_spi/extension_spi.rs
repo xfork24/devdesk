@@ -224,6 +224,28 @@ pub trait PlatformExtension: Send + Sync {
     ) -> Result<()> {
         Ok(())
     }
+    /// Refuses `project` when it already works in another repository than the one the
+    /// delegating run `root` prepared.
+    fn check_prepared_repository(
+        &self,
+        _source: &crate::Engine,
+        _root: &str,
+        _target: &crate::Engine,
+        _project: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+    /// Makes `project` work in the repository the delegating run `root` prepared. `false`
+    /// while that is still under way.
+    fn bind_prepared_repository(
+        &self,
+        _source: &crate::Engine,
+        _root: &str,
+        _target: &crate::Engine,
+        _project: &str,
+    ) -> Result<bool> {
+        Ok(true)
+    }
     fn verify_baseline(&self, _receipt: &Value, _revision: &str) -> Result<()> {
         Err(err_code(
             ErrorCode::ExtensionUnavailable,

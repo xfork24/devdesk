@@ -233,12 +233,8 @@ pub(in crate::domains) fn recheck(workspace: &Workspace, ticket: &Value) -> Resu
         .domain_packages()?
         .extension_targets("", Some(text(change, "digest")?))?;
     let target = text(&ticket["request"], "destination")?;
-    let connection = workspace
-        .project_engine(Some(target))?
-        .store
-        .project_metadata()?
-        .connection
-        .unwrap_or_default();
+    let connection =
+        crate::domains::handoff::delivery_connection(&*workspace.project_engine(Some(target))?)?;
     require(
         current["active"] == true
             && current["id"] == change["domain"]

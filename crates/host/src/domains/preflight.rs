@@ -236,7 +236,8 @@ fn check(
             workspace,
             project,
             json!({"extensions":selected.extensions,
-                "request":(project == request.project).then_some(request.input)}),
+                "request":(project == request.project).then_some(request.input),
+                "delivers":(project != request.project).then_some(request.input)}),
         )?;
         for item in answer["items"].as_array().into_iter().flatten() {
             let mut item = item.clone();

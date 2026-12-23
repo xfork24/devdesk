@@ -12,12 +12,28 @@ mod protocol;
 pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
 pub(super) mod repair;
+#[cfg(test)]
+mod repository_tests;
 pub(super) mod reuse;
 pub(super) mod reviews;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
     matches!(name.as_str(), Some(ENTRY | SERVICE_ENTRY))
+}
+
+/// Where the work of this project is delivered: what its package's connection handler returned
+/// when the project was created, or the repository connected to it since.
+pub(super) fn delivery_connection(engine: &Engine) -> Result<Value> {
+    let project = engine.store.project_metadata()?;
+    Ok(project.connection.unwrap_or_else(|| {
+        project
+            .workspace_definition
+            .filter(|workspace| !workspace.repository.is_empty())
+            .map_or(Value::Null, |workspace| {
+                json!({"repository":workspace.repository,"mainline":workspace.mainline})
+            })
+    }))
 }
 
 pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result<()> {
@@ -431,11 +447,7 @@ mod build {
             devdesk_adapters::reject_symlink(&path)?;
             let raw = fs::read(&path).map_err(storage)?;
             let mut declared: Value = serde_json::from_slice(&raw).map_err(storage)?;
-            let connection = target
-                .store
-                .project_metadata()?
-                .connection
-                .unwrap_or_default();
+            let connection = delivery_connection(target)?;
             let metadata = json!({"engineering":project,"repository":value(&connection,"repository")?,
                     "commit":proof["commit"],"package_path":directory,
                     "confirmation":ticket["source_basis"]["confirmation_id"],

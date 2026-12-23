@@ -212,6 +212,12 @@ impl Eng<'_> {
         )
         .map_err(|e| err("storage", e.to_string()))?;
         let source = read_workspace_owner(self.store.as_ref(), &request.project_id, owner)?;
+        if source.value.is_none()
+            && let Some(reason) =
+                crate::repository::missing_workspace_reason(self, &request.project_id)?
+        {
+            return Err(err("repository_not_connected", reason));
+        }
         let source_value: RepositoryWorktree = serde_json::from_value(
             source
                 .value

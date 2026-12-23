@@ -185,6 +185,13 @@ impl DeliveryProtocol for DomainPackage {
         }
         let project = field(&ticket["request"], "destination")?;
         let (_, _, services) = w.domain_packages()?.service_catalog(project)?;
+        let source = w.project_engine(Some(field(ticket, "source")?))?;
+        provider(&json!(SERVICE_ENTRY))?.check_prepared_repository(
+            &source,
+            field(ticket, "root")?,
+            target,
+            project,
+        )?;
         // New work starts from the recorded head of the delivered source. A baseline signed
         // against another revision fails hours later at the final check; refuse it now.
         // A repair starts from the delivered revision it repairs, not from the signed baseline.
@@ -241,6 +248,15 @@ impl DeliveryProtocol for DomainPackage {
     ) -> Result<()> {
         super::super::release::extension::recheck(w, ticket)?;
         validate(source, ticket, entry)
+    }
+
+    fn prepare_receiver(&self, source: &Engine, target: &Engine, ticket: &Value) -> Result<bool> {
+        provider(&ticket["request"]["entry"])?.bind_prepared_repository(
+            source,
+            field(ticket, "root")?,
+            target,
+            field(&ticket["request"], "destination")?,
+        )
     }
 
     fn preflight(&self, entry: &Value, config: &Value) -> Result<()> {
