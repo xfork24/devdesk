@@ -51,6 +51,7 @@ pub(super) fn issues(h1: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use devdesk_domain::StepDefinition;
 
     fn design(ui: Value) -> Value {
         let list = |names: &[&str]| {
@@ -83,5 +84,50 @@ mod tests {
         fields.as_object_mut().unwrap().remove("attachments");
         assert!(issues(&single).is_empty());
         assert!(issues(&json!({"contract":{}})).is_empty());
+    }
+
+    /// A plan that asks for the table is one whose design types can name it.
+    #[test]
+    fn the_shipped_plan_asks_for_the_table_its_designs_can_name() {
+        macro_rules! shipped {
+            ($file:literal) => {
+                serde_json::from_str::<Value>(include_str!(concat!(
+                    "../../../../../../plugins/domain-onboarding/catalog/",
+                    $file
+                )))
+                .unwrap()
+            };
+        }
+        let steps = |workflow: Value| -> Vec<StepDefinition> {
+            serde_json::from_value(workflow["data"]["steps"].clone()).unwrap()
+        };
+        let asks = |steps: &[StepDefinition]| definition_check::selected(steps, "result-table");
+        let current = steps(shipped!("workflow/onboarding-v19.json"));
+        assert!(asks(&current));
+        assert!(!asks(&steps(shipped!("workflow/onboarding-v18.json"))));
+        for (step, delivery) in [
+            (
+                "outline",
+                shipped!("delivery_type/onboarding_outline-v7.json"),
+            ),
+            (
+                "definition",
+                shipped!("delivery_type/onboarding_definition-v7.json"),
+            ),
+        ] {
+            let used = current.iter().find(|s| s.key == step).unwrap();
+            let used = serde_json::to_value(&used.outputs).unwrap();
+            let named = format!(
+                "domain-onboarding.onboarding_{step}:{}",
+                delivery["revision"]
+            );
+            assert_eq!(used["result"]["delivery_ref"], named);
+            let contract = &delivery["data"]["content_schema"]["properties"]["contract"];
+            let ui = &contract["properties"]["service_schema"]["properties"]["ui"];
+            assert_eq!(
+                ui["properties"]["result"]["properties"]["table"]["type"],
+                "string"
+            );
+        }
     }
 }

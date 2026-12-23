@@ -17,7 +17,7 @@ pub(super) fn applies(value: &Value) -> bool {
 /// The frozen plan names the rules its delivery types can express
 /// (`definition-rules:` tag), so an older plan is never asked for a field its
 /// design type refuses.
-fn selected(steps: &[StepDefinition], rule: &str) -> bool {
+pub(super) fn selected(steps: &[StepDefinition], rule: &str) -> bool {
     steps
         .iter()
         .flat_map(|s| &s.tags)

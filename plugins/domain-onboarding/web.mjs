@@ -220,9 +220,9 @@ function Inspection({ result }) {
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
 // A matter's entity type and the workflow it starts are versioned apart: the
-// onboarding:11 type (its schema) starts the onboarding:18 workflow.
+// onboarding:11 type (its schema) starts the onboarding:19 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
-const unifiedFlow = "domain-onboarding.onboarding:18";
+const unifiedFlow = "domain-onboarding.onboarding:19";
 // Older matters keep running on their frozen workflow and stay listed.
 const unifiedTypes = [
   unifiedType,

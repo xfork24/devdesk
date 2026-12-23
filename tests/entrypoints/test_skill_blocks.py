@@ -119,7 +119,7 @@ class SkillBlocks(unittest.TestCase):
         said = self.refused(check)
         self.assertIn("skeleton node acceptance has delivery_ref domain-onboarding.trial_acceptance:1", said)
         self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:1", "trial_acceptance:3")
-        self.edit_skill("domain-onboarding.skill.reviewer", "onboarding_outline:6", "onboarding_outline:4")
+        self.edit_skill("domain-onboarding.skill.reviewer", "onboarding_outline:7", "onboarding_outline:4")
         self.assertIn("skill.reviewer names domain-onboarding.onboarding_outline:4", self.refused(check))
 
 

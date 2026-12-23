@@ -9,20 +9,23 @@ fn digest(c: &str) -> String {
     c.repeat(64)
 }
 
-fn shipped() -> Vec<StepDefinition> {
-    let text = include_str!(
-        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v18.json"
-    );
-    let workflow: Value = serde_json::from_str(text).unwrap();
+fn steps(workflow: &str) -> Vec<StepDefinition> {
+    let workflow: Value = serde_json::from_str(workflow).unwrap();
     serde_json::from_value(workflow["data"]["steps"].clone()).unwrap()
+}
+
+/// A plan frozen before the hand-over answered open items.
+fn shipped() -> Vec<StepDefinition> {
+    steps(include_str!(
+        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v18.json"
+    ))
 }
 
 /// The plan of today: its hand-over answers the open items.
 fn current() -> Vec<StepDefinition> {
-    let mut steps = shipped();
-    let review = steps.iter_mut().find(|s| s.key == "handover").unwrap();
-    review.tags.push(ANSWERS.into());
-    steps
+    steps(include_str!(
+        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v19.json"
+    ))
 }
 
 fn answered(equal: bool) -> Value {
