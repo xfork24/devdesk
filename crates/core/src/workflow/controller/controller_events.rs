@@ -420,17 +420,22 @@ pub(crate) fn native_events(
         .as_ref()
         .and_then(|v| v["events"].as_array())
         .unwrap_or(&empty);
-    let (items, consumed) = native_event_items(events, root, cursor, controller)?;
+    // A person who is asked needs no manager. Under a silent grant nobody is asked, and a
+    // step waiting for a decision moves only when its manager hears of it.
+    let decides = !events.is_empty() && engine.silent_run(root)?;
+    let (items, consumed) =
+        native_event_items_at(events, root, cursor, controller, decides, now())?;
     Ok((items, selected, consumed))
 }
 
+#[cfg(test)]
 fn native_event_items(
     events: &[Value],
     root: &str,
     cursor: u64,
     controller: Option<(&str, u64)>,
 ) -> Result<(Vec<Value>, u64)> {
-    native_event_items_at(events, root, cursor, controller, now())
+    native_event_items_at(events, root, cursor, controller, false, now())
 }
 
 fn native_event_items_at(
@@ -438,6 +443,7 @@ fn native_event_items_at(
     root: &str,
     cursor: u64,
     controller: Option<(&str, u64)>,
+    manager_decides: bool,
     observed_at: u64,
 ) -> Result<(Vec<Value>, u64)> {
     let delegated = |change: &Value| {
@@ -449,7 +455,8 @@ fn native_event_items_at(
                     change["execution"]["status"].as_str(),
                     Some("running" | "awaiting_acceptance" | "completed")
                 )
-                || (change["kind"] == "execution"
+                || (!manager_decides
+                    && change["kind"] == "execution"
                     && change["execution"]["status"] == "waiting_confirmation"
                     && change["delegated_progress"]["controller_id"] == id
                     && change["delegated_progress"]["epoch"] == epoch
@@ -651,6 +658,22 @@ fn delegated_notifications_keep_foreign_epochs_and_every_attention_boundary() {
             );
         }
     }
+    // The platform asks the person for an owned gate; the manager hears of it only when the
+    // decision is its own.
+    let mut gate = progress("waiting_confirmation");
+    gate["delegated_progress"]["prepare_human_requests"] = json!(true);
+    for manager_decides in [false, true] {
+        let (items, _) = native_event_items_at(
+            &[event(2, json!([gate]))],
+            "root",
+            0,
+            Some(("manager", 2)),
+            manager_decides,
+            now(),
+        )
+        .unwrap();
+        assert_eq!(items.len(), usize::from(manager_decides));
+    }
     for status in [
         "failed",
         "waiting_input",
@@ -719,11 +742,11 @@ fn stop_result_batching_is_exact_and_an_unpaired_stop_always_expires() {
         )
     };
     let (items, cursor) =
-        native_event_items_at(std::slice::from_ref(&stop), "root", 0, None, 1399).unwrap();
+        native_event_items_at(std::slice::from_ref(&stop), "root", 0, None, false, 1399).unwrap();
     assert!(items.is_empty());
     assert_eq!(cursor, 0, "a deferred stop must not be acknowledged");
     assert_eq!(
-        native_event_items_at(std::slice::from_ref(&stop), "root", 0, None, 1400)
+        native_event_items_at(std::slice::from_ref(&stop), "root", 0, None, false, 1400)
             .unwrap()
             .0
             .len(),
@@ -735,6 +758,7 @@ fn stop_result_batching_is_exact_and_an_unpaired_stop_always_expires() {
             "root",
             0,
             None,
+            false,
             1050,
         )
         .unwrap();
@@ -754,6 +778,7 @@ fn stop_result_batching_is_exact_and_an_unpaired_stop_always_expires() {
                 "root",
                 0,
                 None,
+                false,
                 1050
             )
             .unwrap()
@@ -768,6 +793,7 @@ fn stop_result_batching_is_exact_and_an_unpaired_stop_always_expires() {
             "root",
             0,
             None,
+            false,
             1050
         )
         .unwrap()
@@ -780,7 +806,7 @@ fn stop_result_batching_is_exact_and_an_unpaired_stop_always_expires() {
         json!({"kind":"workflow.changed","changes":[{"kind":"paused","value":true}]}),
     );
     assert_eq!(
-        native_event_items_at(&[stop, control], "root", 0, None, 1050)
+        native_event_items_at(&[stop, control], "root", 0, None, false, 1050)
             .unwrap()
             .0
             .len(),

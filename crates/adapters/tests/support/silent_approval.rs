@@ -77,8 +77,31 @@ fn grant(request: &str) -> ApprovalGrant {
 
 /// Copies the first offer each time, optionally altering the decision call.
 fn copying(alter: impl Fn(&mut Value) + Send + Sync + 'static) -> Arc<Script> {
+    copying_after(false, alter)
+}
+/// The same manager. With `delegating` its first call hands every step to the platform.
+fn copying_after(
+    delegating: bool,
+    alter: impl Fn(&mut Value) + Send + Sync + 'static,
+) -> Arc<Script> {
+    let delegating = std::sync::atomic::AtomicBool::new(delegating);
     Script::new(
         move |turn| {
+            if delegating.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let offer = &offered(turn)["available"][0]["arguments"];
+                let mut arguments = json!({"steps":["write","review","after"],
+                    "include_human":true,"prepare_human_requests":true,
+                    "complete_instance":true,"reason":"全部交给平台推进"});
+                for key in [
+                    "instance_id",
+                    "plan_revision_id",
+                    "expected_revision",
+                    "control_version",
+                ] {
+                    arguments[key] = offer[key].clone();
+                }
+                return Move::Call("workflow.segment.dispatch".into(), arguments);
+            }
             let ended = turn.replies.last().is_some_and(|reply| {
                 reply.structured_content.as_ref().is_some_and(|value| {
                     matches!(
@@ -276,6 +299,36 @@ fn a_silent_run_finishes_without_a_person_and_says_who_decided() {
             .confirmation_stands(&case.root, &forged, &step)
             .unwrap()
     );
+}
+
+/// A manager that hands the whole run to the platform and rests still has to hear of the
+/// decision: under a silent grant no person is asked, so nobody else would move the step.
+#[test]
+fn a_silent_run_driven_by_the_platform_wakes_its_manager_for_the_decision() {
+    let script = copying_after(true, |_| {});
+    let case = Case::new(&script, json!({})).silent();
+    for _ in 0..60 {
+        drive(&case.e, 5);
+        case.e.drive_workflow_segments().unwrap();
+        if runtime(&case.e, &case.root)["runtime"]["status"] == "completed" {
+            break;
+        }
+    }
+    assert_eq!(
+        runtime(&case.e, &case.root)["runtime"]["status"],
+        "completed",
+        "{}",
+        case.trace()
+    );
+    assert_eq!(
+        records(&case.e, "workflow_segment").len(),
+        1,
+        "{}",
+        case.trace()
+    );
+    let decided = records(&case.e, "workflow_confirmation");
+    assert_eq!(decided.len(), 1);
+    assert_eq!(decided[0].data["actor"]["kind"], "delegate");
 }
 
 fn now_ms() -> u64 {

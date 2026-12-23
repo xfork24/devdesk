@@ -56,7 +56,7 @@ fn only_the_owned_proven_normal_stop_is_coalesced_before_output_admission() {
             None,
         ] {
             let (items, cursor) =
-                native_event_items_at(std::slice::from_ref(&raw), "root", 0, owner, 10_000)
+                native_event_items_at(std::slice::from_ref(&raw), "root", 0, owner, false, 10_000)
                     .unwrap();
             assert_eq!(items.is_empty(), normal && owner == Some(("manager", 2)));
             if items.is_empty() {
