@@ -167,7 +167,7 @@ fn the_examiner_answers_every_open_item_including_what_the_product_role_left() {
     let judged = |opinions: Value| {
         let mut found = Findings::default();
         let report = json!({"passed":true,"opinions":opinions});
-        acceptance::opinions(&mut found, &open, &report, "acceptance");
+        acceptance::opinions(&mut found, &open, &report, "acceptance", Some("handover"));
         concluded(found, "acceptance")
     };
     let first = json!({"id":"B1","verdict":"passed","evidence":"用例 2"});
@@ -179,6 +179,20 @@ fn the_examiner_answers_every_open_item_including_what_the_product_role_left() {
     assert!(failed["reasons"][0].as_str().unwrap().contains("换行错位"));
     let passed = judged(json!([first, {"id":"D1","verdict":"passed","evidence":"已查"}]));
     assert_eq!(passed["conclusion"], "accept");
+    // Nothing recorded shows it yet: the one who signs reads it, and the
+    // hand-over still looks at it.
+    let later = judged(json!([first, {"id":"D1","verdict":"not_reviewed","evidence":"没有首单"}]));
+    assert_eq!(later["conclusion"], "accept");
+    assert_eq!(later["criteria"][1]["verdict"], "not_reviewed");
+    assert_eq!(
+        later["deferred"][0],
+        json!({"item":"D1：没有首单","owner_step":"handover"})
+    );
+    let unseen = |id: &str| json!({"id":id,"verdict":"not_reviewed","evidence":"没有记录"});
+    assert_eq!(
+        judged(json!([unseen("B1"), unseen("D1")]))["conclusion"],
+        "reject"
+    );
 }
 
 #[test]

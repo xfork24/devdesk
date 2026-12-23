@@ -168,8 +168,13 @@ pub(super) fn holdout_run(
             proof["receipts"] = rows
                 .iter()
                 .map(|case| {
-                    json!({"request_id":case["request_id"],"input_sha256":case["input_sha256"],
-                        "recognition":case["recognition"],"passed":case["passed"]})
+                    let mut row = json!({"request_id":case["request_id"],"input_sha256":case["input_sha256"],
+                        "recognition":case["recognition"],"passed":case["passed"]});
+                    // Names only: which signed fields the run compared exactly.
+                    if case["exact_fields"].is_array() {
+                        row["exact_fields"] = case["exact_fields"].clone();
+                    }
+                    row
                 })
                 .collect();
             if quality.is_object() {

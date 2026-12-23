@@ -54,6 +54,10 @@ pub(super) fn judge(
         &candidate["evidence"]["open"],
         report,
         &step.step,
+        steps
+            .iter()
+            .find(|s| s.tags.iter().any(|t| t == "release-handover:verified"))
+            .map(|s| s.key.as_str()),
     );
     let verify = steps
         .iter()
@@ -126,8 +130,17 @@ pub(super) fn receipts(found: &mut Findings, judged: &Assessment, build: &str, i
     }
 }
 
-pub(super) fn opinions(found: &mut Findings, open: &Value, report: &Value, step: &str) {
+/// `later` is the step that still sees the service at work. What no record of
+/// this candidate can show goes to it, and the one who decides reads it here.
+pub(super) fn opinions(
+    found: &mut Findings,
+    open: &Value,
+    report: &Value,
+    step: &str,
+    later: Option<&str>,
+) {
     let empty = Vec::new();
+    let mut unseen = Vec::new();
     let answers = report["opinions"].as_array().unwrap_or(&empty);
     let open = open.as_array().unwrap_or(&empty);
     for item in open {
@@ -145,6 +158,16 @@ pub(super) fn opinions(found: &mut Findings, open: &Value, report: &Value, step:
                 &format!("{title} 未通过：{}", evidence.unwrap_or_default()),
                 step,
             ),
+            Some((Some("not_reviewed"), Some(evidence)))
+                if !evidence.trim().is_empty() && later.is_some() =>
+            {
+                found.row(id, title, "not_reviewed", vec![evidence.to_owned()]);
+                found
+                    .deferred
+                    .push(json!({"item":format!("{id}：{evidence}"),
+                    "owner_step":later.unwrap_or_default()}));
+                unseen.push(id);
+            }
             _ => found.block(
                 id,
                 title,
@@ -156,10 +179,25 @@ pub(super) fn opinions(found: &mut Findings, open: &Value, report: &Value, step:
     }
     if open.is_empty() && report["passed"] != true {
         found.block("report", "独立验收", "failed", "独立验收没有通过", step);
+    } else if !open.is_empty() && unseen.len() == open.len() {
+        found.block(
+            "report",
+            "独立验收",
+            "failed",
+            "独立验收没有确认任何一项业务事项",
+            step,
+        );
     } else if !open.is_empty() && found.blocking.is_empty() {
-        found
-            .reasons
-            .push(format!("独立验收岗对 {} 项业务事项逐项确认", open.len()));
+        found.reasons.push(format!(
+            "独立验收岗确认 {} 项业务事项",
+            open.len() - unseen.len()
+        ));
+        if !unseen.is_empty() {
+            found.reasons.push(format!(
+                "{} 没有观察记录，签署即接受以首单交接继续核对",
+                unseen.join("、")
+            ));
+        }
     }
 }
 

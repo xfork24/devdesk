@@ -404,11 +404,7 @@ fn the_examiner_cites_every_receipt_and_answers_only_what_is_open() {
         ("/opinions", json!([opinion("B1")]), "B2"),
         ("/opinions/1/id", json!("acceptance.page"), "多余"),
         ("/opinions/1/evidence", json!(" "), "evidence"),
-        (
-            "/opinions/1/verdict",
-            json!("not_reviewed"),
-            "needs_manager",
-        ),
+        ("/opinions/1/verdict", json!("failed"), "needs_manager"),
     ] {
         let mut wrong = report.clone();
         *wrong.pointer_mut(pointer).unwrap() = bad;
@@ -419,6 +415,12 @@ fn the_examiner_cites_every_receipt_and_answers_only_what_is_open() {
             error.message
         );
     }
+    // What nothing recorded shows is said, not hidden and not a refusal.
+    let mut partly = report.clone();
+    partly["opinions"][1]["verdict"] = json!("not_reviewed");
+    check_opinions(&partly, &candidate).unwrap();
+    partly["opinions"][0]["verdict"] = json!("not_reviewed");
+    assert!(check_opinions(&partly, &candidate).is_err());
     // A candidate from before the list existed keeps the earlier report.
     check_opinions(&json!({}), &json!({})).unwrap();
 }

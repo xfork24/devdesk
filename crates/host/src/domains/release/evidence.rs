@@ -371,10 +371,19 @@ impl Facts<'_> {
                 }),
             "没有逐条留验的请求编号和输入摘要",
         )?;
-        Ok(
-            json!({"requests":rows.iter().map(|r| &r["request_id"]).collect::<Vec<_>>(),
-            "quality":quality}),
-        )
+        let mut reference = json!({"requests":rows.iter().map(|r| &r["request_id"]).collect::<Vec<_>>(),
+            "quality":quality});
+        let exact: Vec<Value> = rows
+            .iter()
+            .filter(|row| row["exact_fields"].is_array())
+            .map(
+                |row| json!({"request_id":row["request_id"],"equal_to_signed":row["exact_fields"]}),
+            )
+            .collect();
+        if !exact.is_empty() {
+            reference["exact"] = json!(exact);
+        }
+        Ok(reference)
     }
 
     fn answers(&self) -> std::result::Result<Value, String> {
@@ -625,7 +634,9 @@ pub(super) fn handover(facts: &Handover<'_>) -> Assessment {
 }
 
 /// E10. The examiner names the Host receipts it relied on and gives an opinion
-/// on exactly what they leave open.
+/// on exactly what they leave open. A statement nothing recorded can show yet
+/// (the first order, a case nobody signed) is reported as `not_reviewed`; the
+/// one who decides reads it. Only a contradicted statement stops the report.
 pub(super) fn check_opinions(report: &Value, candidate: &Value) -> Result<()> {
     let evidence = &candidate["evidence"];
     if !evidence.is_object() {
@@ -672,14 +683,17 @@ pub(super) fn check_opinions(report: &Value, candidate: &Value) -> Result<()> {
             format!("{} 缺少依据 evidence", opinion["id"]),
         )?;
         Rule::E10.require(
-            opinion["verdict"] == "passed",
+            opinion["verdict"] == "passed" || opinion["verdict"] == "not_reviewed",
             format!(
-                "{} 的结论不是 passed，不能提交通过的验收报告。请用 needs_manager 报告不符之处和对应条款",
+                "{} 的结论是 failed，不能提交通过的验收报告。请用 needs_manager 报告不符之处和对应条款",
                 opinion["id"]
             ),
         )?;
     }
-    Ok(())
+    Rule::E10.require(
+        opinions.is_empty() || opinions.iter().any(|o| o["verdict"] == "passed"),
+        "没有一项得到确认，不能提交通过的验收报告",
+    )
 }
 
 #[cfg(test)]

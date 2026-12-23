@@ -500,6 +500,8 @@ class ServiceClient:
             request_id, row, expected, capture, reveal=reveal, measured=measured
         )
         if policy is not None:
+            # `collect` compared these as signed; the policy judges the rest.
+            evidence["exact_fields"] = sorted(key for key in expected if key not in measured)
             evidence["quality"] = quality.evaluate(expected, row["result"], described, asked)
             evidence["passed"] = (
                 evidence["quality"]["matched"] == evidence["quality"]["fields"]
