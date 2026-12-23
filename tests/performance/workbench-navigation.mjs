@@ -27,24 +27,21 @@ const coldRounds = concurrentBrowsers
   : Number(process.env.DEVDESK_COLD_SAMPLES || 5);
 const timeout = 15_000;
 const viewport = { width: 1440, height: 1000 };
-const DOMAIN_PAGES = [
-  "工作总览",
-  "执行与交付",
-  "角色讨论",
-  "流程与规范",
-  "角色与代理",
-  "基础组件",
-  "历史记录",
-  "项目设置",
-];
-// Sidebar buttons that open a Web Core page instead of the domain iframe.
+// Pages the software-development package keeps, shown in its sandboxed iframe.
+const DOMAIN_PAGES = ["工作总览", "执行与交付", "项目设置"];
+// Workbench sidebar buttons that open a Web Core page: [sample name, button and heading].
+// The first five keep their 2026-12-23 sample names. The last three were package pages then.
 const CORE_PAGES = [
   ["工作与待办", "工作与待办"],
   ["领域管理", "领域管理"],
   ["全局基础组件", "基础组件"],
   ["全局历史记录", "历史记录"],
   ["全局设置", "设置"],
+  ["角色讨论", "角色讨论"],
+  ["流程与规范", "流程与规范"],
+  ["角色与代理", "角色与代理"],
 ];
+// Top tabs by page. A page in DOMAIN_PAGES has them in its iframe, the others in Web Core.
 const TOP_TABS = {
   执行与交付: ["团队主管", "工作流程", "材料", "执行记录"],
   流程与规范: ["Workflow", "Delivery", "Spec", "Standard"],
@@ -57,6 +54,9 @@ const TOP_TABS = {
     "MCP",
     "Skills",
     "Tools",
+    "Harness Tools",
+    "Internal Tools",
+    "Extended Tools",
   ],
 };
 
@@ -269,10 +269,12 @@ const domainReady = (page, name) => () => headingIn(frameOf(page), name);
 const coreReady = (page, heading) => () => headingIn(page, heading);
 const openDomain = (page, name) =>
   quietly(page, () => sidebar(page, name).click(), domainReady(page, name));
-const tabOf = (page, name) =>
-  frameOf(page).getByRole("tab", { name, exact: true });
-const selected = (page, name) => () =>
-  tabOf(page, name).and(frameOf(page).locator('[aria-selected="true"]'));
+const openCore = (page, name) =>
+  quietly(page, () => coreButton(page, name).click(), coreReady(page, name));
+// `scope` is the document that holds the tabs: the page itself or the domain iframe.
+const tabOf = (scope, name) => scope.getByRole("tab", { name, exact: true });
+const selected = (scope, name) => () =>
+  tabOf(scope, name).and(scope.locator('[aria-selected="true"]'));
 
 function percentile(values, q) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -343,8 +345,8 @@ async function concurrentTabs(url) {
           `${concurrentBrowsers} 浏览器`,
           tab,
           second,
-          () => tabOf(page, tab).click(),
-          selected(page, tab),
+          () => tabOf(frameOf(page), tab).click(),
+          selected(frameOf(page), tab),
         );
       }
     }),
@@ -393,14 +395,16 @@ try {
   }
 
   for (const [name, tabs] of Object.entries(TOP_TABS)) {
-    await openDomain(page, name);
+    const inPackage = DOMAIN_PAGES.includes(name);
+    await (inPackage ? openDomain : openCore)(page, name);
+    const scope = inPackage ? frameOf(page) : page;
     for (const tab of tabs) {
       const fallback = tabs.find((item) => item !== tab);
       for (let sample = 1; sample <= warmRounds; sample++) {
         await quietly(
           page,
-          () => tabOf(page, fallback).click(),
-          selected(page, fallback),
+          () => tabOf(scope, fallback).click(),
+          selected(scope, fallback),
         );
         await timed(
           page,
@@ -408,8 +412,8 @@ try {
           "右侧顶部标签",
           `${name} · ${tab}`,
           sample,
-          () => tabOf(page, tab).click(),
-          selected(page, tab),
+          () => tabOf(scope, tab).click(),
+          selected(scope, tab),
         );
       }
     }
@@ -480,6 +484,8 @@ try {
     }
   }
   if (concurrentBrowsers) {
+    // The last tabbed page is a shared one, where the package sidebar is closed.
+    await openHome();
     await openDomain(page, "执行与交付");
     await concurrentTabs(page.url());
   }

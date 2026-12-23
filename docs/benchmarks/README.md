@@ -40,6 +40,8 @@ PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/<名称>
 DEVDESK_CONCURRENT_BROWSERS=16 .venv/bin/python -B tests/performance/workbench_fixture.py --host target/release/devdesk-host --web-dir web/dist/core --package target/web/software-development.zip --output target/perf/concurrency16 --history 20 --browser
 ```
 
+角色讨论、流程与规范、角色与代理、基础组件、历史记录在 `2c3d1286` 之后是外层公共页面。页面脚本里它们记在「全局入口」下；2026-12-23 报告里同名的「左侧入口」和顶部标签样本测的是领域包 iframe 页面，不能直接对比。
+
 页面脚本有任何一个样本失败就以 1 退出。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
 
 `tests/performance/` 里的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py` 和依赖它们的 `workbench.py` 链路针对改版前的界面，目前跑不通。
