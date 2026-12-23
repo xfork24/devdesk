@@ -11,6 +11,8 @@
 #   SKIP_BUILD=1  reuse the binaries, Web Core and packages already in target/
 #   SMOKE=1       tiny samples and no load gate: checks that every step runs; the
 #                 numbers are meaningless
+#   GATE=0        skip the final comparison with docs/benchmarks/baseline.json
+#                 (the runs a new baseline is made from); SMOKE=1 skips it too
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
@@ -124,13 +126,20 @@ wait_quiet
 step workflow-handoffs "$python" -B tests/performance/workflow_handoffs.py \
   --host "$host" --web web/dist/core --output "$out/workflow-handoffs" \
   "${handoff_sizes[@]}"
-for scale in 1 10; do
+mixed_load() {
+  local name=$1
+  shift
   wait_quiet
-  step "mixed-load-${scale}x" "$python" -B tests/performance/joint_frontends.py \
-    --test-binary "$(test_binary devdesk_host)" --output "$out/mixed-load-${scale}x" \
-    --clients 16 --seconds "$mixed_seconds" --scale "$scale" \
+  step "$name" "$python" -B tests/performance/joint_frontends.py \
+    --test-binary "$(test_binary devdesk_host)" --output "$out/$name" \
+    --clients 16 --seconds "$mixed_seconds" "$@" \
     --package target/web/software-development.zip --web-dir web/dist/core
-done
+}
+# 256-step workflows compare with earlier reports; 20 steps is closer to real use.
+# Short chains drain within seconds, so that profile keeps replacing them.
+mixed_load mixed-load-1x --scale 1
+mixed_load mixed-load-10x --scale 10
+mixed_load mixed-load-10x-20steps --scale 10 --steps 20 --renew
 wait_quiet
 step navigation env DEVDESK_BROWSER_SAMPLES="$browser_samples" \
   DEVDESK_COLD_SAMPLES="$cold_samples" "$python" -B tests/performance/workbench_fixture.py \
@@ -145,6 +154,10 @@ step storage-scaling env DEVDESK_STORAGE_PROFILE_OUTPUT="$PWD/$out/storage-scali
 step advisory-bounds "$(test_binary advisory_read_bounds)"
 step lifecycle "$python" -B tests/performance/lifecycle_timing.py \
   tests/e2e/onboarding/recordings/silent-1.jsonl
+if [ -z "${SMOKE:-}" ] && [ "${GATE:-1}" != 0 ]; then
+  step thresholds "$python" -B tests/performance/check_thresholds.py "$out"
+  tee -a "$log" <"$out/thresholds.log"
+fi
 
 say "finished failed=$failed"
 exit "$failed"

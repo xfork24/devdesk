@@ -248,7 +248,8 @@ def run(args):
     shutil.copy2(args.test_binary, binary)
     binary.chmod(0o700)
     environment = {**os.environ, 'DEVDESK_ACTIVE_FRONTEND_DATASET': str(dataset),
-                   'DEVDESK_PERFORMANCE_HISTORY_SCALE': str(args.scale), 'DEVDESK_PERFORMANCE_PROJECTS': str(args.projects)}
+                   'DEVDESK_PERFORMANCE_HISTORY_SCALE': str(args.scale), 'DEVDESK_PERFORMANCE_PROJECTS': str(args.projects),
+                   'DEVDESK_PERFORMANCE_STEPS': str(args.steps)}
     if args.exchange:
         args.exchange.mkdir(mode=0o700)
     if args.browser:
@@ -436,9 +437,11 @@ def run(args):
                 values.append(last)
             return values
         def renew():
-            # Only the deterministic Rust-driver fixture is replenished. This
-            # never controls a native PM or writes fabricated terminal facts.
-            while not renew_stop.wait(2):
+            # Only the deterministic Rust-driver fixture is replenished, from the
+            # workflows it started and left undriven. This never controls a native
+            # PM or writes fabricated terminal facts.
+            queued=list(fixture.get('queued_roots',[]))
+            while not renew_stop.wait(.5):
                 try:
                     for slot, root in enumerate(fixture['roots'].copy()):
                         value=rpc('query.workflow_progress',root,'renew_observe')
@@ -447,16 +450,13 @@ def run(args):
                         completed_by_root[root['id']]=value['counts']['completed']
                         if value['counts']['total']-value['counts']['completed']>8: continue
                         project=root['project_id']
-                        def command(method,target=None,revision=None,payload=None):
-                            result=rpc(method,{'project_id':project,'command_id':str(uuid.uuid4()),'target':target,'expected_revision':revision,'payload':payload or {}},'renew')
-                            if result is None: raise RuntimeError('Fixture renewal failed: '+method)
-                            return result
-                        feature=command('feature.create',payload={'project_id':project,'title':'Continuous deterministic load fixture','initial_requirement':'Control-only performance fixture; no native PM','start_workflow':False})
-                        detail=rpc('query.workspace',{'project_id':project,'feature_id':feature['id']},'renew_observe')
-                        run=command('workflow.start',feature['id'],detail['detail']['feature']['revision'],{'orchestration':{'mode':'manual'}})
-                        header=rpc('query.workflow_management_summary',{'project_id':project,'id':run['id']},'renew_observe')['record']
-                        command('workflow.driver.select',run['id'],header['revision'],{'mode':'rust','expected_driver_epoch':0,'plan_revision_id':header['data']['active_plan_revision_id'],'control_version':header['data']['control_version']})
-                        next_root={'project_id':project,'id':run['id'],'feature_id':feature['id'],'write_owner_id':root['write_owner_id']}
+                        spare=next((item for item in queued if item['project_id']==project),None)
+                        if spare is None: raise RuntimeError('No undriven workflow left; use a larger --scale')
+                        queued=[item for item in queued if item is not spare]
+                        header=rpc('query.workflow_management_summary',{'project_id':project,'id':spare['id']},'renew_observe')['record']
+                        selected=rpc('workflow.driver.select',{'project_id':project,'command_id':str(uuid.uuid4()),'target':spare['id'],'expected_revision':header['revision'],'payload':{'mode':'rust','expected_driver_epoch':0,'plan_revision_id':header['data']['active_plan_revision_id'],'control_version':header['data']['control_version']}},'renew')
+                        if selected is None: raise RuntimeError('Fixture renewal failed: workflow.driver.select')
+                        next_root={**spare,'write_owner_id':root['write_owner_id']}
                         fixture['roots'][slot]=next_root
                         for index,target in enumerate(fixture.get('frontend_roots',[])):
                             if target['id']==root['id']:fixture['frontend_roots'][index]=next_root.copy()
@@ -467,6 +467,9 @@ def run(args):
                         with (output/'renewals.jsonl').open('a') as stream:stream.write(json.dumps({'time':time.monotonic(),'slot':slot,'old':root,'new':next_root})+'\n')
                 except Exception as error:
                     failures.append({'renewal_error':repr(error)});return
+        # Renew from here on: short chains can drain during the setup below.
+        renewal_thread=threading.Thread(target=renew,daemon=True) if args.renew else None
+        if renewal_thread: renewal_thread.start()
         reconnect_clients = (args.reconnecting_clients or args.clients) if args.sse_reconnect else 0
 
         def sse(client):
@@ -617,8 +620,6 @@ def run(args):
                 before = progress()
         work_before=committed_work()
         (output/'progress-before.json').write_text(json.dumps(before))
-        renewal_thread=threading.Thread(target=renew,daemon=True) if args.renew else None
-        if renewal_thread: renewal_thread.start()
         start=time.monotonic()
         start_wall_ms=time.time()*1000
         scheduled_count=0
@@ -854,6 +855,7 @@ if __name__=='__main__':
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
     parser.add_argument('--projects',type=int,choices=[2,10],default=2)
+    parser.add_argument('--steps',type=int,default=256,help='Steps of each fixture workflow')
     parser.add_argument('--exchange', type=Path, help='New private shared directory for the independent browser driver')
     parser.add_argument('--load-origin', help='Explicit public HTTPS origin of this isolated test Host')
     parser.add_argument('--browser',action='store_true')
@@ -874,6 +876,7 @@ if __name__=='__main__':
         parser.error('Use --browser, --exchange and --load-origin together for remote load')
     if args.sse_reconnect and args.seconds<120: parser.error('Reconnect scene needs at least 120 seconds')
     if args.reconnecting_clients is not None and (not args.sse_reconnect or not 1<=args.reconnecting_clients<=args.clients): parser.error('Select between 1 and the total client count when reconnecting')
+    if args.steps < 2: parser.error('A fixture workflow has at least two steps')
     if args.real_runtime and args.renew: parser.error('Renewal is limited to the W1 deterministic fixture')
     if args.burst_cycles and (args.clients!=100 or not 1<=args.burst_cycles<=30 or (args.browser and args.seconds<args.burst_cycles*10)): parser.error('Burst scene requires 100 clients and 1..30 cycles with at least ten seconds per browser cycle')
     if not 0 <= args.startup_ready_seconds <= 900: parser.error('Readiness wait must be between 0 and 900 seconds')

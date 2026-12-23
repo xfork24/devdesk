@@ -157,6 +157,8 @@ fn active_frontend_server() {
     };
     let mut projects = vec![];
     let mut roots = vec![];
+    // Started but not driven: the load driver selects one when a root drains.
+    let mut queued_roots = vec![];
     let mut contexts = vec![];
     let mut d2_contexts = vec![];
     let scale: usize = std::env::var("DEVDESK_PERFORMANCE_HISTORY_SCALE")
@@ -168,7 +170,12 @@ fn active_frontend_server() {
         .map(|v| v.parse().unwrap())
         .unwrap_or(2);
     assert!([0, 1, 10].contains(&scale) && [2, 10].contains(&project_count));
-    let step_count = 256;
+    let step_count: usize = std::env::var("DEVDESK_PERFORMANCE_STEPS")
+        .ok()
+        .map(|v| v.parse().unwrap())
+        .unwrap_or(256);
+    // The real-runtime chain opens with a revision read and a file snapshot.
+    assert!(step_count >= 2);
     if !reopen {
         let digest = if packaged {
             let archive = std::env::var_os("DEVDESK_PERFORMANCE_PACKAGE")
@@ -279,6 +286,10 @@ fn active_frontend_server() {
                         json!({"project_id":project,"id":run["id"],"feature_id":feature["id"],"write_owner_id":writer["id"]}),
                     );
                     contexts.extend(seed_contexts(&engine, &project, &writer["id"], 25));
+                } else {
+                    queued_roots.push(
+                        json!({"project_id":project,"id":run["id"],"feature_id":feature["id"]}),
+                    );
                 }
             }
             if project_count == 10 {
@@ -311,7 +322,7 @@ fn active_frontend_server() {
         }
         fixture
     } else {
-        let fixture = json!({"projects":projects,"roots":roots,"contexts":contexts,"d2_contexts":d2_contexts,"scheduler":true,"external_providers":real_runtime,"history_scale":scale,"hot_project":hot_project});
+        let fixture = json!({"projects":projects,"roots":roots,"queued_roots":queued_roots,"contexts":contexts,"d2_contexts":d2_contexts,"scheduler":true,"external_providers":real_runtime,"history_scale":scale,"hot_project":hot_project});
         std::fs::write(&seed, serde_json::to_vec(&fixture).unwrap()).unwrap();
         fixture
     };

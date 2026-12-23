@@ -20,8 +20,41 @@ PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/<名称>
 | `SMOKE=1` | 极小样本，只验证脚本能跑通，数值无意义 |
 | `SKIP_BUILD=1` | 复用已构建的 Host、Web 和测试二进制 |
 | `MAX_LOAD` | 开始每一步前等待 1 分钟负载低于该值，缺省 9；`0` 表示不等 |
+| `GATE=0` | 结束时不与基线比较，用于生成基线的那几轮；`SMOKE=1` 同样跳过 |
 
 脚本在发现其他编译或测试进程时会等待。每一步的日志和原始样本写在输出目录，不入库。
+
+## 回归门禁
+
+`run_all.sh` 最后把本轮结果与 [baseline.json](baseline.json) 比较，也可以单独执行：
+
+```bash
+python3 tests/performance/check_thresholds.py target/perf/<名称>
+```
+
+任一指标超过基线 1.5 倍，或缺结果文件、缺指标、没有基线时，打印指标名并以 1 退出。入门禁的指标：服务调用并发 1、4 的 P50 和 P95，请求列表并行 P50，本地交接 P95，三档混合负载的读 P95 和依赖接纳到派发 P50，各热态页面的就绪 P95。写 P95 和 `legacy_*` 波动大或只作对比，不入门禁。服务调用的客户端每 10 ms 查一次结果，约 15 ms 的 P50 已接近测量下限，该项只用来防回退。
+
+生成或更新基线时，在空闲机器上跑三轮，每个指标取中位数；三轮最大值超过中位数 1.5 倍的指标不收，脚本会列出它们：
+
+```bash
+for n in 1 2 3; do GATE=0 PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/baseline-$n; done
+python3 tests/performance/check_thresholds.py --make-baseline target/perf/baseline-{1,2,3}
+```
+
+基线只对生成它的机器有效。
+
+## 定位慢请求
+
+混合负载加 `--trace` 后 Host 记录每个请求、调度阶段和写事务的分段耗时：
+
+```bash
+.venv/bin/python -B tests/performance/joint_frontends.py --test-binary <release 测试二进制> \
+  --output target/perf/trace --clients 16 --seconds 30 --scale 10 \
+  --package target/web/software-development.zip --trace
+python3 tests/performance/trace_report.py target/perf/trace
+```
+
+报告按方法列出客户端超过 40 ms 的请求的分段平均值、各调度阶段的分段，以及写事务的 P50/P95/P99。分段是含子段的时间，嵌套的段会重叠。`rpc.jsonl` 里有请求找不到 Host 记录时以 1 退出。
 
 ## 场景
 
@@ -29,7 +62,7 @@ PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/<名称>
 | --- | --- | --- |
 | 服务调用 | `domain_service_calls.py` | 领域服务上线路径、并发与突发调用、读接口随历史量变化、重启 |
 | 交接 | `workflow_handoffs.py` | 本地持久依赖交接 |
-| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写 |
+| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，跑完前从夹具里已启动未驱动的工作流补一条） |
 | 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动 |
 | 组件 | `crates/adapters/tests/workflow_performance.rs` | 调度评估 |
 | 存储扩展 | `crates/adapters/tests/workflow_storage_scaling.rs` | 步骤数、实例数、尝试次数放大后的读写 |
