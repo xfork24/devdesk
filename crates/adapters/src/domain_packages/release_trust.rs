@@ -47,6 +47,14 @@ impl ReleaseTrust {
         self.domains.get(domain).map_or(local, Vec::as_slice)
     }
 
+    /// Whether the policy of any domain accepts packages signed with this key.
+    pub(super) fn names(&self, public_key: &str) -> bool {
+        self.domains
+            .values()
+            .flatten()
+            .any(|key| key.public_key.trim() == public_key)
+    }
+
     pub(super) fn enforce(&self, package: &Package) -> Result<()> {
         if let Some(keys) = self.domains.get(&package.manifest.id) {
             Self::require_trusted(&package.signature_report(keys).status)?;

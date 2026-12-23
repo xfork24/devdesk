@@ -15,6 +15,25 @@ fn operation(r: &Value) -> Option<&Value> {
         .find(|op| op["effect"] == "workflow" && op["fixed"]["binding"] == "authorize")
 }
 
+/// The service through which the request that owns this workflow delegates the
+/// development, with the consumer its binding belongs to. `None` for a workflow
+/// no request owns.
+pub(crate) fn delegated_service(w: &Workspace, project: &str, root: &str) -> Result<Option<Value>> {
+    let db = Ledger::open(w)?;
+    let tx = db.read();
+    let Some(owner) = tx.get("workflow_owner", &hash(&(project, root)))? else {
+        return Ok(None);
+    };
+    let r = tx.load(owner.as_str().ok_or_else(denied)?)?;
+    Ok(operation(&r)
+        .and_then(|op| {
+            op["fixed"]["services"][r["input"]["intent"].as_str().unwrap_or_default()].as_str()
+        })
+        .map(|service| {
+            json!({"consumer":r["service"],"consumer_version":r["version"],"service":service})
+        }))
+}
+
 /// The scope the development of this definition needs, and whether accepting H1
 /// includes it.
 pub(super) fn development(w: &Workspace, r: &Value, d: &Value) -> Result<Value> {

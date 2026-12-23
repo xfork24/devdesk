@@ -2,6 +2,8 @@
 
 - `environment` puts a `gh` that answers for one account and a `docker` that keeps prepared
   Harness images in a directory first on PATH. Everything else reaches the real Docker.
+  It also makes the key that signs what this Host builds, in `DEVDESK_DOMAIN_SIGN_KEY`.
+- `trust_publisher` registers that key, as an operator does once.
 - `prepare_images` and `delegate_project` then use the product's own commands: prepare the
   images of the Harnesses a package's default Agents use, and open a project that accepts
   delegated work.
@@ -13,12 +15,14 @@ those named `existing-…` exist.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
 from uuid import uuid4
 
 ACCOUNT = "fixture-operator"
+SIGNER = Path(__file__).resolve().parents[2] / "sdk/domain/lib/sign.mjs"
 
 GH = r'''
 import json, os, sys
@@ -111,7 +115,30 @@ def environment(directory: Path) -> dict[str, str]:
         path = tools / name
         path.write_text(f"#!{sys.executable}\n{constants}{body}")
         path.chmod(0o755)
-    return {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "DEVDESK_GITHUB_LOCAL_AUTH": "cli"}
+    return {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "DEVDESK_GITHUB_LOCAL_AUTH": "cli",
+            "DEVDESK_DOMAIN_SIGN_KEY": str(signing_key(tools))}
+
+
+def signing_key(directory: Path) -> Path:
+    """A new publisher key; its public half stands next to it."""
+    script = (f"import({json.dumps(SIGNER.as_uri())}).then(({{ generateKeyPair }}) => "
+              "console.log(JSON.stringify(generateKeyPair())))")
+    made = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True).stdout)
+    private = directory / "publisher.pem"
+    private.write_text(made["privateKeyPem"])
+    private.chmod(0o600)
+    private.with_suffix(".pub").write_text(made["publicKeyBase64"])
+    return private
+
+
+def publisher(directory: Path) -> dict[str, str]:
+    """What `domain.trust.add` takes for the key `environment` made in this directory."""
+    public = (directory / "operator-tools" / "publisher.pub").read_text()
+    return {"key_id": "operator-site", "publisher": "Operator Site", "public_key": public}
+
+
+def trust_publisher(client, directory: Path) -> None:
+    client.call("domain.trust.add", **publisher(directory))
 
 
 def launcher(host: Path, directory: Path) -> Path:
@@ -159,5 +186,6 @@ def delegate_project(client, archive: Path, install, activate) -> str:
 if __name__ == "__main__":  # For the browser fixtures: one JSON answer per call.
     command, *paths = sys.argv[1:]
     answers = {"environment": lambda: environment(Path(paths[0])),
+               "publisher": lambda: publisher(Path(paths[0])),
                "harnesses": lambda: sorted(set().union(*map(harnesses, map(Path, paths))))}
     print(json.dumps(answers[command]()))

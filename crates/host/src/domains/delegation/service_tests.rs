@@ -119,6 +119,25 @@ fn a_ticket_without_a_stated_deadline_can_be_picked_up_by_its_service() {
 }
 
 #[test]
+fn letting_another_project_in_does_not_stop_work_already_taken_on() {
+    let entry = |sources: Value, revision: u64| ExtensionRecord {
+        extension_id: "devdesk.delegation.v1".into(),
+        key: "entry:e".into(),
+        revision,
+        value: json!({"sources":sources}),
+        updated_at: 0,
+    };
+    let offered = json!({"source":"a","entry_version":1});
+    let taken = json!({"source":"a","entry_version":1,"target_owner":"feature"});
+    let again = entry(json!(["a", "b"]), 2);
+    assert!(entry_admits(&taken, &again));
+    assert!(!entry_admits(&offered, &again));
+    assert!(entry_admits(&offered, &entry(json!(["a"]), 1)));
+    // Taking the source out stops both.
+    assert!(!entry_admits(&taken, &entry(json!(["b"]), 2)));
+}
+
+#[test]
 fn a_failed_handover_is_noted_on_an_open_ticket_only() {
     let (_root, _w, engine) = offered(Value::Null);
     let item = || ledger::item(&engine, &format!("out:{TICKET}")).unwrap();

@@ -135,6 +135,22 @@ impl Tx<'_> {
             .map_err(db_error)?;
         Ok(())
     }
+    /// Every live entry of one kind with its key.
+    pub(super) fn entries(&self, kind: &str) -> Result<Vec<(String, Value)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT k, v FROM entries WHERE kind=? AND v<>'null' ORDER BY k")
+            .map_err(db_error)?;
+        q.query_map([kind], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(db_error)?
+        .map(|row| {
+            let (key, body) = row.map_err(db_error)?;
+            Ok((key, decode(body)?))
+        })
+        .collect()
+    }
     pub(super) fn load(&self, id: &str) -> Result<Value> {
         self.0
             .query_row("SELECT body FROM requests WHERE id=?", [id], |r| r.get(0))

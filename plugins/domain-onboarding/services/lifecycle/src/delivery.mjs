@@ -26,7 +26,9 @@ export function resumeStopping(c) {
 
 // 阶段 tickets：找到已授权的正式委托并发出调用。
 export function tickets(c) {
-  const { receipt, s, prefix, produce, wait, begin, formalName } = c;
+  const {
+    receipt, s, prefix, produce, wait, awaitBindings, panelRenewal, begin, formalName,
+  } = c;
   const candidates = receipt.items.filter(
     (t) =>
       t.entry === "sdk.domain-package.v2" &&
@@ -46,12 +48,11 @@ export function tickets(c) {
     );
   const { service, request_key, request_revision, delegation_id } = latest;
   if (!s.bindings.includes(service))
-    return (receipt.stale_bindings ?? []).includes(service)
-      ? wait("软件开发包已重装，等待重新授权服务绑定", 15, {
-          waiting_for:
-            "在工作流 implement 步骤的「研发委托授权」面板点击一键重新授权（原绑定指向重装前的包）",
-        })
-      : wait("等待运营方配置本次正式研发授权范围", 15);
+    return awaitBindings(
+      [service],
+      "等待运营方配置本次正式研发授权范围",
+      panelRenewal,
+    );
   s.latestRevision = request_revision;
   const next = begin(
     service.slice(prefix.length),

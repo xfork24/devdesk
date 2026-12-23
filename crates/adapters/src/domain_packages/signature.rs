@@ -78,6 +78,32 @@ pub fn decode_public_key(public_key_b64: &str) -> Result<[u8; 32]> {
     Ok(out)
 }
 
+/// The public key, base64 encoded, of an Ed25519 private key in PKCS#8 PEM.
+pub fn public_key_of(private_pem: &str) -> Result<String> {
+    // PKCS#8: the algorithm identifier, then the 32-byte seed in two octet strings.
+    const SEED: [u8; 9] = [0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+    let invalid = || err("invalid_params", "不是 PKCS#8 PEM 格式的 Ed25519 私钥");
+    let body = private_pem
+        .trim()
+        .strip_prefix("-----BEGIN PRIVATE KEY-----")
+        .and_then(|rest| rest.strip_suffix("-----END PRIVATE KEY-----"))
+        .ok_or_else(invalid)?;
+    let compact: String = body.split_whitespace().collect();
+    let engine = &base64::engine::general_purpose::STANDARD;
+    let der = engine.decode(compact).map_err(|_| invalid())?;
+    let at = der
+        .windows(SEED.len())
+        .position(|window| window == SEED)
+        .ok_or_else(invalid)?
+        + SEED.len();
+    let seed: [u8; 32] = der
+        .get(at..at + 32)
+        .and_then(|seed| seed.try_into().ok())
+        .ok_or_else(invalid)?;
+    let key = ed25519_dalek::SigningKey::from_bytes(&seed);
+    Ok(engine.encode(key.verifying_key().to_bytes()))
+}
+
 /// Verifies `domain.sig.json` if present against `files` and `trusted_keys`.
 /// Any malformed or cryptographically invalid signature is unconditionally rejected.
 pub fn verify_package_signature(

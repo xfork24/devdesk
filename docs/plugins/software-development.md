@@ -68,7 +68,7 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:2`（只读发现）与 `project-test-preflight:2`（执行正式配方） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:2`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
 | `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:28`（输入 `feature`），为运行中的工作保留 `:25`、`:26` |
 | `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:23`（输入 `item`），保留 `:21`、`:22` |
@@ -208,7 +208,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。独立测试和独立评审始终必需。
 
-在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:2`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
+在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:3`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时，平台如实返回“未配置，已跳过”，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
 
 回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自核对。
 

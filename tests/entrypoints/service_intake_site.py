@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
-from operator_site import delegate_project, launcher, prepare_images
+from operator_site import delegate_project, launcher, prepare_images, trust_publisher
 
 from domain_model_contract import activate, install
 from domain_services import (
@@ -40,6 +40,7 @@ def exercise(binary, archive, domain, out, software_archive):
             if not software:
                 delegate_project(client, software_archive, install, activate)
                 prepare_images(client, software_archive, archive)
+                trust_publisher(client, Path(tmp))
             epoch = activate(client, install(client, archive))
             pid = client.call(
                 "domain.project.create",

@@ -9,6 +9,8 @@ pub(crate) trait Machine {
     fn image(&self, reference: &str) -> bool;
     /// The managed SDK that is mounted read-only into offline containers.
     fn sdk(&self) -> std::result::Result<String, String>;
+    /// The key that signs what this Host builds, if its packages will be trusted here.
+    fn signing_key(&self, workspace: &Workspace) -> std::result::Result<String, String>;
     /// The web sources and browser of the trial page check.
     fn browser(&self) -> std::result::Result<String, String>;
     /// What the installed extensions check for one project.
@@ -59,6 +61,13 @@ impl Machine for Local {
         Ok(root.display().to_string())
     }
 
+    fn signing_key(&self, workspace: &Workspace) -> std::result::Result<String, String> {
+        let path = std::env::var_os("DEVDESK_DOMAIN_SIGN_KEY")
+            .filter(|path| !path.is_empty())
+            .ok_or("没有设置 DEVDESK_DOMAIN_SIGN_KEY")?;
+        signing_key(workspace, Path::new(&path))
+    }
+
     fn browser(&self) -> std::result::Result<String, String> {
         let settings: std::collections::BTreeMap<_, _> = trial_toolchain::browser_env().collect();
         let (Some(web), Some(browser)) = (
@@ -91,5 +100,61 @@ impl Machine for Local {
                 params,
             )?
             .unwrap_or(Value::Null))
+    }
+}
+
+/// A release takes only a package whose signature is trusted, long after its start.
+fn signing_key(workspace: &Workspace, path: &Path) -> std::result::Result<String, String> {
+    let pem = std::fs::read_to_string(path)
+        .map_err(|error| format!("无法读取签名私钥 {}：{error}", path.display()))?;
+    let public = devdesk_adapters::domain_packages::signature::public_key_of(&pem)
+        .map_err(|error| format!("{} {}", path.display(), error.message))?;
+    let trusted = workspace
+        .domain_packages()
+        .and_then(|packages| packages.trusts_publisher(&public))
+        .map_err(|error| error.message)?;
+    if trusted {
+        Ok("已配置，公钥已登记为受信发布者".into())
+    } else {
+        Err(format!("签名公钥 {public} 没有登记为受信发布者"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The first key pair of RFC 8032, section 7.1.
+    const PRIVATE: &str = "-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
+-----END PRIVATE KEY-----
+";
+    const PUBLIC: &str = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=";
+
+    #[test]
+    fn a_signing_key_counts_only_when_its_packages_will_be_trusted() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let path = root.path().join("publisher.pem");
+        assert!(
+            signing_key(&workspace, &path)
+                .unwrap_err()
+                .contains("无法读取")
+        );
+        std::fs::write(&path, "not a key").unwrap();
+        assert!(
+            signing_key(&workspace, &path)
+                .unwrap_err()
+                .contains("Ed25519")
+        );
+        std::fs::write(&path, PRIVATE).unwrap();
+        assert!(signing_key(&workspace, &path).unwrap_err().contains(PUBLIC));
+        workspace
+            .domain_packages()
+            .unwrap()
+            .add_trusted_key("own", "本机", PUBLIC)
+            .unwrap();
+        signing_key(&workspace, &path).unwrap();
     }
 }

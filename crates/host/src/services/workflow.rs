@@ -1,5 +1,6 @@
 //! Narrow bindings from a package reducer to its own workflow tree.
 mod gates;
+pub(crate) use gates::delegated_service;
 mod public_review;
 use super::*;
 

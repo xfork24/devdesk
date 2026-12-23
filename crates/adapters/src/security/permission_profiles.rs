@@ -79,7 +79,20 @@ fn digest_permission_semantics(
     assets: &BTreeMap<String, String>,
     manifest: &str,
 ) -> String {
-    let mut supported = json!(permissions::capabilities(provider));
+    describe_permission_semantics(
+        provider,
+        json!(permissions::capabilities(provider)),
+        assets,
+        manifest,
+    )
+}
+
+fn describe_permission_semantics(
+    provider: HarnessProvider,
+    mut supported: Value,
+    assets: &BTreeMap<String, String>,
+    manifest: &str,
+) -> String {
     supported.as_object_mut().unwrap().remove("version");
     supported.as_object_mut().unwrap().remove("recipe_digest");
     permission_content_hash(
@@ -92,7 +105,7 @@ pub fn compile_permission_profiles(
     lock: &VersionedPermissionLock,
     scope: Option<ExecutionScope>,
 ) -> Result<ExecutionPermissions> {
-    compile_permission_profiles_at(s, lock, scope, PermissionRelease::Current)
+    compile_permission_profiles_at(s, lock, scope, &PermissionRelease::Current(vec![]))
 }
 
 /// The platform test executor uses a read-only, offline container without a
@@ -114,14 +127,14 @@ pub fn validate_platform_test_permissions(
     if error.code != "permission_asset_mismatch" {
         return Err(error);
     }
-    earlier_releases()
+    shipped_releases()
         .iter()
-        .any(|assets| {
+        .any(|release| {
             compile_permission_profiles_at(
                 s,
                 lock,
                 Some(scope.clone()),
-                PermissionRelease::Shipped(assets),
+                &PermissionRelease::Shipped(vec![release]),
             )
             .is_ok()
         })
@@ -132,24 +145,35 @@ pub fn validate_platform_test_permissions(
 /// The digests of one shipped set of guard files, by path.
 type GuardAssets = BTreeMap<String, String>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PermissionRelease {
-    V24,
-    BatchA,
-    /// An earlier set listed in `permissions/backends/releases.json`. Its
-    /// manifest differed from this one in the digests only.
-    Shipped(&'static GuardAssets),
-    Current,
+/// One shipped release of the guards. `semantics` holds, per Harness, the digest
+/// of everything its permission contract said then: the described capabilities,
+/// the guard files and the manifest. It is recorded and never computed again from
+/// this build, so a reworded limitation or a new manifest field leaves the
+/// contracts that were already granted readable.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+struct GuardRelease {
+    assets: GuardAssets,
+    semantics: BTreeMap<String, String>,
 }
 
-/// Every guard set this product shipped since the manifest took its present
-/// form, newest first; the first one is what this build carries.
-fn shipped_releases() -> &'static [GuardAssets] {
+enum PermissionRelease<'a> {
+    V24,
+    BatchA,
+    /// Releases in `permissions/backends/releases.json` with the same guard files.
+    Shipped(Vec<&'a GuardRelease>),
+    /// The guard files of this build. A frozen grant may also carry the contract
+    /// of a listed release that had the same files and described them otherwise.
+    Current(Vec<&'a GuardRelease>),
+}
+
+/// Every release of the guards since the manifest took its present form, newest
+/// first; the first one is what this build carries.
+fn shipped_releases() -> &'static [GuardRelease] {
     #[derive(serde::Deserialize)]
     struct Releases {
-        releases: Vec<GuardAssets>,
+        releases: Vec<GuardRelease>,
     }
-    static RELEASES: std::sync::OnceLock<Vec<GuardAssets>> = std::sync::OnceLock::new();
+    static RELEASES: std::sync::OnceLock<Vec<GuardRelease>> = std::sync::OnceLock::new();
     RELEASES.get_or_init(|| {
         serde_json::from_str::<Releases>(include_str!(
             "../../../../permissions/backends/releases.json"
@@ -157,10 +181,6 @@ fn shipped_releases() -> &'static [GuardAssets] {
         .expect("the embedded guard releases are checked by a test")
         .releases
     })
-}
-
-fn earlier_releases() -> &'static [GuardAssets] {
-    shipped_releases().get(1..).unwrap_or_default()
 }
 
 /// Reissue active bindings from known releases under the current enforcement
@@ -206,15 +226,14 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
             let harness: HarnessDefinition = s.configuration(&target.revision_id)?.decode()?;
             serde_json::from_value(json!(harness.provider)).map_err(storage)?
         };
-        let recognized = earlier_releases()
-            .iter()
-            .any(|assets| saved == &shipped_permission_contract(&current, provider, assets))
-            || [PermissionRelease::V24, PermissionRelease::BatchA]
-                .into_iter()
-                .any(|release| {
-                    historical_permission_contract(release, provider, target.kind)
-                        .is_ok_and(|contract| contract == saved)
-                });
+        let recognized = shipped_releases().iter().any(|release| {
+            shipped_permission_contract(&current, provider, release).as_ref() == Some(saved)
+        }) || [PermissionRelease::V24, PermissionRelease::BatchA]
+            .into_iter()
+            .any(|release| {
+                historical_permission_contract(&release, provider, target.kind)
+                    .is_ok_and(|contract| contract == saved)
+            });
         if recognized && preflight_profile(s, &target, &bound.profile).is_ok() {
             changes.push(json!({
                 "target": target,
@@ -230,24 +249,15 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
     Ok(())
 }
 
-/// The contract a release with these guard files gave the same target.
+/// The contract that release gave the same target, as it was recorded.
 fn shipped_permission_contract(
     current: &str,
     provider: HarnessProvider,
-    assets: &GuardAssets,
-) -> String {
-    let manifest = permissions::asset_digests().iter().fold(
-        include_str!("../../../../permissions/backends/manifest.json").to_owned(),
-        |manifest, (path, digest)| match assets.get(path) {
-            Some(earlier) => manifest.replace(digest, earlier),
-            None => manifest,
-        },
-    );
-    let backend = current.split_once(':').unwrap().0;
-    format!(
-        "{backend}:{}",
-        digest_permission_semantics(provider, assets, &manifest)
-    )
+    release: &GuardRelease,
+) -> Option<String> {
+    let backend = current.split_once(':')?.0;
+    let digest = release.semantics.get(provider.as_str())?;
+    Some(format!("{backend}:{digest}"))
 }
 
 /// Restore only the shipped asset sets. Keeping the original asset map also
@@ -258,31 +268,52 @@ pub(crate) fn restore_permission_profiles(
     scope: ExecutionScope,
     assets: Option<&Value>,
 ) -> Result<ExecutionPermissions> {
-    let (release, assets) = frozen_release(assets)?;
-    let mut compiled = compile_permission_profiles_at(s, lock, Some(scope), release)?;
+    restore_permission_profiles_from(s, lock, scope, assets, shipped_releases())
+}
+
+fn restore_permission_profiles_from(
+    s: &ProjectState,
+    lock: &VersionedPermissionLock,
+    scope: ExecutionScope,
+    assets: Option<&Value>,
+    releases: &[GuardRelease],
+) -> Result<ExecutionPermissions> {
+    let (release, assets) = frozen_release(assets, releases)?;
+    let mut compiled = compile_permission_profiles_at(s, lock, Some(scope), &release)?;
     compiled.enforcement.asset_digests = assets;
     Ok(compiled)
 }
 
 /// The release a frozen grant was made under, and the guard set it recorded.
-fn frozen_release(assets: Option<&Value>) -> Result<(PermissionRelease, GuardAssets)> {
+fn frozen_release<'a>(
+    assets: Option<&Value>,
+    releases: &'a [GuardRelease],
+) -> Result<(PermissionRelease<'a>, GuardAssets)> {
     let is = |known: &GuardAssets| assets.is_some_and(|assets| *assets == json!(known));
-    let current = permissions::asset_digests();
-    if is(&current) {
-        return Ok((PermissionRelease::Current, current));
-    }
-    for shipped in earlier_releases() {
-        // The oldest of them was also shipped before the ZCode guards existed.
-        let without_zcode: GuardAssets = shipped
+    // The oldest of them were also shipped before the ZCode guards existed.
+    let without_zcode = |release: &GuardRelease| -> GuardAssets {
+        release
+            .assets
             .iter()
             .filter(|(name, _)| !name.starts_with("zcode/"))
             .map(|(name, digest)| (name.clone(), digest.clone()))
-            .collect();
-        for recorded in [shipped, &without_zcode] {
-            if is(recorded) {
-                return Ok((PermissionRelease::Shipped(shipped), recorded.clone()));
-            }
-        }
+            .collect()
+    };
+    let listed: Vec<&GuardRelease> = releases
+        .iter()
+        .filter(|release| is(&release.assets) || is(&without_zcode(release)))
+        .collect();
+    let current = permissions::asset_digests();
+    if is(&current) {
+        return Ok((PermissionRelease::Current(listed), current));
+    }
+    if let Some(first) = listed.first() {
+        let recorded = if is(&first.assets) {
+            first.assets.clone()
+        } else {
+            without_zcode(first)
+        };
+        return Ok((PermissionRelease::Shipped(listed), recorded));
     }
     let v24 = v24_asset_digests();
     if assets.is_none() || is(&v24) {
@@ -322,7 +353,7 @@ fn v24_asset_digests() -> BTreeMap<String, String> {
 }
 
 fn historical_permission_contract(
-    release: PermissionRelease,
+    release: &PermissionRelease<'_>,
     provider: HarnessProvider,
     kind: PermissionTargetKind,
 ) -> Result<&'static str> {
@@ -361,7 +392,7 @@ fn compile_permission_profiles_at(
     s: &ProjectState,
     lock: &VersionedPermissionLock,
     scope: Option<ExecutionScope>,
-    release: PermissionRelease,
+    release: &PermissionRelease<'_>,
 ) -> Result<ExecutionPermissions> {
     let harness: HarnessDefinition = s
         .configuration(&lock.harness.binding.target.revision_id)?
@@ -375,19 +406,35 @@ fn compile_permission_profiles_at(
         let mut profile = bound.profile.clone();
         profile.normalize()?;
         let current = permission_contract(s, &bound.binding.target)?;
-        let contract = if bound.binding_revision_id == bound.profile.id {
-            format!("direct-profile:{}", bound.binding.target.content_hash)
-        } else if release == PermissionRelease::Current {
-            current
-        } else if let PermissionRelease::Shipped(assets) = release {
-            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
-                HarnessProvider::Codex
-            } else {
-                provider
-            };
-            shipped_permission_contract(&current, contract_provider, assets)
+        let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
+            HarnessProvider::Codex
         } else {
-            historical_permission_contract(release, provider, bound.binding.target.kind)?.to_owned()
+            provider
+        };
+        let shipped = |releases: &[&GuardRelease]| -> Vec<String> {
+            releases
+                .iter()
+                .filter_map(|r| shipped_permission_contract(&current, contract_provider, r))
+                .collect()
+        };
+        let contracts = if bound.binding_revision_id == bound.profile.id {
+            vec![format!(
+                "direct-profile:{}",
+                bound.binding.target.content_hash
+            )]
+        } else {
+            match release {
+                PermissionRelease::Shipped(releases) => shipped(releases),
+                PermissionRelease::Current(releases) => {
+                    let mut contracts = shipped(releases);
+                    contracts.push(current.clone());
+                    contracts
+                }
+                PermissionRelease::V24 | PermissionRelease::BatchA => vec![
+                    historical_permission_contract(release, provider, bound.binding.target.kind)?
+                        .to_owned(),
+                ],
+            }
         };
         if profile != bound.profile
             || bound.profile_hash
@@ -401,7 +448,7 @@ fn compile_permission_profiles_at(
                 "保存的权限记录校验失败。请到对应组件的权限绑定中重新应用权限。",
             ));
         }
-        if bound.binding.enforcement_contract != contract {
+        if !contracts.contains(&bound.binding.enforcement_contract) {
             let target = s.configuration(&bound.binding.target.revision_id)?;
             return Err(err(
                 "permission_asset_mismatch",
@@ -993,22 +1040,92 @@ mod contract_tests {
     fn the_guards_of_this_build_are_the_newest_listed_release() {
         assert_eq!(
             shipped_releases()[0],
-            permissions::asset_digests(),
-            "a guard file changed: add its set as the first entry of permissions/backends/releases.json and keep the rest"
+            this_build(),
+            "a guard file, a capability text or the manifest changed: add this release as the first entry of permissions/backends/releases.json and keep the rest"
         );
         let distinct: std::collections::BTreeSet<_> = shipped_releases().iter().collect();
         assert_eq!(distinct.len(), shipped_releases().len());
     }
 
-    #[test]
-    fn guard_upgrades_refresh_active_bindings_and_read_old_snapshots() {
-        assert!(!earlier_releases().is_empty());
-        for assets in earlier_releases() {
-            guard_upgrade(assets);
+    fn this_build() -> GuardRelease {
+        GuardRelease {
+            assets: permissions::asset_digests(),
+            semantics: devdesk_domain::HARNESS_PROVIDERS
+                .iter()
+                .map(|&p| (p.as_str().into(), permission_semantics_digest(p).into()))
+                .collect(),
         }
     }
 
-    fn guard_upgrade(assets: &GuardAssets) {
+    #[test]
+    fn guard_upgrades_refresh_active_bindings_and_read_old_snapshots() {
+        assert!(!earlier_releases().is_empty());
+        for release in earlier_releases() {
+            guard_upgrade(release);
+        }
+    }
+
+    /// The guard files stay the same; only what is said about them changes: one
+    /// limitation is reworded and the manifest has another field.
+    #[test]
+    fn a_reworded_capability_does_not_break_a_running_plan() {
+        let describe = |provider| {
+            let mut supported = json!(permissions::capabilities(provider));
+            supported["limitations"][1] = json!("the earlier wording of this limitation");
+            describe_permission_semantics(
+                provider,
+                supported,
+                &permissions::asset_digests(),
+                r#"{"schema_version":1,"without":"the new field"}"#,
+            )
+        };
+        let earlier = GuardRelease {
+            assets: permissions::asset_digests(),
+            semantics: devdesk_domain::HARNESS_PROVIDERS
+                .iter()
+                .map(|&p| (p.as_str().into(), describe(p)))
+                .collect(),
+        };
+        let (state, lock, _) = bound_under(&earlier);
+        let assets = json!(earlier.assets);
+        let restore = |releases: &[GuardRelease]| {
+            restore_permission_profiles_from(&state, &lock, discussion(), Some(&assets), releases)
+        };
+        // A contract nobody recorded stays refused.
+        assert_eq!(
+            restore(&[this_build()]).unwrap_err().code,
+            "permission_asset_mismatch"
+        );
+        let restored = restore(&[this_build(), earlier]).unwrap();
+        assert_eq!(
+            restored.enforcement.asset_digests,
+            permissions::asset_digests()
+        );
+        assert_eq!(restored.binding_lock.as_ref(), Some(&lock));
+        // Work that starts now still has to use a binding of this build.
+        assert!(compile_permission_profiles(&state, &lock, None).is_err());
+    }
+
+    fn earlier_releases() -> &'static [GuardRelease] {
+        &shipped_releases()[1..]
+    }
+
+    fn discussion() -> ExecutionScope {
+        ExecutionScope {
+            work_type: WorkType::Discussion,
+            writable_paths: vec![],
+            read_only_paths: vec![],
+        }
+    }
+
+    /// A state whose ZCode Harness and Sandbox were bound by that release.
+    fn bound_under(
+        release: &GuardRelease,
+    ) -> (
+        ProjectState,
+        VersionedPermissionLock,
+        ExecutionPermissionSelection,
+    ) {
         factory_bundle::initialize().unwrap();
         let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
@@ -1033,7 +1150,7 @@ mod contract_tests {
                 "target":target,
                 "expected_revision":0,
                 "permission_revision_id":profile,
-                "enforcement_contract":shipped_permission_contract(&contract, provider, assets),
+                "enforcement_contract":shipped_permission_contract(&contract, provider, release).unwrap(),
             })
         });
         devdesk_core::apply_permission_bindings(&mut state, &changes).unwrap();
@@ -1044,14 +1161,15 @@ mod contract_tests {
         };
         let lock =
             resolve_permission_lock(&state, "builtin-harness-zcode-managed:3", &selection).unwrap();
-        let scope = ExecutionScope {
-            work_type: WorkType::Discussion,
-            writable_paths: vec![],
-            read_only_paths: vec![],
-        };
+        (state, lock, selection)
+    }
+
+    fn guard_upgrade(release: &GuardRelease) {
+        let (mut state, lock, selection) = bound_under(release);
         let restored =
-            restore_permission_profiles(&state, &lock, scope, Some(&json!(assets))).unwrap();
-        assert_eq!(&restored.enforcement.asset_digests, assets);
+            restore_permission_profiles(&state, &lock, discussion(), Some(&json!(release.assets)))
+                .unwrap();
+        assert_eq!(restored.enforcement.asset_digests, release.assets);
         assert_eq!(restored.binding_lock.as_ref(), Some(&lock));
         validate_platform_test_permissions(&state, &lock).unwrap();
         assert!(compile_permission_profiles(&state, &lock, None).is_err());
@@ -1100,7 +1218,8 @@ mod contract_tests {
                 &current,
                 HarnessProvider::Codex,
                 earlier_releases().last().unwrap(),
-            );
+            )
+            .unwrap();
             bound.binding_hash = content_digest(&References::new(), &json!(bound.binding));
         }
         validate_platform_test_permissions(&state, &lock).unwrap();

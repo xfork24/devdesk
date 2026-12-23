@@ -244,6 +244,16 @@ pub(crate) fn test_archive(identity: &str, version: &str, service: Option<Value>
         let handler = definition["handler"].as_str().unwrap();
         files.insert("runtime/worker.wasm".into(), stub_wasm_worker(handler));
         manifest["runtime"] = json!({"entry":"runtime/worker.wasm","handlers":{(handler):{}}});
+        // A package has to ask for every capability its services' operations name.
+        let rpc: std::collections::BTreeSet<_> = definition["operations"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, operation)| operation["target"].as_str())
+            .collect();
+        if !rpc.is_empty() {
+            manifest["requires"]["rpc"] = json!(rpc);
+        }
         manifest["services"] = json!([definition]);
     }
     let digests: BTreeMap<_, _> = files

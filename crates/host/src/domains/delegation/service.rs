@@ -81,6 +81,20 @@ pub(crate) fn report_held_up(source: &Engine, root: &str, id: &str, error: &Erro
     Ok(())
 }
 
+/// Whether the entry still takes this ticket. Work the other side already took on
+/// needs its source to stay authorized, nothing more: an entry is also published
+/// again when another project is let in, and that must not stop running work.
+fn entry_admits(ticket: &Value, entry: &ExtensionRecord) -> bool {
+    let taken = ticket["target_owner"].is_string();
+    entry.value["sources"]
+        .as_array()
+        .is_some_and(|sources| sources.contains(&ticket["source"]))
+        && (taken
+            || ticket
+                .get("entry_version")
+                .is_none_or(|version| version == entry.revision))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn service_binding(
     w: &Workspace,
@@ -104,14 +118,7 @@ pub(crate) fn service_binding(
     w.require_listed_project(destination)?;
     let target = w.project_engine(Some(destination))?;
     let published = ledger::item(&target, &format!("entry:{entry}"))?;
-    require(
-        published.value["sources"]
-            .as_array()
-            .is_some_and(|v| v.contains(&t["source"]))
-            && t.get("entry_version")
-                .is_none_or(|v| v == published.revision),
-        "委托入口已更换或撤权",
-    )?;
+    require(entry_admits(t, &published), "委托入口已更换或撤权")?;
     if let Some(p) = protocol::of(&json!(entry)) {
         let key = configuration_hash(&(id, entry, destination, service, input));
         p.bind_service_call(source, &row, &published, key)?;

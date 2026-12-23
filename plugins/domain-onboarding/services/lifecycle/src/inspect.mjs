@@ -50,7 +50,7 @@ function unsettled(studies) {
 }
 
 export function inspect(c) {
-  const { receipt, s, prefix, produce, stop, wait, work, prompt, transition, gate, formalName, checkTicket, advanceTicket } = c;
+  const { receipt, s, prefix, produce, stop, wait, awaitBindings, panelRenewal, work, prompt, transition, gate, formalName, checkTicket, advanceTicket } = c;
   const progress = receipt?.progress;
   s.status = progress?.status ?? "planning";
   s.activity =
@@ -68,6 +68,7 @@ export function inspect(c) {
   const active = (receipt.decisions ?? []).filter((d) => d.signed);
   const h1 = active.find((d) => d.kind === "definition");
   s.bindings = receipt.bindings ?? [];
+  s.stale_bindings = receipt.stale_bindings ?? [];
   if (h1 && !h1.authorized && h1.mode !== "direct") {
     // A newly signed definition replaces the one a live delegation was
     // issued for: stop that delegation first, so the old authority
@@ -86,20 +87,11 @@ export function inspect(c) {
     if (s.declined === h1.proof)
       return wait("授权已退回，等待负责人核对当前定义", 60, { person: true });
     if (!s.bindings.includes(prefix + formalName))
-      return (receipt.stale_bindings ?? []).includes(prefix + formalName)
-        ? wait("软件开发包已重装，等待重新授权服务绑定", 15, {
-            person: true,
-            waiting_for:
-              "在工作流 implement 步骤的「研发委托授权」面板点击一键重新授权（原绑定指向重装前的包）",
-          })
-        : wait("等待运营方配置正式研发授权范围", 15, {
-            person: true,
-            waiting_for:
-              "需要由管理员将依赖服务 " +
-              prefix +
-              formalName +
-              " (v1) 绑定到目标软件开发项目",
-          });
+      return awaitBindings(
+        [prefix + formalName],
+        "等待运营方配置正式研发授权范围",
+        panelRenewal,
+      );
     // Accepting H1 granted the default scope; only a wider one is asked for.
     if (h1.development_granted)
       return produce(

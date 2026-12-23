@@ -140,12 +140,17 @@ pub(crate) fn apply(workspace: &Arc<Workspace>, directory: &Path, enable: bool) 
     for row in rows.iter().filter(|row| row["state"] == "enabled") {
         workspace.discover_domain_projects(row["id"].as_str(), packages.epoch()?)?;
     }
-    Ok(json!({"type":"builtin_packages","packages":rows,"renewals":renewals(workspace)?}))
+    let carried = services::carry_over(workspace)?;
+    Ok(
+        json!({"type":"builtin_packages","packages":rows,"carried":carried,
+        "renewals":renewals(workspace)?}),
+    )
 }
 
-/// What an operator has to authorize again because a package changed. Enabling a
-/// package never carries an authorization over: until it is renewed, callers of
-/// such a service are refused and requests that need such a binding wait.
+/// What an operator has to authorize again because a package changed. A binding
+/// between services whose contract stayed the same is carried over before this is
+/// read; for everything else callers of such a service are refused and requests
+/// that need such a binding wait until it is renewed.
 fn renewals(workspace: &Workspace) -> Result<Vec<Value>> {
     let packages = workspace.domain_packages()?;
     let mut rows = Vec::new();

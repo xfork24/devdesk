@@ -491,6 +491,15 @@ impl DomainPackages {
         Self::trusted_keys_locked(&db)
     }
 
+    /// Whether packages signed with this key can count as trusted here.
+    pub fn trusts_publisher(&self, public_key: &str) -> Result<bool> {
+        Ok(self
+            .trusted_keys()?
+            .iter()
+            .any(|key| key.public_key.trim() == public_key)
+            || release_trust::ReleaseTrust::load(&self.root)?.names(public_key))
+    }
+
     pub fn remove_trusted_key(&self, key_id: &str) -> Result<Value> {
         let db = self.registry_connection()?;
         let removed = db

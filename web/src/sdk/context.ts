@@ -63,6 +63,25 @@ export type DomainContext = {
    * The shell supplies the current source domain and project, never the caller. */
   receivers?: ReadonlyArray<{ id: string; action: string }>;
   openReceiver?: (id: string) => void;
+  /** Ask the person, in the main workbench, for the authorizations this request
+   * needs before it is accepted: the project that does the delegated part, its
+   * services and its entry. A page cannot grant them itself. Resolves once the
+   * person closes the prompt; nothing is submitted. */
+  authorizeDelegation?: (
+    request: DelegationRequest,
+  ) => Promise<DelegationReadiness>;
+};
+
+export type DelegationRequest = {
+  service: string;
+  version: number;
+  /** The form as it will be submitted. */
+  input: Data;
+};
+
+export type DelegationReadiness = {
+  /** The checks before acceptance find nothing missing. */
+  ready: boolean;
 };
 
 export const DomainProvider = createContext<DomainContext | undefined>(

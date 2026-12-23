@@ -1,82 +1,152 @@
 {
-  "description": "每一组随版本发布过的权限检查文件的摘要，最新的在最前。改动任一文件时，在最前面加一条新记录，并保留旧记录。已冻结旧文件的流程靠它继续读取和执行。",
+  "description": "每一次随版本发布过的权限检查，最新的在最前。assets 是检查文件的摘要，semantics 是当时每个执行器的权限合同摘要，由能力说明、检查文件和 manifest 原文算出。改动检查文件、能力说明或 manifest 时，在最前面加一条新记录，并保留旧记录。已冻结旧合同的流程按登记的内容核对，不用当前的文字重算。",
   "releases": [
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
-      "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
-      "pi/tool-policy.js": "ed92d35819bd046d9b8be0ca114ea55edc8cc059dc3619b9a3a54a5f79a8394f",
-      "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
-      "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+      "assets": {
+        "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "ed92d35819bd046d9b8be0ca114ea55edc8cc059dc3619b9a3a54a5f79a8394f",
+        "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
+        "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+      },
+      "semantics": {
+        "codex": "152a03941e7d107cbbcec5a2890de541af0a36196efbf2178444a485e8293a43",
+        "dsh": "0da632bc992a3e49108636942a8dce39da41697c68bf9d52ae85e23033fa22cc",
+        "mcode": "147302dcc507e87a384ea41651b59d1704aa6ff1743987b2ccfa32cbcb858bbb",
+        "opencode": "5cc42f650670d676af0564d20643b26248d065eeb0fdf7c2abe7c9592ee251b7",
+        "pi": "96d57f3382acd482cfda75c6fa922a2d0db12c8561182c6c9515479dc0acc81c",
+        "zcode": "ca0a4cc02cff7d0f2956fe17de83789a45f77a99ee7a4e59bd10d65abd2ca18d"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
-      "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
-      "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
+        "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      },
+      "semantics": {
+        "codex": "51f3aed93dcbfe9928cb1807a013659badeec12a77900d23103e95f6e8558025",
+        "dsh": "c2209aed0d6cae850fca238a76af3036e0df9ca2b573f747783c808db49e9b64",
+        "mcode": "7afb935752b3f0ea2dc576f0bc2542825d145cb771ef59e831f138b90512e5b3",
+        "opencode": "295817360f1a45560e26569a9390bc22f9c453bae133b2dbe71382535aae366f",
+        "pi": "83368784a3aefc2ae299457f56c7a9ec032a59d515965edb52383265fcf10837",
+        "zcode": "7f93ee5bfb09543f8017e9690c1aabb9db75978837b5085cf751ca112b3dfd62"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
-      "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
-      "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+        "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      },
+      "semantics": {
+        "codex": "c22b02a43e44a6ca22032de3bfb760b3d6c327e8d56fbd410317ff200c05d9a9",
+        "dsh": "225d985811f8256e5b3a72396012ee0ce4bbba4afbfff651f14ecd701f7c1565",
+        "mcode": "303bd4ddfaee34d966bb97613b0fe460742c3c051fe2482318f3708b994b788f",
+        "opencode": "c848fc4ee1591e1512466deb5bae4942048c1b60c59963a96f9269daa065a28b",
+        "pi": "6943cbef5af1b732ad1f298f55ed13d640affece5ba6e51b7eaacb970f3d9692",
+        "zcode": "04d723bb59081624bf4d02d50a9880098fab5584405e77351eb5e01784a12d3a"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
-      "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
-      "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+        "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+        "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      },
+      "semantics": {
+        "codex": "d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+        "dsh": "e9f2057ced0aa0e3513a9a4f555c7554d2d989502eb1c01faeae741ffff4957f",
+        "mcode": "e07951594283a8a4691adf5baeb361b5646c9bff74577004b55de4dba05d1b7e",
+        "opencode": "d20b477a089581573f33789e2046e8737aa3ddd2f3f42afb6e851fd5724733e3",
+        "pi": "8d7cb315557a2a00ad76c050dfd1f477f34ad3e495a9817b8dfb1ce6474bb880",
+        "zcode": "9567198c0e30f1c19e72b93b290a37e9fc6e08b32a62838d9f273344d8d17fab"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
-      "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502",
-      "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+        "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502",
+        "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      },
+      "semantics": {
+        "codex": "b30ccbdd13e6d0144eff0fff75082810dedd177958e171e07f4e258d8e855a7f",
+        "dsh": "422a6884bb6ea6f351e6fd783cbaeebc4aaeb17e4c30b1fe0e652eec2bb312cc",
+        "mcode": "809eb592469992a8234b7028e5e0ff2317e580268d4990742fd0a9bfaca7e676",
+        "opencode": "f0858bce485083ee93ed0b1deba8b541c41b28005c6ea67e662bf8f8cd3ce93b",
+        "pi": "f9724d1c6b83da6e5e030803bb457e0f01e1e80c3a4f51589f5630591f96dfff",
+        "zcode": "8438840733b99e1cbf02a41b03a883554bb2127b6b5519cbbcb774c7c0d90d3d"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
-      "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e",
-      "zcode/tool-policy.mjs": "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+        "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e",
+        "zcode/tool-policy.mjs": "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82"
+      },
+      "semantics": {
+        "codex": "ded26b78947fb5e40120a0ad07d6a5a7e2508751efa6d30f19d158a344c086c4",
+        "dsh": "036fbc3b743a30b681d2be49671074e900ab2f067af6a4baebc3615e3152eea9",
+        "mcode": "ed1e54420f9b4d8f3d16cb5c8546aae9dbca71335a568f5bec6c9aefb2293b0e",
+        "opencode": "697ac6c4739c483be43df7aac8b9744dd79612046118c44b633d5f86824d81d8",
+        "pi": "61f2c3c07dd680e0e6f5e72bc24c411c819c42f158cb7896af7700c596e7230a",
+        "zcode": "55832c71c2d8eac956ad720d721266169c7158ed1c480879ad31f2fdaf446936"
+      }
     },
     {
-      "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
-      "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
-      "dsh/bwrap-runner.sh": "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766",
-      "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
-      "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
-      "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
-      "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
-      "zcode/bridge.mjs": "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e",
-      "zcode/tool-policy.mjs": "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82"
+      "assets": {
+        "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766",
+        "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+        "zcode/bridge.mjs": "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e",
+        "zcode/tool-policy.mjs": "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82"
+      },
+      "semantics": {
+        "codex": "620054a49ee9097e62fd8b0b1ecac49a86ba4f195de6ab80f455dc6e689325fc",
+        "dsh": "114ff9196b16594353b4bb3c41d5b24e85facb638b6a8d7e26fbdc3971e203b8",
+        "mcode": "1f519d1f9514607c5e4436ce842628e254d6e775bcb19164c72cde815d1ca5c6",
+        "opencode": "a14534ab9ead4ec540f223469db5fbc151a6d65c016f366b66cbee9826b687b1",
+        "pi": "1e304d4b2cb0abaebbc98c367c3f96c36871a12f4f6ad5c4394728d062a59dc5",
+        "zcode": "42c96745caaeca0fce2112ae157788aee68fd65bc22135aa2a11f9cf83161574"
+      }
     }
   ]
 }

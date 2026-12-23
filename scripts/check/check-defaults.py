@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "plugins"
 COVERAGE = json.loads(Path(__file__).with_name("role-coverage.json").read_text())
+RELEASED = json.loads(Path(__file__).with_name("released-workflows.json").read_text())["packages"]
 REFERENCE_FIELDS = (
     "capability_ref",
     "rsi_agent_ref",
@@ -158,6 +159,43 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
         print(f"check-defaults: {len(regular)} roles carry their required skills and tools in every combination")
 
 
+def entity_types(package):
+    """The entity types a package declares, by reference."""
+    folder = next((package / a["directory"] for a in json.loads((package / "domain.json").read_text()).get("assets", [])
+                   if a["prefix"] == "configurations/entity-types"), package / "configurations/entity-types")
+    return {name: kind for path in sorted(folder.glob("*.json")) for name, kind in json.loads(path.read_text()).items()}
+
+
+def workflow_lists(package):
+    """Every list by which a run gets something because of its workflow: the entity type
+    that starts it and the services its manager may call."""
+    lists = {f"entity type {name}": list(kind["workflows"])
+             for name, kind in entity_types(package).items() if kind.get("workflows")}
+    for path in sorted(package.glob("services/*/service.json")):
+        service = json.loads(path.read_text())
+        for dependency in service.get("dependencies", []):
+            if "workflows" in dependency:
+                lists[f"{service['id']} calls {dependency['service']}"] = dependency["workflows"]
+    return lists
+
+
+def check_released_workflows(package, released):
+    """A run keeps the workflow revision it started with. A revision that was released in a
+    list stays there, or the runs that still use it lose their services at the next upgrade."""
+    current, problems = workflow_lists(package), []
+    for place, references in released.items():
+        for reference in references:
+            if reference not in current.get(place, []):
+                problems.append(f"{place} no longer names {reference}: add it back beside the newer revision")
+    for place, references in current.items():
+        for reference in references:
+            if reference not in released.get(place, []):
+                problems.append(f"{place} names {reference}: record it in scripts/check/released-workflows.json")
+    if problems:
+        raise ValueError(f"{package.name}: released workflows:\n  " + "\n  ".join(sorted(problems)))
+    print(f"check-defaults: {package.name} keeps every released workflow in {len(released)} lists")
+
+
 def check_workflow_bindings(package):
     """A project starts work only through a workflow an entity type binds, so each workflow
     the defaults or a service name needs a binding. Older bindings stay for running work."""
@@ -168,10 +206,7 @@ def check_workflow_bindings(package):
     for relative in manifest["types"]["workflow"]:
         source = json.loads((catalog / relative).read_text())
         published.add(f"{source['identity']}:{source['revision']}")
-    folder = next((package / a["directory"] for a in json.loads((package / "domain.json").read_text()).get("assets", [])
-                   if a["prefix"] == "configurations/entity-types"), package / "configurations/entity-types")
-    bound = {reference for path in folder.glob("*.json") for kind in json.loads(path.read_text()).values()
-             for reference in kind.get("workflows") or {}}
+    bound = {reference for kind in entity_types(package).values() for reference in kind.get("workflows") or {}}
     named = {key: defaults[key] for key in ("workflow_ref", "task_workflow_ref") if key in defaults}
 
     def walk(value, place):
@@ -313,6 +348,7 @@ if __name__ == "__main__":
         skeletons, blocks = script("scripts/check/plan-skeletons.py"), script("scripts/release/skill-blocks.py")
         for package in ("software-development", "domain-onboarding"):
             check_workflow_bindings(ROOT / package)
+            check_released_workflows(ROOT / package, RELEASED[package])
             skeletons.check(ROOT.parent, package)
         blocks.check(ROOT.parent)
         check_neutral(ROOT.parent)

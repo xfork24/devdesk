@@ -305,7 +305,7 @@ function NewMatter({
         previous: "",
       },
   );
-  const { route } = useDomain();
+  const { route, authorizeDelegation } = useDomain();
   const [expanding, setExpanding] = useState(
     !draft && Boolean(route.params.from_domain),
   );
@@ -320,6 +320,9 @@ function NewMatter({
   const [repositoryPrivate, setRepositoryPrivate] = useState(true);
   const [mode, setMode] = useState("none");
   const [approval, setApproval] = useState("interactive");
+  // Nobody attends a silent request, so its developing project is authorized
+  // before it is submitted. Any later change of the form is checked again.
+  const [authorized, setAuthorized] = useState(false);
 
   const [baseline, setBaseline] = useState(null);
   const [business, setBusiness] = useState("");
@@ -337,6 +340,67 @@ function NewMatter({
   function changed() {
     setId(crypto.randomUUID());
     setError("");
+    setAuthorized(false);
+  }
+  // What the lifecycle service gets, the same for the check and the submission.
+  function serviceInput(repositoryRequest) {
+    const names = {
+      ...(packageTitle.trim() && !expanding
+        ? { package_title: packageTitle.trim() }
+        : {}),
+      ...(serviceTitle.trim() ? { service_title: serviceTitle.trim() } : {}),
+    };
+    return {
+      title: form.title.trim(),
+      request:
+        form.request.trim() +
+        (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
+      intent: expanding ? (modify ? "modify" : "add") : "create",
+      frontend,
+      repository_request: repositoryRequest,
+      delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
+      ...(approval === "silent" && { approval_mode: approval }),
+      ...(Object.keys(names).length ? { naming: names } : {}),
+      ...(expanding
+        ? {
+            target: {
+              business_id: business,
+              baseline_ref: baseline?.digest,
+            },
+          }
+        : {}),
+    };
+  }
+  const repository = () => ({
+    mode: repositoryMode,
+    repository: repositoryName.trim(),
+    private: repositoryPrivate,
+  });
+  /** Opens the authorization in the main workbench and says whether every check
+   * before acceptance passes. */
+  async function authorize() {
+    // An older workbench has no such prompt; the Host still refuses a request
+    // with gaps and names them.
+    if (!authorizeDelegation) return true;
+    const { ready } = await authorizeDelegation({
+      service: lifecycle,
+      version: 1,
+      input: serviceInput(repository()),
+    });
+    setAuthorized(ready);
+    return ready;
+  }
+  async function prepare() {
+    setError("");
+    setChecking(true);
+    try {
+      if (!(await authorize()))
+        setError("受理前检查还有缺项，补齐后才能提交静默申请。");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setChecking(false);
+    }
   }
   const input = (field, label, type = "text", placeholder = "") =>
     h(
@@ -383,13 +447,7 @@ function NewMatter({
     setChecking(true);
     try {
       const repositoryRequest =
-        unified && !draft && !report
-          ? {
-              mode: repositoryMode,
-              repository: repositoryName.trim(),
-              private: repositoryPrivate,
-            }
-          : undefined;
+        unified && !draft && !report ? repository() : undefined;
       if (
         repositoryRequest &&
         !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repositoryRequest.repository)
@@ -417,6 +475,8 @@ function NewMatter({
         );
         if (!serviceEntries.includes(selected.data.workflow_ref))
           throw Error("项目的入口已变化，请核对项目设置后再提交。");
+        if (approval === "silent" && !authorized && !(await authorize()))
+          throw Error("受理前检查还有缺项，补齐后才能提交静默申请。");
         const { request_id } = await request("service.submit", {
           project_id: scope.project_id,
           service: lifecycle,
@@ -424,37 +484,7 @@ function NewMatter({
           request_key: id,
           interaction_mode: "interactive",
           files: await sealAttachments(scope.project_id, files, id),
-          input: {
-            title: form.title.trim(),
-            request:
-              form.request.trim() +
-              (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
-            intent: expanding ? (modify ? "modify" : "add") : "create",
-            frontend,
-            repository_request: repositoryRequest,
-            delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
-            ...(approval === "silent" && { approval_mode: approval }),
-            ...((packageTitle.trim() && !expanding) || serviceTitle.trim()
-              ? {
-                  naming: {
-                    ...(packageTitle.trim() && !expanding
-                      ? { package_title: packageTitle.trim() }
-                      : {}),
-                    ...(serviceTitle.trim()
-                      ? { service_title: serviceTitle.trim() }
-                      : {}),
-                  },
-                }
-              : {}),
-            ...(expanding
-              ? {
-                  target: {
-                    business_id: business,
-                    baseline_ref: baseline.digest,
-                  },
-                }
-              : {}),
-          },
+          input: serviceInput(repositoryRequest),
         });
         changed();
         setFiles([]);
@@ -740,6 +770,27 @@ function NewMatter({
         approval === "silent"
           ? "提交即由你授权主管代为决定本申请及其研发委托的审批，没有期限，可随时撤销。每次决定都记为主管受托决定，不记为你的签署。"
           : "每个必要审批都先由平台检查和独立评审给出意见。意见为接纳时才请你决定，首单由试点人员亲手办理，都没有期限。",
+      ),
+    unified &&
+      !draft &&
+      !report &&
+      approval === "silent" &&
+      authorizeDelegation &&
+      h(
+        "p",
+        { style: row },
+        h(
+          "button",
+          { type: "button", disabled, onClick: prepare },
+          "核对并授权研发项目",
+        ),
+        h(
+          "span",
+          { role: "status" },
+          authorized
+            ? "研发项目已授权，受理前检查全部通过。"
+            : "静默申请需要先选定研发项目并授权，提交时也会再检查一次。",
+        ),
       ),
     expanding &&
       route.params.from_project &&

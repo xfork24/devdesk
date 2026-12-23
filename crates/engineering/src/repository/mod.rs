@@ -5,7 +5,7 @@ use crate::testing::{TestInterface, test_relative_path};
 use devdesk_domain::{
     Id, Origin, ProjectState, Result, Scope, Workspace, domain_entity_key, err, require,
 };
-pub(crate) use prepared::missing_workspace_reason;
+pub(crate) use prepared::awaited_workspace;
 pub use prepared::{
     PreparedRepository, bind_prepared_repository, check_prepared_repository, delivery_connection,
     prepared_repository,

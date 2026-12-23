@@ -25,6 +25,10 @@
         "input": "repository",
         "outputs": {}
       },
+      "software-development.project-test-preflight:3": {
+        "input": "repository",
+        "outputs": {}
+      },
       "software-development.repository-preflight:2": {
         "input": "repository",
         "outputs": {
@@ -457,6 +461,10 @@
         "outputs": {}
       },
       "software-development.workflow-feature-development:26": {
+        "input": "feature",
+        "outputs": {}
+      },
+      "software-development.workflow-feature-development:27": {
         "input": "feature",
         "outputs": {}
       },

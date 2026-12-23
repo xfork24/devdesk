@@ -11,14 +11,23 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Data, DomainDestination, DomainRoute } from "../sdk/context";
+import type {
+  Data,
+  DelegationRequest,
+  DomainDestination,
+  DomainRoute,
+} from "../sdk/context";
 import { RpcError } from "../sdk/rpc-types";
-import type { SandboxState } from "../sdk/sandbox-runtime";
+import {
+  AUTHORIZE_DELEGATION,
+  type SandboxState,
+} from "../sdk/sandbox-runtime";
 import { SidebarControls } from "../sdk/domain-sidebar";
 import { readSidebarMenu, type SidebarMenu } from "../sdk/sidebar-model";
 import { ExtensionNavigation } from "../sdk/workbench-layout";
 import { confirmServiceHistoryDelete, message, rpc } from "./workbench-domain";
 import { directoryEvents, projectEvents, sharedEvents } from "./shared-events";
+import { useDelegationReadiness } from "./use-delegation-readiness";
 
 type Lease = {
   src: string;
@@ -175,6 +184,24 @@ async function bridgeRpc(
   return data.result;
 }
 
+/** Only a service this page may submit to, and only its own declaration: what is
+ * missing and what gets authorized comes from the Host. */
+function delegationRequest(lease: Lease, params: Data): DelegationRequest {
+  const service = lease.services?.find(
+    ({ id, version }) => id === params?.service && version === params.version,
+  );
+  if (!service || !lease.methods.includes("service.submit"))
+    throw new RpcError("permission_denied", "领域页面未声明此服务");
+  const { input } = params;
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw new RpcError("invalid_params", "缺少申请内容");
+  return {
+    service: service.id,
+    version: service.version,
+    input: input as Data,
+  };
+}
+
 export function DomainSandboxHost({
   domain,
   epoch,
@@ -192,7 +219,12 @@ export function DomainSandboxHost({
   const port = useRef<MessagePort>(null);
   const deadline = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reset = useRef<(() => void) | null>(null);
-  const navigation = useRef({ shell, allowedViews });
+  const { authorizeDelegation, dialog } = useDelegationReadiness(
+    shell.project,
+    domain,
+    epoch,
+  );
+  const navigation = useRef({ shell, allowedViews, authorizeDelegation });
   const state = useMemo<SandboxState>(
     () => ({
       epoch,
@@ -213,9 +245,9 @@ export function DomainSandboxHost({
   );
   const initial = useRef(state);
   useLayoutEffect(() => {
-    navigation.current = { shell, allowedViews };
+    navigation.current = { shell, allowedViews, authorizeDelegation };
     initial.current = state;
-  }, [shell, allowedViews, state]);
+  }, [shell, allowedViews, authorizeDelegation, state]);
   useEffect(() => {
     const lifetime = new AbortController();
     let allocated: Lease | undefined;
@@ -347,22 +379,29 @@ export function DomainSandboxHost({
           }
           const controller = new AbortController();
           inFlight.set(id, controller);
-          void bridgeRpc(
-            lease,
-            data.method,
-            data.params,
-            AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(
-                data.method === "domain.entity.purge" ||
-                  data.method === "service.history.purge"
-                  ? 300_000
-                  : binary
-                    ? 180_000
-                    : 30_000,
-              ),
-            ]),
-          )
+          // A person answers this one, so it has no deadline.
+          const authorize = async () =>
+            navigation.current.authorizeDelegation(
+              delegationRequest(lease, data.params),
+            );
+          const call = () =>
+            bridgeRpc(
+              lease,
+              data.method,
+              data.params,
+              AbortSignal.any([
+                controller.signal,
+                AbortSignal.timeout(
+                  data.method === "domain.entity.purge" ||
+                    data.method === "service.history.purge"
+                    ? 300_000
+                    : binary
+                      ? 180_000
+                      : 30_000,
+                ),
+              ]),
+            );
+          void (data.method === AUTHORIZE_DELEGATION ? authorize() : call())
             .then(
               (value) => post({ type: "reply", id, value }),
               (error: unknown) => {
@@ -658,6 +697,7 @@ export function DomainSandboxHost({
         sandbox="allow-scripts allow-forms allow-modals"
         referrerPolicy="no-referrer"
       />
+      {dialog}
     </>
   );
 }

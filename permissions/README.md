@@ -28,6 +28,8 @@ Harness 层的网络 allowlist 返回 `permission_unsupported`。Sandbox 层的 
 
 DSH 原生 `workspace-write` 始终允许会话 cwd 写入；`scoped` 中比 ExecutionScope 挂载更窄的写规则在预检时拒绝。限定测试写目录、实施阶段只读测试目录由冻结挂载落实。需要任意 worktree 子目录规则时，当前可使用 Codex 原生命名权限 profile。
 
+`backends/releases.json` 逐版登记发布过的检查文件和权限合同摘要。已冻结的流程按登记的内容核对，改动检查文件、能力说明或 manifest 时在最前面加一条，不改旧记录。
+
 ## 后端与平台
 
 Codex 0.167.0 全权限使用 App Server externalSandbox；受限配置使用原生命名权限 profile。DSH 0.2.2-rc.1 使用原生 permission preset、sandbox-policy 和 approval；额外的工具过滤器读取同一份只读冻结策略。Pi 1.6.0 用受管扩展执行冻结文件范围、工具名单与人工审批。Pi Shell 只在两层均为 Full Access 且允许容器信任时执行。受限执行使用文件工具及 Docker 冻结挂载，Pi 工具级禁网当前不可用。

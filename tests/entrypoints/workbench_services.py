@@ -19,7 +19,7 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
-from operator_site import delegate_project, launcher, prepare_images
+from operator_site import delegate_project, launcher, prepare_images, trust_publisher
 
 from domain_client import onboarding_type
 from domain_model_contract import ROOT, Client, activate, install, start, stop
@@ -316,6 +316,7 @@ def main():
                     operator = Client(origin, timeout=75)
                     delegate_project(operator, args.software, install, activate)
                     prepare_images(operator, args.software, args.onboarding)
+                    trust_publisher(operator, root)
                 print(
                     json.dumps(
                         exercise(Client(origin, timeout=75), archive, name),

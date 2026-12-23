@@ -2,14 +2,19 @@
 use crate::{
     repository::RepositoryAction,
     repository::{RepositoryOperation, RepositoryOperationStatus},
-    repository_ledger::{CONNECTION_DEDUP, ledger_key, read_key},
+    repository_ledger::{
+        CONNECTION_DEDUP, ledger_key, operation_value, read_key, read_workspace_owner,
+        recorded_main_head, workspace_dedup,
+    },
 };
 use devdesk_core::{
     Command, Engine, InvocationContext,
-    concurrency::ResourceKey,
-    extension_runtime::{WorkflowHeaderFacts, one, restored},
+    concurrency::ResourceSnapshot,
+    extension_runtime::{
+        WorkOwnerFacts, WorkflowHeaderFacts, extract_entity, one, restored, workspace_parent,
+    },
 };
-use devdesk_domain::{Result, StepExecutionStatus, err};
+use devdesk_domain::{Error, Result, StepExecutionStatus, err};
 use serde_json::{Value, json};
 
 const TOOL: &str = "github.repository.prepare";
@@ -116,7 +121,12 @@ fn binding(wanted: &PreparedRepository, target: &Engine, project: &str) -> Resul
 }
 
 fn connection(target: &Engine, project: &str) -> Result<Option<RepositoryOperation>> {
-    let key: ResourceKey = ledger_key("extension_op_by_dedup", project, CONNECTION_DEDUP);
+    operation(target, project, CONNECTION_DEDUP)
+}
+
+/// The one operation the platform keeps under this key, such as the connection of a project.
+fn operation(target: &Engine, project: &str, dedup: &str) -> Result<Option<RepositoryOperation>> {
+    let key = ledger_key("extension_op_by_dedup", project, dedup);
     read_key(target.store.as_ref(), key)?
         .value
         .map(|value| serde_json::from_value(value).map_err(|e| err("storage", e.to_string())))
@@ -165,17 +175,71 @@ pub fn bind_prepared_repository(
     Ok(false)
 }
 
-/// Why a project's working copy does not exist yet: the reason to stop, or `None` when it is
-/// only a matter of time.
-pub(crate) fn missing_workspace_reason(target: &Engine, project: &str) -> Result<Option<String>> {
+/// The recorded working copy of `owner`. While it is still being made the caller waits;
+/// when nobody is making it any more, the refusal says why.
+pub(crate) fn awaited_workspace(
+    target: &Engine,
+    project: &str,
+    owner: &str,
+) -> Result<ResourceSnapshot> {
+    let found = read_workspace_owner(target.store.as_ref(), project, owner)?;
+    if found.value.is_some() {
+        return Ok(found);
+    }
+    Err(missing_workspace(target, project, owner)?
+        .unwrap_or_else(|| err("resource_pending", "工作空间尚未就绪")))
+}
+
+/// Why the working copy of `owner` will not appear by itself, or `None` when it is only a
+/// matter of time. A working copy is cut from the one of the parent work, and the topmost
+/// one from the mainline of the project.
+fn missing_workspace(target: &Engine, project: &str, owner: &str) -> Result<Option<Error>> {
+    let store = target.store.as_ref();
+    let mut owner = owner.to_owned();
+    while owner != project {
+        if let Some(op) = operation(target, project, &workspace_dedup(&owner))? {
+            return Ok(stopped(&op).then(|| {
+                err(
+                    "workspace_failed",
+                    format!(
+                        "创建工作副本没有成功：{}。请先核对仓库操作，再重试本步骤",
+                        op.reason
+                    ),
+                )
+            }));
+        }
+        let facts = WorkOwnerFacts::read(store, &owner)?;
+        let entity = (facts.owner.resource.kind == "governance")
+            .then(|| extract_entity(&facts.owner, project))
+            .transpose()?
+            .flatten();
+        owner = entity
+            .as_ref()
+            .and_then(|entity| workspace_parent(entity, project))
+            .unwrap_or(project)
+            .to_owned();
+    }
     Ok(match connection(target, project)? {
-        None => Some(
-            "项目还没有接入代码仓库，无法创建工作副本。请先为项目接入仓库，再重试本步骤".into(),
-        ),
-        Some(op) if op.status == RepositoryOperationStatus::NeedsReconciliation => Some(format!(
-            "项目接入代码仓库没有成功：{}。请先核对仓库接入，再重试本步骤",
-            op.reason
+        Some(op) => stopped(&op).then(|| {
+            err(
+                "repository_not_connected",
+                format!(
+                    "项目接入代码仓库没有成功：{}。请先核对仓库接入，再重试本步骤",
+                    op.reason
+                ),
+            )
+        }),
+        // A project imported together with its working copy has no connection of its own.
+        None if recorded_main_head(store, project)?.is_some() => None,
+        None => Some(err(
+            "repository_not_connected",
+            "项目还没有接入代码仓库，无法创建工作副本。请先为项目接入仓库，再重试本步骤",
         )),
-        Some(_) => None,
     })
+}
+
+/// A person has to look at the operation; the platform does not continue it by itself.
+fn stopped(op: &RepositoryOperation) -> bool {
+    op.status == RepositoryOperationStatus::NeedsReconciliation
+        && operation_value(op)["runnable"] == false
 }

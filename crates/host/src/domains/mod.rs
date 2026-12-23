@@ -2,6 +2,7 @@
 use super::*;
 pub(crate) mod delegation;
 mod handoff;
+pub(crate) use handoff::acceptance::normalize as schema_shape;
 mod l1;
 pub(crate) mod preflight;
 mod protocol;
@@ -865,6 +866,9 @@ fn dispatch_inner(
             };
             publish(app, epoch);
             discovered?;
+            if name == "domain.activate" {
+                crate::services::carry_over(&workspace)?;
+            }
             packages.status_for(domain_id)
         }
         "domain.project.create" => {

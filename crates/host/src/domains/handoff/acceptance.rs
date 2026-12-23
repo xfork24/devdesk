@@ -23,7 +23,7 @@ fn same_set(actual: &Value, expected: &Value) -> bool {
 
 /// Descriptions, titles, comments, examples and the order of `required` do not
 /// change what a schema accepts, so they are not compared.
-fn normalize(value: &Value, schema_node: bool) -> Value {
+pub(crate) fn normalize(value: &Value, schema_node: bool) -> Value {
     let Value::Object(map) = value else {
         return value.clone();
     };
