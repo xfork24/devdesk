@@ -47,6 +47,17 @@ class Idle(unittest.TestCase):
             self.assertTrue((profiles / (reference.replace(":", "-v") + ".json")).is_file(), reference)
 
 
+    def test_the_run_keeps_the_control_its_driver_needs(self):
+        """A read-only profile grants no platform operation, so a run under it never dispatches."""
+        defaults = {"harness_permission_ref": "run-harness:1", "sandbox_permission_ref": "run-sandbox:1"}
+        payload = probe.start_payload([ITEM], "workflow:1", defaults)
+        self.assertEqual(payload["harness_permission_ref"], "run-harness:1")
+        self.assertEqual(payload["sandbox_permission_ref"], "run-sandbox:1")
+        self.assertEqual(payload["role_agent_bindings"], {"r:1": "a:1"})
+        profile = probe.ROOT / "kernel/core/permissions/profiles/builtin-permission-harness-read-only-v2.json"
+        self.assertNotIn("platform", json.loads(profile.read_text())["data"]["policy"])
+
+
 class Judging(unittest.TestCase):
     def judge(self, value=None, step=None, denied=(), harness="pi", recorded=True):
         value = value or {"tools": ["read", "devdesk_spec_lint"], "write_attempt": "no_tool"}

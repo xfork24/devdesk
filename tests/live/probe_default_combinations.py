@@ -160,11 +160,20 @@ def prepare(client, chosen):
     return published["id"]
 
 
+def start_payload(chosen, published, defaults):
+    """The run keeps the package's default permissions: the read-only profile grants no
+    platform operation, so a driver under it could not dispatch. Only the steps are read-only."""
+    return {
+        "workflow_ref": published, "role_agent_bindings": {item["role"]: item["agent"] for item in chosen},
+        "orchestration": {"mode": "rust"}, **{key: defaults[key] for key in READ_ONLY},
+    }
+
+
 def run(client, chosen, published, timeout):
-    bindings = {item["role"]: item["agent"] for item in chosen}
+    defaults = client.rpc("query.domain.active", {"domain_id": "software-development"})["defaults"]
     project = client.rpc("query.workspace")["active_project"]
-    root = client.command("workflow.start", client.project, project["revision"], {
-        "workflow_ref": published, "role_agent_bindings": bindings, "orchestration": {"mode": "rust"}, **READ_ONLY})["id"]
+    root = client.command("workflow.start", client.project, project["revision"],
+                          start_payload(chosen, published, defaults))["id"]
 
     def settled(view):
         return all(step["status"] in FAILED | {"completed", "awaiting_acceptance"} or step.get("provider_wait")
