@@ -303,7 +303,7 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 | `software-development.delivery` | Pull Requests 与 Diff | `query.workflow_materials` | `DeliveryWorkbench`（`initialTab="execution"`） | 否 |
 | `software-development.engineering-settings` | 工程设置 | `query.repository` | `EngineeringSettings`（`initialTab="settings"`） | 否 |
 
-在隔离工作台中，包的 `requires.rpc` 声明目录、组件引用、项目测试配置和当前项目历史的读取接口。未打开项目时也可浏览基础组件、角色与代理及流程规范。模型页显示已发布的模型目录，实时模型目录从内核刷新。领域设置显示本包的存储状态，运行环境与模板设置通过「打开内核设置」进入，全局历史通过「查看全局历史」进入。
+在隔离工作台中，包的 `requires.rpc` 声明目录、组件引用、项目测试配置和当前项目历史的读取接口。这些目录页在工作台外层，未打开项目时也可浏览（本包条目标记为 SD）。模型页显示已发布的模型目录，实时模型目录从内核刷新。领域设置显示本包的存储状态，运行环境与模板设置通过「打开内核设置」进入，历史记录在工作台外层，先选项目，默认显示全局。
 
 创建和编辑 Feature 会读取项目选定的工作流及工作项配置。流程草稿、仓库同步与核对、工作流运行控制、材料与上下文修订、项目接入绑定按项目授权。全局配置的维护使用配置页上的「管理全局配置」入口。
 

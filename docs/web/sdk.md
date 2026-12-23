@@ -49,6 +49,7 @@
 
 - **`WorkbenchLayout`**：主应用双栏外壳，支持可拖拽且支持键盘无障碍操作（`ArrowLeft`/`ArrowRight` ±16px、`Home`/`End`、`role="separator"`）的侧栏宽度调整器，宽度区间 **`230px – 440px`**（默认 `260px`，且不超过视口宽度的 50%），通过 `--sidebar-width` CSS 变量驱动布局。
 - **`DomainLayout`**：内联页面将 `navigation` 放在 Core 左栏对应领域包的可折叠目录下。iframe 页面可传入 `sidebar`，由 Core 在同一目录渲染导航和项目选择，并经该页面的 MessagePort 将选择回传给包内回调。`sidebar.groups` 声明分组、条目 ID、显示名和当前项，`onSelect` 处理条目选择，`project` 可声明项目切换与创建动作。沿用 `navigation` 的旧 iframe 页面在其内容区顶部显示导航。
+- **`SHARED_TABS` 与 `sharedDestination`**：列出工作台外层统一提供的标签页，并把指向它们的包内链接换算成外层页面和参数。
 - **`CoreLinks`**：渲染返回工作台核心页的导航按钮组（`core` 基础组件、`history` 历史记录、`settings` 设置、`packages` 领域管理）。
 - **`ProjectSelector`**：订阅配置查询纪元并自动拉取 `query.project_directory` 渲染项目切换下拉框，支持通过 `create` 插槽嵌入领域自定义的「新建项目」控件，支持自定义 `onSelect`。
 - **`DomainProjectActions`**：在已选项目时渲染「移除项目」操作（调用 `domain.project.remove`，保留底层数据并将 `project.select("")` 清空）。

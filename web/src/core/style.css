@@ -934,6 +934,59 @@ pre {
   gap: var(--devdesk-space-2);
   white-space: normal;
 }
+.configuration-list button:has(> .configuration-source) {
+  position: relative;
+  padding-right: 64px;
+}
+.configuration-source {
+  position: absolute;
+  top: var(--devdesk-space-4);
+  right: var(--devdesk-space-4);
+  padding: 0 var(--devdesk-space-3);
+  border: 1px solid var(--devdesk-surface-sunken);
+  border-radius: var(--devdesk-radius-l);
+  color: var(--devdesk-text-faint);
+  font-size: var(--devdesk-font-m);
+  font-style: normal;
+}
+.configuration-list .configuration-source-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-3);
+}
+.configuration-list .configuration-source-filter button {
+  flex-direction: row;
+  padding: var(--devdesk-space-2) var(--devdesk-space-4);
+}
+.configuration-group {
+  display: grid;
+  gap: var(--devdesk-space-3);
+}
+.configuration-list .configuration-group-toggle {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+}
+.configuration-list .configuration-group-toggle::before {
+  flex: none;
+}
+/* The name takes the row, so every count sits in one column beside the source. */
+.configuration-list .configuration-group-toggle > strong {
+  flex: 1;
+  min-width: 0;
+}
+.configuration-list .configuration-group-toggle > .configuration-source {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* The empty alternative text keeps the arrow out of the button's name. */
+.configuration-list .configuration-group-toggle::before {
+  content: "▸" / "";
+}
+.configuration-list .configuration-group-toggle[aria-expanded="true"]::before {
+  content: "▾" / "";
+}
 .configuration-list span {
   color: #68748a;
   font-size: var(--devdesk-font-m);

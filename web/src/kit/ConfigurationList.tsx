@@ -3,6 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { displayText } from "../sdk/display-text";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { compareConfigurationRecords } from "./configuration-state";
+import { SourceBadge } from "./catalog-filter";
+import { useCatalogFilter } from "./catalog-source-context";
+import type { SourceTag } from "./catalog-source";
 import type { Row } from "../sdk/rpc-types";
 
 type Props = {
@@ -21,9 +24,15 @@ type Props = {
   filterPlaceholder?: string;
 };
 
-function matchesConfigurationQuery(row: Row, tokens: string[]) {
+function matchesConfigurationQuery(
+  row: Row,
+  tokens: string[],
+  tag?: SourceTag,
+) {
   if (!tokens.length) return true;
   const haystack = [
+    tag?.label,
+    tag?.title,
     row.name,
     row.data?.qualified_name,
     row.data?.model,
@@ -37,6 +46,57 @@ function matchesConfigurationQuery(row: Row, tokens: string[]) {
     .join(" ")
     .toLowerCase();
   return tokens.every((token) => haystack.includes(token));
+}
+
+/** Search, the new-entry action and the source filter above a catalog list. */
+export function ConfigurationListHeader({
+  query,
+  onQuery,
+  filterLabel = "搜索列表",
+  filterPlaceholder = "搜索…",
+  newAction,
+  actions,
+  disabled = false,
+  bar,
+}: Pick<
+  Props,
+  "newAction" | "actions" | "disabled" | "filterLabel" | "filterPlaceholder"
+> & {
+  query: string;
+  onQuery: (value: string) => void;
+  bar?: ReactNode;
+}) {
+  return (
+    <div className="configuration-list-header">
+      <div className="configuration-list-search">
+        <Search aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          placeholder={filterPlaceholder}
+          aria-label={displayText(filterLabel)}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onQuery(event.target.value)}
+        />
+      </div>
+      {newAction && (
+        <ActionButton
+          type="button"
+          className={
+            newAction.selected ? "new-resource selected" : "new-resource"
+          }
+          aria-pressed={newAction.selected}
+          disabled={disabled}
+          onClick={newAction.onClick}
+        >
+          {displayText(newAction.label)}
+        </ActionButton>
+      )}
+      {actions}
+      {bar}
+    </div>
+  );
 }
 
 export function ConfigurationList({
@@ -57,15 +117,16 @@ export function ConfigurationList({
   const initialized = useRef(false);
   const [query, setQuery] = useState("");
   const rows = [...records].sort(compareConfigurationRecords);
+  const { tagOf, kept, bar } = useCatalogFilter(rows);
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const visible = tokens.length
-    ? rows.filter((row) => matchesConfigurationQuery(row, tokens))
-    : rows;
+    ? kept.filter((row) => matchesConfigurationQuery(row, tokens, tagOf(row)))
+    : kept;
   useEffect(() => {
     if (initialized.current || !ready) return;
     initialized.current = true;
-    if (autoSelectFirst && !selectedId && rows[0]) void onSelect(rows[0]);
-  }, [ready, autoSelectFirst, selectedId, rows, onSelect]);
+    if (autoSelectFirst && !selectedId && kept[0]) void onSelect(kept[0]);
+  }, [ready, autoSelectFirst, selectedId, kept, onSelect]);
 
   return (
     <div
@@ -75,34 +136,16 @@ export function ConfigurationList({
           initialized.current = true;
       }}
     >
-      <div className="configuration-list-header">
-        <div className="configuration-list-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            placeholder={filterPlaceholder}
-            aria-label={displayText(filterLabel)}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        {newAction && (
-          <ActionButton
-            type="button"
-            className={
-              newAction.selected ? "new-resource selected" : "new-resource"
-            }
-            aria-pressed={newAction.selected}
-            disabled={disabled}
-            onClick={newAction.onClick}
-          >
-            {displayText(newAction.label)}
-          </ActionButton>
-        )}
-        {actions}
-      </div>
+      <ConfigurationListHeader
+        query={query}
+        onQuery={setQuery}
+        filterLabel={filterLabel}
+        filterPlaceholder={filterPlaceholder}
+        newAction={newAction}
+        actions={actions}
+        disabled={disabled}
+        bar={bar}
+      />
       {visible.map((row) => {
         const action = rowActions?.(row);
         const selection = (
@@ -125,6 +168,7 @@ export function ConfigurationList({
                 ` · ${displayText(row.scope === "global" ? "Global" : "项目")}`}
             </span>
             {description?.(row)}
+            <SourceBadge tag={tagOf(row)} />
           </ActionButton>
         );
         return action ? (

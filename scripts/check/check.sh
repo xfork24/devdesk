@@ -19,11 +19,12 @@ python3 tests/entrypoints/test_trial_delivery.py
 python3 tests/entrypoints/test_material_extension.py
 python3 tests/entrypoints/test_recognition.py
 python3 tests/entrypoints/test_page_review.py
-node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/configuration_query_cache.mjs tests/entrypoints/configuration_links.mjs tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs tests/entrypoints/domain_branches.mjs tests/entrypoints/intake_handlers.mjs tests/entrypoints/web_boundaries.mjs
+node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/catalog_sources.mjs tests/entrypoints/configuration_query_cache.mjs tests/entrypoints/configuration_links.mjs tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs tests/entrypoints/domain_branches.mjs tests/entrypoints/intake_handlers.mjs tests/entrypoints/web_boundaries.mjs
 python3 -m unittest discover -s tests/live -p 'test_*.py'
 python3 -m unittest discover -s tests/e2e/onboarding -p 'test_*.py'
 python3 plugins/software-development/build.py target/web/software-development.zip
 python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
+python3 plugins/domain-onboarding/build.py target/web/domain-onboarding.zip
 ./scripts/check/check-style.sh
 python3 tests/entrypoints/prepare_domain_worker_runtime.py
 cargo test --workspace --locked

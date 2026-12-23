@@ -25,6 +25,8 @@ import {
 } from "./WorkflowDeliveries";
 import { WorkflowTaskPreview } from "./WorkflowTaskPreview";
 import { ConfigurationList } from "./ConfigurationList";
+import { CatalogSource } from "./catalog-source-context";
+import { packageDefaults } from "./catalog-source";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
 import { ConfigurationUsage } from "./ConfigurationUsage";
@@ -129,17 +131,23 @@ export function WorkflowManager({
     [records, setRecords] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [validation, setValidation] = useState<Row>();
-  const [packageEntry, setPackageEntry] = useState<string>();
+  const [entryDefaults, setEntryDefaults] = useState<Row>();
+  const catalogSource = useContext(CatalogSource);
   const domain = useContext(DomainProvider);
   const serviceIntake = !!domain?.intakeServices?.some(
     (service) => service.workflowReplies,
   );
-  const [authoring, setAuthoring] = useState<Row>();
   const [importText, setImportText] = useState("");
   const [showEditor, setShowEditor] = useState(false);
   const [draft, setDraft] = useDraft(
     `devdesk:v6:workflow:${project?.id || "global"}`,
     emptyDraft,
+  );
+  // On the shared page each package has its own entry, and a definition keeps the
+  // authoring limits of the package it belongs to.
+  const { entries: packageEntries, authoring } = packageDefaults(
+    entryDefaults ?? {},
+    catalogSource?.ownerOf(draft.selected),
   );
   const editorRef = useRef<HTMLElement>(null);
   const epoch = useRef(0),
@@ -162,8 +170,7 @@ export function WorkflowManager({
         : [],
     ]);
     if (epoch.current !== current) return;
-    setAuthoring(defaults.authoring);
-    setPackageEntry(defaults.workflow_ref);
+    setEntryDefaults(defaults);
     const complete = revisions.length
       ? mergeConfigurationRecords(catalog, revisions)
       : catalog;
@@ -392,7 +399,7 @@ export function WorkflowManager({
       statistics?.projectId === projectId
         ? statistics?.selected?.workflow_ref
         : undefined;
-    for (const ref of [packageEntry, selectedRef]) {
+    for (const ref of [...packageEntries, selectedRef]) {
       const entry =
         ref &&
         workflows.find((row) => row.definition_id + ":" + row.version === ref);
@@ -406,13 +413,13 @@ export function WorkflowManager({
     const data = statistics?.projectId === projectId ? statistics : undefined;
     const used = data?.usage?.[ref];
     const parts = [];
-    if (packageEntry === ref) parts.push("包默认入口");
+    if (packageEntries.includes(ref)) parts.push("包默认入口");
     if (data?.selected?.workflow_ref === ref)
       parts.push("项目当前入口", data.selected.orchestration?.mode);
     if (data?.usage) {
       if (
         used?.count &&
-        packageEntry !== ref &&
+        !packageEntries.includes(ref) &&
         data?.selected?.workflow_ref &&
         data.selected.workflow_ref !== ref
       )

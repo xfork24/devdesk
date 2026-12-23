@@ -158,7 +158,14 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
   await expect(directory).toBeVisible();
   await expect(project).toBeVisible();
   const topNavigation = sidebar.getByRole("navigation", { name: "工作台导航" });
-  const destinations = ["基础组件", "历史记录", "设置"];
+  const destinations = [
+    "角色讨论",
+    "流程与规范",
+    "角色与代理",
+    "基础组件",
+    "历史记录",
+    "设置",
+  ];
   await expect(topNavigation.getByRole("button")).toHaveText(destinations);
   await expect(sidebar.getByText("领域工作台", { exact: true })).toHaveCount(0);
   const frameUrl = await frame.locator("html").evaluate(() => location.href);
@@ -276,46 +283,40 @@ test("隔离软件工作台未选项目时可以读取配置目录", async ({ pa
           operationCall(response.request())?.method === method,
       )
       .then((response) => response.json());
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  const sidebar = page.locator("aside.sidebar");
-  const permissionError = frame.getByText(/permission_denied/);
+  const outer = page.getByRole("navigation", { name: "工作台导航" });
+  const permissionError = page.getByText(/permission_denied/);
+  const first = (kind: string) =>
+    page
+      .getByRole("region", { name: `${kind} 管理` })
+      .locator(".configuration-list button:not(.new-resource) strong")
+      .first();
 
   await page.goto("/?domain=software-development");
   const providers = replyFor("query.model_providers");
-  await sidebar.getByRole("button", { name: "基础组件", exact: true }).click();
+  await outer.getByRole("button", { name: "基础组件", exact: true }).click();
   expect((await providers).error).toBeUndefined();
   for (const kind of ["Model", "Harness", "Sandbox"]) {
-    await frame.getByRole("tab", { name: kind, exact: true }).click();
-    const catalog = frame.getByRole("region", { name: `${kind} 管理` });
-    await expect(
-      catalog.locator(".configuration-list button:not(.new-resource)").first(),
-    ).toBeVisible();
+    await page.getByRole("tab", { name: kind, exact: true }).click();
+    await expect(first(kind)).toBeVisible();
     await expect(permissionError).toHaveCount(0);
   }
 
   const permissionResources = replyFor("query.permission_resources");
-  await frame.getByRole("tab", { name: "Permission", exact: true }).click();
+  await page.getByRole("tab", { name: "Permission", exact: true }).click();
   expect((await permissionResources).error).toBeUndefined();
 
-  await sidebar
-    .getByRole("button", { name: "角色与代理", exact: true })
-    .click();
   const integrations = replyFor("query.integrations");
+  await outer.getByRole("button", { name: "角色与代理", exact: true }).click();
   for (const kind of ["Capability", "Agent"]) {
-    await frame.getByRole("tab", { name: kind, exact: true }).click();
-    const catalog = frame.getByRole("region", { name: `${kind} 管理` });
-    await expect(
-      catalog.locator(".configuration-list button:not(.new-resource)").first(),
-    ).toBeVisible();
+    await page.getByRole("tab", { name: kind, exact: true }).click();
+    await expect(first(kind)).toBeVisible();
     await expect(permissionError).toHaveCount(0);
   }
   expect((await integrations).error).toBeUndefined();
 
-  await sidebar
-    .getByRole("button", { name: "流程与规范", exact: true })
-    .click();
+  await outer.getByRole("button", { name: "流程与规范", exact: true }).click();
   const standard = replyFor("query.standard");
-  await frame.getByRole("tab", { name: "Standard", exact: true }).click();
+  await page.getByRole("tab", { name: "Standard", exact: true }).click();
   expect((await standard).error).toBeUndefined();
   await expect(permissionError).toHaveCount(0);
 });
@@ -323,34 +324,42 @@ test("隔离软件工作台未选项目时可以读取配置目录", async ({ pa
 test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agent", async ({
   page,
 }) => {
-  await page.goto("/?domain=software-development");
-  const sidebar = page.locator("aside.sidebar");
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await sidebar
-    .getByRole("button", { name: "角色与代理", exact: true })
-    .click();
+  await page.goto("/?view=core&tab=actors&source=software-development");
 
-  for (const [tab, count, name] of [
-    ["Capability", 188, "Product Project Management · OpenCode · DeepSeek Pro"],
-    ["Agent", 164, "Requirements Analyst · ZCode · GLM 5.3 Flash"],
-  ] as const) {
-    await frame.getByRole("tab", { name: tab, exact: true }).click();
-    const catalog = frame.getByRole("region", { name: `${tab} 管理` });
-    await expect(
-      catalog.locator(".configuration-list button:has(strong)"),
-    ).toHaveCount(count);
-    await catalog.getByRole("button", { name }).click();
-    if (tab === "Agent") {
-      await expect(
-        catalog.getByLabel("Capability 精确版本", { exact: true }),
-      ).toHaveValue(otherAnalyst.capability_ref);
-    } else {
-      await expect(catalog.getByLabel("名称", { exact: true })).toHaveValue(
-        name,
-      );
-    }
-  }
-  await sidebar.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  const capabilities = page.getByRole("region", { name: "Capability 管理" });
+  await expect(
+    capabilities.locator(".configuration-list button:has(strong)"),
+  ).toHaveCount(187);
+  const capability = "Product Project Management · OpenCode · DeepSeek Pro";
+  await capabilities.getByRole("button", { name: capability }).click();
+  await expect(capabilities.getByLabel("名称", { exact: true })).toHaveValue(
+    capability,
+  );
+
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  const agents = page.getByRole("region", { name: "Agent 管理" });
+  const groups = agents.locator(".configuration-group-toggle");
+  await expect(groups).toHaveCount(7);
+  await expect
+    .poll(async () =>
+      (await groups.locator("span").allTextContents()).reduce(
+        (total, count) => total + Number(count),
+        0,
+      ),
+    )
+    .toBe(164);
+  await agents.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
+  await agents.getByRole("button", { name: /^ZCode · GLM 5\.3 Flash/ }).click();
+  await expect(
+    agents.getByLabel("Capability 精确版本", { exact: true }),
+  ).toHaveValue(otherAnalyst.capability_ref);
+
+  // The package's own discussion still offers its agents.
+  await page.goto(
+    "/?domain=software-development&view=software-development.branches&tab=discussion",
+  );
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await frame
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
@@ -402,14 +411,13 @@ test("隔离软件工作台读取所属项目的配置和历史，并链接到�
   }
   await expect(permissionError).toHaveCount(0);
 
-  const history = replyFor("query.history");
   await sidebar.getByRole("button", { name: "历史记录", exact: true }).click();
+  const history = replyFor("query.history");
+  await page.getByLabel("历史范围").selectOption(String(projectId));
   expect((await (await history).json()).error).toBeUndefined();
-  await expect(
-    frame.getByRole("button", { name: "查看全局历史" }),
-  ).toBeVisible();
-  await expect(permissionError).toHaveCount(0);
+  await expect(page.getByText(/permission_denied/)).toHaveCount(0);
 
+  await page.goto(`/?domain=${domain_id}&project_id=${projectId}`);
   await sidebar.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(frame.getByRole("heading", { name: "领域设置" })).toBeVisible();
   await expect(permissionError).toHaveCount(0);
@@ -499,16 +507,15 @@ test("隔离软件工作台可创建 Feature 和保存项目流程草稿", async
   await sidebar
     .getByRole("button", { name: "流程与规范", exact: true })
     .click();
-  await frame.getByRole("button", { name: "新建流程", exact: true }).click();
-  await frame
-    .getByLabel("流程名称", { exact: true })
-    .fill("浏览器验收项目流程");
+  await page.getByLabel("项目范围").selectOption(String(project_id));
+  await page.getByRole("button", { name: "新建流程", exact: true }).click();
+  await page.getByLabel("流程名称", { exact: true }).fill("浏览器验收项目流程");
   const draft = replyFor("workflow.create");
-  await frame.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await page.getByRole("button", { name: "保存草稿", exact: true }).click();
   const created = await (await draft).json();
   expect(created.error).toBeUndefined();
   expect(created.result.scope).toBe(`project:${project_id}`);
-  await expect(frame.getByText(/permission_denied/)).toHaveCount(0);
+  await expect(page.getByText(/permission_denied/)).toHaveCount(0);
 });
 
 test("隔离工作台可以删除当前项目的流程草稿", async ({ page, kernel }) => {
@@ -536,45 +543,35 @@ test("隔离工作台可以删除当前项目的流程草稿", async ({ page, ke
   });
   expect(draft.error).toBeUndefined();
 
-  await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
-  await page
-    .locator("aside.sidebar")
-    .getByRole("button", { name: "流程与规范", exact: true })
-    .click();
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByRole("button", { name: /^登记项目草稿/ }).click();
-  const remove = frame.getByRole("button", { name: "删除草稿", exact: true });
+  await page.goto(`/?view=core&tab=workflows&catalog_project=${project_id}`);
+  await page.getByRole("button", { name: /^登记项目草稿/ }).click();
+  const remove = page.getByRole("button", { name: "删除草稿", exact: true });
   page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
-  await expect(frame.getByText("流程草稿已删除。")).toBeVisible();
-  await expect(
-    frame.getByRole("button", { name: /^登记项目草稿/ }),
-  ).toHaveCount(0);
+  await expect(page.getByText("流程草稿已删除。")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^登记项目草稿/ })).toHaveCount(
+    0,
+  );
 });
 
 test("来件隔离工作台可浏览共享目录并进入内核设置", async ({ page }) => {
   await page.goto("/?domain=intake-register");
   const sidebar = page.locator("aside.sidebar");
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await sidebar
-    .getByRole("button", { name: "角色与代理", exact: true })
-    .click();
-  await frame.getByRole("tab", { name: "Agent", exact: true }).click();
-  await expect(
-    frame
-      .getByRole("region", { name: "Agent 管理" })
+  const outer = page.getByRole("navigation", { name: "工作台导航" });
+  const first = (kind: string) =>
+    page
+      .getByRole("region", { name: `${kind} 管理` })
       .locator(".configuration-list button:has(strong)")
-      .first(),
-  ).toBeVisible();
-  await sidebar.getByRole("button", { name: "基础组件", exact: true }).click();
-  await expect(
-    frame
-      .getByRole("region", { name: "Model 管理" })
-      .locator(".configuration-list button:has(strong)")
-      .first(),
-  ).toBeVisible();
-  await expect(frame.getByText(/permission_denied/)).toHaveCount(0);
+      .first();
+  await outer.getByRole("button", { name: "角色与代理", exact: true }).click();
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  await expect(first("Agent")).toBeVisible();
+  await outer.getByRole("button", { name: "基础组件", exact: true }).click();
+  await expect(first("Model")).toBeVisible();
+  await expect(page.getByText(/permission_denied/)).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "intake-register" }).click();
   await sidebar.getByRole("button", { name: "来件登记", exact: true }).click();
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await frame.getByRole("button", { name: "打开内核设置" }).click();
   await expect(page).toHaveURL(/view=settings/);
 });
@@ -683,6 +680,9 @@ test.describe("隔离讨论", () => {
         .locator("aside.sidebar")
         .getByRole("button", { name: "角色讨论", exact: true })
         .click();
+      await page
+        .getByLabel("讨论范围")
+        .selectOption(String(created.result!.id));
       await frame.getByLabel("讨论角色", { exact: true }).selectOption(role);
       const list = await (await sessions).json();
       expect(list.error).toBeUndefined();
@@ -836,6 +836,7 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
     .locator("aside.sidebar")
     .getByRole("button", { name: "角色讨论", exact: true })
     .click();
+  await page.getByLabel("讨论范围").selectOption(String(project.result!.id));
   await content
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");

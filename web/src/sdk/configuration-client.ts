@@ -24,10 +24,12 @@ export function subscribeConfigurationQueries(listener: () => void) {
 }
 const projects = new Map<string, number>();
 const sourceEpochs = new Map<string, number>();
+// Each domain reads its own view of the sources, so it has its own source version.
+// The slot "" holds what a read or event without a domain saw.
+const sources = new Map<string, string>();
 let identity = "",
   host = "",
   globalVersion = "",
-  sources = "",
   serial = 0,
   queryEpoch = 0,
   modelEpoch = 0;
@@ -77,13 +79,23 @@ export function configurationResponseOutdated(value: Row, params: Row) {
     )
   );
 }
-export function observeConfigurationVersion(version: Row, project?: string) {
+export function observeConfigurationVersion(
+  version: Row,
+  project?: string,
+  domain?: string,
+) {
   if (!version?.host) return;
   if (outdatedVersion(version, project)) return;
+  const slot = domain || "";
+  const next: string = version.project_sources || "";
+  const previous = sources.get(slot);
+  // Without a domain the source version covers every project: any change there drops
+  // all reads. A domain's own version only retires that domain's reads.
   const sharedChanged =
     host !== version.host ||
     globalVersion !== String(version.global) ||
-    sources !== (version.project_sources || "");
+    (!slot && previous !== undefined && previous !== next);
+  const domainChanged = !!slot && previous !== undefined && previous !== next;
   const projectChanged =
     !!project &&
     version.project > 0 &&
@@ -93,16 +105,17 @@ export function observeConfigurationVersion(version: Row, project?: string) {
     invalidateModelCatalogs();
     projects.clear();
     sourceEpochs.clear();
+    sources.clear();
   }
   Object.entries(version.source_epochs || {}).forEach(([id, epoch]) =>
     sourceEpochs.set(id, Number(epoch)),
   );
   host = version.host;
   globalVersion = String(version.global);
-  sources = version.project_sources || "";
+  sources.set(slot, next);
   if (project && version.project > 0) projects.set(project, version.project);
   if (sharedChanged) invalidateConfigurationQueries();
-  else if (projectChanged) notifyConfigurationQueries();
+  else if (projectChanged || domainChanged) notifyConfigurationQueries();
 }
 export function observeConfigurationResponse(
   value: Row,
@@ -136,6 +149,7 @@ export function observeConfigurationResponse(
   observeConfigurationVersion(
     value.catalog_version,
     value.active_project_id || params.project_id,
+    params.domain_id,
   );
   const reset = resetGeneration && typeof value.catalog_generation === "number";
   if (reset) resetGeneration = false;
@@ -176,7 +190,7 @@ function scope(params: Row) {
     identity,
     host,
     globalVersion,
-    sources,
+    sources.get(params.domain_id || "") || "",
     params.project_id || "global",
     projects.get(params.project_id) || 0,
     serial,

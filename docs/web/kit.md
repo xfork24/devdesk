@@ -23,6 +23,8 @@
 | `configuration-scope.ts` | `ConfigurationScope` React Context —— 向下传递 `request`、`projectId` 与 `storageNamespace` |
 | `configuration-state.ts` | 分组页签记忆（按命名空间持久化到会话态）与草稿/列表状态辅助 |
 | `AgentCatalog.tsx` | `AgentCatalog`（角色与代理目录管理）、`ResourceEditor`（Model/Harness/Sandbox/Spec/Delivery 通用编辑器） |
+| `AgentTree.tsx` / `agent-groups.ts` | Agent 列表按 Role 折叠，组内以 Harness 与 Model 命名 |
+| `catalog-source.ts` / `catalog-filter.tsx` | 条目来源标记与来源过滤；只在提供 `CatalogSource` 上下文的页面显示 |
 | `RoleManager.tsx` | 岗位（Role）的创建、修订、职责说明编辑与经验入口 |
 | `StandardManager.tsx` & `StandardDiff.tsx` | Standard 编辑、根工作流集合管理、闭包预览及版本间结构化 Diff 视图 |
 | `SpecLint.tsx` | 通过 `query.spec_lint` 校验交付物与 Spec 契约并展示诊断结果 |
