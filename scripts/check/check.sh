@@ -26,7 +26,6 @@ python3 plugins/software-development/build.py target/web/software-development.zi
 python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
 ./scripts/check/check-style.sh
 python3 tests/entrypoints/prepare_domain_worker_runtime.py
-python3 tests/entrypoints/prepare_project_test_runtime.py
 cargo test --workspace --locked
 cargo build --locked -p devdesk-host
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host

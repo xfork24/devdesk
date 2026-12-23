@@ -61,6 +61,7 @@ def main():
         'inputs_sha256': source_fingerprint(),
     }}
     env = os.environ.copy()
+    built = []
 
     def save():
         (reports / 'native-acceptance.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -113,6 +114,7 @@ def main():
                             target.parent.mkdir(parents=True, exist_ok=True)
                             target.write_text(item['content'])
                         run(f'build-{provider}', ['docker', 'build', '--tag', tag, str(context)])
+                        built.append(tag)
                         image_id = inspect(tag)
                 env[f'DEVDESK_TEST_{provider.upper()}_IMAGE'] = image_id
             run('project-test-image', ['python3', 'tests/entrypoints/prepare_project_test_runtime.py'])
@@ -148,6 +150,12 @@ def main():
             raise RuntimeError('acceptance inputs changed during execution; rerun a stable checkout')
         report['passed'] = True
     finally:
+        if args.prepare:
+            # Built for this run only. A failed removal is shown, and does not change the result.
+            # Removing by tag keeps an image that the platform also uses under its own name.
+            for tag in built:
+                subprocess.run(['docker', 'image', 'rm', tag], cwd=ROOT)
+            subprocess.run(['python3', 'tests/entrypoints/prepare_project_test_runtime.py', '--remove'], cwd=ROOT)
         report['finished'] = time.time()
         save()
         print(reports / 'native-acceptance.json', flush=True)
