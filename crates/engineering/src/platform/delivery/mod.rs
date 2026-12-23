@@ -270,8 +270,8 @@ impl Eng<'_> {
         )?;
         let action = match request.definition.handler_id() {
             "workspace.target" => {
-                let target = read_workspace_owner(
-                    self.store.as_ref(),
+                let target = crate::repository::awaited_workspace(
+                    self,
                     &request.project_id,
                     &context.target.owner,
                 )?;
@@ -299,7 +299,13 @@ impl Eng<'_> {
                         .value
                         .as_ref()
                         .map(|row| &row["data"])
-                        .ok_or_else(|| err("resource_pending", "上级代码头未就绪"))?,
+                        .ok_or_else(|| {
+                            // Recorded in one commit with the working copy: it never follows later.
+                            err(
+                                "workspace_failed",
+                                "上级工作副本没有记录代码版本。请先核对仓库接入，再重试本步骤",
+                            )
+                        })?,
                     "revision",
                 )?;
                 DeliveryAction::Target {

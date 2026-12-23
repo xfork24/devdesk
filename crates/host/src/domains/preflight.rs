@@ -258,6 +258,22 @@ fn check(
                 "使用完整的发行版，或用 DEVDESK_SDK 指定受管领域 SDK 目录",
             ),
         });
+        items.push(match machine.signing_key(workspace) {
+            Ok(detail) => row("signing.key", "发布签名", "passed", detail),
+            // A trial runs without a trusted signature; only the release needs it.
+            Err(reason) if attended(request) => deferred(
+                "signing.key",
+                "发布签名",
+                &reason,
+                "没有受信签名时可以试装，正式发布前由操作员配置签名私钥并登记公钥",
+            ),
+            Err(reason) => missing(
+                "signing.key",
+                "发布签名",
+                reason,
+                "用 DEVDESK_DOMAIN_SIGN_KEY 指定 Ed25519 签名私钥后重启 Host，并在发布者信任中登记它的公钥（domain.trust.add）",
+            ),
+        });
     }
     items.extend(page_evidence(machine, request, declaration));
     items.extend(

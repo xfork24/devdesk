@@ -106,7 +106,7 @@
       "kind": "command",
       "target": "domain.workflow.start",
       "fixed": {
-        "workflow_ref": "software-development.project-test-preflight:2",
+        "workflow_ref": "software-development.project-test-preflight:3",
         "mode": "rust"
       }
     },

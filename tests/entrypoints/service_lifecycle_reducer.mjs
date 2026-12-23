@@ -113,7 +113,13 @@ test("invalid study proposals stay with the analyst and never reach child admiss
     assert.equal(k.effect.operation, "answerStep");
     assert.equal(k.state.history.length, 0);
   }
-  assert.equal(study(initial, probe, []).effect.kind, "wait");
+  const held = study(initial, probe, []);
+  assert.equal(held.effect.kind, "wait");
+  assert.equal(held.effect.person, true);
+  for (const name of ["solution-design", "prototype", "verification"])
+    assert(held.progress.waiting_for.includes("software-development." + name));
+  const partly = study(initial, probe, ["software-development.solution-design"]);
+  assert.doesNotMatch(partly.progress.waiting_for, /solution-design/);
   assert(
     !study(initial, { ...probe, alternatives: ["one"] }).state.jobs.some(
       (j) => j.name === "solution-design",

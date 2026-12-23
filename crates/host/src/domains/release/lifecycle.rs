@@ -224,6 +224,79 @@ struct DelegationEntryStatus {
     existing_sources: Vec<String>,
     type_ref: String,
     workflow_ref: String,
+    conflict: Option<WorkflowConflict>,
+}
+
+/// The project starts another workflow than the entry names, so it would refuse the work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkflowConflict {
+    entry: String,
+    selected: String,
+    /// The entry can be published again with the workflow the project has selected.
+    renewable: bool,
+}
+
+impl WorkflowConflict {
+    fn detail(&self, entry: &str) -> String {
+        format!(
+            "目标研发项目选用的工作流是 {}，委托接单入口（{entry}）使用 {}，接单会被拒绝。{}",
+            self.selected,
+            self.entry,
+            if self.renewable {
+                "请重新发布接单入口，或在该项目的设置中改选入口使用的工作流"
+            } else {
+                "请在该项目的设置中改选入口使用的工作流"
+            }
+        )
+    }
+}
+
+/// The workflows new work of this project may start as: the selected one and the one it
+/// was derived from (`begin` compares both). Empty when nothing is known.
+fn selected_workflows(packages: &DomainPackages, target: &Engine, project: &str) -> Vec<String> {
+    let saved = target
+        .store
+        .configuration_snapshot()
+        .ok()
+        .and_then(|snapshot| {
+            let rows = snapshot.state.governance.iter();
+            rows.filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
+                .max_by_key(|r| r.version)
+                .map(|r| {
+                    vec![
+                        r.data["workflow_ref"].clone(),
+                        r.data["base_workflow_ref"].clone(),
+                    ]
+                })
+        });
+    saved
+        .unwrap_or_else(|| {
+            let default = packages.project_default(project, "workflow_ref");
+            default.ok().flatten().into_iter().collect()
+        })
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The workflow the entry names or should be published with, given what the project has
+/// selected. `accepts` tells which workflows the delegated work can start as.
+fn entry_workflow(
+    published: String,
+    selected: &[String],
+    accepts: impl Fn(&str) -> bool,
+) -> (String, Option<WorkflowConflict>) {
+    if selected.is_empty() || selected.contains(&published) {
+        return (published, None);
+    }
+    let fitting = selected.iter().find(|workflow| accepts(workflow));
+    let conflict = WorkflowConflict {
+        entry: published.clone(),
+        selected: selected[0].clone(),
+        renewable: fitting.is_some(),
+    };
+    (fitting.cloned().unwrap_or(published), Some(conflict))
 }
 
 fn default_delegation_workflow_ref(
@@ -281,24 +354,33 @@ fn check_delegation_entry_status(
         .unwrap_or_default();
     let default_workflow_ref =
         default_delegation_workflow_ref(packages, destination, provider.as_ref());
+    let unpublished = |workflow_ref, conflict| DelegationEntryStatus {
+        ready: false,
+        expected_revision: 0,
+        existing_sources: Vec::new(),
+        type_ref: default_type_ref.clone(),
+        workflow_ref,
+        conflict,
+    };
     let Ok(target) = workspace.project_engine(Some(destination)) else {
-        return DelegationEntryStatus {
-            ready: false,
-            expected_revision: 0,
-            existing_sources: Vec::new(),
-            type_ref: default_type_ref,
-            workflow_ref: default_workflow_ref,
-        };
+        return unpublished(default_workflow_ref, None);
+    };
+    let selected = selected_workflows(packages, &target, destination);
+    let accepts = |type_ref: &str, workflow: &str| {
+        packages
+            .workflow_binding(destination, type_ref, workflow)
+            .is_ok_and(|binding| binding.is_some())
     };
     let key = format!("entry:{entry_name}");
     let Ok(Some(row)) = devdesk_core::workflow_delegation::get(&target, &key) else {
-        return DelegationEntryStatus {
-            ready: false,
-            expected_revision: 0,
-            existing_sources: Vec::new(),
-            type_ref: default_type_ref,
-            workflow_ref: default_workflow_ref,
-        };
+        let (workflow_ref, conflict) = entry_workflow(default_workflow_ref, &selected, |w| {
+            accepts(&default_type_ref, w)
+        });
+        // Nothing is published yet, so a workflow that fits is simply the one to publish.
+        return unpublished(
+            workflow_ref,
+            conflict.filter(|conflict| !conflict.renewable),
+        );
     };
     let existing_sources: Vec<String> = row.value["sources"]
         .as_array()
@@ -306,26 +388,31 @@ fn check_delegation_entry_status(
         .flatten()
         .filter_map(|v| v.as_str().map(str::to_owned))
         .collect();
-    let type_ref = row.value["type_ref"]
-        .as_str()
-        .filter(|s| !s.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or(default_type_ref);
-    let workflow_ref = row.value["workflow_ref"]
-        .as_str()
-        .filter(|s| !s.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or(default_workflow_ref);
+    let named = |key: &str, default: &str| {
+        row.value[key]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(default)
+            .to_owned()
+    };
+    let type_ref = named("type_ref", &default_type_ref);
+    let (workflow_ref, conflict) = entry_workflow(
+        named("workflow_ref", &default_workflow_ref),
+        &selected,
+        |workflow| accepts(&type_ref, workflow),
+    );
     let ready = row.value["name"] == entry_name
         && row.value["origin_field"] == "origin"
         && row.value["result_ports"] == json!(["result"])
-        && existing_sources.iter().any(|s| s == source_project_id);
+        && existing_sources.iter().any(|s| s == source_project_id)
+        && conflict.is_none();
     DelegationEntryStatus {
         ready,
         expected_revision: row.revision,
         existing_sources,
         type_ref,
         workflow_ref,
+        conflict,
     }
 }
 
@@ -441,6 +528,41 @@ mod binding_tests {
     }
 }
 
+#[cfg(test)]
+mod entry_tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_follows_the_workflow_its_project_starts() {
+        let choose = |published: &str, selected: &[&str]| {
+            let selected: Vec<String> = selected.iter().map(|w| w.to_string()).collect();
+            let (workflow, conflict) =
+                entry_workflow(published.into(), &selected, |w| w.starts_with("feature:"));
+            (workflow, conflict.map(|c| (c.selected, c.renewable)))
+        };
+        assert_eq!(
+            choose("feature:3", &["feature:3"]),
+            ("feature:3".into(), None)
+        );
+        // A project that adapted the workflow still counts by what it was derived from.
+        assert_eq!(
+            choose("feature:3", &["own:1", "feature:3"]),
+            ("feature:3".into(), None)
+        );
+        assert_eq!(choose("feature:3", &[]), ("feature:3".into(), None));
+        // Publishing it again with the project's own choice settles this one,
+        assert_eq!(
+            choose("feature:3", &["feature:2"]),
+            ("feature:2".into(), Some(("feature:2".into(), true)))
+        );
+        // but not a choice that cannot do delegated work.
+        assert_eq!(
+            choose("feature:3", &["task:1"]),
+            ("feature:3".into(), Some(("task:1".into(), false)))
+        );
+    }
+}
+
 /// The projects that could take work through this entry from `source`, and
 /// whether each has published it to that project.
 pub(in crate::domains) fn entry_candidates(
@@ -476,6 +598,9 @@ pub(in crate::domains) fn entry_candidates(
             "entry_existing_sources": status.existing_sources,
             "entry_type_ref": status.type_ref,
             "entry_workflow_ref": status.workflow_ref,
+            "entry_conflict": status.conflict.map(|conflict| json!({
+                "entry": conflict.entry, "selected": conflict.selected,
+                "renewable": conflict.renewable})),
         }));
     }
     candidates
@@ -554,7 +679,9 @@ pub(super) fn delegation_authorization_block_reason(
                 destination,
                 entry_name,
             );
-            if !entry_status.ready {
+            if let Some(conflict) = &entry_status.conflict {
+                Some(conflict.detail(entry_name))
+            } else if !entry_status.ready {
                 Some(format!(
                     "目标研发项目尚未发布委托接单入口（{entry_name}）或未授权当前项目，请先发布接单入口后再继续"
                 ))

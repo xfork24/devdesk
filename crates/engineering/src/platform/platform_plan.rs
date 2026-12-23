@@ -5,6 +5,7 @@ use crate::{
         CANDIDATE_REFUSED, CANDIDATE_UNDECIDED, DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction,
         PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
     },
+    repository::awaited_workspace,
     runtime_support::*,
     testing::regression::RegressionBinding,
 };
@@ -211,13 +212,7 @@ impl Eng<'_> {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let source = read_workspace_owner(self.store.as_ref(), &request.project_id, owner)?;
-        if source.value.is_none()
-            && let Some(reason) =
-                crate::repository::missing_workspace_reason(self, &request.project_id)?
-        {
-            return Err(err("repository_not_connected", reason));
-        }
+        let source = awaited_workspace(self, &request.project_id, owner)?;
         let source_value: RepositoryWorktree = serde_json::from_value(
             source
                 .value
@@ -230,7 +225,7 @@ impl Eng<'_> {
             &request.project_id,
             source_value.kind == WorkspaceSlotKind::Child,
         )?;
-        let target = read_workspace_owner(self.store.as_ref(), &request.project_id, target_owner)?;
+        let target = awaited_workspace(self, &request.project_id, target_owner)?;
         let target_value: RepositoryWorktree = serde_json::from_value(
             target
                 .value

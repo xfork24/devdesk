@@ -127,7 +127,8 @@
       "workflows/builtin-workflow-task-development-v21.json",
       "workflows/builtin-workflow-task-development-v22.json",
       "workflows/builtin-workflow-task-development-v23.json",
-      "workflows/software-development.project-test-preflight-v2.json"
+      "workflows/software-development.project-test-preflight-v2.json",
+      "workflows/software-development.project-test-preflight-v3.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",

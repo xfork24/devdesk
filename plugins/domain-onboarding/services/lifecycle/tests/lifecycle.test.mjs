@@ -134,3 +134,20 @@ test("等待试点首单由人办理，没有期限", () => {
   assert.equal(out.effect.person, true);
   assert.equal(out.progress.release_status, "awaiting_first");
 });
+
+test("研发委托缺少服务授权时写明缺哪项，并等人处理", () => {
+  const state = base();
+  const decisions = [{ ...h1({ signed: true, authorized: true, confirmation_id: "c", domain: "demo" }), mode: "delegated" }];
+  const items = [{
+    entry: "sdk.domain-package.v2", request_key: "demo", definition: "c", request_revision: 1,
+    status: "offered", service: "software-development.package-repair", delegation_id: "d1",
+  }];
+  // The authorization is known from the last look at the workflow, not from the ticket list.
+  const receive = (more) => step({ ...step(state, snapshot({ decisions, bindings: [], ...more })).state, phase: "tickets" }, { items });
+  const missing = receive({});
+  assert.equal(missing.effect.person, true);
+  assert.match(missing.progress.waiting_for, /software-development\.package-repair/);
+  const stale = receive({ stale_bindings: ["software-development.package-repair"] });
+  assert.equal(stale.effect.person, true);
+  assert.match(stale.progress.waiting_for, /重新授权/);
+});

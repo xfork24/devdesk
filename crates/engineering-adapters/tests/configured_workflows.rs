@@ -33,6 +33,8 @@ use std::sync::Mutex;
 mod manual_retry;
 #[path = "support/staged_publication_contention.rs"]
 mod staged_publication_contention;
+#[path = "support/workspace_waits.rs"]
+mod workspace_waits;
 
 fn engine(path: &std::path::Path) -> Engine {
     let engine = Engine::new(
@@ -5125,6 +5127,14 @@ fn waiting_for_a_managed_workspace_does_not_rewrite_the_platform_call() {
         json!({"title":"No prepared repository"}),
     )
     .unwrap();
+    // The mainline is known, so the working copy is only a matter of time.
+    engine
+        .store
+        .seed_fixture_state(None, &mut |state| {
+            workspace_waits::main_head(state, project["id"].as_str().unwrap())?;
+            Ok(Value::Null)
+        })
+        .unwrap();
     command(
         &engine,
         "workflow.start",
@@ -5875,6 +5885,18 @@ fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_de
 }
 
 #[test]
+fn a_project_without_a_regression_passes_its_preflight() {
+    actual_git_candidate(
+        false,
+        false,
+        false,
+        false,
+        false,
+        Some("preflight-unconfigured"),
+    );
+}
+
+#[test]
 fn cancelled_project_preflight_reconciles_the_original_late_result_without_dispatching_again() {
     actual_git_candidate(false, false, false, false, false, Some("preflight-cancel"));
 }
@@ -5885,15 +5907,37 @@ fn saved_project_preflight_produces_a_real_project_receipt() {
     actual_git_candidate(false, false, false, false, false, Some("preflight-docker"));
 }
 
+/// The packaged revision of today; the fixture package of these tests is older.
+fn install_current_preflight(engine: &Engine) {
+    let source: SourceDefinition = serde_json::from_str(include_str!(
+        "../../../plugins/software-development/catalog/workflows/software-development.project-test-preflight-v3.json"
+    ))
+    .unwrap();
+    let record = source.into_record().unwrap();
+    engine
+        .store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.push(record.clone());
+            Ok(Value::Null)
+        })
+        .unwrap();
+}
+
 fn preflight_project(
     engine: &Engine,
     project: &str,
     head: &str,
     tests: &CandidateTests,
     docker: bool,
+    configured: bool,
 ) {
+    install_current_preflight(engine);
     let image = docker.then(|| docker_fixture::image("codex"));
-    let mut selection = fixture_test_configuration();
+    let mut selection = if configured {
+        fixture_test_configuration()
+    } else {
+        json!(VerificationConfiguration::default())
+    };
     if let Some(digest) = &image {
         selection["regression"]["image"] = json!(digest);
     }
@@ -5928,7 +5972,7 @@ fn preflight_project(
                 command_id: id(),
                 target: Some(owner.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":"software-development.project-test-preflight:1",
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:3",
                     "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
                     "inputs":{"test_configuration":configuration}}),
             },
@@ -6011,6 +6055,9 @@ fn preflight_project(
             "{}",
             json!({"preflight":run["id"],"commit":head,"image":image,"counts":receipt["counts"]})
         );
+    } else if !configured {
+        assert_eq!(output["value"]["reason"], "no_regression_configured");
+        assert!(tests.0.lock().unwrap().is_empty());
     } else {
         let calls = tests.0.lock().unwrap();
         assert_eq!(calls.len(), 1);
@@ -6297,8 +6344,15 @@ fn actual_git_candidate(
         reader.0 = Some(packages);
     }
     engine.domain_reader = Some(Arc::new(reader));
-    if matches!(regression, Some("preflight" | "preflight-cancel")) || preflight_docker {
-        return preflight_project(&engine, &project, &base, &candidate_tests, preflight_docker);
+    if regression.is_some_and(|case| case.starts_with("preflight")) {
+        return preflight_project(
+            &engine,
+            &project,
+            &base,
+            &candidate_tests,
+            preflight_docker,
+            regression != Some("preflight-unconfigured"),
+        );
     }
     std::fs::write(
         std::path::Path::new(&work.path).join("addition.txt"),

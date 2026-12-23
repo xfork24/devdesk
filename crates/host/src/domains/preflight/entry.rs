@@ -58,6 +58,8 @@ pub(super) fn check(
             let title = project["title"].as_str().unwrap_or_default();
             let mut item = if project["entry_ready"] == true {
                 row(ID, TITLE, "passed", format!("{title} 已向本项目开放"))
+            } else if let Some(conflict) = project["entry_conflict"].as_object() {
+                conflicting(request, entry, project, conflict, projects)
             } else {
                 let detail = format!("{title} 还没有向本项目开放 {entry}");
                 gap(request, entry, &detail, project["id"].as_str(), projects)
@@ -66,6 +68,29 @@ pub(super) fn check(
             item
         })
         .collect())
+}
+
+/// The entry names another workflow than the project starts, so it would refuse the work.
+/// Publishing it again settles that only when the selected workflow can do such work.
+fn conflicting(
+    request: &Request<'_>,
+    entry: &str,
+    project: &Value,
+    conflict: &serde_json::Map<String, Value>,
+    projects: &[Value],
+) -> Value {
+    let name = |key: &str| conflict[key].as_str().unwrap_or_default();
+    let title = project["title"].as_str().unwrap_or_default();
+    let detail = format!(
+        "{title} 选用的工作流是 {}，与入口的 {} 不一致，接单会被拒绝",
+        name("selected"),
+        name("entry")
+    );
+    if conflict["renewable"] == true {
+        return gap(request, entry, &detail, project["id"].as_str(), projects);
+    }
+    let fix = format!("在该项目的设置中改选 {}", name("entry"));
+    missing(ID, TITLE, detail, &fix)
 }
 
 fn gap(

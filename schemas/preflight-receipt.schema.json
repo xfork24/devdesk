@@ -35,7 +35,18 @@
           "entry_expected_revision": { "type": "integer", "minimum": 0 },
           "entry_existing_sources": { "type": "array", "items": { "type": "string" } },
           "entry_type_ref": { "type": "string" },
-          "entry_workflow_ref": { "type": "string" }
+          "entry_workflow_ref": { "type": "string" },
+          "entry_conflict": {
+            "type": ["object", "null"],
+            "description": "该项目选用的工作流与入口的不一致时写明两者，接单会被拒绝。renewable 表示用选用的工作流重新发布入口即可。",
+            "additionalProperties": false,
+            "required": ["entry", "selected", "renewable"],
+            "properties": {
+              "entry": { "type": "string" },
+              "selected": { "type": "string" },
+              "renewable": { "type": "boolean" }
+            }
+          }
         }
       }
     },

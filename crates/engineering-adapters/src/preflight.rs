@@ -31,6 +31,13 @@ pub(super) fn run(ctx: &ExtensionContext<'_>, root: &Path, params: &Value) -> Re
             wanted,
         ));
     }
+    let saved = project_configuration(ctx)?;
+    if requires("engineering.tests/1")
+        && params["delivers"].is_object()
+        && let Some(saved) = &saved
+    {
+        items.push(delivery_tests(saved));
+    }
     let mut images = Vec::new();
     if let (Some(group), Some(domain), Some(project)) = (
         registered_group_for_resource("reporters"),
@@ -38,13 +45,8 @@ pub(super) fn run(ctx: &ExtensionContext<'_>, root: &Path, params: &Value) -> Re
         ctx.project_id,
     ) && requires(&group)
     {
-        let state = ctx.store.configuration_snapshot()?.state.clone();
-        let tests = state
-            .governance
-            .iter()
-            .filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
-            .max_by_key(|r| r.version)
-            .map(|r| r.data["test_configuration"].clone())
+        let tests = saved
+            .map(|data| data["test_configuration"].clone())
             .unwrap_or_default();
         if let Some(image) = tests["regression"]["image"]
             .as_str()
@@ -80,6 +82,35 @@ pub(super) fn run(ctx: &ExtensionContext<'_>, root: &Path, params: &Value) -> Re
         }
     }
     Ok(json!({"items":items,"images":images}))
+}
+
+/// What the project has saved; a project that saved nothing starts with the defaults.
+fn project_configuration(ctx: &ExtensionContext<'_>) -> Result<Option<Value>> {
+    let Some(project) = ctx.project_id else {
+        return Ok(None);
+    };
+    let state = ctx.store.configuration_snapshot()?.state.clone();
+    Ok(state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
+        .max_by_key(|r| r.version)
+        .map(|r| r.data.clone()))
+}
+
+/// The start of the delegated work refuses these settings; here they are named before it.
+fn delivery_tests(saved: &Value) -> Value {
+    let (id, title) = ("delegate.tests", "研发项目的测试配置");
+    match handoff::preflight(&json!({"data":saved})) {
+        Ok(()) => item(id, title, "passed", "测试运行器和镜像格式有效".into(), ""),
+        Err(error) => item(
+            id,
+            title,
+            "missing",
+            error.message,
+            "在该项目的设置中选定独立测试运行器，项目回归的镜像填写 sha256 摘要",
+        ),
+    }
 }
 
 /// A development project works in one repository. An unconnected one is connected to the
@@ -127,5 +158,27 @@ mod tests {
         assert_eq!(status(Some("")), "passed");
         assert_eq!(status(Some("Owner/New")), "passed");
         assert_eq!(status(Some("owner/other")), "missing");
+    }
+
+    #[test]
+    fn settings_the_delegated_work_would_refuse_are_named_before_it_starts() {
+        let status =
+            |tests: Value| delivery_tests(&json!({"test_configuration":tests}))["status"].clone();
+        let digest = format!("sha256:{}", "a".repeat(64));
+        let recipe = |image: &str| json!({"runner":"node_test","image":image});
+        for (tests, wanted) in [
+            (json!({"independent_runner":"node_test"}), "passed"),
+            (
+                json!({"independent_runner":"node_test","regression":recipe(&digest)}),
+                "passed",
+            ),
+            (json!({"independent_runner":""}), "missing"),
+            (
+                json!({"independent_runner":"node_test","regression":recipe("node:24")}),
+                "missing",
+            ),
+        ] {
+            assert_eq!(status(tests.clone()), wanted, "{tests}");
+        }
     }
 }

@@ -87,7 +87,7 @@ export function explore(c) {
 
 // 校验 @study 问题并生成试验。
 export function startStudy(c, raw) {
-  const { input, s, prefix, wait, text, prompt, finishQuestion } = c;
+  const { input, s, prefix, awaitBindings, text, prompt, finishQuestion } = c;
   const correct = (reason) => {
     s.studyErrors = (s.studyErrors ?? 0) + 1;
     if (s.studyErrors > 2)
@@ -227,8 +227,9 @@ export function startStudy(c, raw) {
       "当前依据不需要可执行试验，直接核对业务含义或说明待验证的假设。",
     );
   s.studyErrors = 0;
-  if (jobs.some((job) => !s.bindings.includes(prefix + job.name)))
-    return wait("等待运营方补充技术探索授权范围", 15);
+  const services = jobs.map((job) => prefix + job.name);
+  if (services.some((name) => !s.bindings.includes(name)))
+    return awaitBindings(services, "等待运营方补充技术探索授权范围");
   let index = s.studies.findIndex((row) => row.question_id === question_id);
   const previous = s.studies[index];
   const fingerprint = JSON.stringify(

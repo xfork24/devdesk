@@ -16,6 +16,7 @@ python3 tests/entrypoints/test_docs_checker.py
 python3 tests/entrypoints/rpc_contract_inventory.py
 python3 tests/entrypoints/host_launcher.py
 python3 tests/entrypoints/test_trial_delivery.py
+python3 tests/entrypoints/test_material_extension.py
 python3 tests/entrypoints/test_recognition.py
 python3 tests/entrypoints/test_page_review.py
 node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/configuration_query_cache.mjs tests/entrypoints/configuration_links.mjs tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs tests/entrypoints/domain_branches.mjs tests/entrypoints/intake_handlers.mjs tests/entrypoints/web_boundaries.mjs

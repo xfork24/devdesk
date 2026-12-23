@@ -70,6 +70,30 @@ export function createContext({ request_id, input, files, receipt, state }) {
       stage,
       details,
     );
+  const panelRenewal =
+    "在工作流 implement 步骤的「研发委托授权」面板点击一键重新授权（原绑定指向重装前的包）";
+  // Waits for the operator to authorize services this request may call, and names them.
+  // `renewal` says where a binding to a reinstalled package is granted again.
+  const awaitBindings = (services, stage, renewal) => {
+    const missing = services.filter((name) => !s.bindings.includes(name));
+    const stale = missing.filter((name) => s.stale_bindings?.includes(name));
+    if (renewal && stale.length === missing.length)
+      return wait("软件开发包已重装，等待重新授权服务绑定", 15, {
+        person: true,
+        waiting_for: renewal,
+      });
+    const names = (list) => list.map((name) => name + " (v1)").join("、");
+    return wait(stage, 15, {
+      person: true,
+      waiting_for:
+        "需要由管理员将依赖服务 " +
+        names(missing) +
+        " 绑定到目标软件开发项目" +
+        (stale.length
+          ? "（" + names(stale) + " 的原绑定指向重装前的包，需要重新授权）"
+          : ""),
+    });
+  };
   const text = { type: "string", pattern: "\\S", maxLength: 4000 };
   const prompt = (phase, question, options = [], more = {}) =>
     produce(
@@ -218,6 +242,8 @@ export function createContext({ request_id, input, files, receipt, state }) {
     work,
     observe,
     wait,
+    awaitBindings,
+    panelRenewal,
     text,
     prompt,
     finishQuestion,

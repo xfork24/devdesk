@@ -77,7 +77,8 @@ type Fixtures = {
   offlineDocker: boolean;
   /**
    * What an operator prepares before requests are accepted: a GitHub identity, the Harness
-   * images, the browser of the page check and a project that takes delegated work. Local stand-ins; see operator_site.py.
+   * images, the browser of the page check, a trusted signing key and a project that takes
+   * delegated work. Local stand-ins; see operator_site.py.
    */
   operatorSite: boolean;
 };
@@ -284,6 +285,10 @@ export const test = base.extend<Fixtures>({
           title: "承接研发",
           command_id: randomUUID(),
         });
+        await required(
+          "domain.trust.add",
+          askOperatorSite<object>("publisher", directory),
+        );
         for (const provider of askOperatorSite<string[]>(
           "harnesses",
           ...packages,

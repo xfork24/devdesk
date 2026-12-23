@@ -31,6 +31,10 @@ HANDLERS = [f"material.document.{name}" for name in (*READERS, *PRODUCERS)]
 CHUNK = 1024 * 1024
 RUN_TIMEOUT = 90
 MAX_RESPONSE = 96 * 1024 * 1024
+# A tool or engine that is missing or silent says nothing about the material. The Host reports
+# both runner codes as this one (`run` in crates/host/src/transport/material_processor.rs).
+DEPENDENCY_UNAVAILABLE = "dependency_unavailable"
+DEPENDENCY_CODES = {DEPENDENCY_UNAVAILABLE, "missing_dependency"}
 
 _stdin = sys.stdin.buffer
 _counter = 0
@@ -151,7 +155,9 @@ def run_runner(request):
     except ValueError:
         raise Failure("invalid_response", "材料处理器响应格式错误") from None
     if value.get("ok") is not True:
-        raise Failure("invalid_params", (value.get("error") or {}).get("message") or "材料处理失败")
+        error = value.get("error") or {}
+        code = DEPENDENCY_UNAVAILABLE if error.get("code") in DEPENDENCY_CODES else "invalid_params"
+        raise Failure(code, error.get("message") or "材料处理失败")
     if not isinstance(value.get("result"), dict):
         raise Failure("invalid_response", "材料处理器没有返回结果")
     return value["result"]

@@ -15,6 +15,7 @@ struct Bench {
     docker: Cell<bool>,
     sdk: Cell<bool>,
     browser: Cell<bool>,
+    signing: Cell<bool>,
     absent: RefCell<BTreeSet<String>>,
     extension: RefCell<Value>,
     calls: Cell<usize>,
@@ -25,6 +26,7 @@ impl Default for Bench {
             docker: Cell::new(true),
             sdk: Cell::new(true),
             browser: Cell::new(true),
+            signing: Cell::new(true),
             absent: RefCell::default(),
             extension: RefCell::new(json!({"items":[],"images":[]})),
             calls: Cell::new(0),
@@ -45,6 +47,9 @@ impl Machine for Bench {
     }
     fn sdk(&self) -> std::result::Result<String, String> {
         answer(self.sdk.get(), "缺少 catalog.json")
+    }
+    fn signing_key(&self, _: &Workspace) -> std::result::Result<String, String> {
+        answer(self.signing.get(), "没有设置签名私钥")
     }
     fn browser(&self) -> std::result::Result<String, String> {
         answer(self.browser.get(), "没有配置浏览器")
@@ -188,7 +193,14 @@ fn a_complete_request_passes_and_names_what_is_only_known_later() {
     site.valid(&receipt);
     assert_eq!(receipt["passed"], true, "{}", receipt["message"]);
     assert_eq!(receipt["message"], "");
-    for id in ["docker", "images", "agents", "sdk", "browser"] {
+    for id in [
+        "docker",
+        "images",
+        "agents",
+        "sdk",
+        "signing.key",
+        "browser",
+    ] {
         assert_eq!(status(&receipt, id), ["passed"], "{id}");
     }
     assert_eq!(status(&receipt, "packages"), ["not_applicable"]);
@@ -215,6 +227,7 @@ fn every_gap_is_named_in_one_message_with_what_to_do() {
     let bench = Bench::default();
     bench.docker.set(false);
     bench.sdk.set(false);
+    bench.signing.set(false);
     bench.browser.set(false);
     *bench.extension.borrow_mut() = json!({"items":[
         {"id":"host.identity","title":"代码托管身份","status":"missing","detail":"令牌无效","fix":"更新令牌"}]});
@@ -246,6 +259,12 @@ fn every_gap_is_named_in_one_message_with_what_to_do() {
             "browser"
         ])
     );
+    // A person can still configure the signature before the release; nobody would in a
+    // silent request.
+    assert_eq!(status(&receipt, "signing.key"), ["deferred"]);
+    let silent = json!({"frontend":"workbench","approval_mode":"silent"});
+    let unattended = run(&site.workspace, &bench, &site.request("r2", "c3", &silent)).unwrap();
+    assert_eq!(status(&unattended, "signing.key"), ["missing"]);
     let message = receipt["message"].as_str().unwrap();
     for gap in &gaps {
         assert!(message.contains(gap["detail"].as_str().unwrap()), "{gap}");
@@ -504,4 +523,49 @@ fn an_interactive_request_defers_the_same_entry() {
         assert_eq!(entry["status"], "passed", "{entry}");
         assert_eq!(receipt["passed"], true, "{}", receipt["message"]);
     }
+}
+
+/// The start of the delegated work compares the two; a mismatch used to stop it there.
+#[test]
+fn an_entry_of_another_workflow_than_the_project_starts_is_a_gap() {
+    let site = Site::open();
+    site.prepare_images();
+    let developer = site.another_project("研发一组");
+    let bench = Bench::default();
+    let (entry, _) = site.entry(&bench, "first", "silent");
+    let mut action = entry["action"].clone();
+    let project = action["projects"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|project| project["id"] == developer.as_str())
+        .unwrap();
+    let selected = project["entry_workflow_ref"].as_str().unwrap().to_owned();
+    let packages = site.workspace.domain_packages().unwrap();
+    let kind = project["entry_type_ref"].as_str().unwrap().to_owned();
+    let family = selected.rsplit_once(':').unwrap().0;
+    let older = (1..99)
+        .map(|revision| format!("{family}:{revision}"))
+        .filter(|workflow| *workflow != selected)
+        .find(|workflow| {
+            let binding = packages.workflow_binding(&developer, &kind, workflow);
+            binding.unwrap().is_some()
+        })
+        .expect("the package binds an earlier revision");
+    project["entry_workflow_ref"] = json!(older);
+    site.publish(&action, &developer);
+
+    let (entry, receipt) = site.entry(&bench, "second", "silent");
+    assert_eq!(entry["status"], "missing", "{entry}");
+    assert_eq!(receipt["passed"], false);
+    let detail = entry["detail"].as_str().unwrap();
+    assert!(
+        detail.contains(&older) && detail.contains(&selected),
+        "{detail}"
+    );
+    // The same authorization settles it: the entry is published with the project's choice.
+    site.publish(&entry["action"], &developer);
+    let (entry, receipt) = site.entry(&bench, "third", "silent");
+    assert_eq!(entry["status"], "passed", "{entry}");
+    assert_eq!(receipt["passed"], true, "{}", receipt["message"]);
 }

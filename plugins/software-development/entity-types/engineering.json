@@ -25,6 +25,10 @@
         "input": "repository",
         "outputs": {}
       },
+      "software-development.project-test-preflight:3": {
+        "input": "repository",
+        "outputs": {}
+      },
       "software-development.repository-preflight:2": {
         "input": "repository",
         "outputs": {
