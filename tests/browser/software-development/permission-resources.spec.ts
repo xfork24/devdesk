@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
+import { openPackageEntry } from "../support/workbench-nav";
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +62,8 @@ test("权限定义迁入基础组件，目标绑定与来源历史按组件管�
       const entry = page
         .getByRole("group", { name: "Harness", exact: true })
         .getByRole("button", {
-          name: `${profile.name} v${profile.revision} · Global`,
+          // The badge after the scope tells that a person made it.
+          name: `${profile.name} v${profile.revision} · Global Custom`,
           exact: true,
         });
       await entry.click();
@@ -486,7 +488,7 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   expect(new URL(page.url()).searchParams.get("permission_ref")).toBe(
     "builtin-permission-sandbox-full-access:2",
   );
-  await page.getByRole("button", { name: "项目设置", exact: true }).click();
+  await openPackageEntry(page, "software-development", "项目设置");
   await expect(
     page.getByRole("region", { name: /权限绑定|Permission 定义/ }),
   ).toHaveCount(0);

@@ -120,15 +120,17 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await setup(page);
   await expect(
     page.getByRole("navigation", { name: "软件开发导航" }).getByRole("button"),
+  ).toHaveText(["工作总览", "执行与交付", "项目设置"]);
+  // The other five are listed once, outside every package.
+  await expect(
+    page.getByRole("navigation", { name: "工作台导航" }).getByRole("button"),
   ).toHaveText([
-    "工作总览",
-    "执行与交付",
     "角色讨论",
     "流程与规范",
     "角色与代理",
     "基础组件",
     "历史记录",
-    "项目设置",
+    "设置",
   ]);
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
@@ -685,8 +687,22 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await role.selectOption("software-development.role-analyst:2");
   await capabilities.selectOption(cap.id);
   await page.getByRole("button", { name: "创建 Agent", exact: true }).click();
+  // Agents are listed under their role, which stays closed until it is opened.
+  const analysts = page
+    .getByRole("region", { name: "Agent 管理" })
+    .locator("section.configuration-group")
+    .filter({
+      has: page.getByRole("button", { name: /^Requirements Analyst\b/ }),
+    });
+  const analystRole = analysts.getByRole("button", {
+    name: /^Requirements Analyst\b/,
+  });
+  await expect(analystRole).toHaveAttribute("aria-expanded", "false");
+  await analystRole.click();
   await expect(
-    page.getByRole("button", { name: new RegExp(agentName) }),
+    analysts.getByRole("button", {
+      name: new RegExp(`${agentName} v1 · Global Custom$`),
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "检查 DSH 容器连接", exact: true }),
@@ -1169,21 +1185,28 @@ test("配置页面保持 Tab 顺序，当前链接定位且 Tools 调用记录�
     page.getByRole("tab", { name: "MCP", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/tab=components/);
-  await page.goto("/?tab=history&history_scope=tools");
-  await expect(page.getByLabel("历史范围", { exact: true })).toHaveValue(
-    "project",
+  const { id: projectId } = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "历史链接项目" },
+  });
+  // An older link opens the shared page on the project it names.
+  await page.goto(
+    `/?tab=history&history_scope=tools&project_id=${encodeURIComponent(projectId)}`,
   );
-  await expect(
-    page.getByLabel("历史范围", { exact: true }).locator("option"),
-  ).toHaveText(["当前项目", "Global"]);
+  const historyScope = page.getByLabel("历史范围", { exact: true });
+  await expect(page).toHaveURL(/view=history/);
+  await expect(historyScope).toHaveValue(projectId);
+  await expect(historyScope.locator("option")).toHaveText([
+    "Global",
+    "SD · 历史链接项目",
+  ]);
   await expect(page.getByLabel("调用记录归属", { exact: true })).toHaveCount(0);
-  await page.getByLabel("历史范围", { exact: true }).selectOption("global");
+  await historyScope.selectOption({ label: "Global" });
   await expect(page.getByRole("region", { name: "历史记录" })).toBeVisible();
-  await expect(page).toHaveURL(/tab=history/);
+  await expect(page).not.toHaveURL(/history_project=/);
   await page.reload();
-  await expect(page.getByLabel("历史范围", { exact: true })).toHaveValue(
-    "global",
-  );
+  await expect(historyScope.locator("option")).toHaveCount(2);
+  await expect(historyScope).toHaveValue("");
   await expect(
     page
       .getByRole("region", { name: "历史记录", exact: true })

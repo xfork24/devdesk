@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { test as software } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
+import { openPackageEntry, sharedEntry } from "../support/workbench-nav";
 
 const test = software.extend<{ appUrl: string }>({
   // The case's own formal Host with the software package installed, as every
@@ -88,7 +89,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
   });
   await page.getByRole("button", { name: "新建 Role", exact: true }).click();
   await page.getByLabel("Role 名称", { exact: true }).fill("未保存草稿");
-  await page.getByRole("button", { name: "项目设置", exact: true }).click();
+  await openPackageEntry(page, "software-development", "项目设置");
   await expect(
     page.getByRole("button", { name: "启用新版出厂默认", exact: true }),
   ).toHaveCount(0);
@@ -154,7 +155,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
   expect(standards.records.some((r: any) => r.id === customStandard.id)).toBe(
     false,
   );
-  await page.getByRole("button", { name: "角色与代理", exact: true }).click();
+  await sharedEntry(page, "角色与代理").click();
   await expect
     .poll(() =>
       current.records.some(

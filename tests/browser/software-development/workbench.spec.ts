@@ -2,6 +2,10 @@ import { operationCall } from "../support/service-operation";
 import { expect, Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
+import {
+  openPackageDiscussion,
+  openPackageEntry,
+} from "../support/workbench-nav";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -264,10 +268,19 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
   );
   fixture.ready();
   await expect(page.getByText("GitHub 已接入", { exact: true })).toBeVisible();
+  // The connection notice leaves the work page once the repository is ready.
+  const repository = page.getByRole("region", {
+    name: "GitHub 仓库状态",
+    exact: true,
+  });
+  await expect(repository).toHaveCount(0);
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
+  // In the settings the same region is the mainline sync of a connected repository.
+  await expect(repository).toHaveCount(1);
+  await expect(repository.getByRole("status")).toHaveText("仓库已接入");
   await expect(
-    page.getByRole("region", { name: "GitHub 仓库状态", exact: true }),
-  ).toHaveCount(0);
+    repository.getByRole("button", { name: "同步仓库", exact: true }),
+  ).toBeEnabled();
   await expect(
     page.getByRole("region", { name: "GitHub 连接", exact: true }),
   ).toBeVisible();
@@ -339,7 +352,7 @@ test("完整 Agent 无需手工登记安装，显示准备及失败原因", asyn
   await openGitHub(page);
   fixture.ready();
   await page.reload();
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await openPackageDiscussion(page, "SD · 浏览器 GitHub 项目");
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
     "configured-analyst",
   );
@@ -365,7 +378,7 @@ test("完整 Agent 无需手工登记安装，显示准备及失败原因", asyn
   await expect(
     page.getByRole("status").filter({ hasText: "Docker 连接失败" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "项目设置", exact: true }).click();
+  await openPackageEntry(page, "software-development", "项目设置");
   await expect(
     page.getByRole("button", { name: /登记.*镜像|登记本机/ }),
   ).toHaveCount(0);
@@ -401,9 +414,20 @@ test("未接入 GitHub 的后端项目不进入 Web 项目列表和工程内容"
   ).toBeDisabled();
   for (const name of ["工作总览", "执行与交付", "角色与代理", "项目设置"]) {
     await page.getByRole("button", { name, exact: true }).click();
+    if (name === "角色与代理")
+      await expect(
+        page.getByRole("heading", { name: "角色与代理", exact: true }),
+      ).toBeVisible();
     await expect(page.locator("body")).not.toContainText(
       /Simulation mode|模拟项目|模拟场景|origin=simulated|sim-harness|模拟工程执行身份/,
     );
+    // The shared pages are outside the package; its menu is reopened from there.
+    if (name === "角色与代理") {
+      await openPackageEntry(page, "software-development", "工作总览");
+      await expect(
+        page.getByLabel("当前项目", { exact: true }),
+      ).not.toContainText("尚未接入仓库的项目");
+    }
   }
 });
 

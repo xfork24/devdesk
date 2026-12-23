@@ -26,8 +26,16 @@ test("真实历史短事件不提供展开，长事件可展开收起且隔离�
   await page.goto(`/?tab=history&project_id=${project.id}`);
   const history = page.getByRole("region", { name: "历史记录", exact: true });
   const detail = history.locator(".history-event-detail");
+  // The old link opens the shared history on the project it named.
+  const chosen = page.getByLabel("历史范围", { exact: true });
+  await expect(chosen).toHaveValue(project.id);
+  await expect(chosen.locator("option:checked")).toHaveText(
+    "SD · 事件展开测试项目",
+  );
   for (const scope of ["project", "global"] as const) {
-    await page.getByLabel("历史范围", { exact: true }).selectOption(scope);
+    await chosen.selectOption(
+      scope === "project" ? project.id : { label: "Global" },
+    );
     const params = {
       scope,
       ...(scope === "project" ? { project_id: project.id } : {}),

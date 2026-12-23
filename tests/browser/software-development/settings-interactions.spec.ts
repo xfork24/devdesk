@@ -2,6 +2,7 @@ import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
+import { openPackageDiscussion } from "../support/workbench-nav";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -295,7 +296,12 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
         projects: [project],
         repository_ready: true,
       };
-    else if (call.method === "query.history") {
+    else if (call.method === "query.project_directory") {
+      // The kernel lists a package's project only to a read naming the package.
+      const projects =
+        call.params.domain_id === "software-development" ? [project] : [];
+      result = { projects, total_projects: projects.length };
+    } else if (call.method === "query.history") {
       expect(call.params.include_tool_calls).toBe(true);
       const isGlobal = call.params.scope === "global";
       expect(call.params.project_id).toBe(isGlobal ? undefined : project.id);
@@ -344,7 +350,11 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
   });
   await page.goto(`/?tab=history&project_id=${encodeURIComponent(project.id)}`);
   const scope = page.getByLabel("历史范围", { exact: true });
-  await expect(scope.locator("option")).toHaveText(["当前项目", "Global"]);
+  await expect(scope.locator("option")).toHaveText([
+    "Global",
+    "SD · 历史范围测试项目",
+  ]);
+  await expect(scope).toHaveValue(project.id);
   await expect(page.getByLabel("调用记录归属", { exact: true })).toHaveCount(0);
   await expect(page.getByText("project 事件", { exact: true })).toBeVisible();
   const history = page.getByRole("region", {
@@ -401,7 +411,7 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
   await expect(
     history.getByRole("article", { name: "调用详情" }),
   ).toContainText("succeeded");
-  await scope.selectOption("global");
+  await scope.selectOption({ label: "Global" });
   await expect(page.getByText("global 事件", { exact: true })).toBeVisible();
   await expect(page.getByText("project 事件", { exact: true })).toHaveCount(0);
   await expect(history.locator(".history-row")).toHaveCount(2);
@@ -411,7 +421,7 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
     "Global 接入调用",
     "global 事件",
   ]);
-  await scope.selectOption("project");
+  await scope.selectOption(project.id);
   await expect(page.getByText("project 事件", { exact: true })).toBeVisible();
   await expect(history.locator(".history-row")).toHaveCount(3);
   await expect(history).not.toContainText(globalCall.name);
@@ -433,7 +443,7 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
   await expect(
     history.getByRole("button", { name: "下一页", exact: true }),
   ).toBeDisabled();
-  await scope.selectOption("global");
+  await scope.selectOption({ label: "Global" });
   await expect(history.locator(".pagination")).toContainText("第 1 页");
   await expect(history.locator(".history-row")).toHaveCount(2);
   await page.unrouteAll({ behavior: "wait" });
@@ -450,8 +460,10 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   ).toHaveCount(0);
   await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(3);
   await expect(page).toHaveURL(/config_tab=agent(?:&|$)/);
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
-  await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
+  await openPackageDiscussion(page, "SD · 不指定项目");
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveValue(
+    "global",
+  );
   const role = page.getByLabel("讨论角色", { exact: true });
   await role.selectOption("software-development.role-analyst");
   const { role_agent_bindings } = await domainDefaults(page);

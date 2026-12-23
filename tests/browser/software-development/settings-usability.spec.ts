@@ -6,6 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { openPackageDiscussion } from "../support/workbench-nav";
 useMockCodexCatalog();
 async function setup(page: Page) {
   await page.goto("/");
@@ -171,8 +172,10 @@ test("角色经验在同一角色切换 Agent 时保持展开，连续输入合�
       },
     });
   });
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
-  await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
+  await openPackageDiscussion(page, "SD · 不指定项目");
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveValue(
+    "global",
+  );
   await page
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
@@ -336,8 +339,10 @@ test("切换 Agent 定义时隔离迟到的会话查询", async ({ page }) => {
     page,
     "Second agent " + crypto.randomUUID(),
   );
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
-  await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
+  await openPackageDiscussion(page, "SD · 不指定项目");
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveValue(
+    "global",
+  );
   await page
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
@@ -478,7 +483,7 @@ test("配置路由和浏览器前进后退保留未保存的 Role 草稿", async
   await page.getByRole("button", { name: "角色与代理", exact: true }).click();
   await page.getByRole("tab", { name: "Role", exact: true }).click();
   const list = page.locator(".configuration-list");
-  await list.getByRole("button").nth(1).click();
+  await list.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
   const selected = new URL(page.url()).searchParams.get("config_object");
   expect(selected).toBeTruthy();
   const name = page.getByLabel("Role 名称", { exact: true });

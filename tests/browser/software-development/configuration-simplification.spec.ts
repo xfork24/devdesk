@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { openPackageDiscussion } from "../support/workbench-nav";
 import { revisionOf } from "./catalog";
 useMockCodexCatalog();
 async function rpc(page: Page, method: string, params: object = {}) {
@@ -700,7 +701,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     } else return route.fallback();
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await openPackageDiscussion(page, "SD · 不指定项目");
   await page
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");

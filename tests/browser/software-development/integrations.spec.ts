@@ -62,7 +62,9 @@ test("工具核对保留首次编辑版本、证据和冲突请求身份", async
   });
   await page.goto("/?tab=history&history_scope=global");
   await page.getByRole("button", { name: "历史记录", exact: true }).click();
-  await page.getByLabel("历史范围", { exact: true }).selectOption("global");
+  await page
+    .getByLabel("历史范围", { exact: true })
+    .selectOption({ label: "Global" });
   const history = page.getByRole("region", { name: "历史记录", exact: true });
   await history
     .getByRole("button", { name: "原版本工具调用", exact: true })
@@ -711,7 +713,9 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
   expect(workflowCall.data.origin_proof.decision_id).toBeTruthy();
   expect(JSON.stringify(workflowCall.data.receipt)).toContain("13");
   await page.getByRole("button", { name: "历史记录", exact: true }).click();
-  await page.getByLabel("历史范围", { exact: true }).selectOption("global");
+  await page
+    .getByLabel("历史范围", { exact: true })
+    .selectOption({ label: "Global" });
   const history = page.getByRole("region", { name: "历史记录" });
   await history.getByRole("button", { name: new RegExp(tool.name) }).click();
   await expect(
