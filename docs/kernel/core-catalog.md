@@ -11,12 +11,12 @@
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
 | `role_agent_bindings` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | 全局管理员使用 Pi 与 GLM 5.3 Flash |
-| `sandbox_ref` | `builtin-sandbox-docker:3` | 默认容器沙箱 |
+| `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 163 条）
+## 2. 分类总览（15 类 / 164 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -30,7 +30,7 @@
 | `agent` | 23 | 管理员的 23 种 Harness 和模型组合 |
 | `model` | 7 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
-| `sandbox` | 2 | 受管 Docker 沙箱镜像配方的两个修订 |
+| `sandbox` | 3 | 受管 Docker 沙箱镜像配方的三个修订 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
@@ -84,16 +84,16 @@ Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论
 
 DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配方引用受版本控制的资产，执行用只读挂载中的规范策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
-## 6. Sandbox 定义（`sandbox`，2 个修订）
+## 6. Sandbox 定义（`sandbox`，3 个修订）
 
 | 字段 | 取值 |
 |---|---|
-| 源标识与修订 | `builtin-sandbox-docker:3`（Docker Sandbox，保留修订 2） |
+| 源标识与修订 | `builtin-sandbox-docker:4`（Docker Sandbox，保留修订 2、3） |
 | `provider` / `runtime_version` | `docker` / `"1"` |
 | `enforcement` | `docker-worker/v1` |
 | `platforms` | `["linux/aarch64", "linux/x86_64"]` |
 | `build.base_image` | `node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` |
-| `build.packages` | `["ca-certificates", "bubblewrap", "python3", "git"]` |
+| `build.packages` | `["ca-certificates", "bubblewrap", "python3", "git", "ripgrep"]` |
 
 容器镜像构建时由选定的 Harness 与 Sandbox 源定义组合生成 Dockerfile，并在独立临时构建目录中执行，不复制仓库根目录上下文。
 
