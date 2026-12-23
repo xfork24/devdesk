@@ -74,10 +74,8 @@ fn a_plan_frozen_without_the_lists_keeps_its_behaviour() {
     assert!(hold(&scene, "acceptance").is_none());
 }
 
-#[test]
-fn a_build_that_lost_its_signature_is_sent_back_and_core_is_told_which_hold_this_is() {
-    let mut scene = scene();
-    scene.finish(&BEFORE_H2);
+/// A sealed build whose definition nobody signed in this run.
+fn unsigned_build(scene: &scene::Scene) {
     let key = format!("build:{}:run-build", scene.h.record.id);
     scene
         .engine
@@ -90,6 +88,13 @@ fn a_build_that_lost_its_signature_is_sent_back_and_core_is_told_which_hold_this
                 "archive":{"sha256":ARCHIVE},"plan":{"kind":"service"}}),
         )
         .unwrap();
+}
+
+#[test]
+fn a_build_that_lost_its_signature_is_sent_back_and_core_is_told_which_hold_this_is() {
+    let mut scene = scene();
+    scene.finish(&BEFORE_H2);
+    unsigned_build(&scene);
     // Nobody signed the definition of this run, so the candidate rests on nothing.
     let resources = scene.resources("acceptance");
     let held = held(&scene.w, &scene.engine, &resources).unwrap();
@@ -107,6 +112,32 @@ fn a_build_that_lost_its_signature_is_sent_back_and_core_is_told_which_hold_this
     );
     let reason = step_external_block_reason(&scene.w, &scene.engine, &resources).unwrap();
     assert_eq!(reason, held.reason);
+}
+
+#[test]
+fn missing_build_evidence_lets_the_manager_repeat_the_build() {
+    let mut scene = scene();
+    scene.finish(&BEFORE_H2);
+    unsigned_build(&scene);
+    // The examiner looked at it all the same and reported what it could not find.
+    scene.edit(|instance| {
+        let step = instance
+            .steps
+            .iter_mut()
+            .find(|s| s.step == "acceptance")
+            .unwrap();
+        step.status = StepExecutionStatus::Failed;
+        step.finished = Some(10);
+        step.failure = serde_json::from_value(json!({"code":"needs_manager","message":"缺凭据",
+            "effect":"applied","kind":"business","source_ref":"turn"}))
+        .unwrap();
+    });
+    let resources = scene.resources("acceptance");
+    assert_eq!(
+        failed_trial_producer(&scene.w, &scene.engine, &resources).as_deref(),
+        Some("run-build"),
+        "the platform step is repeated and the delivery stays"
+    );
 }
 
 fn found(gaps: &[&str], changed_at: u64) -> Result<Found> {

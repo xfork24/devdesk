@@ -223,6 +223,10 @@ pub(super) fn failed_trial_producer(
     {
         return None;
     }
+    // Evidence the build should have left is made by the build, not by the delivery.
+    if let Some(producer) = dispatch::producer(workspace, engine, resources) {
+        return Some(producer);
+    }
     let h = WorkflowHeaderFacts {
         record: resources.record.clone(),
         instance: resources.instance.clone(),
