@@ -186,7 +186,7 @@ impl DeliveryProtocol for DomainPackage {
         let project = field(&ticket["request"], "destination")?;
         let (_, _, services) = w.domain_packages()?.service_catalog(project)?;
         let source = w.project_engine(Some(field(ticket, "source")?))?;
-        provider(&json!(SERVICE_ENTRY))?.check_prepared_repository(
+        provider(&json!(SERVICE_ENTRY))?.check_receiver(
             &source,
             field(ticket, "root")?,
             target,
@@ -251,7 +251,7 @@ impl DeliveryProtocol for DomainPackage {
     }
 
     fn prepare_receiver(&self, source: &Engine, target: &Engine, ticket: &Value) -> Result<bool> {
-        provider(&ticket["request"]["entry"])?.bind_prepared_repository(
+        provider(&ticket["request"]["entry"])?.prepare_receiver(
             source,
             field(ticket, "root")?,
             target,

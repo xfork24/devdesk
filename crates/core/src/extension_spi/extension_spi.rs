@@ -224,9 +224,9 @@ pub trait PlatformExtension: Send + Sync {
     ) -> Result<()> {
         Ok(())
     }
-    /// Refuses `project` when it already works in another repository than the one the
+    /// Refuses `project` when it already works in another place than the one the
     /// delegating run `root` prepared.
-    fn check_prepared_repository(
+    fn check_receiver(
         &self,
         _source: &crate::Engine,
         _root: &str,
@@ -235,9 +235,17 @@ pub trait PlatformExtension: Send + Sync {
     ) -> Result<()> {
         Ok(())
     }
-    /// Makes `project` work in the repository the delegating run `root` prepared. `false`
+    /// Where the work of this project is delivered, or null while nothing says so.
+    fn delivery_connection(&self, engine: &crate::Engine) -> Result<Value> {
+        Ok(engine
+            .store
+            .project_metadata()?
+            .connection
+            .unwrap_or_default())
+    }
+    /// Makes `project` work in the place the delegating run `root` prepared. `false`
     /// while that is still under way.
-    fn bind_prepared_repository(
+    fn prepare_receiver(
         &self,
         _source: &crate::Engine,
         _root: &str,

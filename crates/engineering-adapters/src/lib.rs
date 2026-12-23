@@ -230,7 +230,10 @@ impl PlatformExtension for EngineeringPlatformExtension {
     fn verify_start_head(&self, engine: &Engine, project: &str, baseline: &str) -> Result<()> {
         handoff::verify_start_head(engine, project, baseline)
     }
-    fn check_prepared_repository(
+    fn delivery_connection(&self, engine: &Engine) -> Result<Value> {
+        devdesk_engineering::delivery_connection(engine)
+    }
+    fn check_receiver(
         &self,
         source: &Engine,
         root: &str,
@@ -239,7 +242,7 @@ impl PlatformExtension for EngineeringPlatformExtension {
     ) -> Result<()> {
         devdesk_engineering::check_prepared_repository(source, root, target, project)
     }
-    fn bind_prepared_repository(
+    fn prepare_receiver(
         &self,
         source: &Engine,
         root: &str,

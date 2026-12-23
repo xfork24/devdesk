@@ -7,7 +7,8 @@ use devdesk_domain::{
 };
 pub(crate) use prepared::missing_workspace_reason;
 pub use prepared::{
-    PreparedRepository, bind_prepared_repository, check_prepared_repository, prepared_repository,
+    PreparedRepository, bind_prepared_repository, check_prepared_repository, delivery_connection,
+    prepared_repository,
 };
 pub use provisioning::{RepositoryMode, RepositoryRequest, frozen_source};
 use serde::{Deserialize, Serialize};

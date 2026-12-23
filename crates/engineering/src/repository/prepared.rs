@@ -55,6 +55,20 @@ fn receipt(value: &Value) -> Option<PreparedRepository> {
     })
 }
 
+/// Where a project delivers: what its package's connection handler returned when the project
+/// was created, or the repository connected to it since.
+pub fn delivery_connection(engine: &Engine) -> Result<Value> {
+    let project = engine.store.project_metadata()?;
+    Ok(project.connection.unwrap_or_else(|| {
+        project
+            .workspace_definition
+            .filter(|workspace| !workspace.repository.is_empty())
+            .map_or(Value::Null, |workspace| {
+                json!({"repository":workspace.repository,"mainline":workspace.mainline})
+            })
+    }))
+}
+
 /// How far a project is with a repository.
 #[derive(Debug, PartialEq, Eq)]
 enum Binding {

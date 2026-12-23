@@ -63,11 +63,10 @@ fn an_unconnected_project_is_connected_once_to_the_prepared_repository() {
         w.project_engine(Some(&target)).unwrap(),
     );
     let provider = provider(&json!(SERVICE_ENTRY)).unwrap();
-    let bind = |project: &str, engine: &Engine| {
-        provider.bind_prepared_repository(&sender, &root, engine, project)
-    };
+    let bind =
+        |project: &str, engine: &Engine| provider.prepare_receiver(&sender, &root, engine, project);
     provider
-        .check_prepared_repository(&sender, &root, &receiver, &target)
+        .check_receiver(&sender, &root, &receiver, &target)
         .unwrap();
     for _ in 0..2 {
         assert!(!bind(&target, &receiver).unwrap(), "still being connected");
@@ -102,7 +101,7 @@ fn a_run_that_chose_no_repository_leaves_the_project_as_it_is() {
     let run = start(&w, &source, &workflow(&w));
     let ready = provider(&json!(SERVICE_ENTRY))
         .unwrap()
-        .bind_prepared_repository(
+        .prepare_receiver(
             &w.project_engine(Some(&source)).unwrap(),
             run["id"].as_str().unwrap(),
             &w.project_engine(Some(&target)).unwrap(),
