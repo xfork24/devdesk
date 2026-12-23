@@ -3,6 +3,7 @@
 //! `docs/design/service-package-acceptance.md`. A check cites its rule here, so
 //! every refusal carries the rule id. A variant no check constructs is a
 //! compiler warning, which the style gate turns into an error.
+use crate::material_processor::material_operations;
 use devdesk_domain::Result;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -80,16 +81,10 @@ pub(super) fn rule_row(id: &str) -> &'static Value {
 
 /// What the platform really accepts in one call of a material operation, or
 /// null for a name the platform does not have.
-pub(super) fn platform_operation(name: &str) -> &'static Value {
-    &REGISTRY["platform_operations"][name]
-}
+pub(super) use crate::material_processor::material_operations::operation as platform_operation;
 
 pub(super) fn platform_operations() -> Vec<&'static str> {
-    REGISTRY["platform_operations"]
-        .as_object()
-        .into_iter()
-        .flat_map(|ops| ops.keys().map(String::as_str))
-        .collect()
+    material_operations::names().collect()
 }
 
 /// Whether the operation returns values a person may have to correct.
@@ -257,7 +252,8 @@ mod tests {
                 Some(max) => format!("{min}–{max}"),
             };
             let row = format!(
-                "| `{name}` | {range} | {} |",
+                "| `{name}` | {range} | {} | {} |",
+                material_operations::required_text(name),
                 if uncertain(name) { "是" } else { "否" }
             );
             assert!(block("platform-operations").contains(&row), "{row}");

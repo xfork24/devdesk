@@ -14,6 +14,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleServices, mergeServices } from "./lib/layout.mjs";
+import { callProblems } from "./lib/material-operations.mjs";
 import { receiptProblems } from "./lib/material-receipts.mjs";
 
 // Host 认识的 effect 种类（crates/host/src/services/runner.rs 的 advance）。
@@ -87,6 +88,7 @@ export function effectProblems(effect, contract = null, mode = "none") {
       need(text(effect.operation), "material 需要 operation");
       need(!contract || (contract.materials ?? []).includes(effect.operation),
         `服务契约没有授权材料操作 ${effect.operation}`);
+      if (text(effect.operation)) problems.push(...callProblems(effect));
       if (effect.operation === "recognize") {
         const { materials, regions } = effect;
         need(effect.ocr === undefined || (!effect.ocr?.engines

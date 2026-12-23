@@ -468,116 +468,245 @@
       "files_per_call": {
         "min": 1,
         "max": 8
-      }
+      },
+      "requires": []
     },
     "preview": {
       "files_per_call": {
         "min": 1,
         "max": 8
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "plan"
+          ],
+          "is": "报表规则"
+        },
+        {
+          "any": [
+            "day"
+          ],
+          "is": "报表日期"
+        }
+      ],
+      "hint": "它按报表规则计算，不用来查看原件：核对原件用 inspect，图片尺寸用 image_info，读取文字用 recognize"
     },
     "render": {
       "files_per_call": {
         "min": 1,
         "max": 8
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "plan"
+          ],
+          "is": "报表规则"
+        },
+        {
+          "any": [
+            "day"
+          ],
+          "is": "报表日期"
+        }
+      ],
+      "hint": "它按报表规则计算，不用来查看原件：核对原件用 inspect，图片尺寸用 image_info，读取文字用 recognize"
     },
     "recognize": {
       "files_per_call": {
         "min": 1,
         "max": null
       },
-      "uncertain": true
+      "uncertain": true,
+      "requires": []
     },
     "layout": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "document.templates"
+          ],
+          "is": "候选版式，每个写 id、anchors 和 regions"
+        }
+      ]
     },
     "extract": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "document.fields",
+            "document.table.columns"
+          ],
+          "is": "要提取的字段或表格列"
+        }
+      ]
     },
     "workbook_read": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": []
     },
     "image_info": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": []
     },
     "pdf_read": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": []
     },
     "sheet_read": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": []
     },
     "word_read": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": []
     },
     "pdf_render": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .png 结尾"
+        }
+      ],
+      "produces": ".png"
     },
     "image_transform": {
       "files_per_call": {
         "min": 1,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .png 结尾"
+        }
+      ],
+      "produces": ".png"
     },
     "pdf_merge": {
       "files_per_call": {
         "min": 2,
         "max": 8
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .pdf 结尾"
+        }
+      ],
+      "produces": ".pdf"
     },
     "word_write": {
       "files_per_call": {
         "min": 0,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .docx 结尾"
+        },
+        {
+          "any": [
+            "document.blocks",
+            "document.replace"
+          ],
+          "is": "要写入的段落和表格，或模板占位符的替换值"
+        }
+      ],
+      "produces": ".docx"
     },
     "sheet_write": {
       "files_per_call": {
         "min": 0,
         "max": 1
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .xlsx 结尾"
+        },
+        {
+          "any": [
+            "document.sheets"
+          ],
+          "is": "要写入的工作表"
+        }
+      ],
+      "produces": ".xlsx"
     },
     "workbook": {
       "files_per_call": {
         "min": 0,
         "max": 0
-      }
+      },
+      "requires": [
+        {
+          "any": [
+            "filename"
+          ],
+          "is": "输出文件名，以 .xlsx 结尾"
+        },
+        {
+          "any": [
+            "workbook.sheets"
+          ],
+          "is": "工作表，每张写 name、columns 和 rows"
+        }
+      ],
+      "produces": ".xlsx"
     },
     "ocr_options": {
       "files_per_call": {
         "min": 0,
         "max": 0
-      }
+      },
+      "requires": []
     },
     "document_capabilities": {
       "files_per_call": {
         "min": 0,
         "max": 0
-      }
+      },
+      "requires": []
     }
   },
   "service_operations": [

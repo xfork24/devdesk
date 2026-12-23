@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { effectProblems, loadService, runService } from "../testing.mjs";
+import { PLATFORM_OPERATIONS } from "../lib/material-operations.mjs";
 import { contract, declaration, writePackage } from "./helpers.mjs";
 
 test("recognize 接受任意数量的图片和区域，区域表在每张图复用且 key 不重复", () => {
@@ -14,6 +15,21 @@ test("recognize 接受任意数量的图片和区域，区域表在每张图复�
   assert.match(check([], regions).join(), /至少一个输入文件/);
   assert.match(check(["f"], []).join(), /至少一个/);
   assert.match(check(["a", "b"], [...regions, ...regions.slice(0, 6)]).join(), /互不相同/);
+});
+
+test("每种材料操作缺参数或文件数不对时，本地测试就按平台的登记表指出来", () => {
+  const check = (operation, more = {}) => effectProblems({ kind: "material", operation, ...more }).join("；");
+  for (const [operation, row] of Object.entries(PLATFORM_OPERATIONS)) {
+    const materials = Array.from({ length: row.files_per_call.min }, (_, i) => `f${i}`);
+    const problems = check(operation, { materials });
+    for (const item of row.requires) assert.ok(problems.includes(item.any.join(" 或 ") + "（" + item.is), `${operation}: ${problems}`);
+    if (!row.requires.length) assert.equal(problems, "", operation);
+  }
+  const document = { replace: { a: "b" } };
+  assert.equal(check("word_write", { filename: "a.docx", document }), "");
+  assert.match(check("word_write", { document }), /缺少参数 filename（/);
+  assert.match(check("image_info", { materials: ["a", "b"] }), /image_info 单次接受 1 个文件，收到 2 个/);
+  assert.match(check("ocr"), /平台没有材料操作 ocr/);
 });
 
 test("测试夹具按两步文件协议逐步运行并校验 effect", async () => {
@@ -48,7 +64,7 @@ test("跨请求状态夹具按 Host 的顶层身份和受理时间回放材料�
       observed.push([requester_id, created_at]);
       return { state: null, effect: receipt
         ? { kind: "complete", files: [receipt.output.file_id], result: {} }
-        : { kind: "material", operation: "sheet_write" } };
+        : { kind: "material", operation: "sheet_write", filename: "a.xlsx", document: { sheets: [{ name: "S" }] } } };
     },
   };
   const run = await runService(service, {

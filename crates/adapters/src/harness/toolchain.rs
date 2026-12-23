@@ -42,30 +42,44 @@ pub(crate) fn test_modules(work: &Path, command: &[String]) -> Result<Vec<TestMo
     fixture_modules(root)
 }
 
+/// The platform's table of material operations. The runner reports a call the
+/// Host would refuse, so it reads the same table.
+const OPERATIONS: &str = "schemas/service-acceptance-rules.json";
+
 fn fixture_modules(root: &Path) -> Result<Vec<TestModule>> {
     let root = fs::canonicalize(root).map_err(storage)?;
-    [
+    let mut files = vec![];
+    for name in [
         "testing.mjs",
         "lib/layout.mjs",
         "lib/sdk.mjs",
         "lib/bundle.mjs",
+        "lib/material-operations.mjs",
         "lib/material-receipts.mjs",
-    ]
-    .into_iter()
-    .map(|name| {
+    ] {
         let source = fs::canonicalize(root.join(name)).map_err(storage)?;
-        require(
-            source.starts_with(&root) && source.is_file(),
-            "无效的 SDK 测试模块",
-        )?;
-        let sha256 = format!("{:x}", Sha256::digest(fs::read(&source).map_err(storage)?));
-        Ok(TestModule {
-            source,
-            target: format!("{TEST_SDK}/{name}"),
-            sha256,
+        require(source.starts_with(&root), "无效的 SDK 测试模块")?;
+        files.push((source, name));
+    }
+    let table = root
+        .ancestors()
+        .take(3)
+        .map(|base| base.join(OPERATIONS))
+        .find(|file| file.is_file())
+        .ok_or_else(|| storage("SDK 缺少 schemas"))?;
+    files.push((fs::canonicalize(table).map_err(storage)?, OPERATIONS));
+    files
+        .into_iter()
+        .map(|(source, name)| {
+            require(source.is_file(), "无效的 SDK 测试模块")?;
+            let sha256 = format!("{:x}", Sha256::digest(fs::read(&source).map_err(storage)?));
+            Ok(TestModule {
+                source,
+                target: format!("{TEST_SDK}/{name}"),
+                sha256,
+            })
         })
-    })
-    .collect()
+        .collect()
 }
 
 /// The read-only mounts of one SDK: the SDK directory and, beside it, the
@@ -205,12 +219,29 @@ mod tests {
     fn the_offline_package_runner_pins_only_public_modules() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/domain");
         let modules = fixture_modules(&root).unwrap();
-        assert_eq!(modules.len(), 5);
-        assert_eq!(modules[0].target, format!("{TEST_SDK}/testing.mjs"));
+        let targets: Vec<&str> = modules
+            .iter()
+            .map(|m| m.target.strip_prefix(TEST_SDK).unwrap())
+            .collect();
+        assert_eq!(targets.len(), 7);
+        assert_eq!(targets[0], "/testing.mjs");
+        assert_eq!(targets[6], "/schemas/service-acceptance-rules.json");
+        assert!(modules.iter().all(|m| m.sha256.len() == 64));
+        // What is mounted is enough: the runner loads from these files alone.
+        let copy = tempfile::tempdir().unwrap();
+        for (module, target) in modules.iter().zip(&targets) {
+            let file = copy.path().join(&target[1..]);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::copy(&module.source, file).unwrap();
+        }
+        let loaded = std::process::Command::new("node")
+            .arg(copy.path().join("testing.mjs"))
+            .output()
+            .unwrap();
         assert!(
-            modules
-                .iter()
-                .all(|m| m.sha256.len() == 64 && m.target.ends_with(".mjs"))
+            loaded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&loaded.stderr)
         );
     }
 

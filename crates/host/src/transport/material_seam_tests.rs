@@ -140,7 +140,7 @@ fn a_produced_document_is_sealed_only_when_it_is_what_its_name_promises() {
     let workspace =
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
     let (project, engine) = project(&workspace);
-    let params = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {}, "materials": [], "filename": name});
+    let params = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {"sheets": []}, "materials": [], "filename": name});
 
     let good = Fake::new(|_| Ok(product(&workbook())));
     let result = run(&engine, &project, &good, &params("out.xlsx")).unwrap();
@@ -419,7 +419,7 @@ fn a_file_an_extension_wrote_is_read_back_and_checked_before_it_is_a_result() {
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
     let (project, engine) = project(&workspace);
     let (_other_project, other) = project_named(&workspace, "other");
-    let request = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {}, "materials": [], "filename": name});
+    let request = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {"sheets": []}, "materials": [], "filename": name});
     let sdk = Fake::new(|_| unreachable!("the extension serves this operation"));
     let run = |resolver, params: &Value| {
         material_delegate::with_resolver(resolver, || {
@@ -547,8 +547,10 @@ fn a_binary_product_from_a_read_only_extension_is_refused() {
     assert!(error.message.contains("二进制"), "{}", error.message);
 }
 
+/// Silent run 1: eight operations said what was missing, `sheet_write` without
+/// a file name only that it needed "a safe name", `extract` only "invalid input".
 #[test]
-fn an_operation_without_its_parameters_names_them_and_the_one_that_reads_the_file() {
+fn every_operation_names_the_parameters_it_lacks_and_what_each_is_for() {
     let tmp = tempfile::tempdir().unwrap();
     let workspace =
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
@@ -556,9 +558,10 @@ fn an_operation_without_its_parameters_names_them_and_the_one_that_reads_the_fil
     let source = engine
         .seal_material(&project, "a.pdf", "input", PDF)
         .unwrap();
-    let refused = |operation: &str, more: Value| {
+    let pin = json!({"material_id":source.material_id,"sha256":source.sha256});
+    let refused = |operation: &str, files: usize, more: Value| {
         let mut params = json!({"operation":operation,"command_id":operation,
-            "materials":[{"material_id":source.material_id,"sha256":source.sha256}]});
+            "materials":vec![pin.clone(); files]});
         params
             .as_object_mut()
             .unwrap()
@@ -567,16 +570,63 @@ fn an_operation_without_its_parameters_names_them_and_the_one_that_reads_the_fil
         assert_eq!(error.code, "invalid_params");
         error.message
     };
-    // The caller that only wants to look at a file is sent to what does that.
-    let preview = refused("preview", json!({}));
-    assert!(
-        preview.contains("plan、day") && preview.contains("inspect"),
-        "{preview}"
-    );
-    let dated = refused("preview", json!({"plan":{}}));
-    assert!(dated.contains("缺少参数 day。"), "{dated}");
-    for (operation, name) in [("layout", "document"), ("extract", "document")] {
-        let text = refused(operation, json!({}));
-        assert!(text.contains(&format!("缺少参数 {name}")), "{text}");
+    let table: Value = serde_json::from_str(include_str!(
+        "../../../../schemas/service-acceptance-rules.json"
+    ))
+    .unwrap();
+    let mut needing = 0;
+    for (operation, row) in table["platform_operations"].as_object().unwrap() {
+        let required = row["requires"].as_array().expect(operation);
+        let files = row["files_per_call"]["min"].as_u64().unwrap() as usize;
+        if required.is_empty() {
+            continue;
+        }
+        needing += 1;
+        // Everything missing is named at once, with its meaning.
+        let text = refused(operation, files, json!({}));
+        assert!(
+            text.starts_with(&format!("{operation} 缺少参数 ")),
+            "{text}"
+        );
+        for item in required {
+            let names = item["any"].as_array().unwrap();
+            assert!(!names.is_empty());
+            for name in names {
+                assert!(text.contains(name.as_str().unwrap()), "{operation}: {text}");
+            }
+            assert!(text.contains(item["is"].as_str().unwrap()), "{text}");
+        }
     }
+    assert_eq!(needing, 10);
+
+    // The caller that only wants to look at a file is sent to what does that.
+    let preview = refused("preview", 1, json!({}));
+    assert!(preview.contains("inspect"), "{preview}");
+    let dated = refused("preview", 1, json!({"plan":{}}));
+    assert!(dated.contains("缺少参数 day（"), "{dated}");
+    assert!(!dated.contains("plan（"), "{dated}");
+    // One of several is enough, wherever it stands in the request.
+    let unnamed = refused("word_write", 0, json!({"document":{"replace":{"a":"b"}}}));
+    assert!(
+        unnamed.contains("filename（") && !unnamed.contains("document."),
+        "{unnamed}"
+    );
+    let nested = refused(
+        "extract",
+        1,
+        json!({"document":{"table":{"continue_rows":true}}}),
+    );
+    assert!(nested.contains("document.table.columns"), "{nested}");
+    // A wrong number of files and an unusable name say what is accepted.
+    let many = refused("image_info", 2, json!({}));
+    assert!(
+        many.contains("image_info") && many.contains("1 个") && many.contains("2 个"),
+        "{many}"
+    );
+    let sheet = json!({"filename":"a/b.txt","document":{"sheets":[]}});
+    let named = refused("sheet_write", 0, sheet);
+    assert!(
+        named.contains("filename") && named.contains(".xlsx"),
+        "{named}"
+    );
 }

@@ -104,30 +104,30 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | P3 | 统一页面的数据 | service_schema.output_schema、interactions[].answer_schema | 逐格置信度列表或更正答复的结构画不出平台页面 | 接入 outline | confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h} 且四项都是 0–1 的 number（minimum: 0、maximum: 1），更正用文本映射 |
 <!-- rules-platform:end -->
 
-单次调用的真实范围登记在 `platform_operations`，Host 的实际限制由测试与它对照。识别由平台自动分批，服务一次可以传任意多张图，所以没有上限。设计在 `blueprint.items[].calls` 写明怎样调用（`{"operation","files_per_call"}`），与范围不符就在 H1 拒绝。契约本身看不出的情形不猜测。
+单次调用的文件数和必填参数登记在 `platform_operations`。Host 按这张表核对调用，下面的表、拒绝时的说明和 SDK 本地测试的报错都取自它。识别由平台自动分批，服务一次可以传任意多张图，所以没有上限。设计在 `blueprint.items[].calls` 写明怎样调用（`{"operation","files_per_call"}`），与范围不符就在 H1 拒绝。契约本身看不出的情形不猜测。
 
 <!-- platform-operations:begin -->
-| 操作 | 单次文件数 | 结果不确定 |
-|---|---|---|
-| `inspect` | 1–8 | 否 |
-| `preview` | 1–8 | 否 |
-| `render` | 1–8 | 否 |
-| `recognize` | 不少于 1 | 是 |
-| `layout` | 1 | 否 |
-| `extract` | 1 | 否 |
-| `workbook_read` | 1 | 否 |
-| `image_info` | 1 | 否 |
-| `pdf_read` | 1 | 否 |
-| `sheet_read` | 1 | 否 |
-| `word_read` | 1 | 否 |
-| `pdf_render` | 1 | 否 |
-| `image_transform` | 1 | 否 |
-| `pdf_merge` | 2–8 | 否 |
-| `word_write` | 0–1 | 否 |
-| `sheet_write` | 0–1 | 否 |
-| `workbook` | 0 | 否 |
-| `ocr_options` | 0 | 否 |
-| `document_capabilities` | 0 | 否 |
+| 操作 | 单次文件数 | 必填参数 | 结果不确定 |
+|---|---|---|---|
+| `inspect` | 1–8 | 无 | 否 |
+| `preview` | 1–8 | `plan`（报表规则）、`day`（报表日期） | 否 |
+| `render` | 1–8 | `plan`（报表规则）、`day`（报表日期） | 否 |
+| `recognize` | 不少于 1 | 无 | 是 |
+| `layout` | 1 | `document.templates`（候选版式，每个写 id、anchors 和 regions） | 否 |
+| `extract` | 1 | `document.fields` 或 `document.table.columns`（要提取的字段或表格列） | 否 |
+| `workbook_read` | 1 | 无 | 否 |
+| `image_info` | 1 | 无 | 否 |
+| `pdf_read` | 1 | 无 | 否 |
+| `sheet_read` | 1 | 无 | 否 |
+| `word_read` | 1 | 无 | 否 |
+| `pdf_render` | 1 | `filename`（输出文件名，以 .png 结尾） | 否 |
+| `image_transform` | 1 | `filename`（输出文件名，以 .png 结尾） | 否 |
+| `pdf_merge` | 2–8 | `filename`（输出文件名，以 .pdf 结尾） | 否 |
+| `word_write` | 0–1 | `filename`（输出文件名，以 .docx 结尾）、`document.blocks` 或 `document.replace`（要写入的段落和表格，或模板占位符的替换值） | 否 |
+| `sheet_write` | 0–1 | `filename`（输出文件名，以 .xlsx 结尾）、`document.sheets`（要写入的工作表） | 否 |
+| `workbook` | 0 | `filename`（输出文件名，以 .xlsx 结尾）、`workbook.sheets`（工作表，每张写 name、columns 和 rows） | 否 |
+| `ocr_options` | 0 | 无 | 否 |
+| `document_capabilities` | 0 | 无 | 否 |
 <!-- platform-operations:end -->
 
 ## 必测类别
