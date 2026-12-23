@@ -661,7 +661,8 @@ export function AppRoot() {
     },
     [targets, activeDomainId, project, enterDomain],
   );
-  // The shared discussion entry opens a package's own page for one of its projects.
+  // The shared discussion entry opens a package's own page, for one of its projects or,
+  // with no project, for the discussion of the package's roles.
   const openDiscussion = useCallback(
     (domainId: string, projectId: string) => {
       const target = enabledDomainsOf(directory).find((d) => d.id === domainId);
@@ -671,17 +672,18 @@ export function AppRoot() {
           new URLSearchParams({
             view: "core",
             tab: "discussion",
-            discussion_project: projectId,
+            ...(projectId ? { discussion_project: projectId } : {}),
           }),
         );
         return;
       }
-      rememberDomainProject(domainId, projectId);
+      // Choosing no project keeps the one the package was last opened on.
+      if (projectId) rememberDomainProject(domainId, projectId);
       go(
         new URLSearchParams({
           domain: domainId,
           view,
-          project_id: projectId,
+          ...(projectId ? { project_id: projectId } : {}),
           tab: "discussion",
         }),
       );
@@ -1032,7 +1034,7 @@ export function AppRoot() {
         <>
           {sharedDiscussion && (
             <DiscussionScopeBar
-              value={project}
+              value={project || `@${activeDomain?.id}`}
               domains={enabledDomains}
               streamGeneration={streamGeneration}
               onGlobal={() =>

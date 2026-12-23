@@ -79,3 +79,29 @@ test("Standard 选项标明来源，角色可指定包内项目", async ({ page,
   await form.getByLabel("Role Scope").selectOption("projects");
   await expect(form.locator("option", { hasText: "研发甲" })).toHaveCount(1);
 });
+
+test("不指定项目也能和包里的角色讨论", async ({ page, kernel }) => {
+  // A package with a project of its own still offers the discussion without one.
+  await createProject(kernel, "software-development", "研发甲");
+  await page.goto("/");
+  const outer = page.getByRole("navigation", { name: "工作台导航" });
+  const entry = outer.getByRole("button", { name: "角色讨论", exact: true });
+  await entry.click();
+  await page.getByLabel("讨论范围").selectOption({ label: "SD · 不指定项目" });
+  await expect(page).toHaveURL(/domain=software-development/);
+  await expect(page).not.toHaveURL(/project_id/);
+  await expect(entry).toHaveAttribute("aria-current", "page");
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await frame
+    .getByLabel("讨论角色", { exact: true })
+    .selectOption("software-development.role-analyst");
+  await expect(frame.getByLabel("讨论范围", { exact: true })).toHaveValue(
+    "global",
+  );
+  // The bar above the package's page chooses the project; the page's own selector stays.
+  await expect(page.getByLabel("讨论项目")).toHaveValue(
+    "@software-development",
+  );
+  await page.getByLabel("讨论项目").selectOption({ label: "DO · 不指定项目" });
+  await expect(page).toHaveURL(/domain=domain-onboarding/);
+});

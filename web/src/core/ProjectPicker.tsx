@@ -26,7 +26,9 @@ export function DiscussionScopeBar({
   return (
     <header className="page-heading">
       <ProjectPicker
-        label="讨论范围"
+        // The package's page has its own scope selector; this one picks the project.
+        label="讨论项目"
+        packageScopes
         emptyLabel="全局 / 跨项目"
         value={value}
         projects={projects}
@@ -49,6 +51,7 @@ export function ProjectPicker({
   loading,
   error,
   onRetry,
+  packageScopes = false,
   onChoose,
 }: {
   label: string;
@@ -60,21 +63,37 @@ export function ProjectPicker({
   loading: boolean;
   error?: string;
   onRetry?: () => void;
+  /** Also offer each package without a project, valued "@<package id>". */
+  packageScopes?: boolean;
+  /** A package without a project is chosen as `{ id: "", domain }`. */
   onChoose: (project: Row | undefined) => void;
 }) {
   const labels = abbreviations(domains.map(({ id }) => id));
-  const known = projects.some((row) => row.id === value);
+  const known =
+    (packageScopes && value.startsWith("@")) ||
+    projects.some((row) => row.id === value);
   return (
     <>
       <label>
         {label}
         <ActionSelect
           value={value}
-          onChange={(event) =>
-            onChoose(projects.find((row) => row.id === event.target.value))
-          }
+          onChange={(event) => {
+            const chosen = event.target.value;
+            onChoose(
+              chosen.startsWith("@")
+                ? { id: "", domain: chosen.slice(1) }
+                : projects.find((row) => row.id === chosen),
+            );
+          }}
         >
           <option value="">{emptyLabel}</option>
+          {packageScopes &&
+            domains.map(({ id }) => (
+              <option key={id} value={`@${id}`}>
+                {labels[id]} · 不指定项目
+              </option>
+            ))}
           {value && !known && (
             <option value={value} disabled>
               {loading ? "正在核对项目…" : "项目不可用"}

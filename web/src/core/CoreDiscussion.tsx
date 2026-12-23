@@ -44,6 +44,7 @@ export function CoreDiscussion({
         <ProjectPicker
           label="讨论范围"
           emptyLabel="全局 / 跨项目"
+          packageScopes={!!openDiscussion}
           value={scope}
           projects={projects}
           domains={domains}
