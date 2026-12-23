@@ -182,9 +182,9 @@ test("讨论和历史先选项目，项目标明所属包", async ({ page, kerne
       .frameLocator("iframe.domain-sandbox-frame")
       .getByRole("heading", { name: "角色讨论" }),
   ).toBeVisible();
-  await page.getByLabel("讨论范围").selectOption(software);
+  await page.getByLabel("讨论项目").selectOption(software);
   await expect(page).toHaveURL(/domain=software-development.*tab=discussion/);
-  await page.getByLabel("讨论范围").selectOption("");
+  await page.getByLabel("讨论项目").selectOption("");
   await expect(page).toHaveURL(/view=core/);
   await expect(page).toHaveURL(/tab=discussion/);
 
