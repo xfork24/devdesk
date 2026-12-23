@@ -124,6 +124,34 @@ class RoleCoverage(unittest.TestCase):
         put("types/all.json", {"d.matter:1": {"workflows": {"d.flow:1": {}, "d.flow:2": {}}}})
         check.check_workflow_bindings(package)
 
+    def test_a_released_workflow_revision_is_never_dropped_from_a_list(self):
+        package = self.catalog / "package"
+        (package / "services/one").mkdir(parents=True)
+        (package / "types").mkdir()
+
+        def put(bound, called):
+            (package / "domain.json").write_text(json.dumps(
+                {"assets": [{"directory": "types", "prefix": "configurations/entity-types"}]}))
+            (package / "types/all.json").write_text(json.dumps(
+                {"d.matter:1": {"workflows": {ref: {} for ref in bound}}, "d.note:1": {}}))
+            (package / "services/one/service.json").write_text(json.dumps(
+                {"id": "d.one", "dependencies": [{"service": "e.advice", "version": 1, "workflows": called}, {"service": "e.plain"}]}))
+
+        both = ["d.flow:1", "d.flow:2"]
+        released = {"entity type d.matter:1": both, "d.one calls e.advice": both}
+        put(both, both)
+        check.check_released_workflows(package, released)
+        # The next release replaces the revision a running flow was started with.
+        put(both, ["d.flow:2"])
+        with self.assertRaises(ValueError) as refused:
+            check.check_released_workflows(package, released)
+        self.assertIn("d.one calls e.advice no longer names d.flow:1", str(refused.exception))
+        # A new revision has to be recorded, or nobody would notice when it goes.
+        put(both, both + ["d.flow:3"])
+        with self.assertRaises(ValueError) as refused:
+            check.check_released_workflows(package, released)
+        self.assertIn("d.flow:3: record it", str(refused.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

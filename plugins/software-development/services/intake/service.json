@@ -8,7 +8,12 @@
       "service": "domain-onboarding.business-clarification",
       "version": 1,
       "workflows": [
+        "software-development.workflow-feature-development:25",
+        "software-development.workflow-feature-development:26",
+        "software-development.workflow-feature-development:27",
         "software-development.workflow-feature-development:28",
+        "software-development.workflow-task-development:21",
+        "software-development.workflow-task-development:22",
         "software-development.workflow-task-development:23"
       ]
     },
@@ -16,7 +21,12 @@
       "service": "domain-onboarding.model-review",
       "version": 1,
       "workflows": [
+        "software-development.workflow-feature-development:25",
+        "software-development.workflow-feature-development:26",
+        "software-development.workflow-feature-development:27",
         "software-development.workflow-feature-development:28",
+        "software-development.workflow-task-development:21",
+        "software-development.workflow-task-development:22",
         "software-development.workflow-task-development:23"
       ]
     }

@@ -160,7 +160,7 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 }
 ```
 
-每项能力独立绑定。可选 `source` 缺省时适用于同组织范围内的来源，指定来源的停用优先。重复配置返回同一 `binding_id`，替换须核对 `expected_binding_id`，撤销传 `enabled=false`。正式任务还需要授权的 `sdk.domain-package.v2` 入口和签署依据。软件包提供 `feasibility`、`solution-design`、`prototype`、`verification`、`package-delivery`、`package-change`、`package-repair`，完整名称均带 `software-development.` 前缀。
+每项能力独立绑定。可选 `source` 缺省时适用于同组织范围内的来源，指定来源的停用优先。重复配置返回同一 `binding_id`，替换须核对 `expected_binding_id`，撤销传 `enabled=false`。Host 换上随版本自带的领域包时，两侧服务的契约都没有变化，原绑定沿用同一 `binding_id`，换包记录写入绑定的 `carried`。契约指输入输出、交互、模式、依赖和有权使用的操作，不含说明文字和自有配置的修订号。契约有变化，或领域包不是随版本自带的，绑定标为 `stale`，等操作员重新授权。正式任务还需要授权的 `sdk.domain-package.v2` 入口和签署依据。软件包提供 `feasibility`、`solution-design`、`prototype`、`verification`、`package-delivery`、`package-change`、`package-repair`，完整名称均带 `software-development.` 前缀。
 
 | 处理器效果 | 约束和回执 |
 |---|---|

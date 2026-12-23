@@ -108,6 +108,13 @@ pub(super) fn steady(old: &Package, new: &Package) -> Vec<String> {
 }
 
 impl DomainPackages {
+    /// The services an installed archive of `domain` declares, also one that was
+    /// replaced since.
+    pub fn archived_services(&self, domain: &str, digest: &str) -> Result<Vec<Value>> {
+        let package = Package::read(&self.release_source(domain, digest)?, Some(&self.root))?;
+        Ok(package.manifest.services)
+    }
+
     /// The services a switch from the installed `active` package to the
     /// candidate `bytes` leaves unchanged (see `steady`).
     pub fn steady_services(&self, domain: &str, active: &str, bytes: &[u8]) -> Result<Vec<String>> {

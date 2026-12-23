@@ -83,7 +83,9 @@ pub(super) fn admin(
 /// The operator bindings a consumer service needs, one per declared dependency:
 /// `bound`, `missing`, or `stale` when either package was reinstalled or changed
 /// version since the binding was approved (the binding then names the old
-/// package digests and has to be authorized again with its `binding_id`).
+/// package digests and has to be authorized again with its `binding_id`, unless
+/// `carry_over` may take it along). `entry` is the delegation entry the bound
+/// service serves, if it serves one.
 pub(super) fn status(tx: &Tx<'_>, w: &Workspace, consumer: &Value) -> Result<Vec<Value>> {
     let scope = super::scope(consumer)?;
     let (digest, def) = definition(w, consumer)?;
@@ -101,21 +103,23 @@ pub(super) fn status(tx: &Tx<'_>, w: &Workspace, consumer: &Value) -> Result<Vec
                 ),
             )?
             .filter(|b| !b.is_null());
-        let (state, binding_id, project) = match &found {
-            None => ("missing", Value::Null, Value::Null),
+        let (state, binding_id, project, entry) = match &found {
+            None => ("missing", Value::Null, Value::Null, Value::Null),
             Some(b) => {
-                let current = definition(w, &b["target"]).map(|(d, _)| d).ok();
-                let fresh = b["consumer"] == digest && current.is_some_and(|d| b["digest"] == d);
+                let current = definition(w, &b["target"]).ok();
+                let fresh = b["consumer"] == digest
+                    && current.as_ref().is_some_and(|(d, _)| b["digest"] == *d);
                 (
                     if fresh { "bound" } else { "stale" },
                     b["binding_id"].clone(),
                     b["target"]["project_id"].clone(),
+                    current.map_or(Value::Null, |(_, def)| def["delegation_entry"].clone()),
                 )
             }
         };
         out.push(
             json!({"service":dep["service"],"version":dep["version"],"status":state,
-            "binding_id":binding_id,"target_project_id":project}),
+            "binding_id":binding_id,"target_project_id":project,"entry":entry}),
         );
     }
     Ok(out)

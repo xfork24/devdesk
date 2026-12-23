@@ -378,6 +378,69 @@ fn dependency_bindings(workspace: &Workspace, project: &str) -> Vec<(String, u64
         .collect()
 }
 
+/// Whether the binding this workflow's delegation goes through was left behind by
+/// a package change. Bindings of other services do not hold it up: a request
+/// delegates through the one service its intent names, and a workflow without a
+/// request through one that serves this entry.
+fn delegation_binding_stale(
+    workspace: &Workspace,
+    project: &str,
+    root: &str,
+    entry: &str,
+    bindings: &[(String, u64, Vec<Value>)],
+) -> bool {
+    let used = crate::services::delegated_service(workspace, project, root).unwrap_or_default();
+    needed_binding_stale(used.as_ref(), entry, bindings)
+}
+
+fn needed_binding_stale(
+    used: Option<&Value>,
+    entry: &str,
+    bindings: &[(String, u64, Vec<Value>)],
+) -> bool {
+    bindings.iter().any(|(consumer, version, dependencies)| {
+        dependencies.iter().any(|dependency| {
+            dependency["status"] == "stale"
+                && match used {
+                    Some(used) => {
+                        used["consumer"] == *consumer
+                            && used["consumer_version"] == *version
+                            && used["service"] == dependency["service"]
+                    }
+                    None => dependency["entry"] == entry,
+                }
+        })
+    })
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_binding_the_delegation_uses_holds_it_up() {
+        let row = |service: &str, entry: Value, status: &str| json!({"service":service,"version":1,"status":status,"entry":entry});
+        let bindings = |advice: &str, deliver: &str, change: &str| {
+            vec![(
+                "a.lifecycle".to_owned(),
+                1,
+                vec![
+                    row("b.advice", Value::Null, advice),
+                    row("b.deliver", json!("entry"), deliver),
+                    row("b.change", json!("entry"), change),
+                ],
+            )]
+        };
+        let used = json!({"consumer":"a.lifecycle","consumer_version":1,"service":"b.deliver"});
+        let stale = |used: Option<&Value>, rows: Vec<_>| needed_binding_stale(used, "entry", &rows);
+        assert!(!stale(Some(&used), bindings("stale", "bound", "stale")));
+        assert!(stale(Some(&used), bindings("bound", "stale", "bound")));
+        // Nobody named the service: any that serves the entry may be the one.
+        assert!(!stale(None, bindings("stale", "bound", "bound")));
+        assert!(stale(None, bindings("bound", "bound", "stale")));
+    }
+}
+
 pub(super) fn delegation_authorization_block_reason(
     workspace: &Workspace,
     engine: &Engine,
@@ -418,22 +481,24 @@ pub(super) fn delegation_authorization_block_reason(
     if !needs_delegation {
         return None;
     }
-    // A reinstalled package leaves the approved bindings naming the old
-    // package; the delegation cannot go out until they are authorized again.
-    if dependency_bindings(workspace, &h.instance.project_id)
-        .iter()
-        .any(|(_, _, deps)| deps.iter().any(|d| d["status"] == "stale"))
-    {
-        return Some(
-            "软件开发包或领域接入包已重装，原服务绑定已失效，请在研发委托授权面板一键重新授权后继续"
-                .into(),
-        );
-    }
     let entry_name = if definition["contract"].is_object() {
         super::super::handoff::SERVICE_ENTRY
     } else {
         super::super::handoff::ENTRY
     };
+    let project = &h.instance.project_id;
+    if delegation_binding_stale(
+        workspace,
+        project,
+        &h.record.id,
+        entry_name,
+        &dependency_bindings(workspace, project),
+    ) {
+        return Some(
+            "软件开发包或领域接入包已换版，且服务接口有变化，原服务绑定已失效，请在研发委托授权面板一键重新授权后继续"
+                .into(),
+        );
+    }
     match authorization(engine, &h.record.id, &confirmation_id) {
         Ok(None) => Some(
             "等待项目负责人完成研发委托授权后继续（需先配置目标软件开发服务绑定、发布委托接单入口并签署独立研发授权）"
@@ -510,6 +575,14 @@ pub(super) fn delegation_authorization_block_details(
         super::super::handoff::ENTRY
     };
     let packages = workspace.domain_packages().ok()?;
+    let dependencies = dependency_bindings(workspace, &h.instance.project_id);
+    let bindings_stale = delegation_binding_stale(
+        workspace,
+        &h.instance.project_id,
+        &h.record.id,
+        entry_name,
+        &dependencies,
+    );
     let (authorization_exists, authorized_destination, authorized_environment, authorization_error) =
         match authorization(engine, &h.record.id, &confirmation_id) {
             Ok(None) => (false, None, None, None),
@@ -523,7 +596,7 @@ pub(super) fn delegation_authorization_block_details(
                     &dest,
                     entry_name,
                 );
-                if status.ready {
+                if status.ready && !bindings_stale {
                     return None;
                 }
                 (true, Some(dest), env, None)
@@ -588,17 +661,12 @@ pub(super) fn delegation_authorization_block_details(
             entry_name,
         )
     });
-    let service_bindings: Vec<Value> = dependency_bindings(workspace, &h.instance.project_id)
+    let service_bindings: Vec<Value> = dependencies
         .into_iter()
         .map(|(service, version, deps)| {
             json!({"service": service, "version": version, "dependencies": deps})
         })
         .collect();
-    let bindings_stale = service_bindings.iter().any(|s| {
-        s["dependencies"]
-            .as_array()
-            .is_some_and(|deps| deps.iter().any(|d| d["status"] == "stale"))
-    });
     Some(json!({
         "root": h.record.id,
         "confirmation_id": confirmation_id,

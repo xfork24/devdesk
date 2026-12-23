@@ -2,6 +2,7 @@
 //! supplies neither a workflow id nor an operator identity or execution version.
 use super::*;
 mod authority;
+pub(crate) use authority::delegated_service;
 mod notify;
 
 pub(super) fn manager(w: &Workspace, r: &Value) -> Result<Value> {

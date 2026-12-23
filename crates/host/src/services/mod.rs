@@ -4,6 +4,8 @@ mod accounting;
 pub(crate) mod approval;
 mod business;
 mod calls;
+mod carry_over;
+pub(crate) use carry_over::carry_over;
 #[cfg(test)]
 mod composition_tests;
 pub(crate) mod controller;
@@ -48,6 +50,7 @@ pub(crate) use http::{chunk, credential, events, external_rpc, feed, file};
 pub(crate) use runner::schedule;
 use store::{Ledger, Tx};
 use uuid::Uuid;
+pub(crate) use workflow::delegated_service;
 
 pub(crate) fn digest_in_use(w: &Workspace, digest: &str) -> Result<Option<String>> {
     if !std::path::Path::new(&w.global.root())
