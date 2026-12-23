@@ -1595,12 +1595,7 @@ impl ports::Harness for NativeManager {
         let turn = self.turns.lock().unwrap()[&s.id].clone();
         if !r.success
             && let Some(proposal) = &self.corrected_plan
-            && self.replies.lock().unwrap().len()
-                <= if self.corrected_plan == self.plan_change {
-                    3
-                } else {
-                    1
-                }
+            && self.replies.lock().unwrap().len() <= 4
         {
             let attempt = self.replies.lock().unwrap().len();
             let input = self.deliveries.lock().unwrap();

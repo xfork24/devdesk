@@ -753,6 +753,18 @@ impl Engine {
             }
         }
         if data["status"] == "failed" {
+            // A new reason means the last one was dealt with: only the same refusal over and
+            // over is a manager that gets no further.
+            if let Some(last) = controller.plan_rejections.last() {
+                let last = one(self.store.as_ref(), "governance", last)?;
+                let last = last
+                    .value
+                    .as_ref()
+                    .map(|row| &row["data"]["error"]["message"]);
+                if last.is_some_and(|reason| *reason != data["error"]["message"]) {
+                    controller.plan_rejections.clear();
+                }
+            }
             controller.plan_rejections.push(call.id.clone());
         } else {
             controller.plan_rejections.clear();

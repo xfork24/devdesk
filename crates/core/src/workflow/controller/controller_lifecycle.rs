@@ -126,7 +126,7 @@ impl Engine {
                     && next.policy_digest == controller.policy_digest,
                 "规划会话不能改派或扩权，请先取消后重新发起",
             )?;
-            let mut refreshed = request.clone();
+            let mut refreshed = crate::auto_planning::renewed_planning(catalog, request)?;
             refreshed["expires_at"] = json!(now() + next.policy.timeout_seconds * 3000);
             next.planning = Some(refreshed);
         }
