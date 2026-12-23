@@ -44,18 +44,23 @@ pub(super) fn agent_has_only_read_only_platform_tools(binding: &RuntimeBinding) 
     agent_calls_can_be_retried(binding, false)
 }
 
-pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_external: bool) -> bool {
+/// `after_stop` asks whether a stopped Agent may start over, not whether it changed
+/// nothing: its own tools and calls replayed by their receipt are then acceptable.
+pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, after_stop: bool) -> bool {
     binding.permissions.is_some()
         && binding
             .agent_configuration
             .as_ref()
             .and_then(|agent| agent.integration_lock.as_ref())
             .is_some_and(|lock| {
-                (allow_external || lock.tools.is_empty())
+                (after_stop || lock.tools.is_empty())
                     && lock.domain_tools.is_empty()
                     && lock.platform_tools.iter().all(|tool| {
                         crate::handler_registry::stored_definition_semantics(&tool.data)
-                            .is_some_and(|semantics| semantics.read_only_agent_call)
+                            .is_some_and(|semantics| {
+                                semantics.read_only_agent_call
+                                    || (after_stop && semantics.replayed_by_receipt)
+                            })
                             || crate::platform_tools::inspection_only_tool(&tool.data)
                     })
             })

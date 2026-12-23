@@ -183,15 +183,15 @@ impl Engine {
             {
                 return Ok(ReconciliationFact::ReadOnlyAgentFailed { observation: value });
             }
-            if is_original_agent_turn(resources, &value) {
-                let ledger = one(
-                    self.store.as_ref(),
-                    "step_platform_calls",
-                    &resources.execution.id,
-                )?;
-                if can_restart_interrupted_agent(&session, &value, &ledger, attempt) {
-                    return Ok(ReconciliationFact::InterruptedAgent { observation: value });
-                }
+            let open = one(
+                self.store.as_ref(),
+                "step_platform_calls",
+                &resources.execution.id,
+            )?;
+            if is_original_agent_turn(resources, &value)
+                && can_restart_interrupted_agent(&session, &value, &open, attempt)
+            {
+                return Ok(ReconciliationFact::InterruptedAgent { observation: value });
             }
             return Err(err(
                 "needs_reconciliation",
@@ -199,8 +199,10 @@ impl Engine {
                     "步骤或交付已变化，请刷新后查看当前执行。"
                 } else if !stopped_agent_turn(&session, &value) {
                     "原执行器尚未释放，请在停止后重试。"
-                } else {
+                } else if open.value.as_ref().is_some_and(|calls| *calls != json!([])) {
                     "原工具调用尚未结束，请在工具恢复后重试。"
+                } else {
+                    "这个岗位可以调用有外部影响的工具，平台无法确认中断前是否已经生效。重复核对不会有结果，需要由人核对后重试此步骤。"
                 },
             ));
         }
