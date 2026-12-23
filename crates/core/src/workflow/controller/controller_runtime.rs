@@ -570,18 +570,28 @@ impl Engine {
             if let Some(turn) = turns.first() {
                 require(turns.len() == 1, "经理存在多个活动轮次")?;
                 self.prepare_controller_wakeup_observation(&mut commit, &row.id, turn)?;
-                if turn["status"] == "needs_reconciliation" {
+                let timed_out = turn["started"].as_u64().is_some_and(|t| {
+                    now().saturating_sub(t) > controller.policy.timeout_seconds * 1000
+                });
+                let interrupted = turn["status"] == "needs_reconciliation";
+                let works = !controller.workspace_only
+                    && (controller.root_instance_id.is_some() || controller.planning.is_some());
+                if interrupted && !works {
+                    // A person talks to this manager and decides whether to stop the turn.
                     controller.status = "needs_reconciliation".into();
                     controller.reason = "原经理轮次结果未知，需先停止并核对".into();
-                } else if turn["started"].as_u64().is_some_and(|t| {
-                    now().saturating_sub(t) > controller.policy.timeout_seconds * 1000
-                }) {
+                } else if interrupted || timed_out {
+                    // The Host lost the turn (it was restarted, or the worker died) or gave it
+                    // up. Either way the turn is stopped for good before a successor starts,
+                    // and every call it made keeps its own receipt.
                     controller.status = "failed".into();
-                    controller.reason = "经理轮次超时，已请求停止".into();
-                    if !controller.workspace_only
-                        && (controller.root_instance_id.is_some() || controller.planning.is_some())
-                        && controller.timeout_restarts == 0
-                    {
+                    controller.reason = if interrupted {
+                        "经理轮次中断，结果未知，已请求停止"
+                    } else {
+                        "经理轮次超时，已请求停止"
+                    }
+                    .into();
+                    if works && controller.timeout_restarts == 0 {
                         controller.run_state = "timeout_recovery".into();
                     }
                     self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
@@ -1205,7 +1215,7 @@ impl Engine {
         }
         Ok(())
     }
-    /// Starts the successor turn of a manager that timed out once or whose provider wait
+    /// Starts the successor turn of a manager that was cut off once or whose provider wait
     /// is over. The epoch changes, so late calls of the stopped turn have no authority.
     fn restart_stopped_timed_out_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let run_state = selected
