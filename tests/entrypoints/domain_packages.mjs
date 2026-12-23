@@ -448,6 +448,11 @@ try {
   await openDomain(second, "software-development");
   const softwareNav = (tab) =>
     tab.getByRole("navigation", { name: "软件开发导航" });
+  // Discussion, the catalogs and history are listed once, outside every package.
+  const sharedEntry = (tab, name) =>
+    tab
+      .getByRole("navigation", { name: "工作台导航" })
+      .getByRole("button", { name, exact: true });
   for (const tab of [page, second]) {
     await softwareNav(tab).waitFor();
     await tab.getByRole("heading", { name: "工作总览", exact: true }).waitFor();
@@ -464,11 +469,20 @@ try {
         name,
       );
     }
+    for (const name of ["角色讨论", "流程与规范", "角色与代理", "基础组件", "历史记录"]) {
+      assert.equal(
+        await softwareNav(tab).getByRole("button", { name, exact: true }).count(),
+        0,
+        name,
+      );
+    }
   }
   const analystRole = "software-development.role-analyst";
-  await softwareNav(page)
-    .getByRole("button", { name: "角色讨论", exact: true })
-    .click();
+  await sharedEntry(page, "角色讨论").click();
+  await page
+    .getByLabel("讨论范围", { exact: true })
+    .selectOption({ label: "SD · 不指定项目" });
+  await page.getByLabel("讨论项目", { exact: true }).waitFor();
   await page
     .getByLabel("讨论角色", { exact: true })
     .selectOption(analystRole);
@@ -509,9 +523,6 @@ try {
       .getByRole("button", { name: "开始 / 续用讨论", exact: true })
       .isEnabled(),
   );
-  await softwareNav(page)
-    .getByRole("button", { name: "工作总览", exact: true })
-    .click();
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   await page.getByRole("heading", { name: "领域管理", exact: true }).waitFor();
   const workbenchButton = packageRow(page, "software-development").getByRole("button", { name: "打开", exact: true });
@@ -638,9 +649,7 @@ try {
     ["流程与规范", "Delivery", "Source Branch Publication Receipt"],
     ["流程与规范", "Spec", "PRD Specification"],
   ]) {
-    await softwareNav(page)
-      .getByRole("button", { name: group, exact: true })
-      .click();
+    await sharedEntry(page, group).click();
     await page.getByRole("tab", { name: tab, exact: true }).click();
     await page
       .getByText(name, { exact: false })
@@ -865,9 +874,7 @@ try {
     rpc(page, "query.configuration_index", { domain_epoch: active.epoch - 1 }),
     /domain_epoch_conflict/,
   );
-  await softwareNav(page)
-    .getByRole("button", { name: "基础组件", exact: true })
-    .click();
+  await sharedEntry(page, "基础组件").click();
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
   await page
     .getByRole("button", { name: /Requirements Analysis/ })
@@ -875,15 +882,21 @@ try {
     .click();
   await page.getByLabel("名称", { exact: true }).fill("Software skill draft");
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
-  await page.getByRole("button", { name: "基础组件", exact: true }).click();
-  await page
-    .getByRole("tab", { name: "Internal Tools", exact: true, selected: true })
-    .waitFor();
+  await sharedEntry(page, "基础组件").click();
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
   await page
     .getByRole("heading", { name: "Skill 管理", exact: true })
     .waitFor();
-  assert.equal(await page.getByLabel("名称", { exact: true }).inputValue(), "");
+  // There is one catalog page now: the draft is still there, and the platform's
+  // own entries hold none of the package's.
+  assert.equal(
+    await page.getByLabel("名称", { exact: true }).inputValue(),
+    "Software skill draft",
+  );
+  await page
+    .getByRole("group", { name: "来源" })
+    .getByRole("button", { name: "Core", exact: true })
+    .click();
   assert.equal(
     await page.getByRole("button", { name: /Requirements Analysis/ }).count(),
     0,

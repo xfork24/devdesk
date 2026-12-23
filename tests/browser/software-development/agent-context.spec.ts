@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
 import { softwarePackage } from "../support/artifacts";
 import { workbenchCall, domainDefaults, domainEpoch } from "../support/domain";
+import { openPackageDiscussion, sharedEntry } from "../support/workbench-nav";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
@@ -22,7 +23,7 @@ test("没有项目时可以选择 Agent 并查看完整能力和经验入口", a
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
   await page.reload();
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await openPackageDiscussion(page, "SD · 不指定项目");
   await expect(page.getByLabel("讨论角色", { exact: true })).toBeEnabled();
   await page
     .getByLabel("讨论角色", { exact: true })
@@ -175,7 +176,11 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
   await page.goto(
     `/?tab=discussion&project_id=${encodeURIComponent(current.id)}`,
   );
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await expect(sharedEntry(page, "角色讨论")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await openPackageDiscussion(page, "SD · 本页选择项目");
   await expect(page.getByLabel("讨论角色", { exact: true })).toBeEnabled();
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   await page
@@ -187,6 +192,14 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
   await expect(
     page.getByRole("button", { name: "开始 / 续用讨论", exact: true }),
   ).toBeEnabled();
+  await expect(page.getByLabel("讨论项目", { exact: true })).toHaveValue(
+    current.id,
+  );
+  // Back on the package, it is still on the project the page had chosen.
+  await page
+    .locator("aside.sidebar")
+    .getByRole("button", { name: "software-development", exact: true })
+    .click();
   await expect(page.getByLabel("当前项目", { exact: true })).toHaveValue(
     current.id,
   );
@@ -242,7 +255,7 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
     });
   });
   await page.reload();
-  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await openPackageDiscussion(page, "SD · 不指定项目");
   await page
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");

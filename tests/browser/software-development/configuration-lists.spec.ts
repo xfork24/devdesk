@@ -15,7 +15,7 @@ const architect = {
   capabilityName: "Software Design Capability · DSH · GLM 5.3",
 };
 
-test.describe("隔离的角色目录", () => {
+test.describe("包内旧链接打开的角色目录", () => {
   test.use({ forceDomainIframe: true });
 
   test("在项目中保存领域包 Role 的新修订", async ({ page }) => {
@@ -32,28 +32,20 @@ test.describe("隔离的角色目录", () => {
         project_id: project.id,
       })}`,
     );
-    const frame = page.frameLocator("iframe.domain-sandbox-frame");
-    await frame.getByRole("button", { name: /Requirements Analyst/ }).click();
-    const name = frame.getByLabel("Role 名称", { exact: true });
+    // The roles are on the shared page, scoped to the project the link named.
+    await expect(page).toHaveURL(new RegExp(`catalog_project=${project.id}`));
+    await page.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
+    const name = page.getByLabel("Role 名称", { exact: true });
     await expect(name).toHaveValue("Requirements Analyst");
     await name.fill("Requirements Analyst browser revision");
-    const saveResponse = (confirmed: boolean) =>
-      page.waitForResponse((reply) => {
-        if (!reply.url().endsWith("/rpc")) return false;
-        const request = operationCall(reply.request());
-        return (
-          request?.method === "role.revise" &&
-          request.operator_confirmed === confirmed
-        );
-      });
-    const challenge = saveResponse(false);
-    const response = saveResponse(true);
-    page.once("dialog", (dialog) => dialog.accept());
-    await frame
+    const response = page.waitForResponse(
+      (reply) =>
+        reply.url().endsWith("/rpc") &&
+        operationCall(reply.request())?.method === "role.revise",
+    );
+    await page
       .getByRole("button", { name: "保存 Role 新版本", exact: true })
       .click();
-    const pending = await (await challenge).json();
-    expect(pending.error?.data?.code).toBe("operator_confirmation_required");
     const saved = await (await response).json();
     expect(saved.error, JSON.stringify(saved.error)).toBeUndefined();
     const { records } = await rpc(page, "query.configuration_records", {

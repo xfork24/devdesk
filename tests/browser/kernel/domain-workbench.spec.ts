@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
+import { sharedEntry } from "../support/workbench-nav";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 test.use({
@@ -80,15 +81,15 @@ test("非工程包通过声明装配岗位、项目设置并保留深链", async
   await expect(
     frame.getByText("请先创建项目，或从左侧选择项目。"),
   ).toBeVisible();
-  await nav.getByRole("button", { name: "角色与代理" }).click();
-  const tab = frame.getByRole("tab", { name: "Role", exact: true });
+  await expect(nav.getByRole("button", { name: "角色与代理" })).toHaveCount(0);
+  await expect(nav.getByText("Feature")).toHaveCount(0);
+  await sharedEntry(page, "角色与代理").click();
+  const tab = page.getByRole("tab", { name: "Role", exact: true });
   await tab.click();
-  await expect(
-    frame.getByText("editor", { exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.getByText("editor", { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(tab).toBeVisible();
-  await expect(nav.getByText("Feature")).toHaveCount(0);
+  await expect(page.getByText("editor", { exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -128,14 +129,27 @@ test.describe("平台已备齐", () => {
     await frame.getByRole("tab", { name: "审校登记" }).click();
     const draft = frame.getByLabel("proof / production.print:1");
     await draft.fill("保留的登记草稿");
-    await nav.getByRole("button", { name: "角色与代理" }).click();
+    await nav.getByRole("button", { name: "项目设置" }).click();
     await expect(
-      frame.getByRole("tab", { name: "Role", exact: true }),
+      frame.getByRole("heading", { name: "领域设置" }),
     ).toBeVisible();
     await nav.getByRole("button", { name: "业务总览" }).click();
     await frame.getByRole("tab", { name: "审校登记" }).click();
     await expect(draft).toBeVisible();
     await expect(draft).toHaveValue("保留的登记草稿");
+    await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
+    // Looking up the roles leaves the package; its draft is still there afterwards.
+    await sharedEntry(page, "角色与代理").click();
+    await expect(
+      page.getByRole("tab", { name: "Role", exact: true }),
+    ).toBeVisible();
+    await page
+      .locator("aside.sidebar")
+      .getByRole("button", { name: "production", exact: true })
+      .click();
+    await frame.getByRole("tab", { name: "审校登记" }).click();
+    // Soft, so the rest of the access request is still checked.
+    await expect.soft(draft).toHaveValue("保留的登记草稿", { timeout: 5000 });
     await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
     await page.reload();
     await expect(draft).toBeVisible();

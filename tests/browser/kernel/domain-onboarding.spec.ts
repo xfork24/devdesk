@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../support/kernel";
+import { sharedEntry } from "../support/workbench-nav";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const catalog = (path: string) =>
@@ -276,7 +277,12 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   await expect(frame.getByText(/^收到的委托（/)).toHaveCount(0);
   await expect(frame.getByRole("button", { name: "团队改进" })).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "领域接入导航" });
-  await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
+  const domainEntry = page
+    .locator("aside.sidebar")
+    .getByRole("button", { name: domain_id, exact: true });
+  await expect(nav.getByRole("button", { name: "角色讨论" })).toHaveCount(0);
+  await sharedEntry(page, "角色讨论").click();
+  await page.getByLabel("讨论范围").selectOption({ label: "DO · 建筑施工" });
   await expect(frame.getByRole("heading", { name: "角色讨论" })).toBeVisible();
   await expect(frame.getByLabel("讨论角色")).toBeEnabled();
   await expect(frame.getByLabel("Agent", { exact: true })).toBeEnabled();
@@ -331,7 +337,10 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
     ]),
   );
   await expect(frame.getByRole("alert")).toHaveCount(0);
-  await nav.getByRole("button", { name: "领域接入", exact: true }).click();
+  await domainEntry.click();
+  await expect(
+    nav.getByRole("button", { name: "领域接入", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
     frame.getByRole("button", { name: "业务说明与样例" }),
   ).toHaveCount(0);
@@ -426,10 +435,19 @@ test.describe("接入工作台", () => {
     await page.goto("/?domain=domain-onboarding");
     const frame = page.frameLocator("iframe.domain-sandbox-frame");
     const nav = page.getByRole("navigation", { name: "领域接入导航" });
-    const section = async (name: string) =>
-      nav.getByRole("button", { name, exact: true }).click();
+    // The package keeps its own entries; a shared page is outside it, and going
+    // back to the package is through its own entry in the sidebar.
+    const section = async (name: string) => {
+      if (!(await nav.isVisible()))
+        await page
+          .locator("aside.sidebar")
+          .getByRole("button", { name: "domain-onboarding", exact: true })
+          .click();
+      await nav.getByRole("button", { name, exact: true }).click();
+    };
+    const shared = (name: string) => sharedEntry(page, name).click();
     const tab = async (name: string) =>
-      frame.getByRole("tab", { name, exact: true }).click();
+      page.getByRole("tab", { name, exact: true }).click();
     const shot = async (name: string) => {
       if (process.env.DEVDESK_CAPTURE_INTAKE)
         await page.screenshot({
@@ -455,7 +473,20 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByText("请先创建项目，或从左侧选择项目。"),
     ).toBeVisible();
-    await section("角色讨论");
+    for (const name of [
+      "角色讨论",
+      "流程与规范",
+      "角色与代理",
+      "基础组件",
+      "历史记录",
+    ])
+      await expect(nav.getByRole("button", { name, exact: true })).toHaveCount(
+        0,
+      );
+    await shared("角色讨论");
+    await page
+      .getByLabel("讨论范围")
+      .selectOption({ label: "DO · 不指定项目" });
     await expect(frame.getByLabel("讨论范围")).toHaveValue("global");
     await expect(frame.getByLabel("讨论角色")).toHaveValue(
       "domain-onboarding.role.analyst",
@@ -463,75 +494,80 @@ test.describe("接入工作台", () => {
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
       analyst,
     );
-    await section("角色与代理");
+    await shared("角色与代理");
     await tab("Role");
     await expect(
-      frame.getByText("Domain Business Analyst", { exact: true }).first(),
+      page.getByText("Domain Business Analyst", { exact: true }).first(),
     ).toBeVisible();
     await tab("Agent");
-    await frame
-      .getByRole("button", {
-        name: /^Domain Business Analyst · Pi · GLM 5\.3 Flash v\d+ /,
-      })
+    const analysts = page.locator("section.configuration-group").filter({
+      has: page.getByRole("button", { name: /^Domain Business Analyst\b/ }),
+    });
+    await analysts
+      .getByRole("button", { name: /^Domain Business Analyst\b/ })
+      .click();
+    await analysts
+      .getByRole("button", { name: /^Pi · GLM 5\.3 Flash v\d+ / })
       .click();
     await tab("Capability");
-    await frame
+    await page
       .getByRole("button", {
         name: /^Domain Business Analysis Capability · Pi · GLM 5\.3 Flash v\d+ /,
       })
       .click();
     await expect(
-      frame.locator(`select option:checked[value="${skill}"]`),
+      page.locator(`select option:checked[value="${skill}"]`),
     ).toHaveCount(1);
     await expect(
-      frame.locator(
+      page.locator(
         'select option:checked[value="domain-onboarding.spec.analysis:1"]',
       ),
     ).toHaveCount(1);
     await expect(
-      frame.locator(
+      page.locator(
         'select option:checked[value="builtin-tool-material-process:4"]',
       ),
     ).toHaveCount(1);
     await expect(
-      frame
+      page
         .getByRole("group", { name: "自我改进" })
         .getByRole("checkbox", { name: "Skill" }),
     ).toBeChecked();
     await shot("analyst");
-    await section("流程与规范");
+    await shared("流程与规范");
     await expect(
-      frame.getByRole("button", {
+      page.getByRole("button", {
         name: /^Business Clarification/,
       }),
     ).toBeVisible();
     await expect(
-      frame.getByRole("button", {
+      page.getByRole("button", {
         name: /^Domain Service Onboarding & First-Use Handover/,
       }),
     ).toContainText("包默认入口");
     await shot("flows");
     for (const name of ["Standard", "Delivery", "Spec"]) await tab(name);
-    await section("基础组件");
+    await shared("基础组件");
     for (const name of ["Model", "Harness", "Sandbox"]) {
       await tab(name);
       await expect(
-        frame.locator(".configuration-list button:has(strong)").first(),
+        page.locator(".configuration-list button:has(strong)").first(),
       ).toBeVisible();
     }
     await tab("Internal Tools");
     await tab("Skills");
     await expect(
-      frame
+      page
         .getByText("Business Interview & Requirements Clarification", {
           exact: true,
         })
         .first(),
     ).toBeVisible();
     // 未选择项目时，历史记录和项目设置也有默认页面。
-    await section("历史记录");
+    await shared("历史记录");
+    await expect(page.getByLabel("历史范围")).toHaveValue("");
     await expect(
-      frame.getByRole("button", { name: "查看全局历史" }),
+      page.getByRole("region", { name: "历史记录", exact: true }),
     ).toBeVisible();
     await section("项目设置");
     await expect(
@@ -603,7 +639,10 @@ test.describe("接入工作台", () => {
     ).toHaveCount(0);
     await section("执行与交付");
     await expect(frame.getByLabel("项目工作")).toBeVisible();
-    await section("角色讨论");
+    await shared("角色讨论");
+    await page
+      .getByLabel("讨论范围")
+      .selectOption({ label: "DO · 现场作业记录" });
     await expect(frame.getByLabel("讨论角色")).toHaveValue(
       "domain-onboarding.role.analyst",
     );
@@ -630,10 +669,10 @@ test.describe("接入工作台", () => {
       })
       .click();
     await expect(
-      frame.getByRole("tab", { name: "Skills", exact: true }),
+      page.getByRole("tab", { name: "Skills", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      frame
+      page
         .getByText("Business Interview & Requirements Clarification", {
           exact: true,
         })
@@ -1277,11 +1316,12 @@ for (const missing of [true, false])
         ]) {
           await entry.click();
           await expect(page).toHaveURL(/tab=discussion/);
-          await expect(
-            page
-              .getByRole("navigation", { name: "领域接入导航" })
-              .getByRole("button", { name: "角色讨论" }),
-          ).toHaveAttribute("aria-current", "page");
+          // A step's session stays part of 执行与交付, not of the shared
+          // discussion (docs/plans/shared-catalog-navigation §3.6).
+          await expect(sharedEntry(page, "角色讨论")).not.toHaveAttribute(
+            "aria-current",
+            "page",
+          );
           await expect(
             frame.getByRole("tab", { name: "角色讨论" }),
           ).toHaveCount(0);
@@ -1290,6 +1330,14 @@ for (const missing of [true, false])
           await expect(chat.getByRole("log")).toContainText(
             "本轮确认的访谈结论",
           );
+          // Soft, so the rest of the step's reading is still checked.
+          await expect
+            .soft(
+              page
+                .getByRole("navigation", { name: "领域接入导航" })
+                .getByRole("button", { name: "执行与交付" }),
+            )
+            .toHaveAttribute("aria-current", "page", { timeout: 5000 });
           await expect(
             chat.getByLabel("讨论会话", { exact: true }),
           ).toHaveValue("old-session");

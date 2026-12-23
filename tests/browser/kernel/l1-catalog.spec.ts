@@ -1,5 +1,6 @@
 import { test, expect } from "../support/kernel";
 import { softwarePackage } from "../support/artifacts";
+import { sharedEntry } from "../support/workbench-nav";
 
 test.use({ offlineDocker: true, forceDomainIframe: true });
 test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材料", async ({
@@ -43,7 +44,10 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
   }
   for (const group of capabilities.extensions) {
     await catalog.getByLabel("搜索扩展能力").fill(group.id);
-    const choice = catalog.locator(".configuration-list button").first();
+    // The source filter shares the list, so a record is the button with a title.
+    const choice = catalog
+      .locator(".configuration-list button:has(strong)")
+      .first();
     await expect(choice).toContainText(/[A-Za-z]/);
     await choice.click();
     await expect(catalog.getByRole("article")).toContainText(
@@ -56,7 +60,9 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
     "Merge PDF Documents · pdf_merge",
   );
   await catalog.getByLabel("搜索扩展能力").fill("pdf_merge");
-  await expect(catalog.locator(".configuration-list button")).toHaveCount(1);
+  await expect(
+    catalog.locator(".configuration-list button:has(strong)"),
+  ).toHaveCount(1);
   await catalog.getByRole("button", { name: "刷新能力目录" }).click();
   await expect(
     catalog.getByRole("button", { name: /OCR Recognition/ }),
@@ -65,20 +71,38 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
   await expect(tab).toHaveAttribute("aria-selected", "true");
   expect(calls).toEqual([]);
 });
-test.describe("包内基础组件", () => {
+test.describe("启用领域包后的基础组件", () => {
   test.use({ domainPackages: [softwarePackage] });
-  test("隔离工作台可以读取公共能力，但不隐式获得项目授权", async ({ page }) => {
+  test("包内旧入口打开外层页面读取公共能力，但不隐式获得项目授权", async ({
+    page,
+  }) => {
+    const processed: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/rpc") && request.method() === "POST") {
+        const { method } = request.postDataJSON();
+        if (method === "material.process") processed.push(method);
+      }
+    });
     await page.goto("/?domain=software-development");
-    await page
-      .locator("aside.sidebar .domain-sidebar-children")
-      .getByRole("button", { name: "基础组件", exact: true })
-      .click();
-    const frame = page.frameLocator("iframe.domain-sandbox-frame");
-    await frame.getByRole("tab", { name: "Extended Tools" }).click();
-    await frame.getByRole("button", { name: /OCR Recognition/ }).click();
+    const own = page.locator("aside.sidebar .domain-sidebar-children");
     await expect(
-      frame.getByRole("article", { name: "扩展能力详情" }),
+      own.getByRole("button", { name: "项目设置", exact: true }),
+    ).toBeVisible();
+    await expect(
+      own.getByRole("button", { name: "基础组件", exact: true }),
+    ).toHaveCount(0);
+    await page.goto("/?domain=software-development&tab=components");
+    await expect(page).toHaveURL(/view=core/);
+    await expect(sharedEntry(page, "基础组件")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.getByRole("tab", { name: "Extended Tools" }).click();
+    await page.getByRole("button", { name: /OCR Recognition/ }).click();
+    await expect(
+      page.getByRole("article", { name: "扩展能力详情" }),
     ).toContainText("选定项目后");
+    expect(processed).toEqual([]);
   });
 });
 
