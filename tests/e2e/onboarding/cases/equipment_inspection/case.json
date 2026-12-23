@@ -1,0 +1,12 @@
+{
+  "about": "One photographed form becomes a daily report. New repository, OCR, business state, first order. Every name and value is synthetic.",
+  "projects": { "software": "内部研发", "onboarding": "设备点检接入" },
+  "files": ["inspection-sheet-A.png", "inspection-sheet-H1.png", "inspection-sheet-H2.png"],
+  "input": {
+    "title": "设备点检日报",
+    "intent": "create",
+    "frontend": "workbench",
+    "delivery_modes": ["interactive", "none"],
+    "naming": { "package_title": "设备点检", "service_title": "点检日报" }
+  }
+}

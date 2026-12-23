@@ -16,6 +16,7 @@
 | `tests/entrypoints/lifecycle_contract.py` | 100 次同版本初始化竞争、Host 实例围栏、原回执重放、失败重试及响应丢失恢复；独立临时数据，不代表 100 前端容量验收。 |
 | `tests/fixtures/` / `tests/support/` | 协议样本、固定数据和只编译进测试的接口替身。业务示例不是产品限制。 |
 | [`tests/fixtures/replay/`](fixtures/replay/arch-utilities/README.md) | 历史失败的脱敏回放语料，每份注明复现哪一次失败和期望处理。修复先用它复现，再证明通过。 |
+| [`tests/e2e/onboarding/`](e2e/onboarding/README.md) | 真实模型的端到端验收：从提交接入申请到首单交接，自动记录并按五条标准判定。默认检查只运行它的离线部分。 |
 | `plugins/software-development/runtime/node-reporter.mjs` | 软件开发包的 Node 测试报告器，返回真实分类、错误消息/堆栈/原因链及隔离测试的 stdout/stderr；测试输出始终作为数据封装，不能伪造顶层分类。 |
 
 ## 默认检查

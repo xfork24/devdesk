@@ -17,6 +17,14 @@
     "SB07-19",
     "arch-utilities",
     "施工位置",
-    "双表制表"
+    "双表制表",
+    "点检",
+    "equipment-inspection",
+    "inspection_date",
+    "motor_serial",
+    "pump_serial",
+    "outlet_pressure",
+    "bearing_temp",
+    "Plant Area"
   ]
 }

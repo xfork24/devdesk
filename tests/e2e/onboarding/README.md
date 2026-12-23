@@ -1,0 +1,49 @@
+# 接入与受托研发的端到端验收
+
+一条命令行工具，把一次完整接入（申请、设计、委托研发、构建、验收、上线、首单、交接）当成集成验收用例来跑，并按五条标准自动判定。它会调用真实模型，并在 GitHub 上新建一个私有仓库，所以不进默认检查。默认检查只运行离线部分 `test_acceptance.py`。
+
+由[静默实例第一轮](../../../docs/plans/domain-onboarding-autonomy/REPORT-SILENT-1.md)的脚本整理而来，那一轮的数据是对照基线。
+
+## 跑一轮
+
+前提：Docker、本机 Ollama 与 `glm-ocr:latest`、出厂默认模型的登录、`.env` 里的 GitHub 凭据、`~/.devdesk-e2e/publisher.ed25519.{pem,pub}`（可用 `DEVDESK_E2E_KEYS` 换目录）。画样例要用 macOS 自带字体。以下都用 `.venv/bin/python` 执行。
+
+| 顺序 | 命令 | 作用 |
+|---:|---|---|
+| 1 | `acceptance.py prepare RUN --repository OWNER/NAME --actor-id ID` | 随机生成样例和留验答案，用本机引擎试读，读不全就换一组。仓库必须还不存在 |
+| 2 | `acceptance.py host RUN` | 在当前终端启动这一轮自己的 Host，端口默认 4392 |
+| 3 | `acceptance.py setup RUN` | 建项目、保存出厂配置、登记执行镜像、授权内部服务。可以重复执行 |
+| 4 | `acceptance.py submit RUN` | 提交申请，并列出平台预检缺什么。**从这里开始消耗模型额度** |
+| 5 | `acceptance.py watch RUN` | 只读记录，直到申请结束。中断后可以重新执行 |
+| 6 | `acceptance.py verdict RUN` | 输出判定和与基线的对比。只有没有任何一条“不满足”时退出码为 0 |
+
+`--approval interactive` 走人工审批。计划内的重新部署用 `--planned-restarts N` 声明，其余重启都算人工介入。
+
+`watch` 要从提交起一直开着。流程结束后，平台会把步骤明细打包归档，事后读不到被拒的请求和人工重试。
+
+## 判定规则
+
+规则在 `verdict.py`，只依据记录，不看任何人的总结。
+
+| 标准 | 满足的条件 |
+|---|---|
+| 1 不复发或主管自理 | 流程完成，提交之后没有人工命令，没有计划外重启。交互模式允许审批和答复 |
+| 2 验一次 | 接入侧的复核、构建、验收、上线、发布、交接各只执行一次 |
+| 3 首次成功 | 两个团队的每个步骤都只执行一次 |
+| 4 主管处理事件 | 满足标准 1，且静默时主管没有停下，申请没有等人 |
+| 5 额度恢复后继续 | 等过额度的步骤自己完成。没有遇到额度限制时写“本轮没有证据”，不算满足 |
+
+跨团队是否复用了同一份试运行回执，记录里看不出来，判定会注明。
+
+## 从中途续跑
+
+Host 停止后，`acceptance.py save RUN 名称` 保存整份数据，`acceptance.py restore 名称 新RUN` 另开一份。用来验证后半程的修复，不必重跑几个小时的研发。
+
+- 数据含本机登录信息，只放在被 git 忽略的 `data-acceptance/`，不得提交或外传。
+- 只在研发已合入之后保存。更早的点恢复后，会再次向同一个 GitHub 仓库写入。
+- 恢复的流程沿用当时冻结的技能和规则，只能验证平台代码，不能验证新版技能，也不能证明自主性。
+- 本机已有 `silent-1-after-delivery`：研发交付已签收，实现步骤因额度中断，其后的复核、构建、H2、H3、发布、交接都未执行。领域包升级后，恢复时要重新授权服务绑定。恢复后实际续跑还没有验证过。
+
+## 增加用例
+
+在 `cases/` 下新建目录，放三个文件：`case.json`（项目名、文件、提交字段）、`request.md`（用 `{{样例.字段}}` 引用取值）、`samples.py`（提供 `FIELDS`、`sheets`、`expectations`、`draw`）。业务规则只写在 `request.md`。新用例的业务名词要登记到 `tests/fixtures/acceptance-sample-terms.json`，防止写进通用技能。
