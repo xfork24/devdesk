@@ -107,51 +107,60 @@ pub fn validate_platform_test_permissions(
         writable_paths: vec![],
         read_only_paths: vec![],
     };
-    match compile_permission_profiles(s, lock, Some(scope.clone())) {
-        Err(error) if error.code == "permission_asset_mismatch" => compile_permission_profiles_at(
-            s,
-            lock,
-            Some(scope.clone()),
-            PermissionRelease::BeforeZcodeToolDenylist,
-        )
-        .or_else(|_| {
-            compile_permission_profiles_at(
-                s,
-                lock,
-                Some(scope.clone()),
-                PermissionRelease::BeforeZcodeToolEvents,
-            )
-        })
-        .or_else(|_| {
-            compile_permission_profiles_at(
-                s,
-                lock,
-                Some(scope.clone()),
-                PermissionRelease::BeforeZcodeWriteFix,
-            )
-        })
-        .or_else(|_| {
-            compile_permission_profiles_at(
-                s,
-                lock,
-                Some(scope),
-                PermissionRelease::BeforeDshNetworkFix,
-            )
-        })
-        .map(|_| ()),
-        result => result.map(|_| ()),
+    let current = compile_permission_profiles(s, lock, Some(scope.clone()));
+    let Err(error) = current else {
+        return Ok(());
+    };
+    if error.code != "permission_asset_mismatch" {
+        return Err(error);
     }
+    earlier_releases()
+        .iter()
+        .any(|assets| {
+            compile_permission_profiles_at(
+                s,
+                lock,
+                Some(scope.clone()),
+                PermissionRelease::Shipped(assets),
+            )
+            .is_ok()
+        })
+        .then_some(())
+        .ok_or(error)
 }
+
+/// The digests of one shipped set of guard files, by path.
+type GuardAssets = BTreeMap<String, String>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PermissionRelease {
     V24,
     BatchA,
-    BeforeDshNetworkFix,
-    BeforeZcodeWriteFix,
-    BeforeZcodeToolEvents,
-    BeforeZcodeToolDenylist,
+    /// An earlier set listed in `permissions/backends/releases.json`. Its
+    /// manifest differed from this one in the digests only.
+    Shipped(&'static GuardAssets),
     Current,
+}
+
+/// Every guard set this product shipped since the manifest took its present
+/// form, newest first; the first one is what this build carries.
+fn shipped_releases() -> &'static [GuardAssets] {
+    #[derive(serde::Deserialize)]
+    struct Releases {
+        releases: Vec<GuardAssets>,
+    }
+    static RELEASES: std::sync::OnceLock<Vec<GuardAssets>> = std::sync::OnceLock::new();
+    RELEASES.get_or_init(|| {
+        serde_json::from_str::<Releases>(include_str!(
+            "../../../../permissions/backends/releases.json"
+        ))
+        .expect("the embedded guard releases are checked by a test")
+        .releases
+    })
+}
+
+fn earlier_releases() -> &'static [GuardAssets] {
+    shipped_releases().get(1..).unwrap_or_default()
 }
 
 /// Reissue active bindings from known releases under the current enforcement
@@ -197,10 +206,9 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
             let harness: HarnessDefinition = s.configuration(&target.revision_id)?.decode()?;
             serde_json::from_value(json!(harness.provider)).map_err(storage)?
         };
-        let recognized = saved == &pre_zcode_tool_denylist_permission_contract(&current, provider)
-            || saved == &pre_zcode_tool_events_permission_contract(&current, provider)
-            || saved == &pre_zcode_write_fix_permission_contract(&current, provider)
-            || saved == &pre_dsh_fix_permission_contract(&current, provider)
+        let recognized = earlier_releases()
+            .iter()
+            .any(|assets| saved == &shipped_permission_contract(&current, provider, assets))
             || [PermissionRelease::V24, PermissionRelease::BatchA]
                 .into_iter()
                 .any(|release| {
@@ -222,92 +230,23 @@ pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()
     Ok(())
 }
 
-const DSH_RUNNER: &str = "dsh/bwrap-runner.sh";
-const ORIGINAL_DSH_RUNNER_DIGEST: &str =
-    "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766";
-const ZCODE_BRIDGE_ASSET: &str = "zcode/bridge.mjs";
-const ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST: &str =
-    "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203";
-const ZCODE_BRIDGE_BEFORE_TOOL_EVENTS: &str =
-    "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502";
-const ORIGINAL_ZCODE_BRIDGE_DIGEST: &str =
-    "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e";
-const ZCODE_POLICY_ASSET: &str = "zcode/tool-policy.mjs";
-const ORIGINAL_ZCODE_POLICY_DIGEST: &str =
-    "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82";
-
-fn pre_zcode_tool_denylist_permission_contract(current: &str, provider: HarnessProvider) -> String {
-    earlier_zcode_bridge_contract(current, provider, ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST)
-}
-
-fn pre_zcode_tool_events_permission_contract(current: &str, provider: HarnessProvider) -> String {
-    earlier_zcode_bridge_contract(current, provider, ZCODE_BRIDGE_BEFORE_TOOL_EVENTS)
-}
-
-/// The contract of a release that differed from this one only in the ZCode bridge.
-fn earlier_zcode_bridge_contract(current: &str, provider: HarnessProvider, bridge: &str) -> String {
-    let mut assets = permissions::asset_digests();
-    let current_bridge = assets
-        .insert(ZCODE_BRIDGE_ASSET.into(), bridge.into())
-        .unwrap();
-    let manifest = include_str!("../../../../permissions/backends/manifest.json")
-        .replace(&current_bridge, bridge);
+/// The contract a release with these guard files gave the same target.
+fn shipped_permission_contract(
+    current: &str,
+    provider: HarnessProvider,
+    assets: &GuardAssets,
+) -> String {
+    let manifest = permissions::asset_digests().iter().fold(
+        include_str!("../../../../permissions/backends/manifest.json").to_owned(),
+        |manifest, (path, digest)| match assets.get(path) {
+            Some(earlier) => manifest.replace(digest, earlier),
+            None => manifest,
+        },
+    );
     let backend = current.split_once(':').unwrap().0;
     format!(
         "{backend}:{}",
-        digest_permission_semantics(provider, &assets, &manifest)
-    )
-}
-
-fn pre_zcode_write_fix_permission_contract(current: &str, provider: HarnessProvider) -> String {
-    let mut assets = permissions::asset_digests();
-    let current_bridge = assets
-        .insert(
-            ZCODE_BRIDGE_ASSET.into(),
-            ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
-        )
-        .unwrap();
-    let current_policy = assets
-        .insert(
-            ZCODE_POLICY_ASSET.into(),
-            ORIGINAL_ZCODE_POLICY_DIGEST.into(),
-        )
-        .unwrap();
-    let manifest = include_str!("../../../../permissions/backends/manifest.json")
-        .replace(&current_bridge, ORIGINAL_ZCODE_BRIDGE_DIGEST)
-        .replace(&current_policy, ORIGINAL_ZCODE_POLICY_DIGEST);
-    let backend = current.split_once(':').unwrap().0;
-    format!(
-        "{backend}:{}",
-        digest_permission_semantics(provider, &assets, &manifest)
-    )
-}
-
-fn pre_dsh_fix_permission_contract(current: &str, provider: HarnessProvider) -> String {
-    let mut assets = permissions::asset_digests();
-    let current_runner = assets
-        .insert(DSH_RUNNER.into(), ORIGINAL_DSH_RUNNER_DIGEST.into())
-        .unwrap();
-    let current_bridge = assets
-        .insert(
-            ZCODE_BRIDGE_ASSET.into(),
-            ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
-        )
-        .unwrap();
-    let current_policy = assets
-        .insert(
-            ZCODE_POLICY_ASSET.into(),
-            ORIGINAL_ZCODE_POLICY_DIGEST.into(),
-        )
-        .unwrap();
-    let manifest = include_str!("../../../../permissions/backends/manifest.json")
-        .replace(&current_runner, ORIGINAL_DSH_RUNNER_DIGEST)
-        .replace(&current_bridge, ORIGINAL_ZCODE_BRIDGE_DIGEST)
-        .replace(&current_policy, ORIGINAL_ZCODE_POLICY_DIGEST);
-    let backend = current.split_once(':').unwrap().0;
-    format!(
-        "{backend}:{}",
-        digest_permission_semantics(provider, &assets, &manifest)
+        digest_permission_semantics(provider, assets, &manifest)
     )
 }
 
@@ -319,71 +258,43 @@ pub(crate) fn restore_permission_profiles(
     scope: ExecutionScope,
     assets: Option<&Value>,
 ) -> Result<ExecutionPermissions> {
-    let current = permissions::asset_digests();
-    let mut before_zcode_tool_denylist = current.clone();
-    before_zcode_tool_denylist.insert(
-        ZCODE_BRIDGE_ASSET.into(),
-        ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST.into(),
-    );
-    let mut before_zcode_tool_events = current.clone();
-    before_zcode_tool_events.insert(
-        ZCODE_BRIDGE_ASSET.into(),
-        ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
-    );
-    let mut before_zcode_write = before_zcode_tool_events.clone();
-    before_zcode_write.insert(
-        ZCODE_BRIDGE_ASSET.into(),
-        ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
-    );
-    before_zcode_write.insert(
-        ZCODE_POLICY_ASSET.into(),
-        ORIGINAL_ZCODE_POLICY_DIGEST.into(),
-    );
-    let mut previous = before_zcode_write.clone();
-    previous.insert(DSH_RUNNER.into(), ORIGINAL_DSH_RUNNER_DIGEST.into());
-    let batch_b: BTreeMap<_, _> = previous
-        .iter()
-        .filter(|(name, _)| !name.starts_with("zcode/"))
-        .map(|(name, digest)| (name.clone(), digest.clone()))
-        .collect();
-    let (release, assets) = if assets.is_some_and(|assets| *assets == json!(current)) {
-        (PermissionRelease::Current, current)
-    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_tool_denylist)) {
-        (
-            PermissionRelease::BeforeZcodeToolDenylist,
-            before_zcode_tool_denylist,
-        )
-    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_tool_events)) {
-        (
-            PermissionRelease::BeforeZcodeToolEvents,
-            before_zcode_tool_events,
-        )
-    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_write)) {
-        (PermissionRelease::BeforeZcodeWriteFix, before_zcode_write)
-    } else if assets.is_some_and(|assets| *assets == json!(previous)) {
-        (PermissionRelease::BeforeDshNetworkFix, previous)
-    } else if assets.is_some_and(|assets| *assets == json!(batch_b)) {
-        (PermissionRelease::BeforeDshNetworkFix, batch_b)
-    } else {
-        let v24 = v24_asset_digests();
-        if assets.is_none_or(|assets| *assets == json!(v24)) {
-            (PermissionRelease::V24, v24)
-        } else {
-            let mut batch_a = v24;
-            batch_a.insert(
-                "pi/tool-policy.js".into(),
-                "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc".into(),
-            );
-            require(
-                assets.is_some_and(|assets| *assets == json!(batch_a)),
-                "冻结权限资产版本无法还原",
-            )?;
-            (PermissionRelease::BatchA, batch_a)
-        }
-    };
+    let (release, assets) = frozen_release(assets)?;
     let mut compiled = compile_permission_profiles_at(s, lock, Some(scope), release)?;
     compiled.enforcement.asset_digests = assets;
     Ok(compiled)
+}
+
+/// The release a frozen grant was made under, and the guard set it recorded.
+fn frozen_release(assets: Option<&Value>) -> Result<(PermissionRelease, GuardAssets)> {
+    let is = |known: &GuardAssets| assets.is_some_and(|assets| *assets == json!(known));
+    let current = permissions::asset_digests();
+    if is(&current) {
+        return Ok((PermissionRelease::Current, current));
+    }
+    for shipped in earlier_releases() {
+        // The oldest of them was also shipped before the ZCode guards existed.
+        let without_zcode: GuardAssets = shipped
+            .iter()
+            .filter(|(name, _)| !name.starts_with("zcode/"))
+            .map(|(name, digest)| (name.clone(), digest.clone()))
+            .collect();
+        for recorded in [shipped, &without_zcode] {
+            if is(recorded) {
+                return Ok((PermissionRelease::Shipped(shipped), recorded.clone()));
+            }
+        }
+    }
+    let v24 = v24_asset_digests();
+    if assets.is_none() || is(&v24) {
+        return Ok((PermissionRelease::V24, v24));
+    }
+    let mut batch_a = v24;
+    batch_a.insert(
+        "pi/tool-policy.js".into(),
+        "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc".into(),
+    );
+    require(is(&batch_a), "冻结权限资产版本无法还原")?;
+    Ok((PermissionRelease::BatchA, batch_a))
 }
 
 fn v24_asset_digests() -> BTreeMap<String, String> {
@@ -396,7 +307,10 @@ fn v24_asset_digests() -> BTreeMap<String, String> {
             "docker/seccomp/nested-v1.json",
             "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
         ),
-        (DSH_RUNNER, ORIGINAL_DSH_RUNNER_DIGEST),
+        (
+            "dsh/bwrap-runner.sh",
+            "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766",
+        ),
         (
             "dsh/tool-policy.mjs",
             "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
@@ -465,34 +379,13 @@ fn compile_permission_profiles_at(
             format!("direct-profile:{}", bound.binding.target.content_hash)
         } else if release == PermissionRelease::Current {
             current
-        } else if release == PermissionRelease::BeforeZcodeToolDenylist {
+        } else if let PermissionRelease::Shipped(assets) = release {
             let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
                 HarnessProvider::Codex
             } else {
                 provider
             };
-            pre_zcode_tool_denylist_permission_contract(&current, contract_provider)
-        } else if release == PermissionRelease::BeforeZcodeToolEvents {
-            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
-                HarnessProvider::Codex
-            } else {
-                provider
-            };
-            pre_zcode_tool_events_permission_contract(&current, contract_provider)
-        } else if release == PermissionRelease::BeforeZcodeWriteFix {
-            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
-                HarnessProvider::Codex
-            } else {
-                provider
-            };
-            pre_zcode_write_fix_permission_contract(&current, contract_provider)
-        } else if release == PermissionRelease::BeforeDshNetworkFix {
-            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
-                HarnessProvider::Codex
-            } else {
-                provider
-            };
-            pre_dsh_fix_permission_contract(&current, contract_provider)
+            shipped_permission_contract(&current, contract_provider, assets)
         } else {
             historical_permission_contract(release, provider, bound.binding.target.kind)?.to_owned()
         };
@@ -1094,24 +987,28 @@ mod contract_tests {
         assert!(restore_permission_profiles(&state, &lock, scope, Some(&json!(assets))).is_err());
     }
 
+    /// A frozen run is read through the guard set it recorded. Whoever changes
+    /// a guard adds the new set on top and leaves the old ones in place.
     #[test]
-    fn zcode_bridge_upgrades_refresh_active_bindings_and_read_old_snapshots() {
-        type Earlier = fn(&str, HarnessProvider) -> String;
-        for (contract, bridge) in [
-            (
-                pre_zcode_tool_denylist_permission_contract as Earlier,
-                ZCODE_BRIDGE_BEFORE_TOOL_DENYLIST,
-            ),
-            (
-                pre_zcode_tool_events_permission_contract,
-                ZCODE_BRIDGE_BEFORE_TOOL_EVENTS,
-            ),
-        ] {
-            zcode_bridge_upgrade(contract, bridge);
+    fn the_guards_of_this_build_are_the_newest_listed_release() {
+        assert_eq!(
+            shipped_releases()[0],
+            permissions::asset_digests(),
+            "a guard file changed: add its set as the first entry of permissions/backends/releases.json and keep the rest"
+        );
+        let distinct: std::collections::BTreeSet<_> = shipped_releases().iter().collect();
+        assert_eq!(distinct.len(), shipped_releases().len());
+    }
+
+    #[test]
+    fn guard_upgrades_refresh_active_bindings_and_read_old_snapshots() {
+        assert!(!earlier_releases().is_empty());
+        for assets in earlier_releases() {
+            guard_upgrade(assets);
         }
     }
 
-    fn zcode_bridge_upgrade(earlier: fn(&str, HarnessProvider) -> String, bridge: &str) {
+    fn guard_upgrade(assets: &GuardAssets) {
         factory_bundle::initialize().unwrap();
         let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
@@ -1136,7 +1033,7 @@ mod contract_tests {
                 "target":target,
                 "expected_revision":0,
                 "permission_revision_id":profile,
-                "enforcement_contract":earlier(&contract, provider),
+                "enforcement_contract":shipped_permission_contract(&contract, provider, assets),
             })
         });
         devdesk_core::apply_permission_bindings(&mut state, &changes).unwrap();
@@ -1152,11 +1049,9 @@ mod contract_tests {
             writable_paths: vec![],
             read_only_paths: vec![],
         };
-        let mut old_assets = permissions::asset_digests();
-        old_assets.insert(ZCODE_BRIDGE_ASSET.into(), bridge.into());
         let restored =
-            restore_permission_profiles(&state, &lock, scope, Some(&json!(old_assets))).unwrap();
-        assert_eq!(restored.enforcement.asset_digests, old_assets);
+            restore_permission_profiles(&state, &lock, scope, Some(&json!(assets))).unwrap();
+        assert_eq!(&restored.enforcement.asset_digests, assets);
         assert_eq!(restored.binding_lock.as_ref(), Some(&lock));
         validate_platform_test_permissions(&state, &lock).unwrap();
         assert!(compile_permission_profiles(&state, &lock, None).is_err());
@@ -1201,8 +1096,11 @@ mod contract_tests {
         for bound in [&mut lock.harness, &mut lock.sandbox] {
             let current = permission_contract(&state, &bound.binding.target).unwrap();
             bound.binding_revision_id = format!("before-dsh-fix:{}", bound.profile.id);
-            bound.binding.enforcement_contract =
-                pre_dsh_fix_permission_contract(&current, HarnessProvider::Codex);
+            bound.binding.enforcement_contract = shipped_permission_contract(
+                &current,
+                HarnessProvider::Codex,
+                earlier_releases().last().unwrap(),
+            );
             bound.binding_hash = content_digest(&References::new(), &json!(bound.binding));
         }
         validate_platform_test_permissions(&state, &lock).unwrap();
