@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import {
   agentsText, addService, addShared, initPackage, managedProblems, templateRecord, TEMPLATE_DIR, upgradeTemplate,
 } from "../lib/template.mjs";
@@ -18,11 +18,14 @@ test("SDK 模板目录里的记录和 AGENTS.md 与模板、规则一致", () =>
   assert.equal(readFileSync(path.join(TEMPLATE_DIR, "AGENTS.md"), "utf8"), agentsText());
 });
 
-// 编写技能 v13 带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
-test("软件开发包编写技能 v13 的规则区块与 SDK 规则一致", () => {
-  const skill = new URL("../../../plugins/software-development/catalog/skills/domain-package-authoring-v13.md", import.meta.url);
-  if (!existsSync(skill)) return;
-  assert.ok(blockIsCurrent(readFileSync(skill, "utf8")), "运行 devdesk-domain rules --write 刷新技能里的规则区块");
+// 最新一版编写技能带一份规则区块；规则改了而技能没刷新，就会和 SDK 的 check 各说各话。
+test("软件开发包最新编写技能的规则区块与 SDK 规则一致", () => {
+  const skills = new URL("../../../plugins/software-development/catalog/skills/", import.meta.url);
+  if (!existsSync(skills)) return;
+  const revision = (name) => Number(/^domain-package-authoring-v(\d+)\.md$/.exec(name)?.[1] ?? 0);
+  const newest = readdirSync(skills).sort((a, b) => revision(b) - revision(a))[0];
+  assert.ok(revision(newest) > 0);
+  assert.ok(blockIsCurrent(readFileSync(new URL(newest, skills), "utf8")), `${newest}：运行 devdesk-domain rules --write 刷新技能里的规则区块`);
 });
 
 test("init、add-shared、add-service 生成的包能直接运行，托管文件改动会被发现", async () => {

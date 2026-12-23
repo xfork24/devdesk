@@ -11,8 +11,20 @@ sys.path.insert(
 )
 from inputs import Invalid, digest
 from service_trial import (
-    ServiceClient, keeps_state, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
+    ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
 )
+
+
+class RefusedStepTests(unittest.TestCase):
+    def test_a_refused_step_names_the_receipt_fields_the_handler_was_given(self):
+        row = {"status": "failed", "error": {
+            "code": "domain_handler_rejected", "message": "no size", "step": 1,
+            "receipt_outline": {"size": ["number", "number"], "format": "text"},
+        }}
+        text = outcome(row, {"kind": "positive"})
+        self.assertIn('"size": ["number", "number"]', text)
+        del row["error"]["receipt_outline"]
+        self.assertNotIn("回执", outcome(row, {"kind": "positive"}))
 
 
 class FormFrameTests(unittest.TestCase):

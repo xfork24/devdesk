@@ -143,7 +143,7 @@
 
 以下区块由 `devdesk-domain rules --write` 生成，勿手改。
 
-<!-- devdesk-rules sha256=260cceed5d6c -->
+<!-- devdesk-rules sha256=27c9e27a566a -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -194,11 +194,19 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
+- `receipt` 是上一步 effect 的结果，按下面的字段读取，不要猜字段名。生成文件的操作另有 `output.file_id`：
+  - `image_info`、`image_transform`：图片像素尺寸在 `size`，是 `[宽, 高]` 数组，已按方向校正。没有 `width`、`height`。
+  - `recognize`：`materials[i].regions[j]` 含 `key`、`text`、`confidence`（可为 null）、`candidates`。图片尺寸在 `materials[i].image.size`。
+  - `pdf_read`：`pages[]`（`page`、`text`、`partial`）、`page_count`、`next_page`（读完为 null）。`pdf_render`、`pdf_merge` 有 `page_count`。
+  - `sheet_read`：`rows[行][列]` 含 `address` 和 `data`（`type`、`value`），未读完时 `next_row` 为下一行。`word_read`：`blocks`、`next_offset`。`sheet_write`、`word_write` 只需读 `output.file_id`。
+  - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。
+  - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
 ## 4. 测试
 
 - 每个服务至少有 `fixtures/` 里的一个正例和一个反例。`tests/package.test.mjs`（托管文件）会用 SDK 的测试夹具逐个回放，源码和链接后的单文件各跑一遍。
+- 夹具的 `receipts` 按第 3 节的真实字段写，可以只写用到的字段。写了平台不会返回的字段，测试会直接报错。
 - 需要更细的断言时，在 `services/<服务短名>/tests/` 里写 `node:test` 测试，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`，不要自己写一个“假 Host”。
 - 交付前运行 `devdesk-domain ci .`：依次 check、test、build，并打印每个服务的契约摘要和代码摘要。
 

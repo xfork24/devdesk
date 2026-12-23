@@ -111,6 +111,31 @@ fn step_failure(error: &Error, step: &Value) -> Value {
     detail
 }
 
+/// The fields and types of the receipt a refusing handler was given, without a
+/// single value. A developer whose own tests used an invented receipt sees here
+/// what the platform really returns.
+fn receipt_outline(receipt: &Value, depth: usize) -> Value {
+    match receipt {
+        Value::Object(_) | Value::Array(_) if depth == 0 => json!("…"),
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(key, value)| (key.clone(), receipt_outline(value, depth - 1)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        Value::Array(items) => match items.first() {
+            Some(first) if items.iter().all(Value::is_number) => {
+                json!(vec![receipt_outline(first, 0); items.len().min(4)])
+            }
+            Some(first) => json!([receipt_outline(first, depth - 1)]),
+            None => json!([]),
+        },
+        Value::String(_) => json!("text"),
+        Value::Number(_) => json!("number"),
+        Value::Bool(_) => json!("boolean"),
+        Value::Null => Value::Null,
+    }
+}
+
 fn public_step_error(error: &Error) -> String {
     let refusal = error.code == "domain_handler_rejected"
         && error.context.iter().any(|item| {
@@ -143,6 +168,20 @@ fn expose_explicit_handler_refusals_but_not_runtime_errors() {
     assert_ne!(public_step_error(&refusal("handler_failed")), "请求被拒绝");
     let internal = err("domain_worker_failed", "internal detail");
     assert!(!public_step_error(&internal).contains("internal detail"));
+}
+
+#[test]
+fn a_refused_receipt_is_told_by_its_fields_and_never_by_its_values() {
+    let receipt = json!({"size":[1200,1600],"format":"png","materials":[
+        {"regions":[{"key":"k","text":"SECRET","confidence":null}]},{"regions":[]}]});
+    let outline = receipt_outline(&receipt, 5);
+    assert_eq!(
+        outline,
+        json!({"size":["number","number"],"format":"text","materials":[
+            {"regions":[{"key":"text","text":"text","confidence":null}]}]})
+    );
+    assert!(!outline.to_string().contains("SECRET"));
+    assert_eq!(receipt_outline(&receipt, 1)["materials"], json!("…"));
 }
 
 #[test]
@@ -335,7 +374,14 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 } else {
                     current["status"] = json!("failed");
                 }
-                let detail = step_failure(&e, &r["step"]);
+                let mut detail = step_failure(&e, &r["step"]);
+                // Only the disposable trial Host tells it, as with trial_materials.
+                if r["receipt"].is_object()
+                    && e.code == "domain_handler_rejected"
+                    && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
+                {
+                    detail["receipt_outline"] = receipt_outline(&r["receipt"], 6);
+                }
                 current["error"] = detail.clone();
                 if current["status"] == "failed"
                     && (calls::edges(&current).next().is_some()

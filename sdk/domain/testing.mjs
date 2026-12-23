@@ -14,6 +14,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleServices, mergeServices } from "./lib/layout.mjs";
+import { receiptProblems } from "./lib/material-receipts.mjs";
 
 // Host 认识的 effect 种类（crates/host/src/services/runner.rs 的 advance）。
 export const EFFECT_KINDS = [
@@ -148,7 +149,7 @@ export async function stepService(service, request) {
 }
 
 // 从空状态开始逐步运行：每个非终止 effect 之后取下一个回执。回执用完或遇到 complete/fail/
-// 拒绝时停止。返回每一步和最后一步。
+// 拒绝时停止。返回每一步和最后一步。材料回执须是平台真实的格式，编造的字段会报错。
 export async function runService(service, { receipts = [], ...request }) {
   const steps = [];
   let state = null;
@@ -160,6 +161,8 @@ export async function runService(service, { receipts = [], ...request }) {
     if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
     state = next.state ?? null;
     receipt = queue.shift();
+    const problems = receiptProblems(next.effect, receipt);
+    if (problems.length) throw new Error(`第 ${index + 1} 步 ${next.effect.operation} 的夹具回执与平台不符：${problems.join("；")}`);
   }
   return { steps, last: steps.at(-1) };
 }

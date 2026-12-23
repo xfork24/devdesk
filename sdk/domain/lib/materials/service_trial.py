@@ -73,6 +73,9 @@ def outcome(row, sample):
         parts.append("错误码 " + str(error["code"]))
     if error.get("step"):
         parts.append("出错步骤 " + str(error["step"]))
+    if error.get("receipt_outline"):
+        fields = json.dumps(error["receipt_outline"], ensure_ascii=False)
+        parts.append("处理器当时收到的回执字段（只列类型） " + fields[:1500])
     if row.get("status") == "completed" and not isinstance(row.get("result"), dict):
         parts.append("result 不是对象")
     return "；".join(parts)
