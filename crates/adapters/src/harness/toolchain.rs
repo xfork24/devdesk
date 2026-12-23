@@ -56,6 +56,7 @@ fn fixture_modules(root: &Path) -> Result<Vec<TestModule>> {
         "lib/bundle.mjs",
         "lib/material-operations.mjs",
         "lib/material-receipts.mjs",
+        "lib/receipt-shapes.json",
     ] {
         let source = fs::canonicalize(root.join(name)).map_err(storage)?;
         require(source.starts_with(&root), "无效的 SDK 测试模块")?;
@@ -223,9 +224,9 @@ mod tests {
             .iter()
             .map(|m| m.target.strip_prefix(TEST_SDK).unwrap())
             .collect();
-        assert_eq!(targets.len(), 7);
+        assert_eq!(targets.len(), 8);
         assert_eq!(targets[0], "/testing.mjs");
-        assert_eq!(targets[6], "/schemas/service-acceptance-rules.json");
+        assert_eq!(targets[7], "/schemas/service-acceptance-rules.json");
         assert!(modules.iter().all(|m| m.sha256.len() == 64));
         // What is mounted is enough: the runner loads from these files alone.
         let copy = tempfile::tempdir().unwrap();

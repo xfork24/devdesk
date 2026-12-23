@@ -168,6 +168,11 @@ impl Site {
         .unwrap();
         DomainPackages::validate_service(&schema, receipt)
             .unwrap_or_else(|e| panic!("{}: {receipt}", e.message));
+        let always = ["passed", "message", "items"];
+        assert_eq!(
+            crate::services::misfits("business", "status domain.preflight", receipt, &always),
+            Vec::<String>::new()
+        );
     }
 }
 

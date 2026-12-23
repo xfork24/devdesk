@@ -1,0 +1,55 @@
+{
+  "about": "每个 effect 之后处理器收到的 receipt。lib/material-receipts.mjs 按它核对测试夹具，Host 的测试用同一份核对平台真实返回的回执。写法：text、number、boolean、object、any，末尾加 ? 表示可为 null；[x] 是 x 的数组；[a, b] 是定长数组；对象列出平台会返回的全部字段，$open 表示还会带有别的字段；#名称 引用 parts 里的一项。",
+  "parts": {
+    "file": {"file_id": "text", "project_id": "text", "material_id": "text", "revision": "number", "name": "text", "media_type": "text", "purpose": "text", "size": "number", "sha256": "text"},
+    "delivered": {"file_id": "text", "kind": "text", "revision": "number", "name": "text", "media_type": "text", "size": "number", "sha256": "text"},
+    "image": {"format": "text", "frames": "number", "frame": "number", "raw_size": ["number", "number"], "orientation": "number", "size": ["number", "number"]}
+  },
+  "effects": {
+    "file": "#file",
+    "continue": "null",
+    "interaction": {"interaction_id": "text", "revision": "number", "action": "text", "subject": "text", "role": "text", "sha256": "text?", "file_id": "text?", "at": "number", "prompt_digest": "text", "answer_digest": "text", "assurance": "text", "issuer": "text", "evidence_digest": "text", "downstream_digest": "text", "answer": "any", "files": ["#file"], "question_id": "any", "closed": "boolean", "status": "text"},
+    "call": {"call_key": "text", "call_revision": "number", "status": "text", "revision": "number", "report_digest": "text?", "progress": "any", "interaction": "any", "result": "any", "error_code": "text?", "files": ["#delivered"]}
+  },
+  "business": {
+    "intake": {"entity_id": "text", "revision": "number"},
+    "track": {"entity_id": "text", "revision": "number"},
+    "start": {"execution_id": "text?", "entity_id": "text", "planning": "any"},
+    "status domain.preflight": {"schema_version": "number", "id": "text", "command_id": "text", "project_id": "text", "service": "text", "service_version": "number", "submitted_sha256": "text", "checked_at": "number", "passed": "boolean", "message": "text", "items": ["any"]},
+    "status query.domain.extension_targets": {"id": "text", "digest": "text", "version": "text", "active": "boolean", "signature": "text", "source": "any", "businesses": ["any"], "services": ["any"], "catalog": ["any"], "default_workflow": "any", "default_standard": "any"},
+    "status query.workflow_instance": {"status": "text", "delivery": "any", "approval_digest": "text", "output_digest": "text"},
+    "state_get": {"key": "text", "revision": "number", "data": "object?"},
+    "state_put": {"key": "text", "revision": "number", "conflict": "boolean"}
+  },
+  "workflow": {
+    "delegate": {"entity_id": "text"},
+    "delegate_start": {"execution_id": "text"},
+    "respond": {"answered": "boolean"},
+    "decide": {"applied": "boolean", "closed": "boolean"},
+    "rework": {"applied": "boolean"},
+    "tickets": {"items": ["any"]},
+    "notify": {"sent": "boolean", "reason": "text"},
+    "authorize": {"applied": "boolean"}
+  },
+  "material": {
+    "image_info": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "format": "text", "frames": "number", "frame": "number", "raw_size": ["number", "number"], "orientation": "number", "size": ["number", "number"]},
+    "image_transform": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sha256": "text", "verified": "boolean", "output": "#file", "format": "text", "frames": "number", "frame": "number", "raw_size": ["number", "number"], "orientation": "number", "size": ["number", "number"], "output_size": ["number", "number"], "to_oriented_pixels": ["any"]},
+    "pdf_read": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "pages": [{"page": "number", "text": "text", "partial": "boolean", "scan": "any", "additional_words": ["any"]}], "page_count": "number", "next_page": "number?"},
+    "pdf_render": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sha256": "text", "verified": "boolean", "output": "#file", "page": "number", "page_count": "number", "raster_size": ["number", "number"], "output_size": ["number", "number"], "to_oriented_pixels": ["any"]},
+    "pdf_merge": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sha256": "text", "verified": "boolean", "output": "#file", "page_count": "number"},
+    "word_read": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "blocks": ["any"], "next_offset": "number?"},
+    "word_write": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sha256": "text", "verified": "boolean", "output": "#file", "replacements": "any", "block_count": "number"},
+    "sheet_read": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sheets": ["text"], "sheet": "text", "rows": [[{"address": "text", "data": "any", "number_format": "text", "style": "any", "cached": "any"}]], "merges": ["text"], "next_row": "number?"},
+    "sheet_write": {"command_id": "text", "sources": [{"name": "text", "sha256": "text"}], "sha256": "text", "verified": "boolean", "output": "#file", "sheets": ["text"], "written": "number", "changes": [{"sheet": "text", "address": "text", "before": "any", "after": "any"}], "partial": "boolean", "recalculated": "boolean"},
+    "recognize": {"command_id": "text", "materials": [{"name": "text", "sha256": "text", "material_id": "text", "revision": "any", "page": "number", "image": "#image", "engine": "text?", "error": "text", "attempts": ["any"], "regions": [{"key": "text", "rect": ["any"], "text": "text", "confidence": "number?", "confidence_source": "text", "engine": "text", "request_id": "text", "disagreement": "boolean", "candidates": ["any"], "$open": true}]}], "usage": "any", "profile": "text", "policy_revision": "text", "batch_id": "text", "$open": true},
+    "inspect": {"command_id": "text", "materials": [{"name": "text", "sha256": "text", "$open": true}]},
+    "preview": {"command_id": "text", "plan_digest": "text", "day": "text", "sources": ["any"], "row_count": "number", "samples": ["any"], "partial": "boolean", "projection_digest": "text"},
+    "render": {"command_id": "text", "plan_digest": "text", "day": "text", "sources": ["any"], "row_count": "number", "samples": ["any"], "partial": "boolean", "projection_digest": "text", "sha256": "text", "verified": "boolean", "output": "#file"},
+    "layout": {"command_id": "text", "sha256": "text", "image": "#image", "rotation": "number", "matched": "boolean", "regions": ["any"], "matches": ["any"], "issue": "text", "template": "text", "mode": "text", "quad": ["any"], "to_oriented": ["any"], "reference": ["any"], "ocr_command": "text"},
+    "extract": {"command_id": "text", "sha256": "text", "issues": ["any"], "rows": ["any"], "fields": "object", "partial": "boolean", "needs_review": "boolean", "row_count": "number", "next_offset": "number?", "page_count": "number", "next_page": "number?", "pages": ["any"]},
+    "workbook": {"command_id": "text", "sha256": "text", "sheets": [{"name": "text", "rows": "number"}], "verified": "boolean", "output": "#file"},
+    "workbook_read": {"command_id": "text", "name": "text", "sha256": "text", "sheets": ["text"], "sheet": "text", "first_row": "number", "first_column": "number", "used_rows": "number", "used_columns": "number", "rows": ["any"]},
+    "ocr_options": {"command_id": "text", "profiles": ["any"], "default_profile": "text", "policy_revision": "text", "material_version": "number", "report_versions": ["number"], "calibration_version": "any"},
+    "document_capabilities": {"command_id": "text", "ocr": "object", "operations": ["text"], "image": "object", "pdf": "object", "office": ["text"], "limits": "object", "material_version": "number", "report_versions": ["number"], "calibration_version": "any"}
+  }
+}

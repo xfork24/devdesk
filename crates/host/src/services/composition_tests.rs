@@ -362,6 +362,18 @@ fn a_countersigned_request_completes_only_when_distinct_subjects_have_signed() -
         assert!(r["interaction"].is_null());
         assert_eq!(r["decisions"].as_array().unwrap().len(), 2);
         assert_eq!(r["receipt"]["action"], "approve");
+        let always = [
+            "interaction_id",
+            "action",
+            "answer",
+            "files",
+            "role",
+            "subject",
+        ];
+        assert_eq!(
+            receipts::misfits("effects", "interaction", &r["receipt"], &always),
+            Vec::<String>::new()
+        );
         Ok(())
     })
 }

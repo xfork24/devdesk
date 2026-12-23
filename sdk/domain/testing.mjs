@@ -151,7 +151,7 @@ export async function stepService(service, request) {
 }
 
 // 从空状态开始逐步运行：每个非终止 effect 之后取下一个回执。回执用完或遇到 complete/fail/
-// 拒绝时停止。返回每一步和最后一步。材料回执须是平台真实的格式，编造的字段会报错。
+// 拒绝时停止。返回每一步和最后一步。每一步的回执都须是平台真实的格式，编造的字段会报错。
 export async function runService(service, { receipts = [], ...request }) {
   const steps = [];
   let state = null;
@@ -162,9 +162,10 @@ export async function runService(service, { receipts = [], ...request }) {
     steps.push(next);
     if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
     state = next.state ?? null;
+    const previous = receipt;
     receipt = queue.shift();
-    const problems = receiptProblems(next.effect, receipt);
-    if (problems.length) throw new Error(`第 ${index + 1} 步 ${next.effect.operation} 的夹具回执与平台不符：${problems.join("；")}`);
+    const problems = receiptProblems(next.effect, receipt, service.contract, previous);
+    if (problems.length) throw new Error(`第 ${index + 1} 步 ${next.effect.operation ?? next.effect.kind} 的夹具回执与平台不符：${problems.join("；")}`);
   }
   return { steps, last: steps.at(-1) };
 }
