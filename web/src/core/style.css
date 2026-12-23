@@ -1714,6 +1714,13 @@ pre {
   margin: var(--devdesk-space-5) 16px 8px 0;
 }
 /* Flex rows own their spacing. An inline field's bottom margin offsets its neighbors. */
+:root
+  :is(.form-grid, .integration-fields)
+  > label:has(
+    > :is(select, input:not([type="checkbox"], [type="radio"], [type="file"]))
+  ) {
+  margin: 0;
+}
 :root .actions > label:has(> :is(input, select)) {
   margin: 0;
 }

@@ -219,7 +219,7 @@ test("已有的历史规范修订可以通过链接查看且项目草稿继续�
     standard
       .getByLabel("查看 Standard", { exact: true })
       .locator("option:checked"),
-  ).toHaveText("历史规范回归 · v1 · 项目");
+  ).toHaveText("历史规范回归 · v1 · 项目 · Custom");
   await expect(standard.getByRole("alert")).toHaveCount(0);
   await page.goto(`/?tab=projects&project_id=${project.id}`);
   const panel = page.getByRole("region", { name: "项目配置" });

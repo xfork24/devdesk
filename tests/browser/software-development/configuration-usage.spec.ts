@@ -548,7 +548,10 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
       row.data.implementation === "domain",
   );
   expect(internalTools.length).toBeGreaterThan(0);
-  await expect(toolList.getByRole("button")).toHaveCount(internalTools.length);
+  // The source filter above the entries has buttons of its own.
+  await expect(toolList.locator("button:has(strong)")).toHaveCount(
+    internalTools.length,
+  );
   const detail = internal.getByRole("article", { name: "内部工具详情" });
   await expect(detail.locator("code").first()).toHaveText("spec.lint");
   const [listBox, detailBox] = await Promise.all([

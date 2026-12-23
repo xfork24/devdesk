@@ -13,7 +13,7 @@ import { abbreviations } from "../kit/catalog-source";
 import { deferPage } from "../sdk/deferred-page";
 import { RuntimePreparationStatus } from "../kit/RuntimePreparationStatus";
 import type { DomainRoute } from "../sdk/context";
-import type { Row } from "../sdk/rpc-types";
+import type { Request, Row } from "../sdk/rpc-types";
 import { readCatalogPages } from "../sdk/catalog-pages";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import { CoreDiscussion } from "./CoreDiscussion";
@@ -157,6 +157,14 @@ function CatalogPages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [epochs, projectId, owner, attempt, refreshDomains],
   );
+  // A configuration change committed anywhere replaces the request, so every list reads
+  // again; the catalog itself stays and keeps what it knows about each entry's owner.
+  const version = JSON.stringify(data.catalog_version);
+  const catalogRequest = useMemo<Request>(
+    () => (method, params, options) => catalog.request(method, params, options),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog, version],
+  );
   // A new request has read nothing yet, so it has nothing to report.
   useEffect(() => setFailed([]), [catalog]);
   const titles = useRef(projects);
@@ -172,7 +180,7 @@ function CatalogPages({
   );
   const scope = useMemo(
     () => ({
-      request: catalog.request,
+      request: catalogRequest,
       projectId,
       storageNamespace: "core",
       navigateConfiguration: (href: string) => {
@@ -182,7 +190,7 @@ function CatalogPages({
         setLinked((n) => n + 1);
       },
     }),
-    [catalog, projectId, route],
+    [catalogRequest, projectId, route],
   );
   const selected = project
     ? { id: project.id, title: project.title }
@@ -235,14 +243,14 @@ function CatalogPages({
             <div key={`${epochs}:${projectId ?? ""}:${attempt}:${linked}`}>
               {page === "actors" ? (
                 <AgentCatalog
-                  request={catalog.request}
+                  request={catalogRequest}
                   project={selected}
                   installations={data.runtime_installations}
                 />
               ) : (
                 <ConfigurationPage
                   group={page === "workflows" ? "processes" : "foundations"}
-                  request={catalog.request}
+                  request={catalogRequest}
                   project={selected}
                   installations={data.runtime_installations}
                   refresh={refresh}

@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { openAgentRoles } from "../support/workbench-nav";
 
 useMockCodexCatalog();
 
@@ -20,29 +21,48 @@ for (const [group, kind, label] of [
   }) => {
     await page.goto(`/?tab=${group}&config_tab=${kind}`);
     const list = page.locator(".configuration-list");
-    const entries = list.locator("button:has(strong)");
+    const entries =
+      kind === "agent"
+        ? await openAgentRoles(list)
+        : list.locator("button:has(strong)");
     await expect(entries.first()).toBeVisible();
     const names = await entries.locator("strong").allTextContents();
     expect(names.length).toBeGreaterThan(0);
 
-    const exactEntry = (name: string) =>
-      entries.filter({ has: page.getByText(name, { exact: true }) });
+    // Every role lists the same harness and model names, so an agent is found by
+    // its place; the order is asserted after each choice.
+    const exactEntry = (index: number) =>
+      kind === "agent"
+        ? entries.nth(index)
+        : entries.filter({
+            has: page.getByText(names[index], { exact: true }),
+          });
     for (const index of [
       0,
       Math.floor(names.length / 2),
       names.length - 1,
       0,
     ]) {
-      const entry = exactEntry(names[index]);
+      const entry = exactEntry(index);
       await entry.click();
       await expect(entry).toHaveClass(/selected/);
       await expect(list.locator("button.selected:has(strong)")).toHaveCount(1);
       await expect(entries.locator("strong")).toHaveText(names);
     }
 
+    const roles = list.locator(".configuration-group-toggle");
+    const roleCount = await roles.count();
+
     // Restoring a saved selection also loads the full record over the index.
     await page.reload();
-    await expect(exactEntry(names[0])).toHaveClass(/selected/);
+    await expect(exactEntry(0)).toHaveClass(/selected/);
+    // The linked agent opened its own role only. Its details can be listed before
+    // the other roles are read.
+    if (kind === "agent") {
+      await expect(roles).toHaveCount(roleCount);
+      await expect(list.locator('[aria-expanded="true"]')).toHaveCount(1);
+      await openAgentRoles(list);
+    }
     await expect(entries.locator("strong")).toHaveText(names);
   });
 }

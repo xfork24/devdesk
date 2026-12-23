@@ -256,7 +256,8 @@ test("项目目录索引按范围复用，浏览器前进与后退保留选择",
   });
 
   await page.goto(`/?tab=workflows&project_id=${a}`);
-  const picker = page.getByLabel("当前项目", { exact: true });
+  // The shared page keeps the chosen project in its own route parameter.
+  const picker = page.getByLabel("项目范围", { exact: true });
   const workflow = page
     .getByRole("region", { name: "工作流程管理" })
     .getByRole("button", { name: /^Feature Development v/ });
@@ -265,7 +266,7 @@ test("项目目录索引按范围复用，浏览器前进与后退保留选择",
   expect(reads).toContain(a);
   const countA = reads.filter((id) => id === a).length;
   await picker.selectOption(b);
-  await expect(page).toHaveURL(new RegExp(b));
+  await expect(page).toHaveURL(new RegExp(`catalog_project=${b}`));
   await expect(workflow).toBeVisible();
   await expect.poll(() => reads.includes(b)).toBe(true);
   const countB = reads.filter((id) => id === b).length;

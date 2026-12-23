@@ -4,6 +4,7 @@ import { test } from "./fixtures";
 import { rpc, workbenchCall } from "../support/domain";
 import { currentRevision, revisionOf } from "./catalog";
 import { useMockCodexCatalog } from "../support/model-catalog";
+import { openAgentRoles } from "../support/workbench-nav";
 
 useMockCodexCatalog();
 
@@ -354,11 +355,32 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   for (const [pageTab, tab] of tabs) {
     await page.goto(`/?tab=${pageTab}&config_tab=${tab}`);
     const list = page.locator(".configuration-list").first();
-    const items = list.locator("button:has(strong)");
+    if (tab === "agent") {
+      // Agents are listed under their role; every role starts closed.
+      const roles = list.locator(".configuration-group-toggle");
+      await expect(roles.first()).toBeVisible();
+      await expect(list.locator('[aria-expanded="true"]')).toHaveCount(0);
+      const roleNames = await roles.locator("strong").allTextContents();
+      expect(roleNames).toEqual([...roleNames].sort(names.compare));
+    }
+    const items =
+      tab === "agent"
+        ? await openAgentRoles(list)
+        : list.locator("button:has(strong)");
     await expect(items.first()).toBeVisible();
     await expect(items.first()).toHaveAttribute("aria-pressed", "true");
-    const labels = await items.locator("strong").allTextContents();
-    expect(labels).toEqual([...labels].sort(names.compare));
+    const groups =
+      tab === "agent"
+        ? await list.locator(".configuration-group").all()
+        : [list];
+    for (const group of groups) {
+      const labels = await items
+        .and(group.locator("button"))
+        .locator("strong")
+        .allTextContents();
+      expect(labels.length).toBeGreaterThan(0);
+      expect(labels).toEqual([...labels].sort(names.compare));
+    }
     if (tab === "native")
       await expect(list.locator(".new-resource")).toHaveCount(0);
     else
@@ -669,19 +691,58 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
 }) => {
   await page.goto("/?tab=actors&config_tab=agent");
   const list = page.locator(".configuration-list button:has(strong)");
+  // The shared page lists the platform's entries and the package's, which the
+  // kernel returns in separate reads.
   const catalogCount = async (kind: string) => {
-    const reply = await page.request.post("/rpc", {
-      data: await workbenchCall(page, "query.configuration_index", { kind }),
-    });
-    const response = await reply.json();
-    expect(response.error).toBeUndefined();
-    expect(response.result.total).toBeGreaterThan(0);
-    return response.result.total as number;
+    const ids = new Set<string>();
+    for (const scope of [{}, { domain_epoch: undefined }]) {
+      const { records, total } = await rpc(page, "query.configuration_index", {
+        kind,
+        limit: 1000,
+        ...scope,
+      });
+      expect(total).toBeGreaterThan(0);
+      expect(records).toHaveLength(total);
+      records.forEach((row: { id: string }) => ids.add(row.id));
+    }
+    return ids.size;
   };
-  await expect(list).toHaveCount(await catalogCount("agent"));
-  const agentNames = await list.locator("strong").allTextContents();
-  // The two dedicated improvement agents also name the work they improve.
-  expect(agentNames.filter((name) => name.split(" · ").length !== 3)).toEqual([
+  const tree = page.locator(".configuration-list");
+  const agents = await openAgentRoles(tree);
+  await expect(agents).toHaveCount(await catalogCount("agent"));
+  // An agent reads as its role, then its harness and model; its own name is the hint.
+  const platform = "DevDesk Manager · Platform Improvement";
+  const agentNames: string[] = [];
+  for (const group of await tree.locator(".configuration-group").all()) {
+    const role = await group
+      .locator(".configuration-group-toggle strong")
+      .innerText();
+    for (const agent of await agents.and(group.locator("button")).all()) {
+      const name = (await agent.getAttribute("title"))!;
+      agentNames.push(name);
+      const label = agent.locator("strong");
+      const combination =
+        name === platform
+          ? "Codex · GPT-6.2 Sol High"
+          : name
+              .split(" · ")
+              .slice(-2)
+              .join(" · ")
+              .replace(/^mcode/i, "MiniMax Code");
+      await expect(label).toContainText(combination);
+      // An agent named after another role shows its whole name.
+      if (!name.startsWith(`${role} · `))
+        await expect(label).toContainText(name);
+    }
+  }
+  // The platform's own agents and the two dedicated improvement agents also name
+  // the work they improve.
+  expect(agentNames.some((name) => name.startsWith(platform))).toBe(true);
+  expect(
+    agentNames.filter(
+      (name) => !name.startsWith(platform) && name.split(" · ").length !== 3,
+    ),
+  ).toEqual([
     "Team Manager · Workflow Improvement · Codex · GPT-6.2 Sol High",
     "Test Engineer · Method Improvement · Codex · GPT-6.2 Sol High",
   ]);
@@ -729,7 +790,7 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   expect((await revised.json()).error).toBeUndefined();
   const revisedId = (await revised.json()).result.id;
   await page.evaluate((old) => {
-    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const key = "core:devdesk:source-flat-v1:resource:global:agent";
     const stale = {
       selected: old.id,
       name: old.name,
@@ -755,17 +816,23 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     revisedName,
   );
-  await expect(
-    page
-      .locator(".configuration-list button[aria-pressed='true'] strong")
-      .first(),
-  ).toHaveText(revisedName);
+  const selected = (await openAgentRoles(tree)).and(
+    page.locator("[aria-pressed='true']"),
+  );
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("title", revisedName);
+  await expect(selected.locator("strong")).toHaveText(
+    "Codex · GPT-6.2 Sol High",
+  );
 
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(list).toHaveCount(await catalogCount("capability"));
   const capabilityNames = await list.locator("strong").allTextContents();
+  expect(capabilityNames.some((name) => name.startsWith(platform))).toBe(true);
   expect(
-    capabilityNames.filter((name) => name.split(" · ").length !== 3),
+    capabilityNames.filter(
+      (name) => !name.startsWith(platform) && name.split(" · ").length !== 3,
+    ),
   ).toEqual([]);
 
   await page.goto("/?tab=components&config_tab=harness");
@@ -777,7 +844,7 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   // Seed a stale localStorage draft referencing deleted Role/Agent revisions
   // and verify no 固定历史修订 placeholder or not_found alert is rendered.
   await page.evaluate(() => {
-    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const key = "core:devdesk:source-flat-v1:resource:global:agent";
     const broken = {
       selected: "",
       name: "",
@@ -806,7 +873,7 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   await page.evaluate(() => {
-    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const key = "core:devdesk:source-flat-v1:resource:global:agent";
     const brokenSelected = {
       selected: "software-development.agent-mixed-tester:1",
       name: "Deleted Agent",
@@ -971,11 +1038,16 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
         filtered.filter({ hasText: item.expected }).first(),
       ).toBeVisible();
       if (item.url.includes("config_tab=agent")) {
-        // The original project-manager agent and the Pi-specific agent have
-        // distinct identities but the same display name. Keep both matches.
+        // A search opens the role that holds the matches. The original
+        // project-manager agent and the Pi-specific agent have distinct
+        // identities but the same display name, so each label carries it.
+        const role = list.locator(".configuration-group-toggle");
+        await expect(role).toHaveAttribute("aria-expanded", "true");
+        const label = `Pi · GLM 5.3 Flash · ${item.expected}`;
         await expect(filtered.locator("strong")).toHaveText([
-          item.expected,
-          item.expected,
+          "Project Manager",
+          label,
+          label,
         ]);
         const versions = [];
         for (const identity of [
@@ -999,6 +1071,11 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
       await expect(filtered).toHaveCount(0);
       await expect(list.getByText("没有匹配的配置项。")).toBeVisible();
       await search.fill("");
+      // Clearing the search closes the roles it opened.
+      if (item.url.includes("config_tab=agent")) {
+        await expect(filtered.first()).toBeVisible();
+        await expect(list.locator('[aria-expanded="true"]')).toHaveCount(0);
+      }
     }
   }
 });

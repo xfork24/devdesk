@@ -27,6 +27,9 @@ const sourceEpochs = new Map<string, number>();
 // Each domain reads its own view of the sources, so it has its own source version.
 // The slot "" holds what a read or event without a domain saw.
 const sources = new Map<string, string>();
+// How often each domain's source version changed. Cached reads are keyed by this and
+// not by the version: the first read of a domain is what makes its version known.
+const sourceChanges = new Map<string, number>();
 let identity = "",
   host = "",
   globalVersion = "",
@@ -113,6 +116,8 @@ export function observeConfigurationVersion(
   host = version.host;
   globalVersion = String(version.global);
   sources.set(slot, next);
+  if (domainChanged)
+    sourceChanges.set(slot, (sourceChanges.get(slot) || 0) + 1);
   if (project && version.project > 0) projects.set(project, version.project);
   if (sharedChanged) invalidateConfigurationQueries();
   else if (projectChanged || domainChanged) notifyConfigurationQueries();
@@ -190,7 +195,7 @@ function scope(params: Row) {
     identity,
     host,
     globalVersion,
-    sources.get(params.domain_id || "") || "",
+    sourceChanges.get(params.domain_id || "") || 0,
     params.project_id || "global",
     projects.get(params.project_id) || 0,
     serial,

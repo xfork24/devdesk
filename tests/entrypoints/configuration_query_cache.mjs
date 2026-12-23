@@ -526,6 +526,19 @@ test("a change in one domain's sources leaves the other domains cached", async (
   assert.equal(notified, 1);
 });
 
+test("the read that first shows a domain's source version is reused afterwards", async () => {
+  observeDomain("", domainVersion("domains-5", 1, "all"));
+  const { calls, read } = domainReader("first-seen");
+  await read("alpha");
+  // The answer to that read is what makes the version known.
+  observeDomain("alpha", domainVersion("domains-5", 1, "alpha-1"));
+  await read("alpha");
+  assert.equal(calls.get("alpha"), 1);
+  observeDomain("alpha", domainVersion("domains-5", 1, "alpha-2"));
+  await read("alpha");
+  assert.equal(calls.get("alpha"), 2);
+});
+
 test("a first read of another domain does not restart a read in flight", async () => {
   observeDomain("", domainVersion("domains-3", 1, "all"));
   observeDomain("alpha", domainVersion("domains-3", 1, "alpha-1"));
