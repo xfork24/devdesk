@@ -154,6 +154,7 @@ pub(super) mod receipt;
 pub(crate) mod retests;
 mod review_cache;
 pub(in crate::domains) mod rules;
+mod sealed;
 mod service_trial;
 pub(in crate::domains) mod verdicts;
 use impact::{fingerprint, report_config};

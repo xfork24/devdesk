@@ -100,7 +100,8 @@
     ],
     "sandbox": [
       "sandboxes/builtin-sandbox-docker-v2.json",
-      "sandboxes/builtin-sandbox-docker-v3.json"
+      "sandboxes/builtin-sandbox-docker-v3.json",
+      "sandboxes/builtin-sandbox-docker-v4.json"
     ],
     "tool": [
       "tools/builtin-tool-agent-message-v1.json",

@@ -53,7 +53,10 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     let toolchain = trial_toolchain::current().unwrap();
     let archive = |commit: &str, code: &str| {
         let manifest = json!({"id":"report","source":{"commit":commit}}).to_string();
-        handoff::content::package(&[("domain.json", &manifest), ("services/a/handler.mjs", code)])
+        handoff::content::package(&[
+            (handoff::content::MANIFEST, &manifest),
+            ("services/a/handler.mjs", code),
+        ])
     };
     let (candidate, delivered) = (archive("candidate", "a"), archive("merged", "a"));
     let content = handoff::content::digest(&candidate).unwrap();

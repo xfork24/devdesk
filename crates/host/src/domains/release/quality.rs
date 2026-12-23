@@ -117,7 +117,8 @@ pub(super) fn refusal(candidate: &Value) -> String {
             measured["policy"]
         )
     } else {
-        "留验结果与独立预期不一致".into()
+        let finding = run["finding"].as_str().map(|text| format!("：{text}"));
+        format!("留验结果与独立预期不一致{}", finding.unwrap_or_default())
     };
     let scenario = run["addendum"]
         .as_u64()
@@ -181,8 +182,20 @@ pub(super) fn holdout_run(
             if !lifecycle::judged(&error) {
                 return Err(error);
             }
-            let proof = json!({"passed": false, "cases": count, "reason": error.message});
-            Ok((proof, Some(scenario(signed, &only, &[], &Value::Null))))
+            // The runner words a hold-out finding without its values, so the
+            // manager and the developer both read why the run stopped there.
+            let mut proof = json!({"passed": false, "cases": count, "reason": error.message});
+            let mut scenario = scenario(signed, &only, &[], &Value::Null);
+            if let Some(finding) = error
+                .context
+                .iter()
+                .find(|c| c.operation == "trial")
+                .and_then(|c| c.details["message"].as_str())
+            {
+                proof["finding"] = json!(finding);
+                scenario["finding"] = json!(finding);
+            }
+            Ok((proof, Some(scenario)))
         }
     }
 }
@@ -509,7 +522,11 @@ mod tests {
         };
         let judged = failing(Some(json!({"message":"不一致","code":"invalid_material"}))).unwrap();
         assert_eq!(judged.0["passed"], false);
-        assert_eq!(judged.1.unwrap()["cases"].as_array().unwrap().len(), 1);
+        let candidate = json!({"holdout_cases":judged.0});
+        assert!(refusal(&candidate).contains("不一致：不一致"));
+        let scenario = judged.1.unwrap();
+        assert_eq!(scenario["cases"].as_array().unwrap().len(), 1);
+        assert_eq!(scenario["finding"], "不一致");
         assert!(failing(None).is_err());
     }
 

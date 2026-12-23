@@ -263,6 +263,43 @@ fn the_derivation_agrees_with_the_shipped_call_policies() {
     }
 }
 
+/// Every role is told where the domain SDK is mounted, so every guard lets it
+/// be read, and nothing beside it. A reviewer was once refused that very path.
+#[test]
+fn every_guard_lets_the_announced_sdk_be_read_and_never_written() {
+    use crate::harness::toolchain::TOOLCHAIN_ROOT;
+    let backends = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../permissions/backends");
+    let pi = fs::read_to_string(backends.join("pi/tool-policy.js")).unwrap();
+    assert!(pi.contains(&format!("'{TOOLCHAIN_ROOT}'")));
+    let schema = format!("{TOOLCHAIN_ROOT}/schemas/domain-package.schema.json");
+    let beside = "/opt/devdesk/zcode-cli/zcode";
+    for (provider, script) in [
+        (HarnessProvider::Opencode, "acp/tool-policy.mjs"),
+        (HarnessProvider::Zcode, "zcode/tool-policy.mjs"),
+    ] {
+        for mode in ["read_only", "full"] {
+            let p = plain(provider, mode);
+            let output = std::process::Command::new("node")
+                .args([
+                    "--input-type=module",
+                    "-e",
+                    "const {permitted}=await import(process.argv[1]);const p=JSON.parse(process.argv[2]);process.stdout.write(JSON.stringify([['read',process.argv[3]],['grep',process.argv[3]],['write',process.argv[3]],['read',process.argv[4]]].map(([tool,path])=>permitted(p,tool,{path}))))",
+                ])
+                .arg(format!("file://{}", backends.join(script).display()))
+                .arg(serde_json::to_string(&p).unwrap())
+                .args([schema.as_str(), beside])
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                "[true,true,false,false]",
+                "{provider:?} {mode} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+}
+
 /// The bridge hands the refused names to the app-server when a session starts
 /// and again when it resumes, so a cold resume cannot bring the tools back.
 #[test]

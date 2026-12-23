@@ -3,7 +3,7 @@
   "task_workflow_ref": "software-development.workflow-task-development:23",
   "model_ref": "builtin-model-glm-5-3-flash:1",
   "harness_ref": "builtin-harness-pi-managed:2",
-  "sandbox_ref": "builtin-sandbox-docker:3",
+  "sandbox_ref": "builtin-sandbox-docker:4",
   "capability_ref": "software-development.capability-developer-pi-glm-5-3-flash:17",
   "standard_ref": "software-development.standard-engineering-delivery:28",
   "role_agent_bindings": {

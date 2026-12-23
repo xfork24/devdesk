@@ -16,51 +16,57 @@ pub struct FormatEdit {
 }
 
 impl AgentOutput {
-    /// A misplaced delivery summary has exactly one possible destination.
-    /// Keep the envelope's own summary, verdict and every check verbatim.
-    pub(crate) fn restore_delivery_summary(&mut self, raw: &str, port: &str, schema: &Value) {
-        if self.value["status"] != "completed"
-            || port == "summary"
-            || !schema["required"]
-                .as_array()
-                .is_some_and(|keys| keys.iter().any(|k| k == "summary"))
-            || schema["properties"]["summary"]["type"] != "string"
-        {
+    /// Settle fields written beside the step's only declared port, so that a
+    /// slip in the envelope does not cost another turn. Both edits are proved
+    /// by the delivery contract and recorded; nothing is inferred, no value is
+    /// changed, and anything else is left for the port check to refuse.
+    /// - A field the delivery declares and lacks has one possible place.
+    /// - A plain remark beside a complete text delivery belongs to no port and
+    ///   decides nothing. The reply itself keeps it.
+    pub(crate) fn settle_fields_beside_port(&mut self, raw: &str, port: &str, schema: &Value) {
+        if self.value["status"] != "completed" {
             return;
         }
+        let Some(outputs) = self.value["outputs"].as_object() else {
+            return;
+        };
+        let Some(delivery) = outputs.get(port) else {
+            return;
+        };
+        let rule = match delivery {
+            Value::Object(_) => "restore_declared_delivery_field",
+            Value::String(text) if schema.is_null() && !text.trim().is_empty() => {
+                "ignore_remark_beside_text_delivery"
+            }
+            _ => return,
+        };
+        let settled = outputs
+            .iter()
+            .filter(|(key, _)| *key != port)
+            .map(|(key, value)| {
+                let provable = match delivery {
+                    Value::Object(fields) => {
+                        !fields.contains_key(key)
+                            && fits_declared_type(&schema["properties"][key], value)
+                    }
+                    _ => value.is_string(),
+                };
+                provable
+                    .then(|| Some((key.clone(), field_offset(raw, key, value)?)))
+                    .flatten()
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(settled) = settled else { return };
         let Some(outputs) = self.value["outputs"].as_object_mut() else {
             return;
         };
-        let Some(summary) = outputs.get("summary").and_then(Value::as_str) else {
-            return;
-        };
-        if outputs.len() != 2
-            || summary.trim().is_empty()
-            || !outputs
-                .get(port)
-                .is_some_and(|v| v.is_object() && v.get("summary").is_none())
-        {
-            return;
+        for (key, byte_offset) in settled {
+            let value = outputs.remove(&key);
+            if let (Some(Value::Object(fields)), Some(value)) = (outputs.get_mut(port), value) {
+                fields.insert(key, value);
+            }
+            self.repairs.push(FormatEdit { rule, byte_offset });
         }
-        let Some((byte_offset, _)) = raw.rmatch_indices("\"summary\"").find(|(pos, key)| {
-            raw[*pos + key.len()..]
-                .trim_start()
-                .strip_prefix(':')
-                .is_some_and(|s| {
-                    serde_json::Deserializer::from_str(s)
-                        .into_iter::<String>()
-                        .next()
-                        .is_some_and(|value| value.is_ok_and(|v| v == summary))
-                })
-        }) else {
-            return;
-        };
-        let value = outputs.remove("summary").unwrap();
-        outputs.get_mut(port).unwrap()["summary"] = value;
-        self.repairs.push(FormatEdit {
-            rule: "restore_required_delivery_summary",
-            byte_offset,
-        });
     }
 
     /// A final envelope sibling can reveal which of the two closing braces
@@ -112,6 +118,36 @@ impl AgentOutput {
         };
         true
     }
+}
+
+/// The declared type is enough here: the whole delivery is validated against
+/// its schema afterwards. An empty text can never satisfy a missing field.
+fn fits_declared_type(declared: &Value, value: &Value) -> bool {
+    match declared["type"].as_str() {
+        Some("string") => value.as_str().is_some_and(|s| !s.trim().is_empty()),
+        Some("object") => value.is_object(),
+        Some("array") => value.is_array(),
+        Some("boolean") => value.is_boolean(),
+        Some("number") => value.is_number(),
+        Some("integer") => value.is_i64() || value.is_u64(),
+        _ => false,
+    }
+}
+
+/// Where the reply itself wrote this field with this value.
+fn field_offset(raw: &str, key: &str, value: &Value) -> Option<usize> {
+    let quoted = serde_json::to_string(key).ok()?;
+    raw.rmatch_indices(&quoted).map(|(at, _)| at).find(|at| {
+        raw[at + quoted.len()..]
+            .trim_start()
+            .strip_prefix(':')
+            .and_then(|rest| {
+                serde_json::Deserializer::from_str(rest)
+                    .into_iter::<Value>()
+                    .next()
+            })
+            .is_some_and(|found| found.is_ok_and(|v| v == *value))
+    })
 }
 
 pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
@@ -724,7 +760,7 @@ fn misplaced_summary_requires_a_unique_missing_string_field() {
     let schema = json!({"required":["summary"],"properties":{"summary":{"type":"string"}}});
     let raw = r#"{"status":"completed","summary":"外层","outputs":{"result":{"checks":[],"approve":false},"summary":"拒绝"}}"#;
     let mut output = agent_output_envelope(raw).unwrap();
-    output.restore_delivery_summary(raw, "result", &schema);
+    output.settle_fields_beside_port(raw, "result", &schema);
     assert_eq!(output.value["summary"], "外层");
     assert_eq!(
         output.value["outputs"],
@@ -748,12 +784,63 @@ fn misplaced_summary_requires_a_unique_missing_string_field() {
             schema.clone(),
             raw.replace("\"拒绝\"", "\"拒绝\",\"other\":{}"),
         ),
+        (
+            "result",
+            schema.clone(),
+            raw.replace("\"拒绝\"", "\"拒绝\",\"note\":\"不批准\""),
+        ),
     ] {
         let mut parsed = agent_output_envelope(&text).unwrap();
         let original = parsed.value.clone();
-        parsed.restore_delivery_summary(&text, port, &contract);
+        parsed.settle_fields_beside_port(&text, port, &contract);
         assert_eq!(parsed.value, original);
         assert!(parsed.repairs.is_empty());
+    }
+}
+
+#[test]
+fn every_declared_field_beside_the_port_returns_to_the_delivery() {
+    let schema = json!({"properties":{
+        "summary":{"type":"string"},"checks":{"type":"array"},"approve":{"type":"boolean"}}});
+    let raw = r#"{"status":"completed","summary":"外层","outputs":{"result":{"summary":"拒绝"},"checks":[{"approve":true}],"approve":false}}"#;
+    let mut output = agent_output_envelope(raw).unwrap();
+    output.settle_fields_beside_port(raw, "result", &schema);
+    assert_eq!(
+        output.value["outputs"],
+        json!({"result":{"summary":"拒绝","checks":[{"approve":true}],"approve":false}})
+    );
+    let mut offsets: Vec<_> = output.repairs.iter().map(|edit| edit.byte_offset).collect();
+    offsets.sort_unstable();
+    assert_eq!(
+        offsets,
+        [
+            raw.find("\"checks\"").unwrap(),
+            raw.rfind("\"approve\"").unwrap()
+        ]
+    );
+}
+
+#[test]
+fn a_remark_beside_a_complete_text_delivery_costs_no_second_turn() {
+    // The shape of a real report that was refused for its extra `source`.
+    let raw = r##"{"status":"completed","summary":"done","outputs":{"result":"# 报告","source":"回执与自检"},"failure_resolutions":{"a":{"change":"c","verification":"v","result":"r"}}}"##;
+    let mut output = agent_output_envelope(raw).unwrap();
+    output.settle_fields_beside_port(raw, "result", &Value::Null);
+    assert_eq!(output.value["outputs"], json!({"result":"# 报告"}));
+    assert_eq!(output.value["failure_resolutions"]["a"]["result"], "r");
+    assert_eq!(output.repairs[0].rule, "ignore_remark_beside_text_delivery");
+    // Data, an empty report or a missing port still goes back.
+    for refused in [
+        raw.replace("\"回执与自检\"", "{\"approve\":false}"),
+        raw.replace("# 报告", " "),
+        raw.replace("\"outputs\":{\"result\"", "\"outputs\":{\"report\""),
+        raw.replace("\"completed\"", "\"blocked\""),
+    ] {
+        let mut output = agent_output_envelope(&refused).unwrap();
+        let original = output.value.clone();
+        output.settle_fields_beside_port(&refused, "result", &Value::Null);
+        assert_eq!(output.value, original, "{refused}");
+        assert!(output.repairs.is_empty());
     }
 }
 

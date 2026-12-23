@@ -13,6 +13,9 @@ use std::{
     io::{Cursor, Read},
 };
 
+/// The builder reads `domain.json` and packs the compiled manifest under this name.
+pub(in crate::domains) const MANIFEST: &str = "manifest.json";
+
 pub(in crate::domains) fn digest(archive: &[u8]) -> Result<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(storage)?;
     let mut files = BTreeMap::new();
@@ -24,7 +27,7 @@ pub(in crate::domains) fn digest(archive: &[u8]) -> Result<String> {
         }
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).map_err(storage)?;
-        let sha = if name == "domain.json" {
+        let sha = if name == MANIFEST {
             let mut manifest: Value = serde_json::from_slice(&bytes).map_err(storage)?;
             if let Some(object) = manifest.as_object_mut() {
                 object.remove("source");
@@ -57,13 +60,13 @@ mod tests {
     #[test]
     fn only_the_source_stamp_and_the_signature_may_differ() {
         let base = digest(&package(&[
-            ("domain.json", r#"{"id":"a","source":{"commit":"1"}}"#),
+            (MANIFEST, r#"{"id":"a","source":{"commit":"1"}}"#),
             ("services/a/handler.mjs", "export {}"),
         ]))
         .unwrap();
         let delivered = package(&[
             ("services/a/handler.mjs", "export {}"),
-            ("domain.json", r#"{"source":{"commit":"2"},"id":"a"}"#),
+            (MANIFEST, r#"{"source":{"commit":"2"},"id":"a"}"#),
             ("domain.sig.json", "{}"),
         ]);
         assert_eq!(digest(&delivered).unwrap(), base);
@@ -71,7 +74,7 @@ mod tests {
             (r#"{"id":"a","requires":{"rpc":["x"]}}"#, "export {}"),
             (r#"{"id":"a"}"#, "export { changed }"),
         ] {
-            let changed = package(&[("domain.json", manifest), ("services/a/handler.mjs", code)]);
+            let changed = package(&[(MANIFEST, manifest), ("services/a/handler.mjs", code)]);
             assert_ne!(digest(&changed).unwrap(), base);
         }
         assert!(digest(b"not a zip").is_err());

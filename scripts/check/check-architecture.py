@@ -284,6 +284,10 @@ WIDE_BENIGN_USES: dict = {
         'the git system package the domain SDK calls (project-files.mjs: ls-files, rev-parse)',
         re.compile(r'^\s*"git",?$'),
     ),
+    'kernel/core/sandboxes/builtin-sandbox-docker-v4.json': (
+        'the git system package the domain SDK calls (project-files.mjs: ls-files, rev-parse)',
+        re.compile(r'^\s*"git",?$'),
+    ),
     'crates/core/src/integration/integration_operations.rs': (
         '"rebasing" as an ordinary verb about callback receipts',
         re.compile(r'rebasing the callback'),

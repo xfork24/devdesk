@@ -10,7 +10,7 @@ use crate::{
     *,
 };
 
-const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id、分段派发回执的 id，或已发出的跨项目委托的 delegation_id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
+const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤名或 execution_id、人工决定回执的 id、分段派发回执的 id，或已发出的跨项目委托的 delegation_id。不填事件名称。可省略 waiting_for 等待当前根事件。";
 
 fn preview_recovery_hint(error: &mut Error) {
     if error.message == "评审未被拒绝" {
@@ -270,56 +270,42 @@ impl Engine {
                 json!({"retry_arguments":wait_arguments()}),
             )
         })?;
-        let mut rejected = Vec::new();
-        let mut retry_targets = Vec::new();
-        for id in &waiting {
-            match self.controller_wait_target(root, &row.id, controller.epoch, id) {
+        // Every event of this root wakes the manager, whatever is listed here, so
+        // the list is a note about the wait. A step name means its current
+        // execution; a word that names nothing is reported and left out.
+        let mut targets = Vec::new();
+        let mut unknown = Vec::new();
+        for given in &waiting {
+            let name = given
+                .split_once(':')
+                .filter(|(prefix, _)| {
+                    matches!(
+                        *prefix,
+                        "instance" | "execution" | "segment" | "decision" | "step"
+                    )
+                })
+                .map_or(given.as_str(), |(_, name)| name);
+            let step = workflow
+                .instance
+                .steps
+                .iter()
+                .rev()
+                .find(|step| step.step == name);
+            let id = step.map_or(name, |step| step.id.as_str()).to_owned();
+            match self.controller_wait_target(root, &row.id, controller.epoch, &id) {
                 Ok(versions) => {
                     commit.witness(versions)?;
-                    retry_targets.push(id.as_str());
+                    if !targets.contains(&id) {
+                        targets.push(id);
+                    }
                 }
                 Err(error) if error.code == "invalid_params" => {
-                    let candidate = id.split_once(':').and_then(|(prefix, id)| {
-                        matches!(prefix, "instance" | "execution" | "segment" | "decision")
-                            .then_some(id)
-                    });
-                    if let Some(candidate) = candidate
-                        && self
-                            .controller_wait_target(root, &row.id, controller.epoch, candidate)
-                            .is_ok()
-                        && !retry_targets.contains(&candidate)
-                    {
-                        retry_targets.push(candidate);
-                    }
-                    rejected.push(id.chars().take(120).collect::<String>());
+                    unknown.push(given.chars().take(120).collect::<String>());
                 }
                 Err(error) => return Err(error),
             }
         }
-        if !rejected.is_empty() {
-            let mut retry = wait_arguments();
-            if !retry_targets.is_empty() {
-                retry["waiting_for"] = json!(retry_targets);
-            }
-            let next = if retry_targets.is_empty() {
-                String::new()
-            } else {
-                format!("确切可等待的 ID：{}。", retry_targets.join("、"))
-            };
-            return Err(err(
-                "invalid_params",
-                format!(
-                    "无法等待这些值：{}。{WAIT_TARGET_HINT}{next}",
-                    rejected.join("、")
-                ),
-            )
-            .with_context(
-                "workflow.controller.wait",
-                json!({
-                    "rejected":rejected,"retry_arguments":retry
-                }),
-            ));
-        }
+        let waiting = targets;
         let seconds =
             crate::controller_events::wait_seconds(args, controller.policy.timeout_seconds)?;
         let (events, page, consumed) = crate::controller_events::native_events(
@@ -454,6 +440,9 @@ impl Engine {
         };
         let mut result =
             json!({"status":status,"pending":pending,"cursor":controller.source_cursor});
+        if !unknown.is_empty() {
+            result["waiting_for_ignored"] = json!({"values":unknown,"hint":WAIT_TARGET_HINT});
+        }
         if status == "pending_events" {
             // Reading the journal is observational. Only the next controller
             // delivery can advance this cursor. Polling here holds that turn open.

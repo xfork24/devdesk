@@ -103,10 +103,10 @@
       "sha256": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526"
     },
     "pi/tool-policy.js": {
-      "sha256": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc"
+      "sha256": "ed92d35819bd046d9b8be0ca114ea55edc8cc059dc3619b9a3a54a5f79a8394f"
     },
     "acp/tool-policy.mjs": {
-      "sha256": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3"
+      "sha256": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d"
     },
     "opencode/plugin.mjs": {
       "sha256": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4"
@@ -115,7 +115,7 @@
       "sha256": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e"
     },
     "zcode/tool-policy.mjs": {
-      "sha256": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+      "sha256": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
     }
   }
 }

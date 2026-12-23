@@ -7909,47 +7909,63 @@ fn native_manager_can_wait_for_a_platform_execution_with_a_same_id_call() {
     assert_native_human_gate_with_platform(true, true);
 }
 
+/// Managers name steps, prefix IDs and list event names. None of it changes what
+/// wakes them, so none of it may cost them another call.
 #[test]
-fn native_wait_explains_how_to_retry_an_id_with_a_type_prefix() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut e = engine(directory.path());
-    let mut doc = document();
-    doc["steps"][0]["confirmation"] = json!("human");
-    let root = start(&e, doc);
-    e.harness = Arc::new(NativeManager {
-        human: true,
-        wait_target: Some(format!("instance:{root}")),
-        ..Default::default()
-    });
-    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
-    cmd(
-        &e,
-        "workflow.driver.select",
-        Some(&root),
-        json!({"mode":"agent"}),
-    )
-    .unwrap();
-    for _ in 0..30 {
-        drive_manager(&e);
-        let state = e.store.snapshot().unwrap();
-        if let Some(call) = state.governance.iter().find(|record| {
-            record.r#type == "controller_tool_call"
-                && record.data["method"] == "workflow.controller.wait"
-                && record.data["status"] == "failed"
-        }) {
-            assert_eq!(call.data["error"]["code"], "invalid_params");
-            let message = call.data["error"]["message"].as_str().unwrap();
-            assert!(message.contains("不加类型前缀"));
-            assert!(message.contains("省略 waiting_for"));
-            let retry = &call.data["error"]["context"][0]["details"]["retry_arguments"];
-            assert_eq!(retry["waiting_for"], json!([root]));
-            assert_eq!(retry["instance_id"], root);
-            assert!(retry["delivery_id"].is_string());
-            assert!(retry["plan_revision_id"].is_string());
-            return;
+fn native_wait_takes_step_names_and_leaves_out_unknown_words() {
+    for given in ["instance", "step", "word"] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut e = engine(directory.path());
+        let mut doc = document();
+        doc["steps"][0]["confirmation"] = json!("human");
+        let key = doc["steps"][0]["key"].as_str().unwrap().to_owned();
+        let root = start(&e, doc);
+        let target = match given {
+            "instance" => format!("instance:{root}"),
+            "step" => key.clone(),
+            _ => "human_decision_request".into(),
+        };
+        e.harness = Arc::new(NativeManager {
+            human: true,
+            wait_target: Some(target.clone()),
+            ..Default::default()
+        });
+        cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+        cmd(
+            &e,
+            "workflow.driver.select",
+            Some(&root),
+            json!({"mode":"agent"}),
+        )
+        .unwrap();
+        let settled = (0..30).find_map(|_| {
+            drive_manager(&e);
+            let state = e.store.snapshot().unwrap();
+            let call = state.governance.iter().find(|record| {
+                record.r#type == "controller_tool_call"
+                    && record.data["method"] == "workflow.controller.wait"
+                    && ["succeeded", "failed"]
+                        .iter()
+                        .any(|s| record.data["status"] == *s)
+            })?;
+            let manager = state
+                .governance
+                .iter()
+                .find(|record| record.r#type == "workflow_controller")?;
+            Some((call.data.clone(), manager.data["checkpoint"].clone()))
+        });
+        let (call, checkpoint) = settled.unwrap_or_else(|| panic!("{given}: no wait"));
+        assert_eq!(call["status"], "succeeded", "{given}: {}", call["error"]);
+        let noted = checkpoint["waiting_for"].as_array().unwrap();
+        match given {
+            "instance" => assert_eq!(noted, &[json!(root)]),
+            "step" => assert!(noted.len() == 1 && noted[0] != json!(key)),
+            _ => {
+                assert!(noted.is_empty());
+                assert!(call.to_string().contains("waiting_for_ignored"));
+            }
         }
     }
-    panic!("prefixed wait target did not receive retry guidance");
 }
 
 #[test]
