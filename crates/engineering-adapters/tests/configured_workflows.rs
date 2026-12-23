@@ -5985,22 +5985,6 @@ fn saved_project_preflight_produces_a_real_project_receipt() {
     actual_git_candidate(false, false, false, false, false, Some("preflight-docker"));
 }
 
-/// The packaged revision of today; the fixture package of these tests is older.
-fn install_current_preflight(engine: &Engine) {
-    let source: SourceDefinition = serde_json::from_str(include_str!(
-        "../../../plugins/software-development/catalog/workflows/software-development.project-test-preflight-v3.json"
-    ))
-    .unwrap();
-    let record = source.into_record().unwrap();
-    engine
-        .store
-        .seed_fixture_state(None, &mut |state| {
-            state.governance.push(record.clone());
-            Ok(Value::Null)
-        })
-        .unwrap();
-}
-
 fn preflight_project(
     engine: &Engine,
     project: &str,
@@ -6009,7 +5993,6 @@ fn preflight_project(
     docker: bool,
     configured: bool,
 ) {
-    install_current_preflight(engine);
     let image = docker.then(|| docker_fixture::image("codex"));
     let mut selection = if configured {
         fixture_test_configuration()
@@ -7619,6 +7602,10 @@ struct PlatformCallingAgent {
     final_outputs: Option<Value>,
     repair_locations: bool,
     report_read_failure: bool,
+    /// Ends its turn without a delivery.
+    gives_up: bool,
+    /// What it says about the failure of the attempt before it.
+    failure_resolutions: Value,
 }
 
 #[test]
@@ -7835,10 +7822,16 @@ impl ports::Harness for PlatformCallingAgent {
                 ports::ConversationObservation::Message {
                     turn: turn.id.clone(),
                     key: "native-final".into(),
-                    content: if self.report_read_failure {
+                    content: if self.report_read_failure || self.gives_up {
                         json!({"status":"needs_manager","summary":"The original local read requires reconciliation; no deliverable or test was produced.","outputs":{},"recovery":{"diagnosis":"The original read result observation was lost before its local journal.","attempted_actions":["Read the original frozen input once; retain its error response"]}}).to_string()
                     } else {
-                        json!({"status":"completed","summary":"已收到实际平台回执","outputs":final_outputs}).to_string()
+                        {
+                        let mut reply = json!({"status":"completed","summary":"已收到实际平台回执","outputs":final_outputs});
+                        if !self.failure_resolutions.is_null() {
+                            reply["failure_resolutions"] = self.failure_resolutions.clone();
+                        }
+                        reply.to_string()
+                    }
                     },
                     kind: ConversationEventKind::Assistant,
                     mode: MessageMode::Full,
@@ -9704,6 +9697,84 @@ fn a_step_corrects_its_checked_draft_field_by_field_and_submits_the_result() {
     assert_eq!(body(2)["structure_valid"], true);
     assert_eq!(body(3)["value_digest"], json!(configuration_hash(&whole)));
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
+#[test]
+fn a_retry_goes_on_from_the_draft_of_the_attempt_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let delivery = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({
+            "name":"Long draft","spec_refs":["fixture-spec:1"],
+            "data":{"format":"json","content_schema":{"type":"object","required":["summary","cases"],
+                "properties":{"summary":{"type":"string"},"cases":{"type":"array","items":{"type":"object"}}}}}
+        }),
+    )
+    .unwrap();
+    let reference = &delivery["id"];
+    let edits = |edits: Value| json!({"delivery_ref":reference,"edits":edits});
+    let torn = r#"{"summary":"kept","cases":[{"id":"one""#;
+    // One section is saved, the attempt to write the rest at once is cut short, and it gives up.
+    let first = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        call_arguments: Some(edits(json!([{"path":"/summary","value":"kept"}]))),
+        next_lint_calls: vec![json!({"delivery_ref":reference,"value":torn})],
+        gives_up: true,
+        ..Default::default()
+    });
+    e.harness = first.clone();
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({
+            "access":{"tool_refs":["builtin-tool-spec-lint:2"]},
+            "outputs":{"draft":{"delivery_ref":reference}}
+        }),
+    );
+    drive_platform_fixture(&e, 24);
+    let failed = instance(&e, &run["id"])["steps"][0].clone();
+    assert_eq!(failed["status"], "failed", "{failed}");
+    let refused = &first.replies.lock().unwrap()[1];
+    assert!(!refused.success, "{refused:?}");
+
+    let whole = json!({"summary":"kept","cases":[{"id":"one"},{"id":"two"}]});
+    let second = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        call_arguments: Some(edits(json!([{"path":"/cases","value":whole["cases"]}]))),
+        final_outputs: Some(json!({"draft":{"spec_lint_digest":configuration_hash(&whole)}})),
+        failure_resolutions: json!({failed["id"].as_str().unwrap():{"change":"补齐 cases",
+            "verification":"spec.lint 通过","result":"草稿完整"}}),
+        ..Default::default()
+    });
+    e.harness = second.clone();
+    command(
+        &e,
+        "workflow.step.retry",
+        run["id"].as_str(),
+        json!({"execution_id":failed["id"],"reason":"接着上次的草稿写"}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 24);
+    let done = instance(&e, &run["id"]);
+    assert_eq!(done["status"], "completed", "{done}");
+    let step = &done["steps"][0];
+    assert_ne!(step["id"], failed["id"]);
+    let drafts = step["runtime_context"]["retry_drafts"].as_array().unwrap();
+    let unread = drafts.iter().find(|draft| draft["text"] == torn).unwrap();
+    assert!(
+        unread["error"].as_str().unwrap().contains("/cases"),
+        "{unread}"
+    );
+    let saved = drafts
+        .iter()
+        .find(|draft| draft["value"] == json!({"summary":"kept"}))
+        .unwrap();
+    assert!(saved["correction"].as_str().unwrap().contains("edits"));
 }
 
 #[test]

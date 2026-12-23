@@ -131,9 +131,29 @@ pub(crate) fn freeze(
         }
     }
 
+    let corrects = instance.plan.definitions.values().any(|row| {
+        row.r#type == "tool"
+            && row.data["qualified_name"] == "spec.lint"
+            && step.access.tool_refs.contains(&row.id)
+    });
     let mut drafts = Vec::new();
     for (port, delivery) in ports {
-        let (value, lint) = if let Some((value, call)) = checked.get(&delivery.delivery_ref) {
+        let reference = &delivery.delivery_ref;
+        if let Some(unread) = crate::agent_output::unread_draft(engine, previous, reference)? {
+            drafts.push(
+                json!({"name":"上一轮未能解析的草稿","filename":format!("{port}.txt"),
+                "delivery_ref":reference,"previous_execution_id":previous.id,
+                "text":unread.text,"error":unread.error}),
+            );
+        }
+        // The last draft it had checked, also when that one was not yet right.
+        let remembered = crate::agent_output::linted_draft(engine, previous, reference)?;
+        let valid = checked.get(reference);
+        let (value, lint) = if let Some(value) = &remembered
+            && valid.is_none_or(|(checked, _)| checked != value)
+        {
+            (value, None)
+        } else if let Some((value, call)) = valid {
             (value, Some(call))
         } else if let Some(value) = submitted
             .as_ref()
@@ -194,6 +214,12 @@ pub(crate) fn freeze(
                 "ids":[id],"pointer":"","offset":0,"max_bytes":65536});
         } else {
             draft["value"] = value.clone();
+        }
+        if corrects && value.is_object() {
+            // What the new attempt reads is also what its first correction applies to.
+            crate::agent_output::base_draft(engine, next, reference, value)?;
+            draft["correction"] =
+                json!("spec.lint 已带上这份草稿。用 edits 只写要改的字段，不必整份重写");
         }
         drafts.push(draft);
     }

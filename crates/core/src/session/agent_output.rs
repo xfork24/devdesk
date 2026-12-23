@@ -21,8 +21,9 @@ impl AgentOutput {
     /// by the delivery contract and recorded; nothing is inferred, no value is
     /// changed, and anything else is left for the port check to refuse.
     /// - A field the delivery declares and lacks has one possible place.
-    /// - A plain remark beside a complete text delivery belongs to no port and
-    ///   decides nothing. The reply itself keeps it.
+    /// - A plain remark beside a text delivery, or under a name the object delivery
+    ///   does not declare, belongs to no port and decides nothing: the delivery is
+    ///   judged by its own fields. The reply itself keeps the remark.
     pub(crate) fn settle_fields_beside_port(&mut self, raw: &str, port: &str, schema: &Value) {
         if self.value["status"] != "completed" {
             return;
@@ -33,36 +34,28 @@ impl AgentOutput {
         let Some(delivery) = outputs.get(port) else {
             return;
         };
-        let rule = match delivery {
-            Value::Object(_) => "restore_declared_delivery_field",
-            Value::String(text) if schema.is_null() && !text.trim().is_empty() => {
-                "ignore_remark_beside_text_delivery"
-            }
-            _ => return,
-        };
+        if let Value::String(text) = delivery
+            && (!schema.is_null() || text.trim().is_empty())
+        {
+            return;
+        }
         let settled = outputs
             .iter()
             .filter(|(key, _)| *key != port)
             .map(|(key, value)| {
-                let provable = match delivery {
-                    Value::Object(fields) => {
-                        !fields.contains_key(key)
-                            && fits_declared_type(&schema["properties"][key], value)
-                    }
-                    _ => value.is_string(),
-                };
-                provable
-                    .then(|| Some((key.clone(), field_offset(raw, key, value)?)))
-                    .flatten()
+                let rule = beside_port(delivery, schema, key, value)?;
+                Some((key.clone(), field_offset(raw, key, value)?, rule))
             })
             .collect::<Option<Vec<_>>>();
         let Some(settled) = settled else { return };
         let Some(outputs) = self.value["outputs"].as_object_mut() else {
             return;
         };
-        for (key, byte_offset) in settled {
+        for (key, byte_offset, rule) in settled {
             let value = outputs.remove(&key);
-            if let (Some(Value::Object(fields)), Some(value)) = (outputs.get_mut(port), value) {
+            if rule == RESTORE_FIELD
+                && let (Some(Value::Object(fields)), Some(value)) = (outputs.get_mut(port), value)
+            {
                 fields.insert(key, value);
             }
             self.repairs.push(FormatEdit { rule, byte_offset });
@@ -117,6 +110,25 @@ impl AgentOutput {
             byte_offset: before.len(),
         };
         true
+    }
+}
+
+const RESTORE_FIELD: &str = "restore_declared_delivery_field";
+
+/// The one safe way to settle a field written beside the only port, if there is one.
+fn beside_port(delivery: &Value, schema: &Value, key: &str, value: &Value) -> Option<&'static str> {
+    let remark = value.as_str().is_some_and(|text| !text.trim().is_empty());
+    match delivery {
+        Value::String(_) if value.is_string() => Some("ignore_remark_beside_text_delivery"),
+        Value::Object(fields) => match schema["properties"].get(key) {
+            Some(declared) => (!fields.contains_key(key) && fits_declared_type(declared, value))
+                .then_some(RESTORE_FIELD),
+            None if remark && schema["properties"].is_object() => {
+                Some("ignore_remark_beside_object_delivery")
+            }
+            None => None,
+        },
+        _ => None,
     }
 }
 
@@ -267,36 +279,105 @@ fn linted_key(execution: &str, digest: &str) -> String {
     format!("{execution}:{digest}")
 }
 
-fn draft_key(execution: &str, delivery_ref: &str) -> String {
-    format!("{execution}:draft:{delivery_ref}")
+/// Drafts belong to one round of a step: a retry goes on from them, a rework starts anew.
+fn draft_key(execution: &StepExecution, delivery_ref: &str, kind: &str) -> String {
+    format!(
+        "{kind}:{}:{}:{}:{delivery_ref}",
+        execution.workflow_instance_id, execution.node_id, execution.round
+    )
+}
+
+/// A text that was meant as a draft and could not be read, and where reading stopped.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct UnreadDraft {
+    pub text: String,
+    pub error: String,
 }
 
 /// Keeps the draft a step last had checked, valid or not, so its next correction can name
 /// only the fields it changes.
 pub(crate) fn remember_draft(
     engine: &Engine,
-    execution: &str,
+    execution: &StepExecution,
     delivery_ref: &str,
     value: &Value,
 ) -> Result<()> {
-    engine.store.extension_state_put(
-        LINTED_VALUES,
-        &draft_key(execution, delivery_ref),
-        None,
-        &json!({"execution_id":execution,"delivery_ref":delivery_ref,"value":value}),
-    )?;
+    base_draft(engine, execution, delivery_ref, value)?;
+    // Whatever could not be read before is superseded by this one.
+    if unread_draft(engine, execution, delivery_ref)?.is_some() {
+        put_draft(engine, execution, delivery_ref, "unread", &Value::Null)?;
+    }
     Ok(())
+}
+
+/// The draft the next correction of this round applies to.
+pub(crate) fn base_draft(
+    engine: &Engine,
+    execution: &StepExecution,
+    delivery_ref: &str,
+    value: &Value,
+) -> Result<()> {
+    if linted_draft(engine, execution, delivery_ref)?.as_ref() == Some(value) {
+        return Ok(());
+    }
+    put_draft(engine, execution, delivery_ref, "draft", value)
+}
+
+pub(crate) fn remember_unread_draft(
+    engine: &Engine,
+    execution: &StepExecution,
+    delivery_ref: &str,
+    draft: &UnreadDraft,
+) -> Result<()> {
+    put_draft(engine, execution, delivery_ref, "unread", &json!(draft))
 }
 
 pub(crate) fn linted_draft(
     engine: &Engine,
-    execution: &str,
+    execution: &StepExecution,
     delivery_ref: &str,
+) -> Result<Option<Value>> {
+    get_draft(engine, execution, delivery_ref, "draft")
+}
+
+/// The latest text of this round, unless a readable draft came after it.
+pub(crate) fn unread_draft(
+    engine: &Engine,
+    execution: &StepExecution,
+    delivery_ref: &str,
+) -> Result<Option<UnreadDraft>> {
+    get_draft(engine, execution, delivery_ref, "unread")?
+        .map(|value| serde_json::from_value(value).map_err(|e| err("storage", e.to_string())))
+        .transpose()
+}
+
+fn put_draft(
+    engine: &Engine,
+    execution: &StepExecution,
+    delivery_ref: &str,
+    kind: &str,
+    value: &Value,
+) -> Result<()> {
+    engine.store.extension_state_put(
+        LINTED_VALUES,
+        &draft_key(execution, delivery_ref, kind),
+        None,
+        &json!({"execution_id":execution.id,"delivery_ref":delivery_ref,"value":value}),
+    )?;
+    Ok(())
+}
+
+fn get_draft(
+    engine: &Engine,
+    execution: &StepExecution,
+    delivery_ref: &str,
+    kind: &str,
 ) -> Result<Option<Value>> {
     Ok(engine
         .store
-        .extension_state_get(LINTED_VALUES, &draft_key(execution, delivery_ref))?
-        .map(|record| record.value["value"].clone()))
+        .extension_state_get(LINTED_VALUES, &draft_key(execution, delivery_ref, kind))?
+        .map(|record| record.value["value"].clone())
+        .filter(|value| !value.is_null()))
 }
 
 /// Keeps a value this step's `spec.lint` found structurally valid.
@@ -787,7 +868,7 @@ fn misplaced_summary_requires_a_unique_missing_string_field() {
         (
             "result",
             schema.clone(),
-            raw.replace("\"拒绝\"", "\"拒绝\",\"note\":\"不批准\""),
+            raw.replace("\"拒绝\"", "\"拒绝\",\"note\":[\"不批准\"]"),
         ),
     ] {
         let mut parsed = agent_output_envelope(&text).unwrap();
@@ -818,6 +899,45 @@ fn every_declared_field_beside_the_port_returns_to_the_delivery() {
             raw.rfind("\"approve\"").unwrap()
         ]
     );
+}
+
+#[test]
+fn a_remark_beside_an_object_delivery_is_noted_and_left_out() {
+    let schema = json!({"properties":{"summary":{"type":"string"},"approve":{"type":"boolean"}}});
+    let raw = r#"{"status":"completed","summary":"done","outputs":{"result":{"approve":false},"summary":"拒绝","note":"依据见附录"}}"#;
+    let mut output = agent_output_envelope(raw).unwrap();
+    output.settle_fields_beside_port(raw, "result", &schema);
+    assert_eq!(
+        output.value["outputs"],
+        json!({"result":{"approve":false,"summary":"拒绝"}})
+    );
+    let mut rules: Vec<_> = output.repairs.iter().map(|edit| edit.rule).collect();
+    rules.sort_unstable();
+    assert_eq!(
+        rules,
+        ["ignore_remark_beside_object_delivery", RESTORE_FIELD]
+    );
+    // Structured data, a second value of a declared field, and an undeclared contract go back.
+    for (text, contract) in [
+        (
+            raw.replace("\"依据见附录\"", "{\"approve\":true}"),
+            schema.clone(),
+        ),
+        (
+            raw.replace(
+                "{\"approve\":false}",
+                "{\"approve\":false,\"summary\":\"通过\"}",
+            ),
+            schema.clone(),
+        ),
+        (raw.to_owned(), json!({"type":"object"})),
+    ] {
+        let mut output = agent_output_envelope(&text).unwrap();
+        let original = output.value.clone();
+        output.settle_fields_beside_port(&text, "result", &contract);
+        assert_eq!(output.value, original, "{text}");
+        assert!(output.repairs.is_empty());
+    }
 }
 
 #[test]

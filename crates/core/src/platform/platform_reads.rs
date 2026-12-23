@@ -170,7 +170,7 @@ impl Engine {
         let edited = request.arguments["edits"]
             .as_array()
             .map(|edits| {
-                let base = crate::agent_output::linted_draft(self, &execution.id, &reference)?
+                let base = crate::agent_output::linted_draft(self, execution, &reference)?
                     .unwrap_or_else(|| json!({}));
                 crate::draft_edits::apply(&base, edits, &delivery.data["content_schema"])
             })
@@ -183,6 +183,17 @@ impl Engine {
             .outputs
             .values()
             .any(|p| p.delivery_ref == reference && p.content_checks);
+        // Kept word for word: whoever goes on with the step corrects it instead of starting over.
+        if (content_report || delivery.data["content_schema"]["type"] == "object")
+            && let Some(text) = value.as_str()
+            && let Err(e) = serde_json::from_str::<Value>(text)
+        {
+            let draft = crate::agent_output::UnreadDraft {
+                text: text.into(),
+                error: crate::draft_edits::syntax_error(text, &e),
+            };
+            crate::agent_output::remember_unread_draft(self, execution, &reference, &draft)?;
+        }
         let transported_report = if content_report {
             normalize_content_report_draft(value)?
         } else if delivery.data["content_schema"]["type"] == "object"
@@ -208,7 +219,7 @@ impl Engine {
         let catalog = self.store.configuration_snapshot()?;
         let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
-        crate::agent_output::remember_draft(self, &execution.id, &reference, value)?;
+        crate::agent_output::remember_draft(self, execution, &reference, value)?;
         let (expanded, advice) = match self.domain_reader.as_ref() {
             Some(reader) if !content_report => {
                 reader.prepare_delivery_lint(resources, &reference, value)?
