@@ -1,4 +1,3 @@
-import type { AcceptanceOpinion } from "@devdesk/web-kit";
 import type { Row } from "@devdesk/web-sdk";
 
 function check(label: string, revision: string, receipt?: Row) {
