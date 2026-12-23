@@ -78,15 +78,15 @@
 
 ## 6. 动态规划（`agent_auto`）
 
-没有冻结流程、由你用 `workflow.start` 提交计划时，计划要通过校验，时序和语义也要正确。
+没有冻结流程、由你用 `workflow.start` 提交计划时，计划要通过校验，时序和语义也要正确。校验由平台做：计划写完整就提交，不要自己逐条推演校验规则。改正不限次数。
 
-- **格式**：规划期不读项目、不调用 `configuration.read` 或 `configuration.catalog`。每个节点都写 `key` 与 `dependencies`，根节点写 `[]`。`inputs` 引用的上游节点都写进 `dependencies`。根输入（如 `feature`、`test_configuration`）不是节点，不写进 `dependencies`。`task` 是字符串。来源只有 `step`、`port`、`pointer` 三个字段，常量写成 `{"type":"constant","value":…}`。
+- **格式**：规划期不读项目、不调用 `configuration.read` 或 `configuration.catalog`。每个节点都写 `key` 与 `dependencies`，根节点写 `[]`。`inputs` 引用的上游节点由平台补进 `dependencies`，不用自己核对。`delivery_ref` 只写交付类型，不带 `#` 和后面的步骤名。根输入（如 `feature`、`test_configuration`）不是节点，不写进 `dependencies`。`task` 是字符串。来源只有 `step`、`port`、`pointer` 三个字段，常量写成 `{"type":"constant","value":…}`。
 - **决定步骤**：基础流程由人决定的步骤，计划里照样要有，交付类型相同的评审节点一律等待决定。合入节点之前必须有产出批准材料的节点，并依赖它，否则计划被拒。
 - **交付类型**：由平台工具产出的类型不能写在 Agent 节点上。最终 `result` 是产出 `delivery-merge-sync` 的合入节点。
 - **工作区**：节点只收到一个工作区快照时平台自动挂载。收到多个时必须用 `workspace_input` 写明挂载哪一个，否则计划被拒。只给快照引用、没有挂载时，岗位读不到仓库，不能把没读到的文件写成已核对。
 - **时序**：工作区快照与基线回归没有业务前置，可以最先并行。`target`、`delivery_open`、`merge` 会随时间失效，排在代码评审和 `source_publish` 之后。`source_publish` 与 `delivery_open` 不能越过代码评审和源分支回归，`merge` 不能越过评审、产品验收与人工批准。
 - **实现节点**：任务里写明先写测试并看到失败、再实现、再让测试通过。**委托开发领域包时**（委托数据里有 `implementation_context.package_path`），在它的 `required_skill_refs` 末尾加上 `software-development.skill-domain-package-authoring:14`，任务里写明包根目录取 `implementation_context.package_path`，按该技能编写，提交前运行 `devdesk-domain ci .`。修改已有包时加 `--baseline` 和 `--changed`。
-- **被拒后**：按报错逐条改，不整体推倒。连续三次被拒，你会被暂停。
+- **被拒后**：按报错逐条改，再提交，不整体推倒。只有同一个原因连续三次没改好，你才会被暂停。
 
 **计划骨架（直接复制，把每个 `"<TASK>"` 换成该步骤自己的任务文字，其余字段一个不改、不漏）。** 它按平台内置 Feature 流程的接线写成，工具节点的必填参数已经写全：
 
