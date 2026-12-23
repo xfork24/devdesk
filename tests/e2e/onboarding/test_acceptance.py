@@ -57,6 +57,23 @@ class Cases(unittest.TestCase):
         self.assertTrue({"pi", "dsh", "zcode", "opencode"} <= set(operate.harnesses()))
         self.assertEqual(operate.entry_type()[1], operate.package("software-development", "catalog/defaults.json")["workflow_ref"])
 
+    def test_setup_enables_only_the_package_a_data_set_lacks(self):
+        class Host:
+            def __init__(self, active):
+                self.active, self.calls = active, []
+
+            def call(self, method, **params):
+                self.calls.append(method)
+                return {"query.domain.active": {"active": self.active, "epoch": 1}, "domain.review": {"review_digest": "r"},
+                        "domain.install": {"digest": "d"}}.get(method, {})
+        with tempfile.TemporaryDirectory() as built, patch.object(operate, "BUILT", Path(built)):
+            Path(built, "software-development.zip").write_bytes(b"zip")
+            new, enabled = Host(None), Host({"id": "software-development"})
+            operate.enable(new, "software")
+            operate.enable(enabled, "software")
+        self.assertEqual([name for name in new.calls if name.startswith("domain.")], ["domain.review", "domain.install", "domain.activate"])
+        self.assertEqual(enabled.calls, ["query.domain.active"])
+
     def test_one_harness_for_every_role_changes_nothing_else(self):
         for side, name in operate.DOMAINS.items():
             shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]

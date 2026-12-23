@@ -1,4 +1,5 @@
 """What an operator does before a run and the submission itself. Every action is safe to repeat."""
+import base64
 import hashlib
 import json
 import sys
@@ -15,6 +16,8 @@ import probe_default_combinations as defaults  # noqa: E402
 
 ENTRY = "sdk.domain-package.v2"
 SERVICE = "domain-onboarding.lifecycle"
+# What dev.sh built for this checkout and handed to the Host.
+BUILT = ROOT / "target/web/builtin"
 CONFIGURATION = ("workflow_ref", "standard_ref", "role_agent_bindings", "orchestrator_role_ref", "orchestration")
 
 
@@ -87,6 +90,17 @@ def configure(client, side, harness=""):
                 command_id=str(uuid.uuid4()), payload=payload)
 
 
+def enable(client, side):
+    """Enable the package a new data set lacks. A Host start only upgrades enabled ones."""
+    if client.call("query.domain.active", domain_id=DOMAINS[side]).get("active"):
+        return
+    archive = base64.b64encode((BUILT / f"{DOMAINS[side]}.zip").read_bytes()).decode()
+    review = client.call("domain.review", archive=archive)
+    installed = client.call("domain.install", archive=archive, approved_review_digest=review["review_digest"])
+    epoch = client.call("query.domain.active", domain_id=DOMAINS[side])["epoch"]
+    client.call("domain.activate", digest=installed["digest"], epoch=epoch)
+
+
 def setup(run):
     case = scenario.settings(run.case)
     client = Client(run)
@@ -94,6 +108,8 @@ def setup(run):
     policy.write_text(json.dumps(scenario.publication_policy(run.repository, run.actor_id), indent=2))
     public = Path(KEYS, "publisher.ed25519.pub").read_text().strip()
     done = [attempt("信任发布公钥", lambda: client.call("domain.trust.add", key_id="e2e-local", publisher="DevDesk-E2E", public_key=public))]
+    done.extend([attempt(f"启用领域包 {DOMAINS[side]}", lambda side=side: enable(client, side)) for side in ("software", "onboarding")])
+    client = Client(run)
     if not run.projects:
         run = run.updated(projects={side: client.call(
             "domain.project.create", domain_id=domain, epoch=client.epochs[side], command_id=str(uuid.uuid4()),
