@@ -3012,6 +3012,12 @@ fn a_manager_cut_off_once_gets_one_successor(cut_off: fn(&mut ProjectState, &str
     let old = &state.configuration(controller).unwrap().data;
     assert_eq!(old["status"], "failed");
     assert_eq!(old["run_state"], "timeout_recovery");
+    assert_eq!(
+        e.stopped_manager_reason(old["owner_id"].as_str().unwrap(), &root)
+            .unwrap(),
+        None,
+        "the platform goes on by itself, so a delegator is not told of a stop"
+    );
     e.drive_controllers().unwrap();
     assert_eq!(
         e.store

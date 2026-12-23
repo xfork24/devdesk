@@ -645,11 +645,11 @@ fn process_scoped(
         "sheet_write" => (0, 1, Some(".xlsx")),
         _ => return Err(err("invalid_params", "未知材料操作")),
     };
-    parameters_given(operation, params)?;
     let raw = params["materials"]
         .as_array()
         .filter(|items| (minimum..=maximum).contains(&items.len()))
         .ok_or_else(|| err("invalid_params", "材料数量超出此操作的范围"))?;
+    parameters_given(operation, params)?;
     require(
         params.get("ocr").is_none() || operation == "recognize",
         "仅识别操作可选择 OCR 配置",

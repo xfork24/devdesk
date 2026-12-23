@@ -124,6 +124,16 @@ pub(super) trait DeliveryProtocol: Sync {
     ) -> Result<()> {
         Ok(())
     }
+    /// Gets the recipient ready for the work before it is created. `false` while that is
+    /// still under way; the delegation is driven again later.
+    fn prepare_receiver(
+        &self,
+        _source: &Engine,
+        _target: &Engine,
+        _ticket: &Value,
+    ) -> Result<bool> {
+        Ok(true)
+    }
     /// Checks the recipient's selected configuration before it starts.
     fn preflight(&self, _entry: &Value, _config: &Value) -> Result<()> {
         Ok(())

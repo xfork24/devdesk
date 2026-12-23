@@ -77,8 +77,31 @@ fn grant(request: &str) -> ApprovalGrant {
 
 /// Copies the first offer each time, optionally altering the decision call.
 fn copying(alter: impl Fn(&mut Value) + Send + Sync + 'static) -> Arc<Script> {
+    copying_after(false, alter)
+}
+/// The same manager. With `delegating` its first call hands every step to the platform.
+fn copying_after(
+    delegating: bool,
+    alter: impl Fn(&mut Value) + Send + Sync + 'static,
+) -> Arc<Script> {
+    let delegating = std::sync::atomic::AtomicBool::new(delegating);
     Script::new(
         move |turn| {
+            if delegating.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let offer = &offered(turn)["available"][0]["arguments"];
+                let mut arguments = json!({"steps":["write","review","after"],
+                    "include_human":true,"prepare_human_requests":true,
+                    "complete_instance":true,"reason":"全部交给平台推进"});
+                for key in [
+                    "instance_id",
+                    "plan_revision_id",
+                    "expected_revision",
+                    "control_version",
+                ] {
+                    arguments[key] = offer[key].clone();
+                }
+                return Move::Call("workflow.segment.dispatch".into(), arguments);
+            }
             let ended = turn.replies.last().is_some_and(|reply| {
                 reply.structured_content.as_ref().is_some_and(|value| {
                     matches!(
@@ -121,6 +144,9 @@ struct Case {
 impl Case {
     /// `write` produces, `review` checks and waits for the decision, `after` depends on it.
     fn new(script: &Arc<Script>, review: Value) -> Self {
+        Self::planned(script, review, |_| {})
+    }
+    fn planned(script: &Arc<Script>, review: Value, plan: impl Fn(&mut Value)) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let mut step = agent_step(
             "review",
@@ -131,9 +157,10 @@ impl Case {
             step[key] = value.clone();
         }
         let analyst = "software-development.role-analyst:2";
-        let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        let mut document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
             agent_step("write", analyst, json!({})), step,
             agent_step("after", analyst, json!({"dependencies":["review"]}))]});
+        plan(&mut document);
         let (mut e, root, manager) = managed_by(
             directory.path(),
             script,
@@ -221,6 +248,14 @@ impl Case {
             .map(|view| view["decisions"].clone());
         text + &format!("{} {} {actions:?}", state["run_state"], state["reason"])
     }
+    /// What a delegator reads about the manager of this run.
+    fn told_to_the_delegator(&self) -> String {
+        let owner = controller(&self.e, &self.manager)["owner_id"].clone();
+        self.e
+            .stopped_manager_reason(owner.as_str().unwrap(), &self.root)
+            .unwrap()
+            .unwrap_or_default()
+    }
     fn undecided(&self) {
         assert!(records(&self.e, "workflow_confirmation").is_empty());
         assert_eq!(self.step("review")["status"], "waiting_confirmation");
@@ -276,6 +311,36 @@ fn a_silent_run_finishes_without_a_person_and_says_who_decided() {
             .confirmation_stands(&case.root, &forged, &step)
             .unwrap()
     );
+}
+
+/// A manager that hands the whole run to the platform and rests still has to hear of the
+/// decision: under a silent grant no person is asked, so nobody else would move the step.
+#[test]
+fn a_silent_run_driven_by_the_platform_wakes_its_manager_for_the_decision() {
+    let script = copying_after(true, |_| {});
+    let case = Case::new(&script, json!({})).silent();
+    for _ in 0..60 {
+        drive(&case.e, 5);
+        case.e.drive_workflow_segments().unwrap();
+        if runtime(&case.e, &case.root)["runtime"]["status"] == "completed" {
+            break;
+        }
+    }
+    assert_eq!(
+        runtime(&case.e, &case.root)["runtime"]["status"],
+        "completed",
+        "{}",
+        case.trace()
+    );
+    assert_eq!(
+        records(&case.e, "workflow_segment").len(),
+        1,
+        "{}",
+        case.trace()
+    );
+    let decided = records(&case.e, "workflow_confirmation");
+    assert_eq!(decided.len(), 1);
+    assert_eq!(decided[0].data["actor"]["kind"], "delegate");
 }
 
 fn now_ms() -> u64 {
@@ -548,6 +613,8 @@ fn a_step_kept_for_a_person_stops_a_silent_run_with_its_rule() {
     let state = controller(&case.e, &case.manager);
     assert_eq!(state["run_state"], "needs_attention");
     assert!(state["reason"].as_str().unwrap().contains("章程第四条"));
+    let told = case.told_to_the_delegator();
+    assert!(told.contains("章程第四条"), "{told} {state}");
     // A person can still decide it, exactly as in an interactive run.
     let run = case.step("review");
     cmd(
@@ -564,6 +631,25 @@ fn a_step_kept_for_a_person_stops_a_silent_run_with_its_rule() {
     );
 }
 
+/// A result that misses its completion rule is not the manager's to pass, and a silent run
+/// has nobody to ask. It says so instead of offering a request that no person will answer.
+#[test]
+fn a_result_that_misses_its_rule_stops_a_silent_run_and_tells_the_delegator() {
+    let script = copying(|_| {});
+    let rule = json!({"op":"equals","value":false,
+        "source":{"step":"review","port":"result","pointer":"/approve"}});
+    let review = json!({"confirmation":"automatic","completion":rule});
+    let case = Case::new(&script, review).silent();
+    let stopped = |case: &Case| controller(&case.e, &case.manager)["run_state"].clone();
+    case.until(|case| stopped(case) == "needs_attention");
+    assert!(case.told_to_the_delegator().contains("没有满足完成条件"));
+    assert!(
+        records(&case.e, "workflow_human_decision").is_empty(),
+        "{}",
+        case.trace()
+    );
+}
+
 #[test]
 fn a_reviewer_who_also_produced_the_work_cannot_support_a_decision() {
     let script = copying(|_| {});
@@ -572,10 +658,38 @@ fn a_reviewer_who_also_produced_the_work_cannot_support_a_decision() {
     let case = Case::new(&script, role).silent();
     case.settle();
     case.undecided();
-    assert_eq!(
-        case.refusals().first().map(String::as_str),
-        Some("separation_of_duties")
-    );
+    assert_eq!(case.refusals(), Vec::<String>::new(), "never offered");
+    assert!(case.told_to_the_delegator().contains("产出岗与独立评审岗"));
+}
+
+/// Two gates are often checked by the same reviewer. The first verdict is no authorship.
+#[test]
+fn a_reviewer_of_an_earlier_gate_still_counts_as_independent() {
+    let script = copying(|_| {});
+    let case = Case::planned(
+        &script,
+        json!({"dependencies":["write","earlier"]}),
+        |document| {
+            let earlier = agent_step(
+                "earlier",
+                "software-development.role-reviewer:2",
+                json!({"dependencies":["write"]}),
+            );
+            document["steps"].as_array_mut().unwrap().insert(1, earlier);
+            document["review_policies"] = json!({"earlier":{"review_step":"earlier",
+                "rejected_when":{"op":"equals","value":false,
+                    "source":{"step":"earlier","port":"result","pointer":"/approve"}},
+                "rework_policy":"repair","allow_human_approval":false}});
+            document["rework_policies"] = json!({"repair":{"entry_step":"write",
+                "allowed_targets":["producer_step"],"max_reworks":2}});
+        },
+    )
+    .silent();
+    case.until(|case| !records(&case.e, "workflow_confirmation").is_empty());
+    assert_eq!(case.refusals(), Vec::<String>::new());
+    let reviewer = case.step("review")["agent_revision_id"].clone();
+    assert!(reviewer.is_string());
+    assert_eq!(case.step("earlier")["agent_revision_id"], reviewer);
 }
 
 #[test]

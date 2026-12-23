@@ -11,6 +11,8 @@ pub(super) mod plan;
 mod protocol;
 pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
+#[cfg(test)]
+mod receiver_tests;
 pub(super) mod repair;
 pub(super) mod reuse;
 pub(super) mod reviews;
@@ -18,6 +20,11 @@ pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
     matches!(name.as_str(), Some(ENTRY | SERVICE_ENTRY))
+}
+
+/// Where the work of this project is delivered.
+pub(super) fn delivery_connection(engine: &Engine) -> Result<Value> {
+    provider(&json!(SERVICE_ENTRY))?.delivery_connection(engine)
 }
 
 pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result<()> {
@@ -431,11 +438,7 @@ mod build {
             devdesk_adapters::reject_symlink(&path)?;
             let raw = fs::read(&path).map_err(storage)?;
             let mut declared: Value = serde_json::from_slice(&raw).map_err(storage)?;
-            let connection = target
-                .store
-                .project_metadata()?
-                .connection
-                .unwrap_or_default();
+            let connection = delivery_connection(target)?;
             let metadata = json!({"engineering":project,"repository":value(&connection,"repository")?,
                     "commit":proof["commit"],"package_path":directory,
                     "confirmation":ticket["source_basis"]["confirmation_id"],

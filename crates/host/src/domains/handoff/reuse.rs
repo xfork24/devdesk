@@ -86,11 +86,7 @@ pub(in crate::domains) fn evidence(
     let bytes = engine.read_material(&archive)?;
     archive.verify(&bytes)?;
     // The merged revision must still be on the remote delivery target of the engineering project.
-    let connection = target
-        .store
-        .project_metadata()?
-        .connection
-        .unwrap_or_default();
+    let connection = super::delivery_connection(&target)?;
     let root = PathBuf::from(workspace.global.root());
     let published = provider(&old["request"]["entry"])?.verify_published_revision(
         &root,

@@ -18,7 +18,7 @@ fn workspace() -> (tempfile::TempDir, Arc<Workspace>) {
     (root, w)
 }
 
-pub(super) fn project(w: &Workspace, title: &str) -> String {
+pub(in crate::domains) fn project(w: &Workspace, title: &str) -> String {
     w.dispatch(
         "project.create",
         json!({"project_id":null,"command_id":devdesk_core::id(),"target":null,"payload":{"title":title}}),
@@ -29,7 +29,7 @@ pub(super) fn project(w: &Workspace, title: &str) -> String {
         .to_owned()
 }
 
-pub(super) fn workflow(w: &Workspace) -> Value {
+pub(in crate::domains) fn workflow(w: &Workspace) -> Value {
     let draft = w.dispatch("workflow.create", json!({"command_id":devdesk_core::id(),"payload":{
         "name":"Reuse root","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],
         "steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human"}]}}})).unwrap();
@@ -41,7 +41,7 @@ pub(super) fn workflow(w: &Workspace) -> Value {
     .unwrap()
 }
 
-pub(super) fn start(w: &Workspace, project: &str, workflow: &Value) -> Value {
+pub(in crate::domains) fn start(w: &Workspace, project: &str, workflow: &Value) -> Value {
     w.dispatch(
         "workflow.start",
         json!({"project_id":project,"command_id":devdesk_core::id(),
@@ -51,7 +51,7 @@ pub(super) fn start(w: &Workspace, project: &str, workflow: &Value) -> Value {
     .unwrap()
 }
 
-pub(super) fn status(w: &Workspace, project: &str, root: &Value) -> Value {
+pub(in crate::domains) fn status(w: &Workspace, project: &str, root: &Value) -> Value {
     w.dispatch(
         "query.workflow_instance",
         json!({"project_id":project,"id":root["id"],"view":"status"}),

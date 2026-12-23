@@ -798,8 +798,7 @@ impl Engine {
                 }),
             "候选只能提交原请求版本、角色和 inputs.plan",
         )?;
-        let plan = serde_json::from_value(c.payload["inputs"]["plan"].clone())
-            .map_err(|e| err("invalid_workflow", e.to_string()))?;
+        let plan = AgentPlanProposal::parse(&c.payload["inputs"]["plan"])?;
         let domain = serde_json::from_value(stored.data["binding"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut command = c.clone();

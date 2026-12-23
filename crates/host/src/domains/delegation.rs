@@ -17,7 +17,7 @@ mod cancel_tests;
 mod chain_tests;
 #[cfg(test)]
 #[path = "delegation/reuse_tests.rs"]
-mod reuse_tests;
+pub(super) mod reuse_tests;
 #[cfg(test)]
 #[path = "delegation/round_trip_tests.rs"]
 mod round_trip_tests;
@@ -1340,6 +1340,11 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
             ledger::update(source, &out, field(value, "status")?, patch)?;
         }
         "ready" => {
+            if let Some(p) = protocol
+                && !p.prepare_receiver(source, &target, value)?
+            {
+                return Ok(());
+            }
             let reserved = begin(w, source, &target, &local, &entry.value)?;
             ledger::update(&target, &local, "starting", reserved)?;
         }
