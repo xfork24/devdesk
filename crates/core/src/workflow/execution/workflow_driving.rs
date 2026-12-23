@@ -744,7 +744,7 @@ impl Engine {
             };
             let e = execution.as_ref().map(|r| &r.execution);
             let c = Command {
-                command_id: format!(
+                command_id: self.unspent_command_id(format!(
                     "rust:{}:{}:{method}:{}:{}",
                     row.id,
                     row.data["epoch"],
@@ -753,7 +753,7 @@ impl Engine {
                         .as_ref()
                         .map(|r| r.step.revision)
                         .unwrap_or(member.header.revision)
-                ),
+                ))?,
                 target: Some(id),
                 expected_revision: Some(member.record.revision),
                 payload: json!({"plan_revision_id":member.instance.active_plan_revision_id,"control_version":member.instance.control_version,"expected_step_revision":execution.as_ref().map(|r|r.step.revision),"step":e.map(|e|&e.step),"execution_id":e.map(|e|&e.id),"input_digest":e.map(|e|&e.input_digest),"outputs":e.map(|e|&e.outputs),"reason":"Rust 驱动选择实际共同就绪集合"}),

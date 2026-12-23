@@ -49,6 +49,23 @@ impl Engine {
         Ok(Some((original, record)))
     }
 
+    /// The id for the next try of a command the platform names itself. A command that sealed
+    /// files and then met a concurrent change had no effect, and its id answers with that
+    /// conflict for ever, so the next try goes by another one.
+    pub(crate) fn unspent_command_id(&self, base: String) -> Result<String> {
+        let mut id = base.clone();
+        for attempt in 1_u32.. {
+            let conflicted = self
+                .sealed_command_record(&id)?
+                .is_some_and(|(_, record)| record.data["status"] == "conflicted");
+            if !conflicted {
+                break;
+            }
+            id = format!("{base}:{attempt}");
+        }
+        Ok(id)
+    }
+
     pub(crate) fn sealed_admission_error(record: &ConfigurationRecord) -> Result<Option<Error>> {
         if record.data["status"] != "conflicted"
             || record.data["error"]["code"] != "revision_conflict"

@@ -228,3 +228,66 @@ fn a_step_the_platform_cannot_decide_opens_a_session() {
     let (_kept, _e, _root, sessions) = dispatched(false);
     assert_eq!(sessions, 1);
 }
+
+#[test]
+fn a_verdict_refused_by_a_concurrent_change_is_given_again() {
+    use devdesk_core::concurrency::{CommitOutcome, PreparedChangeSet};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// Refuses the first admission of a verdict whose file is already sealed.
+    struct Contended {
+        inner: Arc<dyn ProjectStore>,
+        armed: AtomicBool,
+    }
+    delegate_aux_store_ports!(Contended);
+    impl ResourceCommitStore for Contended {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
+            if changes.command_id.starts_with("rust:")
+                && changes
+                    .changes
+                    .iter()
+                    .any(|c| c.resource.kind == "artifact")
+                && self.armed.swap(false, Ordering::SeqCst)
+            {
+                return Err(err("revision_conflict", "changed at the same time"));
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.domain_reader = Some(Arc::new(Settled(true.into())));
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            {"stage":"work","key":"write","name":"Write","executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},
+             "task_instructions":"Write the report.","budget":{"timeout_seconds":600,"max_turns":4,"retry_limit":0},
+             "outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let policy = rust_policy(&e, 16);
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust","policy_ref":policy}),
+    )
+    .unwrap();
+    let store = Arc::new(Contended {
+        inner: e.store.clone(),
+        armed: AtomicBool::new(true),
+    });
+    e.store = store.clone();
+    for _ in 0..6 {
+        e.drive_rust_workflows().unwrap();
+        e.evaluate_workflows().unwrap();
+    }
+    assert!(!store.armed.load(Ordering::SeqCst), "the conflict happened");
+    let step = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(step["status"], "completed", "{step}");
+}

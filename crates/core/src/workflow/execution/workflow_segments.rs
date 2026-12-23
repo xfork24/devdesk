@@ -831,6 +831,7 @@ impl Engine {
                             c.payload["scope_cursor"] = segment.data["scope"]["cursor"].clone();
                             c.command_id.push_str(&format!(":{}", selected.revision));
                         }
+                        c.command_id = self.unspent_command_id(c.command_id)?;
                         let context = InvocationContext::workflow(
                             WorkflowActor::Segment {
                                 authorization_id: segment.id.clone(),
