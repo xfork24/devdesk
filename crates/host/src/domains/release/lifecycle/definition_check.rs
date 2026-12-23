@@ -961,10 +961,11 @@ mod tests {
     }
 
     /// The pilot's first design passed its own lint and its reviewer; a person
-    /// found the defects at signature. The corrected design kept only the
-    /// short entity names that then failed at publication.
+    /// found the defects at signature. The corrected design kept the short entity
+    /// names that then failed at publication, and boxes whose schema does not say that
+    /// they are shares of the picture.
     #[test]
-    fn the_recorded_first_design_is_refused_at_design_and_the_second_only_for_names() {
+    fn the_recorded_first_design_is_refused_and_the_second_only_for_names_and_boxes() {
         let lint = |value: &Value| issues(&plan(json!([])), "outline", &Inputs::new(), value);
         let first = lint(&replay("outline-r1"));
         let broken = ids(&first);
@@ -974,7 +975,7 @@ mod tests {
         let second = lint(&replay("outline-r2"));
         assert_eq!(
             ids(&second).into_iter().collect::<Vec<_>>(),
-            ["S15"],
+            ["P3", "S15"],
             "{second:?}"
         );
     }
