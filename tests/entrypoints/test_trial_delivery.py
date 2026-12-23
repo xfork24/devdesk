@@ -348,6 +348,18 @@ class PageCells(unittest.TestCase):
                 "doubts": [{"key": "2:vendor", "confidence": 0.4, "file": 0}]}
         self.assertIn("drafts", page_cell_problems(data, 1, "drafts", ("doubts", "cells"))[0])
 
+    def test_lists_without_a_name_are_found_by_their_shape(self):
+        listed = lambda *names: {"type": "array", "items": {"type": "object", "properties": dict.fromkeys(names, {})}}
+        schema = {"properties": {"confidences": listed("row", "field", "confidence", "box"),
+                                 "readings": listed("row", "values"), "status": {"type": "string"}}}
+        layout = page_layout({"output_schema": schema})
+        self.assertEqual((layout["table"], layout["confidence"]), ("readings", "confidences"))
+        # Of several tables the default stays, and a stated name always wins.
+        schema["properties"]["attachments"] = listed("name")
+        self.assertEqual(page_layout({"output_schema": schema})["table"], "rows")
+        named = {"output_schema": schema, "ui": {"result": {"table": "readings", "confidence": "scores"}}}
+        self.assertEqual(page_layout(named)["confidence"], "scores")
+
     def test_file_is_a_zero_based_index_of_the_submitted_images(self):
         cells = [{"row": 1, "field": "a", "confidence": 0.95, "file": 0}]
         self.assertEqual(page_cell_problems({"confidences": cells}, 1), [])
@@ -468,6 +480,20 @@ class QualityPolicy(unittest.TestCase):
         # The flag must be on the wrong cell, and a number is not its text.
         self.assertEqual(self.measure([first, wrong], low=[(1, "code")]), (4, 3, 1))
         self.assertEqual(self.measure([first, {**second, "weight": "5"}]), (4, 3, 1))
+
+    def test_a_confidence_list_of_any_name_is_measured(self):
+        """One misread cell of sixteen, reported with its confidence under a name
+        only the signed schema gives, once refused a delivery outright."""
+        from quality import evaluate
+
+        cell = {"type": "object", "properties": {"row": {}, "field": {}, "confidence": {}}}
+        described = {"output_schema": {"properties": {
+            "rows": {"type": "array", "items": {"type": "object", "properties": {"row": {}, "values": {}}}},
+            "confidences": {"type": "array", "items": cell}}}}
+        result = {"rows": [{"row": 0, "values": {"a": "1", "b": "8"}}],
+                  "confidences": [{"row": 0, "field": f, "confidence": 0.9} for f in "ab"]}
+        signed = {"rows": [{"row": 0, "values": {"a": "1", "b": "3"}}]}
+        self.assertEqual(evaluate(signed, result, described, []), {"fields": 2, "matched": 1, "unflagged_errors": 1})
 
     def test_missing_and_extra_rows_count_every_field_as_a_silent_error(self):
         first, second = self.SIGNED["lines"]

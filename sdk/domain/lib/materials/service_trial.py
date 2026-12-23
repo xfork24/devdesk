@@ -67,7 +67,8 @@ def outcome(row, sample):
         "用例 " + str(sample.get("kind", "?")),
         "状态 " + str(row.get("status")),
     ]
-    if text:
+    # The words of a service may repeat what a hold-out submitted.
+    if text and sample.get("kind") != "holdout":
         parts.append("错误 " + str(text)[:1500])
     if error.get("code"):
         parts.append("错误码 " + str(error["code"]))
