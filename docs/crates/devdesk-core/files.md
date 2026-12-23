@@ -57,6 +57,7 @@
 | [src/integration/tool_calls.rs](../../../crates/core/src/integration/tool_calls.rs) | Resource-owned tool lifecycle. Only a fresh durable claim grants external I/O. |
 | [src/integration/tool_creation.rs](../../../crates/core/src/integration/tool_creation.rs) | Manual and workflow tool admission. Configuration validation uses the complete catalog; original source references and absence predicates commit together. |
 | [src/lib.rs](../../../crates/core/src/lib.rs) | [Engine、端口与资源提交](engine-and-ports.md)（`Engine` 与 9 个 `SchedulingStage`） |
+| [src/platform/draft_edits.rs](../../../crates/core/src/platform/draft_edits.rs) | Corrections to a draft a step already submitted to `spec.lint`. Repeating a long document to change one field invites new damage elsewhere in it, so a step names the fields it writes and the platform keeps the rest. Every edit sets or removes one location, which makes a replayed call harmless. |
 | [src/platform/platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) | A platform action's actual, finite authorization facts and original updates. |
 | [src/platform/platform_observations.rs](../../../crates/core/src/platform/platform_observations.rs) | Platform requests are admitted from the literal provider journal against actual worker/Turn/step/controller leases. Rejections are kernel facts. |
 | [src/platform/platform_preflight.rs](../../../crates/core/src/platform/platform_preflight.rs) | Diagnostic snapshots explain one action. They are never authority to execute it. |
