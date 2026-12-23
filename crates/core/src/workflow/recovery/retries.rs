@@ -112,6 +112,7 @@ pub(crate) fn platform_refusals(
 impl Engine {
     /// What refused the work and what the operator told the manager since, word
     /// for word, attached to a manager's rework so a paraphrase cannot drop it.
+    /// Every impacted step that is told the reason receives it.
     fn verbatim_rework_evidence(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -151,7 +152,8 @@ impl Engine {
         }
         let mut evidence = json!({
             "platform_refusals": refusals.into_iter().map(|(refusal, _)| refusal).collect::<Vec<_>>(),
-            "precedence": "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准。",
+            "reworked_step": step,
+            "precedence": "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准，两者冲突时以较晚的 operator_inputs 为准。退回重做的是 reworked_step，其后的步骤按它的新产出重新判断。",
         });
         if !operator.is_empty() {
             evidence["operator_inputs"] = json!(operator);
@@ -722,6 +724,14 @@ impl Engine {
             effective.inputs.insert(name.clone(), workspace.clone());
             commit.require_writer_workspace(resources, definition, &effective)?;
         }
+        // The reason goes to every impacted step, so what corrects it goes along:
+        // a reviewer who reads only the reason would still act on a refusal the
+        // operator has since withdrawn.
+        let verbatim = if rework {
+            self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?
+        } else {
+            Value::Null
+        };
         let mut result = None;
         for previous in root
             .instance
@@ -840,19 +850,15 @@ impl Engine {
                 };
                 next.inputs.clear();
                 next.input_digest.clear();
-                let verbatim = if current.id == execution.id {
-                    let mut verbatim =
-                        self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?;
-                    if let Some(evidence) = &contradiction {
-                        if !verbatim.is_object() {
-                            verbatim = json!({});
-                        }
-                        verbatim["contradicts_review"] = evidence.clone();
+                let mut verbatim = verbatim.clone();
+                if current.id == execution.id
+                    && let Some(evidence) = &contradiction
+                {
+                    if !verbatim.is_object() {
+                        verbatim = json!({});
                     }
-                    verbatim
-                } else {
-                    Value::Null
-                };
+                    verbatim["contradicts_review"] = evidence.clone();
+                }
                 next.rework = (current.id == execution.id
                     || crate::workflow_rework::has_prior_attempt(current)
                     || !outputs.is_empty())
