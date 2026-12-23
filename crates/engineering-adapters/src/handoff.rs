@@ -455,4 +455,64 @@ mod tests {
         });
         validate_regression(&skipped, &rev).unwrap();
     }
+
+    /// The step that checks the start of the work accepts the receipts the final check accepts.
+    #[test]
+    fn a_new_repository_without_a_regression_passes_the_default_baseline_step() {
+        let catalog = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins/software-development/catalog");
+        let read = |path: PathBuf| -> Value {
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        };
+        let workflow = read(catalog.join("defaults.json"))["workflow_ref"].clone();
+        let definition = std::fs::read_dir(catalog.join("workflows"))
+            .unwrap()
+            .map(|file| read(file.unwrap().path()))
+            .find(|row| {
+                workflow
+                    == format!(
+                        "{}:{}",
+                        row["identity"].as_str().unwrap_or_default(),
+                        row["revision"]
+                    )
+            })
+            .unwrap();
+        let rule = definition["data"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| {
+                stage["executor"]["operations"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+            })
+            .find(|step| step["key"] == "baseline_regression")
+            .map(|step| step["completion"].clone())
+            .unwrap();
+        let rule: devdesk_domain::CompletionRule = serde_json::from_value(rule).unwrap();
+        let passes = |change: Value| {
+            let mut receipt = json!({"candidate":"abc","status":"succeeded","expected_failure":false,
+                "writer_revoked":true,"exit_code":0});
+            for (key, value) in change.as_object().unwrap() {
+                receipt[key] = value.clone();
+            }
+            let port = |step: &str| (step.to_owned(), "result".to_owned());
+            rule.evaluate(&devdesk_domain::WorkflowFacts {
+                values: [
+                    (port("baseline_regression"), receipt),
+                    (port("source_workspace"), json!({"revision":"abc"})),
+                ]
+                .into(),
+                ..Default::default()
+            })
+        };
+        assert!(passes(json!({})));
+        assert!(passes(
+            json!({"exit_code":null,"skipped":true,"reason":"no_regression_configured"})
+        ));
+        assert!(!passes(json!({"exit_code":null})), "no result at all");
+        assert!(!passes(json!({"exit_code":1})));
+        assert!(!passes(json!({"candidate":"other"})));
+    }
 }
