@@ -230,7 +230,7 @@ mod tests {
     fn archive() -> Vec<u8> {
         handoff::content::package(&[
             (
-                "domain.json",
+                handoff::content::MANIFEST,
                 r#"{"id":"demo","requires":{"rpc":[]},"source":{"commit":"merged"}}"#,
             ),
             ("services/demo/handler.mjs", "export {}"),
@@ -327,7 +327,7 @@ mod tests {
         // Another package under the same claims, here one asking for more permissions.
         let wider = handoff::content::package(&[
             (
-                "domain.json",
+                handoff::content::MANIFEST,
                 r#"{"id":"demo","requires":{"rpc":["entity.create"]}}"#,
             ),
             ("services/demo/handler.mjs", "export {}"),

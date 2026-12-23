@@ -25,7 +25,7 @@ fn ticket() -> Value {
 fn archive() -> Vec<u8> {
     handoff::content::package(&[
         (
-            "domain.json",
+            handoff::content::MANIFEST,
             r#"{"id":"demo","requires":{"rpc":[]},"source":{"commit":"merged"}}"#,
         ),
         ("services/demo/handler.mjs", "export {}"),

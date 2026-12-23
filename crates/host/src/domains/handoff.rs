@@ -735,6 +735,18 @@ mod build {
                 archive(&source, &tmp.path().join("retry.zip"), None).unwrap(),
                 archive1
             );
+            // The delivery of the same source names the merge commit.
+            let declared = source.join("domain.json");
+            let original = fs::read(&declared).unwrap();
+            let mut stamped: Value = serde_json::from_slice(&original).unwrap();
+            stamped["source"] = json!({"engineering":"project","repository":"owner/example",
+                "commit":"a".repeat(40),"package_path":"."});
+            fs::write(&declared, serde_json::to_vec(&stamped).unwrap()).unwrap();
+            let delivered = archive(&source, &tmp.path().join("delivered.zip"), None).unwrap();
+            assert_ne!(delivered, archive1);
+            let content = super::super::content::digest;
+            assert_eq!(content(&delivered).unwrap(), content(&archive1).unwrap());
+            fs::write(&declared, original).unwrap();
             let public = tmp.path().join("public");
             let private = tmp.path().join("private");
             let mut keys = Command::new("node");
