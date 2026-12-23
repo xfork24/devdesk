@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.first_review",
+  "revision": 4,
+  "scope": "global",
+  "name": "First-Use Handover Verification",
+  "data": {
+    "schema_version": 4,
+    "body": "# 首单交接复核规范\n\n只在发布状态为 `handed_over`，或首单答复与签署不同而停在 `awaiting_review` 时复核。平台会逐项比对以下字段，必须逐字照抄：\n\n- `release_id`：取 `publication.release_id`。\n- `execution_id`：取 `runtime_context.service_status.first.root`（首单执行编号）。\n- `sha256`：取 `runtime_context.service_status.first.sha256`（首单结果摘要）。\n\n`resolved` 逐项收口（E12）：`service_status.acceptance.accepted_open`（H2 时未核实的事项）和 `service_status.first.differences`（首单里与签署不同的答复）的每个 `id` 各写一条 `{id, conclusion, evidence}`，不多写也不漏写。两处都为空时写空数组。\n\n`first.checked` 和 `matched_signed_fields` 是平台已经比对过的结论，直接采信，不要求另给记录。凭据彼此一致且属于已签构建时，`passed` 填 `true`，`checks` 逐项写明依据，没有单独列出的事项也在这里注明。某项有反证或仍然证明不了，凭据互相矛盾，或与已签约定不符时不要提交通过，向主管报告。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "First-Use Handover Verification",
+        "instructions": "release_id 取 publication.release_id，execution_id 取 service_status.first.root，sha256 取 service_status.first.sha256，逐字照抄；采信 first.checked 与 matched_signed_fields，resolved 对 acceptance.accepted_open 和 first.differences 的每个 id 各写一条结论和依据，不多不少；有反证、凭据互相矛盾或与已签约定不符才不通过。"
+      }
+    ]
+  }
+}

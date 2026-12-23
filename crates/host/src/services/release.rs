@@ -545,25 +545,24 @@ fn signed_upload(first: &Value) -> Value {
     }
 }
 
-/// What was answered in the first order, next to what was signed for it. A
-/// person may answer differently and still reach the signed result, so this is
-/// a record for the reviewer and refuses nothing.
+/// What was answered in the first order, next to what was signed for it, also
+/// when a signed answer was never given. A person may answer differently and
+/// still reach the signed result: this refuses nothing, the hand-over decides.
 fn answers(expected: &Value, decisions: &Value) -> Value {
-    let signed = expected["responses"].as_array();
-    decisions
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .map(|(i, given)| {
-            let same = signed.and_then(|rows| rows.get(i)).is_some_and(|row| {
-                row["role"] == given["role"]
-                    && row["action"] == given["action"]
-                    && given["answer_digest"] == hash(&row["answer"])
-            });
-            json!({"role":given["role"],"action":given["action"],"equal_to_signed":same})
-        })
-        .collect()
+    let rows = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let (signed, given) = (rows(&expected["responses"]), rows(decisions));
+    let answered = given.iter().enumerate().map(|(i, given)| {
+        let same = signed.get(i).is_some_and(|row| {
+            row["role"] == given["role"]
+                && row["action"] == given["action"]
+                && given["answer_digest"] == hash(&row["answer"])
+        });
+        json!({"role":given["role"],"action":given["action"],"equal_to_signed":same})
+    });
+    let skipped = signed.iter().skip(given.len()).map(|row| {
+        json!({"role":row["role"],"action":row["action"],"equal_to_signed":false,"given":false})
+    });
+    answered.chain(skipped).collect()
 }
 
 fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {

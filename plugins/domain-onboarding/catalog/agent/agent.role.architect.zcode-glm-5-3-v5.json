@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.zcode-glm-5-3",
+  "revision": 5,
+  "scope": "global",
+  "name": "Domain Architect · ZCode · GLM 5.3",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.zcode-glm-5-3:5",
+  "data": {}
+}

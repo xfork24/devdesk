@@ -443,6 +443,12 @@ pub(super) fn dispatch(
             if !refs.is_empty() {
                 answer["refs"] = json!(refs);
             }
+            if purpose == "supplement"
+                && let Some(protocol) = protocol::of_ticket(&row.value)
+            {
+                let told = json!([p["input"], answer["refs"]]);
+                protocol.check_answer(&engine, &row.value, &told)?;
+            }
             if purpose == "change_requirements" {
                 require(
                     basis["confirmation_id"].is_string() && basis["output_id"].is_string(),

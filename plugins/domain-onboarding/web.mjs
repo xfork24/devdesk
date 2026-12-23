@@ -220,9 +220,9 @@ function Inspection({ result }) {
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
 // A matter's entity type and the workflow it starts are versioned apart: the
-// onboarding:11 type (its schema) starts the onboarding:18 workflow.
+// onboarding:11 type (its schema) starts the onboarding:19 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
-const unifiedFlow = "domain-onboarding.onboarding:18";
+const unifiedFlow = "domain-onboarding.onboarding:19";
 // Older matters keep running on their frozen workflow and stay listed.
 const unifiedTypes = [
   unifiedType,
@@ -1630,7 +1630,9 @@ function Recovery({ request, projectId, record, refresh }) {
     job.state === "blocked" && job.error?.code !== "decision_withdrawn";
   const canUndo =
     job.epoch != null &&
-    ["blocked", "awaiting_first", "handed_over"].includes(job.state);
+    ["blocked", "awaiting_first", "awaiting_review", "handed_over"].includes(
+      job.state,
+    );
   if (!resume && !canUndo) return null;
   async function apply(action) {
     wait(true);
@@ -1715,6 +1717,12 @@ function FirstOrder({ job }) {
       "p",
       { role: "status" },
       "首单已核验。请试点人员再打开一次服务目录，看到当前版本后完成交接。",
+    );
+  if (job.state === "awaiting_review")
+    return h(
+      "p",
+      { role: "status" },
+      "首单结果与签署一致，但有答复与签署不同。正在由交接步骤核对，核对完成后才算交接。",
     );
   if (job.state !== "awaiting_first") return null;
   const { pilot, first } = plan;

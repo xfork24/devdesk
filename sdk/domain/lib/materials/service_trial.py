@@ -82,12 +82,9 @@ def outcome(row, sample):
     return "；".join(parts)
 
 
-def mismatch(key, expected, actual, reveal=True):
-    """Say which field differs and how. Public cases are part of the signed
-    criteria the implementer already holds, so both values are shown. The
-    values of a hold-out case are not."""
-    if not reveal:
-        return f"试装返回值与独立预期不符：字段 {key}"
+def mismatch(key, expected, actual):
+    """Say which field of a public case differs and how. Public cases are part
+    of the signed criteria the implementer already holds, so both values are shown."""
     shown = lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True)[:300]
     if key not in actual:
         return f"试装返回值与预期不符：结果缺少字段 {key}，期望 {shown(expected)}"
@@ -229,9 +226,11 @@ class ServiceClient:
             if f["kind"] == "final" and (ref is None or f["file_id"] == ref) and matches(f)
         ]
 
-    def collect(self, request_id, result, expected, capture, *, reveal=True, measured=()):
+    def collect(self, request_id, result, expected, capture, *, differing=None, measured=()):
         """Check the signed result fields. `measured` ones are judged elsewhere.
-        A public case reports all its differences together, a hold-out the first."""
+        A public case refuses with all its differences and their values. For a
+        hold-out `differing` takes the names only, and the caller refuses."""
+        reveal = differing is None
         actual = dict(result["result"])
         problems = []
         for key, value in expected.items():
@@ -241,6 +240,9 @@ class ServiceClient:
                 files = self.signed_file(
                     result, actual.get(key), lambda f: f["sha256"] == value["$sha256"]
                 )
+                if len(files) != 1 and not reveal:
+                    differing[key] = "没有交付约定的文件"
+                    continue
                 require(len(files) == 1, "未交付唯一的约定文件", key)
                 data = self.download(request_id, files[0], key)
                 if capture is not None:
@@ -251,6 +253,9 @@ class ServiceClient:
                 actual[key] = files[0]
             elif isinstance(value, dict) and "$workbook" in value:
                 files = self.signed_file(result, actual.get(key), lambda _: True)
+                if len(files) != 1 and not reveal:
+                    differing[key] = "没有交付约定的工作簿"
+                    continue
                 require(len(files) == 1, "未交付唯一的约定工作簿", key)
                 data = self.download(request_id, files[0], key)
                 try:
@@ -258,8 +263,11 @@ class ServiceClient:
                         data, files[0]["name"], value["$workbook"], reveal=reveal
                     )
                 except Invalid as wrong:
-                    if not reveal or wrong.details["code"] != "invalid_material":
+                    if wrong.details["code"] != "invalid_material":
                         raise
+                    if not reveal:
+                        differing[key] = wrong.details["message"]
+                        continue
                     problems.append((str(wrong), wrong.details["location"]))
                     continue
                 # The cells read back equal these; the file itself is new on each run.
@@ -270,7 +278,13 @@ class ServiceClient:
             elif key not in actual or json.dumps(actual[key], sort_keys=True) != json.dumps(
                 value, sort_keys=True
             ):
-                require(reveal, mismatch(key, value, actual, reveal), key)
+                if not reveal:
+                    differing[key] = (
+                        quality.differing_cells(value, actual[key])
+                        if key in actual
+                        else "结果没有这个字段"
+                    )
+                    continue
                 problems.append((mismatch(key, value, actual), key))
         if problems:
             raise Invalid("；".join(text for text, _ in problems), problems[0][1])
@@ -279,7 +293,7 @@ class ServiceClient:
     def compare_table(self, request_id, row, described, expected, downloads):
         """Note for the reviewer whether each delivered workbook repeats the
         signed result table. Only a signed `$workbook` decides."""
-        layout = page_layout(described)
+        layout = page_layout(described, row["result"])
         rows = expected.get(layout["table"])
         if not isinstance(rows, list):
             return
@@ -313,7 +327,8 @@ class ServiceClient:
     def observe(self, row, sample, described, response, with_page):
         """Evidence of one interaction, taken before it is answered."""
         task = row["interaction"]
-        layout, data = page_layout(described), task.get("data") or {}
+        # Before an answer there is no result; the signed one has its shape.
+        layout, data = page_layout(described, sample["expected"]), task.get("data") or {}
         if not isinstance(data.get(layout["rows"]), list):
             return None
         trace = {
@@ -479,6 +494,7 @@ class ServiceClient:
         # trial can supply a digest for the next two independent gates.
         if first is not None:
             evidence.update(first_expectation(row, first, expected))
+        layout = page_layout(described, row["result"])
         cells = page_cell_problems(
             row["result"], len(sample.get("files", [])), layout["table"], (layout["confidence"],)
         )
@@ -495,20 +511,25 @@ class ServiceClient:
         if recognition:
             evidence["recognition"] = recognition
         self.verify_downloads(request_id, row, "final", downloads)
-        measured = quality.annotations(described) if policy is not None else ()
+        measured = quality.annotations(described, row["result"]) if policy is not None else ()
+        differing = None if reveal else {}
         evidence["actual"] = self.collect(
-            request_id, row, expected, capture, reveal=reveal, measured=measured
+            request_id, row, expected, capture, differing=differing, measured=measured
         )
         if policy is not None:
             # `collect` compared these as signed; the policy judges the rest.
             evidence["exact_fields"] = sorted(key for key in expected if key not in measured)
-            evidence["quality"] = quality.evaluate(expected, row["result"], described, asked)
+            evidence["quality"] = quality.evaluate(
+                expected, row["result"], described, asked, differing
+            )
             evidence["passed"] = (
                 evidence["quality"]["matched"] == evidence["quality"]["fields"]
                 and not evidence["quality"]["unflagged_errors"]
             )
         else:
             self.compare_table(request_id, row, described, expected, downloads)
+        if differing:
+            quality.refuse_differing(differing)
         if downloads or row.get("signed_workbooks"):
             evidence["workbooks"] = [
                 *downloads,

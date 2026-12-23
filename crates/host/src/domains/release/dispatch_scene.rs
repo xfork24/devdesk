@@ -3,8 +3,9 @@
 use super::*;
 use crate::workspace::Workspace;
 use devdesk_core::ConfiguredWorkflowInstance;
+use devdesk_core::concurrency::PreparedChangeSet;
 
-pub(in crate::domains::release) struct Scene {
+pub(in crate::domains) struct Scene {
     _root: tempfile::TempDir,
     pub w: Arc<Workspace>,
     pub engine: Arc<Engine>,
@@ -12,7 +13,7 @@ pub(in crate::domains::release) struct Scene {
     pub template: StepExecution,
 }
 
-pub(in crate::domains::release) fn open() -> Scene {
+pub(in crate::domains) fn open() -> Scene {
     let root = tempfile::tempdir().unwrap();
     let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
     let call = |method: &str, body: Value| w.dispatch(method, body).unwrap();
@@ -85,6 +86,49 @@ impl Scene {
                 }
             }
         });
+    }
+
+    /// Stores an immutable record in the form the workflow itself has.
+    pub fn record(&self, id: &str, kind: &str, definition: &str, data: &Value) {
+        let stored = one(self.engine.store.as_ref(), "governance", &self.h.record.id);
+        let mut record = stored.unwrap().value.unwrap();
+        record["id"] = json!(id);
+        record["type"] = json!(kind);
+        record["definition_id"] = json!(definition);
+        record["immutable"] = json!(true);
+        record["data"] = data.clone();
+        let resource = ResourceKey::new("governance", id);
+        self.engine
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: devdesk_core::id(),
+                fingerprint: id.into(),
+                read_set: ReadSet::new(vec![ResourceVersion {
+                    resource: resource.clone(),
+                    revision: 0,
+                }])
+                .unwrap(),
+                changes: vec![ResourceChange {
+                    resource,
+                    value: record,
+                }],
+                result: json!({}),
+                time: now() as i64,
+            })
+            .unwrap();
+    }
+
+    /// Completes a step with `value` as its `result`.
+    pub fn deliver(&mut self, key: &str, value: &Value) -> String {
+        let (output, run) = (format!("{key}-result"), format!("run-{key}"));
+        let data = json!({"execution_id":run,"value":value});
+        self.record(&output, "workflow_output", &run, &data);
+        self.edit(|instance| {
+            let step = instance.steps.iter_mut().find(|s| s.step == key).unwrap();
+            step.status = StepExecutionStatus::Completed;
+            step.outputs.insert("result".into(), output.clone());
+        });
+        output
     }
 
     pub fn resources(&self, key: &str) -> WorkflowResources {

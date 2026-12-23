@@ -5,6 +5,7 @@ result table that carry a confidence entry. Every other cell and every other
 result field must still equal the signed value."""
 
 import json
+from collections import Counter
 
 from inputs import require
 from page_layout import cell_address, first_row, page_layout, row_values
@@ -31,7 +32,7 @@ class Reading:
     to a person, addressed by position (from 0) and field."""
 
     def __init__(self, result, described, interactions):
-        layout = page_layout(described)
+        layout = page_layout(described, result)
         rows = result.get(layout["table"])
         self.rows = rows if isinstance(rows, list) else []
         base = first_row(self.rows)
@@ -110,16 +111,47 @@ def _aligned(signed, reading):
     return pairs
 
 
-def annotations(described):
+def annotations(described, result):
     """Result fields that only describe the table's uncertain cells."""
-    layout = page_layout(described)
+    layout = page_layout(described, result)
     return {layout["table"], layout["confidence"], "pending"}
 
 
-def evaluate(expected, result, described, interactions):
-    """Count the measured cells of one case. Refuses a case whose certain cells
-    differ, because no signed policy tolerates those."""
-    table = page_layout(described)["table"]
+def differing_cells(signed, delivered):
+    """How a list of records differs, by column and count, without a value."""
+    records = lambda rows: isinstance(rows, list) and all(isinstance(r, dict) for r in rows)
+    if not (records(signed) and records(delivered)):
+        return ""
+    if len(signed) != len(delivered):
+        return "行数不同"
+    found = Counter()
+    for want, have in zip(signed, delivered, strict=True):
+        want, have = row_values(want), row_values(have)
+        found.update(
+            field for field in {**want, **have} if not same(want.get(field), have.get(field))
+        )
+    return "、".join(f"{field} {count} 格" for field, count in sorted(found.items()))
+
+
+def refuse_differing(differing):
+    """Refuse a hold-out by every field that differs and how much, never by a
+    value: whoever repairs it needs the whole list, and may not learn answers."""
+    listed = "、".join(
+        f"{field}（{detail}）" if detail else field for field, detail in differing.items()
+    )
+    require(
+        not differing,
+        f"留验结果有 {len(differing)} 个字段与独立预期不同：{listed}",
+        next(iter(differing), ""),
+    )
+
+
+def evaluate(expected, result, described, interactions, differing=None):
+    """Count the measured cells of one case. A case whose certain cells differ is
+    refused, because no signed policy tolerates those. The caller refuses when it
+    passes `differing`, which then names them."""
+    table = page_layout(described, result)["table"]
+    certain = Counter()
     reading = Reading(result, described, interactions)
     signed = expected.get(table) or []
     require(isinstance(signed, list), "留验预期的结果表须为数组", table)
@@ -142,13 +174,16 @@ def evaluate(expected, result, described, interactions):
                 unflagged += not equal and (have, field) not in reading.flagged
             else:
                 # A list of field names marks cells; it is not a business value.
-                require(
-                    equal
-                    or _names(value)
-                    or _position(field, value, delivered.get(field)),
-                    f"留验结果中没有置信度的字段 {field} 与独立预期不同",
-                    field,
+                certain[field] += not (
+                    equal or _names(value) or _position(field, value, delivered.get(field))
                 )
+    refused = {
+        field: f"{count} 格没有置信度而不同" for field, count in sorted(certain.items()) if count
+    }
+    if differing is None:
+        refuse_differing(refused)
+    else:
+        differing.update(refused)
     return {"fields": fields, "matched": matched, "unflagged_errors": unflagged}
 
 

@@ -309,6 +309,10 @@ impl DeliveryProtocol for DomainPackage {
         }
     }
 
+    fn check_answer(&self, source: &Engine, ticket: &Value, answer: &Value) -> Result<()> {
+        crate::domains::release::sealed::keep_answer(source, &ticket["source_basis"], answer)
+    }
+
     fn check_service_call(&self, req: &Value, service: &str, input: &Value) -> Result<()> {
         if !self.service {
             return Ok(());

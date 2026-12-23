@@ -5,6 +5,7 @@ use devdesk_core::{Engine, workflow_delegation as ledger};
 use devdesk_domain::{Result, configuration_hash, require};
 
 pub(super) mod acceptance;
+pub(super) mod candidate;
 pub(super) mod content;
 pub(super) mod contract;
 pub(super) mod plan;
@@ -285,6 +286,7 @@ fn path(data: &Value) -> Result<&str> {
 pub(super) use build::{archive, attach, check_candidate};
 mod build {
     use super::*;
+    use crate::domains::release::evidence;
     use crate::material_processor::{execute, python, sdk_root};
     use devdesk_domain::MaterialRef;
     use std::{fs, path::Path, process::Command};
@@ -418,7 +420,7 @@ mod build {
         scratch: &Path,
         proof: &mut Value,
         final_build: bool,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<Built> {
         let project = value(&ticket["request"], "destination")?;
         let directory = path(&ticket["request"]["data"])?;
         let signing = if final_build {
@@ -465,14 +467,28 @@ mod build {
                 .check_business_successor(change, &bytes)?;
         }
 
+        let mut rules = Value::Null;
         if ticket["request"]["entry"] == SERVICE_ENTRY {
+            let criteria = acceptance::criteria(ticket)?;
             let manifest = w
                 .domain_packages()?
-                .service_manifest_against(&bytes, acceptance::criteria(ticket)?)?;
-            contract::candidate(ticket, &manifest, proof)?;
+                .service_manifest_against(&bytes, criteria)?;
+            // The candidate check compared this content and kept the verdict.
+            let settled = if final_build {
+                super::receipt::settled_rules(target, ticket, proof, &bytes)?
+            } else {
+                None
+            };
+            rules = contract::candidate(ticket, &manifest, proof, settled)?;
         }
 
-        Ok(bytes)
+        Ok(Built { bytes, rules })
+    }
+
+    /// A package and the delivery rules it was found to meet.
+    struct Built {
+        bytes: Vec<u8>,
+        rules: Value,
     }
 
     pub(in crate::domains) fn check_candidate(
@@ -542,57 +558,24 @@ mod build {
             reused
         } else {
             let mut proof = json!({"commit":revision,"source_manifest_digest":tree_digest});
-            let archive = build_tree(w, engine, ticket, &tree, scratch.path(), &mut proof, false)
+            let built = build_tree(w, engine, ticket, &tree, scratch.path(), &mut proof, false)
                 .map_err(|e| {
-                e.with_context("candidate", json!({"revision":revision,"check":"sdk"}))
-            })?;
-            // The same acceptance tests the delegating side runs on its build.
-            let host = std::env::current_exe().map_err(storage)?;
-            if let Some(request) = super::acceptance::tests_request(
+                    e.with_context("candidate", json!({"revision":revision,"check":"sdk"}))
+                })?;
+            proof["acceptance_tests"] = public_cases(
+                engine,
                 ticket,
-                &scratch.path().join("package.zip"),
-                &host,
-            )? {
-                let content = super::content::digest(&archive)?;
-                let kept =
-                    super::receipt::kept_result(engine, ticket, tree_digest, &content, &toolchain)?;
-                let ran = kept.is_none();
-                let reply = match kept {
-                    Some(result) => json!({"ok":true,"result":result}),
-                    // A runner that did not answer says nothing about the package.
-                    None => run_trial(&request).map_err(|e| e.technical_not_applied())?,
-                };
-                proof["acceptance_tests"] =
-                    super::acceptance::tests_verdict(&reply).map_err(|e| {
-                        e.with_context(
-                            "candidate",
-                            json!({"revision":revision,"check":"acceptance_tests"}),
-                        )
-                    })?;
-                require(
-                    toolchain == super::super::trial_toolchain::current()?,
-                    "试装期间工具链发生变化，不能签发回执",
-                )?;
-                // The Host compared the package and ran these cases itself: keep
-                // its receipt, so the delegating side can adopt both.
-                if ran {
-                    let manifest = w
-                        .domain_packages()?
-                        .service_manifest_against(&archive, criteria)?;
-                    super::receipt::keep(
-                        engine,
-                        ticket,
-                        &super::receipt::Checked {
-                            source_tree: tree_digest,
-                            content: &content,
-                            rules: super::acceptance::passed_rules(ticket, &manifest)?,
-                            result: &reply["result"],
-                            captured: &scratch.path().join("products"),
-                            toolchain: &toolchain,
-                        },
-                    )?;
-                }
-            }
+                &built,
+                tree_digest,
+                scratch.path(),
+                &toolchain,
+            )
+            .map_err(|e| {
+                e.with_context(
+                    "candidate",
+                    json!({"revision":revision,"check":"acceptance_tests"}),
+                )
+            })?;
             require(
                 toolchain == super::super::trial_toolchain::current()?
                     && builder == super::super::trial_toolchain::builder()?,
@@ -621,6 +604,57 @@ mod build {
         Ok(report)
     }
 
+    /// Runs the acceptance cases the delegating side would run on its build, asks
+    /// for the evidence it would ask for, and keeps the Host's receipt so it can
+    /// adopt both. Null when the criteria state no cases.
+    fn public_cases(
+        engine: &Engine,
+        ticket: &Value,
+        built: &Built,
+        tree: &Value,
+        scratch: &Path,
+        toolchain: &Value,
+    ) -> Result<Value> {
+        let host = std::env::current_exe().map_err(storage)?;
+        let Some(request) =
+            super::acceptance::tests_request(ticket, &scratch.join("package.zip"), &host)?
+        else {
+            return Ok(Value::Null);
+        };
+        let criteria = super::acceptance::criteria(ticket)?;
+        let signed = super::candidate::signed(ticket, criteria);
+        let content = super::content::digest(&built.bytes)?;
+        let tried = super::candidate::settle(
+            super::receipt::kept_result(engine, ticket, tree, &content, toolchain)?,
+            &super::candidate::Local {
+                run: &|| {
+                    evidence::page_ready(&signed)?;
+                    run_trial(&request)
+                },
+                gaps: &|trial| evidence::trial_gaps(&signed, &criteria["verification"], trial),
+            },
+        )?;
+        require(
+            *toolchain == super::super::trial_toolchain::current()?,
+            "试装期间工具链发生变化，不能签发回执",
+        )?;
+        if tried.ran {
+            super::receipt::keep(
+                engine,
+                ticket,
+                &super::receipt::Checked {
+                    source_tree: tree,
+                    content: &content,
+                    rules: built.rules.clone(),
+                    result: &tried.result,
+                    captured: &scratch.join("products"),
+                    toolchain,
+                },
+            )?;
+        }
+        Ok(tried.verdict)
+    }
+
     fn report_basis(
         ticket: &Value,
         tree: &Value,
@@ -628,7 +662,7 @@ mod build {
         toolchain: &Value,
         builder: &str,
     ) -> Value {
-        json!({"version":2,"builder_sha256":builder,"ticket":ticket["id"],"owner":ticket["target_owner"],"source_manifest_digest":tree,
+        json!({"version":3,"builder_sha256":builder,"ticket":ticket["id"],"owner":ticket["target_owner"],"source_manifest_digest":tree,
             "criteria_sha256":configuration_hash(criteria),"definition_digest":ticket["source_basis"]["digest"],
             "confirmation_id":ticket["source_basis"]["confirmation_id"],"toolchain":toolchain})
     }
@@ -681,7 +715,8 @@ mod build {
             let tree = scratch.path().join("source");
             let mut proof = provider(&ticket["request"]["entry"])?
                 .export_package_source(&root, target, ticket, report, directory, &tree)?;
-            let bytes = build_tree(w, target, ticket, &tree, scratch.path(), &mut proof, true)?;
+            let bytes =
+                build_tree(w, target, ticket, &tree, scratch.path(), &mut proof, true)?.bytes;
             let review = w.domain_packages()?.review(&bytes)?;
             let seal = target.seal_material(
                 project,

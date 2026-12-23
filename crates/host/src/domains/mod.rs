@@ -73,6 +73,14 @@ impl DomainReader for ProjectReader {
         release::opinion::step_facts(&workspace, engine, root, step)
     }
 
+    fn step_verdict(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        release::handover::verdict(engine, resources)
+    }
+
     fn workflow_service_status(
         &self,
         engine: &devdesk_core::Engine,
@@ -227,7 +235,16 @@ impl DomainReader for ProjectReader {
         port: &str,
         value: &Value,
     ) -> devdesk_domain::Result<()> {
-        release::lifecycle::validate_delivery_port(resources, port, value)
+        release::lifecycle::validate_delivery_port(resources, port, value)?;
+        if port != "result" || !release::handover::answering(resources) {
+            return Ok(());
+        }
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        let engine = workspace.project_engine(Some(&resources.instance.project_id))?;
+        release::handover::check_report(&engine, resources, value)
     }
 
     fn lint_delivery(

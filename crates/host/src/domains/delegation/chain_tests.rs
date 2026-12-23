@@ -203,3 +203,54 @@ fn a_plain_question_still_takes_a_plain_answer() {
     );
     assert!(refused.is_err());
 }
+
+#[test]
+fn an_answer_to_a_question_never_carries_a_holdout_value() {
+    let scene = crate::domains::release::scene::open();
+    let source = scene.h.instance.project_id.clone();
+    let signed = json!({"contract":{},"verification":{"cases":[
+        {"kind":"positive","input":{"n":1},"expected":{"count":3}},
+        {"kind":"holdout","input":{"n":2},"expected":{"count":17,"code":"B-2002"}}]}});
+    let output = json!({"execution_id":"e","value":signed});
+    scene.record("h1-output", "workflow_output", "e", &output);
+    let mut ticket = running_ticket(&source);
+    ticket["request"]["entry"] = json!("sdk.domain-package.v2");
+    ticket["source_basis"] = json!({"confirmation_id":"H1","output_id":"h1-output"});
+    let row = scene
+        .engine
+        .store
+        .extension_state_put(ledger::NAMESPACE, &format!("out:{ID}"), Some(0), &ticket)
+        .unwrap();
+    let asked = json!({"question":{"id":"b".repeat(64),"instance":"i","revision":1,
+        "text":"怎样计数？","turn_id":"t"}});
+    let waiting = ledger::update(&scene.engine, &row, "waiting_input", asked).unwrap();
+    let reply = |command: &str, input: &str| {
+        let extra = json!({"input":input,"intent":"supplement"});
+        dispatch(
+            &scene.w,
+            "workflow.delegation.answer",
+            &answer(&source, command, waiting.revision, extra),
+            RequestOrigin::Fixture,
+        )
+    };
+    for leaked in ["第二份样本 count 应为 17", "应得到 B-2002"] {
+        let error = reply("leak", leaked).unwrap_err();
+        assert!(error.message.contains("留验"), "{}", error.message);
+        assert!(!error.message.contains("17") && !error.message.contains("B-2002"));
+        let by_service = service_answer(
+            &scene.w,
+            &scene.engine,
+            "root",
+            ID,
+            &"b".repeat(64),
+            "manager",
+            &json!({"input":leaked}),
+        );
+        assert!(by_service.unwrap_err().message.contains("留验"));
+    }
+    // Refused before it was stored; a rule in words, or a public value, passes.
+    let now = ledger::item(&scene.engine, &format!("out:{ID}")).unwrap();
+    assert_eq!(now.revision, waiting.revision);
+    let done = reply("rule", "合计行不计数，例如公开用例 count 为 3").unwrap();
+    assert_eq!(done["value"]["status"], "answer_pending");
+}

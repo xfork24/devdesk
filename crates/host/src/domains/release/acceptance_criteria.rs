@@ -44,7 +44,7 @@ fn service_block(id: Value, version: Value, modes: &Value, schema: &Value) -> Va
     {
         block["interactions"] = schema["interactions"].clone();
     }
-    for object in ["operations", "resources"] {
+    for object in ["operations", "resources", "ui"] {
         if schema[object]
             .as_object()
             .is_some_and(|fields| !fields.is_empty())
@@ -366,6 +366,18 @@ pub(super) fn written(mut criteria: Value, naming: Option<Value>, addenda: Vec<V
     criteria
 }
 
+/// The page hints the contract signed are in the delivered service. The
+/// developer may add others, such as labels: only a signed one is compared.
+pub(in crate::domains) fn hints_match(want: &Value, have: &Value) -> bool {
+    match want {
+        Value::Null => true,
+        Value::Object(signed) => signed
+            .iter()
+            .all(|(key, value)| hints_match(value, &have[key])),
+        _ => want == have,
+    }
+}
+
 /// Preserve the signed document. For an existing first-package contract
 /// only, a bare local state name can denote the single declared v1 of that
 /// exact name. No change of package, RPC, operation, version or other fixed
@@ -453,6 +465,29 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_signed_page_hint_reaches_the_criteria_and_must_be_delivered() {
+        let ui = json!({"result":{"table":"readings"}});
+        let schema = json!({"input_schema":{},"output_schema":{},"ui":ui});
+        let block = service_block(json!("p.s"), json!(1), &json!(["none"]), &schema);
+        assert_eq!(block["ui"], ui);
+        for (delivered, same) in [
+            (
+                json!({"result":{"table":"readings","labels":{"a":"甲"}}}),
+                true,
+            ),
+            (json!({"result":{"table":"attachments"}}), false),
+            (json!({"files":{}}), false),
+            (Value::Null, false),
+        ] {
+            assert_eq!(hints_match(&ui, &delivered), same, "{delivered}");
+        }
+        assert!(
+            hints_match(&Value::Null, &ui),
+            "nothing signed, nothing asked"
+        );
+    }
 
     #[test]
     fn the_requested_names_are_the_package_title_and_the_service_title() {

@@ -17,7 +17,7 @@ pub(super) fn applies(value: &Value) -> bool {
 /// The frozen plan names the rules its delivery types can express
 /// (`definition-rules:` tag), so an older plan is never asked for a field its
 /// design type refuses.
-fn selected(steps: &[StepDefinition], rule: &str) -> bool {
+pub(super) fn selected(steps: &[StepDefinition], rule: &str) -> bool {
     steps
         .iter()
         .flat_map(|s| &s.tags)
@@ -83,6 +83,9 @@ pub(super) fn issues(
             value,
             selected(steps, "quality-policy"),
         ));
+        if selected(steps, "result-table") {
+            found.extend(main_table::issues(value));
+        }
         found.extend(super::super::acceptance_criteria::manifest_issues(value));
         found.extend(super::super::acceptance_criteria::material_issues(value));
         found.extend(super::super::acceptance_criteria::page_issues(value));
@@ -818,7 +821,7 @@ mod tests {
     const TAGS: [&str; 3] = [
         "required-decision:definition",
         "decision-map:blueprint:D06",
-        "definition-rules:quality-policy",
+        "definition-rules:quality-policy,result-table",
     ];
 
     fn brief() -> Value {
@@ -891,6 +894,11 @@ mod tests {
                 "/contract/service_schema/materials/0",
                 json!("application/pdf"),
             ),
+            (
+                "S20",
+                "/contract/service_schema/ui",
+                json!({"result":{"table":"lines"}}),
+            ),
             ("P2", "/blueprint/items/0/calls/0/files_per_call", json!(9)),
         ] {
             let mut wrong = good.clone();
@@ -932,7 +940,7 @@ mod tests {
         request["frontend"] = json!("workbench");
         assert!(ids(&rules_broken("definition", &request, &page, &page)).contains("P3"));
         proven.extend(["S1", "S7", "S17", "P3"]);
-        assert_eq!(proven.len(), 21, "{proven:?}");
+        assert_eq!(proven.len(), 22, "{proven:?}");
     }
 
     #[test]

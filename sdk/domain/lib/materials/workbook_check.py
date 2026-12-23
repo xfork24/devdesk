@@ -68,8 +68,9 @@ def _shown(value):
 
 
 def verify_signed(data, name, signed, *, reveal=True):
-    """Header, order, row count, values and types of each signed sheet. A public
-    case names every wrong cell at once, so one correction can cover them all."""
+    """Header, order, row count, values and types of each signed sheet. Every
+    wrong cell is named at once, so one correction can cover them all; only a
+    public case shows the values."""
     sheets = signed.get("sheets") if isinstance(signed, dict) else None
     require(isinstance(sheets, list) and sheets, "签署的工作簿须列出 sheets")
     book = workbook(data, name)
@@ -104,14 +105,8 @@ def verify_signed(data, name, signed, *, reveal=True):
                     want = _signed(value)
                     place = sheet.cell(top + 1 + index, left + offset).coordinate
                     if _kind(want) != _kind(actual) or want != actual:
-                        require(
-                            reveal,
-                            f"下载的工作簿 {title}!{place} 与签署不同",
-                            f"{title}!{place}",
-                        )
-                        wrong.append(
-                            (f"{title}!{place}", f"签署 {_shown(want)}，实际 {_shown(actual)}")
-                        )
+                        values = f" 签署 {_shown(want)}，实际 {_shown(actual)}" if reveal else ""
+                        wrong.append((f"{title}!{place}", values))
                     checked += 1
             after = range(top + 1 + len(spec["rows"]), sheet.max_row + 1)
             extra = sum(any(v is not None for v in line(number)) for number in after)
@@ -122,7 +117,7 @@ def verify_signed(data, name, signed, *, reveal=True):
             )
             checked += width
         if wrong:
-            listed = "；".join(f"{place} {text}" for place, text in wrong[:50])
+            listed = "；".join(place + text for place, text in wrong[:50])
             require(False, f"下载的工作簿有 {len(wrong)} 格与签署不同：{listed}", wrong[0][0])
         return checked
     finally:

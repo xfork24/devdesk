@@ -15,9 +15,9 @@
 | 规则组 | 编号 | 谁先检查 |
 |---|---|---|
 | 交付规则 | R1–R11 | 实施方候选核验，委托方 build 再核对 |
-| 设计规则 | S1–S19 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
+| 设计规则 | S1–S20 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
 | 平台能力边界 | P1–P3 | 同设计规则 |
-| 证据规则 | E1–E10 | build、acceptance 和 handover 派发前、H2、H3 |
+| 证据规则 | E1–E12 | 研发检查点（E11）、build、acceptance 和 handover 派发前、H2、H3、交接核对的交付和流程关闭（E12） |
 
 新增或修改规则先改登记表和本文，再改检查和 Schema，并说明差异、适用的流程修订、影响范围和是否需要重新签署。
 
@@ -35,7 +35,7 @@
 | R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项照抄 acceptance_criteria.service.modes |
 | R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | 研发 implementation | businesses[].services 写 {id, version}，省略业务 entry |
 | R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
-| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、min_files、max_files | 授权范围、识别引擎及其顺序，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表 |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示 |
 | R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
 | R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交 |
@@ -87,11 +87,12 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
 | S18 | 质量政策 | verification.quality_policy | 服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到 | 接入 outline，取值由业务方确认 | 向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors |
 | S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 写成 {"$workbook":{"sheets":[{"name","columns","rows"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对 |
+| S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一 | 接入 outline | 在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表 |
 <!-- rules-design:end -->
 
 S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。
 
-“缺少质量政策”只对写得出这一项的流程修订生效，由冻结流程的 `definition-rules:quality-policy` 标签选定（接入流程 16 起）。更早的实例按原流程继续，留验逐字段精确比较。
+“缺少质量政策”只对写得出这一项的流程修订生效，由冻结流程的 `definition-rules:quality-policy` 标签选定（接入流程 16 起）。更早的实例按原流程继续，留验逐字段精确比较。S20 同样由 `result-table` 标签选定（接入流程 19 起），更早的设计交付类型写不出 `service_schema.ui`。
 
 ## 平台能力边界
 
@@ -166,12 +167,12 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 两侧用同一份标准和同一个试装器，判两遍结论必然相同。所以 R1–R11 只在实施方候选核验时由 Host 判定一次，委托方采信 Host 出具的回执。格式见 `schemas/delegation-acceptance-receipt.schema.json`。
 
-- **出具**：候选核验通过后，Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
+- **出具**：公开用例通过后，Host 再按“派发前证据清单”核对试装凭据，用的是委托方构建时的同一个函数（`release/evidence.rs::trial_gaps`）。缺项当场退回并写明责任方（E11），不出具回执。齐全后 Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
 - **随交付回报**：回报时 Host 用合入后的源码树和包内容找回执。绑定的内容都相同才写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…,"consequence":…}`。`consequence` 告诉读到它的岗位：交付照常有效，接入侧构建会自己试装，不用退回研发。
 - **委托方采信**：build 用自己手里的委托记录、判据、收到的归档和当前试装器核对回执（`release/receipt.rs`），一致就采信，不再比较契约，也不再跑公开用例（`release/delivered.rs`）。
-- **只补验没有覆盖的部分**：回执没有本契约需要的凭据（例如统一页面未经验证）时，只重跑公开用例，契约结论照样采信。旧版回执只有 R9 的结论，其余规则在本侧比较。委托、归档、内容、判据或试装器任何一项对不上，回执整份不用。
+- **只补验没有覆盖的部分**：回执没有本契约需要的凭据时，只重跑公开用例，契约结论照样采信。现在的研发侧不会出具这种回执，只有升级前的回执才会遇到。旧版回执只有 R9 的结论，其余规则在本侧比较。委托、归档、内容、判据或试装器任何一项对不上，回执整份不用。
 - **记录**：`trial.acceptance.rules` 逐条写明 `source`（`receipt` 采信，`rerun` 补验）和补验原因。`mode` 是 `adopted`、`partial` 或 `rerun`。
-- 回执只替代重复执行，不增减规则。补验不通过照旧归为上游缺陷。留验不在回执里，委托方每次独立运行。
+- 回执只替代重复执行，不增减规则。补验不通过照旧归为上游缺陷。留验不在回执里，由委托方独立运行，结论随得随存（见“留验与质量政策”）。
 - 包审查按归档摘要和信任库版本缓存，各关口仍然逐项比对审查结果。
 
 ## 证据规则
@@ -186,9 +187,11 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E5 | 签署引用当前候选 | build_id、archive_sha256、sample_sha256 | H2 或 H3 引用了其他构建或摘要 | 接入 acceptance、release | 逐字复制 inputs.candidate 的 build_id、archive.sha256、sample.sha256 |
 | E6 | 评审逐条结论 | delivery_review.criteria | 没有对每条验收标准给出结论和依据 | 独立评审岗 | criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因 |
 | E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |
-| E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按拒绝信息列出的缺项处理：平台配置由负责人补好后重试 build，服务没有做到的由主管退回 implement |
+| E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按每个缺项写明的责任方处理。平台的由负责人补好配置或直接重试 build，研发交付的由主管退回 implement，委托方的退回 outline 补公开用例。同时有几方时，研发交付的先退回，平台的不算交付缺陷 |
 | E9 | 交接凭据齐全 | runtime_context.service_status | 首单、取件、目录发现或已签 H2 的凭据还没有到齐 | 试点人员、平台 | 等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover |
 | E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交 |
+| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录 | 研发 implementation | 识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码 |
+| E12 | 未核实项有人收口 | first_review.resolved | H2 时未核实的事项，或首单里与签署不同的答复，没有逐项写明结论和依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不多写也不漏写。有反证的事项不提交通过，用 needs_manager 报告。两处都为空时平台直接给出结论，不派岗位 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -196,36 +199,37 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 接入流程的 `acceptance` 和 `handover` 各有一份凭据清单，登记在规则登记表的 `step_evidence`。流程步骤用标签 `dispatch-evidence:acceptance`、`dispatch-evidence:handover` 选用（接入流程 16 起）。只检查已签契约用得到的项目，例如没有页面就不要求页面凭据。
 
 - Host 在派发和重试前核对（`release/dispatch.rs`）。缺项时步骤不派发，原因一次列全缺什么、来源是什么、什么事件会解除。凭据到齐后平台唤醒主管。
+- 每个缺项写明责任方。清单里登记的是通常的责任方，检查知道得更准时以检查为准，例如公开用例没有一条带文件的正例，识别记录的缺项归委托方。只有研发交付的缺项才退回研发。
 - 证据没有变化时不重派。测试岗已经按同一份凭据报告过缺口的，原样重试会被拒绝。补充事实在原会话继续，要改交付物就退回产出它的步骤。
-- `acceptance` 的凭据都由 `build` 产生，`build` 结束前先按同一份清单自检，缺项时 `build` 自己失败并说明谁来处理。齐全时把回执清单和留给人判断的事项写进 `candidate.evidence`。
+- `acceptance` 的凭据都由 `build` 产生，`build` 结束前先按同一份清单自检，缺项时 `build` 自己失败，一次列全所有缺项和责任方，留验没有达标也同时列出（`release/gaps.rs`）。缺项全部属于平台时按技术故障重试，不返工。齐全时把回执清单和留给人判断的事项写进 `candidate.evidence`。
 
 **acceptance**
 
 <!-- step-evidence-acceptance:begin -->
-| 凭据 | 规则 | 内容 | 适用 | 来源 | 什么事件解除阻塞 |
-|---|---|---|---|---|---|
-| `acceptance.build` | E2 | 构建与签署绑定 | 全部候选 | build 封存的候选和试装记录 | 按当前 H1 和当前交付重新执行 build |
-| `acceptance.trust` | E8 | 发布签名受信 | 服务交付 | Host 的发布签名配置 | 负责人配置受信发布签名后重试或重新执行 build |
-| `acceptance.delivery_rules` | E1 | 交付规则结论 | 委托研发的交付 | 研发侧 Host 回执，回执没有覆盖的由 build 补验 | 重新执行 build |
-| `acceptance.public_cases` | E2 | 公开用例 | 全部候选 | build 采信的回执或本次隔离试装 | 重新执行 build |
-| `acceptance.holdout` | E3 | 留验达到质量政策 | 已签用例含留验 | build 用保密材料独立运行的留验 | 修复委托交付后，新一次 build 的留验达标 |
-| `acceptance.answers` | E8 | 交互作答 | 公开用例写有答复 | 隔离试装按已签答复实际作答 | 重新执行 build |
-| `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build |
-| `acceptance.files` | E8 | 文件下载核对 | 已签预期含文件 | 隔离试装实际下载并按签署核对的文件 | 重新执行 build |
-| `acceptance.restart` | E8 | 重启后状态 | 服务声明跨请求写入，且已签用例能在正例之后再次办理 | 隔离试装在正例之后重启 Host 并核对 | 重新执行 build |
-| `acceptance.page` | E8 | 统一页面 | 由平台页面办理的服务 | 隔离试装用真实浏览器核对的平台页面 | 负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build |
+| 凭据 | 规则 | 内容 | 适用 | 责任方 | 来源 | 什么事件解除阻塞 |
+|---|---|---|---|---|---|---|
+| `acceptance.build` | E2 | 构建与签署绑定 | 全部候选 | 平台 | build 封存的候选和试装记录 | 按当前 H1 和当前交付重新执行 build |
+| `acceptance.trust` | E8 | 发布签名受信 | 服务交付 | 平台 | Host 的发布签名配置 | 负责人配置受信发布签名后重试或重新执行 build |
+| `acceptance.delivery_rules` | E1 | 交付规则结论 | 委托研发的交付 | 平台 | 研发侧 Host 回执，回执没有覆盖的由 build 补验 | 重新执行 build |
+| `acceptance.public_cases` | E2 | 公开用例 | 全部候选 | 平台 | build 采信的回执或本次隔离试装 | 重新执行 build |
+| `acceptance.holdout` | E3 | 留验达到质量政策 | 已签用例含留验 | 研发交付 | build 用保密材料独立运行的留验 | 修复委托交付后，新一次 build 的留验达标 |
+| `acceptance.answers` | E8 | 交互作答 | 公开用例写有答复 | 平台 | 隔离试装按已签答复实际作答 | 重新执行 build |
+| `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 研发交付 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build |
+| `acceptance.files` | E8 | 文件下载核对 | 已签预期含文件 | 平台 | 隔离试装实际下载并按签署核对的文件 | 重新执行 build |
+| `acceptance.restart` | E8 | 重启后状态 | 服务声明跨请求写入，且已签用例能在正例之后再次办理 | 平台 | 隔离试装在正例之后重启 Host 并核对 | 重新执行 build |
+| `acceptance.page` | E8 | 统一页面 | 由平台页面办理的服务 | 平台 | 隔离试装用真实浏览器核对的平台页面 | 负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build |
 <!-- step-evidence-acceptance:end -->
 
 **handover**
 
 <!-- step-evidence-handover:begin -->
-| 凭据 | 规则 | 内容 | 适用 | 来源 | 什么事件解除阻塞 |
-|---|---|---|---|---|---|
-| `handover.released` | E9 | 发布已交接 | 全部发布 | 平台的发布记录 | 同一发布的状态到达 handed_over |
-| `handover.first_order` | E9 | 首单办结并取回结果 | 全部发布 | 试点人员在投产项目办理的约定首单 | 试点人员提交约定首单并取回结果 |
-| `handover.downloads` | E9 | 首单文件取件 | 已签首单含文件 | 试点人员下载正式文件时的平台回执 | 试点人员下载首单的全部正式文件 |
-| `handover.discovery` | E9 | 正式目录发现 | 服务交付 | 原试点账号查询正式服务目录时的平台回执 | 原试点账号从正式服务目录重新发现本版本 |
-| `handover.acceptance` | E9 | 已签 H2 | 服务交付 | 绑定同一构建、归档和试装的 H2 签署 | H2 签署仍然有效且与发布版本一致。已撤回的须重新验收 |
+| 凭据 | 规则 | 内容 | 适用 | 责任方 | 来源 | 什么事件解除阻塞 |
+|---|---|---|---|---|---|---|
+| `handover.released` | E9 | 发布已交接 | 全部发布 | 平台 | 平台的发布记录 | 同一发布的状态到达 handed_over，首单答复与签署不同时到达 awaiting_review |
+| `handover.first_order` | E9 | 首单办结并取回结果 | 全部发布 | 试点人员 | 试点人员在投产项目办理的约定首单 | 试点人员提交约定首单并取回结果 |
+| `handover.downloads` | E9 | 首单文件取件 | 已签首单含文件 | 试点人员 | 试点人员下载正式文件时的平台回执 | 试点人员下载首单的全部正式文件 |
+| `handover.discovery` | E9 | 正式目录发现 | 服务交付 | 试点人员 | 原试点账号查询正式服务目录时的平台回执 | 原试点账号从正式服务目录重新发现本版本 |
+| `handover.acceptance` | E9 | 已签 H2 | 服务交付 | 委托方 | 绑定同一构建、归档和试装的 H2 签署 | H2 签署仍然有效且与发布版本一致。已撤回的须重新验收 |
 <!-- step-evidence-handover:end -->
 
 `candidate.evidence.receipts` 列出 Host 已经判定的凭据和引用。`candidate.evidence.open` 是 Host 不能判定的事项：已签的业务验收说明逐条编号 `B1`、`B2` ……。测试岗只对 `open` 逐项给意见，并列出所依据的回执（E10），不重做回执已经判定的核对。
@@ -236,19 +240,30 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 - 留验回执的 `exact` 列出每条留验逐字核对一致的签署字段。
 - 上线步骤的 `runtime_context.platform_facts` 给出 H2 签署、线上基线、发布签名和在途请求此刻的核对结果，以及 H2 决定人接受的未核实项。
-- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。
+- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。`acceptance.accepted_open` 列出 H2 留下的未核实项（编号、说明、缺什么记录、由哪一步核对），`first.differences` 列出与签署不同的答复。
+
+交接由平台判定（接入流程 19 起，标签 `release-handover:open-items`，`release/handover.rs`）：
+
+- 凭据齐全、没有未核实项、首单答复与签署一致时，平台直接给出交接结论，不派岗位。交付的来源记为 `platform_verdict`。
+- 否则由测试岗在 `resolved` 里对每个编号写一条结论和依据（E12）。交付时和关闭流程时都比对编号集合，少一项就不能关闭。
+- 首单答复与签署不同时，发布停在 `awaiting_review`（待核对），领域不对其他项目开放。交接步骤逐项核对并完成后才转为 `handed_over`。负责人也可以在这时回退。
+
+更早冻结的流程没有这个标签，按原来的方式由岗位复核。
 
 H3 只核对发布范围、风险、在途请求、线上基线，以及 H2 仍然有效且对应同一候选，不重复 H2 的检查。
 
 ## 留验与质量政策
 
 留验用例只在委托方保管和运行，从不进入验收标准或回执，防止实施方针对答案开发。
+发给实施方的每段文字都先核对一遍（`release/sealed.rs`）：委托、判据附录和对研发提问的答复。长文本按内容查找，数字、布尔和短文本按同名字段的等值查找。含答案的委托和答复被拒绝并指出字段，附录保留编号、去掉正文。
 
 - **不决定交付是否合格。** 研发交付只按委托里的公开判据接收。
 - **决定能否上线。** 委托方 build 独立运行留验，按已签质量政策判定（E3）。未达到时 build 以上游缺陷结束，候选不派给测试岗。
 - **质量政策**写在 `verification.quality_policy`，由业务方在 H1 确认，只用于留验：`min_samples`（至少核对几条留验，整数，不小于 1）、`min_field_accuracy`（字段准确率下限，0 到 1）、`max_unflagged_errors`（允许几处没有提示人核对的错误，整数，不小于 0）。平台不提供默认值。服务获准使用结果不确定的操作时必须有政策。没有政策的服务，留验逐字段精确比较。
 - **回执**记在候选的 `holdout_cases`：政策、样本数、字段数、命中数、准确率、未提示的错误数和是否达标。
+- **保存**：结论一得出就保存，按包内容、留验用例与政策、试装器三者识别（`release/kept_holdout.rs`）。build 因别的原因失败后重试，或返工后包内容没有变化，都直接取用，不再运行留验。
 - 试装没能运行（例如识别引擎不可用）不是留验未达标，build 直接报错，恢复后重试。
+- 服务结果与留验不符时，结论列出全部不符的字段名和数量，不写任何取值。
 
 留验未达标是上游交付的缺陷，处理方式是在原交付上修复：
 

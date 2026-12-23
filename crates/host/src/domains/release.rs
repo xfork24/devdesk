@@ -139,14 +139,19 @@ mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
 mod delegate;
-mod delivered;
+pub(super) mod delivered;
 mod dispatch;
-mod evidence;
+#[cfg(test)]
+pub(in crate::domains) use dispatch::scene;
+pub(in crate::domains) mod evidence;
 pub(super) mod extension;
 pub(crate) mod feedback;
 mod first_order;
+mod gaps;
+pub(in crate::domains) mod handover;
 pub(crate) mod holdout;
 mod impact;
+pub(super) mod kept_holdout;
 pub(crate) mod lifecycle;
 pub(crate) mod opinion;
 mod quality;
@@ -154,7 +159,7 @@ pub(super) mod receipt;
 pub(crate) mod retests;
 mod review_cache;
 pub(in crate::domains) mod rules;
-mod sealed;
+pub(super) mod sealed;
 mod service_trial;
 pub(in crate::domains) mod verdicts;
 use impact::{fingerprint, report_config};
@@ -810,7 +815,10 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                 value["acceptance_criteria"] = acceptance_criteria::written(
                     criteria,
                     acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
-                    addenda::collected(engine, &h.record.id, &confirmation_id)?,
+                    sealed::without_answers(
+                        &h1,
+                        addenda::collected(engine, &h.record.id, &confirmation_id)?,
+                    ),
                 );
             }
         }
@@ -1465,12 +1473,19 @@ pub(super) fn controller_status(
             return Ok(None);
         };
         let mut view = controller_projection(&root.record.id, id, &row.value)?;
-        if view["state"] == "handed_over" && view["service"].is_object() && lifecycle::managed(root)
+        if (view["state"] == "handed_over" || view["state"] == handover::REVIEW)
+            && view["service"].is_object()
+            && lifecycle::managed(root)
         {
             // The last step may not read arbitrary earlier outputs. Resolve the
             // original signed decision here, even when recovering an old plan.
             let (proof, report) = signed_output(engine, root, "required-decision:acceptance")?;
             attach_signed_acceptance(&mut view, &row.value, &proof, &report)?;
+            view["acceptance"]["accepted_open"] = json!(handover::unreviewed(
+                &root.instance.plan.document.steps,
+                &row.value["candidate"],
+                &report,
+            ));
         }
         if view["state"] == "awaiting_first" && first_order::unattended(engine, &root.record.id)? {
             view["guidance"] = json!(
@@ -1518,7 +1533,12 @@ fn controller_attention(root: &str, observed: &Value, row: &ExtensionRecord) -> 
         && matches!(
             job["state"].as_str(),
             Some(
-                "awaiting_first" | "awaiting_discovery" | "blocked" | "rolled_back" | "handed_over"
+                "awaiting_first"
+                    | "awaiting_discovery"
+                    | handover::REVIEW
+                    | "blocked"
+                    | "rolled_back"
+                    | "handed_over"
             )
         )
 }
@@ -1618,7 +1638,7 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
             "digest":job["installed_digest"],"project_id":job["project"],"opened_at":job["opened_at"]});
     }
     view["guidance"] = match job["state"].as_str() {
-        Some("handed_over") => {
+        Some(state @ ("handed_over" | handover::REVIEW)) => {
             let first = &job["first"];
             require(
                 first["root"].is_string()
@@ -1695,18 +1715,24 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
                     out["checked"]["answers"] =
                         json!("the platform gave exactly the signed answers");
                 }
+                let differences = handover::differences(first);
+                if !differences.is_empty() {
+                    out["differences"] = json!(differences);
+                }
                 if job["discovery"]["digest"] == first["digest"] && job["discovery"]["at"].is_u64()
                 {
                     view["discovery"] =
                         json!({"digest":job["discovery"]["digest"],"at":job["discovery"]["at"]});
                     view["verification_guidance"] = json!(
-                        "平台核对原提交身份、原件摘要、模式、已签首单字段和最终取件摘要。checked 列明平台逐项核对的结论：由已签试点人提交，所列输入字段、上传原件和交互模式与签署相同，全部正式文件由本人取件且内容完整，answers 是答复与签署的对照。matched_signed_fields 列明与已签值相等的结果字段。这些都不必再索取记录。acceptance 是绑定同一构建、归档和试装的已签 H2，已验项直接引用。downloads 的 signed_check_numbers 是引用该摘要的 H2 条目序号，trial_verified_header_cells 是同归档公开试装已回读同摘要正式文件的表头格数。勿将摘要出现当作回读，勿另设字节相同的门槛。discovery 是原试点账号发现正式版本的回执。仅复核签署约定的上线新增事实，勿跨项目索取原件、重复办理或重发。"
+                        "平台核对原提交身份、原件摘要、模式、已签首单字段和最终取件摘要。checked 列明平台逐项核对的结论：由已签试点人提交，所列输入字段、上传原件和交互模式与签署相同，全部正式文件由本人取件且内容完整，answers 是答复与签署的对照，differences 列出与签署不同的答复。matched_signed_fields 列明与已签值相等的结果字段。这些都不必再索取记录。acceptance 是绑定同一构建、归档和试装的已签 H2，已验项直接引用，accepted_open 是当时未核实、留到本步骤收口的事项。downloads 的 signed_check_numbers 是引用该摘要的 H2 条目序号，trial_verified_header_cells 是同归档公开试装已回读同摘要正式文件的表头格数。勿将摘要出现当作回读，勿另设字节相同的门槛。discovery 是原试点账号发现正式版本的回执。仅复核签署约定的上线新增事实，勿跨项目索取原件、重复办理或重发。"
                     );
                 }
             }
-            json!(
+            json!(if state == handover::REVIEW {
+                "首单结果与签署一致，但 first.differences 列出的答复与签署不同，发布停在待核对，还没有交接。派发交接核对步骤，由它对每一项写明结论和依据。该步骤完成后平台自动转为 handed_over，登记 workflow.controller.wait 等待。不得重复办理首单或自行宣称交接完成。"
+            } else {
                 "首单结果已核验并完成交接。原不可变发布意图仍为 approved，以本条同一 release_id 的 handed_over 为交接凭证。核对原输出后接纳尚待验收的发布步骤并按原计划完成流程。不得重复发布或再次索取取件确认。"
-            )
+            })
         }
         Some("blocked" | "rolled_back") => {
             json!("发布受阻或已回退，勿宣称交接完成。请告知用户在发布页核对并处理。")
@@ -2000,7 +2026,13 @@ pub(super) fn reconcile(
         "rollback"
             if matches!(
                 job["state"].as_str(),
-                Some("blocked" | "handed_over" | "awaiting_first" | "awaiting_discovery")
+                Some(
+                    "blocked"
+                        | "handed_over"
+                        | "awaiting_first"
+                        | "awaiting_discovery"
+                        | handover::REVIEW
+                )
             ) =>
         {
             require(
@@ -2193,7 +2225,10 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
         return packages.finish_release(domain, release);
     }
     let who = workspace::RequestOrigin::DomainFrame(domain);
-    if matches!(state, "awaiting_first" | "awaiting_discovery") {
+    if matches!(
+        state,
+        "awaiting_first" | "awaiting_discovery" | handover::REVIEW
+    ) {
         decisions::check_job(engine, job)?;
     } else {
         require(
@@ -2367,7 +2402,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )?;
             packages.release_gate(domain, release, Some(target))
         }
-        "awaiting_first" | "awaiting_discovery" => {
+        "awaiting_first" | "awaiting_discovery" | handover::REVIEW => {
             let project = text(job, "project")?;
             let target = workspace.project_engine(Some(project))?;
             require(
@@ -2384,6 +2419,25 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 )?;
                 impact::check_scope(&current, baseline, project, &job["adopted"])?;
                 packages.release_gate(domain, release, Some(project))?;
+                let next = |state: &str, patch: Value| {
+                    save(engine, row, state, patch)?;
+                    if state != "handed_over" {
+                        return Ok(());
+                    }
+                    crate::services::pilot_run::close(&workspace, release)?;
+                    packages.finish_release(domain, release)
+                };
+                if state == handover::REVIEW {
+                    let h = WorkflowHeaderFacts::read(engine, root)?;
+                    if handover::settled(engine, &h)? {
+                        require(
+                            verified(engine, root, candidate)? == job["approvals"],
+                            "正式交接前上线凭证已变化",
+                        )?;
+                        return next("handed_over", json!({}));
+                    }
+                    return Ok(());
+                }
                 if state == "awaiting_discovery" {
                     first_order::attend(app, engine, root, job)?;
                     if let Some(discovery) = crate::services::release::discovered(&workspace, job)?
@@ -2392,9 +2446,9 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                             verified(engine, root, candidate)? == job["approvals"],
                             "正式交接前上线凭证已变化",
                         )?;
-                        save(engine, row, "handed_over", json!({"discovery":discovery}))?;
-                        crate::services::pilot_run::close(&workspace, release)?;
-                        return packages.finish_release(domain, release);
+                        let h = WorkflowHeaderFacts::read(engine, root)?;
+                        let state = handover::after_discovery(&h, &job["first"]);
+                        return next(state, json!({"discovery":discovery}));
                     }
                     return Ok(());
                 }

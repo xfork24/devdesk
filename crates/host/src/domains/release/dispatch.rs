@@ -42,7 +42,7 @@ impl Held {
         };
         json!({"block":{"kind":"dispatch_evidence","code":"dispatch_evidence_missing",
                 "human_required":human,"guidance":guidance},
-            "missing":self.gaps.iter().map(|gap| json!({"id":gap.id,"detail":gap.detail})).collect::<Vec<_>>()})
+            "missing":self.gaps.iter().map(|gap| json!({"id":gap.id,"detail":gap.detail,"owner":gap.owner.id()})).collect::<Vec<_>>()})
     }
 }
 
@@ -171,7 +171,7 @@ fn unchanged(execution: &StepExecution, changed_at: u64) -> bool {
         && execution.finished.is_none_or(|at| changed_at <= at)
 }
 
-type Found = (Assessment, u64, Option<String>);
+pub(super) type Found = (Assessment, u64, Option<String>);
 
 fn acceptance(
     workspace: &Workspace,
@@ -259,7 +259,7 @@ fn stale(detail: String) -> Assessment {
     }
 }
 
-fn handover(engine: &Engine, h: &WorkflowHeaderFacts) -> Result<Found> {
+pub(super) fn handover(engine: &Engine, h: &WorkflowHeaderFacts) -> Result<Found> {
     let (output, status) = match controller_status(engine, h) {
         Ok(Some(view)) => (view["release_id"].clone(), Ok(view)),
         Ok(None) => (Value::Null, Err("没有本次发布的记录".to_owned())),
@@ -341,7 +341,7 @@ pub(super) fn check_report(
 
 #[cfg(test)]
 #[path = "dispatch_scene.rs"]
-pub(super) mod scene;
+pub(in crate::domains) mod scene;
 #[cfg(test)]
 #[path = "dispatch_tests.rs"]
 mod tests;

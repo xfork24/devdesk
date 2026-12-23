@@ -197,7 +197,7 @@ fn an_unverified_page_states_the_runners_reason() {
         json!({"status":"not_verified","passed":false,"reason":"Host 没有配置浏览器"});
     let plan = &candidate["acceptance_criteria"]["verification"];
     let found = acceptance(&definition, &candidate, plan);
-    let error = require_complete(&found).unwrap_err();
+    let error = require_complete(&found.gaps).unwrap_err();
     // The operator can fix it, so the build is retried; nobody reworks a delivery.
     assert_eq!(error.code, "configuration_required");
     assert!(error.message.starts_with("[E8]") && error.message.contains("没有配置浏览器"));
@@ -209,7 +209,7 @@ fn a_restart_the_trial_skipped_is_not_the_deliverys_defect() {
     let mut candidate = complete(&definition, candidate);
     candidate["trial"]["cases"][0]["restart_verified"] = json!(false);
     let plan = &candidate["acceptance_criteria"]["verification"];
-    let error = require_complete(&acceptance(&definition, &candidate, plan)).unwrap_err();
+    let error = require_complete(&acceptance(&definition, &candidate, plan).gaps).unwrap_err();
     assert_eq!(error.code, "trial_unavailable");
     assert!(error.message.contains("acceptance.restart"));
 }
@@ -443,4 +443,60 @@ fn only_the_engines_the_contract_chose_are_evidence_of_recognition() {
         &looks_up,
         &json!({"engine":"vision_llm","model":"m"})
     ));
+}
+
+/// S30: a skipped restart beside an unconfigured page was once judged a defect
+/// of the delivery, and the developer was sent to rework sound code.
+#[test]
+fn a_platform_gap_beside_another_never_blames_the_delivery() {
+    let (definition, candidate) = recorded("candidate-r2");
+    let mut candidate = complete(&definition, candidate);
+    candidate["trial"]["cases"][0]["restart_verified"] = json!(false);
+    candidate["trial"]["page"] = json!({"status":"not_verified","passed":false});
+    let plan = candidate["acceptance_criteria"]["verification"].clone();
+    let gaps = |candidate: &Value| acceptance(&definition, candidate, &plan).gaps;
+    let error = require_complete(&gaps(&candidate)).unwrap_err();
+    assert_eq!(error.code, "configuration_required");
+    assert!(
+        error.execution_failure.is_some(),
+        "the build is retried as it is"
+    );
+    for id in ["acceptance.restart", "acceptance.page"] {
+        assert!(error.message.contains(id), "{id}: {}", error.message);
+    }
+    // One item the service itself never did sends the delivery back, and the
+    // platform's items stay the platform's.
+    for row in candidate["trial"]["cases"].as_array_mut().unwrap() {
+        row["recognition"] = json!([]);
+    }
+    let gaps = gaps(&candidate);
+    let error = require_complete(&gaps).unwrap_err();
+    assert_eq!(error.code, devdesk_core::UPSTREAM_DEFECT_CODE);
+    let owner = |id: &str| gaps.iter().find(|gap| gap.id == id).unwrap().owner;
+    assert_eq!(owner("acceptance.recognition"), Owner::Delivery);
+    assert_eq!(owner("acceptance.restart"), Owner::Platform);
+    assert_eq!(owner("acceptance.page"), Owner::Platform);
+    assert_eq!(error.message.matches("责任方：平台").count(), 2);
+    assert_eq!(error.message.matches("责任方：研发交付").count(), 1);
+}
+
+#[test]
+fn public_cases_without_a_readable_file_leave_recognition_to_the_delegating_side() {
+    let (mut definition, mut candidate) = plain(json!({"materials":["recognize"]}));
+    let judge = |definition: &Value, candidate: &Value| {
+        trial_gaps(definition, &definition["verification"], &candidate["trial"])
+    };
+    let gaps = judge(&definition, &candidate);
+    assert_eq!(
+        (gaps[0].id, gaps[0].owner),
+        ("acceptance.recognition", Owner::Delegating)
+    );
+    let error = require_complete(&gaps).unwrap_err();
+    assert_eq!(error.code, "signed_cases_insufficient");
+    let asked = require_checkpoint(&gaps).unwrap_err();
+    assert!(asked.message.starts_with("[E11]") && asked.message.contains("needs_input"));
+    assert!(asked.execution_failure.is_none(), "a finding, not a retry");
+    definition["verification"]["cases"][1]["files"] = json!([{"name":"a.png"}]);
+    candidate["trial"]["definition_sha256"] = json!(configuration_hash(&definition));
+    assert_eq!(judge(&definition, &candidate)[0].owner, Owner::Delivery);
 }

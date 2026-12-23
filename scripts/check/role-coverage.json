@@ -10,7 +10,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-developer": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:1", "software-development.skill-deliverable-validation:2", "software-development.skill-domain-package-authoring:14"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:1", "software-development.skill-deliverable-validation:2", "software-development.skill-domain-package-authoring:15"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-process:4"]
     },
     "software-development.role-tester": {
@@ -22,7 +22,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "software-development.role-team-manager": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-task-planning:1", "software-development.skill-workflow-coordination:1", "software-development.skill-deliverable-validation:2", "software-development.skill-workflow-orchestration:28", "software-development.skill-project-operations:1", "software-development.skill-service-consultation:1"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-task-planning:1", "software-development.skill-workflow-coordination:1", "software-development.skill-deliverable-validation:2", "software-development.skill-workflow-orchestration:29", "software-development.skill-project-operations:1", "software-development.skill-service-consultation:1"],
       "tools": ["builtin-tool-workflow-service:1", "builtin-tool-workflow-delegation-inspect:1", "builtin-tool-workflow-delegation-adopt:1"]
     },
     "software-development.role-product-project-manager": {
@@ -30,15 +30,15 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]
     },
     "domain-onboarding.plan.coordinator": {
-      "skills": ["domain-onboarding.skill.coordinator:23"],
+      "skills": ["domain-onboarding.skill.coordinator:24"],
       "not_its_call": ["workflow.delegation.offer"]
     },
     "domain-onboarding.role.analyst": {"skills": ["domain-onboarding.skill.analyst:9"]},
-    "domain-onboarding.role.architect": {"skills": ["domain-onboarding.skill.architect:10"]},
+    "domain-onboarding.role.architect": {"skills": ["domain-onboarding.skill.architect:11"]},
     "domain-onboarding.role.engineer": {"skills": ["domain-onboarding.skill.engineer:13"]},
     "domain-onboarding.role.operations": {"skills": ["domain-onboarding.skill.operations:5"]},
-    "domain-onboarding.role.reviewer": {"skills": ["domain-onboarding.skill.reviewer:9", "domain-onboarding.skill.delegation-acceptance:1"]},
-    "domain-onboarding.role.tester": {"skills": ["domain-onboarding.skill.tester:6"]},
+    "domain-onboarding.role.reviewer": {"skills": ["domain-onboarding.skill.reviewer:10", "domain-onboarding.skill.delegation-acceptance:1"]},
+    "domain-onboarding.role.tester": {"skills": ["domain-onboarding.skill.tester:7"]},
     "builtin-devdesk-role-administrator": {"skills": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"]}
   },
   "specialists": {
