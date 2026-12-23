@@ -545,6 +545,27 @@ fn signed_upload(first: &Value) -> Value {
     }
 }
 
+/// What was answered in the first order, next to what was signed for it. A
+/// person may answer differently and still reach the signed result, so this is
+/// a record for the reviewer and refuses nothing.
+fn answers(expected: &Value, decisions: &Value) -> Value {
+    let signed = expected["responses"].as_array();
+    decisions
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, given)| {
+            let same = signed.and_then(|rows| rows.get(i)).is_some_and(|row| {
+                row["role"] == given["role"]
+                    && row["action"] == given["action"]
+                    && given["answer_digest"] == hash(&row["answer"])
+            });
+            json!({"role":given["role"],"action":given["action"],"equal_to_signed":same})
+        })
+        .collect()
+}
+
 fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {
     let release = text(job, "release_id")?;
     let expected = &job["candidate"]["plan"]["first"];
@@ -666,6 +687,7 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
     let mut first = json!({"root":r["id"],"entity":r["id"],"request_id":r["id"],"digest":r["digest"],"service":r["service"],
             "version":r["version"],"received_at":view["at"],"sha256":sha,"result_sha256":view["result"],
             "downloads":downloads,"verified_at":now()});
+    first["answers"] = answers(expected, &r["decisions"]);
     if let Some(run) = pilot_run::of(tx, release)?
         && run["request_id"] == r["id"]
     {

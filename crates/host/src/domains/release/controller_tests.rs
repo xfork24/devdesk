@@ -142,7 +142,7 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
     let mut job = receipt();
     job["installed_digest"] = json!("b".repeat(64));
     job["candidate"]["plan"] = json!({"kind":"service","service":"target.read","version":1,
-        "first":{"expected":{"rows":["private"],"sequence":1}}});
+        "first":{"input":{"day":"private"},"expected":{"rows":["private"],"sequence":1}}});
     job["first"] = json!({"request_id":"r","root":"r","entity":"r","service":"target.read","version":1,
     "received_at":16,"verified_at":18,"sha256":"a".repeat(64),"result_sha256":"a".repeat(64),
     "digest":"b".repeat(64),"downloads":[
@@ -157,6 +157,12 @@ fn service_handover_carries_only_bound_download_and_discovery_facts() {
         json!(["rows", "sequence"])
     );
     assert_eq!(status["discovery"]["at"], 19);
+    // What the platform compared is named, without the values.
+    assert_eq!(
+        status["first"]["checked"]["input_equal_to_signed"],
+        json!(["day"])
+    );
+    assert!(status["first"]["checked"].get("answers").is_none());
     // Without a signed file the order lists none.
     assert!(status["first"].get("signed_files").is_none());
     assert!(!status.to_string().contains("private"));

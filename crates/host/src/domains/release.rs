@@ -1680,12 +1680,27 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
                     out["matched_signed_fields"] = json!(expected.keys().collect::<Vec<_>>());
                     out["signed_expected_sha256"] = json!(configuration_hash(expected));
                 }
+                // `verify_first` refuses the order unless all of these hold.
+                let order = &job["candidate"]["plan"]["first"];
+                out["checked"] = json!({
+                    "submitted_by":"signed_pilot",
+                    "input_equal_to_signed":order["input"].as_object()
+                        .map(|input| input.keys().collect::<Vec<_>>()).unwrap_or_default(),
+                    "uploads":"equal_to_signed","interaction_mode":"equal_to_signed",
+                    "downloads":"every final file taken by the signed pilot, bytes intact"});
+                if first["answers"].is_array() {
+                    out["checked"]["answers"] = first["answers"].clone();
+                } else if first["executor"]["kind"] == "platform" {
+                    // The executor stops instead of giving an unsigned answer.
+                    out["checked"]["answers"] =
+                        json!("the platform gave exactly the signed answers");
+                }
                 if job["discovery"]["digest"] == first["digest"] && job["discovery"]["at"].is_u64()
                 {
                     view["discovery"] =
                         json!({"digest":job["discovery"]["digest"],"at":job["discovery"]["at"]});
                     view["verification_guidance"] = json!(
-                        "平台核对原提交身份、原件摘要、模式、已签首单字段和最终取件摘要。matched_signed_fields 列明与已签值相等的字段。acceptance 是绑定同一构建、归档和试装的已签 H2，已验项直接引用。downloads 的 signed_check_numbers 是引用该摘要的 H2 条目序号，trial_verified_header_cells 是同归档公开试装已回读同摘要正式文件的表头格数。勿将摘要出现当作回读，勿另设字节相同的门槛。discovery 是原试点账号发现正式版本的回执。仅复核签署约定的上线新增事实，勿跨项目索取原件、重复办理或重发。"
+                        "平台核对原提交身份、原件摘要、模式、已签首单字段和最终取件摘要。checked 列明平台逐项核对的结论：由已签试点人提交，所列输入字段、上传原件和交互模式与签署相同，全部正式文件由本人取件且内容完整，answers 是答复与签署的对照。matched_signed_fields 列明与已签值相等的结果字段。这些都不必再索取记录。acceptance 是绑定同一构建、归档和试装的已签 H2，已验项直接引用。downloads 的 signed_check_numbers 是引用该摘要的 H2 条目序号，trial_verified_header_cells 是同归档公开试装已回读同摘要正式文件的表头格数。勿将摘要出现当作回读，勿另设字节相同的门槛。discovery 是原试点账号发现正式版本的回执。仅复核签署约定的上线新增事实，勿跨项目索取原件、重复办理或重发。"
                     );
                 }
             }
