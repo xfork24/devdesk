@@ -227,6 +227,7 @@ impl WorkflowCommit<'_> {
         crate::step_sessions::begin_round(self, resources, &mut next)?;
         self.freeze_native_input_evidence(resources, step, &next)?;
         match &step.executor {
+            StepExecutor::Agent { .. } if self.settle_by_platform(resources, &mut next)? => {}
             StepExecutor::Agent { .. } => {
                 let catalog = self.engine.store.configuration_snapshot()?;
                 let role = crate::configuration::role_record(
@@ -283,6 +284,30 @@ impl WorkflowCommit<'_> {
             self.header(root, &header)?;
         }
         Ok(next)
+    }
+    /// Ends an agent step the project's own services already decided. The same
+    /// checks as for an agent's report apply. Says whether they did.
+    fn settle_by_platform(
+        &mut self,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+    ) -> Result<bool> {
+        let Some(reader) = self.engine.domain_reader.clone() else {
+            return Ok(false);
+        };
+        let Some(verdict) = reader.step_verdict(self.engine, resources)? else {
+            return Ok(false);
+        };
+        let files = self.engine.prepare_native_outputs(
+            self,
+            resources,
+            next,
+            &json!({"status":"completed","summary":verdict["summary"],"outputs":verdict["outputs"]}),
+            &crate::workflow_outputs::WorkflowOutputProof::Platform,
+            now(),
+        )?;
+        self.deliver(&resources.record.scope, files);
+        Ok(true)
     }
     pub(crate) fn require_writer_workspace(
         &mut self,

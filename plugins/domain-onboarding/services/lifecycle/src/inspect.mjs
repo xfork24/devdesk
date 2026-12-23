@@ -242,6 +242,7 @@ export function inspect(c) {
       {
         awaiting_first: "等待试点首单",
         awaiting_discovery: "已完成首单，等待网站确认可用服务",
+        awaiting_review: "首单答复与签署不同，等待交接步骤核对",
         handed_over: "等待独立核对首单",
         blocked: "发布中断，可在发布记录中恢复",
         rolling_back: "核对回退结果",

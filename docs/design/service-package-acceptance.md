@@ -17,7 +17,7 @@
 | 交付规则 | R1–R11 | 实施方候选核验，委托方 build 再核对 |
 | 设计规则 | S1–S19 | 设计岗的 `spec.lint`，H1 签署门禁用同一入口再核对 |
 | 平台能力边界 | P1–P3 | 同设计规则 |
-| 证据规则 | E1–E11 | 研发检查点（E11）、build、acceptance 和 handover 派发前、H2、H3 |
+| 证据规则 | E1–E12 | 研发检查点（E11）、build、acceptance 和 handover 派发前、H2、H3、交接核对的交付和流程关闭（E12） |
 
 新增或修改规则先改登记表和本文，再改检查和 Schema，并说明差异、适用的流程修订、影响范围和是否需要重新签署。
 
@@ -190,6 +190,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E9 | 交接凭据齐全 | runtime_context.service_status | 首单、取件、目录发现或已签 H2 的凭据还没有到齐 | 试点人员、平台 | 等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover |
 | E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交 |
 | E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录 | 研发 implementation | 识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码 |
+| E12 | 未核实项有人收口 | first_review.resolved | H2 时未核实的事项，或首单里与签署不同的答复，没有逐项写明结论和依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不多写也不漏写。有反证的事项不提交通过，用 needs_manager 报告。两处都为空时平台直接给出结论，不派岗位 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -223,7 +224,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 <!-- step-evidence-handover:begin -->
 | 凭据 | 规则 | 内容 | 适用 | 责任方 | 来源 | 什么事件解除阻塞 |
 |---|---|---|---|---|---|---|
-| `handover.released` | E9 | 发布已交接 | 全部发布 | 平台 | 平台的发布记录 | 同一发布的状态到达 handed_over |
+| `handover.released` | E9 | 发布已交接 | 全部发布 | 平台 | 平台的发布记录 | 同一发布的状态到达 handed_over，首单答复与签署不同时到达 awaiting_review |
 | `handover.first_order` | E9 | 首单办结并取回结果 | 全部发布 | 试点人员 | 试点人员在投产项目办理的约定首单 | 试点人员提交约定首单并取回结果 |
 | `handover.downloads` | E9 | 首单文件取件 | 已签首单含文件 | 试点人员 | 试点人员下载正式文件时的平台回执 | 试点人员下载首单的全部正式文件 |
 | `handover.discovery` | E9 | 正式目录发现 | 服务交付 | 试点人员 | 原试点账号查询正式服务目录时的平台回执 | 原试点账号从正式服务目录重新发现本版本 |
@@ -238,7 +239,15 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 - 留验回执的 `exact` 列出每条留验逐字核对一致的签署字段。
 - 上线步骤的 `runtime_context.platform_facts` 给出 H2 签署、线上基线、发布签名和在途请求此刻的核对结果，以及 H2 决定人接受的未核实项。
-- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。
+- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。`acceptance.accepted_open` 列出 H2 留下的未核实项（编号、说明、缺什么记录、由哪一步核对），`first.differences` 列出与签署不同的答复。
+
+交接由平台判定（接入流程 19 起，标签 `release-handover:open-items`，`release/handover.rs`）：
+
+- 凭据齐全、没有未核实项、首单答复与签署一致时，平台直接给出交接结论，不派岗位。交付的来源记为 `platform_verdict`。
+- 否则由测试岗在 `resolved` 里对每个编号写一条结论和依据（E12）。交付时和关闭流程时都比对编号集合，少一项就不能关闭。
+- 首单答复与签署不同时，发布停在 `awaiting_review`（待核对），领域不对其他项目开放。交接步骤逐项核对并完成后才转为 `handed_over`。负责人也可以在这时回退。
+
+更早冻结的流程没有这个标签，按原来的方式由岗位复核。
 
 H3 只核对发布范围、风险、在途请求、线上基线，以及 H2 仍然有效且对应同一候选，不重复 H2 的检查。
 

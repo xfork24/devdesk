@@ -871,7 +871,14 @@ pub(in crate::domains) fn completion(
     }
     let view =
         controller_status(engine, root)?.ok_or_else(|| err("blocked", "尚未取得发布回执"))?;
-    require(view["state"] == "handed_over", "尚未核实目标激活和首单交接")?;
+    require(
+        view["state"] == "handed_over",
+        if view["state"] == super::handover::REVIEW {
+            "首单答复与签署不一致，待核对后才算交接"
+        } else {
+            "尚未核实目标激活和首单交接"
+        },
+    )?;
     let key = format!("job:{}", text(&view, "release_id")?);
     let job = engine
         .store
@@ -895,32 +902,7 @@ pub(in crate::domains) fn completion(
     {
         reads.push(decisions::active(engine, id)?);
     }
-    let review = root
-        .instance
-        .steps
-        .iter()
-        .find(|s| {
-            s.status == StepExecutionStatus::Completed
-                && root.instance.plan.document.steps.iter().any(|d| {
-                    d.key == s.step && d.tags.iter().any(|t| t == "release-handover:verified")
-                })
-        })
-        .ok_or_else(|| err("blocked", "独立验收岗尚未核实首单"))?;
-    let output = review
-        .outputs
-        .get("result")
-        .ok_or_else(|| err("blocked", "缺少首单复核"))?;
-    let doc = restored(engine, &one(engine.store.as_ref(), "governance", output)?)?;
-    let result = &doc.data["value"];
-    require(
-        doc.immutable
-            && doc.data["execution_id"] == review.id
-            && result["passed"] == true
-            && result["release_id"] == view["release_id"]
-            && result["execution_id"] == view["first"]["root"]
-            && result["sha256"] == view["first"]["sha256"],
-        "首单独立复核与实际交接凭证不符",
-    )?;
+    super::handover::reviewed(engine, root, &view)?;
     Ok(reads)
 }
 

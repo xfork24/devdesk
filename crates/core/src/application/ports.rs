@@ -417,6 +417,17 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// The whole conclusion of an agent step (`summary` and `outputs`) when the
+    /// project's own services already decided everything it asks. The step then
+    /// ends without a session. `None` lets the agent work.
+    fn step_verdict(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
     /// Bounded, read-only status of a managed operation on the authorized
     /// workflow. The caller cannot supply a service identifier or a project.
     fn workflow_service_status(

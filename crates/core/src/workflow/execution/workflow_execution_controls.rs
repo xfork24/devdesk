@@ -1120,18 +1120,7 @@ impl Engine {
             commit.header(root, &header)?;
         }
         commit.decision(root, Some(original), "human_review", &evidence)?;
-        let prepared =
-            commit.prepare(fingerprint, json!({"id":root.record.id,"execution":next}))?;
-        let borrowed = files
-            .iter()
-            .map(|(seal, body)| (seal.clone(), body.as_str()))
-            .collect::<Vec<_>>();
-        if borrowed.is_empty() {
-            self.store
-                .commit_changes(&prepared)
-                .map(|receipt| receipt.result)
-        } else {
-            self.seal_command_batch_changes(prepared, &borrowed, root.record.scope.clone())
-        }
+        commit.deliver(&root.record.scope, files);
+        commit.finish(fingerprint, json!({"id":root.record.id,"execution":next}))
     }
 }

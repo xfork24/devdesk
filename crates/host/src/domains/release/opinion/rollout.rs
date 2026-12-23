@@ -53,7 +53,8 @@ fn since_acceptance(
     let steps = &h.instance.plan.document.steps;
     let tag = "required-decision:acceptance";
     let examined = tagged(steps, tag, own);
-    let accepted = approved(engine, &h.record.id, tag)
+    let accepted = require_active(h)
+        .and_then(|()| signed_output(engine, h, tag))
         .and_then(|_| candidates::accepted(engine, h, tag, candidate));
     found.check(
         "release.acceptance",
@@ -110,7 +111,7 @@ fn since_acceptance(
         found
             .deferred
             .push(json!({"item":"正式服务的首单、取件和目录发现",
-            "owner_step":tagged(steps, "release-handover:verified", own)}));
+            "owner_step":tagged(steps, handover::TAG, own)}));
     }
     Ok(examined)
 }
@@ -148,17 +149,10 @@ pub(super) fn facts(
     since_acceptance(&mut found, workspace, engine, h, &candidate, own)?;
     let signed = confirmation(engine, decided)?.1.unwrap_or_default();
     let report = signed_output(engine, h, tag).map(|(_, report)| report);
-    let unseen: Vec<Value> = report
-        .as_ref()
-        .ok()
-        .and_then(|report| report["opinions"].as_array())
-        .into_iter()
-        .flatten()
-        .filter(|opinion| opinion["verdict"] == "not_reviewed")
-        .map(|opinion| json!({"id":opinion["id"],"evidence":opinion["evidence"]}))
-        .collect();
+    let steps = &h.instance.plan.document.steps;
+    let unseen = handover::unreviewed(steps, &candidate, &report.unwrap_or_default());
     Ok(json!({
-        "meaning":"平台此刻的核对结果，提交和签署 H3 时会再核对一次。checks 里通过的事项不必索取凭据，也不写进 open。acceptance.accepted_open 是 H2 决定人看过并接受的未核实项，不再要求处置结论，其中首单由 handover 核对。",
+        "meaning":"平台此刻的核对结果，提交和签署 H3 时会再核对一次。checks 里通过的事项不必索取凭据，也不写进 open。acceptance.accepted_open 是 H2 决定人看过并接受的未核实项，不再要求处置结论，由 checked_by 步骤逐项收口。",
         "checks":found.criteria,"blocking":found.blocking,"deferred":found.deferred,
         "acceptance":{"decision_id":signed["id"],"decided_by":signed["data"]["actor"]["kind"],
             "at":signed["data"]["at"],"accepted_open":unseen}

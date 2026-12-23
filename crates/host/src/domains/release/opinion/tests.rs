@@ -373,49 +373,14 @@ mod on_a_real_plan {
     //! The shipped software plan on a real store: a waiting merge approval.
     use super::*;
     use crate::domains::release::dispatch::scene;
-    use devdesk_core::concurrency::PreparedChangeSet;
-
-    fn seal(scene: &scene::Scene, id: &str, execution: &str, value: &Value) {
-        // The stored form of a record, borrowed from the workflow itself.
-        let stored = one(
-            scene.engine.store.as_ref(),
-            "governance",
-            &scene.h.record.id,
-        );
-        let mut record = stored.unwrap().value.unwrap();
-        record["id"] = json!(id);
-        record["type"] = json!("workflow_output");
-        record["definition_id"] = json!(execution);
-        record["immutable"] = json!(true);
-        record["data"] = json!({"execution_id":execution,"value":value});
-        let resource = ResourceKey::new("governance", id);
-        scene
-            .engine
-            .store
-            .commit_changes(&PreparedChangeSet {
-                command_id: devdesk_core::id(),
-                fingerprint: id.into(),
-                read_set: ReadSet::new(vec![ResourceVersion {
-                    resource: resource.clone(),
-                    revision: 0,
-                }])
-                .unwrap(),
-                changes: vec![ResourceChange {
-                    resource,
-                    value: record,
-                }],
-                result: json!({}),
-                time: now() as i64,
-            })
-            .unwrap();
-    }
 
     fn waiting(value: &Value) -> scene::Scene {
         let mut scene = scene::open();
         scene.plan(plan(include_str!(
             "../../../../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v27.json"
         )));
-        seal(&scene, "packet", "run-approval", value);
+        let data = json!({"execution_id":"run-approval","value":value});
+        scene.record("packet", "workflow_output", "run-approval", &data);
         scene.edit(|instance| {
             for step in &mut instance.steps {
                 if step.step == "approval" {

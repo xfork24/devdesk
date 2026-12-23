@@ -441,6 +441,16 @@
       "owner": "研发 implementation",
       "fix": "识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码",
       "checked_by": "handoff/candidate.rs、release/gaps.rs"
+    },
+    {
+      "id": "E12",
+      "group": "evidence",
+      "title": "未核实项有人收口",
+      "field": "first_review.resolved",
+      "reason": "H2 时未核实的事项，或首单里与签署不同的答复，没有逐项写明结论和依据",
+      "owner": "接入 handover",
+      "fix": "对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不多写也不漏写。有反证的事项不提交通过，用 needs_manager 报告。两处都为空时平台直接给出结论，不派岗位",
+      "checked_by": "release/handover.rs"
     }
   ],
   "platform_operations": {
@@ -752,7 +762,7 @@
         "owner": "platform",
         "field": "service_status.state、release_id",
         "source": "平台的发布记录",
-        "unblocked_by": "同一发布的状态到达 handed_over"
+        "unblocked_by": "同一发布的状态到达 handed_over，首单答复与签署不同时到达 awaiting_review"
       },
       {
         "id": "handover.first_order",

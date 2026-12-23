@@ -122,6 +122,9 @@ pub struct WorkflowCommit<'a> {
     pub identity: String,
     order: Vec<ResourceKey>,
     changes: BTreeMap<ResourceKey, Value>,
+    /// Files this commit delivers, and whose they are. `finish` seals them before
+    /// it admits the changes.
+    files: Option<(Scope, Vec<(ArtifactSeal, String)>)>,
 }
 impl<'a> WorkflowCommit<'a> {
     pub fn new(
@@ -143,6 +146,7 @@ impl<'a> WorkflowCommit<'a> {
             identity: c.command_id.clone(),
             order: vec![],
             changes: BTreeMap::new(),
+            files: None,
         })
     }
     pub fn witness(&mut self, rows: impl IntoIterator<Item = ResourceVersion>) -> Result<()> {
@@ -349,6 +353,7 @@ impl<'a> WorkflowCommit<'a> {
     pub fn clear_changes(&mut self) {
         self.order.clear();
         self.changes.clear();
+        self.files = None;
     }
     pub fn object_id(&self, kind: &str) -> Result<Id> {
         stable_object_id(self.engine.store.as_ref(), &self.identity, kind)
@@ -456,11 +461,20 @@ impl<'a> WorkflowCommit<'a> {
             time: now() as i64,
         })
     }
-    pub fn finish(self, fingerprint: &str, result: Value) -> Result<Value> {
+    pub(crate) fn deliver(&mut self, scope: &Scope, files: Vec<(ArtifactSeal, String)>) {
+        self.files = (!files.is_empty()).then(|| (scope.clone(), files));
+    }
+    pub fn finish(mut self, fingerprint: &str, result: Value) -> Result<Value> {
         let engine = self.engine;
-        engine
-            .store
-            .commit_changes(&self.prepare(fingerprint, result)?)
-            .map(|r| r.result)
+        let files = self.files.take();
+        let prepared = self.prepare(fingerprint, result)?;
+        let Some((scope, files)) = files else {
+            return engine.store.commit_changes(&prepared).map(|r| r.result);
+        };
+        let borrowed = files
+            .iter()
+            .map(|(seal, body)| (seal.clone(), body.as_str()))
+            .collect::<Vec<_>>();
+        engine.seal_command_batch_changes(prepared, &borrowed, scope)
     }
 }

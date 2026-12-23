@@ -17,6 +17,8 @@ pub(crate) enum WorkflowOutputProof {
     HumanReview {
         decision_id: Id,
     },
+    /// The project's own services gave the conclusion; nobody was asked.
+    Platform,
     Tool {
         call: Box<ConfigurationRecord>,
         receipt: Value,
@@ -747,6 +749,17 @@ impl Engine {
                 )?;
                 out["kind"] = json!("human_review");
                 out["decision_id"] = json!(decision_id);
+            }
+            WorkflowOutputProof::Platform => {
+                require(
+                    matches!(step.executor, StepExecutor::Agent { .. })
+                        && !matches!(
+                            definition.producer,
+                            Some(DeliveryProducer::Platform { .. } | DeliveryProducer::Workflow)
+                        ),
+                    "平台结论只能替代 Agent 步骤的产出",
+                )?;
+                out["kind"] = json!("platform_verdict");
             }
             WorkflowOutputProof::Tool { call, receipt } => {
                 let StepExecutor::Tool { output_mapping, .. } = &step.executor else {

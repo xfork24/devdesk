@@ -93,12 +93,15 @@ fn a_local_pilot_counts_like_an_external_one_and_is_never_hurried() -> Result<()
     let dir = tempfile::tempdir().unwrap();
     let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
     let mut job = local_job();
+    job["candidate"]["plan"]["first"]["responses"] =
+        json!([{"role":"requester","action":"confirm","answer":{"ok":true}}]);
     let (key, channel) = pilot_spec(&job)?;
     let file = json!({"file_id":"file","kind":"final","reference":{"sha256":"content"}});
     let request = |owner: &str| {
         json!({"id":"first","project_id":"pilot","scope":key,"digest":"candidate","owner":owner,
             "source":"host","service":"demo.record","version":1,"input":{"name":"trial"},
             "result":{"name":"trial","detail":"file"},"files":[file],"status":"completed",
+            "decisions":[{"role":"requester","action":"confirm","answer_digest":hash(&json!({"ok":false}))}],
             "created_at":now()})
     };
     let spec = json!({"project_id":"pilot","service":"demo.record","version":1});
@@ -139,6 +142,11 @@ fn a_local_pilot_counts_like_an_external_one_and_is_never_hurried() -> Result<()
     let evidence = first(&w, &job)?.expect("the local pilot finished the first order");
     assert_eq!(evidence["downloads"].as_array().unwrap().len(), 1);
     assert!(evidence.get("executor").is_none(), "a person placed it");
+    // The order reached the signed result with another answer: it is recorded.
+    assert_eq!(
+        evidence["answers"],
+        json!([{"role":"requester","action":"confirm","equal_to_signed":false}])
+    );
     job["first"] = evidence;
     discover(&db.read(), &who(&db.read(), "visitor")?, "candidate")?;
     assert!(discovered(&w, &job)?.is_none());
@@ -299,4 +307,40 @@ fn the_signed_first_order_upload_is_read_from_its_case_files() {
         json!(["cc"])
     );
     assert_eq!(super::signed_upload(&json!({"input":{}})), json!([]));
+}
+
+#[test]
+fn each_answer_of_the_first_order_is_compared_with_the_signed_one() {
+    let signed = json!({"responses":[{"role":"requester","action":"confirm","answer":{"ok":true}},
+        {"role":"approver","action":"approve","answer":{"level":2}}]});
+    let given = |role: &str, action: &str, answer: Value| json!({"role":role,"action":action,"answer_digest":hash(&answer)});
+    let same = |decisions: Value| -> Vec<bool> {
+        super::answers(&signed, &decisions)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["equal_to_signed"] == true)
+            .collect()
+    };
+    let confirm = given("requester", "confirm", json!({"ok":true}));
+    let approve = given("approver", "approve", json!({"level":2}));
+    assert_eq!(same(json!([confirm, approve])), [true, true]);
+    let other = given("approver", "approve", json!({"level":3}));
+    assert_eq!(same(json!([confirm, other])), [true, false]);
+    // Another role, another action or another order is not the signed answer.
+    let role = given("requester", "approve", json!({"level":2}));
+    assert_eq!(same(json!([confirm, role])), [true, false]);
+    assert_eq!(same(json!([approve, confirm])), [false, false]);
+    // An answer nobody signed, and a signed one nobody gave.
+    assert_eq!(
+        same(json!([confirm, approve, approve])),
+        [true, true, false]
+    );
+    let skipped = super::answers(&signed, &json!([confirm]));
+    assert_eq!(
+        skipped[1],
+        json!({"role":"approver","action":"approve","equal_to_signed":false,"given":false})
+    );
+    assert!(!skipped.to_string().contains("level"), "no values");
+    assert_eq!(super::answers(&json!({}), &Value::Null), json!([]));
 }

@@ -158,3 +158,73 @@ fn a_resumed_step_reads_the_clarifications_given_since_it_started() {
     // The guide belongs to this execution, so its references stay the same.
     assert_eq!(resumed["step_inputs"], started["step_inputs"]);
 }
+
+/// The project's own services, once they can answer the step themselves.
+#[derive(Default)]
+struct Settled(std::sync::atomic::AtomicBool);
+impl ports::DomainReader for Settled {
+    fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+        Err(err("unsupported", "this fixture has no handler"))
+    }
+    fn step_verdict(
+        &self,
+        _: &Engine,
+        _: &extension_runtime::WorkflowResources,
+    ) -> Result<Option<Value>> {
+        Ok(self
+            .0
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .then(|| json!({"summary":"decided","outputs":{"report":{"done":true}}})))
+    }
+}
+
+/// Dispatches the one agent step of a new root and returns it with the number
+/// of sessions the project has.
+fn dispatched(settled: bool) -> (tempfile::TempDir, Engine, Id, usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.domain_reader = Some(Arc::new(Settled(settled.into())));
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            {"stage":"work","key":"write","name":"Write","executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},
+             "task_instructions":"Write the report.","budget":{"timeout_seconds":600,"max_turns":4,"retry_limit":0},
+             "outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"write"}),
+    )
+    .unwrap();
+    for _ in 0..4 {
+        drive_manager_cycle(&e, true, false);
+    }
+    let sessions = e.store.snapshot().unwrap().sessions.len();
+    (directory, e, root, sessions)
+}
+
+#[test]
+fn a_step_the_platform_decided_ends_without_a_session() {
+    let (_kept, e, root, sessions) = dispatched(true);
+    assert_eq!(sessions, 0);
+    let step = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(step["status"], "awaiting_acceptance", "{step}");
+    assert!(step["session_id"].is_null() && step["turn_id"].is_null());
+    let state = e.store.snapshot().unwrap();
+    let output = state
+        .configuration(step["outputs"]["report"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(output.data["value"], json!({"done":true}));
+    assert_eq!(output.data["provenance"]["kind"], "platform_verdict");
+    accept(&e, &root, "write");
+    let done = runtime(&e, &root);
+    assert_eq!(done["runtime"]["steps"][0]["status"], "completed");
+}
+
+#[test]
+fn a_step_the_platform_cannot_decide_opens_a_session() {
+    let (_kept, _e, _root, sessions) = dispatched(false);
+    assert_eq!(sessions, 1);
+}

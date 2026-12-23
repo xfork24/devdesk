@@ -171,7 +171,7 @@ fn unchanged(execution: &StepExecution, changed_at: u64) -> bool {
         && execution.finished.is_none_or(|at| changed_at <= at)
 }
 
-type Found = (Assessment, u64, Option<String>);
+pub(super) type Found = (Assessment, u64, Option<String>);
 
 fn acceptance(
     workspace: &Workspace,
@@ -259,7 +259,7 @@ fn stale(detail: String) -> Assessment {
     }
 }
 
-fn handover(engine: &Engine, h: &WorkflowHeaderFacts) -> Result<Found> {
+pub(super) fn handover(engine: &Engine, h: &WorkflowHeaderFacts) -> Result<Found> {
     let (output, status) = match controller_status(engine, h) {
         Ok(Some(view)) => (view["release_id"].clone(), Ok(view)),
         Ok(None) => (Value::Null, Err("没有本次发布的记录".to_owned())),

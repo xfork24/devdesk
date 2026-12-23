@@ -508,7 +508,7 @@ pub(super) fn handover(facts: &Handover<'_>) -> Assessment {
                     "没有同一发布编号的记录",
                 )?;
                 holds(
-                    view["state"] == "handed_over",
+                    view["state"] == "handed_over" || view["state"] == handover::REVIEW,
                     match view["state"].as_str() {
                         Some("awaiting_first") => "发布已生效，正在等待试点首单",
                         Some("awaiting_discovery") => "首单已核验，正在等待目录发现",

@@ -56,7 +56,7 @@ pub(super) fn judge(
         &step.step,
         steps
             .iter()
-            .find(|s| s.tags.iter().any(|t| t == "release-handover:verified"))
+            .find(|s| s.tags.iter().any(|t| t == super::super::handover::TAG))
             .map(|s| s.key.as_str()),
     );
     let verify = steps
