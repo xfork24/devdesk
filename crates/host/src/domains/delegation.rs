@@ -18,6 +18,9 @@ mod chain_tests;
 #[cfg(test)]
 #[path = "delegation/reuse_tests.rs"]
 mod reuse_tests;
+#[cfg(test)]
+#[path = "delegation/round_trip_tests.rs"]
+mod round_trip_tests;
 mod service;
 #[cfg(test)]
 #[path = "delegation/structured_tests.rs"]
