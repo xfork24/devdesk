@@ -35,7 +35,7 @@ def prepare(args):
     fixed = args.seed is not None
     run = Run(name=args.run, case=args.case, port=args.port, approval_mode=args.approval, repository=args.repository,
               actor_id=args.actor_id, seed=args.seed if fixed else random.SystemRandom().randrange(1 << 32),
-              commit=scenario.head(), planned_restarts=args.planned_restarts)
+              commit=scenario.head(), planned_restarts=args.planned_restarts, harness=args.harness)
     if run.home.exists():
         raise SystemExit(f"{run.home} 已存在。每次验收都用新的名字")
     names, _ = scenario.materials(run.case, run.seed, run.home / "inputs")
@@ -144,6 +144,7 @@ def parser():
     new.add_argument("--seed", type=int, help="省略时随机，每轮留验答案都不同")
     new.add_argument("--skip-ocr-check", action="store_true", help="不用本机识别引擎试读样例")
     new.add_argument("--planned-restarts", type=int, default=0, help="计划内的重新部署次数，不计入自主性")
+    new.add_argument("--harness", default="", help="所有岗位都用这一个执行环境，例如 pi；省略时按出厂绑定")
     for name, action in (("host", host), ("setup", setup), ("submit", submit), ("watch", watch), ("verdict", show)):
         add(name, action, "run")
     add("save", save, "run", "name")

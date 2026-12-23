@@ -36,9 +36,33 @@ def entry_type():
     raise SystemExit(f"没有实体类型使用 {workflow}")
 
 
-def harnesses():
-    """The Harness images the factory bindings of both packages need."""
-    return sorted({item["harness"] for name in defaults.PACKAGES for item in defaults.combinations(package=name)})
+def harnesses(only=""):
+    """The Harness images the bindings of this run need."""
+    return [only] if only else sorted({item["harness"] for name in defaults.PACKAGES for item in defaults.combinations(package=name)})
+
+
+def twin(records, role, agent, harness):
+    """The shipped Agent that differs from the factory one in its Harness and nothing else."""
+    def duties(name):
+        capability = records[records[name]["capability_ref"]]
+        return capability["model_ref"], sorted(capability["skills"]), sorted(capability.get("spec_refs") or []), \
+            sorted(tool for tool in capability["tools"] if "-native:" not in tool)
+
+    def runs_on(name):
+        return f"harness-{harness}-" in records[records[name]["capability_ref"]]["harness_ref"]
+    if runs_on(agent):
+        return agent
+    found = [name for name, record in records.items() if record.get("role_ref") == role
+             and record.get("capability_ref") in records and runs_on(name) and duties(name) == duties(agent)]
+    if not found:
+        raise SystemExit(f"{role} 没有与出厂职责相同、使用 {harness} 的智能体")
+    return max(found, key=lambda name: (int(name.rsplit(":", 1)[1]), name))
+
+
+def bindings(package_name, shipped, harness=""):
+    """The factory role bindings, or the same roles on one Harness."""
+    records = defaults.catalog(package_name)
+    return {role: twin(records, role, agent, harness) if harness and agent in records else agent for role, agent in shipped.items()}
 
 
 def attempt(label, action, exists=("already", "exists", "conflict")):
@@ -53,12 +77,14 @@ def attempt(label, action, exists=("already", "exists", "conflict")):
         return known
 
 
-def configure(client, side):
-    """Save the configuration exactly as the package ships it; no role is rebound."""
+def configure(client, side, harness=""):
+    """Save the configuration as the package ships it; at most the Harness of the roles differs."""
     active = client.call("query.domain.active", domain_id=DOMAINS[side])
     project = client.call("query.workspace", side)["active_project"]
+    payload = {key: active["defaults"][key] for key in CONFIGURATION if key in active["defaults"]}
+    payload["role_agent_bindings"] = bindings(DOMAINS[side], payload["role_agent_bindings"], harness)
     client.call("project.configuration.update", side, target=project["id"], expected_revision=project["revision"],
-                command_id=str(uuid.uuid4()), payload={key: active["defaults"][key] for key in CONFIGURATION if key in active["defaults"]})
+                command_id=str(uuid.uuid4()), payload=payload)
 
 
 def setup(run):
@@ -74,8 +100,8 @@ def setup(run):
             title=case["projects"][side])["id"] for side, domain in DOMAINS.items()})
         client = Client(run)
     for side in DOMAINS:
-        done.append(attempt(f"保存出厂配置 {side}", lambda side=side: configure(client, side)))
-    for provider in harnesses():
+        done.append(attempt(f"保存出厂配置 {side}", lambda side=side: configure(client, side, run.harness)))
+    for provider in harnesses(run.harness):
         done.append(attempt(f"准备执行镜像 {provider}", lambda provider=provider: client.call("runtime.prepare", provider=provider)))
     type_ref, workflow = entry_type()
     entry = {"name": ENTRY, "type_ref": type_ref, "workflow_ref": workflow, "sources": [run.projects["onboarding"]],

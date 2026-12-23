@@ -27,6 +27,7 @@ class Run:
     request_id: str = ""
     submitted_ms: int = 0
     planned_restarts: int = 0
+    harness: str = ""
 
     @property
     def home(self):

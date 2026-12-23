@@ -57,6 +57,21 @@ class Cases(unittest.TestCase):
         self.assertTrue({"pi", "dsh", "zcode", "opencode"} <= set(operate.harnesses()))
         self.assertEqual(operate.entry_type()[1], operate.package("software-development", "catalog/defaults.json")["workflow_ref"])
 
+    def test_one_harness_for_every_role_changes_nothing_else(self):
+        for side, name in operate.DOMAINS.items():
+            shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]
+            records = operate.defaults.catalog(name)
+            bound = operate.bindings(name, shipped, "pi")
+            self.assertEqual(bound.keys(), shipped.keys())
+            for role, agent in bound.items():
+                if agent not in records:
+                    continue
+                before, after = (records[records[item]["capability_ref"]] for item in (shipped[role], agent))
+                self.assertIn("harness-pi-", after["harness_ref"])
+                self.assertEqual((sorted(after["skills"]), after["model_ref"]), (sorted(before["skills"]), before["model_ref"]), role)
+            self.assertEqual(operate.bindings(name, shipped), shipped, side)
+        self.assertEqual(operate.harnesses("pi"), ["pi"])
+
     def test_prepare_starts_nothing(self):
         with tempfile.TemporaryDirectory() as home, patch.object(scenario, "RUNS", Path(home)), \
                 patch("urllib.request.build_opener", side_effect=AssertionError("contacted a Host")), \
