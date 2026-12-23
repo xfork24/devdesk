@@ -32,8 +32,15 @@ fn for_owner(engine: &Engine, owner: &str) -> Result<Option<Value>> {
         .ok_or_else(|| err("storage", "委托登记缺少编号"))?;
     let ticket = ledger::item(engine, &format!("in:{id}"))?.value;
     let mut notes = notes(&ticket);
-    if notes["review_ids"].is_null() && notes["addenda"].as_array().is_none_or(Vec::is_empty) {
+    let samples = super::samples::placed(engine, &ticket)?;
+    if notes["review_ids"].is_null()
+        && notes["addenda"].as_array().is_none_or(Vec::is_empty)
+        && samples.is_empty()
+    {
         return Ok(None);
+    }
+    if !samples.is_empty() {
+        notes["samples"] = json!({"materials":samples,"instructions":super::samples::USE});
     }
     notes["instructions"] = json!(
         "委托方在受理后给出的澄清与补测，按 version 编号，是对已签判据的解释。与更早的输入说法不一致时以这里的最新编号为准。实施与评审读同一份；评审结论逐条引用 review_ids。"

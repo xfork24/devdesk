@@ -16,6 +16,7 @@ mod receiver_tests;
 pub(super) mod repair;
 pub(super) mod reuse;
 pub(super) mod reviews;
+mod samples;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
