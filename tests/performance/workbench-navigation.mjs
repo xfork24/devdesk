@@ -1,0 +1,511 @@
+// Navigation latency of the current workbench: Web Core sidebar in the main document,
+// domain pages in a sandboxed iframe. Timing follows the 2026-12-07 contract:
+// `first` is action -> target visible + 2 frames; `loaded` is no pending RPC, 75 ms of
+// quiet and 2 more frames. Run it through workbench_fixture.py --browser.
+// `locator.waitFor` retries after 0, 20, 50, 100, 100 and then every 500 ms, so visibility
+// is polled here instead. `legacy_first` / `legacy_loaded` keep the waitFor timing only
+// to compare with the 2026-12-07 numbers, which were taken that way.
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { performance } from "node:perf_hooks";
+import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
+import { sessionBody } from "../support/host-session.mjs";
+
+const [origin, output, project, feature, otherProject] = process.argv.slice(2);
+if (![origin, output, project, feature, otherProject].every(Boolean))
+  throw new Error(
+    "Usage: workbench-navigation.mjs ORIGIN OUTPUT PROJECT FEATURE OTHER_PROJECT",
+  );
+
+// With DEVDESK_CONCURRENT_BROWSERS set, only the concurrent tab switching is measured.
+const concurrentBrowsers = Number(process.env.DEVDESK_CONCURRENT_BROWSERS || 0);
+const concurrentSeconds = Number(process.env.DEVDESK_CONCURRENT_SECONDS || 60);
+const warmRounds = concurrentBrowsers
+  ? 0
+  : Number(process.env.DEVDESK_BROWSER_SAMPLES || 10);
+const coldRounds = concurrentBrowsers
+  ? 0
+  : Number(process.env.DEVDESK_COLD_SAMPLES || 5);
+const timeout = 15_000;
+const viewport = { width: 1440, height: 1000 };
+const DOMAIN_PAGES = [
+  "工作总览",
+  "执行与交付",
+  "角色讨论",
+  "流程与规范",
+  "角色与代理",
+  "基础组件",
+  "历史记录",
+  "项目设置",
+];
+// Sidebar buttons that open a Web Core page instead of the domain iframe.
+const CORE_PAGES = [
+  ["工作与待办", "工作与待办"],
+  ["领域管理", "领域管理"],
+  ["全局基础组件", "基础组件"],
+  ["全局历史记录", "历史记录"],
+  ["全局设置", "设置"],
+];
+const TOP_TABS = {
+  执行与交付: ["团队主管", "工作流程", "材料", "执行记录"],
+  流程与规范: ["Workflow", "Delivery", "Spec", "Standard"],
+  角色与代理: ["Role", "Capability", "Agent"],
+  基础组件: [
+    "Model",
+    "Harness",
+    "Sandbox",
+    "Permission",
+    "MCP",
+    "Skills",
+    "Tools",
+  ],
+};
+
+mkdirSync(output, { recursive: true });
+const browser = await chromium.launch({ channel: "chromium", headless: true });
+const now = () => performance.now();
+const rows = [];
+/** The action each page is timing; concurrent pages must not share one. */
+const traces = new Map();
+
+function track(page) {
+  const open = new Map();
+  page.setDefaultTimeout(timeout);
+  page.on("request", (request) => {
+    const trace = traces.get(page);
+    if (!trace || !request.url().endsWith("/rpc")) return;
+    open.set(request, trace);
+    trace.pending += 1;
+    trace.rpc += 1;
+    trace.lastActivity = now();
+    const target = request.postDataJSON()?.params?.project_id;
+    if (target) trace.projects.add(target);
+  });
+  const done = (request) => {
+    const owner = open.get(request);
+    if (!owner) return;
+    open.delete(request);
+    owner.pending -= 1;
+    owner.lastActivity = now();
+  };
+  page.on("requestfinished", (request) => {
+    const owner = open.get(request);
+    if (owner) owner.checks.push(rpcFailure(request));
+    done(request);
+  });
+  page.on("requestfailed", (request) => {
+    const owner = open.get(request);
+    const reason = request.failure()?.errorText;
+    // A page cancels its own superseded reads; that is not a failed load.
+    if (owner && reason !== "net::ERR_ABORTED")
+      owner.checks.push(Promise.resolve(`rpc request failed: ${reason}`));
+    done(request);
+  });
+}
+
+/** The Host answers a failed call with HTTP 200 and a JSON-RPC error. */
+async function rpcFailure(request) {
+  const method = request.postDataJSON()?.method;
+  const response = await request.response();
+  if (!response?.ok()) return `${method}: HTTP ${response?.status()}`;
+  const body = await response.json().catch(() => null);
+  return body?.error
+    ? `${method}: ${body.error.data?.code || body.error.message}`
+    : null;
+}
+
+/** Why a settled page does not count as loaded, or null. */
+async function unloaded(page, trace) {
+  const failure = (await Promise.all(trace.checks)).find(Boolean);
+  if (failure) return failure;
+  if (trace.expected && !trace.projects.has(trace.expected))
+    return "the target project was never read";
+  for (const scope of [page, frameOf(page)]) {
+    // The benchmark Host is unsigned, so macOS refuses it the Keychain.
+    const shown = scope
+      .locator('[role="alert"]:visible')
+      .filter({ hasNotText: "无法访问 macOS 钥匙串" })
+      .or(
+        scope.getByText(/正在读取|正在连接|载入中/).filter({ visible: true }),
+      );
+    if (await shown.count().catch(() => 0))
+      return `page shows: ${(await shown.first().innerText()).slice(0, 80)}`;
+  }
+  return null;
+}
+
+async function newPage() {
+  const context = await browser.newContext({ viewport });
+  const session = await context.request.post(origin + "/session", {
+    data: await sessionBody(origin),
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!session.ok())
+    throw new Error(`Host session was refused with status ${session.status()}`);
+  const page = await context.newPage();
+  track(page);
+  return { context, page };
+}
+
+const painted = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+
+async function settle(page, trace) {
+  const start = now();
+  let settled = false;
+  do {
+    await new Promise((done) => setTimeout(done, 20));
+    settled = !trace.pending && now() - trace.lastActivity >= 75;
+  } while (!settled && now() - start < timeout);
+  await painted(page);
+  return settled;
+}
+
+async function appear(target) {
+  const until = now() + timeout;
+  while (!(await target.isVisible().catch(() => false))) {
+    if (now() > until) throw new Error(`Timeout waiting for ${target}`);
+    await new Promise((done) => setTimeout(done, 8));
+  }
+}
+
+const newTrace = (expected) => ({
+  pending: 0,
+  rpc: 0,
+  checks: [],
+  projects: new Set(),
+  expected,
+  lastActivity: now(),
+});
+
+/** Run one action and wait for its target, without recording a sample. */
+async function quietly(page, action, ready) {
+  const trace = newTrace();
+  traces.set(page, trace);
+  await action();
+  await appear(ready());
+  await settle(page, trace);
+  traces.delete(page);
+}
+
+async function timed(
+  page,
+  cohort,
+  group,
+  name,
+  sample,
+  action,
+  ready,
+  expected,
+) {
+  const started = now();
+  const trace = newTrace(expected);
+  traces.set(page, trace);
+  let first = null,
+    loaded = null,
+    legacyFirst = null,
+    legacyLoaded = null,
+    error = null;
+  try {
+    await action();
+    const legacy = ready()
+      .waitFor()
+      .then(() => painted(page))
+      .then(() => now() - started);
+    legacy.catch(() => {});
+    await appear(ready());
+    await painted(page);
+    first = now() - started;
+    if (await settle(page, trace)) {
+      loaded = now() - started;
+      legacyFirst = await legacy;
+      legacyLoaded = loaded;
+      if (legacyFirst > loaded) {
+        await settle(page, trace);
+        legacyLoaded = now() - started;
+      }
+      error = await unloaded(page, trace);
+    } else error = "unsettled";
+  } catch (failure) {
+    error = String(failure.message || failure)
+      .split("\n")[0]
+      .slice(0, 200);
+  }
+  traces.delete(page);
+  const row = {
+    cohort,
+    group,
+    name,
+    sample,
+    at: Math.round(performance.timeOrigin + started),
+    first_ms: first,
+    loaded_ms: loaded,
+    legacy_first_ms: legacyFirst,
+    legacy_loaded_ms: legacyLoaded,
+    rpc: trace.rpc,
+    error,
+  };
+  rows.push(row);
+  appendFileSync(output + "/samples.jsonl", JSON.stringify(row) + "\n");
+  if (error) console.log("FAILED", cohort, group, name, sample, error);
+}
+
+const frameOf = (page) =>
+  page.locator('iframe[src*="/domain-sandbox/"]').first().contentFrame();
+const sidebar = (page, name) =>
+  page
+    .getByRole("navigation", { name: "软件开发导航" })
+    .getByRole("button", { name, exact: true });
+const coreButton = (page, label) =>
+  page.getByRole("button", { name: label, exact: true }).first();
+// A ready function returns the locator whose visibility ends the `first` timing.
+const headingIn = (scope, name) =>
+  scope.getByRole("heading", { name, exact: true }).first();
+const domainReady = (page, name) => () => headingIn(frameOf(page), name);
+const coreReady = (page, heading) => () => headingIn(page, heading);
+const openDomain = (page, name) =>
+  quietly(page, () => sidebar(page, name).click(), domainReady(page, name));
+const tabOf = (page, name) =>
+  frameOf(page).getByRole("tab", { name, exact: true });
+const selected = (page, name) => () =>
+  tabOf(page, name).and(frameOf(page).locator('[aria-selected="true"]'));
+
+function percentile(values, q) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.ceil(q * sorted.length) - 1] : null;
+}
+
+function distribution(values) {
+  const clean = values.filter((value) => value !== null);
+  const round = (value) =>
+    value === null ? null : Math.round(value * 10) / 10;
+  return {
+    count: clean.length,
+    p50_ms: round(percentile(clean, 0.5)),
+    p95_ms: round(percentile(clean, 0.95)),
+    p99_ms: round(percentile(clean, 0.99)),
+    max_ms: round(percentile(clean, 1)),
+  };
+}
+
+function summarize() {
+  const cases = new Map();
+  for (const row of rows) {
+    const key = [row.cohort, row.group, row.name].join(" | ");
+    cases.set(key, [...(cases.get(key) || []), row]);
+  }
+  return Object.fromEntries(
+    [...cases].map(([key, items]) => [
+      key,
+      {
+        first: distribution(items.map((row) => row.first_ms)),
+        loaded: distribution(items.map((row) => row.loaded_ms)),
+        legacy_first: distribution(items.map((row) => row.legacy_first_ms)),
+        legacy_loaded: distribution(items.map((row) => row.legacy_loaded_ms)),
+        rpc_per_action: distribution(items.map((row) => row.rpc)).p50_ms,
+        failures: items.filter((row) => row.error).length,
+      },
+    ]),
+  );
+}
+
+/**
+ * The 2026-12-07 capacity probe: independent browsers on one Feature, each switching
+ * one execution tab per second, evenly staggered across the second.
+ */
+async function concurrentTabs(url) {
+  const tabs = TOP_TABS["执行与交付"];
+  const clients = [];
+  for (let index = 0; index < concurrentBrowsers; index++) {
+    const client = await newPage();
+    await quietly(
+      client.page,
+      () => client.page.goto(url, { waitUntil: "domcontentloaded" }),
+      domainReady(client.page, "执行与交付"),
+    );
+    clients.push(client);
+  }
+  const start = now() + 1000;
+  await Promise.all(
+    clients.map(async ({ page }, index) => {
+      for (let second = 0; second < concurrentSeconds; second++) {
+        const due = start + second * 1000 + (index * 1000) / concurrentBrowsers;
+        await new Promise((done) => setTimeout(done, Math.max(0, due - now())));
+        // The first tab is selected on load, so the sequence starts at the second.
+        const tab = tabs[(second + 1) % tabs.length];
+        await timed(
+          page,
+          "concurrent",
+          `${concurrentBrowsers} 浏览器`,
+          tab,
+          second,
+          () => tabOf(page, tab).click(),
+          selected(page, tab),
+        );
+      }
+    }),
+  );
+}
+
+const startedAt = new Date().toISOString();
+try {
+  const { page } = await newPage();
+  const home =
+    origin +
+    "/?" +
+    new URLSearchParams({
+      project_id: project,
+      feature_id: feature,
+      view: "software-development.branches",
+      tab: "overview",
+    });
+  const openHome = () =>
+    quietly(
+      page,
+      () => page.goto(home, { waitUntil: "domcontentloaded" }),
+      domainReady(page, "工作总览"),
+    );
+  await openHome();
+  const targets = new Map();
+
+  for (const name of DOMAIN_PAGES) {
+    const base = name === "工作总览" ? "项目设置" : "工作总览";
+    for (let sample = 1; sample <= warmRounds; sample++) {
+      await openDomain(page, base);
+      await timed(
+        page,
+        "warm",
+        "左侧入口",
+        name,
+        sample,
+        () => sidebar(page, name).click(),
+        domainReady(page, name),
+      );
+    }
+    targets.set(name, {
+      url: page.url(),
+      ready: (target) => domainReady(target, name),
+    });
+  }
+
+  for (const [name, tabs] of Object.entries(TOP_TABS)) {
+    await openDomain(page, name);
+    for (const tab of tabs) {
+      const fallback = tabs.find((item) => item !== tab);
+      for (let sample = 1; sample <= warmRounds; sample++) {
+        await quietly(
+          page,
+          () => tabOf(page, fallback).click(),
+          selected(page, fallback),
+        );
+        await timed(
+          page,
+          "warm",
+          "右侧顶部标签",
+          `${name} · ${tab}`,
+          sample,
+          () => tabOf(page, tab).click(),
+          selected(page, tab),
+        );
+      }
+    }
+  }
+
+  for (const [label, heading] of CORE_PAGES) {
+    for (let sample = 1; sample <= warmRounds; sample++) {
+      await openHome();
+      await timed(
+        page,
+        "warm",
+        "全局入口",
+        label,
+        sample,
+        () => coreButton(page, label).click(),
+        coreReady(page, heading),
+      );
+    }
+    targets.set(label, {
+      url: page.url(),
+      ready: (target) => coreReady(target, heading),
+    });
+  }
+
+  await openHome();
+  const selector = () => page.getByLabel("当前项目", { exact: true });
+  // Both overviews look the same. A switch replaces the sandbox frame, so wait for the
+  // heading in a frame with a new address, then require a read of the target project.
+  const switchTo = async (sample, name, id) => {
+    const frames = 'iframe[src*="/domain-sandbox/"]';
+    const stale = await page.locator(frames).first().getAttribute("src");
+    await timed(
+      page,
+      "warm",
+      "常用操作",
+      name,
+      sample,
+      () => selector().selectOption(id),
+      () =>
+        headingIn(
+          page
+            .locator(`${frames}:not([src="${stale}"])`)
+            .first()
+            .contentFrame(),
+          "工作总览",
+        ),
+      id,
+    );
+  };
+  for (let sample = 1; sample <= warmRounds; sample++) {
+    await switchTo(sample, "项目切换 · 到另一项目", otherProject);
+    await switchTo(sample, "项目切换 · 返回原项目", project);
+  }
+
+  for (const [name, target] of targets) {
+    for (let sample = 1; sample <= coldRounds; sample++) {
+      const cold = await newPage();
+      await timed(
+        cold.page,
+        "cold",
+        "直接打开",
+        name,
+        sample,
+        () => cold.page.goto(target.url, { waitUntil: "domcontentloaded" }),
+        target.ready(cold.page),
+      );
+      await cold.context.close();
+    }
+  }
+  if (concurrentBrowsers) {
+    await openDomain(page, "执行与交付");
+    await concurrentTabs(page.url());
+  }
+} finally {
+  writeFileSync(
+    output + "/summary.json",
+    JSON.stringify(summarize(), null, 2) + "\n",
+  );
+  writeFileSync(
+    output + "/environment.json",
+    JSON.stringify(
+      {
+        chromium: browser.version(),
+        node: process.version,
+        warmRounds,
+        coldRounds,
+        viewport,
+        started_at: startedAt,
+        finished_at: new Date().toISOString(),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  await browser.close();
+}
+const failed = rows.filter((row) => row.error).length;
+console.log(JSON.stringify({ samples: rows.length, failed }));
+if (failed) process.exitCode = 1;

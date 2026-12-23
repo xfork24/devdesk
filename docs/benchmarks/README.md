@@ -1,42 +1,45 @@
-# Workflow 性能基准与时序
+# 性能基准
 
-这里保存工作台与真实工作流的计时、验收结果和图表。工作流净耗时排除审批请求创建后的外部响应、有系统电源日志佐证的主机休眠和完成后的观察延迟。审批准备、接纳、测试、Git、模型服务和真实收尾均计入。
+- [性能测试报告（2026-12-23）](performance-2026-12-23.md)：当前基线，含与 2026-12-07 的对比。
+- [性能提升计划](../plans/performance-2026-12-23/PLAN.md)
 
-## 工作台延迟
+更早的报告和图表已删除，需要时从 git 历史读取（提交 `f34bcaf3` 仍包含它们）。
 
-- [工作台与 Feature 工作流性能复测（2026-12-07）](workbench-workflow-2026-12-07-rerun.md) · 复测逐次样本与完整工作流计时（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07-rerun.json` 读取）
-- [工作台与 Feature 工作流性能基准（2026-12-07）](workbench-workflow-2026-12-07.md) · 场景清单、原始样本和计时数据（原始文件已移出仓库，用 `git show 336ea08b:docs/benchmarks/workbench-workflow-2026-12-07.json` 读取）
-- [页面延迟、模板重置与存储选型评估](workbench-latency-2026-11-23.md)
+## 运行
 
-## 优化前后
-
-- [工作台与工作流修复前后性能对比（2026-12-07）](workbench-workflow-2026-12-07-optimization.md)
-- [优化实现、完整回归与效果分析](workflow-optimization-2026-11-20.md)
-- [完整交互对比图](workflow-comparison-2026-11-20.html)：离线可用，可切换原始/净口径及前后两轮；点击阶段或步骤查看时间戳与三类组件分配。
-- 优化后完整 SVG：[净流程](workflow-timeline-2026-11-20-optimized-net.svg) · [原始墙钟](workflow-timeline-2026-11-20-optimized-raw.svg)
-- 同一格式的优化前完整 SVG：[净流程](workflow-timeline-2026-11-20-before-net.svg) · [原始墙钟](workflow-timeline-2026-11-20-before-raw.svg)
-- 可重算数据：[优化后基准](workflow-benchmark-2026-11-20-optimized.json) · [优化后组件账本](workflow-cost-breakdown-2026-11-20-optimized.json) · [前后对比及源文件摘要](workflow-comparison-2026-11-20.json)
-
-## 原有基准与图表
-
-- [原完整回归与基准报告](workflow-benchmark-2026-11-20.md) · [原始数据](workflow-benchmark-2026-11-20.json)
-- [原 15 分钟组件拆解](workflow-cost-breakdown-2026-11-20.md) · [组件数据](workflow-cost-breakdown-2026-11-20.json)
-- 原有交互图：[原始墙钟](workflow-timeline-2026-11-20-raw.html) · [净流程](workflow-timeline-2026-11-20-net.html)
-- 原有 SVG：[原始墙钟](workflow-timeline-2026-11-20.svg) · [净流程](workflow-timeline-2026-11-20-net.svg)
-
-原有八份文件从 `docs/design/` 迁入本目录。原基准和组件 JSON、HTML、SVG 保持原始字节；Markdown 仅调整相对链接及复核命令。旧 JSON 内的历史来源路径保留不改，新对比数据记录当前文件名和 SHA-256。
-
-图中的阶段、Feature 实施和 Task 子流程包含后代，不能把各行持续时间相加。三类互斥组件账本才可相加为净流程总时长；阶段窗口是从另一个角度观察同一份时间。
-
-## 重建图表
-
-从仓库根目录执行下列命令，只读取已保存 JSON，不启动模型、创建容器或推进流程。重新抽取原始基准和组件账本还需对应的本地持久化数据库，方法见各报告。
+在空闲机器上从仓库根目录执行，需要 Docker 和装有 `jsonschema` 的 Python：
 
 ```bash
-python3 tests/live/workflow_performance.py \
-  --before docs/benchmarks/workflow-benchmark-2026-11-20.json \
-  --before-costs docs/benchmarks/workflow-cost-breakdown-2026-11-20.json \
-  --after docs/benchmarks/workflow-benchmark-2026-11-20-optimized.json \
-  --after-costs docs/benchmarks/workflow-cost-breakdown-2026-11-20-optimized.json \
-  --directory docs/benchmarks
+PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/<名称>
 ```
+
+| 环境变量 | 作用 |
+| --- | --- |
+| `SMOKE=1` | 极小样本，只验证脚本能跑通，数值无意义 |
+| `SKIP_BUILD=1` | 复用已构建的 Host、Web 和测试二进制 |
+| `MAX_LOAD` | 开始每一步前等待 1 分钟负载低于该值，缺省 9；`0` 表示不等 |
+
+脚本在发现其他编译或测试进程时会等待。每一步的日志和原始样本写在输出目录，不入库。
+
+## 场景
+
+| 步骤 | 脚本 | 测什么 |
+| --- | --- | --- |
+| 服务调用 | `domain_service_calls.py` | 领域服务上线路径、并发与突发调用、读接口随历史量变化、重启 |
+| 交接 | `workflow_handoffs.py` | 本地持久依赖交接 |
+| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写 |
+| 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动 |
+| 组件 | `crates/adapters/tests/workflow_performance.rs` | 调度评估 |
+| 存储扩展 | `crates/adapters/tests/workflow_storage_scaling.rs` | 步骤数、实例数、尝试次数放大后的读写 |
+| 读取保护 | `crates/adapters/tests/advisory_read_bounds.rs` | 超限记录的回退读取 |
+| 端到端时间 | `lifecycle_timing.py` | 从录制结果分解接入和开发的墙钟 |
+
+16 浏览器并发不在 `run_all.sh` 里，单独运行：
+
+```bash
+DEVDESK_CONCURRENT_BROWSERS=16 .venv/bin/python -B tests/performance/workbench_fixture.py --host target/release/devdesk-host --web-dir web/dist/core --package target/web/software-development.zip --output target/perf/concurrency16 --history 20 --browser
+```
+
+页面脚本有任何一个样本失败就以 1 退出；“角色讨论”页的 `permission_denied` 缺陷修好之前，这一步会记为失败（见[报告](performance-2026-12-23.md)）。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
+
+`tests/performance/` 里的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py` 和依赖它们的 `workbench.py` 链路针对改版前的界面，目前跑不通。

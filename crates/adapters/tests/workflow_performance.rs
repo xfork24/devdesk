@@ -64,7 +64,8 @@ fn workflow_component_profile_inner() {
         .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let e = Engine::new(
-        Arc::new(SqliteStore::open(directory.path()).unwrap()),
+        // Project creation is only accepted by a project-owned store.
+        Arc::new(SqliteStore::open_fixture(directory.path()).unwrap()),
         Arc::new(FileArtifacts::new(directory.path().into())),
         runtime::adapters(),
     );
