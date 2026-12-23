@@ -279,10 +279,11 @@ export function createCatalogRequest({
   };
 
   /** Who uses a platform or custom record, from every package. A package that cannot be
-   * read fails the answer: an incomplete list could read as "unused". */
+   * read fails the answer: an incomplete list could read as "unused". A read that does
+   * not hold the revision has no users of it, so only all of them lacking it is an error. */
   const usage = async (params: Row, options?: RequestOptions) => {
     const scopes = [undefined, ...domains().map(({ id }) => id)];
-    const reads = await Promise.all(
+    const results = await Promise.allSettled(
       scopes.map(async (domain) => {
         const users: Row[] = [];
         let version: string | undefined;
@@ -300,6 +301,12 @@ export function createCatalogRequest({
         }
       }),
     );
+    const reads = results.flatMap((result) => {
+      if (result.status === "fulfilled") return [result.value];
+      if (code(result.reason) !== "not_found") throw result.reason;
+      return [];
+    });
+    if (!reads.length) throw (results[0] as PromiseRejectedResult).reason;
     const all = [
       ...new Map(
         reads.flatMap((read) =>

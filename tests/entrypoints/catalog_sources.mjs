@@ -523,6 +523,62 @@ test("who uses a shared entry is read from every package", async () => {
   assert.equal(usage.total, 3);
 });
 
+/** A Host where each scope answers a usage query with its users or an error code. */
+function usageHost(scopes) {
+  const base = async (_method, params = {}) => {
+    const answer = scopes[params.domain_id ?? ""];
+    if (typeof answer === "string")
+      throw Object.assign(new Error(answer), { code: answer });
+    return {
+      id: params.id,
+      users: answer.map((reference) => ({ reference, path: "/p" })),
+      total: answer.length,
+      index_version: "u",
+    };
+  };
+  return { base, calls: [] };
+}
+
+const usageOf = (scopes) =>
+  make(usageHost(scopes)).request("query.configuration_usage", {
+    id: "builtin-agent:3",
+  });
+
+test("a source without that revision has no users of it", async () => {
+  const inPackage = await usageOf({
+    "": ["core-user:1"],
+    alpha: "not_found",
+    beta: ["beta.cap:1"],
+  });
+  assert.deepEqual(
+    inPackage.users.map((u) => u.reference),
+    ["core-user:1", "beta.cap:1"],
+  );
+  assert.equal(inPackage.total, 2);
+  // A revision that only packages hold is unknown to the platform.
+  const onPlatform = await usageOf({
+    "": "not_found",
+    alpha: ["alpha.cap:1"],
+    beta: "not_found",
+  });
+  assert.equal(onPlatform.id, "builtin-agent:3");
+  assert.deepEqual(
+    onPlatform.users.map((u) => u.reference),
+    ["alpha.cap:1"],
+  );
+});
+
+test("usage of a revision no source holds, or behind a failed read, is an error", async () => {
+  await assert.rejects(
+    usageOf({ "": "not_found", alpha: "not_found", beta: "not_found" }),
+    { code: "not_found" },
+  );
+  await assert.rejects(
+    usageOf({ "": ["core-user:1"], alpha: "storage", beta: [] }),
+    { code: "storage" },
+  );
+});
+
 test("a reference link stays on the shared pages with its project", () => {
   const changes = catalogRoute(
     "?view=core&tab=actors&config_tab=capability&config_object=c%3A1&project_id=p1",
