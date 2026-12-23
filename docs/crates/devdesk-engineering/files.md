@@ -22,6 +22,7 @@
 | [src/platform/platform_publish.rs](../../../crates/engineering/src/platform/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
 | [src/prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) | Engineering-owned prompt text: workspace hygiene, test execution and private-rebase recovery instructions. The kernel only names the prompt slot. |
 | [src/repository/mod.rs](../../../crates/engineering/src/repository/mod.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
+| [src/repository/prepared.rs](../../../crates/engineering/src/repository/prepared.rs) | The repository a delegating run prepared, and the project that delivers into it. |
 | [src/repository/provisioning.rs](../../../crates/engineering/src/repository/provisioning.rs) | User-selected repository preparation; independent of any registered workspace. |
 | [src/repository/repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |
 | [src/repository/repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
