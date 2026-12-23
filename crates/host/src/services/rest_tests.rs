@@ -3,6 +3,7 @@
 use super::*;
 use crate::{HeaderMap, domains::multi_domain_tests::test_archive, workspace::RequestOrigin};
 use devdesk_core::Command;
+use std::time::Duration;
 use std::{collections::BTreeMap, net::SocketAddr};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -384,6 +385,7 @@ pub(super) fn app(w: Arc<Workspace>, address: SocketAddr) -> Arc<App> {
         domain_epoch: tokio::sync::watch::channel(0).0,
         event_admission: Default::default(),
         sandboxes: Default::default(),
+        service_wake: Default::default(),
         stopping: std::sync::atomic::AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     })
@@ -463,6 +465,34 @@ fn operator(app: &App, method: &str, p: Value) -> Result<Value> {
         &p,
         None,
     )
+}
+
+#[tokio::test]
+async fn submitting_wakes_the_scheduler_and_reading_does_not() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let project = install(&w, "gamma")?;
+    let app = app(w, "127.0.0.1:4321".parse().unwrap());
+    let spec = json!({"project_id":project,"service":"gamma.report","version":1});
+    let with = |extra: Value| {
+        let mut params = spec.clone();
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        params
+    };
+    let woken = || tokio::time::timeout(Duration::from_millis(1), app.service_wake.notified());
+    operator(&app, "service.publish", with(json!({"enabled":true})))?;
+    operator(&app, "service.describe", spec.clone())?;
+    assert!(woken().await.is_err(), "a read leaves the scheduler asleep");
+    operator(
+        &app,
+        "service.submit",
+        with(json!({"request_key":"order-1","input":{"name":"x"}})),
+    )?;
+    assert!(woken().await.is_ok(), "new work does not wait for the tick");
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

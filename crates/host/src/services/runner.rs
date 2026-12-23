@@ -12,12 +12,31 @@ pub(super) fn command(r: &Value, kind: &str) -> Result<String> {
         .map(|x| x.to_string())
         .map_err(|_| invalid())
 }
+/// Waits for the next scheduler pass: the period, or a wake, including one sent while
+/// the previous pass was still running.
+async fn next_tick(wake: &tokio::sync::Notify, period: Duration) {
+    tokio::select! {
+        () = tokio::time::sleep(period) => {}
+        () = wake.notified() => {}
+    }
+}
+
+/// A finished request frees its slot for queued work. A request that is still running or
+/// waiting would be picked again at once, so it keeps to the tick.
+fn wake_if_finished(app: &App, id: &str) {
+    let Ok(w) = app.workspace() else { return };
+    let Ok(db) = Ledger::open(&w) else { return };
+    if db.read().load(id).is_ok_and(|r| terminal(&r)) {
+        app.service_wake.notify_one();
+    }
+}
+
 pub(crate) async fn schedule(app: Arc<App>) {
     let mut active = HashMap::<String, (Arc<AtomicBool>, tokio::task::JoinHandle<()>)>::new();
     let mut hooks: Option<tokio::task::JoinHandle<()>> = None;
     let mut hooks_at = std::time::Instant::now();
     while !app.stopping.load(Ordering::Relaxed) {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        next_tick(&app.service_wake, Duration::from_millis(100)).await;
         active.retain(|_, (_, handle)| !handle.is_finished());
         // Webhook deliveries run once a second, one pass at a time, apart from requests.
         if hooks.as_ref().is_none_or(|h| h.is_finished())
@@ -59,6 +78,7 @@ pub(crate) async fn schedule(app: Arc<App>) {
                     eprintln!("service scheduler: {} {key}: {}", e.code, e.message);
                     retry_later(&a, &key, &e.code);
                 }
+                wake_if_finished(&a, &key);
             });
             active.insert(id, (stop, handle));
         }
@@ -1046,4 +1066,43 @@ mod file_protocol_tests {
         assert_eq!(done["status"], "completed");
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[tokio::test(start_paused = true)]
+async fn a_wake_sent_before_the_wait_is_not_lost() {
+    let wake = tokio::sync::Notify::new();
+    wake.notify_one();
+    let began = tokio::time::Instant::now();
+    next_tick(&wake, Duration::from_secs(60)).await;
+    assert_eq!(began.elapsed(), Duration::ZERO);
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_finished_request_wakes_the_scheduler() -> Result<()> {
+    use futures_util::FutureExt;
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let cases = [
+        ("running", false),
+        ("waiting_interaction", false),
+        ("completed", true),
+        ("failed", true),
+        ("cancelled", true),
+    ];
+    for (status, _) in cases {
+        let mut r = json!({"id":status,"source":"web","scope":"svc","organization":null,
+            "status":status,"revision":0,"subject":"user","owner":"o","decisions":[],
+            "files":[],"calls":[],"workflows":[]});
+        db.write(|tx| tx.save(&mut r, "request.started", json!({})))?;
+    }
+    let app = super::rest_tests::app(w, "127.0.0.1:4321".parse().unwrap());
+    for (status, wakes) in cases {
+        wake_if_finished(&app, status);
+        let woken = app.service_wake.notified().now_or_never().is_some();
+        assert_eq!(woken, wakes, "{status}");
+    }
+    Ok(())
 }

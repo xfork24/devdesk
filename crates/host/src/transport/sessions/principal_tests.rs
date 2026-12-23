@@ -164,6 +164,7 @@ async fn personal_decision(multi: bool) {
         domain_epoch: tokio::sync::watch::channel(0).0,
         event_admission: Default::default(),
         sandboxes: Default::default(),
+        service_wake: Default::default(),
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });

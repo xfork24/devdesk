@@ -61,6 +61,8 @@ struct App {
     domain_epoch: tokio::sync::watch::Sender<u64>,
     event_admission: event_admission::EventAdmission,
     sandboxes: domain_sandbox::DomainSandbox,
+    /// Tells the service scheduler there is work, ahead of its next tick.
+    service_wake: tokio::sync::Notify,
     stopping: AtomicBool,
     shutdown: tokio::sync::Notify,
 }
@@ -1345,6 +1347,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         domain_epoch: tokio::sync::watch::channel(0).0,
         event_admission: Default::default(),
         sandboxes: Default::default(),
+        service_wake: Default::default(),
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });
@@ -1433,6 +1436,7 @@ mod connection_tests {
             domain_epoch: tokio::sync::watch::channel(0).0,
             event_admission: Default::default(),
             sandboxes: Default::default(),
+            service_wake: Default::default(),
             stopping: AtomicBool::new(false),
             shutdown: tokio::sync::Notify::new(),
         });

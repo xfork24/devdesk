@@ -318,6 +318,24 @@ fn dispatch(
     p: &Value,
     chunk: Option<&[u8]>,
 ) -> Result<Value> {
+    let result = perform(app, auth, method, p, chunk)?;
+    // New or resumed work does not wait for the next scheduler tick.
+    if matches!(
+        method,
+        "service.submit" | "service.respond" | "service.cancel"
+    ) {
+        app.service_wake.notify_one();
+    }
+    Ok(result)
+}
+
+fn perform(
+    app: &App,
+    auth: &Credential,
+    method: &str,
+    p: &Value,
+    chunk: Option<&[u8]>,
+) -> Result<Value> {
     if !method.starts_with("service.") {
         return Err(denied());
     }
