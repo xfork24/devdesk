@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
 import { softwarePackage } from "../support/artifacts";
-import { workbenchCall, domainDefaults } from "../support/domain";
+import { workbenchCall, domainDefaults, domainEpoch } from "../support/domain";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
@@ -1098,4 +1098,37 @@ test("固定合约下从当前项目经验提交改进反馈，重试复用请�
   await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(
     "history",
   );
+});
+
+test("未连接仓库的项目打开角色讨论时仍按该项目读取", async ({ page }) => {
+  await page.goto("/");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "未连接仓库的项目" },
+  });
+  const feature = await rpc(page, "domain.entity.put", {
+    project_id: project.id,
+    epoch: await domainEpoch(page),
+    entity_id: crypto.randomUUID(),
+    expected_revision: 0,
+    type_ref: "software-development.feature:1",
+    data: { title: "无仓库需求", initial_requirement: "讨论范围回归" },
+    command_id: crypto.randomUUID(),
+  });
+  // The kernel accepts only a real project id; "global" is a scope, not a project.
+  const scopes: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc"))
+      scopes.push(request.postDataJSON()?.params?.project_id);
+  });
+  await page.goto(
+    `/?tab=discussion&project_id=${project.id}&feature_id=${feature.id}`,
+  );
+  await expect(page.getByLabel("讨论角色", { exact: true })).toBeEnabled();
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveValue(
+    feature.id,
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(scopes).toContain(project.id);
+  expect(scopes).not.toContain("global");
 });

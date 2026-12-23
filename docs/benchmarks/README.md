@@ -40,6 +40,6 @@ PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/<名称>
 DEVDESK_CONCURRENT_BROWSERS=16 .venv/bin/python -B tests/performance/workbench_fixture.py --host target/release/devdesk-host --web-dir web/dist/core --package target/web/software-development.zip --output target/perf/concurrency16 --history 20 --browser
 ```
 
-页面脚本有任何一个样本失败就以 1 退出；“角色讨论”页的 `permission_denied` 缺陷修好之前，这一步会记为失败（见[报告](performance-2026-12-23.md)）。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
+页面脚本有任何一个样本失败就以 1 退出。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
 
 `tests/performance/` 里的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py` 和依赖它们的 `workbench.py` 链路针对改版前的界面，目前跑不通。

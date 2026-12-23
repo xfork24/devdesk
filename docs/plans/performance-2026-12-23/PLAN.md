@@ -160,7 +160,6 @@ fn the_pool_keeps_one_idle_worker_per_execution_slot() {
 - **大 DAG 的提交耗时。** 320 步时单步提交从 3.7 ms 升到 28.9 ms。当前默认流程远小于这个规模。
 - **`service.get` 走写事务**（`services/mod.rs:545-562`）。16 并发仍有 2,200 次/秒，暂无压力。
 - **代码里看到、尚未测出影响的点：** `service_catalog` 每次调用深拷贝整个清单（`domain_packages/invocation.rs:4-13`）；旧版本请求每步重读一次归档（同文件 27-35 行）；账本每次操作新开连接（`store.rs:47`）。
-- **“角色讨论”页的 `permission_denied`（功能缺陷，不是性能问题）。** 软件开发领域的这个页面带 `project_id: "global"` 读 `service.query` 和 `query.configuration_index`，被沙箱拒绝，页面显示红色错误。应单独修。
 - **16 浏览器下的长尾。** 三轮就绪 P95 在 558 到 1,036 ms，12-07 约 320 到 400 ms。机器上有其他负载，先在独占的机器上重测，仍偏高再立任务。
 - **Host 的 CPU 开销。** 16 个浏览器、约每秒 56 个请求时 Host 占约 1 到 1.5 核。还没区分空闲开销和每请求开销，值得采样分析。
 - **还没有压测的场景：** 材料上传下载和 OCR、服务事件流的多订阅者、上百个项目时的发布与委派轮询、真实模型链路。

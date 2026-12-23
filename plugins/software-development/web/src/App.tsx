@@ -1456,6 +1456,9 @@ function App({
   const project = loadedData?.active_project?.workspace_definition?.repository
     ? loadedData.active_project
     : undefined;
+  // Discussions belong to the selected project whether or not it has a repository.
+  const discussionProject =
+    (selectedProjectMatches && loadedData?.active_project) || undefined;
   const repositoryReady = loadedData?.repository_ready === true;
   const overviewProject = projectId || project?.id || "";
   const featureDelegations = useFeatureDelegations(
@@ -2395,11 +2398,11 @@ function App({
           {data && tab === "discussion" && (
             <RoleConversation
               streamGeneration={domain.streamGeneration}
-              key={`${project?.id || "global"}:${discussionFocus?.id || ""}:${discussionFocus?.turn_id || ""}`}
+              key={`${discussionProject?.id || "global"}:${discussionFocus?.id || ""}:${discussionFocus?.turn_id || ""}`}
               initialOwner={discussionFocus?.owner_id || featureId || undefined}
               initialSession={discussionFocus?.id}
               initialTurn={discussionFocus?.turn_id || undefined}
-              project={project}
+              project={discussionProject}
               relatedOwners={[
                 ...(f ? [{ record: f, label: "Feature" }] : []),
                 ...(detail?.tasks || []).map((record: Row) => ({
