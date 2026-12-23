@@ -206,16 +206,50 @@ export function createCatalogRequest({
     };
   };
 
+  /** Reads a revision no list has shown yet, as a reloaded link does before its lists
+   * arrive: from the platform, then from the packages. It is missing only when every
+   * package said so; one that could not be read may hold it. */
+  const lookUp = async (id: string, params: Row, options?: RequestOptions) => {
+    const read = (domain?: string) =>
+      send(
+        "query.configuration_records",
+        { ...params, refs: [id] },
+        domain,
+        options,
+      );
+    try {
+      return await read();
+    } catch (missing) {
+      if (code(missing) !== "not_found") throw missing;
+      const packages = [...domains()];
+      const results = await Promise.allSettled(
+        packages.map((domain) => read(domain.id)),
+      );
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") note(packages[index].id, [id]);
+      });
+      const found = results.find((result) => result.status === "fulfilled");
+      if (found) return found.value;
+      const unread = results.find(
+        (result) =>
+          result.status === "rejected" && code(result.reason) !== "not_found",
+      ) as PromiseRejectedResult | undefined;
+      throw unread ? unread.reason : missing;
+    }
+  };
+
   /** Reads exact revisions from the reads that hold them, in the order asked. */
   const exact = async (params: Row, options?: RequestOptions) => {
     const refs = params.refs as string[];
+    const unseen = refs.filter((id) => !packageOf(id) && !seenBy.has(id));
     const groups = new Map<string, string[]>();
     for (const id of refs) {
+      if (unseen.includes(id)) continue;
       const domain = routeOf(id) ?? "";
       groups.set(domain, [...(groups.get(domain) ?? []), id]);
     }
-    const results = await Promise.all(
-      [...groups].map(([domain, group]) =>
+    const results = await Promise.all([
+      ...[...groups].map(([domain, group]) =>
         send(
           "query.configuration_records",
           { ...params, refs: group },
@@ -223,7 +257,8 @@ export function createCatalogRequest({
           options,
         ),
       ),
-    );
+      ...unseen.map((id) => lookUp(id, params, options)),
+    ]);
     const found = new Map<string, Row>(
       results.flatMap((value) =>
         (value.records as Row[]).map((row) => [row.id, row] as const),

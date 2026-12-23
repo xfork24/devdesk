@@ -52,12 +52,14 @@ function host(catalogs, { failures = {} } = {}) {
           visible.map((r) => [r.id, { origin: params.domain_id ?? "none" }]),
         ),
       };
-    if (method === "query.configuration_records")
+    if (method === "query.configuration_records") {
+      // As the Host: one unknown revision fails the whole read.
+      if (params.refs.some((id) => !visible.some((r) => r.id === id)))
+        throw Object.assign(new Error("missing"), { code: "not_found" });
       return {
-        records: params.refs
-          .filter((id) => visible.some((r) => r.id === id))
-          .map((id) => ({ id, data: { from: params.domain_id ?? "" } })),
+        records: params.refs.map((id) => ({ id, data: { from: params.domain_id ?? "" } })),
       };
+    }
     writes.push({ method, params });
     return { id: params.created ?? "made:1" };
   };
@@ -180,6 +182,48 @@ test("records are read from the package that holds them", async () => {
       ["custom-alpha:1", "alpha"],
     ],
   );
+});
+
+test("a record no list has shown yet is looked for in every package", async () => {
+  // A reloaded page asks for the linked entry before its lists have arrived.
+  const fake = host(catalogs);
+  const { request, ownerOf } = make(fake);
+  const result = await request("query.configuration_records", {
+    refs: ["custom-global:1", "custom-alpha:1", "beta.role:1", "engineering-tool-x:1"],
+  });
+  assert.deepEqual(
+    result.records.map(({ id, data }) => [id, data.from]),
+    [
+      ["custom-global:1", ""],
+      ["custom-alpha:1", "alpha"],
+      ["beta.role:1", "beta"],
+      // A platform entry only a package lists.
+      ["engineering-tool-x:1", "alpha"],
+    ],
+  );
+  assert.equal(ownerOf("custom-alpha:1"), "alpha");
+  // Later reads go straight to the package.
+  fake.calls.length = 0;
+  await request("query.configuration_records", { refs: ["custom-alpha:1"] });
+  assert.deepEqual(fake.calls.map(({ params }) => params.domain_id), ["alpha"]);
+});
+
+test("a record is missing only when every package answered so", async () => {
+  await assert.rejects(
+    make(host(catalogs)).request("query.configuration_records", { refs: ["custom-gone:1"] }),
+    { code: "not_found" },
+  );
+  // A package that could not be read may hold it: "missing" would drop an unsaved draft.
+  const down = host(catalogs, { failures: { beta: () => new Error("beta offline") } });
+  await assert.rejects(
+    make(down).request("query.configuration_records", { refs: ["custom-gone:1"] }),
+    /beta offline/,
+  );
+  // An entry another package does hold is still found.
+  const found = await make(down).request("query.configuration_records", {
+    refs: ["custom-alpha:1"],
+  });
+  assert.equal(found.records[0].data.from, "alpha");
 });
 
 test("a write goes to the package of what it names", async () => {

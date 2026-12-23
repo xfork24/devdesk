@@ -539,6 +539,28 @@ test("the read that first shows a domain's source version is reused afterwards",
   assert.equal(calls.get("alpha"), 2);
 });
 
+test("the read that first shows a project's version is reused, an older late one is not kept", async () => {
+  const at = (project) => ({ ...domainVersion("projects-1", 1, "all"), project });
+  const observe = (project) =>
+    client.observeConfigurationResponse({ catalog_version: at(project) }, { project_id: "p1" });
+  observeDomain("", domainVersion("projects-1", 1, "all"));
+  let calls = 0;
+  const read = () =>
+    client.readConfiguration("query.configuration_index", { project_id: "p1" }, async () => ++calls);
+  await read();
+  observe(4);
+  await read();
+  assert.equal(calls, 1);
+  observe(5);
+  await read();
+  assert.equal(calls, 2);
+  // The request layer reads again when an answer is older than what is already known.
+  assert.equal(
+    client.configurationResponseOutdated({ catalog_version: at(4) }, { project_id: "p1" }),
+    true,
+  );
+});
+
 test("a first read of another domain does not restart a read in flight", async () => {
   observeDomain("", domainVersion("domains-3", 1, "all"));
   observeDomain("alpha", domainVersion("domains-3", 1, "alpha-1"));

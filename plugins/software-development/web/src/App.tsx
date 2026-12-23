@@ -976,7 +976,8 @@ function App({
                 work_filter: workFilter,
                 task_id: taskFilter || undefined,
               },
-          { signal },
+          // It tells whether the repository is ready, which no configuration version covers.
+          { signal, fresh: true },
         );
         const early =
           projectId && needsEntities && !configurationPage
