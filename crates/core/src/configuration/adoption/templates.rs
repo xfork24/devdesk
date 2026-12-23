@@ -150,6 +150,33 @@ pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
     Ok(())
 }
 
+/// A newer kernel names tools and skills that a data set initialised earlier does
+/// not hold, and packages refer to them by exact revision. Publish the missing
+/// ones. Kinds that a "latest revision" default resolves stay with template reset.
+pub(crate) fn publish_missing_kernel_contracts(s: &mut ProjectState) -> Result<()> {
+    let generation = template_catalog_generation(s);
+    let factory = bundle()?;
+    let held: BTreeSet<_> = s
+        .governance
+        .iter()
+        .map(|record| record.id.clone())
+        .collect();
+    for source in factory.entries.iter().filter(|source| {
+        matches!(source.r#type.as_str(), "tool" | "skill")
+            && !factory.archived_sources.contains(&source.id)
+            && !held.contains(&source.id)
+    }) {
+        s.governance.push(source.clone());
+        add_member(
+            s,
+            source,
+            generation,
+            Some((&source.id, &template_source_hash(source))),
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn factory_source_archived(id: &str) -> bool {
     BUNDLE
         .get()
