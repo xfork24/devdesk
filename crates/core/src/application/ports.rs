@@ -405,6 +405,18 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// What the project's own services already checked for this step of the root
+    /// workflow, so its agent does not ask for proof only the platform holds.
+    /// Read afresh each time the step starts, resumes or is retried.
+    fn step_facts(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::extension_runtime::WorkflowHeaderFacts,
+        _step: &devdesk_domain::StepDefinition,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
     /// Bounded, read-only status of a managed operation on the authorized
     /// workflow. The caller cannot supply a service identifier or a project.
     fn workflow_service_status(

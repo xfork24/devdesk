@@ -135,6 +135,19 @@ fn gate(findings: &mut Findings, held: Result<()>, step: &str) -> Result<()> {
     }
 }
 
+/// What the Host already checked for a step that prepares a decision.
+pub(in crate::domains) fn step_facts(
+    workspace: &Workspace,
+    engine: &Engine,
+    h: &WorkflowHeaderFacts,
+    step: &StepDefinition,
+) -> Result<Option<Value>> {
+    if !lifecycle::managed(h) || !step.tags.iter().any(|t| t == "required-decision:release") {
+        return Ok(None);
+    }
+    rollout::facts(workspace, engine, h, &step.key).map(Some)
+}
+
 /// The opinion on the output of `execution`, or `None` when nothing is being
 /// decided there. `Err` means it cannot be formed now and nobody may decide.
 pub(crate) fn current(

@@ -8,7 +8,6 @@ pub(super) fn judge(
     step: &StepExecution,
     plan: &Value,
 ) -> Result<Findings> {
-    let steps = &h.instance.plan.document.steps;
     let mut found = Findings::default();
     let own = step.step.as_str();
     let candidate = match candidates::bound(engine, h, step) {
@@ -27,10 +26,35 @@ pub(super) fn judge(
         "构建、归档、审查和目标与候选逐项相同",
         own,
     );
+    let examined = since_acceptance(&mut found, workspace, engine, h, &candidate, own)?;
+    conditions(&mut found, plan, own);
+    if found.blocking.is_empty() {
+        found
+            .reasons
+            .push("H2 之后候选、基线和在途请求均未变化".into());
+        if candidate["plan"]["rollback_on_failure"] == true {
+            found.reasons.push("首单不符合约定时自动回退".into());
+        }
+    }
+    found.reviewers.extend(reviewer(h, own));
+    found.reviewers.extend(reviewer(h, &examined));
+    Ok(found)
+}
+
+/// What can have moved since H2 for `candidate`. Returns the step that decided H2.
+fn since_acceptance(
+    found: &mut Findings,
+    workspace: &Workspace,
+    engine: &Engine,
+    h: &WorkflowHeaderFacts,
+    candidate: &Value,
+    own: &str,
+) -> Result<String> {
+    let steps = &h.instance.plan.document.steps;
     let tag = "required-decision:acceptance";
     let examined = tagged(steps, tag, own);
     let accepted = approved(engine, &h.record.id, tag)
-        .and_then(|_| candidates::accepted(engine, h, tag, &candidate));
+        .and_then(|_| candidates::accepted(engine, h, tag, candidate));
     found.check(
         "release.acceptance",
         "H2 仍然有效",
@@ -40,8 +64,8 @@ pub(super) fn judge(
     );
     let baseline = fingerprint(
         workspace,
-        text(&candidate, "domain")?,
-        text(&candidate, "title")?,
+        text(candidate, "domain")?,
+        text(candidate, "title")?,
     )
     .and_then(|now| {
         require(
@@ -88,18 +112,57 @@ pub(super) fn judge(
             .push(json!({"item":"正式服务的首单、取件和目录发现",
             "owner_step":tagged(steps, "release-handover:verified", own)}));
     }
-    conditions(&mut found, plan, own);
-    if found.blocking.is_empty() {
-        found
-            .reasons
-            .push("H2 之后候选、基线和在途请求均未变化".into());
-        if candidate["plan"]["rollback_on_failure"] == true {
-            found.reasons.push("首单不符合约定时自动回退".into());
+    Ok(examined)
+}
+
+/// The same checks before the plan exists, for the step that writes it. The
+/// signature of H2 and the live baseline are the Host's to know: without them
+/// here the author could only report them as missing.
+pub(super) fn facts(
+    workspace: &Workspace,
+    engine: &Engine,
+    h: &WorkflowHeaderFacts,
+    own: &str,
+) -> Result<Value> {
+    let tag = "required-decision:acceptance";
+    let examined = tagged(&h.instance.plan.document.steps, tag, own);
+    let Some(decided) = h
+        .instance
+        .steps
+        .iter()
+        .find(|s| s.step == examined && s.status == StepExecutionStatus::Completed)
+    else {
+        return Ok(
+            json!({"checks":[],"blocking":[{"id":"release.acceptance","reason":"H2 尚未签署"}]}),
+        );
+    };
+    let candidate = match candidates::bound(engine, h, decided) {
+        Ok(row) => row.value,
+        Err(error) if unreadable(&error) => return Err(error),
+        Err(error) => {
+            return Ok(json!({"checks":[],
+                "blocking":[{"id":"release.acceptance","reason":error.message}]}));
         }
-    }
-    found.reviewers.extend(reviewer(h, own));
-    found.reviewers.extend(reviewer(h, &examined));
-    Ok(found)
+    };
+    let mut found = Findings::default();
+    since_acceptance(&mut found, workspace, engine, h, &candidate, own)?;
+    let signed = confirmation(engine, decided)?.1.unwrap_or_default();
+    let report = signed_output(engine, h, tag).map(|(_, report)| report);
+    let unseen: Vec<Value> = report
+        .as_ref()
+        .ok()
+        .and_then(|report| report["opinions"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|opinion| opinion["verdict"] == "not_reviewed")
+        .map(|opinion| json!({"id":opinion["id"],"evidence":opinion["evidence"]}))
+        .collect();
+    Ok(json!({
+        "meaning":"平台此刻的核对结果，提交和签署 H3 时会再核对一次。checks 里通过的事项不必索取凭据，也不写进 open。acceptance.accepted_open 是 H2 决定人看过并接受的未核实项，不再要求处置结论，其中首单由 handover 核对。",
+        "checks":found.criteria,"blocking":found.blocking,"deferred":found.deferred,
+        "acceptance":{"decision_id":signed["id"],"decided_by":signed["data"]["actor"]["kind"],
+            "at":signed["data"]["at"],"accepted_open":unseen}
+    }))
 }
 
 fn settled(held: Result<()>) -> Result<Result<()>> {

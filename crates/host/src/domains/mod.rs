@@ -60,6 +60,19 @@ impl DomainReader for ProjectReader {
         handoff::reviews::step_context(engine, root)
     }
 
+    fn step_facts(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+        step: &devdesk_domain::StepDefinition,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        release::opinion::step_facts(&workspace, engine, root, step)
+    }
+
     fn workflow_service_status(
         &self,
         engine: &devdesk_core::Engine,

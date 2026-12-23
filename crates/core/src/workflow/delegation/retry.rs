@@ -73,8 +73,7 @@ pub(crate) fn attach_receipts(
             context["delegation_receipts"] = receipts.clone();
         }
     }
-    if step.tags.iter().any(|t| t == "service-status:receipt")
-        && resources.record.id == resources.instance.root_instance_id
+    if resources.record.id == resources.instance.root_instance_id
         && let Some(reader) = commit.engine.domain_reader.as_ref()
     {
         let root = WorkflowHeaderFacts {
@@ -82,8 +81,18 @@ pub(crate) fn attach_receipts(
             header: resources.header.clone(),
             instance: resources.instance.clone(),
         };
-        if let Some(view) = reader.workflow_service_status(commit.engine, &root)? {
+        if step.tags.iter().any(|t| t == "service-status:receipt")
+            && let Some(view) = reader.workflow_service_status(commit.engine, &root)?
+        {
             context["service_status"] = view;
+        }
+        match reader.step_facts(commit.engine, &root, step)? {
+            Some(facts) => context["platform_facts"] = facts,
+            None => {
+                if let Some(fields) = context.as_object_mut() {
+                    fields.remove("platform_facts");
+                }
+            }
         }
     }
     super::attach_service_results(commit, resources, context)
