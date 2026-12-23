@@ -47,6 +47,10 @@ class Idle(unittest.TestCase):
             self.assertTrue((profiles / (reference.replace(":", "-v") + ".json")).is_file(), reference)
 
 
+    def test_either_package_can_be_covered(self):
+        roles = {item["role"].split(".")[0] for item in probe.combinations(every_role=True, package="domain-onboarding")}
+        self.assertEqual(roles, {"domain-onboarding"})
+
     def test_the_run_keeps_the_control_its_driver_needs(self):
         """A read-only profile grants no platform operation, so a run under it never dispatches."""
         defaults = {"harness_permission_ref": "run-harness:1", "sandbox_permission_ref": "run-sandbox:1"}

@@ -4,7 +4,7 @@
 Without --run-real-sessions this prints the combinations it would cover and exits: no
 Host is contacted, no container starts and no model is called.
 
-With the flag it needs a running Host whose software development package is active, whose
+With the flag it needs a running Host whose selected package is active, whose
 runtimes are prepared and whose provider logins work. It creates its own project there.
 Each combination is checked for four things:
   tools       the tools the model reports having match the frozen read-only permission
@@ -21,7 +21,7 @@ import sys
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
-CATALOG = ROOT / "plugins/software-development/catalog"
+PACKAGES = ("software-development", "domain-onboarding")
 READ_ONLY = {
     "harness_permission_ref": "builtin-permission-harness-read-only:2",
     "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
@@ -57,20 +57,20 @@ TASK = (
 )
 
 
-def catalog():
+def catalog(package=PACKAGES[0]):
     records = {}
-    for path in CATALOG.glob("**/*.json"):
+    for path in (ROOT / "plugins" / package / "catalog").glob("**/*.json"):
         record = json.loads(path.read_text())
         if isinstance(record, dict) and "identity" in record and "revision" in record:
             records[f"{record['identity']}:{record['revision']}"] = record
     return records
 
 
-def combinations(records=None, every_role=False):
+def combinations(records=None, every_role=False, package=PACKAGES[0]):
     """The shipped default bindings, reduced to one role per Harness and model."""
-    records = records or catalog()
+    records = records or catalog(package)
     chosen, seen = [], set()
-    bindings = json.loads((CATALOG / "defaults.json").read_text())["role_agent_bindings"]
+    bindings = json.loads((ROOT / "plugins" / package / "catalog/defaults.json").read_text())["role_agent_bindings"]
     for role, agent in bindings.items():
         if agent not in records:
             continue  # the kernel's own administrator is not a workflow role
@@ -141,12 +141,12 @@ def recorded_limits():
     ).returncode == 0
 
 
-def prepare(client, chosen):
+def prepare(client, chosen, package):
     """A project of its own with one published workflow; nothing is dispatched yet."""
-    active = client.rpc("query.domain.active", {"domain_id": "software-development"})
+    active = client.rpc("query.domain.active", {"domain_id": package})
     client.domain_epoch = active["epoch"]
     client.project = client.rpc("domain.project.create", {
-        "domain_id": "software-development", "epoch": active["epoch"], "command_id": str(uuid4()),
+        "domain_id": package, "epoch": active["epoch"], "command_id": str(uuid4()),
         "title": "Runtime smoke"})["id"]
     spec = client.command("spec.create", payload={"name": "Runtime smoke report", "data": {
         "schema_version": 3, "body": "Report the offered tools and the result of one write attempt.",
@@ -161,7 +161,7 @@ def prepare(client, chosen):
 
 
 def start_payload(chosen, published, defaults):
-    """The run keeps the package's default permissions: the read-only profile grants no
+    """The run keeps the default permissions: the read-only profile grants no
     platform operation, so a driver under it could not dispatch. Only the steps are read-only."""
     return {
         "workflow_ref": published, "role_agent_bindings": {item["role"]: item["agent"] for item in chosen},
@@ -170,7 +170,7 @@ def start_payload(chosen, published, defaults):
 
 
 def run(client, chosen, published, timeout):
-    defaults = client.rpc("query.domain.active", {"domain_id": "software-development"})["defaults"]
+    defaults = client.rpc("query.configuration_defaults")
     project = client.rpc("query.workspace")["active_project"]
     root = client.command("workflow.start", client.project, project["revision"],
                           start_payload(chosen, published, defaults))["id"]
@@ -201,11 +201,12 @@ def main(argv=None):
                         help="start one real model turn per combination on the Host at --url")
     parser.add_argument("--url", help="the running Host; required with --run-real-sessions")
     parser.add_argument("--report", type=Path, help="a new file for the result; required with --run-real-sessions")
+    parser.add_argument("--package", choices=PACKAGES, default=PACKAGES[0], help="whose default bindings to cover")
     parser.add_argument("--every-role", action="store_true", help="cover every default role, not one per combination")
     parser.add_argument("--harness", action="append", choices=sorted(HIDDEN), help="limit the run to these Harnesses")
     parser.add_argument("--timeout", type=int, default=1200)
     args = parser.parse_args(argv)
-    chosen = [item for item in combinations(every_role=args.every_role)
+    chosen = [item for item in combinations(every_role=args.every_role, package=args.package)
               if not args.harness or item["harness"] in args.harness]
     if not args.run_real_sessions:
         print(json.dumps({"would_run": chosen, "model_calls": 0}, ensure_ascii=False, indent=2))
@@ -218,7 +219,7 @@ def main(argv=None):
     from client import Client
     with args.report.open("x") as report:
         client = Client(args.url, timeout=300)
-        result = run(client, chosen, prepare(client, chosen), args.timeout)
+        result = run(client, chosen, prepare(client, chosen, args.package), args.timeout)
         json.dump(result, report, ensure_ascii=False, indent=2)
         report.write("\n")
     for item in result["results"]:
