@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-27",
+  "bundle_version": "software-development-28",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -99,7 +99,8 @@
       "standards/builtin-standard-engineering-delivery-v24.json",
       "standards/builtin-standard-engineering-delivery-v25.json",
       "standards/builtin-standard-engineering-delivery-v26.json",
-      "standards/builtin-standard-engineering-delivery-v27.json"
+      "standards/builtin-standard-engineering-delivery-v27.json",
+      "standards/builtin-standard-engineering-delivery-v28.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -119,6 +120,7 @@
       "workflows/builtin-workflow-feature-development-v25.json",
       "workflows/builtin-workflow-feature-development-v26.json",
       "workflows/builtin-workflow-feature-development-v27.json",
+      "workflows/builtin-workflow-feature-development-v28.json",
       "workflows/builtin-workflow-task-development-v18.json",
       "workflows/builtin-workflow-task-development-v19.json",
       "workflows/builtin-workflow-task-development-v20.json",

@@ -11387,6 +11387,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/8/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
+        }
+      },
+      {
         "reference": "software-development.workflow-platform-improvement-proposal:4",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
@@ -13199,6 +13216,23 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/19/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/19/executor/tool_ref",
         "kind": "step_tool",
@@ -54926,6 +54960,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -55285,6 +55336,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/20/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -55512,6 +55580,23 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/16/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/16/executor/tool_ref",
         "kind": "step_tool",
@@ -56037,6 +56122,57 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/13/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/17/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -56396,6 +56532,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/14/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        }
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -56623,6 +56776,23 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/15/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/15/executor/tool_ref",
         "kind": "step_tool",
@@ -57256,6 +57426,40 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "采集源码基线"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "读取集成后的 Feature 工作区"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -58258,6 +58462,132 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/20/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/13/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/14/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/15/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/16/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/workspace",
         "kind": "step_argument",
@@ -60758,6 +61088,114 @@
         "port": "design"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "design"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -62660,6 +63098,178 @@
         "port": "feature"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "feature"
+      },
+      {
         "reference": "software-development.workflow-task-development:20",
         "name": "Task Development",
         "type": "workflow",
@@ -63354,6 +63964,60 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/scope_diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "scope_diff"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/12/inputs/diff",
         "kind": "step_input",
@@ -65154,6 +65818,24 @@
           "name": "批准合入主干"
         },
         "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "result"
       }
     ],
     "software-development.delivery-merge-sync:2": [
@@ -65340,6 +66022,34 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/20/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/20/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -66754,6 +67464,168 @@
         "port": "requirements"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/work",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "work"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "requirements"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -67544,6 +68416,60 @@
           "name": "批准合入主干"
         },
         "port": "product_acceptance"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/product_acceptance",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "product_acceptance"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/product_acceptance",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "product_acceptance"
       }
     ],
     "software-development.delivery-project-test-configuration:3": [
@@ -68302,6 +69228,106 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/9/inputs/test_configuration",
         "kind": "step_input",
@@ -69210,6 +70236,96 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/20/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge",
+          "name": "合入主干并同步工作区"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/16/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/publication",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/publication",
         "kind": "step_argument",
@@ -71152,6 +72268,204 @@
         "port": "baseline_regression"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/13/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "regression",
+          "name": "运行 Feature 源分支回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/17/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "运行合入候选回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/merge_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/merge_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/source_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/merge_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/baseline_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "baseline_regression"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/baseline_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "baseline_regression"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -72866,6 +74180,132 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/executor/arguments/review",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/19/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "approval",
+          "name": "批准合入主干"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-task-development:23",
         "name": "Task Development",
         "type": "workflow",
@@ -73034,6 +74474,24 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/14/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "提交并推送 Feature 分支"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/14/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -73414,6 +74872,42 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/16/executor/arguments/target",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "publication",
+          "name": "生成合入候选并创建合入请求"
+        },
+        "port": "target"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/15/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "target",
+          "name": "读取主干基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/16/executor/arguments/target",
         "kind": "step_argument",
@@ -73927,6 +75421,41 @@
         }
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/9/executor/foreach/source",
+        "kind": "step_collection",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        }
+      },
+      {
         "reference": "software-development.workflow-platform-improvement-proposal:4",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
@@ -74185,6 +75714,42 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/tasks",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "tasks"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -74691,6 +76256,78 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/8/executor/arguments/items",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "登记已批准的任务"
+        },
+        "port": "items"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/8/executor/arguments/items",
         "kind": "step_argument",
@@ -77489,6 +79126,186 @@
         "port": "workspace"
       },
       {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "读取集成后的 Feature 工作区"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/diff_base",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "保存 Feature 检查点与差异"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/12/inputs/baseline",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        },
+        "port": "baseline"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "采集源码基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "baseline_regression",
+          "name": "核验开发起点与冻结回归"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "workspace"
+      },
+      {
         "reference": "software-development.workflow-task-development:17",
         "name": "Task Development",
         "type": "workflow",
@@ -78261,6 +80078,15 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -99035,6 +100861,40 @@
           "key": "design_review",
           "name": "评审设计"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/5/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        }
       }
     ],
     "software-development.spec-feature-code-review:3": [
@@ -99145,6 +101005,23 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/12/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "review",
+          "name": "评审 Feature 代码"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/12/spec_refs/0",
         "kind": "step_spec",
@@ -101067,6 +102944,23 @@
           "key": "product_acceptance",
           "name": "产品验收与发布意见"
         }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/18/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "合入主干"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "产品验收与发布意见"
+        }
       }
     ],
     "software-development.spec-stage-prd:6": [
@@ -101719,6 +103613,40 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "评审需求文档"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_requirements",
+          "name": "需求分析"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "起草产品需求文档"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -103702,6 +105630,40 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 27,
+        "scope": "global",
+        "path": "/data/steps/7/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
+        "scope": "global",
+        "path": "/data/steps/6/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        }
+      },
+      {
+        "reference": "software-development.workflow-feature-development:28",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 28,
         "scope": "global",
         "path": "/data/steps/7/spec_refs/0",
         "kind": "step_spec",
