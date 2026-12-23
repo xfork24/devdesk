@@ -180,11 +180,13 @@ def service_host(binary):
     with tempfile.TemporaryDirectory(prefix="devdesk-trial-") as directory, ExitStack() as stack:
         def start():
             stack.close()
-            return stack.enter_context(isolated_host(binary, directory=directory))
+            client = stack.enter_context(isolated_host(binary, directory=directory))
+            # Every client can restart its Host: one trial restarts while a
+            # request waits and again after a result was written.
+            client.restart = start
+            return client
 
-        client = start()
-        client.restart = start
-        yield client
+        yield start()
 
 
 def trial(client, request):

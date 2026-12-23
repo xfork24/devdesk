@@ -176,7 +176,8 @@ pub(super) fn require_trusted(status: &Value) -> Result<()> {
 }
 
 /// E8 for a finished build. What the operator configures can be fixed and the
-/// build retried; what the delivered service never did is its defect.
+/// build retried, and so can a check the trial skipped; what the delivered
+/// service never did is its defect.
 pub(super) fn require_complete(found: &Assessment) -> Result<()> {
     if found.gaps.is_empty() {
         return Ok(());
@@ -185,6 +186,11 @@ pub(super) fn require_complete(found: &Assessment) -> Result<()> {
     let message = refusal(&found.gaps);
     if found.gaps.iter().all(configured) {
         return Err(unconfigured(message));
+    }
+    // The runner refuses a service that lost its state. A trial that passed
+    // without this check never ran it, which no change to the delivery cures.
+    if found.gaps.iter().all(|gap| gap.id == "acceptance.restart") {
+        return Err(err("trial_unavailable", Rule::E8.issue(message)).technical_not_applied());
     }
     Err(err(devdesk_core::UPSTREAM_DEFECT_CODE, Rule::E8.issue(message)).technical_not_applied())
 }

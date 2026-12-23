@@ -3,7 +3,9 @@
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(
@@ -13,6 +15,7 @@ from inputs import Invalid, digest
 from service_trial import (
     ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
 )
+from trial import service_host
 
 
 class RefusedStepTests(unittest.TestCase):
@@ -327,6 +330,18 @@ class RestartProof(unittest.TestCase):
         self.assertTrue(cases[0]["restart_verified"])
         with self.assertRaisesRegex(Invalid, "重启后"):
             self.run_trial({"save": {"kind": "command", "target": "t", "effect": "state_put"}}, {"balance": 0})
+
+    def test_a_trial_host_can_be_restarted_more_than_once(self):
+        """One trial restarts while a request waits and again after it wrote its result."""
+        @contextmanager
+        def host(_binary, directory):
+            yield SimpleNamespace(directory=directory)
+
+        with patch("trial.isolated_host", host), service_host(Path("/host")) as first:
+            second = first.restart()
+            third = second.restart()
+        self.assertEqual(len({id(first), id(second), id(third)}), 3)
+        self.assertEqual({first.directory}, {second.directory, third.directory})
 
     def test_a_service_without_writes_is_not_restarted(self):
         admin, cases = self.run_trial({"get": {"kind": "query", "target": "t", "effect": "state_get"}})

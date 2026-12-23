@@ -204,6 +204,17 @@ fn an_unverified_page_states_the_runners_reason() {
 }
 
 #[test]
+fn a_restart_the_trial_skipped_is_not_the_deliverys_defect() {
+    let (definition, candidate) = recorded("candidate-r2");
+    let mut candidate = complete(&definition, candidate);
+    candidate["trial"]["cases"][0]["restart_verified"] = json!(false);
+    let plan = &candidate["acceptance_criteria"]["verification"];
+    let error = require_complete(&acceptance(&definition, &candidate, plan)).unwrap_err();
+    assert_eq!(error.code, "trial_unavailable");
+    assert!(error.message.contains("acceptance.restart"));
+}
+
+#[test]
 fn an_unsigned_archive_is_refused_before_the_trial_as_a_configuration_gap() {
     require_trusted(&json!("trusted")).unwrap();
     for status in [json!("unsigned"), json!("self_signed"), Value::Null] {
