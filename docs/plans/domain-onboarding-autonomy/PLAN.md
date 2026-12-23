@@ -468,7 +468,7 @@
 
 ### 未验证
 
-- H 的两条新实例（静默和交互）。
+- H 的两条新实例（静默和交互）。静默第一轮进行中，见[验收报告](REPORT-SILENT-1.md)。
 - 任何真实模型会话。`tests/live/probe_default_combinations.py --run-real-sessions` 已备好，出厂默认组合尚未逐个冒烟。
 - 真实的额度耗尽与恢复、真实的改模续跑。两者只有替身证据。
 - 真实 Harness 镜像的构建。
