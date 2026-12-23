@@ -572,8 +572,14 @@ test("来件隔离工作台可浏览共享目录并进入内核设置", async ({
   await sidebar.getByRole("button", { name: "intake-register" }).click();
   await sidebar.getByRole("button", { name: "来件登记", exact: true }).click();
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByRole("button", { name: "打开内核设置" }).click();
-  await expect(page).toHaveURL(/view=settings/);
+  // The page was kept behind the shared ones. Chromium delivers no click to a frame for
+  // some 50 ms after it is shown again, so the click is repeated until it arrives.
+  await expect(async () => {
+    await frame
+      .getByRole("button", { name: "打开内核设置" })
+      .click({ timeout: 1000 });
+    await expect(page).toHaveURL(/view=settings/, { timeout: 1000 });
+  }).toPass();
 });
 
 test("内核设置通过受信会话加载模型服务商和模板，并发起网页登录", async ({
