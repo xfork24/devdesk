@@ -663,14 +663,31 @@ impl Engine {
                                 }
                                 Some("failed") => {
                                     let failure = &observed["failure"];
-                                    if !commit.hold_for_provider(resources, &mut next, failure)? {
+                                    if failure.is_object() {
+                                        if !commit
+                                            .hold_for_provider(resources, &mut next, failure)?
+                                        {
+                                            self.native_step_failure(
+                                                &mut next,
+                                                failure,
+                                                &tid,
+                                                "实际 Agent 轮次失败",
+                                                ExecutionFailureKind::Unknown,
+                                            );
+                                        }
+                                    } else if !self.settle_failed_agent_turn(
+                                        &mut commit,
+                                        resources,
+                                        &mut next,
+                                        observed,
+                                    )? {
+                                        let message = turn["error"].as_str().map_or_else(
+                                            || "实际 Agent 轮次失败".to_owned(),
+                                            |detail| format!("实际 Agent 轮次失败：{detail}"),
+                                        );
                                         self.native_step_failure(
                                             &mut next,
-                                            &if failure.is_object() {
-                                                failure.clone()
-                                            } else {
-                                                json!(err("agent_failed", "实际 Agent 轮次失败"))
-                                            },
+                                            &json!(err("agent_failed", message)),
                                             &tid,
                                             "实际 Agent 轮次失败",
                                             ExecutionFailureKind::Unknown,

@@ -30,7 +30,8 @@ fn checked(path: &str) -> Result<&str> {
     )?;
     Ok(path)
 }
-fn validate(tree: &Path, plan: &Value, regression: &Value) -> Result<()> {
+/// `regression` is the recipe that ran on the baseline, `None` when the project configured none.
+fn validate(tree: &Path, plan: &Value, regression: Option<&Value>) -> Result<()> {
     let items = plan["tasks"]
         .as_array()
         .filter(|a| !a.is_empty())
@@ -75,7 +76,16 @@ fn validate(tree: &Path, plan: &Value, regression: &Value) -> Result<()> {
             )?;
         }
     }
-    for file in strings(regression, "files")? {
+    let Some(regression) = regression else {
+        return Ok(());
+    };
+    let files = regression["files"].as_array().ok_or_else(|| {
+        err(
+            "invalid_params",
+            "基线回归的测试配方没有列出测试文件，请核对项目的回归配置",
+        )
+    })?;
+    for file in files.iter().filter_map(Value::as_str) {
         require(
             tree.join(checked(file)?).is_file(),
             format!("已执行的回归文件 {file} 不在当前基线"),
@@ -136,7 +146,8 @@ pub(in crate::domains) fn preconfirm(
         inputs
             .get("plan")
             .ok_or_else(|| err("invalid_params", "缺少计划"))?,
-        &test["recipe"],
+        // `verify_baseline` has accepted the receipt, so a skipped one is the platform's own.
+        (test["skipped"] != true).then(|| &test["recipe"]),
     )
 }
 
@@ -151,15 +162,19 @@ mod tests {
         let mut plan = json!({"tasks":[
             {"key":"first","dependencies":[],"creates_files":["source"],"requires_files":["tested","source"]},
             {"key":"later","dependencies":["first"],"creates_files":["report"],"requires_files":["source"]}]});
-        validate(tmp.path(), &plan, &regression).unwrap();
+        validate(tmp.path(), &plan, Some(&regression)).unwrap();
         for file in ["report", "absent", "../outside", "a/../tested"] {
             plan["tasks"][0]["requires_files"] = json!([file]);
-            assert!(validate(tmp.path(), &plan, &regression).is_err());
+            assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
         }
+        plan["tasks"][0]["requires_files"] = json!(["tested", "source"]);
+        validate(tmp.path(), &plan, None).unwrap();
+        let named = validate(tmp.path(), &plan, Some(&Value::Null)).unwrap_err();
+        assert!(named.message.contains("基线回归"), "{}", named.message);
         plan["tasks"][0]["requires_files"] = json!([]);
         plan["tasks"][1]["dependencies"] = json!([]);
-        assert!(validate(tmp.path(), &plan, &regression).is_err());
+        assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
         plan["tasks"][0]["creates_files"] = json!(["tested"]);
-        assert!(validate(tmp.path(), &plan, &regression).is_err());
+        assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
     }
 }
