@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.dsh-deepseek-flash",
+  "revision": 9,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · DSH · DeepSeek Flash",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:9",
+  "data": {}
+}

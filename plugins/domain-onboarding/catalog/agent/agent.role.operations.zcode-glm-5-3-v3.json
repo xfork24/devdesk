@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.zcode-glm-5-3",
+  "revision": 3,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · ZCode · GLM 5.3",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.zcode-glm-5-3:3",
+  "data": {}
+}

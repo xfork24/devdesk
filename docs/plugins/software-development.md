@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.88`，出厂目录版本 `software-development-27`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.89`，出厂目录版本 `software-development-28`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -70,7 +70,7 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:1`（只读发现）与 `project-test-preflight:1`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:27`（输入 `feature`），为运行中的工作保留 `:25`、`:26` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:28`（输入 `feature`），为运行中的工作保留 `:25`、`:26` |
 | `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:23`（输入 `item`），保留 `:21`、`:22` |
 
 ### Feature Request v2 与委托接单
@@ -80,6 +80,10 @@
 业务方可以在分支队列创建或编辑 Feature，填写标题、原始需求、目标、范围、决定、约束、样例、验收要求、交付物与工程上下文，并上传文件或图片。项目中的材料按项目、ID、版本和 SHA-256 引用。修改请求时递增 `request_revision`。启动后各岗位和子任务共享冻结的请求与材料，测试工程师还会收到已确认的 PRD 和设计文档。只读角色通过 `material.process` 检查材料。缺失和矛盾信息需通过工作流追问解决。
 
 在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、当前默认的 Feature 工作流、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选用同一配方和镜像通过回归。两者源码树不同时分别执行，相同时沿用同一次执行并附 `reuse` 记录。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
+
+委托方已准备好目标仓库、而软件项目还没有接入仓库时，Host 在开始研发前自动把软件项目接入该仓库，不需要人工操作。软件项目已接入其他仓库时，预检和接单都会拒绝，并写明两边的仓库名。
+
+全新仓库可以不配置项目回归。`baseline_regression` 此时返回 `reason: no_regression_configured`，步骤照常通过。配置了回归的项目，基线回归必须真实执行且退出码为 0。
 
 通过 `sdk.domain-package.v2` 受托修复时，冻结的工程说明同时保留原签署口径 `contract.baseline_commit` 和实际修复起点 `service_baseline`。后者取自 `repair_of` 引用的已签收回报。对照工作区和本轮缺陷验证，从原交付提交继续。规划时每个开发任务要能独立验证产品改动。回归、合入后受管构建和接入方留验写入相应验收要求，分别由原有的验证环节执行。
 
@@ -101,7 +105,7 @@
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v27`**（`software-development.standard-engineering-delivery:27`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v28`**（`software-development.standard-engineering-delivery:28`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
@@ -129,9 +133,9 @@
 
 ## 交付与仓库预检工作流
 
-Engineering Standard `v27` 将 `workflow-feature-development:27` 与 `workflow-task-development:23` 注册为根工作流，默认启动 Feature `v27`。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+Engineering Standard `v28` 将 `workflow-feature-development:28` 与 `workflow-task-development:23` 注册为根工作流，默认启动 Feature `v28`。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
-### 1. Feature Development v27
+### 1. Feature Development v28
 
 新项目默认启用 `agent_auto`。主管按授权阶段规划、并行派发与返工，默认并发上限为 4。显式启动方式优先，其次采用已保存的工作配置、项目配置及发行包默认值。也可选择 `manual`、`rust` 或工作流式 `agent`。全自动模式缺主管、规划工具或自主权限时会提示补齐。
 
@@ -226,9 +230,9 @@ cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --t
 
 ## 交付证据链与受保护分支合并
 
-Feature `v27` 与 Task `v23` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
+Feature `v28` 与 Task `v23` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
 
-| 受控操作 | Feature `v27` 必需证据 | Task `v23` 必需证据 | 验证器校验要点 |
+| 受控操作 | Feature `v28` 必需证据 | Task `v23` 必需证据 | 验证器校验要点 |
 | --- | --- | --- | --- |
 | `workspace.target` | `review` | `review` | 独立评审结果存在且 `facts.review.workspace_revision === source_revision` |
 | `git.source.publish` | `review`、`source_regression` | `review`、`source_regression`、`red`、`green` | 源版本具有真实、已停止（`writer_revoked: true`）且 `candidate === source_revision` 的 `tests.project` 通过回执 |
@@ -248,7 +252,7 @@ Feature `v27` 与 Task `v23` 均在工作流中声明 `operation_evidence["git.d
 
 Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**。常规评审可请求人工裁决。Task 的候选验收 `delivery_review` 必须由验收者通过。
 
-- **Feature `v27`**：
+- **Feature `v28`**：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
   - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。
 - **Task `v23`**：

@@ -49,6 +49,7 @@ fn fixture_modules(root: &Path) -> Result<Vec<TestModule>> {
         "lib/layout.mjs",
         "lib/sdk.mjs",
         "lib/bundle.mjs",
+        "lib/material-receipts.mjs",
     ]
     .into_iter()
     .map(|name| {
@@ -204,7 +205,7 @@ mod tests {
     fn the_offline_package_runner_pins_only_public_modules() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/domain");
         let modules = fixture_modules(&root).unwrap();
-        assert_eq!(modules.len(), 4);
+        assert_eq!(modules.len(), 5);
         assert_eq!(modules[0].target, format!("{TEST_SDK}/testing.mjs"));
         assert!(
             modules

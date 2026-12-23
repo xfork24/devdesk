@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.analyst.zcode-glm-5-3-flash",
+  "revision": 4,
+  "scope": "global",
+  "name": "Domain Business Analyst · ZCode · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.analyst:1",
+  "capability_ref": "domain-onboarding.cap.role.analyst.zcode-glm-5-3-flash:4",
+  "data": {}
+}

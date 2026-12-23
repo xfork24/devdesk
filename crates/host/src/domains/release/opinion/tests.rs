@@ -46,7 +46,7 @@ fn plan(file: &str) -> Vec<StepDefinition> {
 
 fn onboarding() -> Vec<StepDefinition> {
     plan(include_str!(
-        "../../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v16.json"
+        "../../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v17.json"
     ))
 }
 

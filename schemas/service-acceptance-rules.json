@@ -329,7 +329,7 @@
       "field": "service_schema.output_schema、interactions[].answer_schema",
       "reason": "逐格置信度列表或更正答复的结构画不出平台页面",
       "owner": "接入 outline",
-      "fix": "confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h}，更正用文本映射",
+      "fix": "confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h} 且四项都是 0–1 的 number（minimum: 0、maximum: 1），更正用文本映射",
       "checked_by": "release/acceptance_criteria.rs"
     },
     {

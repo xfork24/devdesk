@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.tester.mcode-minimax-m3-1-flash",
+  "revision": 4,
+  "scope": "global",
+  "name": "Independent Acceptance Capability · MCode · MiniMax M3.1 Flash",
+  "role_refs": [
+    "domain-onboarding.role.tester:1"
+  ],
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "harness_ref": "builtin-harness-mcode-managed:2",
+  "skills": [
+    "domain-onboarding.skill.tester:5"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

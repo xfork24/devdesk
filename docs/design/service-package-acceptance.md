@@ -100,7 +100,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 |---|---|---|---|---|---|
 | P1 | 平台操作名 | service_schema.materials | 写了平台没有的操作，例如把文件类型写在这里 | 接入 outline | 只写平台材料处理操作名，接收的文件类型写在 ui.files.accept |
 | P2 | 单次调用的范围 | blueprint.items[].calls | 声明的调用没有获得授权，或单次文件数超出该操作的范围 | 接入 outline | 按 platform_operations 写 files_per_call，输入更多时在设计里写明分几次调用 |
-| P3 | 统一页面的数据 | service_schema.output_schema、interactions[].answer_schema | 逐格置信度列表或更正答复的结构画不出平台页面 | 接入 outline | confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h}，更正用文本映射 |
+| P3 | 统一页面的数据 | service_schema.output_schema、interactions[].answer_schema | 逐格置信度列表或更正答复的结构画不出平台页面 | 接入 outline | confidence 允许 null，file 写 minimum: 0，box 为 {x, y, w, h} 且四项都是 0–1 的 number（minimum: 0、maximum: 1），更正用文本映射 |
 <!-- rules-platform:end -->
 
 单次调用的真实范围登记在 `platform_operations`，Host 的实际限制由测试与它对照。识别由平台自动分批，服务一次可以传任意多张图，所以没有上限。设计在 `blueprint.items[].calls` 写明怎样调用（`{"operation","files_per_call"}`），与范围不符就在 H1 拒绝。契约本身看不出的情形不猜测。
