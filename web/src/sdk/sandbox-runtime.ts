@@ -2,12 +2,16 @@ import { connectMaterialBridge } from "./materials";
 import {
   READING_NAVIGATION,
   type Data,
+  type DelegationReadiness,
   type DomainContext,
   type DomainDestination,
 } from "./context";
 import { RpcError, type Request } from "./rpc-types";
 import { createRequest } from "./workbench-request";
 import type { SidebarAction, SidebarBridge } from "./sidebar-model";
+
+/** Answered by the shell itself, after the person decided; never sent to the Host. */
+export const AUTHORIZE_DELEGATION = "bridge.delegation.authorize";
 
 export type SandboxState = {
   epoch: number;
@@ -202,6 +206,8 @@ export function connectSandbox(
       navigate,
       receivers: state.receivers,
       openReceiver: (receiver) => send({ type: "open-receiver", receiver }),
+      authorizeDelegation: (input) =>
+        transport(AUTHORIZE_DELEGATION, input) as Promise<DelegationReadiness>,
       sidebar,
       shutdown: async () => {
         throw new RpcError("permission_denied", "领域页面无权退出内核");

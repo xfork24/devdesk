@@ -22,6 +22,7 @@ import type { Request } from "../sdk/rpc-types";
 import { createRequest, standaloneRequest } from "../sdk/workbench-request";
 import { PageBoundary } from "./PageBoundary";
 import { DomainSandboxHost } from "./DomainSandboxHost";
+import { useDelegationReadiness } from "./use-delegation-readiness";
 import {
   message,
   reactTargets,
@@ -256,6 +257,11 @@ function DomainPage({
       sharedEvents(projectEvents(projectId, epoch), lifetime.signal),
     [epoch, lifetime],
   );
+  const { authorizeDelegation, dialog } = useDelegationReadiness(
+    lifetime.project,
+    domainId,
+    epoch,
+  );
   const context = useMemo<DomainContext>(
     () => ({
       epoch,
@@ -269,6 +275,7 @@ function DomainPage({
       navigate: shell.navigate,
       receivers: shell.receivers,
       openReceiver: shell.openReceiver,
+      authorizeDelegation,
       shutdown: shell.shutdown,
     }),
     [
@@ -280,6 +287,7 @@ function DomainPage({
       invoke,
       events,
       streamGeneration,
+      authorizeDelegation,
     ],
   );
   if (reactTargets(directory).length > 0 && !target)
@@ -300,6 +308,7 @@ function DomainPage({
         ) : (
           <p role="status">正在载入领域页面…</p>
         )}
+        {dialog}
       </DomainProvider.Provider>
     );
   return (

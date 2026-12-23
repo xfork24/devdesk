@@ -20,6 +20,7 @@ use devdesk_domain::{MaterialRef, Result};
 use std::collections::BTreeSet;
 
 mod coverage;
+mod entry;
 mod images;
 mod machine;
 pub(crate) use machine::{Local, Machine};
@@ -344,6 +345,33 @@ fn baseline(
     ))
 }
 
+/// The person who authorizes the delegation also grants its bindings and opens the
+/// entry in that step; a silent request has nobody there to do it.
+fn attended(request: &Request<'_>) -> bool {
+    !crate::services::approval::silent(request.input)
+}
+
+/// What an authorization page has to send to close the gap of these bindings.
+fn bind_action(
+    source: &str,
+    service: &str,
+    version: u64,
+    bindings: &[Value],
+    projects: &[Value],
+) -> Value {
+    let needed: Vec<Value> = bindings
+        .iter()
+        .filter(|binding| binding["status"] != "bound")
+        .map(|binding| {
+            json!({"target_service":binding["service"],"target_version":binding["version"],
+                "status":binding["status"],"target_project_id":binding["target_project_id"],
+                "expected_binding_id":binding["binding_id"]})
+        })
+        .collect();
+    json!({"kind":"service.bind","project_id":source,"service":service,"version":version,
+        "bindings":needed,"projects":projects})
+}
+
 /// The projects that do delegated parts of the work, and what is wrong with the
 /// authorization to call them.
 fn delegates(
@@ -354,6 +382,12 @@ fn delegates(
     let packages = workspace.domain_packages()?;
     let (_, _, services) = packages.service_catalog(request.project)?;
     let mut projects = BTreeSet::new();
+    // The projects the operator already bound the development services to.
+    let mut developers = BTreeSet::new();
+    let candidates = match declaration["delegation_entry"].as_str() {
+        Some(entry) => entry::projects(workspace, request, entry)?,
+        None => Vec::new(),
+    };
     let mut items = Vec::new();
     for service in services
         .iter()
@@ -376,6 +410,16 @@ fn delegates(
                 .filter_map(|binding| binding["target_project_id"].as_str())
                 .map(str::to_owned),
         );
+        developers.extend(
+            bindings
+                .iter()
+                .filter(|binding| {
+                    binding["entry"].is_string()
+                        && binding["entry"] == declaration["delegation_entry"]
+                })
+                .filter_map(|binding| binding["target_project_id"].as_str())
+                .map(str::to_owned),
+        );
         if service["id"] != request.service["id"]
             || service["version"] != request.service["version"]
         {
@@ -390,13 +434,13 @@ fn delegates(
             gaps.push(format!("领域包换版后需要重新授权 {stale}"));
         }
         let (item, title) = ("service.bindings", "内部服务授权");
-        // The person who authorizes the delegation grants these in the same step; a silent
-        // request has nobody there to do it.
-        let granted_later = declaration["delegation_entry"].is_string()
-            && !crate::services::approval::silent(request.input);
-        items.push(if gaps.is_empty() {
-            row(item, title, "passed", format!("{} 项有效", bindings.len()))
-        } else if granted_later {
+        let granted_later = declaration["delegation_entry"].is_string() && attended(request);
+        if gaps.is_empty() {
+            let detail = format!("{} 项有效", bindings.len());
+            items.push(row(item, title, "passed", detail));
+            continue;
+        }
+        let mut gap = if granted_later {
             deferred(
                 item,
                 title,
@@ -408,13 +452,22 @@ fn delegates(
                 item,
                 title,
                 gaps.join("；"),
-                "由操作员在服务授权中绑定承接项目（service.bind），换版后带上原绑定编号",
+                "在申请页选定研发项目并一次授权，或由操作员绑定承接项目（service.bind），换版后带上原绑定编号",
             )
-        });
+        };
+        gap["action"] = bind_action(request.project, id, version, &bindings, &candidates);
+        items.push(gap);
     }
     let Some(entry) = declaration["delegation_entry"].as_str() else {
         return Ok((projects, items));
     };
+    items.extend(entry::check(
+        workspace,
+        request,
+        entry,
+        &developers,
+        &candidates,
+    )?);
     if !projects.is_empty() {
         return Ok((projects, items));
     }

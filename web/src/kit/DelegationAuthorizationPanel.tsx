@@ -2,16 +2,11 @@ import { useEffect, useState } from "react";
 import { displayText } from "../sdk/display-text";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { type Request } from "../sdk/rpc-types";
-
-export type DelegationCandidate = {
-  id: string;
-  title: string;
-  entry_ready?: boolean;
-  entry_expected_revision?: number;
-  entry_existing_sources?: string[];
-  entry_type_ref?: string;
-  entry_workflow_ref?: string;
-};
+import {
+  authorizeDelegation,
+  entryPublication,
+  type DelegationCandidate,
+} from "./delegation-authorization";
 
 export type ServiceDependencySpec = {
   service: string;
@@ -113,20 +108,19 @@ export function DelegationAuthorizationPanel({
   const selectedCandidate = candidates.find((c) => c.id === destination.trim());
   const selectedEntryReady =
     selectedCandidate?.entry_ready ?? details.entry_ready ?? false;
-  const selectedEntryExpectedRevision =
-    selectedCandidate?.entry_expected_revision ??
-    details.entry_expected_revision ??
-    0;
-  const selectedEntrySources =
-    selectedCandidate?.entry_existing_sources ??
-    details.entry_existing_sources ??
-    [];
+  const selectedEntry = {
+    entry_expected_revision:
+      selectedCandidate?.entry_expected_revision ??
+      details.entry_expected_revision,
+    entry_existing_sources:
+      selectedCandidate?.entry_existing_sources ??
+      details.entry_existing_sources,
+    entry_type_ref: selectedCandidate?.entry_type_ref ?? details.entry_type_ref,
+    entry_workflow_ref:
+      selectedCandidate?.entry_workflow_ref ?? details.entry_workflow_ref,
+  };
   const providerDomain = details.provider_domain ?? "";
   const providerLabel = providerDomain || "研发服务";
-  const selectedEntryTypeRef =
-    selectedCandidate?.entry_type_ref ?? details.entry_type_ref ?? "";
-  const selectedEntryWorkflowRef =
-    selectedCandidate?.entry_workflow_ref ?? details.entry_workflow_ref ?? "";
   const sandboxCrossProjectRequired =
     inSandbox && (!selectedEntryReady || bindings.length > 0);
 
@@ -154,55 +148,33 @@ export function DelegationAuthorizationPanel({
     setError("");
     setStatusMessage("");
     try {
-      if (!inSandbox && autoBind && bindings.length > 0) {
-        for (const spec of bindings) {
-          for (const dep of spec.dependencies) {
-            setStatusMessage(
-              `正在配置服务绑定 ${spec.service}:v${spec.version} → ${dep.service}:v${dep.version}…`,
-            );
-            await request("service.bind", {
-              service: spec.service,
-              version: spec.version,
-              project_id: projectId,
-              enabled: true,
-              target_project_id: dest,
-              target_service: dep.service,
-              target_version: dep.version,
-              // Re-authorizing replaces the approved binding by its id.
-              ...(dep.binding_id
-                ? { expected_binding_id: dep.binding_id }
-                : {}),
-            });
-          }
-        }
-      }
       if (sandboxCrossProjectRequired) {
         throw new Error(
           "当前位于领域隔离视图（iframe），无法跨项目执行服务绑定或发布目标研发项目的接单入口。请在主工作台打开此工作流实例后一键完成。",
         );
       }
-      if (!selectedEntryReady) {
-        const mergedSources = Array.from(
-          new Set([...selectedEntrySources, projectId]),
-        );
-        setStatusMessage(`正在目标研发项目发布委托接单入口（${entryName}）…`);
-        await request("workflow.delegation.publish", {
-          project_id: dest,
-          expected_revision: selectedEntryExpectedRevision,
-          entry: {
-            name: entryName,
-            type_ref: selectedEntryTypeRef,
-            workflow_ref: selectedEntryWorkflowRef,
-            sources: mergedSources,
-            automatic: true,
-            origin_field: "origin",
-            result_ports: ["result"],
-            // Both projects live on this Host, so both teams belong to this
-            // operator: they reference each other's evidence as is.
-            trust: "internal",
-          },
-        });
-      }
+      await authorizeDelegation(
+        request,
+        {
+          projectId,
+          destination: dest,
+          bindings: autoBind
+            ? bindings.flatMap((spec) =>
+                spec.dependencies.map((dep) => ({
+                  service: spec.service,
+                  version: spec.version,
+                  target_service: dep.service,
+                  target_version: dep.version,
+                  expected_binding_id: dep.binding_id,
+                })),
+              )
+            : [],
+          entry: selectedEntryReady
+            ? undefined
+            : entryPublication(entryName, selectedEntry, projectId),
+        },
+        setStatusMessage,
+      );
       if (!authorizationExists) {
         setStatusMessage("正在登记研发委托授权…");
         await request("domain.entity.put", {

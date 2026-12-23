@@ -441,6 +441,46 @@ mod binding_tests {
     }
 }
 
+/// The projects that could take work through this entry from `source`, and
+/// whether each has published it to that project.
+pub(in crate::domains) fn entry_candidates(
+    workspace: &Workspace,
+    packages: &DomainPackages,
+    source: &str,
+    entry_name: &str,
+) -> Vec<Value> {
+    let provider = packages.delegation_provider(entry_name).ok().flatten();
+    let mut candidates = Vec::new();
+    for project in provider
+        .map(|provider| packages.projects(&provider.domain_id).unwrap_or_default())
+        .unwrap_or_default()
+    {
+        if workspace.global.project_removed(&project).unwrap_or(false) {
+            continue;
+        }
+        let title = workspace
+            .global
+            .project(&project)
+            .ok()
+            .flatten()
+            .map(|p| p.title)
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| project.clone());
+        let status =
+            check_delegation_entry_status(workspace, packages, source, &project, entry_name);
+        candidates.push(json!({
+            "id": project,
+            "title": title,
+            "entry_ready": status.ready,
+            "entry_expected_revision": status.expected_revision,
+            "entry_existing_sources": status.existing_sources,
+            "entry_type_ref": status.type_ref,
+            "entry_workflow_ref": status.workflow_ref,
+        }));
+    }
+    candidates
+}
+
 pub(super) fn delegation_authorization_block_reason(
     workspace: &Workspace,
     engine: &Engine,
@@ -613,40 +653,8 @@ pub(super) fn delegation_authorization_block_details(
             .map(str::to_owned)
     });
     let provider = packages.delegation_provider(entry_name).ok().flatten();
-    let mut candidate_projects = Vec::new();
-    for pid in provider
-        .as_ref()
-        .map(|provider| packages.projects(&provider.domain_id).unwrap_or_default())
-        .unwrap_or_default()
-    {
-        if workspace.global.project_removed(&pid).unwrap_or(false) {
-            continue;
-        }
-        let title = workspace
-            .global
-            .project(&pid)
-            .ok()
-            .flatten()
-            .map(|p| p.title)
-            .filter(|t| !t.trim().is_empty())
-            .unwrap_or_else(|| pid.clone());
-        let status = check_delegation_entry_status(
-            workspace,
-            packages,
-            &h.instance.project_id,
-            &pid,
-            entry_name,
-        );
-        candidate_projects.push(json!({
-            "id": pid,
-            "title": title,
-            "entry_ready": status.ready,
-            "entry_expected_revision": status.expected_revision,
-            "entry_existing_sources": status.existing_sources,
-            "entry_type_ref": status.type_ref,
-            "entry_workflow_ref": status.workflow_ref,
-        }));
-    }
+    let candidate_projects =
+        entry_candidates(workspace, packages, &h.instance.project_id, entry_name);
     let suggested_destination = locked_destination.clone().or_else(|| {
         candidate_projects
             .first()
