@@ -149,9 +149,10 @@ fn seal_products(engine: &Engine, project: &str, captured: &Path) -> Result<Valu
     Ok(json!(products))
 }
 
-/// Keep the receipt of a candidate that met every rule. The first receipt for a
-/// ticket, tree, criteria and toolchain stands, unless the package it was issued
-/// for had other content.
+/// Keep the receipt of a candidate that met every rule. The caller ran the cases
+/// because no kept result was usable, so this one replaces what is stored for
+/// the ticket, tree, criteria and toolchain: a receipt of other content, or one
+/// that lacks evidence the contract needs.
 pub(in crate::domains) fn keep(engine: &Engine, ticket: &Value, checked: &Checked) -> Result<()> {
     let tree = checked
         .source_tree
@@ -160,12 +161,6 @@ pub(in crate::domains) fn keep(engine: &Engine, ticket: &Value, checked: &Checke
         .ok_or_else(|| err("storage", "候选缺少源码树摘要"))?;
     let key = key(ticket, tree, checked.toolchain)?;
     let previous = ledger::get(engine, &key)?;
-    if previous
-        .as_ref()
-        .is_some_and(|old| old.value["content_sha256"] == checked.content)
-    {
-        return Ok(());
-    }
     let project = value(&ticket["request"], "destination")?;
     let receipt = issue(
         ticket,
@@ -185,9 +180,9 @@ pub(in crate::domains) fn keep(engine: &Engine, ticket: &Value, checked: &Checke
     Ok(())
 }
 
-/// The kept result of the public cases for exactly this package, if any: the
-/// same content under the same basis, criteria and toolchain need not run again.
-pub(in crate::domains) fn kept_result(
+/// The receipt kept for exactly this package, if any: the same content under the
+/// same basis, criteria and toolchain need not be judged again.
+fn kept(
     engine: &Engine,
     ticket: &Value,
     source_tree: &Value,
@@ -198,10 +193,35 @@ pub(in crate::domains) fn kept_result(
         return Ok(None);
     };
     Ok(ledger::get(engine, &key(ticket, tree, toolchain)?)?
-        .filter(|stored| {
-            forward(&stored.value, ticket, source_tree, content, toolchain, "").is_ok()
-        })
-        .map(|stored| stored.value["result"].clone()))
+        .map(|stored| stored.value)
+        .filter(|stored| forward(stored, ticket, source_tree, content, toolchain, "").is_ok()))
+}
+
+/// The kept result of the public cases of this package.
+pub(in crate::domains) fn kept_result(
+    engine: &Engine,
+    ticket: &Value,
+    source_tree: &Value,
+    content: &str,
+    toolchain: &Value,
+) -> Result<Option<Value>> {
+    Ok(kept(engine, ticket, source_tree, content, toolchain)?
+        .map(|receipt| receipt["result"].clone()))
+}
+
+/// The kept verdict on the delivery rules for the archive built from `proof`.
+pub(in crate::domains) fn settled_rules(
+    engine: &Engine,
+    ticket: &Value,
+    proof: &Value,
+    archive: &[u8],
+) -> Result<Option<Value>> {
+    let tree = &proof["source_manifest_digest"];
+    let toolchain = super::super::trial_toolchain::current()?;
+    Ok(
+        kept(engine, ticket, tree, &content::digest(archive)?, &toolchain)?
+            .map(|receipt| receipt["rules"].clone()),
+    )
 }
 
 /// The receipt for the delivery `archive` built from `proof`, or why there is none.

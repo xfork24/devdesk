@@ -3,19 +3,16 @@
 //! `schemas/service-acceptance-rules.json`: an item applies only when the signed
 //! contract makes it necessary. Nothing here reads a store; `dispatch.rs`
 //! collects the facts and `lifecycle.rs` judges a build by the same list.
+pub(in crate::domains) use super::gaps::{Gap, require_checkpoint};
+use super::gaps::{Lack, Owner, unconfigured};
+pub(super) use super::gaps::{refusal, require_complete};
 use super::rules::{Rule, returns_uncertain_values, step_evidence};
 use super::*;
 use devdesk_adapters::local_ocr::chosen_engines;
 use std::collections::BTreeSet;
 
-/// One missing item, with the sentence that names its source and what ends it.
-#[derive(Debug, Clone)]
-pub(super) struct Gap {
-    pub id: &'static str,
-    pub title: &'static str,
-    pub detail: String,
-    pub line: String,
-}
+/// The reference that answers an item, or why nothing does yet.
+type Finding = std::result::Result<Value, Lack>;
 
 /// The receipts that answer a list and the items nothing answers yet.
 #[derive(Debug, Default)]
@@ -25,11 +22,7 @@ pub(super) struct Assessment {
 }
 
 impl Assessment {
-    fn of(
-        step: &str,
-        applies: impl Fn(&str) -> bool,
-        check: impl Fn(&str) -> std::result::Result<Value, String>,
-    ) -> Self {
+    fn of(step: &str, applies: impl Fn(&str) -> bool, check: impl Fn(&str) -> Finding) -> Self {
         let mut out = Self::default();
         for item in step_evidence(step) {
             let id = item["id"].as_str().unwrap_or_default();
@@ -40,7 +33,7 @@ impl Assessment {
                 Ok(reference) => out.receipts.push(
                     json!({"id":id,"rule":item["rule"],"title":item["title"],"reference":reference}),
                 ),
-                Err(detail) => out.gaps.push(Gap::new(item, detail)),
+                Err(lack) => out.gaps.push(Gap::new(item, lack)),
             }
         }
         out
@@ -49,48 +42,6 @@ impl Assessment {
     pub fn missing(&self, id: &str) -> Option<&Gap> {
         self.gaps.iter().find(|gap| gap.id == id)
     }
-}
-
-impl Gap {
-    fn new(item: &'static Value, detail: String) -> Self {
-        let cell = |name: &str| item[name].as_str().unwrap_or_default();
-        let shown = if detail.is_empty() {
-            String::new()
-        } else {
-            format!("，{}", detail.trim_end_matches('。'))
-        };
-        Self {
-            id: cell("id"),
-            title: cell("title"),
-            line: format!(
-                "[{}] {}（{}）{shown}。来源：{}。解除：{}",
-                cell("rule"),
-                cell("title"),
-                cell("id"),
-                cell("source"),
-                cell("unblocked_by")
-            ),
-            detail,
-        }
-    }
-
-    /// A gap for a reason outside the list's own check.
-    pub fn stated(step: &str, id: &str, detail: String) -> Option<Self> {
-        step_evidence(step)
-            .iter()
-            .find(|item| item["id"] == id)
-            .map(|item| Self::new(item, detail))
-    }
-}
-
-/// Every missing item in one text, so nobody discovers them one at a time.
-pub(super) fn refusal(gaps: &[Gap]) -> String {
-    let lines: Vec<String> = gaps
-        .iter()
-        .enumerate()
-        .map(|(i, gap)| format!("{}）{}", i + 1, gap.line))
-        .collect();
-    format!("缺少 {} 项凭据。{}。", gaps.len(), lines.join("；"))
 }
 
 fn list(value: &Value) -> &[Value] {
@@ -149,17 +100,13 @@ pub(super) fn needs_page(definition: &Value) -> bool {
 
 /// A trial that has to check the page cannot start without the operator's
 /// browser. Said before the run, so the retry after the fix is the only one.
-pub(super) fn page_ready(definition: &Value) -> Result<()> {
+pub(in crate::domains) fn page_ready(definition: &Value) -> Result<()> {
     if !needs_page(definition) || crate::domains::trial_toolchain::browser_env().count() == 2 {
         return Ok(());
     }
-    Err(unconfigured(
+    Err(unconfigured(Rule::E8.issue(
         "已签契约由平台页面办理，Host 没有配置核对页面用的网页源码和浏览器。请负责人设置 DEVDESK_TRIAL_WEB_ROOT 和 DEVDESK_TRIAL_BROWSER_BIN 后重试本步骤",
-    ))
-}
-
-fn unconfigured(message: impl AsRef<str>) -> Error {
-    err("configuration_required", Rule::E8.issue(message)).technical_not_applied()
+    )))
 }
 
 pub(super) fn require_trusted(status: &Value) -> Result<()> {
@@ -167,32 +114,10 @@ pub(super) fn require_trusted(status: &Value) -> Result<()> {
         return Ok(());
     }
     let detail = format!("归档的签名状态为 {}", status.as_str().unwrap_or("未知"));
-    require_complete(&Assessment {
-        receipts: Vec::new(),
-        gaps: Gap::stated("acceptance", "acceptance.trust", detail)
-            .into_iter()
-            .collect(),
-    })
-}
-
-/// E8 for a finished build. What the operator configures can be fixed and the
-/// build retried, and so can a check the trial skipped; what the delivered
-/// service never did is its defect.
-pub(super) fn require_complete(found: &Assessment) -> Result<()> {
-    if found.gaps.is_empty() {
-        return Ok(());
-    }
-    let configured = |gap: &Gap| matches!(gap.id, "acceptance.trust" | "acceptance.page");
-    let message = refusal(&found.gaps);
-    if found.gaps.iter().all(configured) {
-        return Err(unconfigured(message));
-    }
-    // The runner refuses a service that lost its state. A trial that passed
-    // without this check never ran it, which no change to the delivery cures.
-    if found.gaps.iter().all(|gap| gap.id == "acceptance.restart") {
-        return Err(err("trial_unavailable", Rule::E8.issue(message)).technical_not_applied());
-    }
-    Err(err(devdesk_core::UPSTREAM_DEFECT_CODE, Rule::E8.issue(message)).technical_not_applied())
+    let gaps: Vec<Gap> = Gap::stated("acceptance", "acceptance.trust", detail)
+        .into_iter()
+        .collect();
+    require_complete(&gaps)
 }
 
 fn writes_state(definition: &Value) -> bool {
@@ -278,7 +203,7 @@ impl Facts<'_> {
         }
     }
 
-    fn build(&self) -> std::result::Result<Value, String> {
+    fn build(&self) -> Finding {
         let (c, trial) = (self.candidate, self.trial());
         holds(
             filled(&c["build_id"])
@@ -301,7 +226,7 @@ impl Facts<'_> {
         )
     }
 
-    fn delivery_rules(&self) -> std::result::Result<Value, String> {
+    fn delivery_rules(&self) -> Finding {
         let acceptance = &self.trial()["acceptance"];
         let rows = list(&acceptance["rules"]);
         let open: Vec<&str> = super::super::handoff::acceptance::RULES
@@ -317,7 +242,7 @@ impl Facts<'_> {
         Ok(json!({"mode":acceptance["mode"],"receipt":acceptance["receipt"]}))
     }
 
-    fn public_cases(&self) -> std::result::Result<Value, String> {
+    fn public_cases(&self) -> Finding {
         let trial = self.trial();
         let (rows, cases) = (list(&trial["cases"]), list(&self.plan["cases"]));
         holds(
@@ -342,7 +267,7 @@ impl Facts<'_> {
         Ok(json!({"cases":cases.len(),"requests":requests}))
     }
 
-    fn holdout(&self) -> std::result::Result<Value, String> {
+    fn holdout(&self) -> Finding {
         let signed: Vec<&Value> = list(&self.definition["verification"]["cases"])
             .iter()
             .filter(|c| c["kind"] == "holdout")
@@ -363,6 +288,7 @@ impl Facts<'_> {
             super::quality::met(self.candidate),
             "留验没有达到已签质量政策",
         )?;
+        // The run met the policy, so a record it left out is not the delivery's.
         holds(
             rows.len() == signed.len()
                 && rows.iter().zip(&signed).all(|(row, case)| {
@@ -370,7 +296,8 @@ impl Facts<'_> {
                         && list(&row["input_sha256"]).len() >= list(&case["files"]).len()
                 }),
             "没有逐条留验的请求编号和输入摘要",
-        )?;
+        )
+        .map_err(|detail| Lack::by(Owner::Platform, detail))?;
         let mut reference = json!({"requests":rows.iter().map(|r| &r["request_id"]).collect::<Vec<_>>(),
             "quality":quality});
         let exact: Vec<Value> = rows
@@ -386,7 +313,7 @@ impl Facts<'_> {
         Ok(reference)
     }
 
-    fn answers(&self) -> std::result::Result<Value, String> {
+    fn answers(&self) -> Finding {
         let mut answered = Vec::new();
         for (row, case) in self.public() {
             let wanted = list(&case["responses"]).len();
@@ -402,7 +329,7 @@ impl Facts<'_> {
         Ok(json!({"requests":answered}))
     }
 
-    fn recognition(&self) -> std::result::Result<Value, String> {
+    fn recognition(&self) -> Finding {
         let engines: Vec<&Value> = self
             .public()
             .map(|(row, _)| row)
@@ -410,10 +337,9 @@ impl Facts<'_> {
             .flat_map(|row| list(&row["recognition"]))
             .flat_map(|fact| list(&fact["engines"]))
             .collect();
-        holds(
-            !engines.is_empty(),
-            "没有一条用例留下实际调用识别引擎的记录",
-        )?;
+        if engines.is_empty() {
+            return Err(self.never_recognized());
+        }
         let service = &self.definition["contract"]["service_schema"];
         holds(
             engines.iter().all(|engine| signed_engine(service, engine)),
@@ -429,7 +355,24 @@ impl Facts<'_> {
         )
     }
 
-    fn downloads(&self) -> std::result::Result<Value, String> {
+    /// A service that got a readable file and called no engine is at fault. When
+    /// no public case hands one over, nothing the developer does shows a call.
+    fn never_recognized(&self) -> Lack {
+        let readable = list(&self.plan["cases"]).iter().any(|case| {
+            !matches!(case["kind"].as_str(), Some("negative" | "holdout"))
+                && !list(&case["files"]).is_empty()
+        });
+        if readable {
+            "没有一条用例留下实际调用识别引擎的记录".into()
+        } else {
+            Lack::by(
+                Owner::Delegating,
+                "已签公开用例没有一条带文件的正例，研发无法留下实际调用识别引擎的记录。请补一条带文件的公开正例",
+            )
+        }
+    }
+
+    fn downloads(&self) -> Finding {
         let mut read = Vec::new();
         for (row, case) in self.public() {
             for (field, want) in signed_files(&case["expected"]) {
@@ -454,14 +397,14 @@ impl Facts<'_> {
         Ok(json!({"files":read,"first_files":self.trial()["first_files"]}))
     }
 
-    fn restart(&self) -> std::result::Result<Value, String> {
+    fn restart(&self) -> Finding {
         self.public()
             .find(|(row, _)| row["restart_verified"] == true)
             .map(|(row, _)| json!({"request_id":row["request_id"]}))
-            .ok_or_else(|| "没有重启后再次核对的记录".to_owned())
+            .ok_or_else(|| "没有重启后再次核对的记录".into())
     }
 
-    fn page(&self) -> std::result::Result<Value, String> {
+    fn page(&self) -> Finding {
         let page = &self.trial()["page"];
         holds(
             page["passed"] == true,
@@ -470,14 +413,15 @@ impl Facts<'_> {
         Ok(json!({"cases":page["cases"]}))
     }
 
-    fn check(&self, id: &str) -> std::result::Result<Value, String> {
+    fn check(&self, id: &str) -> Finding {
         match id {
             "acceptance.build" => self.build(),
             "acceptance.trust" => holds(
                 self.candidate["signature"] == "trusted",
                 "候选的发布签名不受信",
             )
-            .map(|()| json!({"signature":"trusted"})),
+            .map(|()| json!({"signature":"trusted"}))
+            .map_err(Lack::from),
             "acceptance.delivery_rules" => self.delivery_rules(),
             "acceptance.public_cases" => self.public_cases(),
             "acceptance.holdout" => self.holdout(),
@@ -505,9 +449,10 @@ pub(super) fn acceptance(definition: &Value, candidate: &Value, plan: &Value) ->
     )
 }
 
-/// What the public trial in an adopted receipt does not prove, so it has to run
-/// again here. Items a trial never answers are left to the whole list.
-pub(super) fn trial_gaps(definition: &Value, plan: &Value, trial: &Value) -> Vec<Gap> {
+/// What a public trial does not prove of the signed contract. The implementing
+/// side issues no receipt over such a gap, and a build that adopts one looks
+/// again. Items a trial never answers are left to the whole list.
+pub(in crate::domains) fn trial_gaps(definition: &Value, plan: &Value, trial: &Value) -> Vec<Gap> {
     let candidate = json!({"trial":trial});
     let mut found = acceptance(definition, &candidate, plan).gaps;
     found.retain(|gap| {
@@ -552,11 +497,11 @@ pub(super) fn handover(facts: &Handover<'_>) -> Assessment {
     let empty = Value::Null;
     let view = facts.status.as_ref().unwrap_or(&empty);
     let first = &view["first"];
-    let check = |id: &str| -> std::result::Result<Value, String> {
+    let check = |id: &str| -> Finding {
         match id {
             "handover.released" => {
                 if let Err(reason) = &facts.status {
-                    return Err(reason.clone());
+                    return Err(reason.clone().into());
                 }
                 holds(
                     filled(facts.release_id) && view["release_id"] == *facts.release_id,

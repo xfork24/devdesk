@@ -8,7 +8,7 @@ use super::*;
 use crate::domains::{handoff::acceptance::RULES, protocol::Trust};
 
 /// The delegation a delivery answers.
-pub(super) struct Delivery<'a> {
+pub(in crate::domains) struct Delivery<'a> {
     pub package: &'a Value,
     pub ticket: &'a Value,
     pub criteria: &'a Value,
@@ -16,7 +16,7 @@ pub(super) struct Delivery<'a> {
 }
 
 /// The two halves of the check, as this side runs them.
-pub(super) struct Local<'a> {
+pub(in crate::domains) struct Local<'a> {
     pub compare: &'a dyn Fn() -> Result<()>,
     pub run: &'a dyn Fn() -> Result<Value>,
     /// What an adopted public trial does not prove for the signed contract.
@@ -60,7 +60,7 @@ fn upstream(error: Error) -> Error {
 
 /// The build result of a delegated delivery and the record of how each rule
 /// was settled.
-pub(super) fn settle(
+pub(in crate::domains) fn settle(
     delivery: &Delivery<'_>,
     archive: &[u8],
     toolchain: &Value,

@@ -141,7 +141,7 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
        "services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"]}],
        "businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
     let mut proof = json!({"commit":"abc"});
-    candidate(&t, &manifest, &mut proof).unwrap();
+    candidate(&t, &manifest, &mut proof, None).unwrap();
     assert_eq!(proof["candidate"]["confirmation_id"], "h1");
     for (path, bad) in [
         ("/services/0/version", json!(2)),
@@ -151,7 +151,7 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
     ] {
         let mut changed = manifest.clone();
         *changed.pointer_mut(path).unwrap() = bad;
-        assert!(candidate(&t, &changed, &mut proof).is_err());
+        assert!(candidate(&t, &changed, &mut proof, None).is_err());
     }
 }
 
@@ -212,7 +212,7 @@ fn a_candidate_without_the_signed_materials_is_refused_before_delivery_and_the_d
         "input_schema":{"type":"object"},"output_schema":{"type":"object"}});
     let mut manifest = json!({"id":"demo","version":"1.2.3","has_ui":false,"requires":{"rpc":[]},
         "services":[service],"businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
-    let refused = candidate(&t, &manifest, &mut json!({"commit":"abc"}))
+    let refused = candidate(&t, &manifest, &mut json!({"commit":"abc"}), None)
         .unwrap_err()
         .message;
     for field in [
@@ -225,7 +225,7 @@ fn a_candidate_without_the_signed_materials_is_refused_before_delivery_and_the_d
     manifest["services"][0]["materials"] = json!(["image/png"]);
     manifest["services"][0]["min_files"] = json!(1);
     manifest["services"][0]["max_files"] = json!(200);
-    candidate(&t, &manifest, &mut json!({"commit":"abc"})).unwrap();
+    candidate(&t, &manifest, &mut json!({"commit":"abc"}), None).unwrap();
 }
 
 #[test]
@@ -256,10 +256,10 @@ fn successive_modification_delegations_are_each_accepted_against_their_own_contr
     let mut manifest = json!({"id":"demo","version":"1.0.1","has_ui":false,"requires":{"rpc":[]},
         "services":[{"id":"demo.delivery","version":1,"handler":"demo.work","modes":["none"],"max_files":200}],
         "businesses":[{"id":"x","entry":null,"services":[{"id":"demo.delivery","version":1}]}]});
-    candidate(&first, &manifest, &mut json!({"commit":"c1"})).unwrap();
-    assert!(candidate(&second, &manifest, &mut json!({"commit":"c1"})).is_err());
+    candidate(&first, &manifest, &mut json!({"commit":"c1"}), None).unwrap();
+    assert!(candidate(&second, &manifest, &mut json!({"commit":"c1"}), None).is_err());
     manifest["services"][0]["max_files"] = json!(300);
-    candidate(&second, &manifest, &mut json!({"commit":"c2"})).unwrap();
+    candidate(&second, &manifest, &mut json!({"commit":"c2"}), None).unwrap();
 }
 
 /// The delegating side's analysis of why the last revision stopped reaches the

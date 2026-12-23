@@ -137,15 +137,19 @@ pub(super) fn refusals(ticket: &Value, manifest: &Value) -> Result<Vec<String>> 
         .collect())
 }
 
-/// What a receipt states for a candidate that was compared with `ticket` and
-/// passed its public cases: every delivery rule, and whether these criteria use
-/// it. The quality policy judges the hold-out run of the delegating side and is
-/// no delivery rule, so it is not listed.
-pub(super) fn passed_rules(ticket: &Value, manifest: &Value) -> Result<Value> {
+/// Compares a candidate with its criteria once and states, for a receipt, every
+/// delivery rule and whether these criteria use it. The quality policy judges
+/// the hold-out run of the delegating side and is no delivery rule, so it is
+/// not listed.
+pub(super) fn compare(ticket: &Value, manifest: &Value) -> Result<Value> {
     let want = criteria(ticket)?;
+    let refused = refusals(ticket, manifest)?;
     require(
-        differences(want, manifest).is_empty(),
-        "候选没有通过全部交付规则，不能出具验收回执",
+        refused.is_empty(),
+        format!(
+            "候选与委托契约的验收标准不符（差异项：{}）。按 facts.acceptance_criteria 逐项修正",
+            refused.join("、")
+        ),
     )?;
     let applies = |rule: &str| match rule {
         "R8" => want["first_package"].is_object(),
@@ -168,7 +172,15 @@ pub(in crate::domains) const RULES: [&str; 11] = [
     "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11",
 ];
 
+#[cfg(test)]
+thread_local! {
+    /// How often a candidate was compared with its criteria on this thread.
+    pub(in crate::domains) static COMPARED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 fn differences(want: &Value, manifest: &Value) -> Vec<String> {
+    #[cfg(test)]
+    COMPARED.with(|count| count.set(count.get() + 1));
     let service_want = &want["service"];
     let declared =
         |s: &Value| s["id"] == service_want["id"] && s["version"] == service_want["version"];
@@ -433,7 +445,7 @@ mod tests {
             serde_json::from_str(include_str!("../package_acceptance_cases.json")).unwrap();
         let accepted = cases.iter().find(|c| c["accept"] == true).unwrap();
         let ticket = json!({"source_basis":{"acceptance_criteria":accepted["criteria"]}});
-        let rules = passed_rules(&ticket, &accepted["manifest"]).unwrap();
+        let rules = compare(&ticket, &accepted["manifest"]).unwrap();
         assert_eq!(rules.as_array().unwrap().len(), RULES.len());
         for (row, rule) in rules.as_array().unwrap().iter().zip(RULES) {
             assert_eq!(row["rule"], rule);
@@ -442,10 +454,7 @@ mod tests {
         let mut policed = ticket.clone();
         policed["source_basis"]["acceptance_criteria"]["quality_policy"] =
             json!({"min_samples":3,"min_field_accuracy":0.9,"max_unflagged_errors":0});
-        assert_eq!(
-            passed_rules(&policed, &accepted["manifest"]).unwrap(),
-            rules
-        );
+        assert_eq!(compare(&policed, &accepted["manifest"]).unwrap(), rules);
         let mut manifest = accepted["manifest"].clone();
         manifest["id"] = json!("another");
         assert!(
@@ -453,7 +462,7 @@ mod tests {
                 .unwrap()
                 .contains(&"[R1] domain_id".to_owned())
         );
-        assert!(passed_rules(&ticket, &manifest).is_err());
+        assert!(compare(&ticket, &manifest).is_err());
         for (field, rule) in [
             ("service.modes", "R3"),
             ("service.output_schema", "R5"),

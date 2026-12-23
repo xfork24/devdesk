@@ -7,6 +7,7 @@ use super::*;
 use crate::workspace::Workspace;
 use devdesk_domain::MaterialRef;
 use protocol::Trust;
+use std::cell::Cell;
 
 const CANDIDATE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const TREE: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
@@ -93,8 +94,7 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
     assert!(keep(&json!({}), &content, &toolchain).is_err());
     assert_eq!(find(&proof, &delivered)["status"], "absent");
     keep(&result, &content, &toolchain).unwrap();
-    // A second check of the same package keeps the first receipt and needs no trial.
-    keep(&json!({}), &content, &toolchain).unwrap();
+    // A second check of the same package finds the receipt and needs no trial.
     let kept = |content: &str| {
         handoff::receipt::kept_result(&target, &ticket, &tree, content, &toolchain).unwrap()
     };
@@ -148,4 +148,219 @@ fn a_passed_candidate_receipt_is_adopted_by_the_delegating_project() {
                 .contains(why)
         );
     }
+}
+
+/// What the runner replies for the stored cases of `criteria`.
+fn reply(criteria: &Value, recognized: bool, restarted: bool) -> Value {
+    let rows: Vec<Value> = criteria["verification"]["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, case)| {
+            let mut row = json!({"kind":case["kind"],"passed":true,"status":"completed",
+                "digest":CANDIDATE,"request_id":format!("r{i}"),"operations":["service.submit","service.get"]});
+            if recognized {
+                row["recognition"] = json!([{"operation":"recognize",
+                    "engines":[{"engine":"local_model","extension":"ocr.local/1"}]}]);
+            }
+            row
+        })
+        .collect();
+    let mut trial = json!({"kind":"service","archive_sha256":CANDIDATE,"digest":CANDIDATE,
+        "passed":true,"cases":rows});
+    if restarted {
+        trial["cases"][0]["restart_verified"] = json!(true);
+    }
+    json!({"ok":true,"result":{"archive_sha256":CANDIDATE,"domain":{"id":"demo","version":"1.0.0"},"trial":trial}})
+}
+
+/// A signed delegation of a service that recognizes files and keeps state, and
+/// a package manifest that meets it.
+fn delegation(destination: &str) -> (Value, Value) {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("package_acceptance_cases.json")).unwrap();
+    let case = cases.iter().find(|c| c["accept"] == true).unwrap();
+    let (mut criteria, mut contract, mut manifest) = (
+        case["criteria"].clone(),
+        case["signed_contract"].clone(),
+        case["manifest"].clone(),
+    );
+    let operations = json!({"keep":{"kind":"command","target":"domain.entity.put",
+        "effect":"state_put","fixed":{"type_ref":"demo.item:1"}}});
+    for service in [
+        &mut criteria["service"],
+        &mut contract["service_schema"],
+        &mut manifest["services"][0],
+    ] {
+        service["materials"] = json!(["recognize"]);
+        service["operations"] = operations.clone();
+    }
+    let file = json!([{"name":"a.png","sha256":TREE}]);
+    criteria["verification"] = json!({"kind":"service","service":"demo.report","version":1,
+        "business_id":"daily","cases":[
+            {"kind":"positive","input":{"a":"1","b":1},"files":file,"expected":{}},
+            {"kind":"regression","input":{"a":"2","b":2},"files":file,"expected":{}}]});
+    let ticket = json!({"id":"d".repeat(64),"request":{"destination":destination,"revision":1},
+        "source_basis":{"confirmation_id":"signed","digest":"d","contract":contract,
+            "acceptance_criteria":criteria}});
+    (ticket, manifest)
+}
+
+/// The implementing side's check of the cases with a runner that replies `reply`.
+fn check(
+    ticket: &Value,
+    kept: Option<Value>,
+    reply: &dyn Fn() -> Value,
+) -> devdesk_domain::Result<handoff::candidate::Tried> {
+    let criteria = &ticket["source_basis"]["acceptance_criteria"];
+    let signed = handoff::candidate::signed(ticket, criteria);
+    handoff::candidate::settle(
+        kept,
+        &handoff::candidate::Local {
+            run: &|| Ok(reply()),
+            gaps: &|trial| release::evidence::trial_gaps(&signed, &criteria["verification"], trial),
+        },
+    )
+}
+
+/// N5: the receipt was issued on passed cases alone. The missing restart check
+/// then surfaced in the delegating side's build, which ran the cases again.
+#[test]
+fn a_checkpoint_without_its_restart_check_is_refused_on_the_developers_side() {
+    let (ticket, _) = delegation("software");
+    let criteria = &ticket["source_basis"]["acceptance_criteria"];
+    let skipped = check(&ticket, None, &|| reply(criteria, true, false)).unwrap_err();
+    assert!(skipped.message.starts_with("[E11]"), "{}", skipped.message);
+    assert!(skipped.message.contains("acceptance.restart"));
+    // The runner skipped it: the step is retried, nobody changes the code.
+    assert_eq!(skipped.code, "trial_unavailable");
+    assert!(skipped.execution_failure.is_some());
+
+    let canned = check(&ticket, None, &|| reply(criteria, false, false)).unwrap_err();
+    assert_eq!(canned.code, "invalid_params");
+    assert!(canned.message.contains("acceptance.recognition"));
+    assert!(canned.message.contains("acceptance.restart"), "all at once");
+
+    let sound = check(&ticket, None, &|| reply(criteria, true, true)).unwrap();
+    assert!(sound.ran);
+    // A receipt an earlier Host issued without the evidence is not relied on.
+    let old = reply(criteria, true, false)["result"].clone();
+    assert!(
+        check(&ticket, Some(old), &|| reply(criteria, true, true))
+            .unwrap()
+            .ran
+    );
+    assert!(
+        !check(&ticket, Some(sound.result), &|| unreachable!())
+            .unwrap()
+            .ran
+    );
+}
+
+/// Standard 2: from the implementation checkpoint to a finished build, through a
+/// second check before publishing, the delivered build and a retried and a
+/// repeated onboarding build, every check runs exactly once.
+#[test]
+fn a_fault_free_delivery_runs_each_check_once() {
+    let root = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let (delegating, implementing) = (create(&w, "接入"), create(&w, "研发"));
+    let source = w.project_engine(Some(&delegating)).unwrap();
+    let target = w.project_engine(Some(&implementing)).unwrap();
+    let (ticket, manifest) = delegation(&implementing);
+    let criteria = ticket["source_basis"]["acceptance_criteria"].clone();
+    let toolchain = trial_toolchain::current().unwrap();
+    let (cases, compared_here, holdouts) = (Cell::new(0), Cell::new(0), Cell::new(0));
+    let compared = || handoff::acceptance::COMPARED.with(Cell::get) + compared_here.get();
+    let before = compared();
+    let archive = |commit: &str| {
+        let manifest = json!({"id":"demo","source":{"commit":commit}}).to_string();
+        handoff::content::package(&[(handoff::content::MANIFEST, &manifest)])
+    };
+    let tree = json!(TREE);
+    let captured = root.path().join("nothing-captured");
+
+    // The candidate check, at the checkpoint and again before publishing.
+    let candidate = archive("candidate");
+    let content = handoff::content::digest(&candidate).unwrap();
+    let mut proof = json!({"commit":"c"});
+    let rules = handoff::contract::candidate(&ticket, &manifest, &mut proof, None).unwrap();
+    for _ in 0..2 {
+        let kept =
+            handoff::receipt::kept_result(&target, &ticket, &tree, &content, &toolchain).unwrap();
+        let tried = check(&ticket, kept, &|| {
+            cases.set(cases.get() + 1);
+            reply(&criteria, true, true)
+        })
+        .unwrap();
+        if tried.ran {
+            let checked = handoff::receipt::Checked {
+                source_tree: &tree,
+                content: &content,
+                rules: rules.clone(),
+                result: &tried.result,
+                captured: &captured,
+                toolchain: &toolchain,
+            };
+            handoff::receipt::keep(&target, &ticket, &checked).unwrap();
+        }
+    }
+
+    // The delivery is built from the merged commit of the same tree.
+    let delivered = archive("merged");
+    let mut package =
+        json!({"source_manifest_digest":TREE,"archive_sha256":MaterialRef::digest(&delivered)});
+    let settled = handoff::receipt::settled_rules(&target, &ticket, &package, &delivered).unwrap();
+    assert_eq!(settled.as_ref(), Some(&rules));
+    handoff::contract::candidate(&ticket, &manifest, &mut proof, settled).unwrap();
+    package["acceptance_receipt"] =
+        handoff::receipt::find(&target, &ticket, &package, &delivered).unwrap();
+
+    // The delegating side builds, fails for an outside reason, retries, and is
+    // sent back once more with the same content.
+    let mut definition = handoff::candidate::signed(&ticket, &criteria);
+    definition["verification"]["cases"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"holdout","input":{"a":"3","b":3},"expected":{}}));
+    for _ in 0..3 {
+        let (_, record) = release::delivered::settle(
+            &release::delivered::Delivery {
+                package: &package,
+                ticket: &ticket,
+                criteria: &criteria,
+                trust: Trust::Internal,
+            },
+            &delivered,
+            &toolchain,
+            &release::delivered::Local {
+                compare: &|| {
+                    compared_here.set(compared_here.get() + 1);
+                    Ok(())
+                },
+                run: &|| {
+                    cases.set(cases.get() + 1);
+                    Ok(reply(&criteria, true, true)["result"].clone())
+                },
+                gaps: &|trial| {
+                    release::evidence::trial_gaps(&definition, &criteria["verification"], trial)
+                },
+                materialize: &|_| Ok(()),
+            },
+        )
+        .unwrap();
+        assert_eq!(record["mode"], "adopted");
+        let sealed = release::kept_holdout::identity(&delivered, &definition, &toolchain).unwrap();
+        release::kept_holdout::settle(&source, &sealed, || {
+            holdouts.set(holdouts.get() + 1);
+            Ok((json!({"passed":true,"cases":1}), None))
+        })
+        .unwrap();
+    }
+    assert_eq!(
+        (cases.get(), compared() - before, holdouts.get()),
+        (1, 1, 1),
+        "public cases, contract comparison, hold-out"
+    );
 }

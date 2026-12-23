@@ -409,8 +409,8 @@
       "field": "candidate.evidence",
       "reason": "已签契约需要的试装凭据有缺项",
       "owner": "接入 build",
-      "fix": "按拒绝信息列出的缺项处理：平台配置由负责人补好后重试 build，服务没有做到的由主管退回 implement",
-      "checked_by": "release/evidence.rs、release/dispatch.rs"
+      "fix": "按每个缺项写明的责任方处理。平台的由负责人补好配置或直接重试 build，研发交付的由主管退回 implement，委托方的退回 outline 补公开用例。同时有几方时，研发交付的先退回，平台的不算交付缺陷",
+      "checked_by": "release/gaps.rs、release/evidence.rs、release/dispatch.rs"
     },
     {
       "id": "E9",
@@ -431,6 +431,16 @@
       "owner": "接入 acceptance",
       "fix": "receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交",
       "checked_by": "release/evidence.rs"
+    },
+    {
+      "id": "E11",
+      "group": "evidence",
+      "title": "检查点凭据齐全",
+      "field": "acceptance_report.public_tests",
+      "reason": "公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录",
+      "owner": "研发 implementation",
+      "fix": "识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码",
+      "checked_by": "handoff/candidate.rs、release/gaps.rs"
     }
   ],
   "platform_operations": {
@@ -627,6 +637,7 @@
         "title": "构建与签署绑定",
         "when": "always",
         "applies": "全部候选",
+        "owner": "platform",
         "field": "candidate.build_id、archive、sample、trial.definition_sha256",
         "source": "build 封存的候选和试装记录",
         "unblocked_by": "按当前 H1 和当前交付重新执行 build"
@@ -637,6 +648,7 @@
         "title": "发布签名受信",
         "when": "service",
         "applies": "服务交付",
+        "owner": "platform",
         "field": "candidate.signature",
         "source": "Host 的发布签名配置",
         "unblocked_by": "负责人配置受信发布签名后重试或重新执行 build"
@@ -647,6 +659,7 @@
         "title": "交付规则结论",
         "when": "delegated",
         "applies": "委托研发的交付",
+        "owner": "platform",
         "field": "candidate.trial.acceptance.rules",
         "source": "研发侧 Host 回执，回执没有覆盖的由 build 补验",
         "unblocked_by": "重新执行 build"
@@ -657,6 +670,7 @@
         "title": "公开用例",
         "when": "always",
         "applies": "全部候选",
+        "owner": "platform",
         "field": "candidate.trial.cases",
         "source": "build 采信的回执或本次隔离试装",
         "unblocked_by": "重新执行 build"
@@ -667,6 +681,7 @@
         "title": "留验达到质量政策",
         "when": "holdout",
         "applies": "已签用例含留验",
+        "owner": "delivery",
         "field": "candidate.holdout_cases",
         "source": "build 用保密材料独立运行的留验",
         "unblocked_by": "修复委托交付后，新一次 build 的留验达标"
@@ -677,6 +692,7 @@
         "title": "交互作答",
         "when": "answers",
         "applies": "公开用例写有答复",
+        "owner": "platform",
         "field": "candidate.trial.cases[].operations",
         "source": "隔离试装按已签答复实际作答",
         "unblocked_by": "重新执行 build"
@@ -687,6 +703,7 @@
         "title": "识别引擎",
         "when": "uncertain",
         "applies": "服务获准使用结果不确定的平台操作",
+        "owner": "delivery",
         "field": "candidate.trial.cases[].recognition",
         "source": "隔离试装记录的实际引擎和模型",
         "unblocked_by": "交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build"
@@ -697,6 +714,7 @@
         "title": "文件下载核对",
         "when": "files",
         "applies": "已签预期含文件",
+        "owner": "platform",
         "field": "candidate.trial.cases[].operations、workbooks",
         "source": "隔离试装实际下载并按签署核对的文件",
         "unblocked_by": "重新执行 build"
@@ -707,6 +725,7 @@
         "title": "重启后状态",
         "when": "state_writes",
         "applies": "服务声明跨请求写入，且已签用例能在正例之后再次办理",
+        "owner": "platform",
         "field": "candidate.trial.cases[].restart_verified",
         "source": "隔离试装在正例之后重启 Host 并核对",
         "unblocked_by": "重新执行 build"
@@ -717,6 +736,7 @@
         "title": "统一页面",
         "when": "page",
         "applies": "由平台页面办理的服务",
+        "owner": "platform",
         "field": "candidate.trial.page",
         "source": "隔离试装用真实浏览器核对的平台页面",
         "unblocked_by": "负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build"
@@ -729,6 +749,7 @@
         "title": "发布已交接",
         "when": "always",
         "applies": "全部发布",
+        "owner": "platform",
         "field": "service_status.state、release_id",
         "source": "平台的发布记录",
         "unblocked_by": "同一发布的状态到达 handed_over"
@@ -739,6 +760,7 @@
         "title": "首单办结并取回结果",
         "when": "always",
         "applies": "全部发布",
+        "owner": "pilot",
         "field": "service_status.first",
         "source": "试点人员在投产项目办理的约定首单",
         "unblocked_by": "试点人员提交约定首单并取回结果"
@@ -749,6 +771,7 @@
         "title": "首单文件取件",
         "when": "files",
         "applies": "已签首单含文件",
+        "owner": "pilot",
         "field": "service_status.first.downloads",
         "source": "试点人员下载正式文件时的平台回执",
         "unblocked_by": "试点人员下载首单的全部正式文件"
@@ -759,6 +782,7 @@
         "title": "正式目录发现",
         "when": "service",
         "applies": "服务交付",
+        "owner": "pilot",
         "field": "service_status.discovery",
         "source": "原试点账号查询正式服务目录时的平台回执",
         "unblocked_by": "原试点账号从正式服务目录重新发现本版本"
@@ -769,6 +793,7 @@
         "title": "已签 H2",
         "when": "service",
         "applies": "服务交付",
+        "owner": "delegating",
         "field": "service_status.acceptance",
         "source": "绑定同一构建、归档和试装的 H2 签署",
         "unblocked_by": "H2 签署仍然有效且与发布版本一致。已撤回的须重新验收"

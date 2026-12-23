@@ -1031,12 +1031,6 @@ pub(super) fn judged(error: &Error) -> bool {
     error.context.iter().any(|c| c.operation == "trial")
 }
 
-/// A build whose hold-out missed the policy is not a candidate, so it is kept
-/// apart from the `build:` receipts a decision or a recovery reads.
-fn missed_key(request: &PlatformToolRequest) -> String {
-    format!("missed:{}:{}", request.instance_id, request.execution_id)
-}
-
 /// E3 as a defect of the delivery: the manager sends the implementing step back
 /// for a repair delegation instead of retrying the build.
 fn missed_holdout(candidate: &Value) -> Error {
@@ -1045,6 +1039,28 @@ fn missed_holdout(candidate: &Value) -> Error {
         super::quality::refusal(candidate),
     )
     .technical_not_applied()
+}
+
+/// Everything a finished build still lacks, in one answer. A missed hold-out
+/// goes back to the implementing side together with whatever else is missing,
+/// each item with who ends it. `listed` is false for a plan without an evidence
+/// list, which is judged by its hold-out alone.
+fn require_ready(candidate: &Value, gaps: &[super::evidence::Gap], listed: bool) -> Result<()> {
+    let missed = !super::quality::met(candidate);
+    let others: Vec<_> = gaps
+        .iter()
+        .filter(|gap| listed && !(missed && gap.id == "acceptance.holdout"))
+        .cloned()
+        .collect();
+    let rest = super::evidence::require_complete(&others);
+    if !missed {
+        return rest;
+    }
+    let mut refused = missed_holdout(candidate);
+    if let Err(other) = rest {
+        refused.message = format!("{}同一次构建还有：{}", refused.message, other.message);
+    }
+    Err(refused)
 }
 
 pub(super) fn prepare(
@@ -1091,16 +1107,6 @@ pub(super) fn prepare(
         super::super::handoff::require_current(engine, run_id, &record.value["implementation"])?;
         check_trial(engine, &record.value, &definition)?;
         return Ok(record.value);
-    }
-    let candidate_of = |value: &Value| {
-        value["requirements"] == proof && value["implementation"] == p["implementation"]
-    };
-    // The same delivery missed its hold-out before: nothing it is judged by
-    // changed, so the answer is the recorded one.
-    if let Some(missed) = engine.store.extension_state_get(NS, &missed_key(request))?
-        && candidate_of(&missed.value)
-    {
-        return Err(missed_holdout(&missed.value));
     }
     let baseline = fingerprint(workspace, domain, title)?;
     require(
@@ -1200,6 +1206,18 @@ pub(super) fn prepare(
     // The trial submits each case's files: read them from the sealed materials.
     effective["verification"] =
         super::case_files::resolve(engine, project, &effective["verification"])?;
+    let toolchain = crate::domains::trial_toolchain::current()?;
+    let sealed = super::kept_holdout::identity(&bytes, &signed, &toolchain)?;
+    // The same delivery missed its hold-out before: nothing it is judged by
+    // changed, so the answer is the recorded one.
+    let missed_key = super::kept_holdout::missed_key(run_id, &sealed);
+    if let Some(missed) = engine.store.extension_state_get(NS, &missed_key)?
+        && missed.value["requirements"] == proof
+        && missed.value["implementation"] == p["implementation"]
+    {
+        let gaps = assess(engine, &missed.value, &definition)?.gaps;
+        require_ready(&missed.value, &gaps, judged_here)?;
+    }
     let mut signed = signed;
     signed["verification"] = super::case_files::resolve(engine, project, &signed["verification"])?;
     let plan_run = &effective["verification"];
@@ -1227,7 +1245,7 @@ pub(super) fn prepare(
                     trust: super::delegated_trust(engine, request)?,
                 },
                 &bytes,
-                &crate::domains::trial_toolchain::current()?,
+                &toolchain,
                 &super::delivered::Local {
                     compare: &compare,
                     run: &run,
@@ -1245,7 +1263,11 @@ pub(super) fn prepare(
     // may go live; a miss goes back as a repair with a scenario. The run
     // captures no products: the main trial owns that directory.
     let holdout = delegated_criteria
-        .map(|_| super::quality::holdout_run(&signed, |only| trial(&archive, only, false)))
+        .map(|_| {
+            super::kept_holdout::settle(engine, &sealed, || {
+                super::quality::holdout_run(&signed, |only| trial(&archive, only, false))
+            })
+        })
         .transpose()?;
     require(
         build["archive_sha256"] == MaterialRef::digest(&bytes) && build["domain"]["id"] == domain,
@@ -1339,7 +1361,7 @@ pub(super) fn prepare(
     }
     if let Some((mut outcome, scenario)) = holdout {
         if let Some(scenario) = scenario {
-            let number = super::addenda::record(engine, run_id, &proof, &key, scenario)?;
+            let number = super::addenda::record(engine, run_id, &proof, &sealed, scenario)?;
             outcome["addendum"] = json!(number);
         }
         prepared["holdout_cases"] = outcome;
@@ -1351,12 +1373,9 @@ pub(super) fn prepare(
         // answers a retry without another run.
         engine
             .store
-            .extension_state_put(NS, &missed_key(request), None, &prepared)?;
-        return Err(missed_holdout(&prepared));
+            .extension_state_put(NS, &missed_key, None, &prepared)?;
     }
-    if judged_here {
-        super::evidence::require_complete(&found)?;
-    }
+    require_ready(&prepared, &found.gaps, judged_here)?;
     // What the implementing side's product role left open can only be settled
     // here, so the examiner has to answer it.
     let mut open = super::evidence::open_items(&definition, plan_run);
@@ -1611,5 +1630,39 @@ mod acceptance_tests {
         // build gives the same answer.
         assert_eq!(error.code, devdesk_core::UPSTREAM_DEFECT_CODE);
         assert!(error.message.starts_with("[E3]") && error.message.contains("附录第 2 条"));
+    }
+
+    /// N6: the build knew about the other gap and reported the hold-out alone, so
+    /// the second one surfaced only after the repair.
+    #[test]
+    fn a_missed_holdout_is_reported_with_the_other_gaps() {
+        let missed = json!({"plan":{"cases":[{"kind":"holdout"}]},"acceptance_criteria":{},
+            "holdout_cases":{"passed":false,"cases":1,"addendum":2}});
+        let gaps: Vec<_> = [
+            "acceptance.holdout",
+            "acceptance.recognition",
+            "acceptance.page",
+        ]
+        .into_iter()
+        .filter_map(|id| super::super::evidence::Gap::stated("acceptance", id, String::new()))
+        .collect();
+        let error = require_ready(&missed, &gaps, true).unwrap_err();
+        assert_eq!(error.code, devdesk_core::UPSTREAM_DEFECT_CODE);
+        assert!(error.message.starts_with("[E3]") && error.message.contains("附录第 2 条"));
+        assert!(error.message.contains("缺少 2 项凭据"), "{}", error.message);
+        assert!(!error.message.contains("acceptance.holdout"), "said once");
+        for owner in ["责任方：研发交付", "责任方：平台"] {
+            assert!(error.message.contains(owner), "{owner}");
+        }
+        // An older plan has no evidence list and is judged by its hold-out alone.
+        let older = require_ready(&missed, &gaps, false).unwrap_err();
+        assert_eq!(older.message, missed_holdout(&missed).message);
+        let mut met = missed.clone();
+        met["holdout_cases"]["passed"] = json!(true);
+        assert!(
+            require_ready(&met, &gaps[2..], true).unwrap_err().code == "configuration_required"
+        );
+        require_ready(&met, &gaps, false).unwrap();
+        require_ready(&met, &[], true).unwrap();
     }
 }

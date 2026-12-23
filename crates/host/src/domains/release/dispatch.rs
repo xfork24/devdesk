@@ -42,7 +42,7 @@ impl Held {
         };
         json!({"block":{"kind":"dispatch_evidence","code":"dispatch_evidence_missing",
                 "human_required":human,"guidance":guidance},
-            "missing":self.gaps.iter().map(|gap| json!({"id":gap.id,"detail":gap.detail})).collect::<Vec<_>>()})
+            "missing":self.gaps.iter().map(|gap| json!({"id":gap.id,"detail":gap.detail,"owner":gap.owner.id()})).collect::<Vec<_>>()})
     }
 }
 
