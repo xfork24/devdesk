@@ -703,6 +703,7 @@ pub(super) fn offer(
         .unwrap_or(Value::Null);
     verify_definition_offer(&input, &request.arguments, &id, &def)?;
     authorize_offer(&grant, &def, &request.arguments)?;
+    super::sealed::keep(&def, &request.arguments["data"])?;
     let value = signed_requirements_input(engine, run, &execution.id)?;
     require(
         value["authorization_digest"] == configuration_hash(&grant),
