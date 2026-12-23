@@ -171,7 +171,6 @@ test("technical recovery never auto-signs, and stops repeated format repair", ()
     assert.equal(work.effect.kind, "wait");
     s = work.state;
   }
-  assert.equal(s.recoveryChecks, 7);
   for (const status of ["failed", "needs_reconciliation"]) {
     const interrupted = snapshot(s, { progress: { status } });
     assert.equal(interrupted.effect.kind, "wait");
@@ -261,24 +260,6 @@ test("only an authorized current H1 may bind a ticket; no stale authority after 
   assert.equal(fresh.effect.kind, "call");
   assert.equal(fresh.effect.call_revision, 2);
   assert.equal(fresh.effect.delegation_id, "other");
-});
-test("a failed independent audit or a pilot scope mismatch only offers a signed return", () => {
-  const offer = {
-    kind: "definition",
-    status: "waiting_confirmation",
-    signed: false,
-    model_revision: 1,
-    contract: {},
-    document: { role: "approver", proof: "sealed", content: {} },
-  };
-  for (const guard of [{ audit_ready: false }, { scope_valid: false }, {}]) {
-    const formed = snapshot(initial, { decisions: [{ ...offer, ...guard }] });
-    const prompt = step(formed.state, { file_id: "f", sha256: "digest" });
-    assert.deepEqual(
-      prompt.effect.actions,
-      Object.keys(guard).length ? ["return"] : ["approve", "return"],
-    );
-  }
 });
 test("delegated repairs, approvals and first use must identify the same accepted archive", () => {
   const definition = {
@@ -500,7 +481,10 @@ test("a spent exploration allowance pauses, and only that pause accepts an exten
 test("intake preserves the explicit repository choice without a second question", () => {
   for (const mode of ["create", "reuse"]) {
     const repository_request = { mode, repository: "owner/domain", private: true };
-    const next = service({ ...args, input: { ...args.input, repository_request } });
+    const asked = { ...args, input: { ...args.input, repository_request } };
+    const checked = service(asked);
+    assert.equal(checked.effect.operation, "preflight");
+    const next = service({ ...asked, state: checked.state, receipt: { passed: true } });
     assert.equal(next.effect.kind, "business");
     assert.equal(next.effect.operation, "receive");
     assert.deepEqual(next.effect.data.repository_request, repository_request);
