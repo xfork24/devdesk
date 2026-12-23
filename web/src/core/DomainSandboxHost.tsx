@@ -23,6 +23,7 @@ import {
   type SandboxState,
 } from "../sdk/sandbox-runtime";
 import { SidebarControls } from "../sdk/domain-sidebar";
+import { sharedLink } from "../sdk/shared-pages";
 import { readSidebarMenu, type SidebarMenu } from "../sdk/sidebar-model";
 import { ExtensionNavigation } from "../sdk/workbench-layout";
 import { confirmServiceHistoryDelete, message, rpc } from "./workbench-domain";
@@ -594,7 +595,10 @@ export function DomainSandboxHost({
             return;
           }
           const query = new URLSearchParams(data.href);
-          const view = query.get("view") || contribution;
+          // An older catalog link names no view; going to the shared page directly
+          // keeps the page it was clicked on in the history.
+          const moved = sharedLink(query);
+          const view = moved?.view ?? (query.get("view") || contribution);
           const current = navigation.current;
           const domainPage = current.allowedViews.includes(view);
           if (!domainPage && !coreViews.has(view)) return;
@@ -603,20 +607,27 @@ export function DomainSandboxHost({
             (domainPage ? current.shell.project : undefined);
           for (const key of ["domain", "view", "project_id", "asset_token"])
             query.delete(key);
-          const params = routeParams(
-            Object.fromEntries(query),
-            false,
-          ) as Record<string, string>;
+          const params =
+            moved?.params ??
+            (routeParams(Object.fromEntries(query), false) as Record<
+              string,
+              string
+            >);
           void permittedProject(project ?? "").then((ok) => {
             if (!ok || lifetime.signal.aborted) return;
             if (!newTab) {
-              navigation.current.shell.navigate({ view, project, params });
+              navigation.current.shell.navigate({
+                view,
+                // A shared page carries the project in its own parameter.
+                project: moved ? undefined : project,
+                params,
+              });
               return;
             }
             if (!navigator.userActivation.isActive) return;
             const url = new URLSearchParams({ ...params, view });
             if (domainPage) url.set("domain", domain);
-            if (project) url.set("project_id", project);
+            if (project && !moved) url.set("project_id", project);
             window.open(`/?${url}`, "_blank", "noopener,noreferrer");
           });
         } else if (type === "route") {

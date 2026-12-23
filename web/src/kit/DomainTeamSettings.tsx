@@ -13,6 +13,28 @@ const modes: Record<string, string> = {
 };
 const identity = (ref: string) => ref.replace(/:\d+$/, "");
 
+// The catalog lists the newest revision of each definition. A saved selection
+// may name an older one, which is read by its exact reference.
+async function withPinned(
+  request: ReturnType<typeof useDomain>["request"],
+  projectId: string,
+  listed: Row[],
+  refs: unknown[],
+  signal: AbortSignal,
+): Promise<Row[]> {
+  const known = new Set(listed.map((row) => row.id));
+  const missing = [...new Set(refs)].filter(
+    (ref): ref is string => typeof ref === "string" && !known.has(ref),
+  );
+  if (!missing.length) return listed;
+  const result = await request(
+    "query.configuration_records",
+    { refs: missing, project_id: projectId, local: true },
+    { signal },
+  );
+  return [...listed, ...result.records];
+}
+
 // Keep the selected standard and its permissions. A package grants write access
 // explicitly, and only a saved project selection is used to launch new work.
 export function DomainTeamSettings({
@@ -60,19 +82,53 @@ export function DomainTeamSettings({
               loadCatalog(request, project.id, false, type, false, c.signal),
             ),
           );
+          const boundIds: string[] = Object.values(
+            current.role_agent_bindings ?? {},
+          );
+          const allAgents = await withPinned(
+            request,
+            project.id,
+            agentRecords,
+            boundIds,
+            c.signal,
+          );
           if (!c.signal.aborted) {
-            setAgents(agentRecords);
+            setAgents(allAgents);
             setRoles(roleRecords);
           }
-          const runtimeRecords = await Promise.all(
+          const [capabilities, models, harnesses] = await Promise.all(
             ["capability", "model", "harness"].map((type) =>
               loadCatalog(request, project.id, false, type, false, c.signal),
             ),
           );
+          const allCapabilities = await withPinned(
+            request,
+            project.id,
+            capabilities,
+            allAgents
+              .filter((agent) => boundIds.includes(agent.id))
+              .map((agent) => agent.capability_ref),
+            c.signal,
+          );
+          const used = [
+            ...allCapabilities.filter((row) =>
+              allAgents.some(
+                (agent) =>
+                  boundIds.includes(agent.id) &&
+                  agent.capability_ref === row.id,
+              ),
+            ),
+            ...Object.values<Row>(current.role_runtime_bindings ?? {}),
+          ];
+          const allRuntimes = await withPinned(
+            request,
+            project.id,
+            [...allCapabilities, ...models, ...harnesses],
+            used.flatMap((row) => [row.model_ref, row.harness_ref]),
+            c.signal,
+          );
           if (!c.signal.aborted)
-            setRuntimes(
-              new Map(runtimeRecords.flat().map((row) => [row.id, row])),
-            );
+            setRuntimes(new Map(allRuntimes.map((row) => [row.id, row])));
         }
       } catch (e) {
         if (!c.signal.aborted) setError(String(e));

@@ -140,7 +140,7 @@ useEffect(() => {
 
 ## 3. 正确接入 `@devdesk/web-kit` 共享工作台标签页
 
-推荐业务侧栏上半部分放自己的核心业务页，下半部分提供平台通用工作台标签页：**「角色讨论」「流程与规范」「角色与代理」「基础组件」「历史记录」「设置」**。
+业务侧栏放自己的核心业务页和项目设置。**角色讨论、流程与规范、角色与代理、基础组件、历史记录**由工作台外层统一提供，并按来源标记各包的条目；使用 `workbench` 声明的包仍要在 `pages` 中列出它们（讨论页和流程详情依赖声明与权限），导航不再显示。自带导航的包可用 `@devdesk/web-sdk` 的 `sharedDestination` 把旧链接指向外层页面，并用 `SHARED_TABS` 隐藏这五项。
 
 > **重要避坑（Kit 组件 Props 与 Scope）**：
 > `@devdesk/web-kit` 中的 `RoleConversation`、`ConfigurationPage`、`AgentCatalog`、`CallHistory` **不能直接传入 `useDomain().project`**（那只是 `{ id, select }`）。它们要求：

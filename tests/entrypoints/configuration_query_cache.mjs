@@ -465,3 +465,94 @@ test("domain storage paths do not replace the workspace dataset identity", () =>
     assert.equal(changed, 1);
   } finally { unsubscribe(); }
 });
+
+// The outer catalog pages read one domain at a time, and each domain has its own source clock.
+const domainVersion = (host, global, sources) => ({
+  host,
+  global,
+  project: 0,
+  project_sources: sources,
+  source_epochs: {},
+});
+const observeDomain = (domain, version) =>
+  client.observeConfigurationResponse(
+    { catalog_version: version },
+    domain ? { domain_id: domain } : {},
+  );
+function domainReader(prefix) {
+  const calls = new Map();
+  const read = (domain) =>
+    client.readConfiguration(
+      "query.configuration_index",
+      { domain_id: domain, kind: `${prefix}` },
+      async () => {
+        calls.set(domain, (calls.get(domain) ?? 0) + 1);
+        return calls.get(domain);
+      },
+    );
+  return { calls, read };
+}
+
+test("domains with different source clocks keep their own cached reads", async () => {
+  const observe = () => {
+    observeDomain("", domainVersion("domains-1", 1, "all"));
+    observeDomain("alpha", domainVersion("domains-1", 1, "alpha-1"));
+    observeDomain("beta", domainVersion("domains-1", 1, "beta-1"));
+  };
+  observe();
+  const { calls, read } = domainReader("kept");
+  await read("alpha");
+  await read("beta");
+  observe();
+  await read("alpha");
+  await read("beta");
+  assert.deepEqual([calls.get("alpha"), calls.get("beta")], [1, 1]);
+});
+
+test("a change in one domain's sources leaves the other domains cached", async () => {
+  observeDomain("", domainVersion("domains-2", 1, "all"));
+  observeDomain("alpha", domainVersion("domains-2", 1, "alpha-1"));
+  observeDomain("beta", domainVersion("domains-2", 1, "beta-1"));
+  const { calls, read } = domainReader("changed");
+  await read("alpha");
+  await read("beta");
+  let notified = 0;
+  const unsubscribe = client.subscribeConfigurationQueries(() => notified++);
+  observeDomain("alpha", domainVersion("domains-2", 1, "alpha-2"));
+  unsubscribe();
+  await read("alpha");
+  await read("beta");
+  assert.deepEqual([calls.get("alpha"), calls.get("beta")], [2, 1]);
+  assert.equal(notified, 1);
+});
+
+test("a first read of another domain does not restart a read in flight", async () => {
+  observeDomain("", domainVersion("domains-3", 1, "all"));
+  observeDomain("alpha", domainVersion("domains-3", 1, "alpha-1"));
+  const finishers = [];
+  const pending = client.readConfiguration(
+    "query.configuration_index",
+    { domain_id: "alpha", kind: "flight" },
+    () => new Promise((resolve) => finishers.push(resolve)),
+  );
+  await tick();
+  observeDomain("beta", domainVersion("domains-3", 1, "beta-1"));
+  await tick();
+  // A restarted read would add a second loader; resolve every loader so it cannot hang.
+  finishers.forEach((finish) => finish("done"));
+  assert.equal(await pending, "done");
+  assert.equal(finishers.length, 1);
+});
+
+test("global revisions and domain-less source changes still drop every domain", async () => {
+  observeDomain("", domainVersion("domains-4", 1, "all-1"));
+  observeDomain("alpha", domainVersion("domains-4", 1, "alpha-1"));
+  const { calls, read } = domainReader("dropped");
+  await read("alpha");
+  observeDomain("alpha", domainVersion("domains-4", 2, "alpha-1"));
+  await read("alpha");
+  assert.equal(calls.get("alpha"), 2);
+  client.observeConfigurationVersion(domainVersion("domains-4", 2, "all-2"));
+  await read("alpha");
+  assert.equal(calls.get("alpha"), 3);
+});

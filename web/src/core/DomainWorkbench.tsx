@@ -26,12 +26,14 @@ import { exchangeKernelSession } from "../kit/kernel-session";
 import { ServiceWorkbench } from "../kit/ServiceWorkbench";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
 import { RpcError, type Request, type Row } from "../sdk/rpc-types";
+import { sharedDiscussionPage, sharedLink } from "../sdk/shared-pages";
 import { transferMaterial } from "../sdk/materials";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { PackageOverview } from "./PackageOverview";
+import { DiscussionScopeBar } from "./ProjectPicker";
 import { PageBoundary } from "./PageBoundary";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
@@ -134,7 +136,19 @@ function inlineTargets(directory: Directory) {
   return inline.join("|");
 }
 
+/** Older catalog links name no view; the shared page takes the place of that address. */
+function rewriteSharedLink() {
+  const moved = sharedLink(new URLSearchParams(location.search));
+  if (!moved) return;
+  const query = new URLSearchParams({ ...moved.params, view: moved.view });
+  history.replaceState(history.state, "", `?${query}`);
+}
+
 export function AppRoot() {
+  // Before any state below reads the address.
+  useState(rewriteSharedLink);
+  // The package page that the shared discussion entry is showing.
+  const discussionHeld = useRef<string | undefined>(undefined);
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
   const [selected, setSelected] = useState(() =>
@@ -647,6 +661,34 @@ export function AppRoot() {
     },
     [targets, activeDomainId, project, enterDomain],
   );
+  // The shared discussion entry opens a package's own page for one of its projects.
+  const openDiscussion = useCallback(
+    (domainId: string, projectId: string) => {
+      const target = enabledDomainsOf(directory).find((d) => d.id === domainId);
+      const view = target && workbenchEntry(asDirectory(directory, target));
+      if (!view) {
+        go(
+          new URLSearchParams({
+            view: "core",
+            tab: "discussion",
+            discussion_project: projectId,
+          }),
+        );
+        return;
+      }
+      rememberDomainProject(domainId, projectId);
+      go(
+        new URLSearchParams({
+          domain: domainId,
+          view,
+          project_id: projectId,
+          tab: "discussion",
+        }),
+      );
+    },
+    [directory, go],
+  );
+  const refreshDomains = useCallback(() => reload(true), [reload]);
   const shell = useMemo(
     () => ({
       project,
@@ -717,6 +759,7 @@ export function AppRoot() {
     businessHome &&
     !operations &&
     !corePage &&
+    coreTab !== "discussion" &&
     (selected === null ||
       selected === home ||
       selected === PACKAGE_OVERVIEW ||
@@ -786,31 +829,42 @@ export function AppRoot() {
     />
   );
   if (restricted) return <main>{worklist}</main>;
+  // A package's discussion belongs to the shared entry, not to the package's menu,
+  // unless it was opened on one session or execution from inside the package.
+  discussionHeld.current = sharedDiscussionPage(
+    discussionHeld.current,
+    route.params,
+    destination,
+  );
+  const sharedDiscussion = discussionHeld.current !== undefined;
   const navigationDomain =
-    operations || selected === "packages" || corePage
+    operations || selected === "packages" || corePage || sharedDiscussion
       ? undefined
       : activeDomain?.id;
   // Package menus own only their subtree. Core destinations stay in place
   // when a sandbox attaches, detaches or changes its active contribution.
   const platformNavigation = (
     <nav aria-label="工作台导航">
-      {!enabledDomains.length &&
-        (
-          [
-            ["discussion", "角色讨论", MessagesSquare],
-            ["workflows", "流程与规范", Workflow],
-            ["actors", "角色与代理", UsersRound],
-          ] as const
-        ).map(([tab, title, Icon]) => (
+      {(
+        [
+          ["discussion", "角色讨论", MessagesSquare],
+          ["workflows", "流程与规范", Workflow],
+          ["actors", "角色与代理", UsersRound],
+        ] as const
+      ).map(([tab, title, Icon]) => {
+        const active =
+          corePage === tab || (tab === "discussion" && sharedDiscussion);
+        return (
           <ActionButton
             key={tab}
-            className="nav"
-            aria-current={corePage === tab ? "page" : undefined}
+            className={active ? "nav active" : "nav"}
+            aria-current={active ? "page" : undefined}
             onClick={() => navigate({ view: "core", params: { tab } })}
           >
             <Icon size={18} aria-hidden="true" /> {title}
           </ActionButton>
-        ))}
+        );
+      })}
       {(
         [
           ["core", "基础组件", Library],
@@ -822,7 +876,6 @@ export function AppRoot() {
         return (
           <ActionButton
             key={id}
-            aria-label={navigationDomain && bound ? "全局" + title : undefined}
             className={active ? "nav active" : "nav"}
             aria-current={active ? "page" : undefined}
             onClick={() => select(id)}
@@ -976,14 +1029,37 @@ export function AppRoot() {
           )}
         </main>
       ) : activeDirectory && contribution ? (
-        <DomainPageHost
-          key={`${lifecycle?.instance_id}:${activeDirectory.active?.id}:${activeDirectory.epoch}:${activeDirectory.active?.digest}:${contribution.id}`}
-          directory={activeDirectory}
-          contribution={contribution}
-          shell={shell}
-          onManagement={() => select("packages")}
-          streamGeneration={streamGeneration}
-        />
+        <>
+          {sharedDiscussion && (
+            <DiscussionScopeBar
+              value={project}
+              domains={enabledDomains}
+              streamGeneration={streamGeneration}
+              onGlobal={() =>
+                navigate({ view: "core", params: { tab: "discussion" } })
+              }
+              onProject={(next) =>
+                next.domain
+                  ? openDiscussion(next.domain, next.id)
+                  : navigate({
+                      view: "core",
+                      params: {
+                        tab: "discussion",
+                        discussion_project: next.id,
+                      },
+                    })
+              }
+            />
+          )}
+          <DomainPageHost
+            key={`${lifecycle?.instance_id}:${activeDirectory.active?.id}:${activeDirectory.epoch}:${activeDirectory.active?.digest}:${contribution.id}`}
+            directory={activeDirectory}
+            contribution={contribution}
+            shell={shell}
+            onManagement={() => select("packages")}
+            streamGeneration={streamGeneration}
+          />
+        </>
       ) : (
         <main>
           {needsDataset ? (
@@ -1014,6 +1090,9 @@ export function AppRoot() {
                 <CorePages
                   page={corePage}
                   route={route}
+                  domains={enabledDomains}
+                  refreshDomains={refreshDomains}
+                  openDiscussion={openDiscussion}
                   onShutdown={shutdown}
                   streamGeneration={streamGeneration}
                 />

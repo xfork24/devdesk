@@ -1,52 +1,57 @@
-import { useDiscussionScope } from "./DiscussionScope";
+import { useDiscussionScope, useProjectRequest } from "./DiscussionScope";
+import { ProjectPicker } from "./ProjectPicker";
 import { useEffect, useState } from "react";
-import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
+import { ActionButton } from "../sdk/ActionFeedback";
 import { SelectRules } from "../kit/PlanningProgress";
 import { RoleConversation } from "../kit/RoleConversation";
-import { standaloneRequest as request } from "../sdk/workbench-request";
-import type { Row } from "../sdk/rpc-types";
+import type { Request, Row } from "../sdk/rpc-types";
 import type { DomainRoute } from "../sdk/context";
 
 export function CoreDiscussion({
   route,
   refresh,
+  domains = [],
+  openDiscussion,
   streamGeneration,
 }: {
   route: DomainRoute;
   refresh: () => Promise<void>;
+  domains?: readonly { id: string; epoch: number }[];
+  openDiscussion?: (domain: string, project: string) => void;
   streamGeneration: number;
 }) {
   const { session_id, turn_id } = route.params;
   const scope = route.params.discussion_project || "";
-  const choose = (value: string | null) =>
-    route.push({ discussion_project: value, session_id: null, turn_id: null });
-  const { projects, project, loading, error } = useDiscussionScope(
+  const { projects, project, loading, error, retry } = useDiscussionScope(
     scope,
     streamGeneration,
+    domains,
   );
+  const projectRequest = useProjectRequest(project, domains);
+  // A package's project is discussed on the package's own page.
+  const choose = (next: Row | undefined) => {
+    if (next?.domain && openDiscussion) openDiscussion(next.domain, next.id);
+    else
+      route.push({
+        discussion_project: next?.id ?? null,
+        session_id: null,
+        turn_id: null,
+      });
+  };
   return (
     <>
       <header className="page-heading">
-        <label>
-          讨论范围
-          <ActionSelect
-            value={scope}
-            onChange={(e) => choose(e.target.value || null)}
-          >
-            <option value="">全局 / 跨项目</option>
-            {scope && !project && (
-              <option value={scope} disabled>
-                {loading ? "正在核对项目…" : "项目不可用"}
-              </option>
-            )}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </ActionSelect>
-        </label>
-        {error && <p role="alert">{error}</p>}
+        <ProjectPicker
+          label="讨论范围"
+          emptyLabel="全局 / 跨项目"
+          value={scope}
+          projects={projects}
+          domains={domains}
+          loading={loading}
+          error={error}
+          onRetry={retry}
+          onChoose={choose}
+        />
       </header>
       {scope && !project ? (
         <p role="status">
@@ -56,7 +61,7 @@ export function CoreDiscussion({
         <RoleConversation
           key={JSON.stringify([scope, session_id, turn_id])}
           project={project}
-          request={request}
+          request={projectRequest}
           streamGeneration={streamGeneration}
           refresh={refresh}
           initialRole={
@@ -71,6 +76,7 @@ export function CoreDiscussion({
             agent === "builtin-devdesk-agent-domain-analyst:1" ? (
               <Rules
                 key={session + turn.id}
+                request={projectRequest}
                 session={session}
                 project={scope}
               />
@@ -96,7 +102,15 @@ function RuleChanges({ label, delta }: { label: string; delta?: Row }) {
   );
 }
 
-function Rules({ session, project }: { session: string; project: string }) {
+function Rules({
+  request,
+  session,
+  project,
+}: {
+  request: Request;
+  session: string;
+  project: string;
+}) {
   const [preview, setPreview] = useState<Row>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -124,7 +138,7 @@ function Rules({ session, project }: { session: string; project: string }) {
         }
       });
     return () => controller.abort();
-  }, [generation, session, project]);
+  }, [generation, session, project, request]);
   if (error)
     return (
       <p role="alert">

@@ -18,6 +18,7 @@ impl Engine {
         seed_configuration(&mut next);
         if matches!(self.store.namespace(), StoreNamespace::Configuration) {
             crate::templates::seed_core_workbench(&mut next)?;
+            crate::templates::publish_missing_kernel_contracts(&mut next)?;
         }
         let candidate =
             ConfigurationCatalogSnapshot::new(next, before.revision, before.repository_ready)?;

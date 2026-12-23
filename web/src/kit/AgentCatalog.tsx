@@ -13,9 +13,11 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { RoleManager } from "./RoleManager";
+import { AgentTree } from "./AgentTree";
 import { ConfigurationList } from "./ConfigurationList";
 import { ConfigurationLink } from "./ConfigurationLink";
 import { ConfigurationUsage } from "./ConfigurationUsage";
@@ -244,6 +246,23 @@ export function AgentCatalog({
     </>
   );
 }
+/** Agents are many per role, so they list as a tree; other kinds as a flat list. */
+function RecordList({
+  kind,
+  records,
+  ...props
+}: Omit<ComponentProps<typeof ConfigurationList>, "records"> & {
+  kind: string;
+  records: Row[];
+}) {
+  const rows = latest(records.filter((row) => row.type === kind));
+  return kind === "agent" ? (
+    <AgentTree records={records} agents={rows} {...props} />
+  ) : (
+    <ConfigurationList records={rows} {...props} />
+  );
+}
+
 function draftForRecord(kind: string, row: Row) {
   let value = sourceContent(row);
   if (kind === "agent") {
@@ -730,8 +749,9 @@ export function ResourceEditor({
         </div>
       </div>
       <div className="configuration-layout">
-        <ConfigurationList
-          records={latest(records.filter((row) => row.type === kind))}
+        <RecordList
+          kind={kind}
+          records={records}
           selectedId={showAdditionalEditor ? undefined : draft.selected}
           ready={records.length > 0}
           autoSelectFirst={

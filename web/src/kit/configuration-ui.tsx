@@ -3,6 +3,8 @@ import type { Row } from "../sdk/rpc-types";
 import { ConfigurationScope } from "./configuration-scope";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
+import { CatalogSource } from "./catalog-source-context";
+import { sourceOf } from "./catalog-source";
 import {
   compareConfigurationRecords,
   loadCatalog,
@@ -67,6 +69,8 @@ type RevisionSelectProps = {
   historyKind?: string;
   required?: boolean;
   showReferenceLinks?: boolean;
+  /** Name each option's source, where the selector is itself the list of records. */
+  tagged?: boolean;
 } & (
   | { multiple: true; value: string[]; onChange: (value: string[]) => void }
   | { multiple?: false; value: string; onChange: (value: string) => void }
@@ -81,8 +85,10 @@ export function RevisionSelect(props: RevisionSelectProps) {
     multiple = false,
     required = false,
     showReferenceLinks = true,
+    tagged = false,
   } = props;
   const scope = useContext(ConfigurationScope);
+  const source = useContext(CatalogSource);
   const family = historyKind ?? records[0]?.type;
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<Row[]>([]);
@@ -206,6 +212,7 @@ export function RevisionSelect(props: RevisionSelectProps) {
           <option key={r.id} value={r.id}>
             {displayText(r.name)} · v{displayText(r.version)}
             {displayText(r.scope?.startsWith("project:") ? " · 项目" : "")}
+            {tagged && source ? ` · ${sourceOf(r, source).label}` : ""}
           </option>
         ))}
       </ActionSelect>

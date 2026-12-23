@@ -26,7 +26,7 @@ import { AgentCatalog } from "./AgentCatalog";
 import { ConfigurationScope } from "./configuration-scope";
 import { RoleConversation } from "./RoleConversation";
 import { ProjectImprovement } from "./ProjectImprovement";
-import { CallHistory } from "./Integrations";
+import { SHARED_TABS, sharedDestination } from "../sdk/shared-pages";
 import { WorkflowDelegations } from "./WorkflowDelegations";
 import { WorkSummary } from "./WorkSummary";
 import { WorkPager } from "./WorkPager";
@@ -103,61 +103,6 @@ function supportsWorkPages(
       "query.workflow_executions",
       "query.workflow_contexts",
     ].every((method) => canRequest?.(method))
-  );
-}
-
-// History has a default page without a project: global history where the
-// frame may read it, otherwise a link to the kernel's own history view.
-function HistoryPage({
-  project,
-  onCreate,
-  createLabel,
-}: {
-  project?: Row;
-  onCreate?: () => void;
-  createLabel?: string;
-}) {
-  const { request, isolated, navigate } = useDomain();
-  const [scope, setScope] = useState<"project" | "global">(
-    project?.id ? "project" : "global",
-  );
-  const visible = isolated ? "project" : scope;
-  return (
-    <>
-      {!project?.id && onCreate && createLabel && (
-        <div className="notice">
-          尚未选择项目，可新建项目或从左侧选择项目。
-          <button type="button" onClick={onCreate}>
-            {createLabel}
-          </button>
-        </div>
-      )}
-      {!isolated && (
-        <label>
-          历史范围
-          <select
-            value={scope}
-            onChange={(event) =>
-              setScope(event.target.value === "global" ? "global" : "project")
-            }
-          >
-            <option value="project">当前项目</option>
-            <option value="global">Global</option>
-          </select>
-        </label>
-      )}
-      {isolated && (
-        <button type="button" onClick={() => navigate({ view: "history" })}>
-          查看全局历史
-        </button>
-      )}
-      <CallHistory
-        key={`${project?.id ?? ""}:${visible}`}
-        request={request}
-        project={visible === "project" ? project : undefined}
-        historyScope={visible}
-      />
-    </>
   );
 }
 
@@ -299,9 +244,15 @@ function WorkspacePage({
         params.delete("view");
         params.delete("project_id");
         const id = params.get("tab");
-        // The domain's own page for this tab, when it has one; otherwise the
-        // platform page the link names (core configuration or project work).
-        if (options.items.some((page) => page.id === id)) {
+        // Configuration is on the shared pages. Other links stay on the domain's own
+        // page for that tab, when it has one, else open the platform page they name.
+        const moved =
+          view === "core"
+            ? sharedDestination(Object.fromEntries(params), project)
+            : undefined;
+        if (moved) {
+          navigate(moved);
+        } else if (options.items.some((page) => page.id === id)) {
           navigate({ view: contribution, params: Object.fromEntries(params) });
         } else if (view) {
           if (view !== "core") params.delete("tab");
@@ -511,14 +462,6 @@ function WorkspacePage({
         return discussion();
       case "improvement":
         return <ProjectImprovement request={request} projectId={project.id} />;
-      case "history":
-        return (
-          <HistoryPage
-            project={props.project}
-            onCreate={onCreate}
-            createLabel={options.createLabel}
-          />
-        );
       case "requests":
         return <WorkflowDelegations request={request} projectId={project.id} />;
       case "execution": {
@@ -681,6 +624,18 @@ export function DomainWorkspace({
 }: Options & { children: ReactNode }) {
   const { route, project, navigate, contribution, epoch, request, canRequest } =
     useDomain();
+  // A link to a tab that moved outside the package opens the shared page. The tab is
+  // dropped from this entry first, so going back lands on the package, not the link.
+  const moved = options.items.some((item) => item.id === route.params.tab)
+    ? sharedDestination(route.params, project.id || undefined)
+    : undefined;
+  const destination = moved ? JSON.stringify(moved) : "";
+  useLayoutEffect(() => {
+    if (!destination) return;
+    route.replace({ tab: null });
+    navigate(JSON.parse(destination));
+  }, [destination, route, navigate]);
+  if (moved) return <p role="status">正在打开共享页面…</p>;
   if (route.params.read && project.id)
     return (
       <StandaloneReader
@@ -742,12 +697,15 @@ export function DomainWorkspace({
           ...options.items.filter((item) => !businessItems.includes(item)),
         ]
       : options.items
-  ).map(({ id, label, icon }) => ({
-    id,
-    label,
-    icon,
-    current: id === overview.id && layout ? inBusiness : id === tab,
-  }));
+  )
+    // The workbench lists these once, outside every package.
+    .filter(({ id }) => !SHARED_TABS.includes(id))
+    .map(({ id, label, icon }) => ({
+      id,
+      label,
+      icon,
+      current: id === overview.id && layout ? inBusiness : id === tab,
+    }));
   const navigation = (
     <nav aria-label={label}>
       <ProjectSelector

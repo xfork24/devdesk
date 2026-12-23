@@ -55,6 +55,7 @@ export {
   subscribeRuntime,
 } from "./runtime-state";
 export { useCatalogGeneration } from "./template-catalog";
+export { SHARED_TABS, sharedDestination } from "./shared-pages";
 export { deferPage } from "./deferred-page";
 export { ignoreCancelledRefresh, useReadRequest } from "./use-read-request";
 export { displayText, shortId } from "./display-text";

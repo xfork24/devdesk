@@ -1,5 +1,3 @@
-import { PlatformIntake } from "./PlatformIntake";
-import { platformFeature } from "./platformFeature";
 import {
   type DomainContext,
   type MaterialRef,
@@ -28,6 +26,7 @@ import {
   invalidateModelCatalogs,
   observeConfigurationVersion,
   prefetchConfiguration,
+  sharedDestination,
   subscribeConfigurationSession,
   observeRuntimeEvent,
 } from "@devdesk/web-sdk";
@@ -40,8 +39,6 @@ import {
   readingKeys,
   navigateReading,
   TemplateSettings,
-  preloadConfigurationTab,
-  selectedConfigurationTab,
   ConfigurationScope,
   MarkdownField,
   MarkdownPreview,
@@ -77,10 +74,6 @@ import {
   Layers3,
   LayoutDashboard,
   Workflow,
-  FileText,
-  Library,
-  History,
-  Settings,
   Plus,
   ArrowRight,
   X,
@@ -100,12 +93,6 @@ import { GitHubConnection } from "./GitHubConnection";
 
 const { Page: ProjectSettings, preload: loadProjectSettings } = deferPage(() =>
   import("./ProjectSettings").then((module) => module.ProjectSettings),
-);
-const { Page: DomainCatalogPage, preload: loadConfigurationPage } = deferPage(
-  () => import("@devdesk/web-kit").then((module) => module.DomainCatalogPage),
-);
-const { Page: CallHistory, preload: loadCallHistory } = deferPage(() =>
-  import("@devdesk/web-kit").then((module) => module.CallHistory),
 );
 const { Page: WorkStandard } = deferPage(() =>
   import("./WorkStandard").then((module) => module.WorkStandard),
@@ -134,31 +121,17 @@ const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
 );
 
 const navigationChunks: Record<string, () => Promise<unknown>> = {
-  workflows: loadConfigurationPage,
-  components: loadConfigurationPage,
-  actors: loadConfigurationPage,
-  definitions: loadConfigurationPage,
   discussion: loadRoleConversation,
-  history: loadCallHistory,
   settings: () => Promise.all([loadProjectSettings(), loadRuntimeSettings()]),
 };
 
 function preloadPage(tab: string) {
   if (Object.hasOwn(navigationChunks, tab))
     void navigationChunks[tab]().catch(() => {});
-  if (tab === "workflows" || tab === "components")
-    preloadConfigurationTab(tab === "workflows" ? "processes" : "foundations");
 }
 
 function initialCatalogQuery(tab: string, projectId?: string) {
-  if (tab === "settings" || tab === "workflows")
-    return configurationIndexParams(projectId);
-  if (tab !== "components") return;
-  const selected = selectedConfigurationTab("foundations");
-  if (["model", "harness", "sandbox"].includes(selected))
-    return configurationIndexParams(projectId, {
-      archived: selected !== "model",
-    });
+  if (tab === "settings") return configurationIndexParams(projectId);
 }
 
 function ConfigurationMain({
@@ -556,9 +529,6 @@ function App({
 }) {
   const route = domain.route.params;
   const routeTab = routeTabValue(route, initialTab);
-  const linkedConfiguration = JSON.stringify(
-    configurationLinkKeys.map((key) => route[key]),
-  );
   const syncIsolatedConfigurationQuery = useCallback(() => {
     if (!domain.isolated) return;
     // An isolated page owns its iframe URL; core cannot sync it through useDomain().
@@ -637,6 +607,15 @@ function App({
   const [tab, setTab] = useState(routeTab);
   const initialCatalog = useRef("");
   useEffect(() => preloadPage(tab), [tab]);
+  // Configuration and history are on the shared pages; older links open there. The
+  // tab leaves this entry first, so going back lands on the package, not the link.
+  const moved = sharedDestination(route, projectId || undefined);
+  const movedTo = moved ? JSON.stringify(moved) : "";
+  useLayoutEffect(() => {
+    if (!movedTo) return;
+    domain.route.replace({ tab: null });
+    domain.navigate(JSON.parse(movedTo));
+  }, [movedTo, domain]);
   const [branchQueueRevision, setBranchQueueRevision] = useState(0);
   // Bumped when an event reports the project directory changed, as from another client.
   const [directoryRevision, setDirectoryRevision] = useState(0);
@@ -690,29 +669,21 @@ function App({
       request: configurationRequest,
       projectId: projectId || undefined,
       navigateConfiguration: (href: string) => {
-        // Keep package-owned definitions in the same catalog, including links
-        // into a workflow step or port. Core has a different configuration set.
+        // Definitions are on the shared pages, including links into a workflow
+        // step or port. Every other link is read inside this page.
         const params = new URLSearchParams(href);
-        const tab = params.get("tab");
-        if (
-          params.get("view") !== "core" ||
-          !tab ||
-          !["actors", "workflows", "components"].includes(tab)
-        ) {
-          navigateReading(href);
-          return;
-        }
-        const project = params.get("project_id") ?? (projectId || undefined);
-        params.delete("project_id");
-        params.delete("view");
-        domain.navigate({
-          view: contribution,
-          project,
-          params: Object.fromEntries(params),
-        });
+        const moved =
+          params.get("view") === "core"
+            ? sharedDestination(
+                Object.fromEntries(params),
+                params.get("project_id") ?? (projectId || undefined),
+              )
+            : undefined;
+        if (moved) domain.navigate(moved);
+        else navigateReading(href);
       },
     }),
-    [configurationRequest, projectId, contribution, domain],
+    [configurationRequest, projectId, domain],
   );
   const [error, setError] = useState("");
   const [workspaceError, setWorkspaceError] = useState("");
@@ -720,10 +691,6 @@ function App({
   const [dialog, setDialog] = useState<DialogSpec>();
   const [busy, setBusy] = useState(false);
   const mutationInFlight = useRef(false);
-  const [historyScope, setHistoryScope] = useState<"global" | "project">(
-    route.history_scope === "global" ? "global" : "project",
-  );
-  const visibleHistoryScope = domain.isolated ? "project" : historyScope;
   const [featurePage, setFeaturePage] = useState(Number(route.page || 0));
   const featureWindow = useRef<{ scope: string; snapshot: string } | undefined>(
     undefined,
@@ -819,7 +786,6 @@ function App({
     syncingRoute.current = true;
     const p = domain.route.params;
     setTab(routeTabValue(p, initialTab));
-    setHistoryScope(p.history_scope === "global" ? "global" : "project");
     setFeatureId(p.feature_id || "");
     setTaskFilter(p.task_id || "");
     setExecutionTab(executionTabFromRoute(p.detail));
@@ -850,6 +816,8 @@ function App({
       syncingRoute.current = false;
       return;
     }
+    // A page that is leaving for a shared one must not write its route back.
+    if (movedTo) return;
     const validReading =
       !projectId ||
       (readingTarget._project === projectId &&
@@ -866,7 +834,7 @@ function App({
             ? "context"
             : executionTab
           : null,
-      history_scope: tab === "history" ? historyScope : null,
+      history_scope: null,
       filter: workFilter || null,
       page: featurePage ? String(featurePage) : null,
     };
@@ -923,9 +891,9 @@ function App({
     readingTarget,
     workFilter,
     featurePage,
-    historyScope,
     discussionFocus,
     domain.route,
+    movedTo,
   ]);
   const domainRef = useRef(domain);
   domainRef.current = domain;
@@ -943,7 +911,7 @@ function App({
       const { signal } = controller;
       try {
         const configurationPage =
-          ["settings", "workflows", "actors", "components"].includes(tab) ||
+          tab === "settings" ||
           (tab === "discussion" && !workspaceFeatureId && !taskFilter);
         const needsEntities =
           tab === "overview" || tab === "execution" || !!workspaceFeatureId;
@@ -1339,9 +1307,7 @@ function App({
         )
           return;
         if (
-          ["settings", "workflows", "actors", "components"].includes(
-            page.tab,
-          ) ||
+          page.tab === "settings" ||
           (page.tab === "discussion" && !page.featureId && !page.taskFilter)
         ) {
           const version = value.configuration_version
@@ -1609,7 +1575,7 @@ function App({
             ? await rpc("domain.entity.put", {
                 epoch: domain.epoch,
                 project_id: payload.project_id || projectId,
-                entity_id: target || payload.intakeId || crypto.randomUUID(),
+                entity_id: target || crypto.randomUUID(),
                 type_ref: FEATURE_ENTITY_TYPE,
                 command_id: crypto.randomUUID(),
                 expected_revision: revision ?? 0,
@@ -1731,19 +1697,12 @@ function App({
         })),
       ],
     });
-  const openFeatureForm = async (feature?: Row, intake?: string) => {
+  const openFeatureForm = async (feature?: Row) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     const selection = routeVersion.current;
     try {
       if (!project) return;
-      const imported = intake
-        ? await platformFeature(
-            intake,
-            project.id,
-            project.workspace_definition.repository,
-          )
-        : undefined;
       const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
@@ -1788,16 +1747,7 @@ function App({
       if (feature && (!draft || !isUnstartedFeature(draft))) {
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
-      if (imported && records.some((record) => record.id === imported.id))
-        throw new Error("此定义已导入，请在工作队列继续原 Feature。");
-      const { title, initial_requirement, ...featureData } =
-        draft?.data ||
-        (imported
-          ? {
-              title: imported.title,
-              initial_requirement: imported.initial_requirement,
-            }
-          : {});
+      const { title, initial_requirement, ...featureData } = draft?.data || {};
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
         "software-development.delivery-feature-request:3";
@@ -1815,7 +1765,6 @@ function App({
         payload: {
           project_id: project.id,
           featureData,
-          intakeId: imported?.id,
           selectionCursor: cursor,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
@@ -1884,11 +1833,6 @@ function App({
   const nav = [
     ["overview", "工作总览", LayoutDashboard, "overview"],
     ["execution", "执行与交付", Workflow, "workflow"],
-    ["discussion", "角色讨论", FileText, "discussion"],
-    ["workflows", "流程与规范", Workflow, "workflow"],
-    ["actors", "角色与代理", Library, "library"],
-    ["components", "基础组件", Settings, "settings"],
-    ["history", "历史记录", History, "history"],
     ["settings", "项目设置", Layers3, "settings"],
   ] as const;
   function selectTab(id: (typeof nav)[number][0]) {
@@ -1934,37 +1878,13 @@ function App({
             onClick={() => selectTab(id)}
             onMouseEnter={() => {
               preloadPage(id);
-              if (
-                [
-                  "settings",
-                  "workflows",
-                  "actors",
-                  "components",
-                  "discussion",
-                ].includes(id)
-              )
-                prefetchConfiguration(
-                  rpc,
-                  projectId || undefined,
-                  id === "actors" ? "role" : undefined,
-                );
+              if (id === "settings")
+                prefetchConfiguration(rpc, projectId || undefined);
             }}
             onFocus={() => {
               preloadPage(id);
-              if (
-                [
-                  "settings",
-                  "workflows",
-                  "actors",
-                  "components",
-                  "discussion",
-                ].includes(id)
-              )
-                prefetchConfiguration(
-                  rpc,
-                  projectId || undefined,
-                  id === "actors" ? "role" : undefined,
-                );
+              if (id === "settings")
+                prefetchConfiguration(rpc, projectId || undefined);
             }}
           >
             <Icon size={18} />
@@ -2191,15 +2111,9 @@ function App({
                       ? "运行、验证与评审，由领域规则驱动。"
                       : tab === "documents"
                         ? "可编辑的上下文，不可变的交付版本。"
-                        : tab === "workflows"
-                          ? "定义角色交互、开发步骤、门禁和推进策略。"
-                          : tab === "definitions"
-                            ? "锁定规范与身份，为每次执行建立确定起点。"
-                            : tab === "history"
-                              ? "持久记录命令、执行边界与关键决定。"
-                              : tab === "settings"
-                                ? "管理项目、团队配置、仓库连接与运行能力。"
-                                : "内核数据与执行能力。",
+                        : tab === "settings"
+                          ? "管理项目、团队配置、仓库连接与运行能力。"
+                          : "内核数据与执行能力。",
                 )}
               </p>
             </div>
@@ -2223,15 +2137,6 @@ function App({
             </div>
           </div>
 
-          {tab === "overview" && project && repositoryReady && (
-            <PlatformIntake
-              key={project.id}
-              project={project.id}
-              repository={project.workspace_definition.repository}
-              disabled={!data?.configuration_ready || busy}
-              open={(raw) => void openFeatureForm(undefined, raw)}
-            />
-          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
@@ -2647,19 +2552,6 @@ function App({
                 }}
               />
             )}
-          {data &&
-            ["actors", "definitions", "workflows", "components"].includes(
-              tab,
-            ) && (
-              <DomainCatalogPage
-                key={`${tab}:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
-                tab={tab === "definitions" ? "actors" : tab}
-                request={configurationRequest}
-                project={project}
-                installations={data.runtime_installations || []}
-                refresh={load}
-              />
-            )}
           {tab === "settings" && (data?.total_projects || 0) > 50 && (
             <Pagination
               page={projectPage}
@@ -2690,39 +2582,6 @@ function App({
               key={projectId}
               projectId={projectId}
               managementOnly={FEATURE_ENTITY_TYPE}
-            />
-          )}
-          {data && tab === "history" && !domain.isolated && (
-            <label>
-              历史范围
-              <ActionSelect
-                value={historyScope}
-                onChange={(e) => {
-                  setHistoryScope(
-                    e.target.value === "global" ? "global" : "project",
-                  );
-                }}
-              >
-                <option value="project">当前项目</option>
-                <option value="global">Global</option>
-              </ActionSelect>
-            </label>
-          )}
-          {data && tab === "history" && domain.isolated && (
-            <ActionButton onClick={() => domain.navigate({ view: "history" })}>
-              查看全局历史
-            </ActionButton>
-          )}
-          {data && tab === "history" && (
-            <CallHistory
-              key={`${projectId}:${visibleHistoryScope}`}
-              request={rpc}
-              historyScope={visibleHistoryScope}
-              project={
-                visibleHistoryScope === "project" && projectId
-                  ? { id: projectId }
-                  : undefined
-              }
             />
           )}
           {data && tab === "settings" && domain.isolated && (

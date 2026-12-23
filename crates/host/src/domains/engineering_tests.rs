@@ -138,10 +138,6 @@ fn removed_project_only_ignores_parked_repository_connections() {
 }
 
 fn catalog_only_archive(identity: &str, spec_key: &str) -> Vec<u8> {
-    use sha2::{Digest, Sha256};
-    use std::collections::BTreeMap;
-    use std::io::Write;
-    let spec_file = format!("{identity}.{spec_key}.json");
     let spec = json!({
         "type": "spec",
         "identity": format!("{identity}.{spec_key}"),
@@ -154,6 +150,38 @@ fn catalog_only_archive(identity: &str, spec_key: &str) -> Vec<u8> {
             "checks": [{"key": "ok", "name": "OK", "instructions": "Verify."}]
         }
     });
+    package_archive(identity, vec![spec])
+}
+
+/// One role, the capability that serves it and the agent that joins them.
+fn actors_archive(identity: &str) -> Vec<u8> {
+    let role = json!({
+        "type": "role", "identity": format!("{identity}.role"), "revision": 1,
+        "scope": "global", "name": format!("{identity} role"),
+        "data": {"instructions": "Do the work."}
+    });
+    let capability = json!({
+        "type": "capability", "identity": format!("{identity}.cap"), "revision": 1,
+        "scope": "global", "name": format!("{identity} capability"),
+        "role_refs": [format!("{identity}.role:1")],
+        "model_ref": "builtin-model-deepseek-flash:1",
+        "harness_ref": "builtin-harness-pi-managed:2",
+        "skills": [], "tools": [], "spec_refs": [], "data": {}
+    });
+    let agent = json!({
+        "type": "agent", "identity": format!("{identity}.agent"), "revision": 1,
+        "scope": "global", "name": format!("{identity} agent"),
+        "role_ref": format!("{identity}.role:1"),
+        "capability_ref": format!("{identity}.cap:1"), "data": {}
+    });
+    package_archive(identity, vec![role, capability, agent])
+}
+
+fn package_archive(identity: &str, records: Vec<Value>) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+    use std::io::Write;
+    let file_of = |record: &Value| format!("{}.json", record["identity"].as_str().unwrap());
     let kinds = [
         "role",
         "skill",
@@ -173,31 +201,41 @@ fn catalog_only_archive(identity: &str, spec_key: &str) -> Vec<u8> {
     ];
     let mut types = serde_json::Map::new();
     for kind in kinds {
-        types.insert(
-            kind.into(),
-            if kind == "spec" {
-                json!([spec_file])
-            } else {
-                json!([])
-            },
-        );
+        let members: Vec<_> = records
+            .iter()
+            .filter(|record| record["type"] == kind)
+            .map(file_of)
+            .collect();
+        types.insert(kind.into(), json!(members));
     }
-    let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::from([
-        (
-            format!("configurations/{spec_file}"),
-            serde_json::to_vec(&spec).unwrap(),
-        ),
+    let references: serde_json::Map<String, Value> = records
+        .iter()
+        .map(|record| {
+            let id = format!(
+                "{}:{}",
+                record["identity"].as_str().unwrap(),
+                record["revision"]
+            );
+            (id, json!([]))
+        })
+        .collect();
+    let mut files: BTreeMap<String, Vec<u8>> = records
+        .iter()
+        .map(|record| {
+            (
+                format!("configurations/{}", file_of(record)),
+                serde_json::to_vec(record).unwrap(),
+            )
+        })
+        .collect();
+    files.extend([
         (
             "configurations/defaults.json".into(),
             serde_json::to_vec(&json!({})).unwrap(),
         ),
         (
             "configurations/usage.json".into(),
-            serde_json::to_vec(&json!({
-                "schema_version": 1,
-                "references": { format!("{identity}.{spec_key}:1"): [] }
-            }))
-            .unwrap(),
+            serde_json::to_vec(&json!({"schema_version": 1, "references": references})).unwrap(),
         ),
         (
             "configurations/manifest.json".into(),
@@ -333,4 +371,155 @@ fn global_commands_adopt_active_domain_sources_and_deactivation_hides_them() {
     let restored_ids = listed(Some(next_epoch));
     assert!(restored_ids.contains(spec_id));
     assert!(restored_ids.contains(&delivery_id));
+}
+
+/// The assumptions behind the outer catalog pages, which read one enabled domain at a time
+/// (docs/plans/shared-catalog-navigation, S0).
+#[test]
+fn each_domain_lists_its_own_sources_and_accepts_their_revisions() {
+    use std::collections::BTreeSet;
+    let root = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let packages = workspace.domain_packages().unwrap();
+    let mut clock = 0;
+    let mut epochs = std::collections::BTreeMap::new();
+    for identity in ["alpha-domain", "beta-domain"] {
+        let installed = packages.install(&actors_archive(identity)).unwrap();
+        clock = packages
+            .activate(
+                installed["digest"].as_str().unwrap(),
+                clock,
+                |_| Ok(()),
+                |_| Ok(()),
+            )
+            .unwrap();
+        epochs.insert(identity, clock);
+    }
+    let in_domain = |domain: Option<&str>, mut params: Value| {
+        if let Some(domain) = domain {
+            params["domain_id"] = json!(domain);
+            params["domain_epoch"] = json!(epochs[domain]);
+        }
+        params
+    };
+    let listed = |domain: Option<&str>, kind: &str| -> BTreeSet<String> {
+        workspace
+            .dispatch_public_rpc(
+                "query.configuration_index",
+                in_domain(domain, json!({"kind": kind, "limit": 1000})),
+            )
+            .unwrap()
+            .value["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let generation = devdesk_domain::template_catalog_generation(
+        &workspace.global.configuration_snapshot().unwrap().state,
+    );
+    let write = |domain: Option<&str>,
+                 method: &str,
+                 target: Option<&str>,
+                 expected: Option<u64>,
+                 payload: Value| {
+        let mut params = json!({
+            "command_id": id(), "expected_catalog_generation": generation, "payload": payload
+        });
+        if let Some(target) = target {
+            params["target"] = json!(target);
+            params["expected_revision"] = json!(expected);
+        }
+        workspace
+            .dispatch_public_rpc(method, in_domain(domain, params))
+            .map(|reply| reply.value)
+    };
+
+    // A read without a domain holds no package record; each domain read holds only its own.
+    let platform = listed(None, "role");
+    assert!(
+        platform.iter().all(|role| !role.contains("-domain.")),
+        "{platform:?}"
+    );
+    assert!(listed(Some("alpha-domain"), "role").contains("alpha-domain.role:1"));
+    assert!(!listed(Some("alpha-domain"), "role").contains("beta-domain.role:1"));
+    assert!(listed(Some("beta-domain"), "role").contains("beta-domain.role:1"));
+    // Workbench-only platform entries appear only in the read without a domain.
+    let workbench: Vec<_> = platform
+        .iter()
+        .filter(|role| role.starts_with("builtin-devdesk-"))
+        .collect();
+    assert!(!workbench.is_empty());
+    assert!(
+        workbench
+            .iter()
+            .all(|role| !listed(Some("alpha-domain"), "role").contains(*role))
+    );
+
+    // A role the user creates is visible to every read.
+    let custom = write(
+        None,
+        "role.create",
+        None,
+        None,
+        json!({"name": "Custom role", "scope": "global",
+               "data": {"instructions": "Mine.", "visibility": {"kind": "global"}}}),
+    )
+    .unwrap();
+    let custom_id = custom["id"].as_str().unwrap();
+    for domain in [None, Some("alpha-domain"), Some("beta-domain")] {
+        assert!(listed(domain, "role").contains(custom_id), "{domain:?}");
+    }
+
+    // A package role is revised inside its domain; the revision stays in that domain's reads.
+    let revised = write(
+        Some("alpha-domain"),
+        "role.revise",
+        Some("alpha-domain.role:1"),
+        Some(1),
+        json!({"name": "Edited role", "scope": "global",
+               "data": {"instructions": "Edited.", "visibility": {"kind": "global"}}}),
+    )
+    .unwrap();
+    let revised_id = revised["id"].as_str().unwrap();
+    assert!(revised_id.starts_with("alpha-domain.role:"), "{revised_id}");
+    assert!(listed(Some("alpha-domain"), "role").contains(revised_id));
+    assert!(!listed(Some("beta-domain"), "role").contains(revised_id));
+    assert!(!listed(None, "role").contains(revised_id));
+
+    // A package agent is revised the same way.
+    let package_agent = write(
+        Some("beta-domain"),
+        "agent.revise",
+        Some("beta-domain.agent:1"),
+        Some(1),
+        json!({"name": "Edited agent", "scope": "global",
+               "role_ref": "beta-domain.role:1", "capability_ref": "beta-domain.cap:1",
+               "data": {}}),
+    )
+    .unwrap();
+    let package_agent_id = package_agent["id"].as_str().unwrap();
+    assert!(listed(Some("beta-domain"), "agent").contains(package_agent_id));
+    assert!(!listed(Some("alpha-domain"), "agent").contains(package_agent_id));
+
+    // A custom agent that joins a package role and capability.
+    let agent = write(
+        Some("alpha-domain"),
+        "agent.create",
+        None,
+        None,
+        json!({"name": "Custom agent", "scope": "global",
+               "role_ref": "alpha-domain.role:1", "capability_ref": "alpha-domain.cap:1",
+               "data": {}}),
+    )
+    .unwrap();
+    let agent_id = agent["id"].as_str().unwrap();
+    assert!(listed(Some("alpha-domain"), "agent").contains(agent_id));
+    assert!(!listed(Some("beta-domain"), "agent").contains(agent_id));
+    assert!(
+        !listed(None, "agent").contains(agent_id),
+        "a custom agent over package records needs its domain to be read"
+    );
 }

@@ -631,6 +631,7 @@ export function StandardManager({
       {message ? <p role="status">{displayText(message)}</p> : null}
       <RevisionSelect
         label="查看 Standard"
+        tagged
         records={choices}
         value={selected}
         onChange={(value) => {
@@ -683,6 +684,7 @@ export function StandardManager({
             <div className="standard-compare-controls">
               <RevisionSelect
                 label="与另一个 Standard 比较"
+                tagged
                 records={standards}
                 value={compare}
                 onChange={(value) => {

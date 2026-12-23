@@ -222,7 +222,10 @@ export function L1Catalog({
   const [catalog, setCatalog] = useState<Row>();
   const [selected, select] = useState("");
   const [error, setError] = useState("");
-  const rows = catalog ? entries(catalog) : [];
+  // Every extended tool is the platform's own, whatever its identifier looks like.
+  const rows = catalog
+    ? entries(catalog).map((row): Row => ({ ...row, platform: true }))
+    : [];
   const item = rows.find((r) => r.id === selected) ?? rows[0];
   const showOcr = item?.service === "ocr";
   const [options, setOptions] = useState<Row>();
