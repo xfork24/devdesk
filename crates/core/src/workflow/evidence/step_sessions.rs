@@ -813,7 +813,9 @@ pub(crate) fn check_round_output(
             "failure_resolutions 位于错误的 outputs.failure_resolutions。先闭合 outputs 对象，再把 failure_resolutions 与 status、summary、outputs 同级提交，保留已写的逐项修复说明。",
         ));
     }
-    if parsed.value["outputs"].get("summary").is_some()
+    if parsed.value["outputs"]
+        .as_object()
+        .is_some_and(|ports| ports.len() > 1)
         && let Some(step) = instance
             .plan
             .document
@@ -824,7 +826,7 @@ pub(crate) fn check_round_output(
         && let Some((port, contract)) = step.outputs.iter().next()
         && let Some(delivery) = instance.plan.definitions.get(&contract.delivery_ref)
     {
-        parsed.restore_delivery_summary(raw, port, &delivery.data["content_schema"]);
+        parsed.settle_fields_beside_port(raw, port, &delivery.data["content_schema"]);
     }
     verify_resolutions(e, &parsed.value)
 }
