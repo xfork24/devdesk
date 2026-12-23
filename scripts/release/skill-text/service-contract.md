@@ -13,4 +13,4 @@
 7. **跨请求的业务状态**：后一次请求依赖前一次结果时，用 `service_schema.operations` 声明的领域实体读写，不能放在进程内存。每个操作名对应一个对象，读写取同一个 `fixed.type_ref`，格式为 `<包ID>.<实体名>:<版本>`：`{"load":{"kind":"query","target":"query.domain.entity","effect":"state_get","fixed":{"type_ref":"demo.batch:1"}},"save":{"kind":"command","target":"domain.entity.put","effect":"state_put","fixed":{"type_ref":"demo.batch:1"}}}`。`requires_rpc` 列出所用的 RPC，每项都要有调用它的命名操作。
 8. **验收用例**：必须能验出服务自己的能力。应由服务识别、计算或推断的值只写在 `expected`，不得由输入或交互答复带入。人按原值确认与人作更正分成两条用例。有跨请求规则时，加一条依赖前一次结果的后续用例。
 
-**逐格置信度（仅当服务输出它时适用）**：列表元素为 `{row, field, confidence, box, file}`。`confidence` 可为 null，`file` 是本次提交文件的序号，从 0 起，`box` 为 `{x, y, w, h}`。逐格更正的答复用文本映射，键为“行号:字段”，只填需要更正的格。
+**逐格置信度（仅当服务输出它时适用）**：列表元素为 `{row, field, confidence, box, file}`。`confidence` 可为 null，`file` 是本次提交文件的序号，从 0 起，`box` 为 `{x, y, w, h}`，四项都是相对图片宽高的比例，写 `{type: number, minimum: 0, maximum: 1}`，不用像素。逐格更正的答复用文本映射，键为“行号:字段”，只填需要更正的格。

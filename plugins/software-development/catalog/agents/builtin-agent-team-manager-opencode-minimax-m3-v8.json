@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-opencode-minimax-m3",
+  "revision": 8,
+  "name": "Team Manager · OpenCode · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-opencode-minimax-m3:8",
+  "role_ref": "software-development.role-team-manager:2",
+  "data": {}
+}

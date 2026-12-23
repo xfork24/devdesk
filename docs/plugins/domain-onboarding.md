@@ -4,7 +4,7 @@
 
 L2 负责访谈、业务定义、委托、签署和交接规则，L3 提供完整接入工作台。接入其他领域时，分别确认后台能独立完成的业务及各前端的用户操作。
 
-当前版本 0.5.17，新接入使用 Standard 22、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:16`，由接入主管通过 `agent_auto` 组织。工作流 16 起，设计须签质量政策（服务使用识别等结果不确定的能力时），评审对全部判据逐条给结论，试装验收和首单交接在凭据齐全后才派发。较早的修订保留给已冻结的申请，升级时一起更新 Host、Web Core 和 SDK，再安装并启用新包。
+当前版本 0.5.18，新接入使用 Standard 23、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:17`，由接入主管通过 `agent_auto` 组织。工作流 16 起，设计须签质量政策（服务使用识别等结果不确定的能力时），评审对全部判据逐条给结论，试装验收和首单交接在凭据齐全后才派发。较早的修订保留给已冻结的申请，升级时一起更新 Host、Web Core 和 SDK，再安装并启用新包。
 
 各阶段由谁办理、判据和回执见[委托验收标准](../design/service-package-acceptance.md)，审批与首单见[领域服务设计](../design/domain-services.md#验收意见与审批路由)。
 
