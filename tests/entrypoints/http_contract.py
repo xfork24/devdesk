@@ -51,7 +51,9 @@ def build_upgrade_source(directory):
     # Prefer a retained revision; otherwise make a separate, unused baseline
     # revision from today's contract and consistently rewrite its references.
     replaced = {}
-    for kind, key in [('workflow', 'workflow_ref'), ('workflow', 'task_workflow_ref'),
+    # Several Feature revisions may start the same Task workflow. The older pair is
+    # one that was really released together, so the Task goes first.
+    for kind, key in [('workflow', 'task_workflow_ref'), ('workflow', 'workflow_ref'),
                       ('standard', 'standard_ref')]:
         identity, revision = refs[key].rsplit(':', 1)
         cutoff = int(revision)
@@ -60,7 +62,8 @@ def build_upgrade_source(directory):
             source = json.loads((catalog / name).read_text())
             if source['identity'] == identity:
                 sources[int(source['revision'])] = (name, source)
-        retained = [r for r in sources if r < cutoff]
+        retained = [r for r, (name, _) in sources.items() if r < cutoff and (
+            key != 'workflow_ref' or refs['task_workflow_ref'] in (catalog / name).read_text())]
         previous_revision = max(retained) if retained else 1
         assert previous_revision < cutoff
         previous = f'{identity}:{previous_revision}'
@@ -71,7 +74,8 @@ def build_upgrade_source(directory):
             (catalog / name).write_text(json.dumps(source, ensure_ascii=False, indent=2) + '\n')
         else:
             for revision, (name, _) in sources.items():
-                if revision >= cutoff:
+                if revision > previous_revision:
+                    replaced[f'{identity}:{revision}'] = previous
                     index['types'][kind].remove(name)
                     (catalog / name).unlink()
         replaced[current] = previous
@@ -107,7 +111,10 @@ def build_upgrade_source(directory):
         if isinstance(value, str):
             return replaced.get(value, value)
         if isinstance(value, list):
-            return [replace_refs(item) for item in value]
+            changed = [replace_refs(item) for item in value]
+            # Two removed revisions can name the same older one.
+            return changed if changed == value else [
+                item for at, item in enumerate(changed) if item not in changed[:at]]
         if isinstance(value, dict):
             return {replaced.get(key, key): replace_refs(item) for key, item in value.items()}
         return value
