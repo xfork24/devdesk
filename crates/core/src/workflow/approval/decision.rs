@@ -101,15 +101,6 @@ impl Engine {
         let controller = one(self.store.as_ref(), "governance", controller_id)?;
         let controller: WorkflowController =
             crate::platform_facts::restored(self, &controller)?.decode()?;
-        if let Some(conflict) = self
-            .decision_parties(&member, execution, &opinion, &controller)?
-            .conflict()
-        {
-            return Err(err(
-                "separation_of_duties",
-                format!("静默决定要求三方职责分离，本次不能作出：{conflict}。需要人决定"),
-            ));
-        }
         self.require_rules(&mut commit, &resources, &opinion, &grant)?;
         let actor = delegate(context.actor(), &controller, &grant);
         let id = self.record_decision(&mut commit, &member, &resources, &opinion, &actor, at)?;

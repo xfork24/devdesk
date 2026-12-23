@@ -310,6 +310,20 @@ impl StepScene<'_> {
             held["request_ref"] = request["id"].clone();
             return Ok(StepOutlook::Held(held));
         }
+        if state["code"] == "completion" && self.unattended()? {
+            // Only a person may pass a result that misses its rule, and nobody is asked here.
+            let mut held = self.held(
+                execution,
+                &format!(
+                    "「{}」的结果没有满足完成条件，静默授权不能放行",
+                    self.name(&execution.step)
+                ),
+                "人",
+                "人核对结果后批准本步骤，或流程发布新计划。没有其他事项时以此停下",
+            );
+            held["stops_silent_run"] = json!(true);
+            return Ok(StepOutlook::Held(held));
+        }
         match self.approvals.get(&execution.id) {
             Some(gate) => {
                 let mut entry = decision_request(

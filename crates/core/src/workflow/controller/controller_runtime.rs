@@ -363,10 +363,15 @@ impl Engine {
     /// the platform will not start a successor by itself.
     pub fn stopped_manager_reason(&self, owner: &str, root: &str) -> Result<Option<String>> {
         let current = self.current_owner_controller(owner)?;
-        let data = &current["record"]["data"];
+        let Some(id) = current["record"]["id"].as_str() else {
+            return Ok(None);
+        };
+        // The summary found by owner leaves out what the manager waits for.
+        let row = restored(self, &one(self.store.as_ref(), "governance", id)?)?;
+        let data = &row.data;
         let responsible = data["owner_id"] == owner
             && (data["root_instance_id"] == root
-                || (data["root_instance_id"].is_null() && data["planning_instance_id"] == root));
+                || (data["root_instance_id"].is_null() && data["planning"]["instance_id"] == root));
         let recovers = match data["run_state"].as_str() {
             Some("timeout_recovery") => data["timeout_restarts"].as_u64().unwrap_or(0) == 0,
             state => state == Some(crate::workflow_recovery::CONTROLLER_WAIT),
@@ -375,10 +380,16 @@ impl Engine {
             data["status"].as_str(),
             Some("paused" | "failed" | "needs_reconciliation" | "budget_exhausted")
         );
-        Ok((responsible && stopped && !recovers).then(|| {
-            let reason = data["reason"].as_str().unwrap_or_default();
-            format!("接收方主管已停止，需要接收方恢复主管：{reason}")
-        }))
+        let reason = data["reason"].as_str().unwrap_or_default();
+        // The manager works, but has nothing left that it may do itself.
+        let asks = data["status"] == "active" && data["run_state"] == "needs_attention";
+        Ok(match responsible {
+            true if stopped && !recovers => {
+                Some(format!("接收方主管已停止，需要接收方恢复主管：{reason}"))
+            }
+            true if asks => Some(format!("接收方流程需要人处理：{reason}")),
+            _ => None,
+        })
     }
 
     /// A reserved root has an owner and a planning controller but no workflow

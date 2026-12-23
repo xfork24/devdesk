@@ -91,7 +91,35 @@ impl Engine {
                 "「{name}」的验收意见不足以作出受托决定，需要人决定：{refusal}"
             )));
         }
+        if let Some(conflict) = self.duties_conflict(member, execution, &opinion)? {
+            return Ok(SilentOutlook::Person(format!(
+                "「{name}」需要人决定：静默决定要求产出、评审和决定三方是不同的 Agent，{conflict}"
+            )));
+        }
         Ok(SilentOutlook::Ready { opinion })
+    }
+
+    /// Whether the manager of this run may decide on what these parties made and checked.
+    fn duties_conflict(
+        &self,
+        member: &WorkflowHeaderFacts,
+        execution: &StepExecution,
+        opinion: &Value,
+    ) -> Result<Option<&'static str>> {
+        let root = &member.instance.root_instance_id;
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        let Some(manager) = driver
+            .value
+            .as_ref()
+            .and_then(|row| row["data"]["controller_id"].as_str())
+        else {
+            return Ok(Some("本流程没有主管"));
+        };
+        let controller = one(self.store.as_ref(), "governance", manager)?;
+        let controller: WorkflowController = restored(self, &controller)?.decode()?;
+        Ok(self
+            .decision_parties(member, execution, opinion, &controller)?
+            .conflict())
     }
 
     /// Whether the opinion covers exactly this output and leaves nothing unanswered.
@@ -125,7 +153,7 @@ impl Engine {
     }
 
     /// The three identities behind a decision on this output.
-    pub(super) fn decision_parties(
+    fn decision_parties(
         &self,
         member: &WorkflowHeaderFacts,
         execution: &StepExecution,
@@ -149,6 +177,15 @@ impl Engine {
             .filter_map(|step| step.agent_revision_id.as_deref())
             .map(identity)
             .collect::<Result<BTreeSet<_>>>()?;
+        let document = &member.instance.plan.document;
+        // An earlier review found something out about the work. It made none of it.
+        let reviews = |step: &StepExecution| {
+            reviewing.contains(step.id.as_str())
+                || document
+                    .review_policies
+                    .values()
+                    .any(|policy| policy.review_step == step.step)
+        };
         let mut producers = BTreeSet::new();
         let mut open = vec![execution];
         let mut seen = BTreeSet::new();
@@ -157,12 +194,11 @@ impl Engine {
                 continue;
             }
             if let Some(agent) = &step.agent_revision_id
-                && !reviewing.contains(step.id.as_str())
+                && !reviews(step)
             {
                 producers.insert(identity(agent)?);
                 continue;
             }
-            let document = &member.instance.plan.document;
             if let Some(definition) = document.steps.iter().find(|s| s.key == step.step) {
                 open.extend(
                     steps
