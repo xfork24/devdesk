@@ -131,12 +131,14 @@ class Verdict(unittest.TestCase):
         row = {"at": 5, "kind": "operator", "side": "onboarding", "command": "workflow.approval.grant", "target": "x"}
         self.assertEqual(states([*CLEAN, row])["1"], "met")
 
-    def test_only_the_first_start_of_the_request_is_part_of_the_submission(self):
-        def start(at, target="r"):
-            return {"at": at, "kind": "operator", "side": "onboarding", "command": "workflow.start", "target": target}
-        self.assertEqual(states([*CLEAN, start(1)])["1"], "met")
-        self.assertEqual(states([*CLEAN, start(1), start(5)])["1"], "missed")
-        self.assertEqual(states([*CLEAN, start(1, "other")])["1"], "missed")
+    def test_what_the_platform_does_in_the_submitters_name_is_no_intervention(self):
+        def command(at, name="workflow.start", target="r", **by):
+            return {"at": at, "kind": "operator", "side": "onboarding", "command": name, "target": target, **by}
+        own = {"by": "platform"}
+        self.assertEqual(states([*CLEAN, command(1, **own), command(2, "repository.connect", "p", **own)])["1"], "met")
+        self.assertEqual(states([*CLEAN, command(1), command(1, **own)])["1"], "met")
+        self.assertEqual(states([*CLEAN, command(1, **own), command(5, **own)])["1"], "missed")
+        self.assertEqual(states([*CLEAN, command(1)])["1"], "missed")
 
     def test_quota_is_met_only_when_the_waiting_step_finished_by_itself(self):
         waited = [*CLEAN, step("review", status="running", limited=True)]
@@ -170,11 +172,12 @@ class Recording(unittest.TestCase):
             db.execute("create table events(id integer primary key,target,kind,detail,time)")
             db.executemany("insert into events(target,kind,detail,time) values(?,?,?,?)", [
                 ("a", "workflow.step.retry", '{"actor":{"kind":"human"}}', 20), ("b", "service.bind", '{"actor":{"kind":"human"}}', 5),
-                ("c", "workflow.step.retry", '{"actor":{"kind":"controller"}}', 30)])
+                ("c", "workflow.step.retry", '{"actor":{"kind":"controller"}}', 30),
+                ("d", "repository.connect", '{"actor":{"kind":"human"},"command_id":"delegation-repository:p"}', 40)])
             db.commit()
             db.close()
             found = list(record.Store(Path(home), "d", "p").operator_commands(10))
-        self.assertEqual([row["target"] for row in found], ["a"])
+        self.assertEqual([(row["target"], row.get("by")) for row in found], [("a", None), ("d", "platform")])
 
     def test_the_same_state_is_written_once(self):
         with tempfile.TemporaryDirectory() as home, patch.object(scenario, "RUNS", Path(home)), patch("builtins.print"):

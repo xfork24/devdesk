@@ -16,6 +16,8 @@ PACKED = "\x1ddevdesk-payload/v1:"
 FINISHED = {"completed", "failed", "cancelled", "rejected"}
 FAILURE = re.compile(r'"(?:isError|is_error)"\s*:\s*true|"status"\s*:\s*"(?:error|failed)"|"success"\s*:\s*false|"exit_?[cC]ode"\s*:\s*[1-9]')
 IDLE_STATES = {"queued", "ready"}
+# Commands the platform issues in the submitter's name while it carries out the request.
+PLATFORM_COMMANDS = ("domain-configured-start:", "delegation-repository:", "approval-grant:")
 
 
 class Store:
@@ -44,7 +46,8 @@ class Store:
     def operator_commands(self, since):
         for target, kind, detail, at in self.rows("events", "target,kind,detail,time", "detail like '%\"kind\":\"human\"%'"):
             if at >= since:
-                yield {"kind": "operator", "command": kind, "target": target, "at": at}
+                own = str(json.loads(self.text(detail) or "{}").get("command_id") or "").startswith(PLATFORM_COMMANDS)
+                yield {"kind": "operator", "command": kind, "target": target, "at": at, **({"by": "platform"} if own else {})}
 
     def refusals(self, since):
         for turn, content, at in self.rows("conversation_events", "turn_id,content,time", "kind='tool'"):

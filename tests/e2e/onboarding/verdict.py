@@ -39,10 +39,17 @@ def executions(recording):
 
 def interventions(recording, mode):
     allowed = SUBMISSION | (DECISIONS if mode == "interactive" else set())
-    # The service starts the request's workflow in the submitter's name; starting it again is not part of that.
-    requests = {row["id"] for row in of(recording, "request")}
-    starts = [row for row in of(recording, "operator") if row["command"] == "workflow.start" and row["target"] in requests]
-    return [row for row in of(recording, "operator") if row["command"] not in allowed and row not in starts[:1]]
+    # The last row of one command counts: an earlier recorder did not say who issued it.
+    commands = {(row["at"], row["command"], row["target"]): row for row in of(recording, "operator")}.values()
+    started, found = set(), []
+    for row in commands:
+        # The platform starts each workflow once in the submitter's name; a second start is somebody's.
+        again = row["command"] == "workflow.start" and row["target"] in started
+        if row["command"] == "workflow.start":
+            started.add(row["target"])
+        if row["command"] not in allowed and (again or row.get("by") != "platform"):
+            found.append(row)
+    return found
 
 
 def restarts(recording):
