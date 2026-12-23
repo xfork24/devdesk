@@ -383,5 +383,5 @@ fn the_ledger_migrates_to_the_outbox_schema() {
         .0
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, 3);
 }

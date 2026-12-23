@@ -40,6 +40,12 @@ pub(super) fn db_error(e: rusqlite::Error) -> Error {
     };
     err(code, format!("服务记录读写失败: {e}"))
 }
+/// One scope, newest first. Each statement reads an index that is already in rowid order, so
+/// a page costs the same however long the history is. The planner would otherwise take
+/// `visibility` for the unfiltered list and sort every body of the scope.
+const LIST_ALL: &str = "SELECT rowid,body FROM requests INDEXED BY visibility_scope WHERE scope=?1 AND rowid<?2 ORDER BY rowid DESC LIMIT ?3";
+const LIST_OWNED: &str = "SELECT rowid,body FROM requests WHERE scope=?1 AND owner=?2 AND rowid<?3 ORDER BY rowid DESC LIMIT ?4";
+
 pub(super) fn decode(s: String) -> Result<Value> {
     serde_json::from_str(&s).map_err(|_| err("storage", "服务记录损坏"))
 }
@@ -84,6 +90,20 @@ impl Ledger {
                 CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state,next_at);
                 PRAGMA user_version=2;
                 COMMIT;").map_err(db_error)?;
+            }
+        }
+        if schema_version()? < 3 {
+            static MIGRATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _migrating = MIGRATE.lock().unwrap_or_else(|e| e.into_inner());
+            if schema_version()? < 3 {
+                // An index carries the rowid, so this one lists a scope in creation order.
+                db.execute_batch(
+                    "BEGIN IMMEDIATE;
+                CREATE INDEX IF NOT EXISTS visibility_scope ON requests(scope);
+                PRAGMA user_version=3;
+                COMMIT;",
+                )
+                .map_err(db_error)?;
             }
         }
         Ok(Self(db))
@@ -230,10 +250,19 @@ impl Tx<'_> {
         before: i64,
         limit: i64,
     ) -> Result<Vec<(i64, Value)>> {
-        let mut q=self.0.prepare("SELECT rowid,body FROM requests WHERE scope=?1 AND (?2 IS NULL OR owner=?2) AND rowid<?3 ORDER BY rowid DESC LIMIT ?4").map_err(db_error)?;
-        q.query_map(params![scope, owner, before, limit], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
+        let mut q = self
+            .0
+            .prepare(if owner.is_some() {
+                LIST_OWNED
+            } else {
+                LIST_ALL
+            })
+            .map_err(db_error)?;
+        let row = |r: &rusqlite::Row<'_>| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?));
+        match owner {
+            Some(owner) => q.query_map(params![scope, owner, before, limit], row),
+            None => q.query_map(params![scope, before, limit], row),
+        }
         .map_err(db_error)?
         .map(|row| {
             let (id, s) = row.map_err(db_error)?;
@@ -325,5 +354,98 @@ impl Tx<'_> {
         self.0.execute("INSERT INTO requests VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated=excluded.updated,body=excluded.body",
         params![id,text(r,"scope")?,text(r,"owner")?,text(r,"status")?,ready,r.to_string()]).map_err(db_error)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn workspace() -> (tempfile::TempDir, std::sync::Arc<Workspace>) {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        (dir, w)
+    }
+
+    fn add(db: &mut Ledger, id: &str, owner: &str) {
+        let mut r = json!({"id":id,"source":"web","scope":"svc","organization":null,"status":"completed",
+            "revision":0,"subject":"user","owner":owner,"decisions":[],"files":[],"calls":[],"workflows":[]});
+        db.write(|tx| tx.save(&mut r, "request.accepted", json!({})))
+            .unwrap();
+    }
+
+    fn ids(rows: &[(i64, Value)]) -> Vec<String> {
+        rows.iter()
+            .map(|(_, r)| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn list_statements_read_the_index_in_order() {
+        let (_dir, w) = workspace();
+        let db = Ledger::open(&w).unwrap();
+        for (sql, values) in [(LIST_ALL, 3), (LIST_OWNED, 4)] {
+            let mut q = db.0.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let plan = q
+                .query_map(rusqlite::params_from_iter(vec!["1"; values]), |r| {
+                    r.get::<_, String>(3)
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+                .join("; ");
+            assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+            assert!(plan.contains("INDEX visibility"), "{plan}");
+        }
+    }
+
+    #[test]
+    fn listing_pages_newest_first_and_keeps_to_the_owner() {
+        let (_dir, w) = workspace();
+        let mut db = Ledger::open(&w).unwrap();
+        for (id, owner) in [("a", "x"), ("b", "y"), ("c", "x"), ("d", "y"), ("e", "x")] {
+            add(&mut db, id, owner);
+        }
+        // A later change to an old request must not move it in the list.
+        let mut old = db.read().load("a").unwrap();
+        db.write(|tx| tx.save(&mut old, "request.completed", json!({})))
+            .unwrap();
+        let first = db.read().list("svc", None, i64::MAX, 2).unwrap();
+        let rest = db.read().list("svc", None, first[1].0, 10).unwrap();
+        assert_eq!(ids(&first), ["e", "d"]);
+        assert_eq!(ids(&rest), ["c", "b", "a"]);
+        let mine = db.read().list("svc", Some("x"), i64::MAX, 2).unwrap();
+        let more = db.read().list("svc", Some("x"), mine[1].0, 10).unwrap();
+        assert_eq!(ids(&mine), ["e", "c"]);
+        assert_eq!(ids(&more), ["a"]);
+        assert!(
+            db.read()
+                .list("svc", Some("z"), i64::MAX, 10)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_older_ledger_gains_the_list_index_and_keeps_its_requests() {
+        let (_dir, w) = workspace();
+        let mut db = Ledger::open(&w).unwrap();
+        add(&mut db, "a", "x");
+        db.0.execute_batch("DROP INDEX IF EXISTS visibility_scope; PRAGMA user_version=2;")
+            .unwrap();
+        drop(db);
+        let db = Ledger::open(&w).unwrap();
+        let indexes: u32 =
+            db.0.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name='visibility_scope'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexes, 1);
+        assert_eq!(
+            ids(&db.read().list("svc", None, i64::MAX, 10).unwrap()),
+            ["a"]
+        );
     }
 }
