@@ -491,7 +491,7 @@ fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
 /// A handler broke the step protocol. The message names what it must return
 /// instead, so it is shown to the caller (unlike internal errors).
 const PROTOCOL_CODE: &str = "domain_service_protocol";
-fn protocol(message: String) -> Error {
+pub(super) fn protocol(message: String) -> Error {
     err(PROTOCOL_CODE, message)
 }
 
@@ -869,7 +869,7 @@ fn publication(tx: &Tx<'_>, r: &Value, key: &str) -> Result<Value> {
         .get("latest", &publication_key(r, key))?
         .unwrap_or(Value::Null))
 }
-fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
+pub(super) fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     require(
         r["interaction_mode"] == "interactive"
             && matches!(
@@ -893,6 +893,7 @@ fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
             "送审稿不一致",
         )?;
     }
+    page_data::check_prompt(&r["contract"], &effect["data"])?;
     if let Some(key) = effect["publish_key"].as_str() {
         r["base"] = publication(tx, r, key)?;
         r["review"] = json!({"effect":effect,"state":r["state"]});
@@ -916,10 +917,8 @@ fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     r["interaction"] = prompt;
     Ok(())
 }
-fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
-    if let Some(schema) = r["contract"].get("output_schema") {
-        DomainPackages::validate_service(schema, &effect["result"])?
-    }
+pub(super) fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
+    page_data::check_result(&r["contract"], &effect["result"])?;
     let ids = effect["files"]
         .as_array()
         .ok_or_else(|| protocol("complete 效果必须带 files 数组（没有交付文件时写 []）".into()))?;

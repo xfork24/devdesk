@@ -19,6 +19,7 @@ mod idp;
 mod idp_tests;
 mod offers;
 mod openapi;
+pub(crate) mod page_data;
 pub(crate) mod pilot_run;
 mod problem;
 mod purge;
