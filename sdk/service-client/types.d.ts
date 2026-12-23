@@ -65,6 +65,8 @@ export interface ServiceSnapshot {
   interaction?: unknown;
   result?: unknown;
   error?: unknown;
+  /** Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through. */
+  last_step_error?: unknown;
   acknowledged?: unknown;
   digest?: string;
   created_at?: number;

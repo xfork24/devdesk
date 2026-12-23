@@ -10,7 +10,7 @@ use crate::{
     *,
 };
 
-const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id，或委托派发回执的 id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
+const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id、分段派发回执的 id，或已发出的跨项目委托的 delegation_id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
 
 fn preview_recovery_hint(error: &mut Error) {
     if error.message == "评审未被拒绝" {
@@ -504,7 +504,9 @@ impl Engine {
         } else {
             let selected = one(self.store.as_ref(), "governance", id)?;
             if selected.value.is_none() {
-                return Err(err("invalid_params", WAIT_TARGET_HINT));
+                return crate::workflow_delegation::wait_target(self, root, id)?
+                    .map(|ticket| vec![ticket])
+                    .ok_or_else(|| err("invalid_params", WAIT_TARGET_HINT));
             }
             let object = restored(self, &selected)?;
             let instance_id = match object.r#type.as_str() {

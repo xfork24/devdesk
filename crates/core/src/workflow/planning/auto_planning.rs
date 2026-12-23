@@ -261,6 +261,19 @@ fn inherit_base_profiles(contract: &mut ComposeContract, doc: &WorkflowDefinitio
     contract.learn_workspaces(doc);
 }
 
+/// A plan may give its own steps what the package's flow gives the same kind of work, whether
+/// the flow says so on its own steps or in a child workflow the plan may run as it is.
+fn allow_step_permissions(contract: &mut ComposeContract, doc: &WorkflowDefinition) {
+    for step in &doc.steps {
+        contract
+            .allowed_harness_permissions
+            .extend(step.harness_permission_ref.clone());
+        contract
+            .allowed_sandbox_permissions
+            .extend(step.sandbox_permission_ref.clone());
+    }
+}
+
 fn build_compose_contract(
     state: &ProjectState,
     owner: &WorkOwnerFacts,
@@ -343,14 +356,7 @@ fn build_compose_contract(
         }
     }
     if let Some(doc) = &base_doc {
-        for step in &doc.steps {
-            if let Some(id) = &step.harness_permission_ref {
-                contract.allowed_harness_permissions.insert(id.clone());
-            }
-            if let Some(id) = &step.sandbox_permission_ref {
-                contract.allowed_sandbox_permissions.insert(id.clone());
-            }
-        }
+        allow_step_permissions(&mut contract, doc);
     }
     if !rules.is_null() {
         contract.default_harness_permission = Some(crate::discussion_rules::READ_HARNESS.into());
@@ -468,6 +474,7 @@ fn build_compose_contract(
             && crate::plan_scope::plan_workflow_allowed(&record.id, &base_executors)
         {
             contract.allowed_workflows.insert(record.id.clone());
+            allow_step_permissions(&mut contract, &state.resolve_workflow_source(record)?);
             let mut meta = json!({
                 "workflow_ref": record.id,
                 "name": record.name,

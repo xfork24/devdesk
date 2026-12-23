@@ -224,6 +224,11 @@ export function ServiceRequests({
                 {item.error.message} · {item.error.code}
               </p>
             )}
+            {item.last_step_error && (
+              <p role="status">
+                平台正在重试当前步骤 · {item.last_step_error.message}
+              </p>
+            )}
             <ServiceProgress item={item} />
             {custom && renderSlot!("interaction", custom, item)}
             {review && (

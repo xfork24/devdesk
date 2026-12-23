@@ -26,7 +26,9 @@ mod summary;
 #[cfg(test)]
 #[path = "delegation/summary_tests.rs"]
 mod summary_tests;
-pub(crate) use service::{check_service_ticket, service_answer, service_binding, service_stop};
+pub(crate) use service::{
+    check_service_ticket, report_held_up, service_answer, service_binding, service_stop,
+};
 
 fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
     input[key]
@@ -1014,6 +1016,8 @@ fn find_question(
     Ok(None)
 }
 
+const MANAGER_STOPPED: &str = "recipient_manager_stopped";
+
 fn observe(target: &Engine, root: &str, ports: &Value) -> Result<Value> {
     let h = WorkflowHeaderFacts::read(target, root)?;
     let runtime = &h.instance;
@@ -1379,13 +1383,25 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
                 }
             }
             let root = field(value, "target_root")?;
+            // Told once and withdrawn once: a manager that works again no longer holds it up.
+            let held = target.stopped_manager_reason(field(value, "target_owner")?, root)?;
+            let note = |mut patch: Value| {
+                if let Some(message) = &held {
+                    patch["held_up"] = json!({"code":MANAGER_STOPPED,"message":message});
+                } else if o["held_up"]["code"] == MANAGER_STOPPED {
+                    patch["held_up"] = Value::Null;
+                }
+                patch
+            };
             let mut report = match observe(&target, root, &entry.value["result_ports"]) {
                 Err(error) if error.code == "not_found" => {
                     ledger::update(
                         source,
                         &out,
                         "running",
-                        json!({"target_root":root,"target_owner":value["target_owner"],"planning":true}),
+                        note(
+                            json!({"target_root":root,"target_owner":value["target_owner"],"planning":true}),
+                        ),
                     )?;
                     return Ok(());
                 }
@@ -1407,7 +1423,7 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
             };
             let summary = json!({"target_root":root,"target_owner":value["target_owner"],"target_domain":value["target_domain"],"selection":value["selection"],
                 "question":report["question"],"diagnostic":(status=="blocked").then_some("target_failed"),"planning":false,"report_digest":configuration_hash(&report),"report":report});
-            ledger::update(source, &out, status, summary)?;
+            ledger::update(source, &out, status, note(summary))?;
         }
         _ => {}
     }

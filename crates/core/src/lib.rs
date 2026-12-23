@@ -169,6 +169,8 @@ mod controller_calls;
 mod controller_lifecycle;
 #[path = "workflow/controller/controller_runtime.rs"]
 mod controller_runtime;
+#[path = "platform/draft_edits.rs"]
+mod draft_edits;
 #[cfg(test)]
 #[path = "entity/human_governance.rs"]
 mod human_governance;

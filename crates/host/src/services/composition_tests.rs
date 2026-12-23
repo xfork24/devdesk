@@ -421,3 +421,44 @@ fn repeated_failures_with_one_bearer_token_end_in_rate_limited_but_valid_tokens_
     assert!(Access::authorize(&db.read(), &Credential::Bearer(live), &spec).is_ok());
     Ok(())
 }
+
+#[test]
+fn a_refused_call_tells_the_delegation_it_was_to_hand_over() -> Result<()> {
+    use devdesk_core::workflow_delegation as ledger;
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let project = w.dispatch(
+        "project.create",
+        json!({"project_id":null,"command_id":uid(),"target":null,"payload":{"title":"source"}}),
+    )?["id"]
+        .clone();
+    let source = w.project_engine(project.as_str())?;
+    let id = "d".repeat(64);
+    let key = format!("out:{id}");
+    source.store.extension_state_put(
+        ledger::NAMESPACE,
+        &key,
+        Some(0),
+        &json!({"id":id,"source":project,"root":"workflow","status":"offered","events":[]}),
+    )?;
+    let mut r = request("a");
+    r["project_id"] = project;
+    let call = json!({"kind":"call","call_key":"k","call_revision":1,"service":"none.check","version":1,
+        "input":{},"workflow_id":"workflow","delegation_id":id});
+    let refused = Ledger::open(&w)?
+        .write(|tx| calls::execute(tx, &w, &mut r, &call))
+        .unwrap_err();
+    calls::report_handover(&w, &r, &refused);
+    let told = ledger::item(&source, &key)?;
+    assert_eq!(told.value["held_up"]["code"], refused.code);
+
+    // A call that hands nothing over has no delegation to tell.
+    let mut plain = call.clone();
+    plain.as_object_mut().unwrap().remove("delegation_id");
+    let refused = Ledger::open(&w)?
+        .write(|tx| calls::execute(tx, &w, &mut r, &plain))
+        .unwrap_err();
+    calls::report_handover(&w, &r, &refused);
+    assert_eq!(ledger::item(&source, &key)?.revision, told.revision);
+    Ok(())
+}

@@ -119,6 +119,24 @@ fn a_ticket_without_a_stated_deadline_can_be_picked_up_by_its_service() {
 }
 
 #[test]
+fn a_failed_handover_is_noted_on_an_open_ticket_only() {
+    let (_root, _w, engine) = offered(Value::Null);
+    let item = || ledger::item(&engine, &format!("out:{TICKET}")).unwrap();
+    let report = || {
+        report_held_up(&engine, "root", TICKET, &err("blocked", "入口已更换")).unwrap();
+        item()
+    };
+    let noted = report();
+    assert_eq!(noted.value["status"], "offered");
+    assert_eq!(
+        noted.value["held_up"],
+        json!({"code":"blocked","message":"入口已更换"})
+    );
+    let closed = ledger::update(&engine, &noted, "cancelled", json!({})).unwrap();
+    assert_eq!(report().revision, closed.revision);
+}
+
+#[test]
 fn a_question_on_a_ticket_without_a_stated_deadline_can_be_answered() {
     for (deadline, open) in [(Value::Null, true), (json!(now() - 1), false)] {
         let (_root, w, engine) = offered(deadline.clone());

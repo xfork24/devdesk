@@ -231,6 +231,38 @@ fn linted_key(execution: &str, digest: &str) -> String {
     format!("{execution}:{digest}")
 }
 
+fn draft_key(execution: &str, delivery_ref: &str) -> String {
+    format!("{execution}:draft:{delivery_ref}")
+}
+
+/// Keeps the draft a step last had checked, valid or not, so its next correction can name
+/// only the fields it changes.
+pub(crate) fn remember_draft(
+    engine: &Engine,
+    execution: &str,
+    delivery_ref: &str,
+    value: &Value,
+) -> Result<()> {
+    engine.store.extension_state_put(
+        LINTED_VALUES,
+        &draft_key(execution, delivery_ref),
+        None,
+        &json!({"execution_id":execution,"delivery_ref":delivery_ref,"value":value}),
+    )?;
+    Ok(())
+}
+
+pub(crate) fn linted_draft(
+    engine: &Engine,
+    execution: &str,
+    delivery_ref: &str,
+) -> Result<Option<Value>> {
+    Ok(engine
+        .store
+        .extension_state_get(LINTED_VALUES, &draft_key(execution, delivery_ref))?
+        .map(|record| record.value["value"].clone()))
+}
+
 /// Keeps a value this step's `spec.lint` found structurally valid.
 pub fn remember_linted(
     engine: &Engine,

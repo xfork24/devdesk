@@ -106,14 +106,18 @@ fn shape_error(
     requires_object: impl FnOnce() -> bool,
 ) -> Option<&'static str> {
     let reference = args["delivery_ref"].as_str().unwrap_or_default();
-    if args.get("value").is_none() {
-        return Some("缺少必填字段 value，请将交付草稿放入 value");
+    let edits = args.get("edits");
+    if args.get("value").is_some() == edits.is_some() {
+        return Some("value 与 edits 须二选一：首次放完整草稿用 value，局部修改或分段提交用 edits");
     }
     if reference.trim().is_empty() {
         return Some("缺少有效的 delivery_ref");
     }
     if args.as_object()?.len() != 2 {
         return Some("工作流不接受额外参数");
+    }
+    if edits.is_some() {
+        return (!requires_object()).then_some("该交付不是 JSON 对象，请用 value 提交完整内容");
     }
     // Some providers serialize the draft as a JSON string. A syntax error
     // depends on the actual draft: keep its argument hash and let the shared
@@ -148,31 +152,35 @@ mod tests {
         assert!(shape_error(&array, &outputs, || false).is_none());
     }
 
+    #[test]
+    fn a_call_carries_a_whole_draft_or_edits_of_a_json_draft() {
+        let outputs = BTreeMap::new();
+        let edits = json!([{"path":"/a","value":1}]);
+        let shape = |args: Value, object: bool| shape_error(&args, &outputs, || object);
+        assert_eq!(
+            shape(json!({"delivery_ref":"draft:1","edits":edits}), true),
+            None
+        );
+        assert!(shape(json!({"delivery_ref":"draft:1","edits":edits}), false).is_some());
+        assert!(
+            shape(
+                json!({"delivery_ref":"draft:1","edits":edits,"value":{}}),
+                true
+            )
+            .is_some()
+        );
+        assert!(shape(json!({"delivery_ref":"draft:1"}), true).is_some());
+    }
+
     fn tool(source: &str) -> ToolDefinition {
         let source: Value = serde_json::from_str(source).unwrap();
         serde_json::from_value(source["data"].clone()).unwrap()
     }
 
-    /// The schema the step view used to be rewritten into at runtime, from `spec.lint:2`.
-    fn rewritten_from_v2(v2: &ToolDefinition, usage: &str) -> Value {
-        let mut schema = v2.input_schema.clone();
-        let root = schema.as_object_mut().unwrap();
-        let fields = root.get_mut("properties").unwrap().as_object_mut().unwrap();
-        fields["delivery_ref"]["description"] =
-            json!("完整的冻结 Delivery 类型修订，含冒号和版本号");
-        fields["value"]["description"] = json!(
-            "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。"
-        );
-        fields.retain(|k, _| matches!(k.as_str(), "delivery_ref" | "value"));
-        root.remove("oneOf");
-        root.insert("required".into(), json!(["delivery_ref", "value"]));
-        root.insert("description".into(), json!(usage));
-        schema
-    }
-
-    /// The published variant is exactly what the step view used to be rewritten into.
+    /// A step's frozen capability names `spec.lint:2` and its arguments are checked against
+    /// that schema, so whatever the step view offers has to be a field the original takes.
     #[test]
-    fn the_published_step_variant_equals_the_former_runtime_rewrite() {
+    fn the_published_step_variant_offers_only_what_the_original_accepts() {
         let v2 = tool(include_str!(
             "../../../../kernel/core/tools/builtin-tool-spec-lint-v2.json"
         ));
@@ -181,10 +189,12 @@ mod tests {
         ));
         assert_eq!(variant.handler_id(), v2.handler_id());
         assert_eq!(variant.qualified_name, v2.qualified_name);
-        assert_eq!(
-            variant.input_schema,
-            rewritten_from_v2(&v2, usage(&variant))
-        );
+        let fields = |tool: &ToolDefinition| tool.input_schema["properties"].clone();
+        for (name, field) in fields(&variant).as_object().unwrap() {
+            assert_eq!(fields(&v2)[name]["type"], field["type"], "{name}");
+        }
+        assert_eq!(fields(&variant)["edits"], fields(&v2)["edits"]);
+        assert_eq!(usage(&variant), variant.input_schema["description"]);
         assert!(
             workflow_lint_schema(&v2, WorkType::Discussion)
                 .unwrap()

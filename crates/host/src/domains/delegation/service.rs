@@ -68,6 +68,19 @@ pub(crate) fn check_service_ticket(
     )
 }
 
+/// Tells whoever waits for this delegation why the platform could not hand it over yet.
+pub(crate) fn report_held_up(source: &Engine, root: &str, id: &str, error: &Error) -> Result<()> {
+    let row = ticket(source, root, id)?;
+    if matches!(
+        row.value["status"].as_str(),
+        Some("accepted" | "rejected" | "cancelled" | "cancelling")
+    ) {
+        return Ok(());
+    }
+    ledger::report_held_up(source, &row, &error.code, &error.message)?;
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn service_binding(
     w: &Workspace,

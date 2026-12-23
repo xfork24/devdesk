@@ -36,6 +36,8 @@ pub use reuse::reuse_offer_from_idle_step;
 pub use reuse::{candidates as reusable_candidates, reuse_offer};
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
+/// `{code, message}`: what keeps a ticket from moving although its status says it is under way.
+const HELD_UP: &str = "held_up";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Offer {
@@ -198,7 +200,8 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
     Ok(json!({
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
-        "diagnostic":row.value["diagnostic"], "source_basis":without_file_content(&row.value["source_basis"]),
+        "diagnostic":row.value["diagnostic"], "diagnostic_message":row.value["diagnostic_message"],
+        (HELD_UP):row.value[HELD_UP], "source_basis":without_file_content(&row.value["source_basis"]),
         "deadline":row.value["deadline"], "provider_wait":row.value["provider_wait"],
         "progress":row.value["progress"], "service":row.value["service_origin"]["service"],
         "service_stop":row.value["service_stop"].as_bool(), "stop_receipt":row.value["stop_receipt"],
@@ -771,6 +774,44 @@ pub(crate) fn watch(engine: &Engine, root: &str) -> Result<(Vec<ResourceVersion>
     Ok((reads, tickets.iter().map(wait_state).collect()))
 }
 
+/// The ticket a manager of `root` names as what it waits for. Its changes already reach that
+/// manager as `delegation_update`; this only confirms the ticket is one of its own.
+pub(crate) fn wait_target(
+    engine: &Engine,
+    root: &str,
+    id: &str,
+) -> Result<Option<ResourceVersion>> {
+    let row = engine
+        .store
+        .read_resources(&[key(&format!("out:{id}"))])?
+        .remove(0);
+    if row.value.is_none() {
+        return Ok(None);
+    }
+    require(value(&row)["root"] == root, "等待的委托不属于当前根实例")?;
+    Ok(Some(version(&row)))
+}
+
+/// Records what holds this ticket up: the platform could not hand it over, or the recipient's
+/// manager stopped. The ticket keeps its status, since the same work goes on once that is
+/// over, but whoever waits for it learns the reason. The same reason again changes nothing.
+pub fn report_held_up(
+    engine: &Engine,
+    record: &ExtensionRecord,
+    code: &str,
+    message: &str,
+) -> Result<ExtensionRecord> {
+    let status = record.value["status"]
+        .as_str()
+        .ok_or_else(|| err("storage", "委托缺少状态"))?;
+    update(
+        engine,
+        record,
+        status,
+        json!({(HELD_UP):{"code":code,"message":message}}),
+    )
+}
+
 fn wait_state(ticket: &Value) -> Value {
     let status = match ticket["status"].as_str() {
         Some("offered" | "received" | "admitted" | "starting" | "running" | "answer_pending") => {
@@ -779,8 +820,13 @@ fn wait_state(ticket: &Value) -> Value {
         Some(other) => other,
         None => "unknown",
     };
-    json!({"id":ticket["id"],"execution":ticket["execution"],"status":status,
-        "service":ticket["service_origin"]["service"],"question":ticket["question"]["id"],"report":(status=="reported").then_some(&ticket["report_digest"])})
+    let mut state = json!({"id":ticket["id"],"execution":ticket["execution"],"status":status,
+        "service":ticket["service_origin"]["service"],"question":ticket["question"]["id"],"report":(status=="reported").then_some(&ticket["report_digest"])});
+    // Absent rather than null: waits registered before this field compare equal.
+    if ticket[HELD_UP].is_object() {
+        state[HELD_UP] = ticket[HELD_UP].clone();
+    }
+    state
 }
 
 pub(crate) fn waiting_for_recipient(watches: &[Value], id: &str) -> bool {
@@ -885,6 +931,13 @@ pub fn update(
         return Ok(record.clone());
     }
     thread::record(&mut next);
+    if next["status"] != status
+        && patch.get(HELD_UP).is_none()
+        && let Some(ticket) = next.as_object_mut()
+    {
+        // The ticket moved on, so what held it up is over.
+        ticket.remove(HELD_UP);
+    }
     next["status"] = json!(status);
     let events = next["events"]
         .as_array_mut()

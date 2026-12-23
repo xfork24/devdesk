@@ -307,6 +307,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 return db.write(|tx| tx.defer(id, now() + retry_delay_ms(&e.code)));
             }
             eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
+            calls::report_handover(&w, &r, &e);
             return db.write(|tx| {
                 let mut current = tx.load(id)?;
                 if current["status"] != "running" {

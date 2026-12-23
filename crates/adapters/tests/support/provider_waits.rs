@@ -613,6 +613,59 @@ fn a_planning_manager_waits_and_its_request_does_not_expire() {
     });
 }
 
+/// Planning comes before the root exists, and nobody else can move the work at that point.
+#[test]
+fn a_planning_manager_that_ran_out_of_time_gets_one_successor_per_interruption() {
+    with_clock(|clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let mut e = engine(directory.path());
+        e.harness = provider.clone();
+        let planned = auto_plan::reserved(&e);
+        let root = planned["id"].as_str().unwrap();
+        let manager = planned["data"]["controller_id"].as_str().unwrap();
+        let owner = planned["data"]["owner_id"].as_str().unwrap();
+        let stopped = || e.stopped_manager_reason(owner, root).unwrap();
+        let time_out = || {
+            clock.advance(HOUR);
+            drive(&e, 12);
+        };
+        provider.refuse([Turn::Running, Turn::Running, Turn::Running]);
+        drive(&e, 12);
+        assert_eq!(provider.requests(), 1);
+        time_out();
+        let next = controller(&e, manager);
+        assert_eq!(next["status"], "active", "{next}");
+        assert_eq!(
+            (&next["epoch"], &next["timeout_restarts"]),
+            (&json!(2), &json!(1))
+        );
+        assert!(next["planning"].is_object() && next["root_instance_id"].is_null());
+        assert_eq!(provider.requests(), 2);
+        assert_eq!(stopped(), None);
+
+        // A completed turn is progress, so the next interruption is a new one.
+        provider.finish();
+        drive(&e, 12);
+        assert_eq!(controller(&e, manager)["timeout_restarts"], 0);
+        provider.refuse([Turn::Running]);
+        cmd(
+            &e,
+            "orchestration.input",
+            Some(manager),
+            json!({"epoch":2,"input":"go on"}),
+        )
+        .unwrap();
+        drive(&e, 12);
+        assert_eq!(provider.requests(), 3);
+        time_out();
+        assert_eq!(controller(&e, manager)["epoch"], 3);
+        time_out();
+        assert_eq!(controller(&e, manager)["status"], "failed");
+        assert!(stopped().unwrap().contains("超时"));
+    });
+}
+
 #[test]
 fn a_rejected_login_fails_clearly_and_can_be_retried() {
     with_clock(|_| {

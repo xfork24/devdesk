@@ -34,6 +34,7 @@ fn snapshot(r: &Value, a: &Access) -> Value {
         "interaction",
         "result",
         "error",
+        "last_step_error",
         "acknowledged",
         "digest",
         "created_at",

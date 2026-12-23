@@ -359,6 +359,28 @@ impl Engine {
             ))
     }
 
+    /// Why nobody moves this work any more, for whoever delegated it: its manager stopped and
+    /// the platform will not start a successor by itself.
+    pub fn stopped_manager_reason(&self, owner: &str, root: &str) -> Result<Option<String>> {
+        let current = self.current_owner_controller(owner)?;
+        let data = &current["record"]["data"];
+        let responsible = data["owner_id"] == owner
+            && (data["root_instance_id"] == root
+                || (data["root_instance_id"].is_null() && data["planning_instance_id"] == root));
+        let recovers = match data["run_state"].as_str() {
+            Some("timeout_recovery") => data["timeout_restarts"].as_u64().unwrap_or(0) == 0,
+            state => state == Some(crate::workflow_recovery::CONTROLLER_WAIT),
+        };
+        let stopped = matches!(
+            data["status"].as_str(),
+            Some("paused" | "failed" | "needs_reconciliation" | "budget_exhausted")
+        );
+        Ok((responsible && stopped && !recovers).then(|| {
+            let reason = data["reason"].as_str().unwrap_or_default();
+            format!("接收方主管已停止，需要接收方恢复主管：{reason}")
+        }))
+    }
+
     /// A reserved root has an owner and a planning controller but no workflow
     /// header yet. Match both identifiers before taking over that controller.
     pub fn stop_reserved_workflow(
@@ -557,7 +579,7 @@ impl Engine {
                     controller.status = "failed".into();
                     controller.reason = "经理轮次超时，已请求停止".into();
                     if !controller.workspace_only
-                        && controller.root_instance_id.is_some()
+                        && (controller.root_instance_id.is_some() || controller.planning.is_some())
                         && controller.timeout_restarts == 0
                     {
                         controller.run_state = "timeout_recovery".into();
@@ -668,6 +690,8 @@ impl Engine {
                         .is_some_and(|v| v["status"] == "completed")
                     {
                         controller.provider_wait = None;
+                        // One successor per interruption, not per lifetime: the manager works again.
+                        controller.timeout_restarts = 0;
                     }
                     let inputs = one(self.store.as_ref(), "controller_pending_inputs", &row.id)?;
                     commit.witness([version(&inputs)])?;
@@ -1002,7 +1026,7 @@ impl Engine {
                                         "required": ["plan_revision_id", "delivery_id", "summary"],
                                         "instance_id": root,
                                         "delivery_id": controller.delivery_id,
-                                        "waiting_for": "Optional. Copy workflow instance_id, step execution_id, or the id returned by workflow.segment.dispatch or workflow.decision.request verbatim. Omit waiting_for to receive events for this workflow root. Do not include type prefixes or event names."
+                                        "waiting_for": "Optional. Copy workflow instance_id, step execution_id, a delegation_id you issued, or the id returned by workflow.segment.dispatch or workflow.decision.request verbatim. Omit waiting_for to receive events for this workflow root. Do not include type prefixes or event names."
                                     },
                                     "decision_request": "Use workflow.inspect to copy instance_id, record.revision as expected_revision, plan_revision_id and control_version. Supply operation, reason, arguments and interaction. Always provide all seven interaction fields: title, background, requested_action, completed_work, review_summary, materials and evidence. arguments.plan_revision_id is required even with the outer plan_revision_id. For workflow.step.input first read workflow.execution.inspect for the exact execution and supply arguments.execution_id, expected_step_revision, control_version and the exact input the human is being asked to authorize. Use human_gates for approval arguments and evidence. Use the producing execution_id for each material output_id. Evidence for the approval target uses its own instance_id and execution_id; for execution-only evidence omit output_id or use an empty string. A pending request must still be signed by a human."
                                 });
@@ -1234,7 +1258,7 @@ impl Engine {
                     // A manager opened by hand works without a driver.
                     && (ours || (limited && driven.is_none()))
             }
-            None => limited && original.planning.is_some(),
+            None => original.planning.is_some(),
         };
         if !runnable
             || !latest

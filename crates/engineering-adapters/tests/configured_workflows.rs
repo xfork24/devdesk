@@ -9489,7 +9489,7 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
         assert!(message.contains(if i % 2 == 0 {
             "JSON 对象"
         } else {
-            "缺少必填字段 value"
+            "value 与 edits 须二选一"
         }));
     }
     for receipt in &receipts[4..6] {
@@ -9518,6 +9518,59 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
             );
         }
     }
+    assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
+#[test]
+fn a_step_corrects_its_checked_draft_field_by_field_and_submits_the_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let delivery = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({
+            "name":"Long draft","spec_refs":["fixture-spec:1"],
+            "data":{"format":"json","content_schema":{"type":"object","required":["summary","cases"],
+                "properties":{"summary":{"type":"string"},"cases":{"type":"array","items":{"type":"object"}}}}}
+        }),
+    )
+    .unwrap();
+    let reference = &delivery["id"];
+    let whole = json!({"summary":"kept","cases":[{"id":"one"},{"id":"two"}]});
+    let edits = |edits: Value| json!({"delivery_ref":reference,"edits":edits});
+    let harness = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        // The first section of a draft that does not exist yet.
+        call_arguments: Some(edits(json!([{"path":"/summary","value":"kept"}]))),
+        next_lint_calls: vec![
+            edits(json!([{"path":"/summary","value":"lost"},{"path":"/cases/0","value":{}}])),
+            edits(json!([{"path":"/cases","value":"[{\"id\":\"one\"}]"}])),
+            edits(json!([{"path":"/cases/1","value":{"id":"two"}}])),
+        ],
+        final_outputs: Some(json!({"draft":{"spec_lint_digest":configuration_hash(&whole)}})),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({
+            "access":{"tool_refs":["builtin-tool-spec-lint:2"]},
+            "outputs":{"draft":{"delivery_ref":reference}}
+        }),
+    );
+    drive_platform_fixture(&e, 40);
+    let receipts = harness.replies.lock().unwrap();
+    assert_eq!(receipts.len(), 4);
+    let body = |i: usize| receipts[i].structured_content.as_ref().unwrap();
+    assert_eq!(body(0)["structure_valid"], false);
+    let error = &receipts[1].error.as_ref().unwrap()["error"];
+    assert_eq!(error["code"], "draft_edit_refused", "{error}");
+    assert_eq!(body(2)["structure_valid"], true);
+    assert_eq!(body(3)["value_digest"], json!(configuration_hash(&whole)));
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
 }
 
@@ -11186,6 +11239,29 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     )
     .unwrap();
     assert_eq!(planning["data"]["status"], "planning", "{planning}");
+    // The development step of the manager's plan skeleton names full access. The package grants
+    // it in the child workflow the plan may also run; no project setting repeats it.
+    let state_now = e.store.snapshot().unwrap();
+    let manager = state_now
+        .configuration(planning["data"]["controller_id"].as_str().unwrap())
+        .unwrap();
+    let contract = &manager.data["planning"]["compose_contract"];
+    for (allowed, default, grant) in [
+        (
+            "allowed_harness_permissions",
+            "default_harness_permission",
+            "builtin-permission-harness-full-access:2",
+        ),
+        (
+            "allowed_sandbox_permissions",
+            "default_sandbox_permission",
+            "builtin-permission-sandbox-full-access:2",
+        ),
+    ] {
+        let listed = contract[allowed].as_array().unwrap();
+        assert!(listed.contains(&json!(grant)), "{listed:?}");
+        assert!(contract[default].as_str().unwrap().contains("read-only"));
+    }
     // The exploration regression waiver (signed project configuration) was removed.
     let tests = fixture_test_configuration();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"},"test_configuration":tests})).unwrap();

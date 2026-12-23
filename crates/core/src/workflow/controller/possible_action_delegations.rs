@@ -195,12 +195,21 @@ impl Delegations {
             })
             .map(|ticket| {
                 let asked = ticket.value["status"] == "waiting_input";
-                json!({"kind":"delegation","delegation_id":ticket.id,"to":label(&ticket.value),
+                let held = &ticket.value["held_up"];
+                let mut row = json!({"kind":"delegation","delegation_id":ticket.id,"to":label(&ticket.value),
                     "execution_id":ticket.value["execution"],"status":ticket.value["status"],
                     "missing":if asked {"接收方提问的答复"} else {"接收方的回报"},
                     "source":if asked {"委托方负责人或已签材料"} else {"接收方"},
                     "provider_wait":ticket.value["provider_wait"],
-                    "unblocked_by":"委托状态变化时由平台投递 delegation_update"})
+                    "unblocked_by":"委托状态变化时由平台投递 delegation_update"});
+                if held.is_object() {
+                    row["held_up"] = held.clone();
+                    row["missing"] = json!("解决 held_up 说明的原因");
+                    row["unblocked_by"] = json!(
+                        "原因消除后原委托继续，状态变化由平台投递 delegation_update。交接失败由平台自动重试，多次不成会撤回委托并给出原因。原因出在委托内容时，撤回后改正再发；出在平台、环境或接收方主管时，如实上报原因，不要重复发单"
+                    );
+                }
+                row
             })
             .collect()
     }

@@ -3,6 +3,32 @@
 use super::*;
 use crate::domains::delegation;
 
+/// Marks an error of the call that hands a delegation to its recipient's service.
+const HANDOVER: &str = "service.handover";
+
+/// Puts the reason such a call failed on the delegation itself, where the manager waiting for
+/// the recipient sees it. A failure to do so only costs that notice, never the retry.
+pub(super) fn report_handover(w: &Workspace, r: &Value, error: &Error) {
+    let Some(call) = error.context.iter().find(|c| c.operation == HANDOVER) else {
+        return;
+    };
+    let told = (|| {
+        let source = w.project_engine(Some(text(r, "project_id")?))?;
+        delegation::report_held_up(
+            &source,
+            text(&call.details, "workflow_id")?,
+            text(&call.details, "delegation_id")?,
+            error,
+        )
+    })();
+    if let Err(e) = told {
+        eprintln!(
+            "service {} handover notice: {} {}",
+            r["id"], e.code, e.message
+        );
+    }
+}
+
 pub(super) fn edges(r: &Value) -> impl Iterator<Item = &Value> {
     r["calls"].as_array().into_iter().flatten()
 }
@@ -235,7 +261,13 @@ fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
 pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<Value> {
     let kind = text(e, "kind")?;
     if kind == "call" {
-        start(tx, w, r, e)?
+        start(tx, w, r, e).map_err(|error| match e["delegation_id"].as_str() {
+            Some(id) => error.with_context(
+                HANDOVER,
+                json!({"workflow_id":e["workflow_id"],"delegation_id":id}),
+            ),
+            None => error,
+        })?
     }
     let index = current(r, e)?;
     let edge = &r["calls"][index].clone();

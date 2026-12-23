@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "spec.lint",
-    "description": "spec.lint 仅传 delivery_ref 和 value。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传草稿，JSON 对象不要转成字符串。",
+    "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。",
     "implementation": "platform",
     "handler": "spec.lint",
     "categories": [
@@ -24,14 +24,39 @@
         "delivery_ref": {
           "type": "string",
           "description": "完整的冻结 Delivery 类型修订，含冒号和版本号"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的局部修改，按顺序执行，有一条不成立则全部不保存。还没有草稿时从空对象开始。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1。数组写现有长度为在末尾追加。"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
         }
       },
       "required": [
-        "delivery_ref",
-        "value"
+        "delivery_ref"
       ],
       "additionalProperties": false,
-      "description": "spec.lint 仅传 delivery_ref 和 value。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传草稿，JSON 对象不要转成字符串。"
+      "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。"
     },
     "output_schema": {
       "type": "object"

@@ -1431,7 +1431,8 @@ impl ports::Harness for NativeManager {
                 call: format!("wait-{}", r.turn.id),
                 tool: "devdesk_workflow_controller_wait".into(),
                 arguments: json!({"instance_id":root,"plan_revision_id":plan,"delivery_id":input["delivery_id"],
-                    "summary":"没有可以派发的步骤，等待","waiting_for":[root]}),
+                    "summary":"没有可以派发的步骤，等待",
+                    "waiting_for":[self.wait_target.as_ref().map_or(root, |id| json!(id))]}),
                 workspace_dir: String::new(),
             };
             self.turns
@@ -1859,6 +1860,69 @@ fn a_manager_cannot_sleep_with_a_ready_undelegated_sibling() {
         }
     }
     panic!("the previous epoch's delegation must remain revoked");
+}
+
+/// The recipient cannot act on work it never received, so the reason has to reach the side
+/// that waits for it, and only once for the same reason.
+#[test]
+fn a_manager_waiting_for_a_delegation_learns_why_it_could_not_be_handed_over() {
+    use devdesk_core::workflow_delegation::{self as ledger, NAMESPACE};
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.domain_reader = Some(Arc::new(HeldStep(std::sync::atomic::AtomicBool::new(true))));
+    let ticket = "issued-delegation";
+    let harness = Arc::new(NativeManager {
+        wait_without_acting: true,
+        wait_target: Some(ticket.into()),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let root = start(&e, document());
+    let put = |key: String, value: Value| {
+        e.store
+            .extension_state_put(NAMESPACE, &key, Some(0), &value)
+            .unwrap()
+    };
+    let issued = put(
+        format!("out:{ticket}"),
+        json!({"id":ticket,"root":root,"member":root,"status":"offered","deadline":null,
+            "execution":runtime(&e, &root)["runtime"]["steps"][0]["id"],"events":[],
+            "request":{"request_key":"build","revision":1}}),
+    );
+    put(format!("root:{root}"), json!({"pending":[ticket]}));
+    let opened = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let settle = || {
+        for _ in 0..32 {
+            drive_manager_cycle(&e, true, false);
+        }
+        let state = e.store.snapshot().unwrap();
+        let manager = state.configuration(opened["id"].as_str().unwrap()).unwrap();
+        assert_eq!(manager.data["run_state"], "waiting");
+        assert_eq!(manager.data["checkpoint"]["waiting_for"], json!([ticket]));
+        harness.delivery_log.lock().unwrap().len()
+    };
+    let before = settle();
+    let held = ledger::report_held_up(&e, &issued, "blocked", "原票已失效").unwrap();
+    assert_eq!(held.value["status"], "offered");
+    let told = settle();
+    assert_eq!(told, before + 1);
+    let update =
+        harness.delivery_log.lock().unwrap().last().unwrap()["delegation_update"].to_string();
+    assert!(update.contains("原票已失效"), "{update}");
+
+    // The same reason again is no news, and it is gone once the ticket moves on.
+    let again = ledger::report_held_up(&e, &held, "blocked", "原票已失效").unwrap();
+    assert_eq!(again.revision, held.revision);
+    assert_eq!(settle(), told);
+    let received = ledger::update(&e, &again, "running", json!({})).unwrap();
+    assert!(received.value.get("held_up").is_none());
 }
 
 /// A step held for a prerequisite outside the workflow (an operator publishes an entry).

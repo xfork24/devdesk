@@ -90,6 +90,7 @@
         "interaction": {},
         "result": {},
         "error": {},
+        "last_step_error": { "description": "Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through." },
         "acknowledged": {},
         "digest": { "type": "string" },
         "created_at": { "type": "integer" },

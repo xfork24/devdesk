@@ -26,6 +26,7 @@
         },
         "waiting_for": {
           "type": "array",
+          "description": "可省略。流程 instance_id、步骤 execution_id、人工决定或分段派发回执的 id，或已发出的跨项目委托的 delegation_id，照抄原值。",
           "maxItems": 32,
           "items": {
             "type": "string"

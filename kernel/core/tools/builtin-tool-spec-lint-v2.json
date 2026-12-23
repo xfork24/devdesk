@@ -20,25 +20,57 @@
         },
         "specification": {
           "type": "object"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的局部修改，按顺序执行，有一条不成立则全部不保存。还没有草稿时从空对象开始。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1。数组写现有长度为在末尾追加。"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
         }
       },
-      "required": [
-        "value"
-      ],
       "oneOf": [
         {
           "required": [
+            "value",
             "delivery_ref"
           ]
         },
         {
           "required": [
+            "value",
             "delivery"
           ]
         },
         {
           "required": [
+            "value",
             "specification"
+          ]
+        },
+        {
+          "required": [
+            "edits",
+            "delivery_ref"
           ]
         }
       ],

@@ -105,7 +105,7 @@ impl Engine {
         require(
             request.arguments.as_object().is_some_and(|p| {
                 p.keys()
-                    .all(|k| ["delivery_ref", "value"].contains(&k.as_str()))
+                    .all(|k| ["delivery_ref", "value", "edits"].contains(&k.as_str()))
             }),
             crate::workflow_lint::guidance(&step.outputs)?,
         )?;
@@ -167,9 +167,17 @@ impl Engine {
             .definitions
             .get(&reference)
             .ok_or_else(|| err("tool_not_authorized", "交付类型不在原冻结闭包"))?;
-        let value = request
-            .arguments
-            .get("value")
+        let edited = request.arguments["edits"]
+            .as_array()
+            .map(|edits| {
+                let base = crate::agent_output::linted_draft(self, &execution.id, &reference)?
+                    .unwrap_or_else(|| json!({}));
+                crate::draft_edits::apply(&base, edits, &delivery.data["content_schema"])
+            })
+            .transpose()?;
+        let value = edited
+            .as_ref()
+            .or_else(|| request.arguments.get("value"))
             .ok_or_else(|| err("invalid_params", "缺少待检查内容"))?;
         let content_report = step
             .outputs
@@ -181,14 +189,12 @@ impl Engine {
             && let Some(encoded) = value.as_str()
         {
             let decoded: Value = serde_json::from_str(encoded).map_err(|e| {
-                let hint = if e.is_eof() {
-                    "草稿在结束前被截断，请检查未闭合的对象、数组和引号"
-                } else {
-                    "请检查报错位置附近的 JSON 语法"
-                };
                 err(
                     "schema_validation",
-                    format!("待检查草稿 JSON 无效: {e}。{hint}"),
+                    format!(
+                        "待检查草稿 {}。整份重写容易再次出错，可改用 edits 按字段分几次提交，每次只写一段",
+                        crate::draft_edits::syntax_error(encoded, &e)
+                    ),
                 )
             })?;
             require(
@@ -202,6 +208,7 @@ impl Engine {
         let catalog = self.store.configuration_snapshot()?;
         let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
+        crate::agent_output::remember_draft(self, &execution.id, &reference, value)?;
         let (expanded, advice) = match self.domain_reader.as_ref() {
             Some(reader) if !content_report => {
                 reader.prepare_delivery_lint(resources, &reference, value)?
@@ -212,6 +219,10 @@ impl Engine {
         let mut report = self.lint_delivery_value(&catalog.state, delivery, value)?;
         if !advice.is_empty() {
             report["domain_lint_guidance"] = json!(advice);
+        }
+        if value.is_object() {
+            report["draft_note"] =
+                json!("草稿已保存。改正时用 edits 只写要改的字段，不必重发整份草稿");
         }
         if let Some(reader) = self.domain_reader.as_ref() {
             let domain_issues = reader.lint_delivery(self, resources, &reference, value)?;
