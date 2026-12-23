@@ -131,6 +131,13 @@ class Verdict(unittest.TestCase):
         row = {"at": 5, "kind": "operator", "side": "onboarding", "command": "workflow.approval.grant", "target": "x"}
         self.assertEqual(states([*CLEAN, row])["1"], "met")
 
+    def test_only_the_first_start_of_the_request_is_part_of_the_submission(self):
+        def start(at, target="r"):
+            return {"at": at, "kind": "operator", "side": "onboarding", "command": "workflow.start", "target": target}
+        self.assertEqual(states([*CLEAN, start(1)])["1"], "met")
+        self.assertEqual(states([*CLEAN, start(1), start(5)])["1"], "missed")
+        self.assertEqual(states([*CLEAN, start(1, "other")])["1"], "missed")
+
     def test_quota_is_met_only_when_the_waiting_step_finished_by_itself(self):
         waited = [*CLEAN, step("review", status="running", limited=True)]
         self.assertEqual(states(waited)["5"], "missed")

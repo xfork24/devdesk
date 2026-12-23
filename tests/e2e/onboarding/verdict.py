@@ -39,7 +39,10 @@ def executions(recording):
 
 def interventions(recording, mode):
     allowed = SUBMISSION | (DECISIONS if mode == "interactive" else set())
-    return [row for row in of(recording, "operator") if row["command"] not in allowed]
+    # The service starts the request's workflow in the submitter's name; starting it again is not part of that.
+    requests = {row["id"] for row in of(recording, "request")}
+    starts = [row for row in of(recording, "operator") if row["command"] == "workflow.start" and row["target"] in requests]
+    return [row for row in of(recording, "operator") if row["command"] not in allowed and row not in starts[:1]]
 
 
 def restarts(recording):
