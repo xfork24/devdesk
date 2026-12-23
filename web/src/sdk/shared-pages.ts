@@ -34,7 +34,10 @@ export function sharedDestination(
   if (tab === "history")
     return {
       view: "history",
-      params: projectId ? { history_project: projectId } : {},
+      params:
+        projectId && params.history_scope !== "global"
+          ? { history_project: projectId }
+          : {},
     };
   if (!Object.hasOwn(CATALOG_TABS, tab)) return undefined;
   const object = Object.fromEntries(

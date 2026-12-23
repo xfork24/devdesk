@@ -424,6 +424,11 @@ test("a package page's moved tabs lead to the shared pages with their object and
     view: "history",
     params: { history_project: "p1" },
   });
+  // An older link to the global history keeps showing the global one.
+  assert.deepEqual(
+    sharedDestination({ tab: "history", history_scope: "global" }, "p1"),
+    { view: "history", params: {} },
+  );
   for (const tab of ["execution", "discussion", "settings", undefined])
     assert.equal(sharedDestination({ tab }, "p1"), undefined, tab);
 });
