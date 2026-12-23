@@ -1,5 +1,7 @@
 # 性能提升计划（2026-12-23）
 
+**状态：** 任务 1、2、3、5 已实施。任务 4、6 和观察项由[性能改进整合计划](../performance-consolidated/PLAN.md)接续，本文不再更新。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 领域服务单次调用从约 100 ms 降到 25 ms 以内，并发下不再反复重建容器，请求列表耗时不随历史量增长，全局页面首次打开不再多等 300 ms。

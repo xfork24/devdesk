@@ -1,6 +1,6 @@
 # DevDesk 工作台 P95 性能改进计划
 
-状态为实施中。初始分析基于 2026-12-07 复测、逐次样本及本地 `main` 的 `130bfb49`。复测 Web 与 Release Host 来自 `473ce3945179` 和报告标注的本地修复。文中的对照实验使用复测制品。各阶段使用归档制品和隔离快照记录复测证据。 [阶段验收](VALIDATION.md) · 复测报告（原文件已删除，用 `git show f34bcaf3:docs/benchmarks/workbench-workflow-2026-12-07-rerun.md` 读取）
+P0 至 P3 已验收。P4 由[性能改进整合计划](../performance-consolidated/PLAN.md)接续，本文不再更新。初始分析基于 2026-12-07 复测、逐次样本及本地 `main` 的 `130bfb49`。复测 Web 与 Release Host 来自 `473ce3945179` 和报告标注的本地修复。文中的对照实验使用复测制品。各阶段使用归档制品和隔离快照记录复测证据。 [阶段验收](VALIDATION.md) · 复测报告（原文件已删除，用 `git show f34bcaf3:docs/benchmarks/workbench-workflow-2026-12-07-rerun.md` 读取）
 
 ## 目标和计时
 
