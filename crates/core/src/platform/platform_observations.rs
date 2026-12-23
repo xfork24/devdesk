@@ -352,7 +352,7 @@ impl Engine {
                                 require(
                                     policy.filesystem != FilesystemPermission::ReadOnly
                                         && permissions.approval == ApprovalPolicy::Never,
-                                    "此权限不能直接执行平台写操作",
+                                    platform.write_refusal(),
                                 )?;
                             }
                             if semantics.requires_network {

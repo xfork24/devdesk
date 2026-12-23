@@ -246,10 +246,10 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
             && !(region["type"] == "object"
                 && ["x", "y", "w", "h"]
                     .iter()
-                    .all(|k| region["properties"].get(*k).is_some()))
+                    .all(|side| ratio(&region["properties"][side])))
         {
             issues.push(format!(
-                "output_schema.{name}[].box 须为对象 {{x, y, w, h}}（相对图片宽高 0–1）；平台 recognize 回执的 rect 数组须转换"
+                "output_schema.{name}[].box 须为对象 {{x, y, w, h}}，四项都写 {{type: number, minimum: 0, maximum: 1}}：相对图片宽高的比例，不是像素，平台页面按比例画框；平台 recognize 回执的 rect 数组须转换"
             ));
         }
     }
@@ -274,6 +274,14 @@ pub(in crate::domains) fn page_issues(h1: &Value) -> Vec<String> {
         );
     }
     issues.into_iter().map(|i| Rule::P3.issue(i)).collect()
+}
+
+/// A side of a region the page can draw: a share of the picture's width or
+/// height. An integer type or an open range signs pixels, which it cannot.
+fn ratio(side: &Value) -> bool {
+    side["type"] == "number"
+        && side["minimum"].as_f64() == Some(0.0)
+        && side["maximum"].as_f64() == Some(1.0)
 }
 
 /// Why the manifest a delivery must carry could not exist: the parts the
@@ -653,10 +661,10 @@ mod tests {
                         "items":{"type":"object","properties":confidence}}}},
                     "interactions":[{"role":"reviewer","actions":["confirm"],"answer_schema":answer}]}}))
         };
+        let side = json!({"type":"number","minimum":0,"maximum":1});
         let good_items = json!({"row":{"type":"integer","minimum":1},"field":{"type":"string"},
             "confidence":{"type":["number","null"]},"file":{"type":"integer","minimum":0},
-            "box":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},
-                "w":{"type":"number"},"h":{"type":"number"}}}});
+            "box":{"type":"object","properties":{"x":side,"y":side,"w":side,"h":side}}});
         let grid = json!({"type":"object","properties":{"values":{"type":"object",
             "additionalProperties":{"type":"string"}}}});
         assert!(page_issues(&with(good_items.clone(), grid.clone())).is_empty());
@@ -680,6 +688,21 @@ mod tests {
                 .join("\n")
                 .contains("0")
         );
+
+        // Pixels, or a range nobody signed, cannot be drawn on the page.
+        for wrong in [
+            json!({"type":"integer","minimum":0}),
+            json!({"type":"number"}),
+            json!({"type":"number","minimum":0}),
+        ] {
+            let mut pixels = good_items.clone();
+            pixels["box"]["properties"]["w"] = wrong.clone();
+            let issues = page_issues(&with(pixels, grid.clone())).join("\n");
+            assert!(
+                issues.contains("box") && issues.contains("比例"),
+                "{wrong}: {issues}"
+            );
+        }
 
         let mut array_box = good_items;
         array_box["box"] = json!({"type":"array"});

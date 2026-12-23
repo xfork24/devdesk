@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "material.process",
-    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。recognize 可一次传入任意数量的图片和区域，平台自动分批，结果按传入顺序返回；其他操作的材料数量由平台按操作核对。",
+    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。核对原件用 inspect，图片尺寸用 image_info；preview 和 render 按 plan 与 day 计算报表，不用来查看图片。只读步骤可用各种读取操作和不带 ocr 参数的 recognize；带 ocr 参数的 recognize、render 和各种写文件操作须有写权限。recognize 可一次传入任意数量的图片和区域，平台自动分批，结果按传入顺序返回；其他操作的材料数量由平台按操作核对。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",
@@ -43,10 +43,12 @@
           "minItems": 0
         },
         "plan": {
-          "type": "object"
+          "type": "object",
+          "description": "报表规则。preview 和 render 必填。"
         },
         "day": {
-          "type": "string"
+          "type": "string",
+          "description": "报表日期。preview 和 render 必填。"
         },
         "regions": {
           "type": "array",
@@ -56,7 +58,8 @@
           }
         },
         "workbook": {
-          "type": "object"
+          "type": "object",
+          "description": "要写成工作簿的内容。workbook 必填。"
         },
         "range": {
           "type": "object"
@@ -66,7 +69,7 @@
         },
         "document": {
           "type": "object",
-          "description": "layout: templates, ocr_command, optional quad. extract: fields or table.columns, optional ocr_command, layout_command or scans. References are project-local command IDs."
+          "description": "layout、extract、word_write、sheet_write 必填。layout: templates, ocr_command, optional quad. extract: fields or table.columns, optional ocr_command, layout_command or scans. References are project-local command IDs."
         },
         "ocr": {
           "type": "object",

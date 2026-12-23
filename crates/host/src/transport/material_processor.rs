@@ -645,6 +645,7 @@ fn process_scoped(
         "sheet_write" => (0, 1, Some(".xlsx")),
         _ => return Err(err("invalid_params", "未知材料操作")),
     };
+    parameters_given(operation, params)?;
     let raw = params["materials"]
         .as_array()
         .filter(|items| (minimum..=maximum).contains(&items.len()))
@@ -976,6 +977,36 @@ fn process_scoped(
         ),
         Err(error) => Err(error),
     }
+}
+
+/// Refuses an operation that lacks what it works from, naming the parameter
+/// and, for a caller that only wanted to look at the file, what does that.
+fn parameters_given(operation: &str, params: &Value) -> Result<()> {
+    let (needed, purpose): (&[&str], &str) = match operation {
+        "preview" | "render" => (
+            &["plan", "day"],
+            "它按报表规则计算，不用来查看原件：核对原件用 inspect，图片尺寸用 image_info，读取文字用 recognize",
+        ),
+        "layout" | "extract" => (
+            &["document"],
+            "它按 document 里的模板或字段定位内容，依据是先前的识别回执",
+        ),
+        "word_write" | "sheet_write" => (&["document"], "它按 document 的内容生成文件"),
+        "workbook" => (&["workbook"], "它按 workbook 的内容生成工作簿"),
+        _ => return Ok(()),
+    };
+    let missing: Vec<&str> = needed
+        .iter()
+        .copied()
+        .filter(|name| params.get(*name).is_none_or(Value::is_null))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(err(
+        "invalid_params",
+        format!("{operation} 缺少参数 {}。{purpose}", missing.join("、")),
+    ))
 }
 
 /// Whether a metered provider may have received a request. Only the processor can rule it out.

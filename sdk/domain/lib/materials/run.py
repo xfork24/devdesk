@@ -112,7 +112,7 @@ def main():
                     "ok": False,
                     "error": {
                         "code": "invalid_material",
-                        "message": "材料格式或请求无效，请核对文件和日期",
+                        "message": "材料处理未完成：文件内容或参数与此操作不符",
                         "location": type(exc).__name__,
                     },
                 },

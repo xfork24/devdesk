@@ -140,7 +140,7 @@ fn a_produced_document_is_sealed_only_when_it_is_what_its_name_promises() {
     let workspace =
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
     let (project, engine) = project(&workspace);
-    let params = |name: &str| json!({"command_id": id(), "operation": "workbook", "materials": [], "filename": name});
+    let params = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {}, "materials": [], "filename": name});
 
     let good = Fake::new(|_| Ok(product(&workbook())));
     let result = run(&engine, &project, &good, &params("out.xlsx")).unwrap();
@@ -419,7 +419,7 @@ fn a_file_an_extension_wrote_is_read_back_and_checked_before_it_is_a_result() {
         Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
     let (project, engine) = project(&workspace);
     let (_other_project, other) = project_named(&workspace, "other");
-    let request = |name: &str| json!({"command_id": id(), "operation": "workbook", "materials": [], "filename": name});
+    let request = |name: &str| json!({"command_id": id(), "operation": "workbook", "workbook": {}, "materials": [], "filename": name});
     let sdk = Fake::new(|_| unreachable!("the extension serves this operation"));
     let run = |resolver, params: &Value| {
         material_delegate::with_resolver(resolver, || {
@@ -545,4 +545,38 @@ fn a_binary_product_from_a_read_only_extension_is_refused() {
         material_delegate::with_resolver(only(&extension), || process(&engine, &project, &params))
             .unwrap_err();
     assert!(error.message.contains("二进制"), "{}", error.message);
+}
+
+#[test]
+fn an_operation_without_its_parameters_names_them_and_the_one_that_reads_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let source = engine
+        .seal_material(&project, "a.pdf", "input", PDF)
+        .unwrap();
+    let refused = |operation: &str, more: Value| {
+        let mut params = json!({"operation":operation,"command_id":operation,
+            "materials":[{"material_id":source.material_id,"sha256":source.sha256}]});
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let error = crate::material_processor::process(&engine, &project, &params).unwrap_err();
+        assert_eq!(error.code, "invalid_params");
+        error.message
+    };
+    // The caller that only wants to look at a file is sent to what does that.
+    let preview = refused("preview", json!({}));
+    assert!(
+        preview.contains("plan、day") && preview.contains("inspect"),
+        "{preview}"
+    );
+    let dated = refused("preview", json!({"plan":{}}));
+    assert!(dated.contains("缺少参数 day。"), "{dated}");
+    for (operation, name) in [("layout", "document"), ("extract", "document")] {
+        let text = refused(operation, json!({}));
+        assert!(text.contains(&format!("缺少参数 {name}")), "{text}");
+    }
 }

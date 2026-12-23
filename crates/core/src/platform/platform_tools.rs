@@ -78,6 +78,31 @@ impl PlatformToolRequest {
         })
     }
 
+    /// Why a caller that may only read is refused this call, and what of the
+    /// same tool it may still use, so it does not have to try them out.
+    pub(crate) fn write_refusal(&self) -> String {
+        let name = self.definition.qualified_name.as_str();
+        let operation = self.arguments["operation"].as_str();
+        let called = operation.map_or_else(|| name.to_owned(), |o| format!("{name} 的 {o}"));
+        let mut text = format!("此权限不能直接执行平台写操作：{called} 会写入数据或产生费用");
+        let Some(semantics) = crate::handler_registry::definition_semantics(&self.definition)
+        else {
+            return text;
+        };
+        if let (Some(operation), Some(argument)) = (operation, semantics.effectful_when_argument)
+            && semantics.read_only_operations.contains(&operation)
+        {
+            text.push_str(&format!("，不带 {argument} 参数时可以调用"));
+        }
+        if operation.is_some() && !semantics.read_only_operations.is_empty() {
+            text.push_str(&format!(
+                "。只读权限可用的操作：{}",
+                semantics.read_only_operations.join("、")
+            ));
+        }
+        text
+    }
+
     pub fn step_execution_id(&self) -> &str {
         self.caller
             .as_ref()
@@ -141,6 +166,19 @@ mod material_semantics_tests {
     fn a_selected_ocr_profile_makes_recognition_effectful() {
         assert!(call(json!({"operation":"recognize"})).read_only_call());
         assert!(!call(json!({"operation":"recognize","ocr":{"profile":"x"}})).read_only_call());
+    }
+
+    #[test]
+    fn a_refused_write_names_the_operation_and_what_may_be_called_instead() {
+        let render = call(json!({"operation":"render"})).write_refusal();
+        assert!(render.contains("material.process 的 render"), "{render}");
+        assert!(
+            render.contains("inspect") && render.contains("image_info"),
+            "{render}"
+        );
+        let paid = call(json!({"operation":"recognize","ocr":{"profile":"x"}})).write_refusal();
+        assert!(paid.contains("不带 ocr 参数时可以调用"), "{paid}");
+        assert!(call(json!({})).write_refusal().contains("material.process"));
     }
 
     fn tool(operations: Value, extra: Value) -> Value {
