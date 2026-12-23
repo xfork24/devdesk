@@ -10254,13 +10254,16 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
         fail_terminal: true,
         ..Default::default()
     });
-    let (role, agent) = research_agent(&e);
+    // It could have created something, so nobody knows yet what the cut-off turn did.
+    let create = "builtin-tool-entities-create:1";
+    let (role, agent) = research_agent_with_tools(&e, &[DEFAULT_NATIVE_TOOL_ID, create]);
     let definition = publish(
         &e,
         json!({
             "schema_version":6,"orchestrator_role_ref":MANAGER_ROLE,
             "stages":[{"key":"work","name":"调查"}],
-            "steps":[{"key":"study","name":"调查","stage":"work","harness_permission_ref":"builtin-permission-harness-read-only:2",
+            "steps":[{"key":"study","name":"调查","stage":"work","harness_permission_ref":"builtin-permission-harness-full-access:2",
+                "access":{"tool_refs":[create]},
                 "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结输入调查。",
                 "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]
         }),
@@ -10322,8 +10325,8 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
     assert!(replies[1].1.success, "{replies:?}");
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
     assert_eq!(
-        view["steps"][0]["execution"]["failure"]["effect"],
-        "not_applied"
+        view["steps"][0]["execution"]["failure"]["code"],
+        "agent_interrupted_retryable"
     );
     assert_eq!(
         view["steps"][0]["recovery"]["operation"],
