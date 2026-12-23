@@ -234,7 +234,7 @@ fn trace_snapshot_keeps_writer_free_and_lock_contention_is_retryable() -> Result
         assert_eq!(busy.code, "storage_busy");
         Ok(())
     })?;
-    assert_eq!(worker.read().runnable()?, ["child"]);
+    assert_eq!(worker.read().runnable(16)?, ["child"]);
     assert_eq!(worker.read().load("child")?, child);
     worker.write(|tx| tx.save(&mut child, "request.progress", json!({})))?;
     assert_eq!(child["revision"], 3);

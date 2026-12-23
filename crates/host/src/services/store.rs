@@ -179,9 +179,9 @@ impl Tx<'_> {
             .map_err(db_error)?;
         Ok(())
     }
-    pub(super) fn runnable(&self) -> Result<Vec<String>> {
-        let mut q=self.0.prepare("SELECT id FROM requests WHERE (status IN ('queued','running','cancelling') OR status='waiting_interaction') AND updated<=? ORDER BY updated,rowid LIMIT 16").map_err(db_error)?;
-        q.query_map([now()], |r| r.get(0))
+    pub(super) fn runnable(&self, limit: usize) -> Result<Vec<String>> {
+        let mut q=self.0.prepare("SELECT id FROM requests WHERE (status IN ('queued','running','cancelling') OR status='waiting_interaction') AND updated<=? ORDER BY updated,rowid LIMIT ?").map_err(db_error)?;
+        q.query_map(params![now(), limit as i64], |r| r.get(0))
             .map_err(db_error)?
             .collect::<rusqlite::Result<_>>()
             .map_err(db_error)

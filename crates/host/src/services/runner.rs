@@ -1,5 +1,6 @@
 //! Durable one-effect-at-a-time scheduling. No client call drives a request.
 use super::*;
+use devdesk_adapters::domain_packages::worker::service_concurrency;
 use std::{
     collections::HashMap,
     sync::atomic::{AtomicBool, Ordering},
@@ -35,6 +36,7 @@ pub(crate) async fn schedule(app: Arc<App>) {
     let mut active = HashMap::<String, (Arc<AtomicBool>, tokio::task::JoinHandle<()>)>::new();
     let mut hooks: Option<tokio::task::JoinHandle<()>> = None;
     let mut hooks_at = std::time::Instant::now();
+    let slots = service_concurrency();
     while !app.stopping.load(Ordering::Relaxed) {
         next_tick(&app.service_wake, Duration::from_millis(100)).await;
         active.retain(|_, (_, handle)| !handle.is_finished());
@@ -64,8 +66,9 @@ pub(crate) async fn schedule(app: Arc<App>) {
                 stop.store(true, Ordering::Release)
             }
         }
-        for id in tx.runnable().unwrap_or_default() {
-            if active.len() >= 4 {
+        // Active requests stay in the runnable set, so read past them to fill every slot.
+        for id in tx.runnable(slots * 4).unwrap_or_default() {
+            if active.len() >= slots {
                 break;
             }
             if active.contains_key(&id) {

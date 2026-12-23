@@ -34,13 +34,31 @@ const CPUS: u64 = 1;
 const PIDS: u64 = 48;
 /// Total retention threshold. Busy workers can exceed it when there are no idle workers to evict.
 pub const POOL_MAX_TOTAL: usize = 24;
-/// Maximum idle workers retained for the same package and entry.
-pub const POOL_MAX_PER_PACKAGE: usize = 2;
 pub const POOL_MAX_CALLS_PER_WORKER: u64 = 500;
 const POOL_IDLE_TTL: Duration = Duration::from_secs(120);
 const MAX_STDERR_BYTES: usize = 16 * 1024;
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
+
+/// How many service requests run at once, and so how many idle workers one package and
+/// entry keeps: a smaller pool removes and recreates containers on every concurrent batch.
+/// `DEVDESK_SERVICE_CONCURRENCY` overrides the number of cores.
+pub fn service_concurrency() -> usize {
+    static SLOTS: LazyLock<usize> = LazyLock::new(|| {
+        concurrency_from(
+            std::env::var("DEVDESK_SERVICE_CONCURRENCY").ok().as_deref(),
+            std::thread::available_parallelism().map_or(4, usize::from),
+        )
+    });
+    *SLOTS
+}
+
+fn concurrency_from(configured: Option<&str>, cores: usize) -> usize {
+    configured
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(cores)
+        .clamp(1, POOL_MAX_TOTAL)
+}
 
 /// What a handler can rely on when it runs. The capability catalog publishes it.
 pub fn limits() -> Value {
@@ -57,7 +75,7 @@ pub fn limits() -> Value {
         "pool": {
             "mode": "persistent",
             "max_total": POOL_MAX_TOTAL,
-            "max_per_package": POOL_MAX_PER_PACKAGE,
+            "max_per_package": service_concurrency(),
             "max_calls_per_worker": POOL_MAX_CALLS_PER_WORKER,
         },
         "wasm": super::wasm_worker::limits(),
@@ -88,7 +106,7 @@ impl Default for WorkerPoolConfig {
         Self {
             backend: WorkerBackend::Docker,
             max_total: POOL_MAX_TOTAL,
-            max_per_package: POOL_MAX_PER_PACKAGE,
+            max_per_package: service_concurrency(),
             max_calls_per_worker: POOL_MAX_CALLS_PER_WORKER,
             idle_ttl: POOL_IDLE_TTL,
         }
@@ -844,6 +862,25 @@ pub(super) fn invoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pool_keeps_one_idle_worker_per_execution_slot() {
+        assert_eq!(
+            WorkerPoolConfig::default().max_per_package,
+            service_concurrency()
+        );
+        assert_eq!(limits()["pool"]["max_per_package"], service_concurrency());
+    }
+
+    #[test]
+    fn the_configured_concurrency_stays_within_the_pool() {
+        assert_eq!(concurrency_from(None, 8), 8);
+        assert_eq!(concurrency_from(Some("3"), 8), 3);
+        assert_eq!(concurrency_from(Some("0"), 8), 1);
+        assert_eq!(concurrency_from(Some("500"), 8), POOL_MAX_TOTAL);
+        assert_eq!(concurrency_from(Some("many"), 8), 8);
+        assert_eq!(concurrency_from(None, 64), POOL_MAX_TOTAL);
+    }
 
     #[test]
     #[ignore = "requires the real Docker daemon and the pinned domain worker image"]
