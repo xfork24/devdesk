@@ -56,7 +56,7 @@ const TOP_TABS = {
     "Tools",
     "Harness Tools",
     "Internal Tools",
-    "Extended Tools",
+    // Extended Tools is left out: it needs the Host's Python SDK, which the fixture lacks.
   ],
 };
 
@@ -104,10 +104,17 @@ function track(page) {
 
 /** The Host answers a failed call with HTTP 200 and a JSON-RPC error. */
 async function rpcFailure(request) {
-  const method = request.postDataJSON()?.method;
+  const { method, params } = request.postDataJSON() ?? {};
   const response = await request.response();
   if (!response?.ok()) return `${method}: HTTP ${response?.status()}`;
   const body = await response.json().catch(() => null);
+  // The shared pages ask every package who uses a record; one without it says not_found.
+  if (
+    method === "query.configuration_usage" &&
+    params?.domain_id &&
+    body?.error?.data?.code === "not_found"
+  )
+    return null;
   return body?.error
     ? `${method}: ${body.error.data?.code || body.error.message}`
     : null;
@@ -419,7 +426,7 @@ try {
     }
   }
 
-  for (const [label, heading] of CORE_PAGES) {
+  for (const [label, name] of CORE_PAGES) {
     for (let sample = 1; sample <= warmRounds; sample++) {
       await openHome();
       await timed(
@@ -428,13 +435,13 @@ try {
         "全局入口",
         label,
         sample,
-        () => coreButton(page, label).click(),
-        coreReady(page, heading),
+        () => coreButton(page, name).click(),
+        coreReady(page, name),
       );
     }
     targets.set(label, {
       url: page.url(),
-      ready: (target) => coreReady(target, heading),
+      ready: (target) => coreReady(target, name),
     });
   }
 
