@@ -22,24 +22,44 @@ async fn next_tick(wake: &tokio::sync::Notify, period: Duration) {
     }
 }
 
-/// A finished request frees its slot for queued work. A request that is still running or
-/// waiting would be picked again at once, so it keeps to the tick.
-fn wake_if_finished(app: &App, id: &str) {
-    let Ok(w) = app.workspace() else { return };
-    let Ok(db) = Ledger::open(&w) else { return };
-    if db.read().load(id).is_ok_and(|r| terminal(&r)) {
+/// Frees this request's slot, and wakes the scheduler if the request is finished. A request
+/// that is still running or waiting would be picked again at once, so it keeps to the tick.
+fn release(app: &App, id: &str, freed: &AtomicBool) {
+    let finished = app
+        .workspace()
+        .and_then(|w| Ledger::open(&w))
+        .and_then(|db| db.read().load(id))
+        .is_ok_and(|r| terminal(&r));
+    // Before the wake: the scheduler may act on it before this thread returns.
+    freed.store(true, Ordering::Release);
+    if finished {
         app.service_wake.notify_one();
     }
 }
 
+/// One request being run.
+struct Running {
+    stop: Arc<AtomicBool>,
+    freed: Arc<AtomicBool>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Running {
+    /// A task that released its slot may not have returned yet; one that panicked
+    /// returns without releasing it.
+    fn occupied(&self) -> bool {
+        !(self.freed.load(Ordering::Acquire) || self.task.is_finished())
+    }
+}
+
 pub(crate) async fn schedule(app: Arc<App>) {
-    let mut active = HashMap::<String, (Arc<AtomicBool>, tokio::task::JoinHandle<()>)>::new();
+    let mut active = HashMap::<String, Running>::new();
     let mut hooks: Option<tokio::task::JoinHandle<()>> = None;
     let mut hooks_at = std::time::Instant::now();
     let slots = service_concurrency();
     while !app.stopping.load(Ordering::Relaxed) {
         next_tick(&app.service_wake, Duration::from_millis(100)).await;
-        active.retain(|_, (_, handle)| !handle.is_finished());
+        active.retain(|_, running| running.occupied());
         // Webhook deliveries run once a second, one pass at a time, apart from requests.
         if hooks.as_ref().is_none_or(|h| h.is_finished())
             && hooks_at.elapsed() >= Duration::from_secs(1)
@@ -61,9 +81,9 @@ pub(crate) async fn schedule(app: Arc<App>) {
         }
         let Ok(db) = Ledger::open(&w) else { continue };
         let tx = db.read();
-        for (id, (stop, _)) in &active {
+        for (id, running) in &active {
             if tx.load(id).is_ok_and(|r| r["status"] == "cancelling") {
-                stop.store(true, Ordering::Release)
+                running.stop.store(true, Ordering::Release)
             }
         }
         // Active requests stay in the runnable set, so read past them to fill every slot.
@@ -75,19 +95,20 @@ pub(crate) async fn schedule(app: Arc<App>) {
                 continue;
             }
             let stop = Arc::new(AtomicBool::new(false));
-            let (a, s, key) = (app.clone(), stop.clone(), id.clone());
-            let handle = tokio::task::spawn_blocking(move || {
+            let freed = Arc::new(AtomicBool::new(false));
+            let (a, s, f, key) = (app.clone(), stop.clone(), freed.clone(), id.clone());
+            let task = tokio::task::spawn_blocking(move || {
                 if let Err(e) = run(&a, &key, s) {
                     eprintln!("service scheduler: {} {key}: {}", e.code, e.message);
                     retry_later(&a, &key, &e.code);
                 }
-                wake_if_finished(&a, &key);
+                release(&a, &key, &f);
             });
-            active.insert(id, (stop, handle));
+            active.insert(id, Running { stop, freed, task });
         }
     }
-    for (_, (_, handle)) in active {
-        let _ = handle.await;
+    for (_, running) in active {
+        let _ = running.task.await;
     }
     if let Some(handle) = hooks {
         let _ = handle.await;
@@ -99,7 +120,7 @@ pub(crate) async fn schedule(app: Arc<App>) {
 /// thousands of times, holding a database connection and a CPU the whole time.
 fn retry_delay_ms(code: &str) -> u64 {
     match code {
-        "storage_busy" | "revision_conflict" => 1_000,
+        "storage_busy" | "revision_conflict" | material_processor::ocr_policy::BUSY => 1_000,
         _ => 15_000,
     }
 }
@@ -111,6 +132,14 @@ fn retry_later(app: &App, id: &str, code: &str) {
     if let Err(e) = db.write(|tx| tx.defer(id, until)) {
         eprintln!("service scheduler: cannot back off {id}: {}", e.code);
     }
+}
+
+/// Refused for lack of room before anything was sent: the step waits and runs again.
+fn contended(code: &str) -> bool {
+    matches!(
+        code,
+        "storage_busy" | "domain_busy" | material_processor::ocr_policy::BUSY
+    )
 }
 
 /// Something outside the platform did not answer: an OCR engine, a document tool, Docker.
@@ -367,7 +396,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             })?;
         }
         if let Err(e) = attempt {
-            if matches!(e.code.as_str(), "storage_busy" | "domain_busy") {
+            if contended(&e.code) {
                 // Leave the persisted effect intact but avoid a retry on every tick.
                 return db.write(|tx| tx.defer(id, now() + retry_delay_ms(&e.code)));
             }
@@ -1005,7 +1034,19 @@ pub(super) fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
 
 #[cfg(test)]
 mod backoff_tests {
-    use super::retry_delay_ms;
+    use super::{contended, material_processor::ocr_policy, retry_delay_ms};
+    use serde_json::json;
+
+    /// More requests run at once than a project's OCR limit allows. The one refused a
+    /// place has sent nothing, so it waits its turn.
+    #[test]
+    fn a_refused_ocr_place_is_waited_for_not_failed() {
+        let context = json!({"concurrency":1});
+        let _held = ocr_policy::acquire("ocr-place", &context).unwrap();
+        let refused = ocr_policy::acquire("ocr-place", &context).err().unwrap();
+        assert!(contended(&refused.code), "{}", refused.code);
+        assert_eq!(retry_delay_ms(&refused.code), 1_000);
+    }
 
     #[test]
     fn a_refused_request_waits_longer_than_a_contended_one() {
@@ -1103,9 +1144,28 @@ fn only_a_finished_request_wakes_the_scheduler() -> Result<()> {
     }
     let app = super::rest_tests::app(w, "127.0.0.1:4321".parse().unwrap());
     for (status, wakes) in cases {
-        wake_if_finished(&app, status);
+        let freed = AtomicBool::new(false);
+        release(&app, status, &freed);
         let woken = app.service_wake.notified().now_or_never().is_some();
         assert_eq!(woken, wakes, "{status}");
+        assert!(freed.load(Ordering::Acquire), "{status}");
     }
     Ok(())
+}
+
+/// The wake is sent from inside the task, so the slot cannot wait for the task to return:
+/// the scheduler would still count it as taken and spend the wake.
+#[cfg(test)]
+#[tokio::test]
+async fn a_released_slot_is_free_before_its_task_returns() {
+    let freed = Arc::new(AtomicBool::new(false));
+    let running = Running {
+        stop: Arc::default(),
+        freed: freed.clone(),
+        task: tokio::spawn(std::future::pending()),
+    };
+    assert!(running.occupied());
+    freed.store(true, Ordering::Release);
+    assert!(!running.task.is_finished() && !running.occupied());
+    running.task.abort();
 }

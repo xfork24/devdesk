@@ -42,7 +42,7 @@ const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
 
 /// How many service requests run at once, and so how many idle workers one package and
 /// entry keeps: a smaller pool removes and recreates containers on every concurrent batch.
-/// `DEVDESK_SERVICE_CONCURRENCY` overrides the number of cores.
+/// The number of cores, at least 4; `DEVDESK_SERVICE_CONCURRENCY` sets another figure.
 pub fn service_concurrency() -> usize {
     static SLOTS: LazyLock<usize> = LazyLock::new(|| {
         concurrency_from(
@@ -56,7 +56,7 @@ pub fn service_concurrency() -> usize {
 fn concurrency_from(configured: Option<&str>, cores: usize) -> usize {
     configured
         .and_then(|v| v.trim().parse().ok())
-        .unwrap_or(cores)
+        .unwrap_or(cores.max(4))
         .clamp(1, POOL_MAX_TOTAL)
 }
 
@@ -875,6 +875,9 @@ mod tests {
     #[test]
     fn the_configured_concurrency_stays_within_the_pool() {
         assert_eq!(concurrency_from(None, 8), 8);
+        // A small machine keeps the four slots it had; only an explicit figure goes lower.
+        assert_eq!(concurrency_from(None, 2), 4);
+        assert_eq!(concurrency_from(Some("2"), 2), 2);
         assert_eq!(concurrency_from(Some("3"), 8), 3);
         assert_eq!(concurrency_from(Some("0"), 8), 1);
         assert_eq!(concurrency_from(Some("500"), 8), POOL_MAX_TOTAL);

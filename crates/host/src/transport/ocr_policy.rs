@@ -7,9 +7,12 @@ use std::{
     sync::Mutex,
 };
 
+/// The project's OCR places are all taken. Nothing was sent, so the caller may ask again.
+pub(crate) const BUSY: &str = "ocr_busy";
+
 static RUNNING: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
-pub(super) struct Permit(String);
+pub(crate) struct Permit(String);
 impl Drop for Permit {
     fn drop(&mut self) {
         let mut runs = RUNNING.lock().unwrap();
@@ -22,13 +25,12 @@ impl Drop for Permit {
     }
 }
 
-pub(super) fn acquire(project: &str, context: &Value) -> Result<Permit> {
+pub(crate) fn acquire(project: &str, context: &Value) -> Result<Permit> {
     let mut runs = RUNNING.lock().unwrap();
     let running = runs.entry(project.to_owned()).or_default();
-    require(
-        *running < context["concurrency"].as_u64().unwrap_or(1),
-        "项目 OCR 已达并发上限，请稍后重试",
-    )?;
+    if *running >= context["concurrency"].as_u64().unwrap_or(1) {
+        return Err(err(BUSY, "项目 OCR 已达并发上限，请稍后重试"));
+    }
     *running += 1;
     Ok(Permit(project.to_owned()))
 }
