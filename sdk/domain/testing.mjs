@@ -22,6 +22,8 @@ export const EFFECT_KINDS = [
   "complete", "fail", "interaction", "file", "material", "wait", "continue",
   "business", "workflow", "call", "observe", "adopt", "cancel_call", "answer", "forward",
 ];
+const INTERACTION_ROLES = ["requester", "reviewer", "approver", "developer_authorizer", "release_approver"];
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const TERMINAL = new Set(["complete", "fail"]);
 const MAX_STEPS = 20000;
 const toPath = (where) => (where instanceof URL || String(where).startsWith("file:") ? fileURLToPath(where) : path.resolve(String(where)));
@@ -76,6 +78,11 @@ export function effectProblems(effect, contract = null, mode = "none") {
     case "interaction":
       need(text(effect.role) && Array.isArray(effect.actions) && effect.actions.length > 0,
         "interaction 需要 role 和非空 actions");
+      need(!text(effect.role) || INTERACTION_ROLES.includes(effect.role),
+        `interaction.role 只能是 ${INTERACTION_ROLES.join("、")}`);
+      need(isObject(effect.schema) || (effect.schema == null && (contract?.interactions ?? []).some(
+        (item) => item?.role === effect.role && isObject(item.answer_schema))),
+      "interaction 需要 schema（答复的 JSON Schema 对象）。省略时取契约 interactions 里同一角色的 answer_schema，契约也没有声明");
       need(mode === "interactive" || !contract || (contract.modes ?? []).includes("interactive"),
         "服务没有声明 interactive 模式，不能发起交互");
       break;

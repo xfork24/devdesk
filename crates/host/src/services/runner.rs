@@ -154,8 +154,15 @@ fn external_failure(error: &Error) -> bool {
 }
 
 /// What a request keeps about the step that stopped it.
-fn step_failure(error: &Error, step: &Value) -> Value {
-    let mut detail = json!({"code":error.code,"message":public_step_error(error),"step":step});
+/// `trial`: a disposable trial Host tells the developer the cause it hides from callers.
+fn step_failure(error: &Error, step: &Value, trial: bool) -> Value {
+    let public = public_step_error(error);
+    let message = if trial && public != error.message && !external_failure(error) {
+        format!("{public}：{}", error.message)
+    } else {
+        public
+    };
+    let mut detail = json!({"code":error.code,"message":message,"step":step});
     if external_failure(error) {
         detail["kind"] = json!("technical");
         detail["retryable"] = json!(true);
@@ -245,7 +252,7 @@ fn an_external_dependency_that_is_down_is_a_technical_failure_with_its_recovery(
         material_processor::DEPENDENCY_UNAVAILABLE,
         "识别引擎没有返回结果：连接被拒绝。请启动后重试",
     );
-    let detail = step_failure(&down, &json!(3));
+    let detail = step_failure(&down, &json!(3), false);
     assert_eq!(detail["code"], "dependency_unavailable");
     assert_eq!(
         (&detail["kind"], &detail["retryable"]),
@@ -255,11 +262,16 @@ fn an_external_dependency_that_is_down_is_a_technical_failure_with_its_recovery(
     let worker = step_failure(
         &err("domain_worker_unavailable", "socket /private/x"),
         &json!(0),
+        true,
     );
     assert_eq!(worker["kind"], "technical");
     assert!(!worker["message"].as_str().unwrap().contains("/private/x"));
     let refused = err("domain_service_rejected", "日期无效");
-    assert!(step_failure(&refused, &json!(1)).get("kind").is_none());
+    assert!(
+        step_failure(&refused, &json!(1), false)
+            .get("kind")
+            .is_none()
+    );
 }
 
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
@@ -429,12 +441,10 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 } else {
                     current["status"] = json!("failed");
                 }
-                let mut detail = step_failure(&e, &r["step"]);
                 // Only the disposable trial Host tells it, as with trial_materials.
-                if r["receipt"].is_object()
-                    && e.code == "domain_handler_rejected"
-                    && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
-                {
+                let trial = std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some();
+                let mut detail = step_failure(&e, &r["step"], trial);
+                if trial && r["receipt"].is_object() && e.code == "domain_handler_rejected" {
                     detail["receipt_outline"] = receipt_outline(&r["receipt"], 6);
                 }
                 current["error"] = detail.clone();
@@ -921,23 +931,50 @@ fn publication(tx: &Tx<'_>, r: &Value, key: &str) -> Result<Value> {
         .get("latest", &publication_key(r, key))?
         .unwrap_or(Value::Null))
 }
+/// The question of a handler, completed from the contract. A handler that leaves out the
+/// answer's schema means the one its service declared for that role.
+fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value> {
+    const ROLES: [&str; 5] = [
+        "requester",
+        "reviewer",
+        "approver",
+        "developer_authorizer",
+        "release_approver",
+    ];
+    if mode != "interactive" {
+        return Err(protocol(
+            "本次请求的 mode 是 none，处理器不能返回 interaction 效果".into(),
+        ));
+    }
+    let Some(role) = effect["role"].as_str().filter(|role| ROLES.contains(role)) else {
+        return Err(protocol(format!(
+            "interaction 效果的 role 只能是 {}，收到 {}",
+            ROLES.join("、"),
+            effect["role"]
+        )));
+    };
+    if !effect["actions"].is_array() {
+        return Err(protocol("interaction 效果必须带 actions 数组".into()));
+    }
+    let mut effect = effect.clone();
+    if effect["schema"].is_null() {
+        let declared = contract["interactions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|item| item["role"] == role && item["answer_schema"].is_object());
+        effect["schema"] = declared.map_or(Value::Null, |item| item["answer_schema"].clone());
+    }
+    if !effect["schema"].is_object() {
+        return Err(protocol(format!(
+            "interaction 效果必须带 schema（答复的 JSON Schema 对象）。契约的 interactions 没有为角色 {role} 声明 answer_schema，无法代为补上"
+        )));
+    }
+    Ok(effect)
+}
+
 pub(super) fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
-    require(
-        r["interaction_mode"] == "interactive"
-            && matches!(
-                effect["role"].as_str(),
-                Some(
-                    "requester"
-                        | "reviewer"
-                        | "approver"
-                        | "developer_authorizer"
-                        | "release_approver"
-                )
-            )
-            && effect["actions"].is_array()
-            && effect["schema"].is_object(),
-        "交互未授权",
-    )?;
+    let effect = &question(&r["contract"], &r["interaction_mode"], effect)?;
     if requests::signer(text(effect, "role")?) {
         let f = requests::find(r, &effect["data"]["file_id"])?;
         require(
@@ -1063,6 +1100,40 @@ mod backoff_tests {
 #[cfg(test)]
 mod file_protocol_tests {
     use super::*;
+
+    #[test]
+    fn a_question_without_its_schema_takes_the_declared_one_or_says_what_is_missing() {
+        let answer = json!({"type":"object","required":["values"]});
+        let contract = json!({"interactions":[{"role":"requester","answer_schema":answer}]});
+        let live = json!("interactive");
+        let ask = |role: &str| json!({"kind":"interaction","role":role,"actions":["confirm"]});
+        let asked = question(&contract, &live, &ask("requester")).unwrap();
+        assert_eq!(asked["schema"], answer);
+        let own = json!({"type":"object"});
+        let mut stated = ask("requester");
+        stated["schema"] = own.clone();
+        assert_eq!(question(&contract, &live, &stated).unwrap()["schema"], own);
+        let mut silent = ask("requester");
+        silent["actions"] = Value::Null;
+        for (mode, effect, named) in [
+            (&live, ask("reviewer"), "schema"),
+            (&live, ask("somebody"), "role"),
+            (&live, silent, "actions"),
+            (&json!("none"), ask("requester"), "mode"),
+        ] {
+            let refused = question(&contract, mode, &effect).unwrap_err();
+            assert_eq!(refused.code, PROTOCOL_CODE);
+            assert!(refused.message.contains(named), "{}", refused.message);
+        }
+    }
+
+    #[test]
+    fn a_trial_tells_the_cause_a_caller_is_not_told() {
+        let hidden = err("blocked", "重放操作不一致");
+        let told = |trial| step_failure(&hidden, &json!(1), trial)["message"].to_string();
+        assert!(told(true).contains("重放操作不一致"));
+        assert!(!told(false).contains("重放操作不一致"));
+    }
 
     #[test]
     fn a_file_effect_carries_binary_as_base64_and_text_as_content() -> Result<()> {
