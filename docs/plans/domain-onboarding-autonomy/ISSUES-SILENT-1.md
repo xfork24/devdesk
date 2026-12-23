@@ -78,9 +78,63 @@
 | N10 | 技术探索等待授权时不说明缺哪项，也不标记需要人 | 停 | T11 |
 | N11 | 材料扩展缺少依赖程序时，报成参数错误 | 慢 | T11 |
 
+## 第二阶段的解决结果
+
+下表的测试在 2026-12-24 的全量测试里实际运行并通过。N8 只有技能内容核对，没有行为测试。
+
+| 编号 | 怎样解决 | 测试 |
+|---|---|---|
+| S2 | 平台或环境错误不再撤单，按增大的间隔重试 | `a_platform_error_never_cancels_the_request`、`a_refused_step_is_retried_with_growing_pauses_before_its_work_is_stopped` |
+| S3 | 确认页面与输出共用一个识别框校验 | `a_confirmation_page_takes_the_regions_a_result_takes_and_no_others` |
+| S4 | 一张表声明全部材料操作的必填参数，说明和报错都由它生成 | `every_operation_names_the_parameters_it_lacks_and_what_each_is_for` |
+| S5 | 重试接着上一次的草稿改 | `a_retry_goes_on_from_the_draft_of_the_attempt_before_it` |
+| S7 | 规划使用项目的单轮时限，超时持续换任 | `planning_uses_the_projects_turn_limit_and_can_still_be_renewed`、`a_planning_manager_that_ran_out_of_time_gets_successors_until_a_person_is_needed` |
+| S9 | 被拒的计划按节点更正，不用整份重交 | `a_refused_plan_is_corrected_by_node_without_resending_it` |
+| S10 | 主管的轮次因模型错误中断后自动换任，有进展就清零计数 | `a_manager_cut_off_by_its_provider_gets_a_successor`、`progress_resets_the_successor_count` |
+| S12 | 建工作区失败会写明原因，带工作目录导入的项目算已接入 | `a_working_copy_that_could_not_be_made_stops_the_step_with_the_reason`、`a_project_imported_with_its_working_copy_counts_as_connected` |
+| S13 | 测试预检接受“未配置回归”，发布过的流程不会从清单里丢掉 | `a_project_without_a_regression_passes_its_preflight`、`test_a_released_workflow_revision_is_never_dropped_from_a_list` |
+| S15 | 写代码的岗位断线后在原工作区继续 | `an_implementer_whose_connection_broke_continues_in_its_workspace` |
+| S17 | 所有平台操作的假回执都按真实格式核对 | `business_receipts_have_the_shape_package_tests_are_held_to`、`a_file_and_a_call_have_the_shape_package_tests_are_held_to` |
+| S18 | 首单样例也放进研发项目，留验文件不外发 | `the_first_order_never_names_a_file_of_the_hold_out` |
+| S19、S28 | 按实际调用过什么判断能否重做，不再看配了什么工具 | `an_unused_domain_tool_does_not_need_a_person`、`a_step_that_called_something_outside_is_reconciled_instead_of_resent` |
+| S20 | 对象类交付旁多余的说明会记录并忽略 | `a_remark_beside_an_object_delivery_is_noted_and_left_out` |
+| S24 | 主表的选择规则只有一份，多个清单时必须写明 | `a_contract_with_two_lists_must_name_its_table`、`test_the_main_table_is_the_one_the_page_shows` |
+| S25 | 拒绝时列出全部不符字段和数量 | `test_a_refused_hold_out_names_every_differing_field_and_how_many` |
+| S26 | 答复追问、数字和短文本都查留验答案 | `an_answer_to_a_question_never_carries_a_holdout_value`、`a_short_or_numeric_answer_is_found_by_its_field` |
+| S27 | 能力说明改字后，在途流程仍可读 | `a_reworded_capability_does_not_break_a_running_plan` |
+| S30 | 缺项各有责任方，属于平台的不怪交付 | `a_platform_gap_beside_another_never_blames_the_delivery` |
+| S31 | 后来的更正会送到已建立的步骤 | `a_later_correction_reaches_steps_that_already_exist` |
+| S32 | H2 留下的未核实项不答复就不能交接 | `an_item_left_open_at_h2_blocks_the_hand_over_until_it_is_answered` |
+| S33 | 上线步骤收到 H2 签署和线上基线 | `the_rollout_step_receives_the_h2_signature_and_the_live_baseline` |
+| S34 | 首单答复与签署不一致时不交接 | `a_first_order_with_other_answers_is_not_handed_over`、`each_answer_of_the_first_order_is_compared_with_the_signed_one` |
+| N1 | 受理时查研发入口和授权，提交人在申请页一次授权 | `a_silent_request_without_a_published_entry_is_refused_before_it_starts`、`an_interactive_request_defers_the_same_entry`、浏览器用例 `silent-delegation.spec.ts` |
+| N2 | 主管可以写明理由后停下 | `a_manager_that_disputes_a_rework_stops_with_its_reason` |
+| N3 | 验收缺构建凭据时可以重做构建 | `missing_build_evidence_lets_the_manager_repeat_the_build` |
+| N4 | 自带包升级、接口没变时沿用授权 | `a_builtin_upgrade_with_the_same_contract_keeps_its_bindings`、`a_changed_contract_still_waits_for_the_operator` |
+| N5 | 研发侧签发回执前核对全部试装凭据 | `a_checkpoint_without_its_restart_check_is_refused_on_the_developers_side` |
+| N6 | 留验结论与其他缺项同时给出 | `a_missed_holdout_is_reported_with_the_other_gaps` |
+| N7 | 已得出的留验结论会保存复用 | `a_passed_holdout_is_not_run_again`、`a_fault_free_delivery_runs_each_check_once` |
+| N8 | 两条规则写进开发技能的新修订 | 技能内容由 `check-defaults.sh` 核对，没有行为测试 |
+| N9 | 确定性步骤由平台接纳 | `a_tool_step_that_meets_its_rules_needs_no_manager_turn`、`a_tool_step_that_misses_a_rule_still_wakes_the_manager` |
+| N10 | 技术探索写明缺哪项授权并标记需要人 | `invalid study proposals stay with the analyst and never reach child admission`（含没有授权的情形） |
+| N11 | 缺少依赖程序归为外部依赖故障 | `test_a_missing_or_silent_tool_is_an_unavailable_dependency` |
+
+### 续跑和全量测试中新发现的
+
+| 编号 | 问题 | 处理 |
+|---|---|---|
+| N12 | 恢复出来的副本仍打开原来那一轮的项目 | 已修：`relocate.py` 改写路径，改不全就拒绝恢复。`test_acceptance.py` 有两条用例 |
+| N13 | 核对步骤时平台自己出错，就永久判为“只能由人重试”。静默流程里没有人，所以停住 | 已修 `8850df95`：按实际调用记录判断能否重做，主管可以再核对，次数受步骤重试额度限制。`a_check_that_failed_by_itself_does_not_take_the_retry_from_the_manager` |
+| N14 | 平台命令被并发改动拒绝后，用同一编号重试会永远失败 | 已修 `e8e25f36`：`a_verdict_refused_by_a_concurrent_change_is_given_again` |
+| N15 | 项目选用接入流程 16–18 时，申请页退回旧表单，没有仓库选项。原因是页面手写了一份版本名单 | 已修：改按版本号判断。浏览器用例“接入服务沿用项目显式选择的服务入口和规范” |
+
 ## 证据还缺什么
 
 - S28 之后新增的测试大多没有运行，S30–S34 的一条都没有运行。S31、S33 和首单答复比对没有测试。
 - 领域接入 0.5.19 没有部署，新的验收、上线、交接规则没有真实证据。
 - 没有任何一条实例做到过全程无人干预，也没有真实的额度自动恢复记录。
 - 这些要靠[端到端验收用例](../../../tests/e2e/onboarding/README.md)另跑全新实例来补，见 T12。
+| N16 | 刷新或打开自定义角色、能力、智能体的链接时，页面在目录返回前只问平台，得到“不存在”，丢掉选中项和未保存的草稿 | 已修 `1a171495`：平台没有就问各个领域包，读不到的包如实报错。`a record no list has shown yet is looked for in every package` |
+| N17 | 共享列表不跟随别处提交的配置变更，每个包和项目的首次读取都多读一遍 | 已修 `8190ccee`、`1a171495`。`configuration_query_cache.mjs` 有三条用例 |
+| N18 | 仓库接入后，项目设置可能仍显示“待接入” | 已修 `1a171495`：页面状态不走配置缓存 |
+| N19 | 新数据集第一次准备时，验收脚本没有启用领域包；预检缺一个参数；提交触发的流程启动被算作人工介入 | 已修：`test_acceptance.py` 有对应用例 |
