@@ -19,6 +19,8 @@ enum Turn {
     Rejected(Value),
     /// A tool runs first, then the provider refuses to go on.
     Interrupted(Value),
+    /// The provider refuses to go on with a turn that was already running.
+    CutOff(Value),
     /// The call to the provider broke off before anything was done.
     Broken(&'static str),
     /// The turn runs until the test calls `finish`.
@@ -30,8 +32,12 @@ enum Turn {
 struct Provider {
     manager: NativeManager,
     script: Mutex<VecDeque<Turn>>,
+    /// How many of the next sessions cannot be opened.
+    closed: Mutex<usize>,
     pending: Mutex<BTreeMap<Id, (Id, Option<Turn>)>>,
     running: Mutex<BTreeMap<Id, Id>>,
+    /// The account of the last request.
+    scope: Mutex<Option<ProviderScope>>,
     stopped: Mutex<Vec<ports::WorkerStop>>,
     /// Every request that reached the provider, with the step it was for.
     sent: Mutex<Vec<Option<Value>>>,
@@ -47,6 +53,17 @@ impl Provider {
         let mut pending = self.pending.lock().unwrap();
         for (session, turn) in running {
             pending.insert(session, (turn, Some(Turn::Finished)));
+        }
+    }
+    /// Breaks every running turn off with this refusal.
+    fn interrupt(&self, mut error: Value) {
+        if let Some(scope) = self.scope.lock().unwrap().clone() {
+            error["provider_limit"]["scope"] = json!(scope);
+        }
+        let running = std::mem::take(&mut *self.running.lock().unwrap());
+        let mut pending = self.pending.lock().unwrap();
+        for (session, turn) in running {
+            pending.insert(session, (turn, Some(Turn::CutOff(error.clone()))));
         }
     }
     fn requests(&self) -> usize {
@@ -91,11 +108,17 @@ impl ports::Harness for Provider {
         "fixture:provider-limits:v1".into()
     }
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+        let mut closed = self.closed.lock().unwrap();
+        if *closed > 0 {
+            *closed -= 1;
+            return Err(err("harness_start_failed", "容器没有启动").technical_not_applied());
+        }
         runtime::IdleHarness.open_session(r)
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
         // The refusal names the account of this very session, as the adapters do.
         let scope = ProviderScope::of(r.session.runtime_binding.as_ref().unwrap());
+        *self.scope.lock().unwrap() = Some(scope.clone());
         let task = r.configured_task.as_ref().map(|task| task.task.clone());
         let worker = task.is_some();
         self.sent.lock().unwrap().push(task);
@@ -121,7 +144,7 @@ impl ports::Harness for Provider {
             return self.manager.poll_session(session);
         };
         let mut frames = match scripted {
-            Some(Turn::Finished) => vec![],
+            Some(Turn::Finished | Turn::CutOff(_)) => vec![],
             _ => admitted(&turn),
         };
         match scripted {
@@ -140,7 +163,7 @@ impl ports::Harness for Provider {
                 reason: reason.into(),
                 quiescent: true,
             }),
-            Some(Turn::Interrupted(error)) => {
+            Some(Turn::Interrupted(error) | Turn::CutOff(error)) => {
                 frames.push(message(&turn, Tool, &json!({"command":"write"})));
                 frames.push(message(&turn, Status, &error));
                 frames.push(end(&turn, ports::ProviderTerminal::Failed));
@@ -283,6 +306,28 @@ fn managed(path: &std::path::Path, provider: &Arc<Provider>) -> (Engine, Id, Id)
     )
     .unwrap();
     (e, root, open["id"].as_str().unwrap().into())
+}
+
+/// The ledger of a step whose Agent called `handler` before it was cut off.
+fn called(e: &Engine, execution: &str, handler: &str, status: &str) {
+    let project = e.store.snapshot().unwrap().projects[0].id.clone();
+    let mut row = devdesk_core::extension_runtime::record(
+        "platform_call",
+        execution.into(),
+        Scope::project(project),
+        handler.into(),
+        1,
+        None,
+        json!({"handler":handler,"status":status,"remote_effect":"applied"}),
+        false,
+    );
+    row.id = format!("platform-call-{handler}");
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.push(row.clone());
+            Ok(Value::Null)
+        })
+        .unwrap();
 }
 
 /// A dispatched agent step that may not be retried even once.
@@ -623,7 +668,7 @@ fn a_planning_manager_waits_and_its_request_does_not_expire() {
 
 /// Planning comes before the root exists, and nobody else can move the work at that point.
 #[test]
-fn a_planning_manager_that_ran_out_of_time_gets_one_successor_per_interruption() {
+fn a_planning_manager_that_ran_out_of_time_gets_successors_until_a_person_is_needed() {
     with_clock(|clock| {
         let directory = tempfile::tempdir().unwrap();
         let provider = Arc::new(Provider::default());
@@ -668,8 +713,23 @@ fn a_planning_manager_that_ran_out_of_time_gets_one_successor_per_interruption()
         assert_eq!(provider.requests(), 3);
         time_out();
         assert_eq!(controller(&e, manager)["epoch"], 3);
+        // No successor gets anything done. Each one waits longer, and the third is the last.
+        provider.refuse([Turn::Running, Turn::Running]);
+        for epoch in [3, 4] {
+            time_out();
+            let waiting = controller(&e, manager);
+            assert_eq!(waiting["run_state"], "timeout_recovery", "{waiting}");
+            assert_eq!(waiting["epoch"], epoch);
+            assert_eq!(stopped(), None);
+            time_out();
+            assert_eq!(controller(&e, manager)["epoch"], epoch + 1);
+        }
         time_out();
-        assert_eq!(controller(&e, manager)["status"], "failed");
+        let ended = controller(&e, manager);
+        assert_eq!(
+            (&ended["status"], &ended["run_state"], &ended["epoch"]),
+            (&json!("failed"), &json!("needs_attention"), &json!(5))
+        );
         assert!(stopped().unwrap().contains("超时"));
     });
 }
@@ -727,15 +787,130 @@ fn a_rejected_login_fails_clearly_and_can_be_retried() {
     });
 }
 
+/// Runs the Host until the manager stopped and its stopped worker is gone.
+fn until_stopped(e: &Engine, manager: &str) -> Value {
+    for _ in 0..12 {
+        drive(e, 1);
+        let row = controller(e, manager);
+        if row["status"] == "failed" {
+            return row;
+        }
+    }
+    panic!("{}", controller(e, manager));
+}
+
+/// A turn that breaks off, and a session that cannot be opened, are tried again by the
+/// platform: later each time, and not for ever.
 #[test]
-fn a_refusal_after_a_tool_ran_is_reconciled_instead_of_resent() {
+fn a_manager_cut_off_by_its_provider_gets_a_successor() {
+    with_clock(|clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, root, manager) = managed(directory.path(), &provider);
+        provider.refuse([Turn::Broken("connection reset")]);
+        let owner = controller(&e, &root)["owner_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for (round, wait) in [30_000, 2 * MINUTE, 10 * MINUTE].into_iter().enumerate() {
+            let stopped = until_stopped(&e, &manager);
+            assert_eq!(stopped["run_state"], "timeout_recovery", "{stopped}");
+            assert_eq!(stopped["timeout_restarts"], round);
+            assert_eq!(stopped["resume_at"], clock.now() + wait);
+            assert_eq!(e.stopped_manager_reason(&owner, &root).unwrap(), None);
+            // The second and later attempts fail before a turn exists.
+            *provider.closed.lock().unwrap() = 1;
+            clock.advance(wait - 1);
+            drive(&e, 2);
+            assert_eq!(controller(&e, &manager)["epoch"], stopped["epoch"]);
+            clock.advance(1);
+            e.drive_controllers().unwrap();
+            let next = controller(&e, &manager);
+            assert_eq!(
+                next["epoch"],
+                stopped["epoch"].as_u64().unwrap() + 1,
+                "{next}"
+            );
+        }
+        let stopped = until_stopped(&e, &manager);
+        assert_eq!(stopped["run_state"], "needs_attention", "{stopped}");
+        let reason = e.stopped_manager_reason(&owner, &root).unwrap().unwrap();
+        assert!(reason.contains("容器没有启动"), "{reason}");
+        clock.advance(HOUR);
+        drive(&e, 4);
+        assert_eq!(controller(&e, &manager)["epoch"], stopped["epoch"]);
+    });
+}
+
+#[test]
+fn progress_resets_the_successor_count() {
+    with_clock(|clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (e, _, manager) = managed(directory.path(), &provider);
+        provider.refuse([
+            Turn::Broken("connection reset"),
+            Turn::Broken("connection reset"),
+        ]);
+        for wait in [30_000, 2 * MINUTE] {
+            until_stopped(&e, &manager);
+            clock.advance(wait);
+        }
+        for _ in 0..12 {
+            drive(&e, 1);
+            if controller(&e, &manager)["timeout_restarts"] == 0 {
+                break;
+            }
+        }
+        let working = controller(&e, &manager);
+        assert_eq!(working["status"], "active", "{working}");
+        assert_eq!(working["timeout_restarts"], 0, "{working}");
+    });
+}
+
+/// The usual way a quota ends: in the middle of a step. The Agent had only used its own
+/// tools, so the Host waits and sends the same execution again; no retry is spent.
+#[test]
+fn a_step_cut_off_midway_resumes_by_itself_without_a_retry() {
+    for kind in [ProviderLimitKind::Quota, ProviderLimitKind::Unreachable] {
+        with_clock(|clock| {
+            let directory = tempfile::tempdir().unwrap();
+            let provider = Arc::new(Provider::default());
+            let (e, root) = worker(directory.path(), &provider);
+            let reset = (kind == ProviderLimitKind::Quota).then(|| clock.now() + HOUR);
+            let mut late = limit(kind, reset);
+            late.effect = ProviderLimitEffect::Unknown;
+            provider.refuse([Turn::Interrupted(json!(late.error("模型服务中断")))]);
+            drive(&e, 6);
+            let held = step(&e, &root);
+            assert_eq!(held["status"], "running", "{held}");
+            assert_eq!(held["provider_wait"]["state"], "waiting");
+            assert_eq!(e.provider_waits(&root).unwrap().len(), 1);
+            clock.set(wake_at(&held));
+            drive(&e, 6);
+            let done = step(&e, &root);
+            assert_eq!(done["id"], held["id"]);
+            assert_eq!(done["provider_wait"]["resumes"], 1, "{done}");
+            assert_eq!(provider.requests(), 2);
+            assert!(retries(&e, &root) <= 1);
+        });
+    }
+}
+
+/// A call whose outcome only its receiver knows is never repeated by the Host alone.
+#[test]
+fn a_step_that_called_something_outside_is_reconciled_instead_of_resent() {
     with_clock(|clock| {
         let directory = tempfile::tempdir().unwrap();
         let provider = Arc::new(Provider::default());
         let (e, root) = worker(directory.path(), &provider);
         let mut late = limit(ProviderLimitKind::Quota, Some(clock.now() + HOUR));
         late.effect = ProviderLimitEffect::Unknown;
-        provider.refuse([Turn::Interrupted(json!(late.error("额度已用完")))]);
+        provider.refuse([Turn::Running]);
+        drive(&e, 6);
+        let id = step(&e, &root)["id"].as_str().unwrap().to_owned();
+        called(&e, &id, "workflow.delegation.offer", "needs_reconciliation");
+        provider.interrupt(json!(late.error("额度已用完")));
         drive(&e, 6);
         clock.advance(2 * HOUR);
         drive(&e, 4);

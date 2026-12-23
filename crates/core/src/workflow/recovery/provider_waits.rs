@@ -2,6 +2,7 @@
 //! A step keeps its execution and a manager its record: nothing failed, so no retry,
 //! rework or time budget is spent. Pause, cancel and takeover always win over a wake-up.
 use crate::{
+    concurrency::ResourceChange,
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
@@ -11,6 +12,8 @@ use crate::{
 
 /// The run state of a manager that waits for its provider.
 pub(crate) const CONTROLLER_WAIT: &str = "rate_limited";
+/// The run state of a manager whose successor the platform starts at `resume_at`.
+pub(crate) const CONTROLLER_RESTART: &str = "timeout_recovery";
 
 /// The command id of one runtime operation of a step. An execution that was sent again
 /// after a provider wait opens a new session under the same execution id.
@@ -65,8 +68,11 @@ impl WorkflowCommit<'_> {
         Ok(())
     }
 
-    /// Holds `next` when its provider refused it without any effect. Returns false for
-    /// every other failure, which keeps its ordinary handling.
+    /// Holds `next` when its provider refused or dropped it and sending it again repeats
+    /// nothing: it was refused before any output, or the stopped Agent only made calls that
+    /// read or are answered by their receipt. Files it changed in its own workspace are kept
+    /// for the resent step. Returns false for every other failure, which keeps its ordinary
+    /// handling.
     pub(crate) fn hold_for_provider(
         &mut self,
         resources: &WorkflowResources,
@@ -76,22 +82,38 @@ impl WorkflowCommit<'_> {
         let Some(limit) = serde_json::from_value::<Error>(failure.clone())
             .ok()
             .and_then(|error| error.provider_limit)
-            .filter(|limit| limit.holds_work())
+            .filter(|limit| limit.waitable())
         else {
             return Ok(false);
         };
+        if !limit.holds_work() && self.has_unknown_call(&next.id)? {
+            return Ok(false);
+        }
         if self.execution_active(resources)? {
             // The refused worker is still being stopped; the next observation holds it.
             return Ok(true);
         }
+        let mut kept = None;
+        if !limit.holds_work() {
+            match self.repeatable_interruption(resources)? {
+                Some(checkpoint) => kept = checkpoint,
+                None => return Ok(false),
+            }
+            if let Some(turn) = &next.turn_id {
+                self.settle_stopped_turn(turn)?;
+            }
+        }
         let at = now();
-        let wait = ProviderWait::begin(
+        let mut wait = ProviderWait::begin(
             next.provider_wait.as_ref(),
             *limit,
             next.turn_id.clone(),
             at,
             &next.id,
         );
+        if kept.is_some() {
+            wait.checkpoint_id = kept;
+        }
         self.engine
             .provider_gate
             .refused(&wait.limit.key(), wait.wake_at, at);
@@ -101,6 +123,109 @@ impl WorkflowCommit<'_> {
         self.engine
             .start_native_workflow_wait(self, resources, at, "provider_limit")?;
         Ok(true)
+    }
+
+    /// Whether the step made a call whose outcome has to be looked up before anything else.
+    fn has_unknown_call(&mut self, execution: &str) -> Result<bool> {
+        let store = self.engine.store.as_ref();
+        let calls = one(store, "step_platform_calls", execution)?;
+        self.witness([version(&calls)])?;
+        let calls = calls.value.as_ref().and_then(Value::as_array);
+        Ok(calls.is_some_and(|calls| {
+            calls
+                .iter()
+                .any(|call| call["data"]["status"] == "needs_reconciliation")
+        }))
+    }
+
+    /// Closes a turn whose worker is proved stopped, so that nobody waits for its result.
+    pub(crate) fn settle_stopped_turn(&mut self, turn: &str) -> Result<()> {
+        let turn = one(self.engine.store.as_ref(), "turn", turn)?;
+        self.witness([version(&turn)])?;
+        let mut terminal = turn.value.ok_or_else(|| err("not_found", "原轮次缺失"))?;
+        if terminal["status"] != "needs_reconciliation" {
+            return Ok(());
+        }
+        terminal["status"] = json!("cancelled");
+        if terminal["finished"].is_null() {
+            terminal["finished"] = json!(now());
+        }
+        terminal["cancel_requested"] = json!(true);
+        terminal["revision"] = json!(turn.revision + 1);
+        self.change(ResourceChange {
+            resource: turn.resource,
+            value: terminal,
+        })
+    }
+
+    /// Whether the stopped Agent may be sent again by the Host alone, and what a writing step
+    /// left in its workspace. `None` means somebody has to look at it first.
+    fn repeatable_interruption(
+        &mut self,
+        resources: &WorkflowResources,
+    ) -> Result<Option<Option<Id>>> {
+        let execution = &resources.execution;
+        let (Some(session), Some(turn)) = (&execution.session_id, &execution.turn_id) else {
+            return Ok(None);
+        };
+        if !self
+            .engine
+            .unresolved_agent_may_start_over(self, resources)?
+        {
+            return Ok(None);
+        }
+        let selected = one(self.engine.store.as_ref(), "session", session)?;
+        self.witness([version(&selected)])?;
+        let session = selected
+            .value
+            .as_ref()
+            .ok_or_else(|| err("not_found", "原会话缺失"))?;
+        let session: Session =
+            serde_json::from_value(self.engine.store.restore_runtime_value(session)?)
+                .map_err(|error| err("storage", error.to_string()))?;
+        // The Host cannot tell what a connected external tool did.
+        let external = session
+            .runtime_binding
+            .as_ref()
+            .and_then(|binding| binding.agent_configuration.as_ref())
+            .and_then(|agent| agent.integration_lock.as_ref())
+            .is_none_or(|lock| !lock.tools.is_empty());
+        if external {
+            return Ok(None);
+        }
+        let plan = &resources.instance.plan.document;
+        let may_write = plan.steps.iter().any(|step| {
+            step.node_id == execution.node_id && !step.access.writable_paths.is_empty()
+        });
+        let observed = one(
+            self.engine.store.as_ref(),
+            "workflow_turn_observation",
+            turn,
+        )?;
+        self.witness([version(&observed)])?;
+        let mounted = observed
+            .value
+            .is_none_or(|row| row["turn"]["session_has_workspace"] != false);
+        if !may_write || !mounted {
+            return Ok(Some(None));
+        }
+        for extension in crate::registered_engine_extensions() {
+            match extension.preserve_interrupted_workspace(self, resources, &session, turn) {
+                Ok(None) => {}
+                Ok(kept) => return Ok(Some(kept)),
+                // The files cannot be carried over as they are; that needs a decision.
+                Err(error)
+                    if matches!(
+                        error.code.as_str(),
+                        "workspace_recovery_required" | "blocked" | "git"
+                    ) =>
+                {
+                    return Ok(None);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
     }
 
     /// Sends a held step again under the same execution, in a new session. The caller has
@@ -142,7 +267,7 @@ impl WorkflowCommit<'_> {
     }
 
     /// Ends a wait without sending anything, for a caller that replaces the model or the
-    /// step. The step becomes a failure without effect, which is always safe to retry.
+    /// step. The step becomes a failure that is always safe to retry.
     pub fn cancel_provider_wait(
         &mut self,
         resources: &WorkflowResources,
@@ -153,16 +278,24 @@ impl WorkflowCommit<'_> {
             .cloned()
             .ok_or_else(|| err("blocked", "步骤没有等待中的模型服务额度"))?;
         self.close_provider_wait_interval(&resources.execution)?;
-        let error = wait.limit.clone().error(reason);
+        let turn = wait.turn_id.unwrap_or_else(|| next.id.clone());
         next.provider_wait = None;
         next.status = StepExecutionStatus::Failed;
         next.finished = Some(now());
         next.reason = reason.into();
-        next.failure = Some(WorkflowFailure::from_error(
-            &error,
-            wait.turn_id.unwrap_or_else(|| next.id.clone()),
-            ExecutionFailureKind::Technical,
-        ));
+        next.failure = Some(if wait.limit.holds_work() {
+            let error = wait.limit.error(reason);
+            WorkflowFailure::from_error(&error, turn, ExecutionFailureKind::Technical)
+        } else {
+            // Cut off midway: a retry goes on from the files that were kept.
+            WorkflowFailure {
+                code: super::reconciliation::INTERRUPTED_AGENT.into(),
+                message: reason.into(),
+                source_ref: wait.checkpoint_id.unwrap_or(turn),
+                kind: ExecutionFailureKind::Technical,
+                effect: ExecutionFailureEffect::Applied,
+            }
+        });
         Ok(())
     }
 }
@@ -190,11 +323,14 @@ pub(crate) fn hold_controller(
     controller.provider_wait = Some(wait);
 }
 
-/// Ends a manager's wait without waking it.
+/// Ends a manager's wait, or its pending restart, without waking it.
 pub(crate) fn release_controller(controller: &mut WorkflowController) {
     controller.provider_wait = None;
     controller.resume_at = None;
-    if controller.run_state == CONTROLLER_WAIT {
+    if matches!(
+        controller.run_state.as_str(),
+        CONTROLLER_WAIT | CONTROLLER_RESTART
+    ) {
         controller.run_state = "runnable".into();
     }
 }

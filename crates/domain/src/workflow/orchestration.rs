@@ -170,6 +170,7 @@ pub struct WorkflowController {
     pub status: String,
     pub event_cursor: u64,
     pub wakeup_turns: u64,
+    /// Successors the platform started since the manager last got anything done.
     #[serde(default)]
     pub timeout_restarts: u64,
     #[serde(default)]
@@ -180,7 +181,8 @@ pub struct WorkflowController {
     pub delivery_id: String,
     #[serde(default)]
     pub run_state: String,
-    /// When a controller stopped by a provider rate limit tries again.
+    /// When a stopped controller is started again: its provider's limit lifts, or its next
+    /// successor is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -194,6 +196,21 @@ pub struct WorkflowController {
     #[serde(default)]
     pub bootstrap_epoch: u64,
     pub reason: String,
+}
+
+/// Successors the platform starts by itself for a manager that gets nothing done.
+pub const MANAGER_RESTARTS: u64 = 3;
+
+/// How long the next successor waits, by the successors already started. A turn that was cut
+/// off gets its first one at once; a failure is likely to repeat, so that one waits as well.
+pub fn manager_restart_delay(started: u64, cut_off: bool) -> Option<u64> {
+    match started {
+        0 if cut_off => Some(0),
+        0 => Some(30_000),
+        1 => Some(120_000),
+        2 => Some(600_000),
+        _ => None,
+    }
 }
 
 impl WorkflowController {

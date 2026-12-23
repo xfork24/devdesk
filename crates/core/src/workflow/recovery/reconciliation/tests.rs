@@ -19,9 +19,9 @@ fn kernel_negative_observation_needs_matching_call_and_explicit_disposition() {
     assert!(!kernel_observed_not_applied(&call, "receipt", &unknown));
 }
 
-#[test]
-fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
-    let mut session: Session = serde_json::from_value(json!({
+/// A session that may write in its workspace and has no platform or domain tool.
+fn writing_session() -> Session {
+    serde_json::from_value(json!({
         "id": "session", "owner_id": "owner", "agent": "reviewer",
         "harness": "opencode", "sandbox": "docker", "origin": "external",
         "runtime_binding": {
@@ -39,7 +39,49 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
             "adapter_version": "1", "model": "model", "configuration_digest": "configuration",
             "work_type": "workflow", "tool_policy": "workspace_write"
         }
-    })).unwrap();
+    })).unwrap()
+}
+
+fn ledger(value: Value) -> ResourceSnapshot {
+    ResourceSnapshot {
+        resource: ResourceKey::new("step_platform_effects", "execution"),
+        revision: 1,
+        value: Some(value),
+    }
+}
+
+#[test]
+fn an_unused_domain_tool_does_not_need_a_person() {
+    let mut session = writing_session();
+    let binding = session.runtime_binding.as_mut().unwrap();
+    let agent = binding.agent_configuration.as_mut().unwrap();
+    let lock = agent.integration_lock.as_mut().unwrap();
+    lock.domain_tools.push(record(
+        "tool",
+        "order".into(),
+        Scope::global(),
+        "Order".into(),
+        1,
+        None,
+        json!({"qualified_name": "example.order.place", "handler": "example.order.place"}),
+        true,
+    ));
+    let cut_off = json!({
+        "turn": {"id": "turn", "session_id": "session", "status": "failed", "consumed": true,
+            "cancel_requested": false, "finished": 10, "session_has_workspace": true},
+        "stop_proofs": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
+    });
+    let may = |made: Value| {
+        stopped_agent_may_start_over(&session, &cut_off, &ledger(json!([])), &ledger(made))
+    };
+    assert!(may(json!([])));
+    assert!(may(json!(["material.process"])));
+    assert!(!may(json!(["example.order.place"])));
+}
+
+#[test]
+fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
+    let mut session = writing_session();
     let observation = json!({
         "turn": {"id": "turn", "session_id": "session", "status": "cancelled", "cancel_requested": true,
             "finished": 10, "consumed": false, "session_has_workspace": false},
@@ -158,11 +200,6 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
         &interrupted
     ));
     // It may publish. What it did before it was cut off decides.
-    let ledger = |value: Value| ResourceSnapshot {
-        resource: ResourceKey::new("step_platform_effects", "execution"),
-        revision: 1,
-        value: Some(value),
-    };
     let may = |open: Value, made: Value, seen: &Value| {
         stopped_agent_may_start_over(&session, seen, &ledger(open), &ledger(made))
     };

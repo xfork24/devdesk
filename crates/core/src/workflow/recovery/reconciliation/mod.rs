@@ -19,6 +19,7 @@ mod repair_and_failure;
 mod retry_calls;
 mod unstarted_input;
 
+pub(crate) use predicates::INTERRUPTED_AGENT;
 pub use predicates::interrupted_agent_retry_safe;
 use predicates::*;
 #[derive(Serialize, Deserialize)]

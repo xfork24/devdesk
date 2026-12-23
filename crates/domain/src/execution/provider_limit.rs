@@ -15,6 +15,8 @@ pub enum ProviderLimitKind {
     Balance,
     /// The platform's own request limit, not the provider's.
     Platform,
+    /// The connection broke, or the provider failed on its own side.
+    Unreachable,
 }
 
 /// Whether the refused input already produced anything outside the provider.
@@ -63,15 +65,19 @@ impl ProviderScope {
                 format!("model|{}|{}|{}", self.provider, self.account, self.model)
             }
             ProviderLimitKind::Platform => "platform".into(),
+            ProviderLimitKind::Unreachable => {
+                format!("reach|{}|{}|{}", self.provider, self.account, self.model)
+            }
             _ => format!("account|{}|{}", self.provider, self.account),
         }
     }
     /// Every limit that an accepted request on this scope proves open.
-    pub fn keys(&self) -> [String; 3] {
+    pub fn keys(&self) -> [String; 4] {
         [
             self.key(ProviderLimitKind::Quota),
             self.key(ProviderLimitKind::Throttled),
             self.key(ProviderLimitKind::Platform),
+            self.key(ProviderLimitKind::Unreachable),
         ]
     }
 }
@@ -98,7 +104,10 @@ impl ProviderLimit {
     pub fn waitable(&self) -> bool {
         matches!(
             self.kind,
-            ProviderLimitKind::Quota | ProviderLimitKind::Throttled | ProviderLimitKind::Platform
+            ProviderLimitKind::Quota
+                | ProviderLimitKind::Throttled
+                | ProviderLimitKind::Platform
+                | ProviderLimitKind::Unreachable
         )
     }
     /// The Host may hold the refused work and resend it later as it is.
@@ -113,6 +122,7 @@ impl ProviderLimit {
             ProviderLimitKind::Quota
             | ProviderLimitKind::Throttled
             | ProviderLimitKind::Platform => "rate_limited",
+            ProviderLimitKind::Unreachable => "provider_unreachable",
             ProviderLimitKind::Auth => "authentication_required",
             ProviderLimitKind::Balance => "provider_balance",
         }
@@ -192,6 +202,9 @@ pub struct ProviderWait {
     /// The refused turn, whose input is sent again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<Id>,
+    /// The files the stopped work left behind; the resent step goes on from them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_id: Option<Id>,
 }
 
 impl ProviderWait {
@@ -211,6 +224,7 @@ impl ProviderWait {
             attempts,
             resumes: previous.map_or(0, |wait| wait.resumes),
             turn_id: turn_id.or_else(|| previous.and_then(|wait| wait.turn_id.clone())),
+            checkpoint_id: previous.and_then(|wait| wait.checkpoint_id.clone()),
         }
     }
     pub fn waiting(&self) -> bool {
@@ -231,6 +245,7 @@ impl ProviderWait {
         let what = match self.limit.kind {
             ProviderLimitKind::Quota => "模型服务额度已用完",
             ProviderLimitKind::Platform => "平台请求过于频繁",
+            ProviderLimitKind::Unreachable => "模型服务连接中断",
             _ => "模型服务限流",
         };
         let source = [&self.limit.scope.provider, &self.limit.scope.model]

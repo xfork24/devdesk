@@ -194,6 +194,45 @@ fn auto_plan_rejected_role_can_be_corrected_in_the_same_turn() {
 }
 
 #[test]
+fn a_refused_plan_is_corrected_by_node_without_resending_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    reserve(&e, request(&e, false));
+    let node = |key: &str, role: &str, after: Value| json!({"key":key,"dependencies":after,"task":"核对资料","role_ref":role});
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(json!({"reason":"交付结论","result":"note","nodes":[
+            node("read", "unassigned:1", json!([])), node("note", "unassigned:2", json!(["read"]))]})),
+        // The first correction leaves one node wrong, the second is made to the first.
+        corrected_plan: Some(json!({"edits":[
+            [{"path":"/nodes/0/role_ref","value":ROLE}],
+            [{"path":"/nodes/1/role_ref","value":ROLE}]]})),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..32 {
+        drive_manager(&e);
+        if manager.replies.lock().unwrap().len() >= 3 {
+            break;
+        }
+    }
+    let replies = manager.replies.lock().unwrap();
+    assert_eq!(replies.len(), 3, "{replies:?}");
+    let said = |at: usize| {
+        let error = replies[at].error.as_ref().unwrap();
+        error["message"].as_str().unwrap().to_owned()
+    };
+    assert!(said(0).contains("节点 read") && said(0).contains("节点 note"));
+    assert!(!said(1).contains("节点 read") && said(1).contains("节点 note"));
+    assert!(replies[2].success, "{replies:?}");
+    let state = e.store.snapshot().unwrap();
+    let mut proofs = state.governance.iter();
+    let proof = proofs.find(|row| row.r#type == "workflow_plan_admission");
+    let nodes = &proof.unwrap().data["proposal"]["nodes"];
+    assert_eq!(nodes[0]["role_ref"], ROLE);
+    assert_eq!(nodes[1]["dependencies"], json!(["read"]));
+}
+
+#[test]
 fn auto_plan_missing_obligation_never_creates_root() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());

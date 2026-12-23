@@ -1005,6 +1005,17 @@ pub struct StepReworkContext {
     pub outputs: BTreeMap<String, Id>,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub assessment: Value,
+    /// Whose words may still correct the reason until the step is dispatched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrections: Option<ReworkCorrections>,
+}
+
+/// What an operator tells the manager after `since` corrects the rework it ordered.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReworkCorrections {
+    pub controller_id: Id,
+    pub since: u64,
 }
 
 /// A new business round starts from an already sealed, platform-owned workspace.

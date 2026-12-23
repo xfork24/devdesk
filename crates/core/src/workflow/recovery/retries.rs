@@ -109,7 +109,77 @@ pub(crate) fn platform_refusals(
         .collect()
 }
 
+/// A manager's reason can be corrected by the operator until each step is dispatched.
+pub(crate) fn rework_corrections(commit: &WorkflowCommit<'_>) -> Option<ReworkCorrections> {
+    let WorkflowActor::Controller { controller_id, .. } = commit.context.actor() else {
+        return None;
+    };
+    Some(ReworkCorrections {
+        controller_id: controller_id.clone(),
+        since: now(),
+    })
+}
+
+const REWORK_PRECEDENCE: &str = "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准，两者冲突时以较晚的 operator_inputs 为准。退回重做的是 reworked_step，其后的步骤按它的新产出重新判断。";
+
 impl Engine {
+    /// What the operator told this manager after `since`, word for word.
+    fn operator_words(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        controller: &str,
+        since: u64,
+    ) -> Result<Vec<Value>> {
+        let selected = one(
+            self.store.as_ref(),
+            "controller_user_inputs",
+            &json!([controller, since]).to_string(),
+        )?;
+        commit.witness([version(&selected)])?;
+        selected
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                let row = self.store.restore_runtime_record(row)?;
+                let input = ConfigurationRecord::from_storage(row)?;
+                Ok(json!({"input":input.data["input"],"at":input.created_at}))
+            })
+            .collect()
+    }
+
+    /// A step may wait long after the rework that created it. What the operator said until it
+    /// is dispatched goes along, so it never acts on a reason that was taken back.
+    pub(crate) fn correct_rework(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        next: &mut StepExecution,
+    ) -> Result<()> {
+        let Some(rework) = next.rework.as_mut() else {
+            return Ok(());
+        };
+        let Some(source) = &rework.corrections else {
+            return Ok(());
+        };
+        let words = self.operator_words(commit, &source.controller_id, source.since)?;
+        if words.is_empty() || !(rework.assessment.is_null() || rework.assessment.is_object()) {
+            return Ok(());
+        }
+        // Those since the refusal are attached already; these came after the rework.
+        let mut all = rework.assessment["operator_inputs"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        all.extend(words);
+        rework.assessment["operator_inputs"] = json!(all);
+        if rework.assessment["precedence"].is_null() {
+            rework.assessment["precedence"] = json!(REWORK_PRECEDENCE);
+        }
+        Ok(())
+    }
+
     /// What refused the work and what the operator told the manager since, word
     /// for word, attached to a manager's rework so a paraphrase cannot drop it.
     /// Every impacted step that is told the reason receives it.
@@ -133,30 +203,14 @@ impl Engine {
             return Ok(Value::Null);
         }
         let since = refusals.iter().map(|(_, at)| *at).max().unwrap_or(0);
-        let selected = one(
-            self.store.as_ref(),
-            "controller_user_inputs",
-            &json!([controller_id, since]).to_string(),
-        )?;
-        commit.witness([version(&selected)])?;
-        let mut operator = Vec::new();
-        for row in selected
-            .value
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let input = ConfigurationRecord::from_storage(self.store.restore_runtime_record(row)?)?;
-            operator.push(json!({"input":input.data["input"],"at":input.created_at}));
-        }
         let mut evidence = json!({
             "platform_refusals": refusals.into_iter().map(|(refusal, _)| refusal).collect::<Vec<_>>(),
             "reworked_step": step,
-            "precedence": "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准，两者冲突时以较晚的 operator_inputs 为准。退回重做的是 reworked_step，其后的步骤按它的新产出重新判断。",
+            "precedence": REWORK_PRECEDENCE,
         });
-        if !operator.is_empty() {
-            evidence["operator_inputs"] = json!(operator);
+        let words = self.operator_words(commit, controller_id, since)?;
+        if !words.is_empty() {
+            evidence["operator_inputs"] = json!(words);
         }
         Ok(evidence)
     }
@@ -732,6 +786,7 @@ impl Engine {
         } else {
             Value::Null
         };
+        let corrections = rework_corrections(commit);
         let mut result = None;
         for previous in root
             .instance
@@ -864,11 +919,12 @@ impl Engine {
                     || !outputs.is_empty())
                 .then(|| StepReworkContext {
                     assessment: if let Some(assessment) = assessment {
-                        if current.id == execution.id {
+                        let assessment = if current.id == execution.id {
                             assessment.clone()
                         } else {
                             Value::Null
-                        }
+                        };
+                        attach_refusal(assessment, &verbatim)
                     } else {
                         let mut assessment = commit.command.payload["rework"].clone();
                         if let Some(history) = &commit.review_repair_history {
@@ -882,6 +938,7 @@ impl Engine {
                         .unwrap_or("workflow.step.rework")
                         .into(),
                     outputs,
+                    corrections: corrections.clone(),
                 });
                 if current.started.is_some() || current.status != StepExecutionStatus::Queued {
                     next.round += 1;

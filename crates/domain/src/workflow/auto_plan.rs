@@ -265,6 +265,31 @@ impl ProposedNode {
     }
 }
 
+/// Applies `check` to every node and reports all of them that fail, each by its key, so that
+/// one correction is enough.
+fn all_nodes<T>(
+    nodes: &[ProposedNode],
+    check: impl Fn(&ProposedNode) -> Result<T>,
+) -> Result<Vec<T>> {
+    let mut passed = Vec::with_capacity(nodes.len());
+    let mut refused: Option<Error> = None;
+    for node in nodes {
+        match check(node) {
+            Ok(value) => passed.push(value),
+            Err(mut error) => {
+                if !error.message.contains(&node.key) {
+                    error.message = format!("节点 {}：{}", node.key, error.message);
+                }
+                match &mut refused {
+                    Some(first) => first.message = format!("{}；{}", first.message, error.message),
+                    None => refused = Some(error),
+                }
+            }
+        }
+    }
+    refused.map_or(Ok(passed), Err)
+}
+
 impl AgentPlanProposal {
     /// Reads a manager's plan and names every node that is not readable, by its place and key,
     /// so that one correction is enough.
@@ -299,17 +324,28 @@ impl AgentPlanProposal {
             .map(|n| n.key.as_str())
             .collect::<BTreeSet<_>>();
         require(keys.len() == self.nodes.len(), "计划节点重复")?;
-        for node in &self.nodes {
+        all_nodes(&self.nodes, |node| {
             let deps = node.dependencies.iter().collect::<BTreeSet<_>>();
+            let missing = deps
+                .iter()
+                .filter(|key| !keys.contains(key.as_str()))
+                .map(|key| key.as_str())
+                .collect::<Vec<_>>();
             require(
-                deps.len() == node.dependencies.len()
-                    && deps.iter().all(|k| keys.contains(k.as_str())),
-                "计划依赖重复或不存在",
+                missing.is_empty(),
+                format!("计划依赖重复或不存在：没有节点 {}", missing.join("、")),
             )?;
-            if let Some(task) = &node.task {
-                require(!task.trim().is_empty(), "计划任务为空")?;
-            }
-        }
+            require(
+                deps.len() == node.dependencies.len(),
+                "计划依赖重复或不存在：同一依赖写了多次",
+            )?;
+            require(
+                node.task
+                    .as_deref()
+                    .is_none_or(|task| !task.trim().is_empty()),
+                "计划任务为空",
+            )
+        })?;
         Ok(keys)
     }
 
@@ -409,8 +445,7 @@ impl AgentPlanProposal {
             }
         }
 
-        let mut steps = Vec::with_capacity(self.nodes.len());
-        for node in &self.nodes {
+        let mut steps = all_nodes(&self.nodes, |node| {
             require(
                 !(node.tool_ref.is_some() && node.workflow_ref.is_some()),
                 format!("节点 {} 不能同时指定 tool_ref 和 workflow_ref", node.key),
@@ -500,7 +535,7 @@ impl AgentPlanProposal {
                     require(roles.contains_key(role), "工具节点责任角色不在冻结授权中")?;
                     step["responsible_role_ref"] = json!(role);
                 }
-                steps.push(step);
+                Ok(step)
             } else if let Some(workflow_ref) = &node.workflow_ref {
                 require(
                     node.workspace_input.is_none(),
@@ -510,7 +545,7 @@ impl AgentPlanProposal {
                     contract.allowed_workflows.contains(workflow_ref),
                     format!("子工作流 {workflow_ref} 不在项目授权白名单中"),
                 )?;
-                steps.push(json!({
+                Ok(json!({
                     "stage": "delivery",
                     "key": node.key,
                     "name": node.key,
@@ -522,7 +557,7 @@ impl AgentPlanProposal {
                     "inputs": step_inputs,
                     "confirmation": confirmation,
                     "outputs": {"result": {"delivery_ref": delivery}},
-                }));
+                }))
             } else {
                 let role = node
                     .role_ref
@@ -577,9 +612,9 @@ impl AgentPlanProposal {
                     )?;
                     step["access"] = json!({"workspace_input": workspace_input});
                 }
-                steps.push(step);
+                Ok(step)
             }
-        }
+        })?;
 
         workspace_mounts::derive(&mut steps, &self.nodes, contract)?;
         require_obligations(&steps, contract)?;

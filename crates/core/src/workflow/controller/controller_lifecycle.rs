@@ -104,6 +104,14 @@ impl Engine {
                 payload[key] = json!(value);
             }
         }
+        if controller.planning.is_some() {
+            // No workflow says yet how long a turn may take: the request that is planned did.
+            payload["budget"] = json!(AgentSchedulingBudget {
+                max_turns_per_wakeup: controller.policy.max_turns_per_wakeup,
+                max_tool_calls_per_turn: controller.policy.max_tool_calls_per_turn,
+                timeout_seconds: controller.policy.timeout_seconds,
+            });
+        }
         let mut next = controller_definition_on(
             catalog,
             &controller.project_id,
@@ -134,7 +142,6 @@ impl Engine {
         next.checkpoint = controller.checkpoint.clone();
         // Wakeup cursors remain monotonic across restarts of the same Controller ID.
         next.event_cursor = controller.event_cursor;
-        next.timeout_restarts = controller.timeout_restarts;
         let handoff = self.prepare_controller_handoff(commit, controller)?;
         next.predecessor_session_id = controller.predecessor_session_id.clone();
         next.snapshot_id = controller.snapshot_id.clone();
@@ -666,7 +673,9 @@ impl Engine {
                 if !held {
                     controller.run_state = "runnable".into();
                     controller.reason.clear();
+                    controller.resume_at = None;
                 }
+                controller.timeout_restarts = 0;
                 controller.wakeup_turns = 0;
                 if !held && let Some(planning) = controller.planning.as_mut() {
                     planning["expires_at"] =

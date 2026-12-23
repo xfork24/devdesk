@@ -596,7 +596,7 @@
       "additionalProperties": false
     },
     "ProviderWait": {
-      "description": "A provider refused this work without any effect; the Host resends it at wake_at.",
+      "description": "A provider refused or dropped this work and nothing it did would be repeated; the Host resends it at wake_at.",
       "type": "object",
       "additionalProperties": false,
       "required": ["state", "limit", "since", "wake_at", "attempts", "resumes"],
@@ -607,7 +607,7 @@
           "additionalProperties": false,
           "required": ["kind", "scope", "effect"],
           "properties": {
-            "kind": { "enum": ["quota", "throttled", "auth", "balance", "platform"] },
+            "kind": { "enum": ["quota", "throttled", "auth", "balance", "platform", "unreachable"] },
             "scope": {
               "type": "object",
               "additionalProperties": false,
@@ -628,7 +628,8 @@
         "wake_at": { "type": "integer", "minimum": 0 },
         "attempts": { "type": "integer", "minimum": 0 },
         "resumes": { "type": "integer", "minimum": 0 },
-        "turn_id": { "type": "string" }
+        "turn_id": { "type": "string" },
+        "checkpoint_id": { "type": "string" }
       }
     },
     "WorkflowController": {

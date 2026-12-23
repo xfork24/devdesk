@@ -301,7 +301,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             // A turn the provider refused before any output is not an attempt either.
             const REFUSED: &str = "EXISTS (SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.kind='status'
                 AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.provider_limit.effect')='none'
-                    AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform') ELSE 0 END)";
+                    AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform','unreachable') ELSE 0 END)";
             let sql = r#"
                 WITH attempts AS (
                     SELECT data, refs, 0 AS current FROM governance_records

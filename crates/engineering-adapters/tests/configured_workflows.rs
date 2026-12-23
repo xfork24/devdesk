@@ -469,6 +469,8 @@ struct RecordingAgent {
     calls: Mutex<Vec<ports::TurnDispatch>>,
     pending: Mutex<HashMap<Id, Vec<ports::ConversationObservation>>>,
     writes: Mutex<Vec<(std::path::PathBuf, String)>>,
+    /// Typed provider refusals that end a turn after its writes.
+    interruptions: Mutex<Vec<ProviderLimitKind>>,
     view_validator: Mutex<Option<Arc<devdesk_engineering_adapters::CliGit>>>,
 }
 fn corrected_result(previous: &Value, outputs: Value) -> Value {
@@ -658,6 +660,47 @@ impl ports::Harness for RecordingAgent {
             std::fs::write(path, content).unwrap();
         }
         drop(writes);
+        let interruption = self.interruptions.lock().unwrap().pop();
+        if let Some(kind) = interruption {
+            let turn = request.turn.id.clone();
+            let limit = ProviderLimit {
+                kind,
+                scope: ProviderScope::of(request.session.runtime_binding.as_ref().unwrap()),
+                code: None,
+                resets_at: None,
+                retry_after_ms: None,
+                effect: ProviderLimitEffect::Unknown,
+            };
+            self.pending.lock().unwrap().insert(
+                request.session.id.clone(),
+                vec![
+                    Event::Admitted {
+                        turn: turn.clone(),
+                        message: Some("fixture-message".into()),
+                        external_turn: Some(format!("fixture-{turn}")),
+                    },
+                    Event::Consumed {
+                        turn: turn.clone(),
+                        message: Some("fixture-message".into()),
+                    },
+                    Event::Message {
+                        turn: turn.clone(),
+                        key: format!("fixture-status-{turn}"),
+                        content: json!(limit.error("连接中断")).to_string(),
+                        kind: ConversationEventKind::Status,
+                        mode: MessageMode::Full,
+                        item: format!("fixture-status-{turn}"),
+                    },
+                    Event::Terminal {
+                        turn,
+                        outcome: ports::ProviderTerminal::Failed,
+                        reason: "acp_provider_failure".into(),
+                        quiescent: true,
+                    },
+                ],
+            );
+            return Ok(());
+        }
         if self.fail_terminal {
             let turn = request.turn.id.clone();
             self.pending.lock().unwrap().insert(
@@ -1009,6 +1052,10 @@ fn unsealed_work_survives_supplemental_input_and_host_restart_in_the_same_execut
     unsealed_workspace_case(PendingWorkspace::Input);
 }
 #[test]
+fn an_implementer_whose_connection_broke_continues_in_its_workspace() {
+    unsealed_workspace_case(PendingWorkspace::Interrupted);
+}
+#[test]
 fn historical_workspace_recovery_preserves_changes_and_unblocks_parent_projection() {
     unsealed_workspace_case(PendingWorkspace::Legacy);
 }
@@ -1035,6 +1082,7 @@ enum PendingWorkspace {
     MissingRetry,
     BusyCurrent,
     Input,
+    Interrupted,
     Legacy,
     RejectedOutput,
 }
@@ -1351,6 +1399,36 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             .collect();
         assert_eq!(observations.len(), 1);
         assert_eq!(observations[0].data["result"]["Ok"], call.data["receipt"]);
+        return;
+    }
+    if matches!(case, PendingWorkspace::Interrupted) {
+        let kind = ProviderLimitKind::Unreachable;
+        recorder.interruptions.lock().unwrap().push(kind);
+        let writer = |e: &Engine| {
+            let run = instance(e, &outer["id"]);
+            let steps = run["steps"].as_array().unwrap();
+            steps
+                .iter()
+                .find(|s| s["step"] == "writer")
+                .unwrap()
+                .clone()
+        };
+        drive(&e, 12);
+        let held = writer(&e);
+        assert_eq!(held["status"], "running", "{held}");
+        assert_eq!(held["provider_wait"]["state"], "waiting", "{held}");
+        assert!(held["provider_wait"]["checkpoint_id"].is_string(), "{held}");
+        let wake = held["provider_wait"]["wake_at"].as_u64().unwrap();
+        clock.store(wake, Ordering::SeqCst);
+        drive(&e, 12);
+        let resumed = writer(&e);
+        assert_eq!(resumed["id"], held["id"]);
+        assert_eq!(resumed["status"], "waiting_input", "{resumed}");
+        assert_eq!(recorder.calls.lock().unwrap().len(), 2);
+        assert_eq!(
+            std::fs::read_to_string(&changed).unwrap(),
+            "preserve this unsealed work\n"
+        );
         return;
     }
     drive(&e, 12);
@@ -9904,14 +9982,12 @@ fn human_retry_restarts_a_stopped_mixed_tool_agent_once_without_a_second_command
 
 #[test]
 fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
-    for (profile, tool, old_inspection) in [
+    let create = Some("builtin-tool-entities-create:1");
+    for (profile, tool, called) in [
         ("builtin-permission-harness-read-only:2", None, false),
-        ("builtin-permission-harness-full-access:2", None, true),
-        (
-            "builtin-permission-harness-full-access:2",
-            Some("builtin-tool-entities-create:1"),
-            false,
-        ),
+        ("builtin-permission-harness-full-access:2", None, false),
+        ("builtin-permission-harness-full-access:2", create, false),
+        ("builtin-permission-harness-full-access:2", create, true),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let mut engine = engine(dir.path());
@@ -9937,12 +10013,41 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
         drive_platform_fixture(&engine, 8);
         let before = instance(&engine, &run["id"]);
         let step = &before["steps"][0];
+        if tool.is_none() {
+            // Nothing outside the run can have changed: the platform settles it by itself.
+            assert_eq!(step["status"], "failed", "{step}");
+            assert_eq!(step["failure"]["kind"], "technical");
+            assert_eq!(step["failure"]["effect"], "not_applied");
+            assert_eq!(step["failure"]["source_ref"], step["turn_id"]);
+            assert_eq!(step["outputs"], json!({}));
+            continue;
+        }
         assert_eq!(step["status"], "needs_reconciliation");
         let view = engine
             .query("workflow.inspect", &json!({"id":run["id"]}), 4)
             .unwrap();
         assert_eq!(view["steps"][0]["recovery"]["status"], "needs_manager");
         assert_eq!(view["steps"][0]["recovery"]["human_required"], false);
+        if called {
+            let mut call = devdesk_core::extension_runtime::record(
+                "platform_call",
+                step["id"].as_str().unwrap().into(),
+                Scope::project(before["project_id"].as_str().unwrap()),
+                "entities.create".into(),
+                1,
+                None,
+                json!({"handler":"entities.create","status":"needs_reconciliation","remote_effect":"unknown"}),
+                false,
+            );
+            call.id = id();
+            engine
+                .store
+                .seed_fixture_state(None, &mut |state| {
+                    state.governance.push(call.clone());
+                    Ok(Value::Null)
+                })
+                .unwrap();
+        }
         command(
             &engine,
             "workflow.execution.reconcile",
@@ -9950,123 +10055,66 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
             json!({"execution_id":step["id"],"resolution":"inspect"}),
         )
         .unwrap();
-        if old_inspection {
-            let state = engine.store.snapshot().unwrap();
-            let inspection = state
-                .governance
-                .iter()
-                .find(|record| record.r#type == "workflow_reconciliation")
-                .unwrap();
-            let key = concurrency::ResourceKey::new("governance", &inspection.id);
-            let stored = engine
-                .store
-                .read_resources(std::slice::from_ref(&key))
-                .unwrap()
-                .remove(0);
-            let mut value = stored.value.unwrap();
-            value["revision"] = json!(stored.revision + 1);
-            value["data"]["status"] = json!("unresolved");
-            value["data"]["error"] = json!(err(
-                "needs_reconciliation",
-                "previous kernel could not prove the effect"
-            ));
-            engine
-                .store
-                .commit_changes(&concurrency::PreparedChangeSet {
-                    command_id: id(),
-                    fingerprint: configuration_hash(&value),
-                    read_set: concurrency::ReadSet::new(vec![concurrency::ResourceVersion {
-                        resource: key.clone(),
-                        revision: stored.revision,
-                    }])
-                    .unwrap(),
-                    changes: vec![concurrency::ResourceChange {
-                        resource: key,
-                        value,
-                    }],
-                    result: json!({"id":inspection.id}),
-                    time: inspection.created_at as i64,
-                })
-                .unwrap();
-            assert!(
-                engine
-                    .store
-                    .scheduling_hints()
-                    .unwrap()
-                    .stages
-                    .contains(&SchedulingStage::Workflows)
-            );
-        }
         control_fixture::evaluate(&engine).unwrap();
         let after = instance(&engine, &run["id"]);
         let actual = &after["steps"][0];
         assert_eq!(actual["id"], step["id"]);
         assert_eq!(actual["turn_id"], step["turn_id"]);
         assert_eq!(actual["outputs"], json!({}));
-        if tool.is_none() {
-            let state = engine.store.snapshot().unwrap();
-            let reconciliation = state
+        if !called {
+            // It could have created something, and the record shows that it never tried.
+            assert_eq!(actual["status"], "failed", "{actual}");
+            assert_eq!(actual["failure"]["code"], "agent_interrupted_retryable");
+            continue;
+        }
+        assert_eq!(actual["status"], "needs_reconciliation", "{actual}");
+        let view = engine
+            .query("workflow.inspect", &json!({"id":run["id"]}), 4)
+            .unwrap();
+        // An inconclusive legacy inspection does not certify no effect.
+        // The user can still retry without a separate signed decision.
+        let recovery = &view["steps"][0]["recovery"];
+        assert_eq!(recovery["status"], "needs_manager");
+        assert_eq!(recovery["human_required"], false);
+        assert_eq!(recovery["operation"], "workflow.step.retry");
+        assert_eq!(view["steps"][0]["actions"]["retry"]["allowed"], true);
+        let view = engine
+            .query("query.workflow_instance", &json!({"id":run["id"]}), 4)
+            .unwrap();
+        let reconciliation = &view["step_reconciliations"][actual["id"].as_str().unwrap()];
+        assert_eq!(reconciliation["status"], "unresolved");
+        assert_eq!(reconciliation["error"]["code"], "needs_reconciliation");
+        command(&engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+        control_fixture::evaluate(&engine).unwrap();
+        let stopping = instance(&engine, &run["id"]);
+        assert_eq!(stopping["cancel_requested"], true);
+        assert_eq!(stopping["status"], "needs_reconciliation");
+        assert_eq!(stopping["steps"][0]["status"], "needs_reconciliation");
+        command(
+            &engine,
+            "workflow.step.retry",
+            run["id"].as_str(),
+            json!({"execution_id":step["id"],"reason":"重试停止"}),
+        )
+        .unwrap();
+        for _ in 0..3 {
+            engine.evaluate_workflows().unwrap();
+        }
+        let stopped = instance(&engine, &run["id"]);
+        assert_eq!(stopped["cancel_requested"], true);
+        assert_eq!(stopped["steps"][0]["id"], step["id"]);
+        assert!(
+            engine
+                .store
+                .snapshot()
+                .unwrap()
                 .governance
                 .iter()
-                .find(|record| record.r#type == "workflow_reconciliation")
-                .unwrap();
-            assert_eq!(
-                actual["status"], "failed",
-                "reconciliation: {:?}",
-                reconciliation.data["error"],
-            );
-            assert_eq!(actual["failure"]["kind"], "technical");
-            assert_eq!(actual["failure"]["effect"], "not_applied");
-            assert_eq!(actual["failure"]["source_ref"], step["turn_id"]);
-        } else {
-            assert_eq!(actual["status"], "needs_reconciliation");
-            let view = engine
-                .query("workflow.inspect", &json!({"id":run["id"]}), 4)
-                .unwrap();
-            // An inconclusive legacy inspection does not certify no effect.
-            // The user can still retry without a separate signed decision.
-            let recovery = &view["steps"][0]["recovery"];
-            assert_eq!(recovery["status"], "needs_manager");
-            assert_eq!(recovery["human_required"], false);
-            assert_eq!(recovery["operation"], "workflow.step.retry");
-            assert_eq!(view["steps"][0]["actions"]["retry"]["allowed"], true);
-            let view = engine
-                .query("query.workflow_instance", &json!({"id":run["id"]}), 4)
-                .unwrap();
-            let reconciliation = &view["step_reconciliations"][actual["id"].as_str().unwrap()];
-            assert_eq!(reconciliation["status"], "unresolved");
-            assert_eq!(reconciliation["error"]["code"], "needs_reconciliation");
-            command(&engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
-            control_fixture::evaluate(&engine).unwrap();
-            let stopping = instance(&engine, &run["id"]);
-            assert_eq!(stopping["cancel_requested"], true);
-            assert_eq!(stopping["status"], "needs_reconciliation");
-            assert_eq!(stopping["steps"][0]["status"], "needs_reconciliation");
-            command(
-                &engine,
-                "workflow.step.retry",
-                run["id"].as_str(),
-                json!({"execution_id":step["id"],"reason":"重试停止"}),
-            )
-            .unwrap();
-            for _ in 0..3 {
-                engine.evaluate_workflows().unwrap();
-            }
-            let stopped = instance(&engine, &run["id"]);
-            assert_eq!(stopped["cancel_requested"], true);
-            assert_eq!(stopped["steps"][0]["id"], step["id"]);
-            assert!(
-                engine
-                    .store
-                    .snapshot()
-                    .unwrap()
-                    .governance
-                    .iter()
-                    .filter(|r| r.r#type == "workflow_reconciliation")
-                    .all(|r| r.data["retry_requested"] != true
-                        && r.data["retry_execution_id"].is_null())
-            );
-        }
+                .filter(|r| r.r#type == "workflow_reconciliation")
+                .all(
+                    |r| r.data["retry_requested"] != true && r.data["retry_execution_id"].is_null()
+                )
+        );
     }
 }
 

@@ -85,6 +85,7 @@ pub(super) fn explain(limit: &ProviderLimit, detail: &str) -> String {
         ProviderLimitKind::Quota => format!("{source}额度已用完{detail}，额度恢复后可继续"),
         ProviderLimitKind::Throttled => format!("{source}限流{detail}，稍后可继续"),
         ProviderLimitKind::Platform => format!("平台请求过于频繁{detail}，稍后可继续"),
+        ProviderLimitKind::Unreachable => format!("{source}连接中断{detail}，恢复后可继续"),
         ProviderLimitKind::Auth => {
             format!("{source}拒绝了登录凭据{detail}，请重新登录或更新密钥，然后重试此步骤")
         }
@@ -200,7 +201,7 @@ fn kind(details: &Value, text: &str, code: Option<&str>) -> Option<ProviderLimit
     {
         return Some(Throttled);
     }
-    (matches!(status, Some(401 | 403))
+    if matches!(status, Some(401 | 403))
         || has(&[
             "unauthorized",
             "invalid api key",
@@ -214,8 +215,60 @@ fn kind(details: &Value, text: &str, code: Option<&str>) -> Option<ProviderLimit
             "login required",
             "please log in",
             "身份验证失败",
-        ]))
-    .then_some(Auth)
+        ])
+    {
+        return Some(Auth);
+    }
+    (matches!(status, Some(500 | 502 | 503 | 504 | 529)) || outage(&lower) || has(OUTAGES))
+        .then_some(Unreachable)
+}
+
+/// What Harnesses and HTTP clients say when a connection broke or the provider failed on
+/// its own side. A refusal of the request itself never reads like this.
+const OUTAGES: &[&str] = &[
+    "connection reset",
+    "connection refused",
+    "connection closed",
+    "connection error",
+    "connection aborted",
+    "connection timed out",
+    "econnreset",
+    "econnrefused",
+    "econnaborted",
+    "etimedout",
+    "enetunreach",
+    "ehostunreach",
+    "eai_again",
+    "socket hang up",
+    "fetch failed",
+    "network error",
+    "request timed out",
+    "stream disconnected",
+    "stream closed before",
+    "error sending request",
+    "service unavailable",
+    "bad gateway",
+    "gateway timeout",
+    "internal server error",
+    "overloaded",
+    // Codex error kinds.
+    "httpconnectionfailed",
+    "responsestreamconnectionfailed",
+    "responsestreamdisconnected",
+    "internalservererror",
+];
+
+/// A server failure stated as a status: `503: ...`, `HTTP 503`, `status 503`. A bare number
+/// in prose is not one.
+fn outage(lower: &str) -> bool {
+    ["500", "502", "503", "504", "529"].iter().any(|status| {
+        lower
+            .strip_prefix(status)
+            .is_some_and(|rest| rest.starts_with([':', ' ']))
+            || ["http ", "status ", "status code ", "status: "]
+                .iter()
+                .any(|before| lower.contains(&format!("{before}{status}")))
+    })
 }
 
 /// The HTTP status a provider reports, as a field or as `429:`, `HTTP 429`, `status 429`.
@@ -622,6 +675,25 @@ mod tests {
     }
 
     #[test]
+    fn an_outage_is_waited_out_and_a_refused_request_is_not() {
+        for (details, text) in [
+            (Value::Null, "read ECONNRESET"),
+            (Value::Null, "connection reset"),
+            (Value::Null, "500: upstream overloaded"),
+            (Value::Null, "unexpected HTTP 503"),
+            (json!({"statusCode":502}), "upstream"),
+            (
+                json!({"codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":null}}}),
+                "stopped",
+            ),
+        ] {
+            let found = limit(details, text).unwrap();
+            assert_eq!(found.kind, ProviderLimitKind::Unreachable, "{text}");
+            assert!(found.waitable());
+        }
+    }
+
+    #[test]
     fn refusals_only_a_person_can_lift_are_not_limits_that_expire() {
         for (details, text, kind) in [
             (Value::Null, "401 Unauthorized", ProviderLimitKind::Auth),
@@ -651,7 +723,8 @@ mod tests {
         }
         for text in [
             "invalid tool schema",
-            "500: upstream overloaded",
+            "maximum is 500 items",
+            "400: messages 503 is empty",
             "request 14290 failed",
             "",
         ] {

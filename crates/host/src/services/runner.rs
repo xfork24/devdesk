@@ -136,20 +136,23 @@ fn receipt_outline(receipt: &Value, depth: usize) -> Value {
     }
 }
 
-fn public_step_error(error: &Error) -> String {
-    let refusal = error.code == "domain_handler_rejected"
+/// The service itself said no, or cannot say yes: running the step again changes nothing.
+/// Every other error is the platform's or its environment's.
+fn refused(error: &Error) -> bool {
+    matches!(
+        error.code.as_str(),
+        "domain_service_rejected" | PROTOCOL_CODE
+    ) || (error.code == "domain_handler_rejected"
         && error.context.iter().any(|item| {
             item.operation == "domain handler"
                 && item.details["handler_code"]
                     .as_str()
                     .is_some_and(|code| !code.is_empty() && code != "handler_failed")
-        });
-    if refusal
-        || matches!(
-            error.code.as_str(),
-            "domain_service_rejected" | PROTOCOL_CODE | material_processor::DEPENDENCY_UNAVAILABLE
-        )
-    {
+        }))
+}
+
+fn public_step_error(error: &Error) -> String {
+    if refused(error) || error.code == material_processor::DEPENDENCY_UNAVAILABLE {
         return error.message.clone();
     }
     if external_failure(error) {
@@ -393,11 +396,12 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                     current["status"] = json!("running");
                     // Work it started is still running elsewhere: first try to
                     // resolve this inside, by running the step again later. Only
-                    // a step that keeps failing stops that work, and the stop
-                    // carries this concrete reason to whoever delegated it.
+                    // a step the service keeps refusing stops that work, and the
+                    // stop carries this concrete reason to whoever delegated it.
+                    // What the platform gets wrong costs time, never the work.
                     let attempts = current["step_errors"].as_u64().unwrap_or(0) + 1;
                     current["step_errors"] = json!(attempts);
-                    if let Some(delay) = step_retry_delay(attempts) {
+                    if let Some(delay) = step_retry_delay(attempts, refused(&e)) {
                         current["error"] = Value::Null;
                         current["last_step_error"] = detail.clone();
                         let until = now() + delay;
@@ -418,19 +422,19 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     }
     Ok(())
 }
-/// How long to wait before running a failed step again, while work it started
-/// is still running; `None` once it has failed often enough to stop that work.
-fn step_retry_delay(attempts: u64) -> Option<u64> {
-    (attempts < 6).then(|| 30_000 * (1 << (attempts - 1)))
+/// How long to wait before running a failed step again, while work it started is still
+/// running. `None` once the service has refused it often enough to stop that work.
+fn step_retry_delay(attempts: u64, refused: bool) -> Option<u64> {
+    (!refused || attempts < 6).then(|| 30_000 * (1 << (attempts - 1).min(4)))
 }
 
 #[cfg(test)]
 mod step_retry_tests {
-    use super::step_retry_delay;
+    use super::*;
 
     #[test]
-    fn a_failing_step_is_retried_with_growing_pauses_before_its_work_is_stopped() {
-        let delays: Vec<_> = (1..=6).map(step_retry_delay).collect();
+    fn a_refused_step_is_retried_with_growing_pauses_before_its_work_is_stopped() {
+        let delays: Vec<_> = (1..=6).map(|n| step_retry_delay(n, true)).collect();
         assert_eq!(
             delays,
             vec![
@@ -442,6 +446,31 @@ mod step_retry_tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_platform_error_never_cancels_the_request() {
+        let handler = |code: &str| {
+            err("domain_handler_rejected", "请求被拒绝")
+                .with_context("domain handler", json!({"handler_code":code}))
+        };
+        for error in [
+            err("storage", "disk"),
+            err("domain_worker_failed", "worker"),
+            err("blocked", "平台规则有误"),
+            handler("handler_failed"),
+        ] {
+            assert!(!refused(&error), "{error:?}");
+        }
+        for error in [
+            err("domain_service_rejected", "日期无效"),
+            protocol("缺少 effect".into()),
+            handler("invalid_batch"),
+        ] {
+            assert!(refused(&error), "{error:?}");
+        }
+        assert_eq!(step_retry_delay(6, false), Some(480_000));
+        assert_eq!(step_retry_delay(500, false), Some(480_000));
     }
 }
 

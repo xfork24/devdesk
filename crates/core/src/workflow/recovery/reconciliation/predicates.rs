@@ -114,7 +114,7 @@ pub(super) fn stopped_agent_failure_without_effect(session: &Session, observatio
         })
 }
 
-pub(super) const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
+pub(crate) const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
 
 pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observation: &Value) -> bool {
     let turn = &observation["turn"];
@@ -127,7 +127,8 @@ pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observatio
 }
 
 /// The Agent could have called something with an outside effect, and did not: every
-/// platform call it made reads, or is answered by its receipt when made again.
+/// platform or domain call it made reads, or is answered by its receipt when made again.
+/// Both kinds are recorded with their handler; an unknown handler counts as an effect.
 fn stopped_agent_made_repeatable_calls(
     session: &Session,
     observation: &Value,
@@ -141,8 +142,7 @@ fn stopped_agent_made_repeatable_calls(
                 && binding
                     .agent_configuration
                     .as_ref()
-                    .and_then(|agent| agent.integration_lock.as_ref())
-                    .is_some_and(|lock| lock.domain_tools.is_empty())
+                    .is_some_and(|agent| agent.integration_lock.is_some())
         })
         && made
             .value

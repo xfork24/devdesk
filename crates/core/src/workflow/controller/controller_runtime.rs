@@ -11,6 +11,57 @@ use crate::{
     *,
 };
 
+/// Whether the platform itself keeps this manager at work. A manager a person talks to waits
+/// for that person instead.
+fn driven(controller: &WorkflowController) -> bool {
+    !controller.workspace_only
+        && (controller.root_instance_id.is_some() || controller.planning.is_some())
+}
+
+/// Stops a manager whose turn ended without a result. The platform starts a successor by
+/// itself, later each time, until it has tried often enough without anything getting done.
+fn stop_or_restart(controller: &mut WorkflowController, reason: &str, cut_off: bool) {
+    controller.status = "failed".into();
+    controller.reason = reason.into();
+    if !driven(controller) {
+        return;
+    }
+    match manager_restart_delay(controller.timeout_restarts, cut_off) {
+        Some(delay) => {
+            controller.run_state = crate::workflow_recovery::CONTROLLER_RESTART.into();
+            controller.resume_at = Some(now() + delay);
+        }
+        None => {
+            controller.run_state = "needs_attention".into();
+            controller.resume_at = None;
+            controller.reason =
+                format!("平台连续 {MANAGER_RESTARTS} 次重新启动经理都没有进展：{reason}");
+        }
+    }
+}
+
+/// Stops a manager for `failure`. Time alone lifts a provider's limit, so the Host waits it
+/// out; what only a person can put right stops it for good; the rest is tried again.
+fn stop_for_failure(
+    engine: &Engine,
+    controller: &mut WorkflowController,
+    id: &str,
+    (reason, limit): (String, Option<ProviderLimit>),
+    turn: Option<Id>,
+) {
+    match limit {
+        Some(limit) if driven(controller) && limit.waitable() => {
+            controller.status = "active".into();
+            crate::workflow_recovery::hold_controller(engine, controller, id, limit, turn);
+        }
+        Some(_) => {
+            controller.status = "failed".into();
+            controller.reason = reason;
+        }
+        None => stop_or_restart(controller, &reason, false),
+    }
+}
+
 /// The typed error in a failed turn's status, or its plain words.
 fn turn_failure(status: Option<&str>) -> (String, Option<ProviderLimit>) {
     let Some(status) = status else {
@@ -372,10 +423,13 @@ impl Engine {
         let responsible = data["owner_id"] == owner
             && (data["root_instance_id"] == root
                 || (data["root_instance_id"].is_null() && data["planning"]["instance_id"] == root));
-        let recovers = match data["run_state"].as_str() {
-            Some("timeout_recovery") => data["timeout_restarts"].as_u64().unwrap_or(0) == 0,
-            state => state == Some(crate::workflow_recovery::CONTROLLER_WAIT),
-        };
+        let recovers = matches!(
+            data["run_state"].as_str(),
+            Some(
+                crate::workflow_recovery::CONTROLLER_RESTART
+                    | crate::workflow_recovery::CONTROLLER_WAIT
+            )
+        );
         let stopped = matches!(
             data["status"].as_str(),
             Some("paused" | "failed" | "needs_reconciliation" | "budget_exhausted")
@@ -562,8 +616,8 @@ impl Engine {
                     commit.witness([version(&association)])?;
                     controller.session_id = Some(sid);
                 } else if matches!(raw["data"]["status"].as_str(), Some("failed" | "revoked")) {
-                    controller.status = "failed".into();
-                    controller.reason = raw["data"]["error"].to_string();
+                    let failure = turn_failure(Some(&raw["data"]["error"].to_string()));
+                    stop_for_failure(self, &mut controller, &row.id, failure, None);
                 }
             } else {
                 let owner = WorkOwnerFacts::read(self.store.as_ref(), &controller.owner_id)?;
@@ -585,9 +639,7 @@ impl Engine {
                     now().saturating_sub(t) > controller.policy.timeout_seconds * 1000
                 });
                 let interrupted = turn["status"] == "needs_reconciliation";
-                let works = !controller.workspace_only
-                    && (controller.root_instance_id.is_some() || controller.planning.is_some());
-                if interrupted && !works {
+                if interrupted && !driven(&controller) {
                     // A person talks to this manager and decides whether to stop the turn.
                     controller.status = "needs_reconciliation".into();
                     controller.reason = "原经理轮次结果未知，需先停止并核对".into();
@@ -595,16 +647,12 @@ impl Engine {
                     // The Host lost the turn (it was restarted, or the worker died) or gave it
                     // up. Either way the turn is stopped for good before a successor starts,
                     // and every call it made keeps its own receipt.
-                    controller.status = "failed".into();
-                    controller.reason = if interrupted {
+                    let reason = if interrupted {
                         "经理轮次中断，结果未知，已请求停止"
                     } else {
                         "经理轮次超时，已请求停止"
-                    }
-                    .into();
-                    if works && controller.timeout_restarts == 0 {
-                        controller.run_state = "timeout_recovery".into();
-                    }
+                    };
+                    stop_or_restart(&mut controller, reason, true);
                     self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
                 }
                 self.renew_native_controller_lease(&mut commit, &row.id, &controller)?;
@@ -626,49 +674,20 @@ impl Engine {
                         Some("failed" | "needs_reconciliation")
                     )
                 }) {
-                    controller.status = if latest
-                        .value
-                        .as_ref()
-                        .is_some_and(|v| v["status"] == "failed")
-                    {
-                        "failed"
-                    } else {
-                        "needs_reconciliation"
-                    }
-                    .into();
-                    let failure = one(
-                        self.store.as_ref(),
-                        "turn_status_reason",
-                        latest
-                            .value
-                            .as_ref()
-                            .and_then(|v| v["id"].as_str())
-                            .unwrap_or(""),
-                    )?;
+                    let ended = latest.value.as_ref().unwrap();
+                    let turn = text(ended, "id")?;
+                    let failure = one(self.store.as_ref(), "turn_status_reason", &turn)?;
                     commit.witness([version(&failure)])?;
-                    let (reason, limit) =
+                    let failure =
                         turn_failure(failure.value.as_ref().and_then(|v| v["content"].as_str()));
-                    controller.reason = reason;
-                    // The provider refused and time alone lifts that: the Host waits and
-                    // wakes the manager. A turn's calls keep their own receipts, so a new
-                    // turn may follow even when this one had already acted.
-                    if controller.status == "failed"
-                        && !controller.workspace_only
-                        && (controller.root_instance_id.is_some() || controller.planning.is_some())
-                        && let Some(limit) = limit.filter(ProviderLimit::waitable)
-                    {
-                        controller.status = "active".into();
-                        crate::workflow_recovery::hold_controller(
-                            self,
-                            &mut controller,
-                            &row.id,
-                            limit,
-                            latest
-                                .value
-                                .as_ref()
-                                .and_then(|v| v["id"].as_str())
-                                .map(str::to_owned),
-                        );
+                    if ended["status"] == "failed" {
+                        // A turn's calls keep their own receipts, so another turn may follow
+                        // even when this one had already acted.
+                        let id = &row.id;
+                        stop_for_failure(self, &mut controller, id, failure, Some(turn));
+                    } else {
+                        controller.status = "needs_reconciliation".into();
+                        controller.reason = failure.0;
                     }
                 } else if intent
                     .value
@@ -702,8 +721,8 @@ impl Engine {
                             commit.replace_record(&selected, input, data)?;
                         }
                     }
-                    controller.status = "failed".into();
-                    controller.reason = raw["data"]["error"].to_string();
+                    let failure = turn_failure(Some(&raw["data"]["error"].to_string()));
+                    stop_for_failure(self, &mut controller, &row.id, failure, None);
                 } else {
                     if latest
                         .value
@@ -1226,8 +1245,8 @@ impl Engine {
         }
         Ok(())
     }
-    /// Starts the successor turn of a manager that was cut off once or whose provider wait
-    /// is over. The epoch changes, so late calls of the stopped turn have no authority.
+    /// Starts the successor turn of a manager whose last one ended without a result or whose
+    /// provider wait is over. The epoch changes, so late calls of the stopped turn have no authority.
     fn restart_stopped_timed_out_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let run_state = selected
             .value
@@ -1235,20 +1254,19 @@ impl Engine {
             .and_then(|row| row["data"]["run_state"].as_str())
             .unwrap_or_default();
         let limited = run_state == crate::workflow_recovery::CONTROLLER_WAIT;
-        if run_state != "timeout_recovery" && !limited {
+        if run_state != crate::workflow_recovery::CONTROLLER_RESTART && !limited {
             return Ok(());
         }
         let row = restored(self, selected)?;
         let mut original: WorkflowController = row.decode()?;
         if original.workspace_only
-            || (!limited && original.timeout_restarts != 0)
-            || (limited && original.resume_at.is_none_or(|at| at > now()))
+            || (limited && original.resume_at.is_none())
+            || original.resume_at.is_some_and(|at| at > now())
         {
             return Ok(());
         }
-        let Some(session) = original.session_id.as_deref() else {
-            return Ok(());
-        };
+        // Without a session its opening failed, and there is no turn or worker to end.
+        let session = original.session_id.as_deref();
         let root = original
             .root_instance_id
             .as_deref()
@@ -1258,9 +1276,15 @@ impl Engine {
             .as_ref()
             .map(|root| one(self.store.as_ref(), "workflow_driver_root", &root.record.id))
             .transpose()?;
-        let latest = one(self.store.as_ref(), "session_latest_turn", session)?;
-        let workers = one(self.store.as_ref(), "session_live_workers", session)?;
-        let inputs = one(self.store.as_ref(), "session_input_state", session)?;
+        let read = |kind: &str| {
+            session
+                .map(|session| one(self.store.as_ref(), kind, session))
+                .transpose()
+        };
+        let latest = read("session_latest_turn")?;
+        let workers = read("session_live_workers")?;
+        let inputs = read("session_input_state")?;
+        let value = |row: &Option<ResourceSnapshot>| row.as_ref().and_then(|row| row.value.clone());
         let driven = driver.as_ref().and_then(|driver| driver.value.as_ref());
         let ours = driven.is_some_and(|driver| {
             agent_driver(&driver["data"]["mode"]) && driver["data"]["controller_id"] == row.id
@@ -1282,19 +1306,14 @@ impl Engine {
             None => original.planning.is_some(),
         };
         if !runnable
-            || !latest
-                .value
-                .as_ref()
-                .is_some_and(|turn| turn["status"] == if limited { "failed" } else { "cancelled" })
-            || !workers
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .is_some_and(Vec::is_empty)
-            || !inputs
-                .value
-                .as_ref()
-                .is_some_and(|row| row["active"] == false)
+            || value(&latest).is_some_and(|turn| {
+                !matches!(
+                    turn["status"].as_str(),
+                    Some("completed" | "failed" | "cancelled")
+                )
+            })
+            || value(&workers).is_some_and(|live| !live.as_array().is_some_and(Vec::is_empty))
+            || value(&inputs).is_some_and(|row| row["active"] != false)
         {
             return Ok(());
         }
@@ -1318,7 +1337,7 @@ impl Engine {
             ),
             target: Some(row.id.clone()),
             expected_revision: Some(selected.revision),
-            payload: json!({"epoch":original.epoch,"stopped_turn":latest.value.as_ref().unwrap()["id"]}),
+            payload: json!({"epoch":original.epoch,"stopped_turn":value(&latest).map(|turn| turn["id"].clone())}),
         };
         let context = InvocationContext::workflow(
             WorkflowActor::Coordinator {
@@ -1328,15 +1347,16 @@ impl Engine {
         );
         let mut commit =
             WorkflowCommit::new(self, "runtime.controller.timeout_restart", &c, &context)?;
-        commit.witness([
-            version(&latest),
-            version(&workers),
-            version(&inputs),
-            ResourceVersion {
-                resource: ResourceKey::new("catalog_clock", "configuration"),
-                revision: catalog.revision,
-            },
-        ])?;
+        commit.witness(
+            [&latest, &workers, &inputs]
+                .into_iter()
+                .flatten()
+                .map(version),
+        )?;
+        commit.witness([ResourceVersion {
+            resource: ResourceKey::new("catalog_clock", "configuration"),
+            revision: catalog.revision,
+        }])?;
         commit.witness(root.iter().map(|root| version(&root.header)))?;
         commit.witness(driver.iter().map(version))?;
         commit.witness(authority.versions().iter().cloned())?;
@@ -1348,6 +1368,7 @@ impl Engine {
             &catalog.state,
             &json!({}),
         )?;
+        next.timeout_restarts = original.timeout_restarts;
         if limited {
             // Kept until a turn completes, so repeated refusals wait longer.
             next.provider_wait = original.provider_wait.as_ref().map(ProviderWait::resumed);

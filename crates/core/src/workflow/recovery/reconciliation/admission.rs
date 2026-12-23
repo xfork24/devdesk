@@ -525,21 +525,7 @@ impl Engine {
                     }
                     saved
                 };
-                let turn = one(self.store.as_ref(), "turn", &tid)?;
-                commit.witness([version(&turn)])?;
-                if observation["turn"]["status"] == "needs_reconciliation" {
-                    let mut terminal = turn.value.ok_or_else(|| err("not_found", "原轮次缺失"))?;
-                    terminal["status"] = json!("cancelled");
-                    if terminal["finished"].is_null() {
-                        terminal["finished"] = json!(now());
-                    }
-                    terminal["cancel_requested"] = json!(true);
-                    terminal["revision"] = json!(turn.revision + 1);
-                    commit.change(ResourceChange {
-                        resource: turn.resource,
-                        value: terminal,
-                    })?;
-                }
+                commit.settle_stopped_turn(&tid)?;
                 next.status = StepExecutionStatus::Failed;
                 next.finished = Some(observation["turn"]["finished"].as_u64().unwrap_or_else(now));
                 next.failure = Some(WorkflowFailure {

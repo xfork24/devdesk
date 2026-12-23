@@ -215,7 +215,10 @@ impl CliGit {
                         .unwrap_or(Value::Null);
                     (Some(saved), Some(old))
                 }
-                None => (None, None),
+                None => {
+                    let resumed = provider_wait_checkpoint(&conn, authority, &c.project)?;
+                    (resumed, Some(execution.to_owned()))
+                }
             }
         };
         let Some(saved) = saved else {
@@ -298,4 +301,29 @@ impl CliGit {
         }
         Ok(true)
     }
+}
+
+/// What a step had written when its provider dropped it. The same execution goes on in a new
+/// session, and names the files it may find there.
+fn provider_wait_checkpoint(
+    conn: &Connection,
+    authority: &Value,
+    project: &str,
+) -> Result<Option<String>> {
+    let execution = authority["execution_id"].as_str().unwrap_or("");
+    let instance = authority["instances"][0].as_str().unwrap_or("");
+    conn.query_row(
+        "SELECT w.data FROM governance_records i JOIN json_each(i.data,'$.steps') s
+         JOIN governance_records w ON w.id=json_extract(s.value,'$.provider_wait.checkpoint_id')
+         JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.session_id=w.definition_id
+           AND t.status IN ('cancelled','failed')
+         WHERE i.id=?1 AND i.type='workflow_instance' AND i.owner_project=?3
+           AND json_extract(s.value,'$.id')=?2
+           AND json_extract(s.value,'$.provider_wait.state')='resumed'
+           AND w.type='workspace_continuation_checkpoint' AND w.immutable=1 AND w.owner_project=?3",
+        rusqlite::params![instance, execution, project],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(storage)
 }

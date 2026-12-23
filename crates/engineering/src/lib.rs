@@ -624,6 +624,11 @@ impl EngineExtension for EngineeringEngineExtension {
             }
             // A timeout extension continues the checkpoint under the amended plan and contract.
             let mut amendment = Value::Null;
+            // Sent again after its provider dropped it: the same execution goes on in its files.
+            let resumed = execution
+                .provider_wait
+                .as_ref()
+                .and_then(|wait| wait.checkpoint_id.clone());
             let checkpoint_id = if rework.is_some() {
                 None
             } else if interrupted_agent_retry_safe(execution) {
@@ -631,6 +636,8 @@ impl EngineExtension for EngineeringEngineExtension {
                     .failure
                     .as_ref()
                     .map(|failure| failure.source_ref.clone())
+            } else if resumed.is_some() {
+                resumed.clone()
             } else if execution.retry_of.is_some() {
                 let handoff = one(
                     commit.engine.store.as_ref(),
@@ -671,7 +678,9 @@ impl EngineExtension for EngineeringEngineExtension {
                             == execution
                                 .retry_of
                                 .as_deref()
-                                .filter(|_| !interrupted_agent_retry_safe(execution))
+                                .filter(|_| {
+                                    resumed.is_none() && !interrupted_agent_retry_safe(execution)
+                                })
                                 .unwrap_or(&execution.id)
                         && authority["plan_revision_id"] == plan
                         && authority["node_id"] == execution.node_id
@@ -686,7 +695,7 @@ impl EngineExtension for EngineeringEngineExtension {
                 {
                     Ok(()) => return Ok(()),
                     Err(error)
-                        if execution.retry_of.is_some()
+                        if (resumed.is_some() || execution.retry_of.is_some())
                             && matches!(
                                 error.code.as_str(),
                                 "blocked" | "workspace_recovery_required" | "git" | "not_found"

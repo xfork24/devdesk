@@ -91,10 +91,12 @@ pub(super) const CONTROLLER_RATE_LIMIT_READY: &str = "(
    AND e.writer_revoked=0)
  )";
 
+/// A manager the platform starts again by itself. Its last turn has ended for good, or it
+/// never got a session. `?1` is the application clock.
 pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
  json_extract(c.data,'$.status')='failed'
  AND json_extract(c.data,'$.run_state')='timeout_recovery'
- AND coalesce(json_extract(c.data,'$.timeout_restarts'),0)=0
+ AND coalesce(json_extract(c.data,'$.resume_at'),0)<=?1
  AND coalesce(json_extract(c.data,'$.workspace_only'),0)=0
  AND ((json_type(c.data,'$.planning')='object' AND json_extract(c.data,'$.root_instance_id') IS NULL)
   OR EXISTS(SELECT 1 FROM governance_records root
@@ -105,8 +107,6 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
      AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
      AND json_extract(driver.data,'$.mode') IN ('agent','agent_auto')
      AND json_extract(driver.data,'$.controller_id')=c.id))
- AND (SELECT t.status FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
-   ORDER BY t.rowid DESC LIMIT 1)='cancelled'
  AND NOT EXISTS(SELECT 1 FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
    AND t.status NOT IN ('completed','failed','cancelled'))
  AND NOT EXISTS(SELECT 1 FROM executions e WHERE e.session_id=json_extract(c.data,'$.session_id')

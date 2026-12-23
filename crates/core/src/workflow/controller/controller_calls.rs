@@ -20,6 +20,33 @@ fn preview_recovery_hint(error: &mut Error) {
     }
 }
 
+/// Marks an execution in `waiting_for` that the manager will not repeat.
+const DISPUTE: &str = "dispute:";
+
+/// Tells a manager whose plan was refused how to correct it without writing it out again.
+fn correctable_plan(call: &ConfigurationRecord, error: Error) -> Error {
+    let inputs = &call.data["arguments"]["inputs"];
+    if call.data["method"] != "workflow.start"
+        || (inputs["plan"].is_null() && inputs["plan_edits"].is_null())
+    {
+        return error;
+    }
+    error.with_context(
+        "correct this plan",
+        json!({"instructions":"只改有问题的部分：再次调用 workflow.start，inputs 只写 plan_edits，其余内容沿用本次提交。每条修改写 value 或 remove: true。",
+            "inputs":{"plan_edits":{"refused_call":call.id,"edits":[{"path":"/nodes/0/role_ref","value":"..."}]}}}),
+    )
+}
+
+/// Whether an accepted call is progress, as against reading or saying that it waits.
+fn advances_work(method: &str) -> bool {
+    !crate::controllers::control_query(method)
+        && !matches!(
+            method,
+            "workflow.controller.wait" | "workflow.controller.notify" | "query.workflow_delegation"
+        )
+}
+
 impl Engine {
     pub(crate) fn controller_service_reader(
         controller: &WorkflowController,
@@ -275,7 +302,13 @@ impl Engine {
         // execution; a word that names nothing is reported and left out.
         let mut targets = Vec::new();
         let mut unknown = Vec::new();
+        // Executions the manager looked into and will not repeat, for the reason in `summary`.
+        let mut disputed = std::collections::BTreeSet::new();
         for given in &waiting {
+            if let Some(id) = given.strip_prefix(DISPUTE) {
+                disputed.insert(id.to_owned());
+                continue;
+            }
             let name = given
                 .split_once(':')
                 .filter(|(prefix, _)| {
@@ -360,6 +393,7 @@ impl Engine {
         }
         let (reads, watches) = crate::workflow_delegation::watch(self, root)?;
         commit.witness(reads)?;
+        let mut stands = false;
         let pending_dispatch = if pending == 0 {
             let (mut actionable, exhausted) =
                 self.workflow_recovery_attention(&mut commit, &workflow, false)?;
@@ -375,18 +409,28 @@ impl Engine {
                         })
                 }) && crate::workflow_delegation::waiting_for_recipient(&watches, id))
             });
+            stands = actionable.iter().any(|(id, _)| disputed.contains(id));
+            actionable.retain(|(id, _)| !disputed.contains(id));
             if !actionable.is_empty() {
+                let ids = actionable
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .collect::<Vec<_>>();
+                let mut stop = wait_arguments();
+                stop["summary"] = json!("写明核对了什么、为什么不应重试或返工、需要谁做什么");
+                stop["waiting_for"] = json!(
+                    ids.iter()
+                        .map(|id| format!("{DISPUTE}{id}"))
+                        .collect::<Vec<_>>()
+                );
                 return Err(err(
                     "technical_recovery_pending",
                     format!(
-                        "请先诊断并处理可恢复执行，再等待相应执行结果：{}",
-                        actionable
-                            .iter()
-                            .map(|(id, _)| id.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        "请先诊断并处理可恢复执行，再等待相应执行结果：{}。核对后认为不应重试或返工的，按 stop_and_explain 停下并说明理由",
+                        ids.join(", ")
                     ),
-                ));
+                )
+                .with_context("workflow.controller.wait", json!({"stop_and_explain":stop})));
             }
             self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
             self.manager_pending_dispatch(root, &row.id, &controller)?
@@ -400,7 +444,13 @@ impl Engine {
         } else {
             "waiting"
         };
-        controller.run_state = if status == "waiting" {
+        // Nothing else to do, and the manager does not agree with what is offered: somebody
+        // with the authority to decide has to read its reason.
+        let stopped = stands && status == "waiting";
+        controller.run_state = if stopped {
+            controller.reason = summary.clone();
+            "needs_attention"
+        } else if status == "waiting" {
             "waiting"
         } else {
             "runnable"
@@ -438,8 +488,7 @@ impl Engine {
         } else {
             None
         };
-        let mut result =
-            json!({"status":status,"pending":pending,"cursor":controller.source_cursor});
+        let mut result = json!({"status":if stopped {"stopped"} else {status},"pending":pending,"cursor":controller.source_cursor});
         if !unknown.is_empty() {
             result["waiting_for_ignored"] = json!({"values":unknown,"hint":WAIT_TARGET_HINT});
         }
@@ -636,7 +685,7 @@ impl Engine {
                 }
                 Err(error) => {
                     data["status"] = json!("failed");
-                    data["error"] = json!(error);
+                    data["error"] = json!(correctable_plan(&call, error));
                 }
             }
             data["observation_id"] = json!(observed.id);
@@ -698,6 +747,9 @@ impl Engine {
         self.count_plan_rejection(call, &mut controller)?;
         if !controller.workspace_only {
             self.note_manager_call(call, &mut controller)?;
+            if data["status"] == "succeeded" && advances_work(&text(data, "method")?) {
+                controller.timeout_restarts = 0;
+            }
         }
         if json!(controller) == before {
             return Ok(());

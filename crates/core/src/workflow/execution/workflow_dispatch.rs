@@ -222,6 +222,7 @@ impl WorkflowCommit<'_> {
         }
         self.require_writer_workspace(resources, step, &next)?;
         next.input_digest = configuration_hash(&next.inputs);
+        self.engine.correct_rework(self, &mut next)?;
         next.started = Some(now());
         next.status = StepExecutionStatus::Running;
         crate::step_sessions::begin_round(self, resources, &mut next)?;

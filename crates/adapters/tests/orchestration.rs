@@ -27,6 +27,8 @@ mod improvement_matching;
 mod join_amendment;
 #[path = "support/manager_actions.rs"]
 mod manager_actions;
+#[path = "support/manager_corrections.rs"]
+mod manager_corrections;
 #[path = "support/manager_replay.rs"]
 mod manager_replay;
 #[path = "support/phase_gate.rs"]
@@ -1600,6 +1602,18 @@ impl ports::Harness for NativeManager {
             let attempt = self.replies.lock().unwrap().len();
             let input = self.deliveries.lock().unwrap();
             let request = &input[&s.id]["planning"];
+            let mut inputs = json!({"plan":proposal});
+            if proposal["edits"].is_array() {
+                // Follows the platform's own instructions for the refused call.
+                inputs = r.error.as_ref().unwrap()["context"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|note| note["operation"] == "correct this plan")
+                    .unwrap()["details"]["inputs"]
+                    .clone();
+                inputs["plan_edits"]["edits"] = proposal["edits"][attempt - 1].clone();
+            }
             self.pending.lock().unwrap().insert(
                 s.id.clone(),
                 vec![ports::ConversationObservation::ToolCall {
@@ -1610,7 +1624,7 @@ impl ports::Harness for NativeManager {
                     tool: "devdesk_workflow_start".into(),
                     workspace_dir: String::new(),
                     arguments: json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
-                         "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}}),
+                         "role_agent_bindings":request["role_agent_bindings"],"inputs":inputs}),
                 }],
             );
             return Ok(());

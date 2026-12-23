@@ -398,37 +398,23 @@ fn a_failed_step_and_a_step_waiting_for_quota_continue_on_the_new_model() {
     }
 }
 
-/// The ledger of a step whose Agent called `handler` before it was cut off.
-fn called(e: &Engine, execution: &str, handler: &str, status: &str) {
-    let mut row = devdesk_core::extension_runtime::record(
-        "platform_call",
-        execution.into(),
-        Scope::global(),
-        handler.into(),
-        1,
-        None,
-        json!({"handler":handler,"status":status,"remote_effect":"applied"}),
-        false,
-    );
-    row.id = format!("platform-call-{handler}");
-    e.store
-        .seed_fixture_state(None, &mut |state| {
-            state.governance.push(row.clone());
-            Ok(Value::Null)
-        })
-        .unwrap();
-}
-
-/// The provider ends its quota in the middle of the step's turn.
-fn cut_off_in_its_work(e: &Engine, provider: &Provider, root: &str, at: u64) -> Value {
+/// The provider ends its quota in the middle of the step's turn, after `calls` were made.
+fn cut_off_after(
+    e: &Engine,
+    provider: &Provider,
+    root: &str,
+    at: u64,
+    calls: impl FnOnce(&Value),
+) -> Value {
     send(e, root);
     let mut late = limit(ProviderLimitKind::Quota, Some(at));
     late.effect = ProviderLimitEffect::Unknown;
-    provider.refuse([Turn::Interrupted(json!(late.error("额度已用完")))]);
+    provider.refuse([Turn::Running]);
     drive(e, 6);
-    let stopped = execution(e, root, "write");
-    assert_eq!(stopped["status"], "needs_reconciliation", "{stopped}");
-    stopped
+    calls(&execution(e, root, "write"));
+    provider.interrupt(json!(late.error("额度已用完")));
+    drive(e, 6);
+    execution(e, root, "write")
 }
 
 #[test]
@@ -438,13 +424,16 @@ fn an_unknown_effect_is_reconciled_before_any_switch() {
         let provider = Arc::new(Provider::default());
         let (e, root, manager) = managed_work(directory.path(), &provider, work());
         takeover(&e, &manager);
-        let stopped = cut_off_in_its_work(&e, &provider, &root, clock.now() + HOUR);
-        called(
-            &e,
-            stopped["id"].as_str().unwrap(),
-            "workflow.delegation.offer",
-            "needs_reconciliation",
-        );
+        let stopped = cut_off_after(&e, &provider, &root, clock.now() + HOUR, |step| {
+            let step = step["id"].as_str().unwrap();
+            called(
+                &e,
+                step,
+                "workflow.delegation.offer",
+                "needs_reconciliation",
+            );
+        });
+        assert_eq!(stopped["status"], "needs_reconciliation", "{stopped}");
         save(&e, &[ANALYST, MANAGER]);
         let paused = controller(&e, &manager);
         let refused = resume(&e, &manager, json!({})).unwrap_err();
@@ -467,13 +456,11 @@ fn a_step_cut_off_after_reading_continues_on_the_new_model() {
         let provider = Arc::new(Provider::default());
         let (e, root, manager) = managed_work(directory.path(), &provider, work());
         takeover(&e, &manager);
-        let stopped = cut_off_in_its_work(&e, &provider, &root, clock.now() + 5 * HOUR);
-        called(
-            &e,
-            stopped["id"].as_str().unwrap(),
-            "workflow.outputs.read",
-            "succeeded",
-        );
+        let stopped = cut_off_after(&e, &provider, &root, clock.now() + 5 * HOUR, |step| {
+            let step = step["id"].as_str().unwrap();
+            called(&e, step, "workflow.outputs.read", "succeeded");
+        });
+        assert_eq!(stopped["provider_wait"]["state"], "waiting", "{stopped}");
         save(&e, &[ANALYST, MANAGER]);
         let result = resume(&e, &manager, json!({})).unwrap();
         assert_eq!(result["runtime"]["status"], "applied", "{result}");
@@ -608,12 +595,15 @@ fn child_workflows_of_the_root_are_switched_with_it() {
 
 /// A planning request of a project that has saved its configuration.
 fn planning(e: &Engine) -> Value {
+    planning_with(e, json!({}))
+}
+fn planning_with(e: &Engine, project: Value) -> Value {
     let planned = auto_plan::reserved(e);
     // That request was made before the project saved anything.
     let manager = planned["data"]["controller_id"].as_str();
     let cancel = json!({"cancel_planning":true});
     cmd(e, "orchestration.takeover", manager, cancel).unwrap();
-    save(e, &[]);
+    save_with(e, &[], project);
     let state = e.store.snapshot().unwrap();
     let project = &state.projects[0];
     let command = Command {
@@ -713,6 +703,31 @@ fn a_planning_manager_without_a_workflow_adopts_the_new_configuration() {
         let refused = resume(&e, manager, json!({})).unwrap_err();
         assert_eq!(refused.code, "runtime_switch_refused", "{refused:?}");
         assert!(refused.message.contains("重新发起"));
+    });
+}
+
+/// A planning turn may take as long as the project allows its manager, also after a renewal.
+#[test]
+fn planning_uses_the_projects_turn_limit_and_can_still_be_renewed() {
+    with_clock(|clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let mut e = engine(directory.path());
+        e.harness = provider.clone();
+        let planned = planning_with(&e, json!({"manager_turn_timeout_minutes":25}));
+        let manager = planned["data"]["controller_id"].as_str().unwrap();
+        assert_eq!(
+            controller(&e, manager)["policy"]["timeout_seconds"],
+            25 * 60
+        );
+        provider.refuse([Turn::Broken("connection reset")]);
+        let stopped = until_stopped(&e, manager);
+        clock.set(stopped["resume_at"].as_u64().unwrap());
+        e.drive_controllers().unwrap();
+        let next = controller(&e, manager);
+        assert_eq!(next["epoch"], 2, "{next}");
+        assert_eq!(next["policy"], stopped["policy"]);
+        assert_eq!(next["planning"]["goal"], stopped["planning"]["goal"]);
     });
 }
 

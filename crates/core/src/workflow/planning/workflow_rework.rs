@@ -862,6 +862,7 @@ impl Engine {
                         }
                         assessment
                     },
+                    corrections: crate::workflow_recovery::rework_corrections(commit),
                 });
                 Ok(e)
             })

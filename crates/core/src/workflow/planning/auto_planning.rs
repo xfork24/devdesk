@@ -602,6 +602,18 @@ fn build_compose_contract(
     Ok((contract, catalog))
 }
 
+/// What a planning turn may take: the workflow's budget, with the turn limit the project set
+/// for its manager. The manager works under the same limit once the plan runs.
+fn planning_budget(base: Option<&WorkflowDefinition>, selection: &Value) -> AgentSchedulingBudget {
+    let mut budget = base
+        .map(|workflow| workflow.scheduling.agent.clone())
+        .unwrap_or_default();
+    if let Some(minutes) = selection["manager_turn_timeout_minutes"].as_u64() {
+        budget.timeout_seconds = minutes * 60;
+    }
+    budget
+}
+
 impl Proposal {
     pub fn materialize(&self, catalog: &mut ProjectState, scope: &Scope) -> Result<()> {
         let bindings = serde_json::from_value(self.request["role_agent_bindings"].clone())
@@ -747,6 +759,43 @@ impl Engine {
         ))
     }
 
+    /// The plan a manager submits: written out, or as corrections to one of its own that was
+    /// refused. The refused call keeps the plan, so nothing has to be repeated.
+    fn submitted_plan(&self, controller: &str, inputs: &Value) -> Result<Value> {
+        // Corrections of corrections are followed back to the plan that was written out.
+        let mut corrections = vec![];
+        let mut inputs = inputs.clone();
+        while let Some(correction) = inputs.get("plan_edits") {
+            crate::read_models::fields(correction, &["refused_call", "edits"])?;
+            let edits = correction["edits"]
+                .as_array()
+                .filter(|edits| !edits.is_empty())
+                .ok_or_else(|| err("invalid_params", "plan_edits.edits 至少写一条修改"))?;
+            corrections.push(edits.clone());
+            let id = text(correction, "refused_call")?;
+            let selected = one(self.store.as_ref(), "governance", &id)?;
+            require(
+                selected.value.is_some(),
+                "plan_edits.refused_call 不是本会话被拒的计划提交",
+            )?;
+            let call = restored(self, &selected)?;
+            require(
+                call.r#type == "controller_tool_call"
+                    && call.definition_id == controller
+                    && call.data["method"] == "workflow.start"
+                    && call.data["status"] == "failed",
+                "plan_edits.refused_call 不是本会话被拒的计划提交",
+            )?;
+            inputs = call.data["arguments"]["inputs"].clone();
+        }
+        corrections
+            .iter()
+            .rev()
+            .try_fold(inputs["plan"].clone(), |plan, edits| {
+                crate::draft_edits::apply(&plan, edits, &Value::Null)
+            })
+    }
+
     pub(crate) fn planning_submission(
         &self,
         c: &Command,
@@ -780,9 +829,9 @@ impl Engine {
             c.expected_revision == request["expected_revision"].as_u64()
                 && c.payload["workflow_ref"] == request["workflow_ref"]
                 && c.payload["role_agent_bindings"] == request["role_agent_bindings"]
-                && c.payload["inputs"]
-                    .as_object()
-                    .is_some_and(|v| v.len() == 1 && v.contains_key("plan"))
+                && c.payload["inputs"].as_object().is_some_and(|v| {
+                    v.len() == 1 && (v.contains_key("plan") || v.contains_key("plan_edits"))
+                })
                 && c.payload.as_object().is_some_and(|o| {
                     o.keys().all(|k| {
                         matches!(
@@ -796,9 +845,10 @@ impl Engine {
                         )
                     })
                 }),
-            "候选只能提交原请求版本、角色和 inputs.plan",
+            "候选只能提交原请求版本、角色和 inputs.plan，或对上一次被拒计划的 inputs.plan_edits",
         )?;
-        let plan = AgentPlanProposal::parse(&c.payload["inputs"]["plan"])?;
+        let plan = self.submitted_plan(controller_id, &c.payload["inputs"])?;
+        let plan = AgentPlanProposal::parse(&plan)?;
         let domain = serde_json::from_value(stored.data["binding"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut command = c.clone();
@@ -924,7 +974,7 @@ impl Engine {
             .and_then(|w| w.orchestrator_role_ref.as_deref())
             .or(data["orchestrator_role_ref"].as_str())
             .or(c.payload["orchestrator_role_ref"].as_str());
-        let params = json!({"role_ref":role,"agent_ref":role.and_then(|r|bindings.get(r)),"harness_permission_ref":data["harness_permission_ref"],"budget":base.as_ref().map(|w|&w.scheduling.agent)});
+        let params = json!({"role_ref":role,"agent_ref":role.and_then(|r|bindings.get(r)),"harness_permission_ref":data["harness_permission_ref"],"budget":planning_budget(base.as_ref(), data)});
         let mut controller = controller_definition(
             &catalog.state,
             &owner.project,
