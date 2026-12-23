@@ -147,6 +147,9 @@ pub struct ToolSemantics {
     /// An argument whose presence makes an otherwise read-only operation effectful (it selects
     /// a billable provider, for example).
     pub effectful_when_argument: Option<&'static str>,
+    /// Its writes stay in the project and are keyed by the execution and the arguments: asking
+    /// again returns the first receipt. An Agent that was stopped may therefore start over.
+    pub replayed_by_receipt: bool,
 }
 
 impl ToolSemantics {
@@ -165,6 +168,7 @@ impl ToolSemantics {
             reconciliation: ReconciliationKind::None,
             read_only_operations: &[],
             effectful_when_argument: None,
+            replayed_by_receipt: false,
         }
     }
 

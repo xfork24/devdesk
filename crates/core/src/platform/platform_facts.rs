@@ -11,24 +11,27 @@ crate::handler_registrations! {
     /// Kernel handlers planned here; the Host's project service runs the first five.
     pub(crate) const HANDLERS = [
         "material.process" => HandlerContract::project_write(&[ToolCategory::DataPlane]).with(
-            ToolSemantics::read_only_operations(
-                &[
-                    "inspect",
-                    "preview",
-                    "workbook_read",
-                    "ocr_options",
-                    "document_capabilities",
-                    "pdf_read",
-                    "sheet_read",
-                    "word_read",
-                    "image_info",
-                    "layout",
-                    "extract",
-                    // A selected OCR profile can invoke a billable provider.
-                    "recognize",
-                ],
-                Some("ocr"),
-            ),
+            ToolSemantics {
+                replayed_by_receipt: true,
+                ..ToolSemantics::read_only_operations(
+                    &[
+                        "inspect",
+                        "preview",
+                        "workbook_read",
+                        "ocr_options",
+                        "document_capabilities",
+                        "pdf_read",
+                        "sheet_read",
+                        "word_read",
+                        "image_info",
+                        "layout",
+                        "extract",
+                        // A selected OCR profile can invoke a billable provider.
+                        "recognize",
+                    ],
+                    Some("ocr"),
+                )
+            },
         ),
         "workflow.delegation.offer" => HandlerContract::project_write(&[ToolCategory::WorkflowStep]),
         "query.workflow_delegation" => HandlerContract::pure(&[ToolCategory::WorkflowStep]),

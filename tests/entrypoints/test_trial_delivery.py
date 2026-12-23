@@ -418,6 +418,31 @@ class SignedWorkbook(unittest.TestCase):
             verify_signed(self.book(put("C3", 4)), "a.xlsx", self.SIGNED, reveal=False)
         self.assertNotIn("4", caught.exception.details["message"].split("!C3")[1])
 
+    def test_a_public_case_names_all_its_differences_and_a_holdout_only_the_first(self):
+        from workbook_check import verify_signed
+
+        def change(sheet):
+            sheet["C3"], sheet["B4"] = 4, "垫圈"
+
+        with self.assertRaisesRegex(Invalid, "有 2 格与签署不同：明细!C3 .*；明细!B4 "):
+            verify_signed(self.book(change), "a.xlsx", self.SIGNED)
+        with self.assertRaises(Invalid) as first:
+            verify_signed(self.book(change), "a.xlsx", self.SIGNED, reveal=False)
+        self.assertNotIn("B4", str(first.exception))
+
+        client = ServiceClient.__new__(ServiceClient)
+        client.download = lambda *args: self.book(change)
+        final = {"kind": "final", "file_id": "f", "sha256": "s", "name": "a.xlsx"}
+        result = {"result": {"count": 1, "report": "f"}, "files": [final]}
+        expected = {"count": 2, "missing": True, "report": {"$workbook": self.SIGNED}}
+        with self.assertRaises(Invalid) as all_of_them:
+            client.collect("r", result, expected, None)
+        for text in ("字段 count", "missing", "明细!C3", "明细!B4"):
+            self.assertIn(text, str(all_of_them.exception))
+        with self.assertRaises(Invalid) as hidden:
+            client.collect("r", result, expected, None, reveal=False)
+        self.assertNotIn("missing", str(hidden.exception))
+
     def test_a_workbook_may_repeat_the_signed_table_under_shown_names(self):
         from workbook_check import follows_table
 

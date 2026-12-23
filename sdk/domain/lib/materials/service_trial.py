@@ -229,8 +229,10 @@ class ServiceClient:
         ]
 
     def collect(self, request_id, result, expected, capture, *, reveal=True, measured=()):
-        """Check the signed result fields. `measured` ones are judged elsewhere."""
+        """Check the signed result fields. `measured` ones are judged elsewhere.
+        A public case reports all its differences together, a hold-out the first."""
         actual = dict(result["result"])
+        problems = []
         for key, value in expected.items():
             if key in measured:
                 continue
@@ -250,20 +252,27 @@ class ServiceClient:
                 files = self.signed_file(result, actual.get(key), lambda _: True)
                 require(len(files) == 1, "未交付唯一的约定工作簿", key)
                 data = self.download(request_id, files[0], key)
-                cells = verify_signed(data, files[0]["name"], value["$workbook"], reveal=reveal)
+                try:
+                    cells = verify_signed(
+                        data, files[0]["name"], value["$workbook"], reveal=reveal
+                    )
+                except Invalid as wrong:
+                    if not reveal or wrong.details["code"] != "invalid_material":
+                        raise
+                    problems.append((str(wrong), wrong.details["location"]))
+                    continue
                 # The cells read back equal these; the file itself is new on each run.
                 actual[key] = value
                 result.setdefault("signed_workbooks", []).append(
                     {"field": key, "sha256": files[0]["sha256"], "verified_cells": cells}
                 )
-            else:
-                require(
-                    key in actual
-                    and json.dumps(actual[key], sort_keys=True)
-                    == json.dumps(value, sort_keys=True),
-                    mismatch(key, value, actual, reveal),
-                    key,
-                )
+            elif key not in actual or json.dumps(actual[key], sort_keys=True) != json.dumps(
+                value, sort_keys=True
+            ):
+                require(reveal, mismatch(key, value, actual, reveal), key)
+                problems.append((mismatch(key, value, actual), key))
+        if problems:
+            raise Invalid("；".join(text for text, _ in problems), problems[0][1])
         return actual
 
     def compare_table(self, request_id, row, described, expected, downloads):

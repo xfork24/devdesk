@@ -174,6 +174,7 @@ pub fn resolve(contract: &HandlerContract, definition: &ToolDefinition) -> ToolS
             &[]
         },
         effectful_when_argument: code.effectful_when_argument,
+        replayed_by_receipt: code.replayed_by_receipt,
     }
 }
 

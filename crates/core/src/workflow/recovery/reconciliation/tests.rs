@@ -111,6 +111,33 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
         .integration_lock
         .as_mut()
         .unwrap();
+    // Material files are sealed under the execution's own command: a stopped
+    // Agent may start over, though it cannot be said to have changed nothing.
+    lock.platform_tools.push(record(
+        "tool",
+        "material".into(),
+        Scope::global(),
+        "Material".into(),
+        1,
+        None,
+        json!({"qualified_name": "material.process"}),
+        true,
+    ));
+    assert!(stopped_agent_can_preserve_workspace(&session, &interrupted));
+    assert!(!stopped_agent_failure_without_effect(
+        &session,
+        &observation
+    ));
+    let lock = session
+        .runtime_binding
+        .as_mut()
+        .unwrap()
+        .agent_configuration
+        .as_mut()
+        .unwrap()
+        .integration_lock
+        .as_mut()
+        .unwrap();
     lock.platform_tools.push(record(
         "tool",
         "publish".into(),
