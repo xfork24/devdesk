@@ -150,9 +150,10 @@ def submit(run):
 
 def preflight(run):
     """What the platform itself found missing. Only rows that are not ready are printed."""
-    receipt = Client(run).call("query.domain.preflight", "onboarding", entity_id=run.request_id)
+    client = Client(run)
+    receipt = client.call("query.domain.preflight", "onboarding", entity_id=run.request_id, epoch=client.epochs["onboarding"])
     rows = (receipt.get("receipt") or receipt).get("items") or []
     for row in rows:
-        if row["status"] not in ("ready", "ok", "passed"):
+        if row["status"] != "passed":
             print(f"{row['status']}  {row['title']}：{row.get('detail') or ''} {row.get('fix') or row.get('when') or ''}")
     print(f"预检 {len(rows)} 项")
