@@ -49,8 +49,12 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
         data[run.field()] = json!("run");
     }
     let wake = |conn: &Connection| {
-        crate::runtime_queries::workflow_observations(conn, &crate::runtime_queries::utc_clock())
-            .unwrap()
+        crate::runtime_queries::workflow_observations(
+            conn,
+            &crate::runtime_queries::utc_clock(),
+            &Default::default(),
+        )
+        .unwrap()
     };
     for phase in ImprovementStatus::ACTIVE
         .into_iter()
@@ -111,12 +115,14 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
             [clock.wall_ms+1],
         ).unwrap();
         assert_eq!(
-            crate::runtime_queries::workflow_observations(&conn, &clock).unwrap(),
+            crate::runtime_queries::workflow_observations(&conn, &clock, &Default::default())
+                .unwrap(),
             matches!(phase, Pending | AwaitingDeliveryRecovery)
         );
         clock.wall_ms += 1;
         assert_eq!(
-            crate::runtime_queries::workflow_observations(&conn, &clock).unwrap(),
+            crate::runtime_queries::workflow_observations(&conn, &clock, &Default::default())
+                .unwrap(),
             active
         );
         db.execute(

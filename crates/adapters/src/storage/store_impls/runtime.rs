@@ -123,19 +123,14 @@ impl RuntimeQueueStore for SqliteStore {
             "SELECT id FROM main.governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
         };
         let mut q = conn.prepare_cached(&sql).map_err(storage)?;
-        let mut ids = q
+        let ids = q
             .query_map(rusqlite::params![kind, status, after.unwrap_or("")], |r| {
                 r.get::<_, String>(0)
             })
             .map_err(storage)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(storage)?;
-        let more = ids.len() > 16;
-        ids.truncate(16);
-        Ok(devdesk_core::tool_calls::ToolCallPage {
-            next_after: more.then(|| ids.last().unwrap().clone()),
-            ids,
-        })
+        Ok(record_page(ids))
     }
     fn runtime_record_page_at(
         &self,
@@ -145,11 +140,16 @@ impl RuntimeQueueStore for SqliteStore {
         clock: &ExecutionClockAnchor,
     ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
         let ready = match (kind, status) {
-            ("workflow_instance", _) => format!(
-                "({} OR {})",
-                runtime_queries::WORKFLOW_READY,
-                runtime_queries::WORKFLOW_TIME_READY
-            ),
+            ("workflow_instance", _) => {
+                let ids = runtime_queries::ready_workflows(
+                    &*self.connection.read()?,
+                    clock,
+                    self.connection.step_facts(),
+                    status,
+                    after,
+                )?;
+                return Ok(record_page(ids));
+            }
             ("workflow_controller", "budget_exhausted") => {
                 runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned()
             }
@@ -169,7 +169,7 @@ impl RuntimeQueueStore for SqliteStore {
             "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?4 AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND {ready} ORDER BY c.id LIMIT 17"
         );
         let mut query = conn.prepare_cached(&sql).map_err(storage)?;
-        let mut ids = query
+        let ids = query
             .query_map(
                 rusqlite::params![
                     clock.wall_ms,
@@ -184,12 +184,7 @@ impl RuntimeQueueStore for SqliteStore {
             .map_err(storage)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(storage)?;
-        let more = ids.len() > 16;
-        ids.truncate(16);
-        Ok(devdesk_core::tool_calls::ToolCallPage {
-            next_after: more.then(|| ids.last().unwrap().clone()),
-            ids,
-        })
+        Ok(record_page(ids))
     }
     fn tool_call_page(
         &self,
@@ -247,13 +242,17 @@ impl RuntimeQueueStore for SqliteStore {
         scheduling_read::running(&*self.connection.read()?)
     }
     fn scheduling_hints(&self) -> Result<devdesk_core::read_models::SchedulingHints> {
-        scheduling_read::hints(&*self.connection.read()?)
+        self.scheduling_hints_at(&runtime_queries::utc_clock())
     }
     fn scheduling_hints_at(
         &self,
         clock: &ExecutionClockAnchor,
     ) -> Result<devdesk_core::read_models::SchedulingHints> {
-        scheduling_read::hints_at(&*self.connection.read()?, clock)
+        scheduling_read::hints_at(
+            &*self.connection.read()?,
+            clock,
+            self.connection.step_facts(),
+        )
     }
 }
 
@@ -312,5 +311,15 @@ impl ExtensionStateStore for SqliteStore {
         limit: usize,
     ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
         extension_state::list(&*self.connection.read()?, extension_id, prefix, limit)
+    }
+}
+
+/// A page of at most 16 ids from a read that asked for one more.
+fn record_page(mut ids: Vec<String>) -> devdesk_core::tool_calls::ToolCallPage {
+    let more = ids.len() > 16;
+    ids.truncate(16);
+    devdesk_core::tool_calls::ToolCallPage {
+        next_after: more.then(|| ids[ids.len() - 1].clone()),
+        ids,
     }
 }

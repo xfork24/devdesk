@@ -43,7 +43,8 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
             result["detail"]["contexts"] = json!(headers);
         }
     }
-    let (running, waiting, blocked) = execution_read::activity_counts(&conn, project)?;
+    let (running, waiting, blocked) =
+        execution_read::activity_counts(&conn, project, store.connection.step_facts())?;
     result["summary"] = json!({"features":0,"tasks":0,"running":running,"waiting_confirmation":waiting,"blocked":blocked});
     for (kind, key) in [
         ("delivery_type", "delivery_types"),

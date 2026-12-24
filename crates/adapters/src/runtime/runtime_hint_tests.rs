@@ -521,15 +521,23 @@ fn add(conn: &Connection, case: &Case, header: Header) {
 }
 
 fn selected(conn: &Connection, predicate: &str) -> Vec<String> {
+    selected_with(conn, predicate, &StepFactsMemo::default())
+}
+
+/// `f` carries the step facts the projected expressions read; the record-only ones ignore it.
+fn selected_with(conn: &Connection, predicate: &str, memo: &StepFactsMemo) -> Vec<String> {
     let sql = format!(
-        "SELECT c.id FROM governance_records c WHERE c.type='workflow_instance' AND {predicate}
+        "SELECT c.id FROM json_each(?4) f JOIN governance_records c ON c.id=f.key
+         WHERE c.type='workflow_instance' AND {predicate}
          AND ?1 IS NOT NULL AND ?2 IS NULL AND ?3 IS NULL ORDER BY c.id"
     );
+    let facts = memo.unfinished_records(conn).unwrap();
     conn.prepare(&sql)
         .unwrap()
-        .query_map(rusqlite::params![NOW, None::<String>, None::<u64>], |row| {
-            row.get(0)
-        })
+        .query_map(
+            rusqlite::params![NOW, None::<String>, None::<u64>, facts],
+            |row| row.get(0),
+        )
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap()
@@ -580,7 +588,76 @@ fn hints_match_the_authoritative_records() {
                 "{name}, {header:?} headers"
             );
         }
+        // The scheduler then reads the same workflows page by page, one status at a time.
+        let clock = ExecutionClockAnchor {
+            wall_ms: NOW as _,
+            process_epoch: None,
+            monotonic_ms: None,
+        };
+        let memo = StepFactsMemo::default();
+        let mut paged = vec![];
+        for status in ["queued", "running", "failed", "needs_reconciliation"] {
+            let mut after: Option<String> = None;
+            loop {
+                let ids = ready_workflows(&conn, &clock, &memo, status, after.as_deref()).unwrap();
+                after = ids.get(15).cloned();
+                paged.extend(ids.iter().take(16).cloned());
+                if ids.len() < 17 {
+                    break;
+                }
+            }
+        }
+        paged.sort();
+        let due_or_ready = format!("({AUTHORITATIVE_READY} OR {AUTHORITATIVE_TIME_READY})");
+        assert_eq!(paged, selected(&conn, &due_or_ready), "{header:?} pages");
     }
+}
+
+/// The memo answers from memory, so every way a step row can change must reach the hints.
+#[test]
+fn remembered_step_facts_follow_the_record() {
+    let conn = database();
+    let memo = StepFactsMemo::default();
+    let agree = |wanted: &[&str], moment: &str| {
+        let ready = selected_with(&conn, WORKFLOW_READY, &memo);
+        assert_eq!(ready, wanted, "{moment}");
+        assert_eq!(ready, selected(&conn, AUTHORITATIVE_READY), "{moment}");
+    };
+    let write = |status: &str, record: &str, header: &str| {
+        let steps = json!([step("a", status)]);
+        conn.execute(
+            "UPDATE governance_records SET data=json_set(data,'$.steps',json(?1)),content_hash=?2 WHERE id='flow'",
+            [steps.to_string(), record.into()],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE workflow_display_steps SET data=?1 WHERE instance_id='flow'",
+            [steps[0].to_string()],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE workflow_display_headers SET record=json_set(record,'$.content_hash',?1)",
+            [header],
+        )
+        .unwrap();
+    };
+    let flow = Case::new("flow", false, "running", json!([step("a", "queued")]));
+    add(&conn, &flow, Header::Current);
+    agree(&[], "a queued step");
+    agree(&[], "the same revision again");
+    write("running", "second", "second");
+    agree(&["flow"], "a commit that moved the header along");
+    // The header stays at the second revision, so nothing vouches for the rows any more.
+    write("queued", "third", "second");
+    agree(&[], "a commit that left the header behind");
+    write("running", "fourth", "second");
+    agree(&["flow"], "another commit behind the same header");
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id='flow'",
+        [],
+    )
+    .unwrap();
+    agree(&[], "a finished workflow");
 }
 
 /// A queued step with the fields a real one carries; parsing cost follows their number.
@@ -669,29 +746,36 @@ fn hints_do_not_reparse_large_instances() {
         &json!({}),
         true,
     );
-    let measure = |ready: &str, due: &str| {
+    let measure = |ready: &str, due: &str, memo: &StepFactsMemo| {
         let sql = format!(
-            "SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance'
-             AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation')
+            "SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key
+             WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation')
              AND ({ready} OR {due}))"
         );
         let started = thread_cpu_time();
+        let facts = memo.unfinished_records(&conn).unwrap();
         let found: bool = conn
             .query_row(
                 &sql,
-                rusqlite::params![NOW, None::<String>, None::<u64>],
+                rusqlite::params![NOW, None::<String>, None::<u64>, facts],
                 |row| row.get(0),
             )
             .unwrap();
         assert!(!found);
         thread_cpu_time() - started
     };
+    // Both get their facts from memory: what is compared is the statement that uses them.
+    let (idle, memo) = (StepFactsMemo::default(), StepFactsMemo::default());
     // Alternate the two so that a slower core slows both alike, and keep the best of each
     // until the bound holds or twenty samples have not shown it.
     let (mut authoritative, mut projected) = (std::time::Duration::MAX, std::time::Duration::MAX);
     for round in 1..=20 {
-        authoritative = authoritative.min(measure(AUTHORITATIVE_READY, AUTHORITATIVE_TIME_READY));
-        projected = projected.min(measure(WORKFLOW_READY, WORKFLOW_TIME_READY));
+        authoritative = authoritative.min(measure(
+            AUTHORITATIVE_READY,
+            AUTHORITATIVE_TIME_READY,
+            &idle,
+        ));
+        projected = projected.min(measure(WORKFLOW_READY, WORKFLOW_TIME_READY, &memo));
         if round >= 5 && projected * 3 <= authoritative {
             break;
         }

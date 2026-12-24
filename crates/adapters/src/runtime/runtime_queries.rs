@@ -1,5 +1,6 @@
 //! Workflow scheduling reads through the shared pool, without restoring history.
 use super::*;
+use crate::step_facts::StepFactsMemo;
 
 // Only current signed rejections can wake a manager. The receipt is written
 // alongside its next conversation intent, so reopening a project is idempotent.
@@ -228,22 +229,19 @@ macro_rules! current_header {
 // The ancestor guard matches the partial idx_workflow_active_root predicate
 // while retaining the original treatment of NULL status in legacy rows.
 //
-// Scalar fields come from the current header. One pass over the step rows answers the step
-// questions; the record's own steps are parsed only when those rows hold the status a branch
-// looks for, or when no current header vouches for them.
+// Scalar fields come from the current header. `f.value` holds what the step rows say (see
+// `step_facts`) and answers the step questions; the record's own steps are parsed only when
+// those rows hold the status a branch looks for, or when no current header vouches for them.
 pub(super) const WORKFLOW_READY: &str = concat!(
     "EXISTS(WITH header AS MATERIALIZED (SELECT ",
     current_header!("c"),
     " AS data),
- tally AS (SELECT count(*) AS total,
-   total(status='running'
-     AND coalesce(json_extract(data,'$.provider_wait.state'),'')!='waiting')>0 AS running,
-   total(status='needs_reconciliation')>0 AS reconciling,
-   total(status='failed')>0 AS failed,
-   total(status='awaiting_acceptance')>0 AS awaiting,
-   total(json_extract(data,'$.started') IS NOT NULL)>0 AS started
-   FROM (SELECT data,json_extract(data,'$.status') AS status
-     FROM workflow_display_steps WHERE instance_id=c.id LIMIT -1)),
+ tally AS (SELECT json_extract(f.value,'$.total') AS total,
+   json_extract(f.value,'$.running') AS running,
+   json_extract(f.value,'$.reconciling') AS reconciling,
+   json_extract(f.value,'$.failed') AS failed,
+   json_extract(f.value,'$.awaiting') AS awaiting,
+   json_extract(f.value,'$.started') AS started),
  w AS MATERIALIZED (SELECT tally.*, header.data IS NULL AS lagging,
    json_extract(coalesce(header.data,c.data),'$.status') AS status,
    coalesce(json_extract(coalesce(header.data,c.data),'$.cancel_requested'),0) AS cancel_requested,
@@ -333,7 +331,7 @@ pub(super) const WORKFLOW_READY: &str = concat!(
 );
 
 pub(super) fn controllers(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready("?1")), [clock.wall_ms], |r|r.get(0)).map_err(storage)
+    conn.cached_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready("?1")), [clock.wall_ms], |r|r.get(0)).map_err(storage)
 }
 
 /// `now` is the SQL parameter with the application clock. A manager held for its provider
@@ -401,15 +399,15 @@ pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result
 // Values are supplied by the application clock. This hint neither authorizes
 // expiry nor compares monotonic counters from different process epochs.
 pub(super) const WORKFLOW_TIME_READY: &str = concat!(
-    "(EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
+    "((json_extract(f.value,'$.timed') AND EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
  AND json_extract(s.data,'$.time_budget.next_deadline_at') IS NOT NULL
  AND json_extract(s.data,'$.status') IN ('queued','waiting_input','waiting_confirmation','awaiting_acceptance')
  AND (CASE WHEN ?2 IS NOT NULL AND json_extract(s.data,'$.time_budget.clock.process_epoch')=?2 THEN
    (?3 IS NULL OR json_extract(s.data,'$.time_budget.clock.monotonic_ms') IS NULL
     OR ?3<json_extract(s.data,'$.time_budget.clock.monotonic_ms')
     OR json_extract(s.data,'$.time_budget.clock.wall_ms')+?3-json_extract(s.data,'$.time_budget.clock.monotonic_ms')>=json_extract(s.data,'$.time_budget.next_deadline_at'))
- ELSE (?1<json_extract(s.data,'$.time_budget.clock.wall_ms') OR ?1>=json_extract(s.data,'$.time_budget.next_deadline_at')) END))
- OR (EXISTS(SELECT 1 FROM workflow_display_steps s
+ ELSE (?1<json_extract(s.data,'$.time_budget.clock.wall_ms') OR ?1>=json_extract(s.data,'$.time_budget.next_deadline_at')) END)))
+ OR (json_extract(f.value,'$.provider_waiting') AND EXISTS(SELECT 1 FROM workflow_display_steps s
    WHERE s.instance_id=c.id AND json_extract(s.data,'$.status')='running'
      AND json_extract(s.data,'$.provider_wait.state')='waiting'
      AND json_extract(s.data,'$.provider_wait.wake_at')<=?1)
@@ -430,8 +428,10 @@ pub(super) fn utc_clock() -> ExecutionClockAnchor {
 pub(super) fn workflow_observations(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
+    memo: &StepFactsMemo,
 ) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
+    let facts = memo.unfinished_records(conn)?;
+    conn.cached_row(&format!("SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
         OR EXISTS(SELECT 1 FROM governance_records r
            LEFT JOIN governance_records w ON w.type='workflow_instance'
                 AND w.id=json_extract(r.data,'$.lifecycle.observed_execution_id')
@@ -445,7 +445,32 @@ pub(super) fn workflow_observations(
                OR CASE json_extract(r.data,'$.lifecycle.can_advance')
                   WHEN 1 THEN json_extract(w.data,'$.status') IN ('completed','failed','cancelled')
                   WHEN 0 THEN json_extract(w.data,'$.status') <> 'failed'
-                  END))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
+                  END))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms,facts], |r|r.get(0)).map_err(storage)
+}
+
+/// The next 17 workflows with `status` that have work, after the id `after`.
+pub(super) fn ready_workflows(
+    conn: &Connection,
+    clock: &ExecutionClockAnchor,
+    memo: &StepFactsMemo,
+    status: &str,
+    after: Option<&str>,
+) -> Result<Vec<String>> {
+    // The facts and the records they describe come from one snapshot.
+    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let facts = memo.unfinished_records(&tx)?;
+    let ids = tx
+        .prepare_cached(&format!("SELECT c.id FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}) ORDER BY c.id LIMIT 17"))
+        .map_err(storage)?
+        .query_map(
+            rusqlite::params![clock.wall_ms, clock.process_epoch, clock.monotonic_ms, facts, status, after.unwrap_or("")],
+            |row| row.get(0),
+        )
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)?;
+    tx.commit().map_err(storage)?;
+    Ok(ids)
 }
 
 pub(super) fn domain_workflow_running(conn: &Connection, project: &str) -> Result<bool> {
@@ -489,7 +514,7 @@ pub(super) fn native_prepared(conn: &Connection, id: &str) -> Result<bool> {
 
 pub(super) fn controller_calls_pending(conn: &Connection) -> Result<bool> {
     let _span = performance::Span::new("runtime.pending_read");
-    conn.query_row(
+    conn.cached_row(
         "SELECT EXISTS(SELECT 1 FROM governance_records c
             WHERE c.type='controller_tool_call' AND (json_extract(c.data,'$.status')='prepared'
               OR (json_extract(c.data,'$.status') IN ('succeeded','failed')

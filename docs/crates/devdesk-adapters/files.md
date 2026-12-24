@@ -168,6 +168,8 @@
 | [src/workflow/operations.rs](../../../crates/adapters/src/workflow/operations.rs) | Read-only project operations, keyed by accepted root rather than execution attempts. All local facts (including the usage page) share one read snapshot. |
 | [src/workflow/read_models.rs](../../../crates/adapters/src/workflow/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |
 | [src/workflow/scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/step_facts.rs](../../../crates/adapters/src/workflow/step_facts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（未完成流程的步骤汇总，按记录摘要记住，供调度提示和工作台计数） |
+| [src/workflow/step_facts_tests.rs](../../../crates/adapters/src/workflow/step_facts_tests.rs) | 工作台计数与逐步骤统计一致，并随提交更新 |
 | [src/workflow/workflow_details.rs](../../../crates/adapters/src/workflow/workflow_details.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/workflow/workflow_events.rs](../../../crates/adapters/src/workflow/workflow_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/workflow/workflow_intents.rs](../../../crates/adapters/src/workflow/workflow_intents.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |

@@ -17,6 +17,8 @@ use std::{
 
 const HOST_CONNECTIONS: usize = 64;
 const DEFAULT_READERS: usize = 4;
+/// The distinct statements a scheduling pass, a step commit and the page reads keep running.
+const STATEMENTS_PER_CONNECTION: usize = 64;
 const ENGINEERING_READERS: usize = 6;
 const FEATURE_READERS: usize = 4;
 const FEATURE_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -112,6 +114,7 @@ impl ManagedConnection {
         };
         // Reserve before opening: initialization and standalone readers also count.
         let connection = Connection::open_with_flags(path, flags).map_err(storage)?;
+        connection.set_prepared_statement_cache_capacity(STATEMENTS_PER_CONNECTION);
         connection
             .execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=25;")
             .map_err(storage)?;
@@ -216,6 +219,7 @@ struct PoolInner {
     archive_cache_build: Mutex<()>,
     feature_cache_sweep: Mutex<Option<Instant>>,
     feature_readers: Mutex<Vec<(ReaderIdentity, ManagedConnection)>>,
+    step_facts: crate::step_facts::StepFactsMemo,
     readers: Lane,
     submitters: Lane,
 }
@@ -228,6 +232,9 @@ impl ConnectionPool {
     }
     pub fn observation_id(&self) -> &str {
         &self.0.observation_id
+    }
+    pub fn step_facts(&self) -> &crate::step_facts::StepFactsMemo {
+        &self.0.step_facts
     }
     /// Initialization and schema validation finish before the pool is published.
     pub fn new(path: &Path, initial: ManagedConnection) -> Result<Self> {
@@ -269,6 +276,7 @@ impl ConnectionPool {
             archive_cache_build: Mutex::new(()),
             feature_cache_sweep: Mutex::new(None),
             feature_readers: Default::default(),
+            step_facts: Default::default(),
             readers: Lane::new(readers),
             submitters: Lane::new(if read_only { 0 } else { 2 }),
         });

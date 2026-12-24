@@ -1,5 +1,5 @@
 //! Bounded execution-page facts, read from one committed snapshot.
-use crate::{connection_pool::ConnectionPool, *};
+use crate::{connection_pool::ConnectionPool, step_facts::StepFactsMemo, *};
 use devdesk_core::read_models::*;
 use rusqlite::{OptionalExtension, params};
 
@@ -11,30 +11,33 @@ pub(super) fn project(conn: &Connection, id: &str) -> Result<Project> {
 }
 
 // One row per workflow owner with actionable steps under its current workflow root.
-const OWNER_ACTIVITY: &str = "WITH owner_activity AS (
-    SELECT json_extract(root.record,'$.data.owner_id') AS owner_id,
-           max(json_extract(s.data,'$.status')='running') AS running,
-           max(json_extract(s.data,'$.status')='waiting_confirmation') AS waiting_confirmation,
-           max(json_extract(s.data,'$.status') IN ('failed','needs_reconciliation','waiting_input')) AS blocked
+// `?2` holds the step facts of every unfinished workflow, see `step_facts`.
+const OWNER_ACTIVITY: &str = "SELECT coalesce(sum(running),0),coalesce(sum(waiting_confirmation),0),coalesce(sum(blocked),0) FROM (
+    SELECT max(json_extract(f.value,'$.running') OR json_extract(f.value,'$.provider_waiting')) AS running,
+           max(json_extract(f.value,'$.waiting_confirmation')) AS waiting_confirmation,
+           max(json_extract(f.value,'$.failed') OR json_extract(f.value,'$.reconciling')
+             OR json_extract(f.value,'$.waiting_input')) AS blocked
     FROM workflow_display_headers root
     JOIN workflow_display_headers h ON h.instance_id=root.instance_id
         OR json_extract(h.record,'$.data.root_instance_id')=root.instance_id
-    JOIN workflow_display_steps s ON s.instance_id=h.instance_id
+    JOIN json_each(?2) f ON f.key=h.instance_id
     WHERE coalesce(json_extract(root.record,'$.data.project_id'),?1)=?1
       AND json_extract(root.record,'$.data.parent_execution_id') IS NULL
       AND json_extract(root.record,'$.data.status') NOT IN ('completed','cancelled')
-      AND json_extract(h.record,'$.data.status') NOT IN ('completed','cancelled')
       AND coalesce(json_extract(h.record,'$.data.project_id'),?1)=?1
-      AND json_extract(s.data,'$.status') IN ('running','waiting_confirmation','failed','needs_reconciliation','waiting_input')
     GROUP BY json_extract(root.record,'$.data.owner_id')
 )";
 
-pub(super) fn activity_counts(conn: &Connection, project: &str) -> Result<(u64, u64, u64)> {
-    conn.query_row(
-        &format!("{OWNER_ACTIVITY} SELECT coalesce(sum(running),0),coalesce(sum(waiting_confirmation),0),coalesce(sum(blocked),0) FROM owner_activity"),
-        [project],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    ).map_err(storage)
+pub(super) fn activity_counts(
+    conn: &Connection,
+    project: &str,
+    memo: &StepFactsMemo,
+) -> Result<(u64, u64, u64)> {
+    let facts = memo.unfinished_headers(conn)?;
+    conn.cached_row(OWNER_ACTIVITY, params![project, facts], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })
+    .map_err(storage)
 }
 
 pub(super) fn workspace(
