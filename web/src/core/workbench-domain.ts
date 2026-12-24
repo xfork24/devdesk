@@ -278,6 +278,10 @@ export function hasBusinessHome(directory?: Directory): boolean {
 export const domainTitle = (domain: { id: string; title?: string | null }) =>
   domain.title || domain.id;
 
+/** The enabled domains without the bodies of their sources, which are megabytes. */
+export const readDirectory = (signal?: AbortSignal) =>
+  rpc<Directory>("query.domain.active", { source_bodies: false }, signal);
+
 export function workbenchEntry(directory?: Directory) {
   return supportedTarget(directory)?.bindings.find(({ home }) => home)
     ?.contribution;

@@ -703,7 +703,14 @@ fn dispatch_inner(
     };
     let domain_id = params["domain_id"].as_str();
     match name {
-        "query.domain.active" => packages.status_for(domain_id),
+        "query.domain.active" => {
+            let bodies = match params.get("source_bodies") {
+                None => true,
+                Some(Value::Bool(value)) => *value,
+                _ => return Err(err("invalid_params", "source_bodies 必须为布尔值")),
+            };
+            packages.directory(domain_id, bodies)
+        }
         "query.domain.l1_catalog" => {
             let include_runtime = match params.get("include_runtime") {
                 None => true,

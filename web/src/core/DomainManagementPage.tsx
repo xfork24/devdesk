@@ -3,6 +3,7 @@ import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { RpcError } from "../sdk/rpc-types";
 import {
   enabledDomainsOf,
+  readDirectory,
   message,
   rpc,
   type Directory,
@@ -447,7 +448,7 @@ export function DomainManagementPage({
   function changePackage(method: PackageMutation, item: Package) {
     const { digest } = item;
     void own(digest, async () => {
-      const current = await rpc<Directory>("query.domain.active");
+      const current = await readDirectory();
       const scope = enabledDomainsOf(current).find(({ id }) => id === item.id);
       await rpc(method, {
         digest,

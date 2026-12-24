@@ -60,7 +60,7 @@
 | `domain.trust.add` / `domain.trust.list` / `domain.trust.remove` | 维护受信发布者公钥（`key_id`、`publisher`、`public_key`） |
 | `query.domain.services` / `query.domain.l1_catalog` / `query.domain.extension_targets` | 依次列出已启用领域的服务与绑定项目、Host 的 L1 扩展目录、调用方以外可扩展的已安装包 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
-| `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |
+| `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订。`source_bodies: false` 时 `sources` 只含 `id`、`type`、`name`、`version`，不含正文（内置软件开发包的正文有数 MB），默认 `true` |
 | `query.domain.sandbox` / `domain.sandbox.release` | 供 Web Core 为确定的领域页面申请和释放能力。Host 按当前包与项目作用域核对经桥接的 RPC 和项目 SSE |
 | `domain.integration.instantiate` | 按活动包的集成模板建立 Host 接入来源并发布工具，可传入项目作用域 |
 | `query.domain.contribution` | 提交 `epoch`、贡献 ID 与 `input`，读取声明了 `projection: true` 的领域公开投影 |
