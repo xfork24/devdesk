@@ -2,7 +2,7 @@ import { captureWorkbench } from "../support/execution-pages";
 import { operationCall } from "../support/service-operation";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -30,53 +30,55 @@ const capability = catalogRevision("agent", analyst).capability_ref;
 const skill = catalogRevision("capability", capability).skills[0];
 let files: string;
 
-/** The entry before the current one, with the agent revisions that carry its skills. */
-function previousEntry() {
-  const [identity, revision] = defaults.standard_ref.split(":");
-  const standard_ref = `${identity}:${Number(revision) - 1}`;
-  const workflow_ref = catalogRevision("standard", standard_ref)
-    .root_workflow_refs[0];
-  const required = new Map<string, Set<string>>();
-  const collect = (value: unknown) => {
-    if (!value || typeof value !== "object") return;
-    const step = value as {
-      executor?: { role_ref?: string };
-      required_skill_refs?: string[];
-    };
-    const role = step.executor?.role_ref;
-    if (role && step.required_skill_refs)
-      required.set(
-        role,
-        new Set([...(required.get(role) ?? []), ...step.required_skill_refs]),
-      );
-    Object.values(value).forEach(collect);
-  };
-  collect(catalogRevision("workflow", workflow_ref));
-  const agents = readdirSync(
-    resolve(repo, "plugins/domain-onboarding/catalog/agent"),
-  ).map((file) => catalog("agent/" + file.replace(/\.json$/, "")));
-  const role_agent_bindings = Object.fromEntries(
-    Object.entries(bindings as Record<string, string>).map(([role, agent]) => {
-      const skills = [...(required.get(role) ?? [])];
-      const fitting = agents
-        .filter(
-          (row) =>
-            row.identity === agent.split(":")[0] &&
-            skills.every((skill) =>
-              catalogRevision("capability", row.capability_ref).skills.includes(
-                skill,
-              ),
-            ),
-        )
-        .sort((a, b) => b.revision - a.revision)[0];
-      return [
-        role,
-        fitting ? `${fitting.identity}:${fitting.revision}` : agent,
-      ];
-    }),
-  );
-  return { standard_ref, workflow_ref, role_agent_bindings };
-}
+/** The entry a project may have kept when the package moved on to the current one. */
+const before = (ref: string) => {
+  const [identity, revision] = ref.split(":");
+  return `${identity}:${Number(revision) - 1}`;
+};
+const previousEntry = {
+  standard_ref: before(defaults.standard_ref),
+  workflow_ref: before(defaults.workflow_ref),
+  role_agent_bindings: bindings,
+};
+/** The repository keeps only the newest revision of each definition, so the test
+ * package gets its earlier entry here: the current one under the number before. */
+const addPreviousEntry = `
+import hashlib, json, sys, zipfile
+path, *current = sys.argv[1:]
+with zipfile.ZipFile(path) as source:
+    files = {name: source.read(name) for name in source.namelist()}
+manifest = json.loads(files["manifest.json"])
+def before(ref):
+    identity, revision = ref.split(":")
+    return f"{identity}:{int(revision) - 1}"
+def write(name, value):
+    files[name] = json.dumps(value, ensure_ascii=False).encode()
+    manifest["files"][name] = hashlib.sha256(files[name]).hexdigest()
+workflow = current[1]
+index = json.loads(files["configurations/manifest.json"])
+for kind, ref in zip(("standard", "workflow"), current):
+    identity, revision = ref.split(":")
+    name = f"configurations/{kind}/{identity}-v{{}}.json".format
+    earlier = name(int(revision) - 1)
+    record = json.loads(files[name(revision)])
+    record["revision"] -= 1
+    if kind == "standard":
+        record["root_workflow_refs"] = [before(workflow)]
+        record["default_workflow_ref"] = before(workflow)
+    write(earlier, record)
+    index["types"][kind].append(earlier.removeprefix("configurations/"))
+write("configurations/manifest.json", index)
+types = json.loads(files[manifest["entity_types"]])
+for entity in types.values():
+    flows = entity.get("workflows") or {}
+    if workflow in flows:
+        flows[before(workflow)] = flows[workflow]
+write(manifest["entity_types"], types)
+files["manifest.json"] = json.dumps(manifest, ensure_ascii=False).encode()
+with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as out:
+    for name, data in files.items():
+        out.writestr(name, data)
+`;
 test.use({
   forceDomainIframe: true,
   offlineDocker: true,
@@ -94,6 +96,14 @@ test.use({
         execFileSync(python, [
           resolve(repo, "plugins/domain-onboarding/build.py"),
           archive,
+        ]);
+      if (testInfo.tags.includes(keptEntry.tag))
+        execFileSync(python, [
+          "-c",
+          addPreviousEntry,
+          archive,
+          defaults.standard_ref,
+          defaults.workflow_ref,
         ]);
       execFileSync(python, [
         resolve(repo, "scripts/dev/report_samples.py"),
@@ -131,6 +141,7 @@ with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as source, zipfile.ZipFile(p
 
 const legacyWorkbook = "旧规范接入页在隔离环境处理工作簿并进入补充与确认";
 const historical = { tag: "@legacy-discovery" };
+const keptEntry = { tag: "@kept-entry" };
 test(legacyWorkbook, historical, async ({ page, kernel }) => {
   const failures: string[] = [];
   let advertised: string[] = [];
@@ -889,83 +900,87 @@ test.describe("平台已备齐", () => {
     });
   });
 
-  test("接入服务沿用项目显式选择的服务入口和规范", async ({ page, kernel }) => {
-    const domain_id = "domain-onboarding";
-    const { epoch, defaults } = (
-      await kernel.rpc("query.domain.active", { domain_id })
-    ).result as {
-      epoch: number;
-      defaults: Record<string, unknown>;
-    };
-    const project_id = (
-      await kernel.rpc("domain.project.create", {
-        domain_id,
-        epoch,
-        title: "显式选择项目",
-        command_id: crypto.randomUUID(),
-      })
-    ).result!.id;
-    const scope = { project_id, domain_epoch: epoch };
-    const project = (await kernel.rpc("query.workspace", scope)).result!
-      .active_project as { revision: number };
-    const payload = {
-      ...previousEntry(),
-      orchestration: defaults.orchestration,
-      orchestrator_role_ref: defaults.orchestrator_role_ref,
-    };
-    const configured = await kernel.rpc("project.configuration.update", {
-      ...scope,
-      target: project_id,
-      expected_revision: project.revision,
-      command_id: crypto.randomUUID(),
-      payload,
-    });
-    expect(configured.error).toBeUndefined();
-    const current = async () =>
-      (
-        await kernel.rpc("query.project_configuration", {
-          ...scope,
-          view: "selection",
+  test(
+    "接入服务沿用项目显式选择的服务入口和规范",
+    keptEntry,
+    async ({ page, kernel }) => {
+      const domain_id = "domain-onboarding";
+      const { epoch, defaults } = (
+        await kernel.rpc("query.domain.active", { domain_id })
+      ).result as {
+        epoch: number;
+        defaults: Record<string, unknown>;
+      };
+      const project_id = (
+        await kernel.rpc("domain.project.create", {
+          domain_id,
+          epoch,
+          title: "显式选择项目",
+          command_id: crypto.randomUUID(),
         })
-      ).result?.configuration;
-    const before = await current();
-    expect(before).toMatchObject({
-      data: {
-        workflow_ref: payload.workflow_ref,
-        standard_ref: payload.standard_ref,
-      },
-    });
-    const changes: string[] = [];
-    page.on("request", (req) => {
-      if (!req.url().endsWith("/rpc")) return;
-      const { method } = operationCall(req);
-      if (
-        [
-          "project.configuration.update",
-          "service.bind",
-          "service.target",
-          "service.grant",
-          "service.publish",
-        ].includes(method)
-      )
-        changes.push(method);
-    });
-    await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
-    const frame = page.frameLocator("iframe.domain-sandbox-frame");
-    await expect(
-      frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
-    ).toBeVisible();
-    await frame.getByLabel("事项名称").fill("入口核对");
-    await frame.getByLabel("仓库方式").selectOption("reuse");
-    await frame
-      .getByLabel("GitHub 账号或组织 / 仓库名")
-      .fill("fixture-operator/existing-package");
-    await frame.getByLabel("平时怎么做").fill("收集一份业务说明。");
-    await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-    await expect(frame.getByText(/^已提交 入口核对/)).toBeVisible();
-    expect(await current()).toEqual(before);
-    expect(changes).toEqual([]);
-  });
+      ).result!.id;
+      const scope = { project_id, domain_epoch: epoch };
+      const project = (await kernel.rpc("query.workspace", scope)).result!
+        .active_project as { revision: number };
+      const payload = {
+        ...previousEntry,
+        orchestration: defaults.orchestration,
+        orchestrator_role_ref: defaults.orchestrator_role_ref,
+      };
+      const configured = await kernel.rpc("project.configuration.update", {
+        ...scope,
+        target: project_id,
+        expected_revision: project.revision,
+        command_id: crypto.randomUUID(),
+        payload,
+      });
+      expect(configured.error).toBeUndefined();
+      const current = async () =>
+        (
+          await kernel.rpc("query.project_configuration", {
+            ...scope,
+            view: "selection",
+          })
+        ).result?.configuration;
+      const before = await current();
+      expect(before).toMatchObject({
+        data: {
+          workflow_ref: payload.workflow_ref,
+          standard_ref: payload.standard_ref,
+        },
+      });
+      const changes: string[] = [];
+      page.on("request", (req) => {
+        if (!req.url().endsWith("/rpc")) return;
+        const { method } = operationCall(req);
+        if (
+          [
+            "project.configuration.update",
+            "service.bind",
+            "service.target",
+            "service.grant",
+            "service.publish",
+          ].includes(method)
+        )
+          changes.push(method);
+      });
+      await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
+      const frame = page.frameLocator("iframe.domain-sandbox-frame");
+      await expect(
+        frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
+      ).toBeVisible();
+      await frame.getByLabel("事项名称").fill("入口核对");
+      await frame.getByLabel("仓库方式").selectOption("reuse");
+      await frame
+        .getByLabel("GitHub 账号或组织 / 仓库名")
+        .fill("fixture-operator/existing-package");
+      await frame.getByLabel("平时怎么做").fill("收集一份业务说明。");
+      await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+      await expect(frame.getByText(/^已提交 入口核对/)).toBeVisible();
+      expect(await current()).toEqual(before);
+      expect(changes).toEqual([]);
+    },
+  );
 });
 
 for (const missing of [true, false])
