@@ -6,6 +6,7 @@
 
 - 一个服务的契约是 `domain.json` 里 `services[]` 的一项，格式是 `schemas/domain-service.schema.json`。它和 `domain-package.schema.json` 的服务项完全相同，由契约测试保证。
 - 契约写明：`id`、`version`（整数）、`title`、调用方式 `modes`（`none` 静默、`interactive` 交互）、`input_schema`、`output_schema`、交互协议 `interactions`（角色、动作、`answer_schema`）、文件范围 `min_files`/`max_files`/`materials`、查询和命令 `operations`/`resources`、对其他服务的调用 `dependencies`。
+- 可选的说明字段：`description`（服务做什么、何时用）、`slo`（承诺的 `completion_p50`、`completion_p95`，单位秒，以及 `success_rate`，取值 0–1）和 `examples`（示例输入，SDK 检查时按 `input_schema` 校验）。它们显示在[领域服务页](service-page.md#领域服务页)，不属于接口：只改这些字段不影响已有的服务绑定，也不参与委托验收。承诺值没有依据时不要写。
 - 下面这些都从这一份契约读，不另写一份：JSON-RPC 和 REST 两种绑定的参数校验、`service.describe` 的输出、按服务版本生成的 OpenAPI、委托的验收标准（R2–R7 就是"交付的契约等于已签契约"）、Host 运行时对输入输出的校验。
 
 ## 2. 代码：一个服务一个目录（包结构 v3）

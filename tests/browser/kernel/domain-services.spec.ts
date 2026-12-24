@@ -86,7 +86,12 @@ const survey = {
       },
     },
   ],
-  ui: { fields: { output_dir: { label: "归档目录", widget: "directory" } } },
+  ui: {
+    fields: {
+      output_dir: { label: "归档目录", widget: "directory" },
+      "points.depth": { label: "埋深" },
+    },
+  },
 };
 
 const handler = `
@@ -184,6 +189,9 @@ test("分包列出全部服务，规范来自契约，内部服务只读，刷�
   await expect(inputs.getByRole("row", { name: /^output_dir/ })).toContainText(
     "视条件",
   );
+  await expect(
+    inputs.getByRole("row", { name: /^points\[\]\.depth/ }),
+  ).toContainText("埋深");
   await expect(detail.getByRole("table", { name: "输出字段" })).toContainText(
     "count",
   );

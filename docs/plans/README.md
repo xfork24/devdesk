@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [领域服务页与已加载领域包导航](domain-service-console/PLAN.md) | 计划正文 §3 列出了现状与缺口 | 2026-12-24 待评审，未实施。左侧新增「领域服务」和「已加载领域包」；服务规范与调用界面由契约驱动，按输入输出形态组合，新服务不需要改页面；契约增加简介、SLO 与示例 |
+| [领域服务页与已加载领域包导航](domain-service-console/PLAN.md) | 计划正文 §3 列出了现状与缺口 | 2026-12-24 已实施，按要求只做了相关检查，未跑全量，见[实施记录](domain-service-console/PLAN.md#八实施记录2026-12-24)。左侧新增「领域服务」和「已加载领域包」；服务规范与调用界面由契约驱动，按输入输出形态组合，新服务不需要改页面；契约增加简介、SLO 与示例 |
 | [领域包公共页面集中到外层](shared-catalog-navigation/PLAN.md) | 计划正文 §2 列出了现状与约束 F1–F10 | 已实施，未做统一验收（旧浏览器用例待改）。五个公共页面在外层各保留一份，合并展示所有包的内容并标来源（DO、SD、Core、Custom），Agent 按 Role 两级折叠，讨论和历史先选项目 |
 | [新领域包接入与受托研发自主执行整改](domain-onboarding-autonomy/PLAN.md) | [实施与验证记录](domain-onboarding-autonomy/PLAN.md#十实施与验证记录2026-12-23) | 2026-12-23 代码已实施（0、A–G），替身验证通过。静默第一轮已走完但有人工介入，见[报告](domain-onboarding-autonomy/REPORT-SILENT-1.md)和[问题清单](domain-onboarding-autonomy/ISSUES-SILENT-1.md)。[第二阶段计划](domain-onboarding-autonomy/PLAN-2.md)已实施。静默第二轮 2026-12-24 走完并上线，仍有人工介入，未通过验收，见[报告](domain-onboarding-autonomy/REPORT-SILENT-2.md) |
 | [端到端验收发现的问题](e2e-acceptance-findings/FINDINGS.md) | 打桩日报需求增强端到端验收第 1–9 轮 | 2026-12-21 汇总，待修复。生产者无法运行检查者规则、OCR 服务故障静默为空、调度器空转、经理转述失真等，按优先级列出并附建议修法与已修提交 |

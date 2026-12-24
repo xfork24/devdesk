@@ -112,7 +112,7 @@ function Fields({
   return (
     <Table label={label} head={["字段", "类型", "必填", "约束", "说明"]}>
       {rows.map((row) => {
-        const name = hints[row.path]?.label;
+        const name = hints[row.path.replaceAll("[]", "")]?.label;
         return (
           <tr key={row.path}>
             <th scope="row">

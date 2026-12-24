@@ -55,6 +55,7 @@
 | `InteractionQuestions.tsx` | 渲染 Agent 发起的结构化交互提问列表并收集回答 |
 | `DecisionOpinion.tsx`、`decision-author.ts` | 展示验收意见与决定作者，收集批准、退回等决定 |
 | `ServiceWorkbench.tsx`、`ServiceRequests.tsx`、`ServiceViews.tsx` | 平台提供的领域服务页面、服务请求列表与结果展示 |
+| `service-call/` | 契约驱动的服务调用：Schema 解析（`schema-shape.ts`）、草稿与校验（`draft.ts`）、输入形态注册表（`input-kinds.tsx`）、文件（`files.ts`、`file-input.tsx`）、代码示例（`examples.ts`）与技术规范（`ServiceSpec.tsx`） |
 | `WorkflowDelegations.tsx` | 工作流委托的查看与处理 |
 | `ProjectOperations.tsx` | 「工作与待办」页面与项目工作列表 |
 | `PlanningProgress.tsx`、`OrchestrationDiscussion.tsx`、`ManagerResume.tsx` | 规划进度、主管讨论与主管恢复 |

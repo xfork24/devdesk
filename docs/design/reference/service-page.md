@@ -4,7 +4,9 @@
 
 对只交付服务和契约的领域包，点击侧栏包名可查看已接入服务。包名下只列服务名称。点击服务名称或总览中的「进入服务」都会打开同一个标准页面。工作台优先沿用当前标签页中该领域的有效项目，只有一个项目时自动选中。存在多个项目且尚未确定项目时，在服务页选择一次。点击包名可返回总览。
 
-实现：`web/src/kit/ServiceWorkbench.tsx`（页面）、`ServiceRequests.tsx`（请求列表）、`ServiceViews.tsx`（标准视图）、`ServiceDecision.tsx`（通用作答）；外壳接入在 `web/src/core/DomainWorkbench.tsx`。总览、服务路由和项目选择均由平台负责。
+左侧的一级页「领域服务」列出全部已加载领域包的服务，见[领域服务页](#领域服务页)。
+
+实现：`web/src/kit/ServiceWorkbench.tsx`（表单与页面）、`web/src/kit/service-call/`（输入形态、文件、代码示例、技术规范）、`ServiceRequests.tsx`（请求列表）、`ServiceViews.tsx`（标准视图）、`ServiceDecision.tsx`（通用作答）；外壳接入在 `web/src/core/DomainWorkbench.tsx`、`DomainServicesPage.tsx` 和 `ServiceCall.tsx`。总览、服务路由和项目选择均由平台负责。
 
 ## 展示方式
 
@@ -17,9 +19,13 @@
 
 | 区块 | 依据 | 呈现 |
 |---|---|---|
-| 提交表单 | `input_schema` | 枚举→下拉，字符串→文本，数字→数字，布尔→勾选，其他→JSON |
-| 上传 | `min_files`、`max_files` | 多文件，数量校验，分块上传 |
+| 提交表单 | `input_schema` | 按[输入形态](#输入形态)选择控件，可以嵌套组合；提交前按整份 Schema 校验，错误写在字段旁 |
+| 上传 | `min_files`、`max_files` | 多文件，数量与类型校验，可调整顺序，分块上传；重试时不重复上传 |
 | 交付方式 | `modes` | 一个则固定，多个可选 |
+| 审批方式 | 输入里的 `approval_mode` | 与交付方式放在一起。选 `silent` 时，声明了受理前检查的服务先补齐授权再提交 |
+| 幂等键 | 平台 | 自动生成，可在高级选项里指定。没有收到回执时再次提交同样的内容，沿用同一个键 |
+| 示例 | `examples` | 一键填入 |
+| 代码示例 | 表单当前内容 | Python、cURL、JSON-RPC，随表单更新。令牌只写环境变量名，页面不签发令牌 |
 | 请求列表 | 服务请求 | 状态、进度、具体错误、取消、下载、签收、删除历史记录 |
 | 原始文件 | 请求的输入文件 | 图片缩略图；每行一个文件时，第 i 个文件对应第 i 行 |
 | 结果 | `output_schema` | 对象数组→表格；其余标量→键值；见下文“结果视图” |
@@ -28,6 +34,27 @@
 出现多个对象数组时，优先使用 `ui.result.table`。没有显式指定时，优先展示与置信度明细中字段匹配最多的非空表。无法判断时依次选择 `rows` 或第一个候选表。试装读取版面、核对标注用同一个选法，`schemas/result-layout-cases.json` 的用例同时约束两边。除置信度列表外有多个对象数组的服务，H1 前必须在 `service_schema.ui.result.table` 写明主表（S20）。
 
 已交付、已取消和失败的提交可逐条永久删除。操作员确认后，平台清除该提交的记录、专属业务状态、上传材料、识别缓存、生成文件和签收凭据，原下载链接失效。其他提交仍在使用的文件保留到最后一份引用删除。共享计数器、独立的上线凭据和平台外的副本仍保留。进行中的提交需先完成或取消。
+
+### 输入形态
+
+表单支持的是形态，不是某个服务。新服务的契约只要由这些形态组成，就不需要改页面。实现在 `web/src/kit/service-call/input-kinds.tsx` 的注册表，从上到下取第一个匹配的。
+
+| 契约写法 | 控件 |
+|---|---|
+| `widget: json` | JSON 编辑框 |
+| `widget: service_target` | 选择已安装的领域包和业务，填出 `{business_id, baseline_ref}` |
+| `widget: request_ref` | 选择或填写本服务以前的请求编号 |
+| `enum`、`const` | 下拉，可选项保留「未指定」 |
+| `oneOf`、`anyOf` | 先选填写方式，再显示该方式的字段 |
+| 枚举数组 | 多选 |
+| 数组（标量或对象） | 可增删的列表 |
+| 只有 `additionalProperties` 的对象 | 键值表 |
+| 有 `properties` 的对象 | 分组，可选对象启用后才提交 |
+| 布尔、数字、日期、日期时间、多行文本、文本 | 对应的输入框 |
+| `widget: directory` | 路径输入，注明是服务所在机器的路径。平台不向该目录写文件，页面仍以下载方式取件 |
+| 其他写法 | JSON 编辑框 |
+
+`allOf`、`if`/`then`/`else`、`dependentRequired` 和 `dependentSchemas` 按已填的值生效：条件要求的字段变成必填，被排除的字段不显示。没有 `ui.fields.<字段>.order` 时，必填字段在前。对象和数组都可以改成按 JSON 编辑。
 
 ### 第 1 层：`ui` 提示
 
@@ -45,7 +72,7 @@
 
 | 项 | 含义 |
 |---|---|
-| `fields.<输入>` | `label`、`order`、`hidden`、`widget`（text、textarea、number、date、select、checkbox） |
+| `fields.<输入>` | `label`、`order`、`hidden`、`widget`（text、textarea、number、date、datetime、select、checkbox、directory、json、service_target、request_ref）。嵌套字段写路径，如 `site.name`，数组元素不带下标 |
 | `files` | 上传区标签与 `accept` 文件类型 |
 | `result.view` | `table`、`fields`、`raw`（原样 JSON） |
 | `result.table` / `columns` / `labels` | 哪个数组作表格、显示哪些列、列名 |
@@ -104,6 +131,20 @@
 - 卡片显示哪些按钮由交互的 `actions` 决定：`approve`、`return`、`explain`、`answer`。
 - 请求以外的人读到的是公开形式：没有评审人和内部编号，依据只写“平台回执已核对”或“独立评审已核对”。
 - **谁作的决定**：所有页面用 `decisionAuthor` 读取 `decided_by`。人签署的显示“人工决定”和账号。主管在静默授权下的决定显示“主管受托决定”和授权人，不显示为人的签署。
+
+## 领域服务页
+
+地址为 `?view=services&service=<服务 id>@<版本>&tab=spec|call|requests`，项目写在 `project_id`。左栏按领域包分组，可搜索。内部服务折叠显示，只能看规范，不能调用。数据来自 `query.domain.services`，没有项目的领域包也能看规范。
+
+| 页签 | 内容 |
+|---|---|
+| 技术规范 | 简介、所属业务、包版本与摘要、调用方式、输入与输出字段表、交互协议、服务水平、接口地址与限制、依赖、请求状态与错误码、原始契约 |
+| 调用 | 选择项目（只有一个时自动选中，没有时可新建）、表单、代码示例。提交后转到请求记录 |
+| 请求记录 | 本项目中这个服务的请求、作答、结果与下载 |
+
+服务水平并列两个数：契约 `slo` 写的承诺值，和 `query.domain.service_stats` 按近 30 天请求算出的实测值。没写承诺显示「未声明」，没有完成的请求显示「暂无数据」。完成耗时扣除等人答复的时间。承诺值只用于展示，平台不据此告警或限流。
+
+项目还停留在旧版领域包时，表单和请求记录使用该项目实际运行的契约。
 
 ## 平台入口
 
