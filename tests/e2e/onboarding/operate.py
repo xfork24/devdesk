@@ -18,6 +18,7 @@ ENTRY = "sdk.domain-package.v2"
 SERVICE = "domain-onboarding.lifecycle"
 # What dev.sh built for this checkout and handed to the Host.
 BUILT = ROOT / "target/web/builtin"
+RECEIPT_WAITS = 60
 CONFIGURATION = ("workflow_ref", "standard_ref", "role_agent_bindings", "orchestrator_role_ref", "orchestration")
 
 
@@ -156,7 +157,14 @@ def submit(run):
 def preflight(run):
     """What the platform itself found missing. Only rows that are not ready are printed."""
     client = Client(run)
-    receipt = client.call("query.domain.preflight", "onboarding", entity_id=run.request_id, epoch=client.epochs["onboarding"])
+    # The Host checks a request after it has accepted the call, so the receipt may still be missing.
+    for _ in range(RECEIPT_WAITS):
+        receipt = client.call("query.domain.preflight", "onboarding", entity_id=run.request_id, epoch=client.epochs["onboarding"])
+        if receipt:
+            break
+        time.sleep(2)
+    else:
+        raise SystemExit("平台一直没有给出预检结果，查看 Host 日志")
     rows = (receipt.get("receipt") or receipt).get("items") or []
     for row in rows:
         if row["status"] != "passed":

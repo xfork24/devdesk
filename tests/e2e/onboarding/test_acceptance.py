@@ -96,6 +96,19 @@ class Cases(Isolated):
         self.assertEqual([name for name in new.calls if name.startswith("domain.")], ["domain.review", "domain.install", "domain.activate"])
         self.assertEqual(enabled.calls, ["query.domain.active"])
 
+    def test_the_preflight_waits_for_the_receipt_the_host_still_writes(self):
+        class Host:
+            epochs, replies = {"onboarding": 1}, [None, {"receipt": {"items": [{"status": "missing", "title": "签名", "detail": "x"}]}}]
+
+            def __init__(self, run):
+                pass
+
+            def call(self, method, side, **params):
+                return self.replies.pop(0)
+        with patch.object(operate, "Client", Host), patch("time.sleep"), patch("builtins.print") as said:
+            operate.preflight(scenario.Run("r", CASES[0], 1, "silent", "o/r", 1, 1, "c", request_id="q"))
+        self.assertIn("missing  签名", said.call_args_list[0].args[0])
+
     def test_one_harness_for_every_role_changes_nothing_else(self):
         for side, name in operate.DOMAINS.items():
             shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]
