@@ -156,6 +156,17 @@ class RealPage(unittest.TestCase):
         chosen = page_review.review_form(self.row, {**self.sample, "input": {"title": "周二", "priority": "high"}}, self.CONTRACT)
         self.assertEqual(chosen["unset_choices"], ["style"])
 
+    def test_the_form_sends_signed_lists_and_objects(self):
+        contract = {**self.CONTRACT, "input_schema": {"type": "object", "required": ["title", "people"], "properties": {
+            "title": {"type": "string"},
+            "people": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}}}},
+            "site": {"type": "object", "properties": {"code": {"type": "string"}}},
+            "urgent": {"type": "boolean"}}}}
+        signed = {"title": "周一", "people": [{"name": "甲"}, {"name": "乙"}], "site": {"code": "A1"}, "urgent": False}
+        report = page_review.review_form(self.row, {**self.sample, "input": signed}, contract)
+        self.assertEqual([report["submitted"], report["not_on_page"]], [True, []])
+        self.assertEqual(sorted(report["fields"]), sorted(signed))
+
     def test_a_form_interaction_is_not_a_records_review(self):
         self.row["interaction"]["schema"] = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
         self.assertIsNone(page_review.review_page(self.row, self.sample, self.CONTRACT))

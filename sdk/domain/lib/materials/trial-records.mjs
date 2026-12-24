@@ -178,6 +178,9 @@ async function form(page, { contract, input, previews }) {
   const compared = [];
   for (const [key, value] of Object.entries(input)) {
     const control = page.locator(`[name=${JSON.stringify("input:" + key)}]`);
+    // A structured field shows its parts; the signed value is entered as JSON.
+    const toggle = page.locator(`[data-json-toggle=${JSON.stringify("input:" + key)}]`);
+    if (!(await control.count()) && (await toggle.count())) await toggle.click();
     if (!(await control.count()) || !typeable(properties[key], value)) continue;
     const kind = await control.evaluate((el) => (el.tagName === "SELECT" ? "select" : el.type));
     if (kind === "select") await control.selectOption(String(value));

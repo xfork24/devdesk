@@ -156,6 +156,26 @@ export function ServiceRequests({
       setBusy(false);
     }
   }
+  async function downloadAll(id: string, files: Row[]) {
+    if (busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      for (const file of files)
+        await request("bridge.service.download", {
+          project_id: projectId,
+          service,
+          version,
+          request_id: id,
+          file_id: file.file_id,
+          revision: file.revision,
+        });
+    } catch (error) {
+      setFailure(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <details
       open={open}
@@ -185,6 +205,9 @@ export function ServiceRequests({
         const review =
           contract && prompt && !custom ? recordsReview(prompt, ui) : undefined;
         const resultSlot = item.result ? slot("result") : undefined;
+        const delivered: Row[] = (item.files ?? []).filter(
+          (file: Row) => file.kind === "final",
+        );
         return (
           <article key={id}>
             <div className="actions service-request-heading">
@@ -299,6 +322,15 @@ export function ServiceRequests({
               {onOpen && item.progress?.workflow_status && (
                 <button type="button" onClick={() => onOpen(id)}>
                   查看办理记录
+                </button>
+              )}
+              {delivered.length > 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void downloadAll(id, delivered)}
+                >
+                  下载全部交付文件（{delivered.length}）
                 </button>
               )}
               {item.files?.map((file: Row) => (

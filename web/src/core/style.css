@@ -3154,3 +3154,88 @@ pre {
   color: #9d584a;
   border-color: #f3dcd6;
 }
+
+.service-form,
+.service-fields,
+.service-field,
+.service-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--devdesk-space-4);
+}
+.service-form,
+.service-fields {
+  gap: var(--devdesk-space-8);
+}
+.service-form > button[type="submit"] {
+  align-self: flex-start;
+}
+.service-form textarea {
+  min-height: 96px;
+}
+.service-form label[data-required]::after,
+.service-form legend[data-required]::after {
+  content: "必填";
+  order: -1;
+  align-self: flex-start;
+  font-size: var(--devdesk-font-xs);
+  color: #a06a2c;
+}
+.service-form legend[data-required]::after {
+  margin-inline-start: 8px;
+}
+.service-form fieldset {
+  border: 1px solid #e3e7ef;
+  border-radius: var(--devdesk-radius-m);
+  padding: 12px 16px 16px;
+}
+.service-form legend {
+  padding-inline: 6px;
+  font-weight: 500;
+}
+.service-field-options,
+.service-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--devdesk-space-6);
+}
+.service-form label:has(> input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+.service-form input[type="checkbox"] {
+  width: auto;
+}
+.service-form .text-button {
+  border: 0;
+  padding: 4px 0;
+  color: #6f5bb0;
+  background: transparent;
+}
+.service-form small.error {
+  color: #ac3636;
+}
+.service-list > button {
+  align-self: flex-start;
+}
+.service-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--devdesk-space-4);
+}
+.service-list-row:has(> :nth-child(3)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+}
+.service-files {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.service-files li > * {
+  margin-inline-end: 8px;
+}
+.service-examples pre {
+  max-height: 420px;
+}

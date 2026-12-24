@@ -1,7 +1,20 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ServiceRequests } from "./ServiceRequests";
 import type { ServiceUi } from "./service-view-data";
+import type { DelegationReadiness, DelegationRequest } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
+import { CallExamples } from "./service-call/CallExamples";
+import {
+  compile,
+  initial,
+  problems as findProblems,
+  type Problem,
+} from "./service-call/draft";
+import { FileInput } from "./service-call/file-input";
+import { uploadAll, type ChosenFile } from "./service-call/files";
+import { FormProvider } from "./service-call/form-context";
+import { SchemaField, SchemaFields } from "./service-call/input-kinds";
+import { effective } from "./service-call/schema-shape";
 
 type Props = {
   request: Request;
@@ -11,6 +24,20 @@ type Props = {
   title?: string;
   /** Renders a section the contract hands to the package (`ui.slots`). */
   renderSlot?: (slot: string, contribution: string, item: Row) => ReactNode;
+  /** The public contract, when the page around this one has read it. */
+  contract?: Row;
+  /** The active domain's epoch: fields that choose an installed package need it. */
+  epoch?: number;
+  /** Asks for the authorizations a silent request needs, for a service that
+   * checks its requests before it accepts them. */
+  authorizeDelegation?: (
+    request: DelegationRequest,
+  ) => Promise<DelegationReadiness>;
+  /** Shows the same call as code, addressed to this Host. */
+  exampleOrigin?: string;
+  /** Leave the list of requests to the page around this one. */
+  hideRequests?: boolean;
+  onSubmitted?: (requestId: string) => void;
 };
 
 const modeLabels: Record<string, string> = {
@@ -18,113 +45,214 @@ const modeLabels: Record<string, string> = {
   interactive: "交互确认后交付",
 };
 
+/** The platform's own input: who decides the approvals of this request. It is a
+ * way of calling, so it stands with the other call options. */
+const APPROVAL = "approval_mode";
+
 /** The platform's standard page for one domain service, driven only by its
  * public contract (`service.describe`): an input form from `input_schema`,
  * file upload within `min_files`..`max_files`, the offered delivery modes,
  * then the requests with progress, interactions, downloads and cancel. */
-export function ServiceWorkbench({
-  request,
-  projectId,
-  service,
-  version,
-  title,
-  renderSlot,
-}: Props) {
-  const [contract, setContract] = useState<Row>();
+export function ServiceWorkbench(props: Props) {
+  const { request, projectId, service, version, title } = props;
+  const [described, setDescribed] = useState<Row>();
   const [failure, setFailure] = useState("");
-  const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState("");
   const [generation, setGeneration] = useState(0);
+  const contract = props.contract ?? described;
+  const given = !!props.contract;
   useEffect(() => {
+    if (given) return;
     const controller = new AbortController();
     request(
       "service.describe",
       { project_id: projectId, service, version },
       { signal: controller.signal },
     ).then(
-      setContract,
+      setDescribed,
       (error) => !controller.signal.aborted && setFailure(String(error)),
     );
     return () => controller.abort();
-  }, [request, projectId, service, version]);
+  }, [request, projectId, service, version, given]);
   if (failure && !contract) return <p role="alert">{failure}</p>;
   if (!contract) return <p>正在读取服务说明…</p>;
-  const scope = { project_id: projectId, service, version };
-  const ui: ServiceUi = contract.ui ?? {};
-  const hint = (key: string) => ui.fields?.[key] ?? {};
-  const properties: Row = Object.fromEntries(
-    Object.entries(contract.input_schema?.properties ?? {})
-      .filter(([key]) => !hint(key).hidden)
-      .sort(
-        ([a], [b]) =>
-          (hint(a).order ?? Number.MAX_SAFE_INTEGER) -
-          (hint(b).order ?? Number.MAX_SAFE_INTEGER),
-      ),
+  return (
+    <section>
+      <h2>{title ?? contract.title ?? service}</h2>
+      <CallForm
+        {...props}
+        contract={contract}
+        submitted={(id) => {
+          setSubmitted(id);
+          setGeneration((n) => n + 1);
+          props.onSubmitted?.(id);
+        }}
+      />
+      {submitted && <p role="status">已提交 {submitted}</p>}
+      {!props.hideRequests && (
+        <ServiceRequests
+          key={generation}
+          request={request}
+          projectId={projectId}
+          service={service}
+          version={version}
+          initiallyOpen
+          onHistoryDeleted={(id) =>
+            setSubmitted((current) => (current === id ? "" : current))
+          }
+          contract={contract}
+          renderSlot={props.renderSlot}
+        />
+      )}
+    </section>
   );
-  const required: string[] = contract.input_schema?.required ?? [];
+}
+
+function CallForm({
+  request,
+  projectId,
+  service,
+  version,
+  contract,
+  epoch,
+  authorizeDelegation,
+  exampleOrigin,
+  submitted,
+}: Props & { contract: Row; submitted: (requestId: string) => void }) {
+  const ui: ServiceUi = contract.ui ?? {};
+  const schema: Row = useMemo(
+    () => contract.input_schema ?? { type: "object" },
+    [contract],
+  );
   const modes: string[] = contract.modes?.length ? contract.modes : ["none"];
   const minFiles = Number(contract.min_files ?? 0);
   const maxFiles = Number(contract.max_files ?? 0);
+  const scope = useMemo(
+    () => ({ project_id: projectId, service, version }),
+    [projectId, service, version],
+  );
 
-  async function submit(form: HTMLFormElement) {
+  const [draft, setDraft] = useState<unknown>(() => initial(schema));
+  const [files, setFiles] = useState<ChosenFile[]>([]);
+  const [mode, setMode] = useState(modes[0]);
+  const [key, setKey] = useState("");
+  // Replacing the draft as a whole starts every control again.
+  const [filled, setFilled] = useState(0);
+  const [found, setFound] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState("");
+  const [busy, setBusy] = useState(false);
+  const uploaded = useRef(new WeakMap<File, string>());
+  const attempt = useRef({ content: "", key: "" });
+
+  const input = useMemo(() => compile(schema, draft) ?? {}, [schema, draft]);
+  const fields: Row = effective(schema, draft ?? {}, schema).properties ?? {};
+  const approval = fields[APPROVAL];
+  const fill = (next: unknown) => {
+    setDraft(next);
+    setFilled((n) => n + 1);
+    setFound([]);
     setFailure("");
-    setSubmitted("");
-    const data = new FormData(form);
-    const input: Row = {};
-    for (const [key, schema] of Object.entries(properties)) {
-      const raw = data.get("input:" + key);
-      if (schema.type === "boolean") {
-        input[key] = raw === "on";
-        continue;
-      }
-      const text = String(raw ?? "").trim();
-      if (!text) continue;
-      if (schema.type === "integer" || schema.type === "number")
-        input[key] = Number(text);
-      else if (schema.type === "string" || schema.enum) input[key] = text;
-      else input[key] = JSON.parse(text);
+  };
+
+  async function submit() {
+    const wrong = findProblems(schema, input);
+    setFound(wrong);
+    if (wrong.length) {
+      const general = wrong.find(({ path }) => !path)?.message;
+      const named = wrong
+        .filter(({ path }) => path)
+        .map(({ path, message }) => `${path} ${message}`);
+      throw new Error(
+        ["请先修正输入", general, ...named].filter(Boolean).join("；"),
+      );
     }
-    const files = data
-      .getAll("files")
-      .filter((file): file is File => file instanceof File && file.size > 0);
     if (files.length < minFiles || files.length > maxFiles)
       throw new Error(
         maxFiles
           ? `请选择 ${minFiles}..${maxFiles} 个文件（当前 ${files.length} 个）`
           : "此服务不接收文件",
       );
-    const ids: string[] = [];
-    for (const file of files) {
-      const receipt = await request("bridge.service.upload", {
-        ...scope,
-        purpose: "input",
-        file,
-        command_id: crypto.randomUUID(),
+    if ((input as Row)[APPROVAL] === "silent" && authorizeDelegation) {
+      // Nobody attends a silent request, so what it needs is settled first.
+      const { ready } = await authorizeDelegation({
+        service,
+        version,
+        input: input as Row,
       });
-      ids.push(receipt.file_id);
+      if (!ready)
+        throw new Error("受理前检查还有缺项，补齐后才能提交静默申请。");
     }
+    const ids = await uploadAll(
+      request,
+      scope,
+      files,
+      uploaded.current,
+      (id, state) =>
+        setFiles((current) =>
+          current.map((entry) =>
+            entry.id === id ? { ...entry, state } : entry,
+          ),
+        ),
+    );
+    // The same content after a lost answer is the same submission.
+    const content = JSON.stringify([input, ids, mode, key]);
+    if (attempt.current.content !== content)
+      attempt.current = { content, key: key.trim() || crypto.randomUUID() };
     const receipt = await request("service.submit", {
       ...scope,
-      request_key: crypto.randomUUID(),
+      request_key: attempt.current.key,
       input,
       files: ids,
-      interaction_mode: String(data.get("mode") ?? modes[0]),
+      interaction_mode: mode,
     });
-    setSubmitted(receipt.request_id);
-    setGeneration((n) => n + 1);
-    form.reset();
+    attempt.current = { content: "", key: "" };
+    setFiles([]);
+    setKey("");
+    fill(initial(schema));
+    submitted(receipt.request_id);
   }
 
   return (
-    <section>
-      <h2>{title ?? contract.title ?? service}</h2>
+    <FormProvider.Provider
+      value={{
+        root: schema,
+        request,
+        scope,
+        epoch,
+        hints: ui.fields ?? {},
+        problems: found,
+        disabled: busy,
+      }}
+    >
+      {contract.examples?.length > 0 && (
+        <div className="actions" role="group" aria-label="填入示例">
+          <span className="muted">示例</span>
+          {contract.examples.map((example: Row) => (
+            <button
+              type="button"
+              key={example.title}
+              disabled={busy}
+              onClick={() => {
+                fill(example.input);
+                if (example.interaction_mode) setMode(example.interaction_mode);
+              }}
+            >
+              填入“{example.title}”
+            </button>
+          ))}
+        </div>
+      )}
       <form
+        className="service-form"
+        // The contract is checked as a whole, with the reason next to the field.
+        noValidate
         onSubmit={async (event) => {
           event.preventDefault();
           if (busy) return;
           setBusy(true);
+          setFailure("");
           try {
-            await submit(event.currentTarget);
+            await submit();
           } catch (error) {
             setFailure(error instanceof Error ? error.message : String(error));
           } finally {
@@ -132,112 +260,98 @@ export function ServiceWorkbench({
           }
         }}
       >
-        {Object.entries(properties).map(([key, schema]) => (
-          <label key={key}>
-            {hint(key).label ?? schema.description ?? key}
-            {hint(key).widget === "textarea" ? (
-              <textarea
-                name={"input:" + key}
-                rows={4}
-                required={required.includes(key)}
-                defaultValue={schema.default}
-              />
-            ) : hint(key).widget === "date" ? (
-              <input
-                type="date"
-                name={"input:" + key}
-                required={required.includes(key)}
-                defaultValue={schema.default}
-              />
-            ) : schema.enum ? (
-              <select
-                name={"input:" + key}
-                required={required.includes(key)}
-                defaultValue={required.includes(key) ? schema.default : ""}
-              >
-                {!required.includes(key) && (
-                  <option value="">
-                    {schema.default == null
-                      ? "未指定"
-                      : "默认（" + schema.default + "）"}
-                  </option>
-                )}
-                {(schema.enum as string[]).map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            ) : schema.type === "boolean" ? (
-              <input
-                type="checkbox"
-                name={"input:" + key}
-                defaultChecked={schema.default === true}
-              />
-            ) : schema.type === "string" ||
-              schema.type === "integer" ||
-              schema.type === "number" ? (
-              <input
-                name={"input:" + key}
-                type={schema.type === "string" ? "text" : "number"}
-                required={required.includes(key)}
-                defaultValue={schema.default}
-              />
-            ) : (
-              <textarea
-                name={"input:" + key}
-                rows={4}
-                required={required.includes(key)}
-                placeholder="JSON"
-              />
-            )}
-          </label>
-        ))}
+        <div key={filled} className="service-fields">
+          <SchemaFields
+            schema={schema}
+            value={draft}
+            onChange={setDraft}
+            skip={[APPROVAL]}
+          />
+        </div>
         {maxFiles > 0 && (
-          <label>
-            {ui.files?.label ?? "选择文件"}（{minFiles}..{maxFiles} 个）
-            <input
-              type="file"
-              name="files"
-              multiple={maxFiles > 1}
-              required={minFiles > 0}
-              accept={ui.files?.accept?.join(",")}
-            />
-          </label>
+          <FileInput
+            label={ui.files?.label ?? "选择文件"}
+            accept={ui.files?.accept}
+            min={minFiles}
+            max={maxFiles}
+            files={files}
+            disabled={busy}
+            onChange={setFiles}
+          />
         )}
-        {modes.length > 1 ? (
+        {modes.length > 1 && (
           <label>
             交付方式
-            <select name="mode" defaultValue={modes[0]}>
-              {modes.map((mode) => (
-                <option key={mode} value={mode}>
-                  {modeLabels[mode] ?? mode}
+            <select
+              name="mode"
+              value={mode}
+              disabled={busy}
+              onChange={(event) => setMode(event.target.value)}
+            >
+              {modes.map((item) => (
+                <option key={item} value={item}>
+                  {modeLabels[item] ?? item}
                 </option>
               ))}
             </select>
           </label>
-        ) : (
-          <input type="hidden" name="mode" value={modes[0]} />
         )}
+        {approval && !ui.fields?.[APPROVAL]?.hidden && (
+          <SchemaField
+            key={`${APPROVAL}:${filled}`}
+            path={APPROVAL}
+            hintPath={APPROVAL}
+            schema={approval}
+            value={(draft as Row | undefined)?.[APPROVAL]}
+            required={false}
+            label={ui.fields?.[APPROVAL]?.label ?? "审批方式"}
+            onChange={(value) =>
+              setDraft({ ...(draft as Row), [APPROVAL]: value })
+            }
+          />
+        )}
+        <details>
+          <summary>高级选项</summary>
+          <label>
+            幂等键
+            <input
+              name="request_key"
+              value={key}
+              disabled={busy}
+              placeholder="自动生成"
+              onChange={(event) => setKey(event.target.value)}
+            />
+          </label>
+          <small className="muted">
+            同一个键和同样的内容只办理一次。提交后没有收到回执时，直接再点提交即可。
+          </small>
+        </details>
         <button type="submit" disabled={busy}>
           {busy ? "正在提交…" : "提交"}
         </button>
       </form>
       {failure && <p role="alert">{failure}</p>}
-      {submitted && <p role="status">已提交 {submitted}</p>}
-      <ServiceRequests
-        key={generation}
-        request={request}
-        projectId={projectId}
-        service={service}
-        version={version}
-        initiallyOpen
-        onHistoryDeleted={(id) =>
-          setSubmitted((current) => (current === id ? "" : current))
-        }
-        contract={contract}
-        renderSlot={renderSlot}
-      />
-    </section>
+      {exampleOrigin && (
+        <CallExamples
+          call={{
+            origin: exampleOrigin,
+            projectId,
+            service,
+            version,
+            input: withoutSilent(input),
+            mode,
+            modes,
+            minFiles,
+            maxFiles,
+          }}
+        />
+      )}
+    </FormProvider.Provider>
   );
+}
+
+/** Only a person at this Host can let the manager decide; a token cannot. */
+function withoutSilent(input: unknown): unknown {
+  const { [APPROVAL]: approval, ...rest } = input as Row;
+  return approval === undefined || approval === "silent" ? rest : input;
 }
