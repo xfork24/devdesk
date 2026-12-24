@@ -3,6 +3,65 @@ use super::*;
 pub(super) struct SqlWrite {
     pub(super) sql: String,
     pub(super) values: Vec<SqlValue>,
+    /// Set when `sql` selects the patched record of this workflow instance instead of
+    /// writing it; `write_instance` then writes it together with its digest.
+    pub(super) instance: Option<String>,
+}
+
+/// A patch of one workflow instance: the SQL expression for its new `data` and the
+/// condition under which the patch applies.
+fn instance_patch(
+    instance: String,
+    data: &str,
+    condition: &str,
+    values: Vec<SqlValue>,
+) -> SqlWrite {
+    SqlWrite {
+        sql: format!("SELECT refs,{data} FROM governance_records WHERE {condition}"),
+        values,
+        instance: Some(instance),
+    }
+}
+
+/// Applies a patch with one row update. The instance triggers compare every step on each
+/// update, so the digest is computed from the patched data first: setting `content_hash`
+/// in a second update would run them again, inside the write lock.
+pub(super) fn write_instance(conn: &Connection, instance: &str, patch: &SqlWrite) -> Result<()> {
+    let patched: Option<(String, String)> = conn
+        .prepare_cached(&patch.sql)
+        .map_err(sqlite_error)?
+        .query_row(rusqlite::params_from_iter(&patch.values), |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .optional()
+        .map_err(sqlite_error)?;
+    let Some((refs, data)) = patched else {
+        // The patch does not apply; the caller's revision check reports the conflict.
+        return conn
+            .query_row(
+                "SELECT 1 FROM governance_records WHERE id=?1",
+                [instance],
+                |_| Ok(()),
+            )
+            .map_err(sqlite_error);
+    };
+    // Hash only this selected native record, after applying its field patch inside the
+    // short SQL commit. No source compilation, whole project comparison, or replacement
+    // of concurrent sibling steps.
+    let span = performance::Span::new("resource.instance_digest");
+    let digest = content_digest(
+        &serde_json::from_str::<References>(&refs).map_err(storage)?,
+        &serde_json::from_str::<Value>(&data).map_err(storage)?,
+    );
+    workflow_projection::advance_header(conn, instance, &digest)?;
+    drop(span);
+    conn.prepare_cached(
+        "UPDATE governance_records SET data=?2,revision=revision+1,content_hash=?3 WHERE id=?1",
+    )
+    .map_err(sqlite_error)?
+    .execute(rusqlite::params![instance, data, digest])
+    .map_err(sqlite_error)?;
+    Ok(())
 }
 
 pub(super) type ColumnSpecs = std::collections::BTreeMap<&'static str, Vec<(String, String)>>;
@@ -63,28 +122,42 @@ pub(super) fn prepare_write(
             )?;
         }
         let values = vec![
-            SqlValue::Text(instance),
+            SqlValue::Text(instance.clone()),
             SqlValue::Text(execution),
             SqlValue::Text(change.value.to_string()),
         ];
-        let sql = if create {
-            "UPDATE governance_records SET data=json_insert(data,'$.steps[#]',json(?3)),revision=revision+1 WHERE id=?1 AND type='workflow_instance' AND NOT EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2)"
+        let (data, condition) = if create {
+            (
+                "json_insert(data,'$.steps[#]',json(?3))",
+                "id=?1 AND type='workflow_instance' AND NOT EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2)",
+            )
         } else if delete {
-            "UPDATE governance_records SET data=json_remove(data,(SELECT '$.steps['||s.key||']' FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2)),revision=revision+1 WHERE id=?1 AND type='workflow_instance' AND EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2) AND ?3='null'"
+            (
+                "json_remove(data,(SELECT '$.steps['||s.key||']' FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2))",
+                "id=?1 AND type='workflow_instance' AND EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2) AND ?3='null'",
+            )
         } else {
-            "UPDATE governance_records SET data=json_set(data,(SELECT '$.steps['||s.key||']' FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2),json(?3)),revision=revision+1 WHERE id=?1 AND type='workflow_instance' AND EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2) AND (json_extract(?3,'$.id')=?2 OR NOT EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=json_extract(?3,'$.id')))"
+            (
+                "json_set(data,(SELECT '$.steps['||s.key||']' FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2),json(?3))",
+                "id=?1 AND type='workflow_instance' AND EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=?2) AND (json_extract(?3,'$.id')=?2 OR NOT EXISTS(SELECT 1 FROM json_each(data,'$.steps') s WHERE json_extract(s.value,'$.id')=json_extract(?3,'$.id')))",
+            )
         };
-        return Ok(Some(SqlWrite {
-            sql: sql.into(),
-            values,
-        }));
+        return Ok(Some(instance_patch(instance, data, condition, values)));
     }
     if change.resource.kind == "workflow_header" {
         require(
             change.value.is_object() && change.value.get("steps").is_none(),
             "流程头写入不能覆盖步骤",
         )?;
-        return Ok(Some(SqlWrite{sql:"UPDATE governance_records SET data=json_set(json(?2),'$.steps',json_extract(data,'$.steps')),revision=revision+1 WHERE id=?1 AND type='workflow_instance' AND json_extract(data,'$.owner_id')=json_extract(?2,'$.owner_id') AND json_extract(data,'$.project_id')=json_extract(?2,'$.project_id') AND json_extract(data,'$.root_instance_id')=json_extract(?2,'$.root_instance_id') AND json_extract(data,'$.parent_execution_id') IS json_extract(?2,'$.parent_execution_id')".into(),values:vec![SqlValue::Text(change.resource.id.clone()),SqlValue::Text(change.value.to_string())]}));
+        return Ok(Some(instance_patch(
+            change.resource.id.clone(),
+            "json_set(json(?2),'$.steps',json_extract(data,'$.steps'))",
+            "id=?1 AND type='workflow_instance' AND json_extract(data,'$.owner_id')=json_extract(?2,'$.owner_id') AND json_extract(data,'$.project_id')=json_extract(?2,'$.project_id') AND json_extract(data,'$.root_instance_id')=json_extract(?2,'$.root_instance_id') AND json_extract(data,'$.parent_execution_id') IS json_extract(?2,'$.parent_execution_id')",
+            vec![
+                SqlValue::Text(change.resource.id.clone()),
+                SqlValue::Text(change.value.to_string()),
+            ],
+        )));
     }
     if change.resource.kind == "event_entry" {
         return Ok(Some(SqlWrite {
@@ -95,6 +168,7 @@ pub(super) fn prepare_write(
                 encode_column(&change.value["detail"], "TEXT")?,
                 encode_column(&change.value["time"], "INTEGER")?,
             ],
+            instance: None,
         }));
     }
     if change.resource.kind == "source_head" {
@@ -104,6 +178,7 @@ pub(super) fn prepare_write(
         return Ok(Some(SqlWrite {
             sql: "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value".into(),
             values: vec![SqlValue::Text(change.resource.id.clone()), SqlValue::Text(change.value.to_string())],
+            instance: None,
         }));
     }
     if change.resource.kind == "source" {
@@ -126,6 +201,7 @@ pub(super) fn prepare_write(
                 SqlValue::Text(serde_json::to_string(&source.refs).map_err(storage)?),
                 SqlValue::Text(source.data.to_string()),
             ],
+            instance: None,
         }));
     }
     let extension = extension_ledger::record_table(&change.resource.kind).is_some();
@@ -205,7 +281,11 @@ pub(super) fn prepare_write(
             encode_column(&change.value[name], kind)
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Some(SqlWrite { sql, values }))
+    Ok(Some(SqlWrite {
+        sql,
+        values,
+        instance: None,
+    }))
 }
 
 pub(super) fn prepare_writes(

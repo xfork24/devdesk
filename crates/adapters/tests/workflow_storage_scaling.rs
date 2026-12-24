@@ -4,6 +4,7 @@
 mod runtime;
 use devdesk_adapters::{FileArtifacts, SqliteStore, performance};
 use devdesk_core::{concurrency::*, *};
+use devdesk_domain::content_digest;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::Path, sync::Arc, time::Instant};
@@ -385,4 +386,140 @@ fn contended_terminal_maintenance_remains_retryable_without_claiming_completion(
     writer.execute_batch("ROLLBACK;").unwrap();
     store.maintain_terminal_history().unwrap();
     assert_eq!(store.event_cursor().unwrap(), before);
+}
+
+/// One running workflow and a change set that rewrites the reason of its first step.
+fn step_commit(
+    steps: usize,
+) -> (
+    tempfile::TempDir,
+    Arc<SqliteStore>,
+    PreparedChangeSet,
+    String,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteStore::open_fixture(directory.path()).unwrap());
+    let engine = Engine::new(
+        store.clone(),
+        Arc::new(FileArtifacts::new(directory.path().into())),
+        runtime::adapters(),
+    );
+    engine.bootstrap().unwrap();
+    runtime::bind_default_permissions(&engine);
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"Step commit"}),
+    );
+    let workflow = create_workflow(&engine, steps);
+    let root = start(&engine, project["id"].as_str().unwrap(), &workflow);
+    let execution = run_data(&engine, &root)["steps"][0]["id"].clone();
+    let key = ResourceKey::new("workflow_step", json!([root, execution]).to_string());
+    let current = store
+        .read_resources(std::slice::from_ref(&key))
+        .unwrap()
+        .remove(0);
+    let mut value = current.value.unwrap();
+    value["reason"] = json!("Changed by one step commit");
+    let prepared = PreparedChangeSet {
+        command_id: id(),
+        fingerprint: "one-step-commit".into(),
+        read_set: ReadSet::new(vec![ResourceVersion {
+            resource: key.clone(),
+            revision: current.revision,
+        }])
+        .unwrap(),
+        changes: vec![ResourceChange {
+            resource: key,
+            value,
+        }],
+        result: json!({}),
+        time: 1,
+    };
+    (directory, store, prepared, root)
+}
+
+/// Every row a step commit may touch, in a stable order.
+fn durable_state(conn: &Connection) -> Vec<String> {
+    [
+        "SELECT json_array(id,revision,content_hash,data) FROM governance_records ORDER BY id",
+        "SELECT json_array(instance_id,record) FROM workflow_display_headers ORDER BY instance_id",
+        "SELECT json_array(instance_id,execution_id,data,step_revision) FROM workflow_display_steps ORDER BY instance_id,execution_id",
+        "SELECT json_array(id,target,kind,detail,time) FROM events ORDER BY id",
+        "SELECT json_array(id,fingerprint,cursor) FROM operations ORDER BY id",
+        "SELECT json_array(kind,resource_id,revision) FROM resource_versions ORDER BY kind,resource_id",
+    ]
+    .iter()
+    .flat_map(|sql| {
+        let mut statement = conn.prepare(sql).unwrap();
+        let rows = statement.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        rows.map(Result::unwrap).collect::<Vec<_>>()
+    })
+    .collect()
+}
+
+/// The instance triggers compare every step of the record on each row update, inside the
+/// write lock, so a step commit writes the row once, with the digest of what it wrote.
+#[test]
+fn a_step_commit_writes_the_instance_record_once() {
+    let (directory, store, prepared, root) = step_commit(4);
+    let conn = Connection::open(directory.path().join("project.sqlite3")).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE instance_writes(revision INTEGER);
+         CREATE TRIGGER count_instance_writes AFTER UPDATE ON governance_records
+         WHEN NEW.type='workflow_instance' BEGIN INSERT INTO instance_writes VALUES(NEW.revision); END;",
+    )
+    .unwrap();
+    let record = |conn: &Connection| {
+        conn.query_row(
+            "SELECT revision,content_hash,refs,data FROM governance_records WHERE id=?1",
+            [&root],
+            |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )
+        .unwrap()
+    };
+    let before = record(&conn);
+
+    store.commit_changes(&prepared).unwrap();
+
+    let writes: u64 = conn
+        .query_row("SELECT count(*) FROM instance_writes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(writes, 1);
+    let (revision, digest, refs, data) = record(&conn);
+    assert_eq!(revision, before.0 + 1);
+    assert_ne!(digest, before.1);
+    assert_eq!(
+        digest,
+        content_digest(
+            &serde_json::from_str(&refs).unwrap(),
+            &serde_json::from_str(&data).unwrap()
+        )
+    );
+}
+
+#[test]
+fn a_failed_step_commit_leaves_no_partial_state() {
+    let (directory, store, prepared, _root) = step_commit(4);
+    let conn = Connection::open(directory.path().join("project.sqlite3")).unwrap();
+    // The closing event is written after the instance, step and display projections.
+    conn.execute_batch(
+        "CREATE TRIGGER fail_after_projection BEFORE INSERT ON events
+         WHEN NEW.kind='resource.changed' BEGIN SELECT RAISE(ABORT,'injected failure'); END;",
+    )
+    .unwrap();
+    let before = durable_state(&conn);
+
+    let error = store.commit_changes(&prepared).unwrap_err();
+
+    assert!(error.message.contains("injected failure"), "{error:?}");
+    assert_eq!(durable_state(&conn), before);
 }

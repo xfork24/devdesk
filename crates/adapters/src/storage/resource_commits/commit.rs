@@ -30,6 +30,7 @@ pub(super) fn commit_once(
         verify_read_set(&transaction, &prepared.read_set)?;
         let runtime_events = workflow_events::capture(&transaction, prepared)?;
         let mut versions = Vec::with_capacity(prepared.changes.len());
+        let apply = performance::Span::new("resource.apply_writes");
         for (change, write) in prepared.changes.iter().zip(writes) {
             let expected = prepared.read_set.require(&change.resource)?;
             if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {
@@ -146,54 +147,21 @@ pub(super) fn commit_once(
                         )
                         .map_err(sqlite_error)?;
                 }
-                transaction
-                    .prepare_cached(&write.sql)
-                    .map_err(sqlite_error)?
-                    .execute(rusqlite::params_from_iter(&write.values))
-                    .map_err(sqlite_error)?;
+                if let Some(instance) = &write.instance {
+                    write_instance(&transaction, instance, write)?;
+                } else {
+                    transaction
+                        .prepare_cached(&write.sql)
+                        .map_err(sqlite_error)?
+                        .execute(rusqlite::params_from_iter(&write.values))
+                        .map_err(sqlite_error)?;
+                }
             }
             if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {
                 crate::domain_entity_page::sync_entity_index(&transaction, &change.value)?;
             }
             if change.resource.kind == "configuration_reset" {
                 crate::configuration_reset::apply(&transaction, &change.value)?;
-            }
-            if matches!(
-                change.resource.kind.as_str(),
-                "workflow_step"
-                    | "workflow_step_replace"
-                    | "workflow_step_restore"
-                    | "workflow_step_delete"
-                    | "workflow_step_create"
-                    | "workflow_header"
-            ) {
-                let parent = if change.resource.kind == "workflow_header" {
-                    change.resource.id.clone()
-                } else {
-                    serde_json::from_str::<(String, String)>(&change.resource.id)
-                        .map_err(storage)?
-                        .0
-                };
-                // Hash only this selected native record, after applying its field
-                // patch inside the short SQL commit. No source compilation, whole
-                // project comparison, or replacement of concurrent sibling steps.
-                let (refs, data): (String, String) = transaction
-                    .query_row(
-                        "SELECT refs,data FROM governance_records WHERE id=?1",
-                        [&parent],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .map_err(sqlite_error)?;
-                let refs: References = serde_json::from_str(&refs).map_err(storage)?;
-                let data: Value = serde_json::from_str(&data).map_err(storage)?;
-                let digest = content_digest(&refs, &data);
-                workflow_projection::advance_header(&transaction, &parent, &digest)?;
-                transaction
-                    .execute(
-                        "UPDATE governance_records SET content_hash=?2 WHERE id=?1",
-                        rusqlite::params![parent, digest],
-                    )
-                    .map_err(sqlite_error)?;
             }
             if matches!(
                 change.resource.kind.as_str(),
@@ -221,7 +189,10 @@ pub(super) fn commit_once(
                 },
             });
         }
+        drop(apply);
+        let span = performance::Span::new("resource.workflow_projection");
         workflow_projection::commit(&transaction, prepared)?;
+        drop(span);
         workflow_events::append(&transaction, prepared, runtime_events)?;
         let encoded_versions = store_changes::encode_versions(&versions, compact_versions)?;
         for change in &prepared.changes {
