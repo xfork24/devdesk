@@ -1,4 +1,5 @@
 //! Finite scheduling hints. Dispatch still checks authoritative domain facts.
+use crate::step_facts::StepFactsMemo;
 use crate::*;
 use devdesk_core::read_models::SchedulingHints;
 
@@ -72,15 +73,21 @@ fn cancelled_workflow_has_pending_work(conn: &Connection, project: &str) -> Resu
 }
 const RUNNING: &str = "SELECT count(*) FROM turns t WHERE t.status NOT IN ('queued','completed','failed','cancelled') AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0)";
 pub(super) fn running(conn: &Connection) -> Result<usize> {
-    conn.query_row(RUNNING, [], |row| row.get(0))
+    conn.cached_row(RUNNING, [], |row| row.get(0))
         .map_err(storage)
 }
 pub(super) fn pending(conn: &Connection) -> Result<bool> {
-    stages(conn, &runtime_queries::utc_clock()).map(|stages| !stages.is_empty())
+    stages(
+        conn,
+        &runtime_queries::utc_clock(),
+        &StepFactsMemo::default(),
+    )
+    .map(|stages| !stages.is_empty())
 }
 fn stages(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
+    memo: &StepFactsMemo,
 ) -> Result<Vec<devdesk_core::SchedulingStage>> {
     use devdesk_core::SchedulingStage as S;
     let segments = runtime_queries::segments_pending_sql();
@@ -135,7 +142,7 @@ fn stages(
             .join(",")
     );
     let mut ready = conn
-        .query_row(&sql, [], |row| {
+        .cached_row(&sql, [], |row| {
             work.iter()
                 .enumerate()
                 .filter_map(|(n, (stage, _))| match row.get::<_, bool>(n) {
@@ -146,7 +153,8 @@ fn stages(
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
         .map_err(storage)?;
-    if !ready.contains(&S::Workflows) && runtime_queries::workflow_observations(conn, clock)? {
+    if !ready.contains(&S::Workflows) && runtime_queries::workflow_observations(conn, clock, memo)?
+    {
         ready.push(S::Workflows);
     }
     if !ready.contains(&S::Controllers)
@@ -161,10 +169,11 @@ fn stages(
     }
     Ok(ready)
 }
-pub(super) fn hints(conn: &Connection) -> Result<SchedulingHints> {
-    hints_at(conn, &runtime_queries::utc_clock())
-}
-pub(super) fn hints_at(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<SchedulingHints> {
+pub(super) fn hints_at(
+    conn: &Connection,
+    clock: &ExecutionClockAnchor,
+    memo: &StepFactsMemo,
+) -> Result<SchedulingHints> {
     let _span = performance::Span::new("read_model.scheduling_hints");
     let tx = conn.unchecked_transaction().map_err(storage)?;
     let live = tx
@@ -175,7 +184,7 @@ pub(super) fn hints_at(conn: &Connection, clock: &ExecutionClockAnchor) -> Resul
         )
         .map_err(storage)?;
     let running_conversations = running(&tx)?;
-    let stages = stages(&tx, clock)?;
+    let stages = stages(&tx, clock, memo)?;
     tx.commit().map_err(storage)?;
     let pending = !stages.is_empty();
     Ok(SchedulingHints {

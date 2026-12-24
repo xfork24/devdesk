@@ -1,0 +1,6 @@
+# Compile options of the bundled SQLite (read by libsqlite3-sys). By default every
+# allocation updates process-wide memory statistics under one mutex. JSON reads allocate
+# constantly, so concurrent connections spent over a third of their time waiting for it.
+# Nothing here reads those statistics or sets a heap limit.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"

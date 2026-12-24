@@ -61,7 +61,7 @@
 | `query.domain.services` / `query.domain.l1_catalog` / `query.domain.extension_targets` | 依次列出已启用领域的服务与绑定项目、Host 的 L1 扩展目录、调用方以外可扩展的已安装包 |
 | `query.domain.service_stats` | 参数 `domain`、`service`、`version`，可选 `window_days`（默认 30）。从请求事件统计该服务在本领域全部项目里的完成、失败、成功率和耗时，按静默与交互分开。耗时为受理到完成，扣除等待答复的时间，等待时间另列。已永久删除的请求不在内。仅操作员可用 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
-| `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |
+| `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订。`source_bodies: false` 时 `sources` 只含 `id`、`type`、`name`、`version`，不含正文（内置软件开发包的正文有数 MB），默认 `true` |
 | `query.domain.sandbox` / `domain.sandbox.release` | 供 Web Core 为确定的领域页面申请和释放能力。Host 按当前包与项目作用域核对经桥接的 RPC 和项目 SSE |
 | `domain.integration.instantiate` | 按活动包的集成模板建立 Host 接入来源并发布工具，可传入项目作用域 |
 | `query.domain.contribution` | 提交 `epoch`、贡献 ID 与 `input`，读取声明了 `projection: true` 的领域公开投影 |

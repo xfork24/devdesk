@@ -138,10 +138,10 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     if key.kind == "controller_material_sources" {
         let (controller, epoch, session): (String, u64, String) =
             serde_json::from_str(&key.id).map_err(storage)?;
-        return conn.query_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.session_id')=?3 AND json_extract(data,'$.method')='workflow.outputs.read' AND json_extract(data,'$.status')='succeeded'",rusqlite::params![controller,epoch,session],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.session_id')=?3 AND json_extract(data,'$.method')='workflow.outputs.read' AND json_extract(data,'$.status')='succeeded'",rusqlite::params![controller,epoch,session],|r|r.get(0)).map_err(storage);
     }
     if key.kind == "workflow_material_inputs" {
-        return conn.query_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='workflow_material_input' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='workflow_material_input' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
     }
     if key.kind == "controller_pending_inputs" {
         return current_revision(
@@ -152,7 +152,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     if key.kind == "controller_user_inputs" {
         let (controller, since): (String, u64) = serde_json::from_str(&key.id).map_err(storage)?;
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND created_at>?2",
                 rusqlite::params![controller, since as i64],
                 |r| r.get(0),
@@ -228,7 +228,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         "workflow_turn_observation" | "turn_status_reason"
     ) {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT coalesce(max(sequence),0) FROM conversation_events WHERE turn_id=?1",
                 [&key.id],
                 |r| r.get(0),
@@ -326,10 +326,10 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         return Ok(u64::from(value(conn, key)?.is_some()));
     }
     if key.kind == "controller_turn_calls" {
-        return conn.query_row("SELECT count(*) FROM governance_records WHERE type='controller_tool_call' AND json_extract(data,'$.turn_id')=?1",[&key.id],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT count(*) FROM governance_records WHERE type='controller_tool_call' AND json_extract(data,'$.turn_id')=?1",[&key.id],|r|r.get(0)).map_err(storage);
     }
     if key.kind == "workflow_confirmations" {
-        return conn.query_row("SELECT count(*) FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT count(*) FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
     }
 
     if key.kind == "extension_owner_eligible" {
@@ -353,7 +353,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     if key.kind == "conversation_client" {
         let (session, client): (String, String) = serde_json::from_str(&key.id).map_err(storage)?;
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT EXISTS(SELECT 1 FROM turns WHERE session_id=?1 AND client_message_id=?2)",
                 rusqlite::params![session, client],
                 |r| r.get(0),
@@ -374,11 +374,11 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         let (owner, identity, instance, _): (String, String, String, String) =
             serde_json::from_str(&key.id).map_err(storage)?;
         let family = json!([owner, identity, instance]).to_string();
-        return conn.query_row("SELECT revision FROM resource_versions WHERE kind='session_family' AND resource_id=?1",[&family],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(storage);
+        return conn.cached_row("SELECT revision FROM resource_versions WHERE kind='session_family' AND resource_id=?1",[&family],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(storage);
     }
     if key.kind == "owner_context" {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT revision FROM contexts WHERE owner_id=?1 ORDER BY rowid LIMIT 1",
                 [&key.id],
                 |r| r.get(0),
@@ -391,7 +391,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         let owner: MaterialOwner = serde_json::from_str(&key.id).map_err(storage)?;
         let (predicate, args) = owner_documents(&owner);
         return conn
-            .query_row(
+            .cached_row(
                 &format!("SELECT count(*) FROM documents WHERE {predicate}"),
                 rusqlite::params_from_iter(args),
                 |r| r.get(0),
@@ -461,7 +461,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             | "workflow_header"
     ) {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT revision FROM resource_versions WHERE kind=?1 AND resource_id=?2",
                 rusqlite::params![key.kind, key.id],
                 |r| r.get(0),
@@ -520,14 +520,14 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     // These read-only predicates track native facts even while their creation
     // families still use legacy insertion. They can never be written as rows.
     if key.kind == "integration_discovery_head" {
-        return conn.query_row("SELECT version FROM governance_records WHERE type='integration_discovery' AND definition_id=?1 ORDER BY version DESC LIMIT 1",[&key.id],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(storage);
+        return conn.cached_row("SELECT version FROM governance_records WHERE type='integration_discovery' AND definition_id=?1 ORDER BY version DESC LIMIT 1",[&key.id],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(storage);
     }
     if key.kind == "tool_worker" {
-        return conn.query_row("SELECT EXISTS(SELECT 1 FROM executions e WHERE e.operation_id=?1 AND e.writer_revoked=0 AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='worker_stop_intent' AND g.definition_id=e.id))",[&key.id],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT EXISTS(SELECT 1 FROM executions e WHERE e.operation_id=?1 AND e.writer_revoked=0 AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='worker_stop_intent' AND g.definition_id=e.id))",[&key.id],|r|r.get(0)).map_err(storage);
     }
     if matches!(key.kind.as_str(), "tool_workflow" | "tool_intent") {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT revision FROM governance_records WHERE type=?1 AND id=?2",
                 rusqlite::params![
                     if key.kind == "tool_workflow" {
@@ -565,7 +565,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             _ => "sessions",
         };
         return conn
-            .query_row(
+            .cached_row(
                 &format!("SELECT revision FROM {table} WHERE id=?1"),
                 [&key.id],
                 |r| r.get(0),
@@ -576,7 +576,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     }
     if key.kind == "project_reservation" {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT EXISTS(SELECT 1 FROM project_catalog WHERE command_id=?1)",
                 [&key.id],
                 |row| row.get(0),
@@ -585,7 +585,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     }
     if key.kind == "runtime_presence" {
         return conn
-            .query_row(
+            .cached_row(
                 "SELECT EXISTS(SELECT 1 FROM runtime_installations WHERE id=?1)",
                 [&key.id],
                 |row| row.get(0),
@@ -593,7 +593,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             .map_err(storage);
     }
     if let Some(revision) = conn
-        .query_row(
+        .cached_row(
             "SELECT revision FROM resource_versions WHERE kind=?1 AND resource_id=?2",
             rusqlite::params![key.kind, key.id],
             |r| r.get::<_, u64>(0),
@@ -606,12 +606,12 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     let revision = match key.kind.as_str() {
         "collection" | "event_entry" | "configuration_reset" | "extension_state"
         | "extension_operation" | "extension_resource" | "extension_project_summary" | "platform_call_namespace" => return Ok(0),
-        "setting" => conn.query_row("SELECT 1 FROM settings WHERE key=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
-        "source_head" => conn.query_row("SELECT revision FROM source_definitions WHERE identity=?1 ORDER BY revision DESC LIMIT 1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
-        "source" => conn.query_row("SELECT 1 FROM source_definitions WHERE reference=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
+        "setting" => conn.cached_row("SELECT 1 FROM settings WHERE key=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
+        "source_head" => conn.cached_row("SELECT revision FROM source_definitions WHERE identity=?1 ORDER BY revision DESC LIMIT 1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
+        "source" => conn.cached_row("SELECT 1 FROM source_definitions WHERE reference=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         kind => {
             let expression = if matches!(kind,"project"|"context"|"turn"|"interaction"|"proposal"|"governance") { "revision" } else { "1" };
-            conn.query_row(&format!("SELECT {expression} FROM {} WHERE id=?1",table(kind)?),[&key.id],|r|r.get::<_,u64>(0)).optional()
+            conn.cached_row(&format!("SELECT {expression} FROM {} WHERE id=?1",table(kind)?),[&key.id],|r|r.get::<_,u64>(0)).optional()
         }
     }.map_err(sqlite_error)?;
     Ok(revision.unwrap_or(0))

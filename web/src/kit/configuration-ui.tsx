@@ -10,9 +10,8 @@ import {
   loadCatalog,
 } from "./configuration-state";
 import { ActionSelect } from "../sdk/ActionFeedback";
+import { deferPage } from "../sdk/deferred-page";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useId,
   useRef,
@@ -21,7 +20,12 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-const RenderMarkdown = lazy(() => import("./MarkdownPreview"));
+
+// Not React.lazy: once a Suspense placeholder shows, React keeps it for 300 ms
+// however quickly the code arrives, and a domain page already holds this module.
+const { Page: RenderMarkdown } = deferPage(() =>
+  import("./MarkdownPreview").then((module) => module.default),
+);
 
 export function ConfigurationDisclosure({
   id,
@@ -231,13 +235,11 @@ export function MarkdownPreview({
 }) {
   return (
     <div className="markdown-preview" aria-label="内容预览">
-      <Suspense fallback={<p>正在加载内容…</p>}>
-        <RenderMarkdown
-          text={text}
-          trailing={trailing}
-          remarkPlugins={remarkPlugins}
-        />
-      </Suspense>
+      <RenderMarkdown
+        text={text}
+        trailing={trailing}
+        remarkPlugins={remarkPlugins}
+      />
     </div>
   );
 }

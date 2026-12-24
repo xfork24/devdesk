@@ -1,8 +1,29 @@
 use super::*;
 
+/// `query_row` through the connection's statement cache. Scheduling and commit reads run the
+/// same few statements all the time, and compiling one costs more than answering it.
+pub(super) trait CachedRow {
+    fn cached_row<T, P: rusqlite::Params>(
+        &self,
+        sql: &str,
+        params: P,
+        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T>;
+}
+impl CachedRow for Connection {
+    fn cached_row<T, P: rusqlite::Params>(
+        &self,
+        sql: &str,
+        params: P,
+        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.prepare_cached(sql)?.query_row(params, read)
+    }
+}
+
 pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<(String, String)>> {
     let mut q = conn
-        .prepare(&format!("PRAGMA main.table_info({table})"))
+        .prepare_cached(&format!("PRAGMA main.table_info({table})"))
         .map_err(storage)?;
     q.query_map([], |r| Ok((r.get(1)?, r.get(2)?)))
         .map_err(storage)?
@@ -46,7 +67,7 @@ pub(super) fn load_rows<T: DeserializeOwned>(
         .collect::<Vec<_>>()
         .join(",");
     let mut q = conn
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT {selection} FROM {table} WHERE {predicate} ORDER BY rowid"
         ))
         .map_err(storage)?;

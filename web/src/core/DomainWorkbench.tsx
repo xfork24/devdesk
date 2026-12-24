@@ -46,6 +46,7 @@ import {
   soleDomainProject,
   hasBusinessHome,
   PACKAGE_OVERVIEW,
+  readDirectory,
   domainTitle,
   clearProjectRoute,
   domainParams,
@@ -225,7 +226,7 @@ export function AppRoot() {
     const timeout = AbortSignal.timeout(10000);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const [next, installed] = await Promise.all([
-      rpc<Directory>("query.domain.active", {}, deadline),
+      readDirectory(deadline),
       rpc<Package[]>("query.domain.installed", {}, deadline),
     ]);
     if (stoppedRef.current || signal?.aborted) return next;
@@ -386,11 +387,7 @@ export function AppRoot() {
         lifetime.signal,
         AbortSignal.timeout(10000),
       ]);
-      const next = await rpc<Directory>(
-        "query.domain.active",
-        {},
-        signal,
-      ).catch(() => null);
+      const next = await readDirectory(signal).catch(() => null);
       if (
         eventsRef.current !== events ||
         directorySnapshot.current !== snapshot

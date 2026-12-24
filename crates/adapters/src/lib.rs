@@ -43,6 +43,8 @@ mod runtime_queries;
 mod scheduling_read;
 #[path = "configuration/standard_reads.rs"]
 mod standard_reads;
+#[path = "workflow/step_facts.rs"]
+mod step_facts;
 #[path = "lifecycle/storage_maintenance.rs"]
 pub mod storage_maintenance;
 #[path = "performance/store_changes.rs"]

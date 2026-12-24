@@ -257,6 +257,25 @@ impl DomainPackages {
     }
 
     pub fn status_for(&self, domain_id: Option<&str>) -> Result<Value> {
+        self.directory(domain_id, true)
+    }
+
+    /// The enabled domains. Without `source_bodies` a source is only its id, type, name and
+    /// version: the bodies are megabytes, and a navigation shell needs none of them.
+    pub fn directory(&self, domain_id: Option<&str>, source_bodies: bool) -> Result<Value> {
+        let sources_of = |package: &Package| -> Value {
+            if source_bodies {
+                return json!(package.sources.as_ref());
+            }
+            package
+                .sources
+                .iter()
+                .map(|source| {
+                    json!({"id":source.id,"type":source.r#type,
+                        "name":source.name,"version":source.version})
+                })
+                .collect()
+        };
         let (clock_epoch, primary_domain, enabled) = self.enabled_snapshot()?;
         let trust_sensitive = !std::env::var_os("DEVDESK_FORCE_DOMAIN_IFRAME")
             .is_some_and(|v| v == "1")
@@ -319,7 +338,7 @@ impl DomainPackages {
                     "contributions": &p.contributions,
                     "businesses": p.business_pages(),
                     "targets": targets_for(p),
-                    "sources": p.sources.as_ref(),
+                    "sources": sources_of(p),
                     "agent_workflows": &p.agent_workflows,
                     "agent_auto_workflows": &p.agent_auto_workflows,
                     "orchestration_modes":["manual","rust","agent","agent_auto"],
@@ -346,7 +365,7 @@ impl DomainPackages {
             "active": package.map(|p| p.summary()),
             "contributions": package.map(|p| &p.contributions),
             "targets": package.and_then(targets_for),
-            "sources": package.map(|p| p.sources.as_ref()),
+            "sources": package.map(sources_of),
             "agent_workflows": package.map(|p| &p.agent_workflows),
             "agent_auto_workflows": package.map(|p| &p.agent_auto_workflows),
             "orchestration_modes":["manual","rust","agent","agent_auto"],

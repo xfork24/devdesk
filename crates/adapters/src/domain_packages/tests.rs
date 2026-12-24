@@ -870,6 +870,38 @@ fn project_hooks_and_resources_follow_the_bound_package() {
 }
 
 #[test]
+fn a_directory_read_may_leave_out_the_source_bodies() {
+    devdesk_engineering::register();
+    crate::factory_bundle::initialize().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
+    packages.activate_for_test(SOFTWARE).unwrap();
+    let full = packages.status().unwrap();
+    let short = packages.directory(None, false).unwrap();
+    for at in ["/sources", "/domains/0/sources"] {
+        let (full, short) = (full.pointer(at).unwrap(), short.pointer(at).unwrap());
+        let headers: Vec<_> = full
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|source| {
+                assert!(!source["data"].is_null());
+                json!({"id":source["id"],"type":source["type"],
+                    "name":source["name"],"version":source["version"]})
+            })
+            .collect();
+        assert!(!headers.is_empty());
+        assert_eq!(short, &json!(headers));
+    }
+    let without = |mut value: Value| {
+        value["sources"] = Value::Null;
+        value["domains"][0]["sources"] = Value::Null;
+        value
+    };
+    assert_eq!(without(full), without(short));
+}
+
+#[test]
 fn metadata_index_serves_project_allowed_sources_without_reading_zip() {
     devdesk_engineering::register();
     crate::factory_bundle::initialize().unwrap();
