@@ -450,7 +450,8 @@ def run(args):
             # workflows it started and left undriven. This never controls a native
             # PM or writes fabricated terminal facts.
             queued=list(fixture.get('queued_roots',[]))
-            while not renew_stop.wait(.2):
+            # A fast Host ends the last four of twenty steps within 0.2 s.
+            while not renew_stop.wait(.05):
                 try:
                     for slot, root in enumerate(fixture['roots'].copy()):
                         value=rpc('query.workflow_progress',root,'renew_observe')
