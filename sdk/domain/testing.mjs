@@ -61,8 +61,11 @@ export async function loadService(packageDir, name, { bundled = false } = {}) {
 
 // 记录复核页只允许修改待确认格列表里的格，按 key 定位（Host 的 page_data::check_prompt 用同一条规则）。
 function pendingCellProblems(data, page) {
-  const name = page?.cells ?? "keys";
-  const listed = page?.view === "records" && Array.isArray(data?.[name]) ? data[name] : [];
+  const list = (name) => (Array.isArray(data?.[name]) ? data[name] : []);
+  // cells 也用来放全部格：其中没有一项带 key 而 keys 存在时，待确认格就是 keys。
+  const own = page?.cells ?? "keys";
+  const name = list(own).some((cell) => typeof cell?.key === "string") || !Array.isArray(data?.keys) ? own : "keys";
+  const listed = page?.view === "records" ? list(name) : [];
   const at = listed.findIndex((cell) => typeof cell?.key !== "string");
   return at < 0 ? [] : [`契约 ui.interaction.cells 指定 data.${name} 是待确认格列表，每项须有 key（"行号:字段"）和 current，第 ${at + 1} 项没有 key。只把待确认的格放进 data.${name}`];
 }

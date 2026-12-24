@@ -69,8 +69,14 @@ pub(super) fn check_prompt(contract: &Value, data: &Value) -> Result<()> {
         .filter(|(name, _)| named.is_none_or(|n| n == *name))
         .find_map(|(_, fields)| fields.get("box"))
         .unwrap_or(&REGION);
+    let keyed = |name: &str| {
+        let cells = data[name].as_array().into_iter().flatten();
+        cells.clone().any(|cell| cell["key"].is_string())
+    };
+    // `cells` is also where all cells go: without a key among them `keys` is meant.
     let pending = contract["ui"]["interaction"]["cells"]
         .as_str()
+        .filter(|name| keyed(name) || !data["keys"].is_array())
         .unwrap_or("keys");
     // The page lets a person change exactly the cells of this list, by their key.
     if contract["ui"]["interaction"]["view"] == "records"
@@ -182,6 +188,10 @@ mod tests {
             "keys":[{"key":"0:no","current":"A"}]});
         let refused = check_prompt(&named("records"), &all).unwrap_err();
         assert!(refused.message.contains("data.cells"), "{refused}");
+        // All cells under the name the contract gives, and those to confirm in `keys`.
+        let both = json!({"cells":[{"row":0,"field":"no"},{"row":0,"field":"at"}],
+            "keys":[{"key":"0:no","current":"A"}]});
+        assert!(check_prompt(&named("records"), &both).is_ok());
         assert!(refused.message.contains("第 2 项"), "{refused}");
         assert!(check_prompt(&named("form"), &all).is_ok());
         let pending = json!({"cells":[{"key":"0:no","current":"A"}]});

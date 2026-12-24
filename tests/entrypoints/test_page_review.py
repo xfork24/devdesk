@@ -123,6 +123,18 @@ class RealPage(unittest.TestCase):
         view = page_review.review_page(single, self.sample, self.CONTRACT)
         self.assertEqual((view["pending"], view["boxes"], view["edit_restored"]), (0, 2, False))
 
+    def test_all_cells_under_the_named_list_leave_the_doubts_in_keys(self):
+        contract = copy.deepcopy(self.CONTRACT)
+        contract["ui"]["interaction"]["cells"] = "cells"
+        data = self.row["interaction"]["data"]
+        data["keys"] = data.pop("doubts")
+        for item in data["cells"]:
+            row, field = item.pop("key").split(":")
+            item.update(row=int(row) - 1, field=field)
+        view = page_review.review_page(self.row, self.sample, contract)
+        self.assertEqual({k: view[k] for k in ("rows", "pending", "read_only", "edit_restored")},
+                         {"rows": 3, "pending": 2, "read_only": 4, "edit_restored": True})
+
     def test_a_doubt_the_page_cannot_edit_is_reported(self):
         self.row["interaction"]["data"]["doubts"].append({"row": 1, "field": "visitor", "confidence": 0.5, "file": 0})
         with self.assertRaisesRegex(Invalid, "可修改的格"):

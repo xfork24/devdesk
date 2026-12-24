@@ -99,7 +99,7 @@ async function submitAnswer(page) {
   return Object.values(await page.evaluate(() => window.submitted.answer))[0];
 }
 
-async function review(page, { item, keys: name, previews, ui, board }) {
+async function review(page, { item, keys, previews, ui, board }) {
   const show = () => page.evaluate((data) => window.review(data), { item, previews, ui });
   await show();
   await page.locator("form").waitFor();
@@ -116,7 +116,7 @@ async function review(page, { item, keys: name, previews, ui, board }) {
     row.files.forEach((file) => seen.add(file));
   }
   const screenshot = createHash("sha256").update(await page.screenshot({ fullPage: true })).digest("hex");
-  const listed = new Map((item.interaction.data[name] ?? []).map((entry) => [entry.key, entry]));
+  const listed = new Map(keys.map((entry) => [entry.key, entry]));
   const answerName = Object.keys(item.interaction.schema?.properties ?? {}).find(
     (key) => item.interaction.schema.properties[key].additionalProperties?.type === "string",
   );

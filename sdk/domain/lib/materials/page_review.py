@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 from inputs import Invalid, digest, get_input, require
-from page_layout import cell_address, first_row, page_layout, row_values
+from page_layout import cell_address, first_row, page_layout, pending_cells, row_values
 
 SETTINGS = ("DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN")
 _IMAGES = ("image/png", "image/jpeg", "image/webp")
@@ -82,12 +82,13 @@ def _expected_board(data, described):
     ui = described.get("ui") or {}
     threshold = (ui.get("result") or {}).get("threshold")
     columns = (ui.get("interaction") or {}).get("columns")
-    pending = {a for a in map(cell_address, data.get(layout["keys"]) or []) if a}
+    asked = pending_cells(data, layout)
+    pending = {a for a in map(cell_address, asked) if a}
     for answer in (data.get("prefill") or {}).values():
         if isinstance(answer, dict):
             pending.update(a for a in (cell_address({"key": k}) for k in answer) if a)
     cells = {}
-    for cell in [*(data.get("cells") or []), *(data.get(layout["keys"]) or [])]:
+    for cell in [*(data.get("cells") or []), *asked]:
         address = cell_address(cell)
         if address:
             known = cells.get(address, {})
@@ -203,7 +204,7 @@ def review_page(row, sample, described):
         {
             "review": {
                 "item": {"request_id": row["request_id"], "interaction": task, "files": inputs},
-                "keys": page_layout(described)["keys"],
+                "keys": pending_cells(task.get("data") or {}, page_layout(described)),
                 "previews": _previews(sample.get("files", []), inputs),
                 "ui": described.get("ui"),
                 "board": _expected_board(task.get("data") or {}, described),
