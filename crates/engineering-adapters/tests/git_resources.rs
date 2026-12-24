@@ -5,6 +5,10 @@ use devdesk_engineering::{ports::Git, *};
 use devdesk_engineering_adapters::{CliGit, execution_adapters};
 use serde_json::json;
 use std::{fs, path::Path, process::Command, sync::Arc};
+
+#[path = "support/git_daemon.rs"]
+mod git_daemon;
+
 fn git(path: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .args([
@@ -28,41 +32,6 @@ fn git(path: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap().trim().into()
-}
-
-struct Daemon(std::process::Child);
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-fn serve_fixture_remote(root: &Path) -> (Daemon, u16) {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let daemon = Daemon(
-        Command::new("git")
-            .args([
-                "daemon",
-                "--reuseaddr",
-                "--export-all",
-                "--listen=127.0.0.1",
-                &format!("--port={port}"),
-                &format!("--base-path={}", root.display()),
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    (daemon, port)
 }
 
 fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext, String) {
@@ -1111,7 +1080,7 @@ fn task_feature_conflict_records_frozen_changes_without_touching_refs() {
     let target = git(target_path, &["rev-parse", "HEAD"]);
     git(repo, &["push", "origin", &context.target.branch]);
     let refs_before = git(&remote, &["show-ref"]);
-    let (_daemon, port) = serve_fixture_remote(dir.path());
+    let (_daemon, port) = git_daemon::serve(dir.path());
     git(
         repo,
         &[
@@ -1817,7 +1786,7 @@ fn pr_test_merge_is_fetched_and_pinned_locally_without_remote_candidate_branches
         ],
     );
     git(&remote, &["update-ref", "refs/pull/7/merge", &merge]);
-    let (_daemon, port) = serve_fixture_remote(root.path());
+    let (_daemon, port) = git_daemon::serve(root.path());
     git(
         &repo,
         &[

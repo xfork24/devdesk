@@ -3,6 +3,9 @@ use devdesk_core::id;
 use devdesk_engineering_adapters::CliGit;
 use std::{fs, path::Path, process::Command};
 
+#[path = "support/git_daemon.rs"]
+mod git_daemon;
+
 fn git(path: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .args([
@@ -28,47 +31,23 @@ fn git(path: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().into()
 }
 
-struct Daemon(std::process::Child);
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn serve(base: &Path) -> (Daemon, u16) {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let daemon = Daemon(
-        Command::new("git")
-            .args([
-                "daemon",
-                "--reuseaddr",
-                "--export-all",
-                "--listen=127.0.0.1",
-                &format!("--port={port}"),
-                &format!("--base-path={}", base.display()),
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    (daemon, port)
-}
-
 fn commit(repo: &Path, name: &str) -> String {
     fs::write(repo.join(name), name).unwrap();
     git(repo, &["add", "."]);
     git(repo, &["commit", "-m", name]);
     git(repo, &["rev-parse", "HEAD"])
+}
+
+#[test]
+fn a_dropped_git_daemon_no_longer_listens() {
+    let directory = tempfile::tempdir().unwrap();
+    let (daemon, port) = git_daemon::serve(directory.path());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    drop(daemon);
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "git-daemon outlived its test on port {port}"
+    );
 }
 
 #[test]
@@ -86,7 +65,7 @@ fn a_merged_revision_is_contained_only_while_the_remote_head_still_has_it() {
         .join("repository");
     fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-b", "main"]);
-    let (_daemon, port) = serve(&remotes);
+    let (_daemon, port) = git_daemon::serve(&remotes);
     git(
         &repo,
         &[
