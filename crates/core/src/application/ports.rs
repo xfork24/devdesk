@@ -599,6 +599,17 @@ pub trait DomainReader: Send + Sync {
         None
     }
 
+    /// Whether the service's own records and the kind of the error prove that this request,
+    /// which `project_service` answered with `error`, left nothing behind.
+    fn project_service_refused(
+        &self,
+        _engine: &crate::Engine,
+        _request: &crate::PlatformToolRequest,
+        _error: &devdesk_domain::Error,
+    ) -> Result<bool> {
+        Ok(false)
+    }
+
     fn project_service(
         &self,
         _engine: &crate::Engine,

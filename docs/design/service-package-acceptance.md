@@ -39,7 +39,7 @@
 | R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示 |
 | R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
-| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交 |
+| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，代表文件的字段填的不是该文件的 file_id，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交。预期写成 $workbook 或 $sha256 的字段填该文件的 file_id（与 complete.files 中的相同），不填文件名 |
 | R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 研发 implementation | 从基线提交开始修改，只动 changed 列出的服务 |
 | R11 | 显示名称 | naming | 申请人指定的包名或服务名没有原样写进清单 | 研发 implementation | naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title |
 <!-- rules-delivery:end -->
@@ -87,7 +87,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S16 | 状态读写成对 | service_schema.operations、requires_rpc | 声明了平台 RPC 却没有对应的命名操作，或读取与写入指向不同的实体类型 | 接入 outline | 读取和写入各写一个操作，两者的 fixed.type_ref 取同一个值 |
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
 | S18 | 质量政策 | verification.quality_policy | 服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到 | 接入 outline，取值由业务方确认 | 向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors |
-| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 写成 {"$workbook":{"sheets":[{"name","columns","rows"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对 |
+| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 写成 {"$workbook":{"sheets":[{"name","columns","rows"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。output_schema 中该字段的说明写明它的值是文件的 file_id，文件名格式另写。首单的文件由平台按公开正例的取件摘要核对 |
 | S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一 | 接入 outline | 在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表 |
 <!-- rules-design:end -->
 

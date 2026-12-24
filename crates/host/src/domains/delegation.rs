@@ -209,28 +209,41 @@ fn withdraw_allowed(ticket: &Value, root: &str, project: &str, execution: &str) 
     Ok(true)
 }
 
-/// The issuing workflow withdraws a delegation of its own that has no result
-/// yet. It cannot withdraw another root's ticket or work already running there.
-pub(super) fn withdraw(
+/// The ticket a step asks to withdraw, and whether that is still to be done.
+fn withdrawal(
     engine: &Engine,
     request: &devdesk_core::PlatformToolRequest,
-) -> Result<Value> {
+) -> Result<(String, String, ExtensionRecord, bool)> {
     let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
     require(
         member.instance.project_id == request.project_id
             && member.instance.owner_id == request.owner_id,
         "委托撤回超出工作范围",
     )?;
-    let id = id(&request.arguments)?;
-    let reason = field(&request.arguments, "reason")?;
+    let id = id(&request.arguments)?.to_owned();
+    let reason = field(&request.arguments, "reason")?.to_owned();
     let row = ledger::item(engine, &format!("out:{id}"))?;
     let project = engine.store.project_id().unwrap_or_default();
-    if !withdraw_allowed(
+    let due = withdraw_allowed(
         &row.value,
         &member.instance.root_instance_id,
         &project,
         &request.execution_id,
-    )? {
+    )?;
+    Ok((id, reason, row, due))
+}
+
+/// The issuing workflow withdraws a delegation of its own that has no result
+/// yet. It cannot withdraw another root's ticket or work already running there.
+pub(super) fn withdraw(
+    engine: &Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> Result<Value> {
+    // Up to here nothing was written. A refusal that left the effect unknown
+    // would keep the asking step from ever ending.
+    let (id, reason, row, due) =
+        withdrawal(engine, request).map_err(devdesk_domain::Error::technical_not_applied)?;
+    if !due {
         return Ok(
             json!({"delegation_id":id,"status":row.value["status"],"revision":row.revision}),
         );

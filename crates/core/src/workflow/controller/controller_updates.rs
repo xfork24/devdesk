@@ -1,5 +1,5 @@
 //! A new Host build may handle what the last one could not. No workflow event says so, so a
-//! manager that stopped or waits at a failed step, or with every step done, is woken once for
+//! manager that stopped or waits at a failed or unresolved step, or with every step done, is woken once for
 //! each new build.
 use crate::{
     platform_facts::{one, restored},
@@ -23,6 +23,11 @@ pub fn set_host_build(build: String) {
 /// When this Host started, or `None` where nothing named it.
 pub fn host_started() -> Option<u64> {
     HOST.get().map(|(_, at)| *at)
+}
+
+/// The running program, or `None` where nothing named it.
+pub(crate) fn host_build() -> Option<&'static str> {
+    HOST.get().map(|(build, _)| build.as_str())
 }
 
 /// A manager that registers a wait has seen what this build offers.

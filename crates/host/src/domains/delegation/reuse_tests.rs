@@ -261,6 +261,53 @@ fn a_new_root_takes_over_a_finished_delivery_and_signs_it_off_itself() {
     );
 }
 
+/// A step whose call was refused must be able to end: a refused call that is
+/// recorded as "effect unknown" stays open for as long as the step exists.
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn a_refused_offer_or_withdrawal_is_known_to_have_done_nothing() {
+    let scene = scene();
+    let root = start(&scene.w, &scene.project, &scene.workflow);
+    let service = crate::domains::ProjectReader {
+        workspace: Arc::downgrade(&scene.w),
+        packages: scene.w.domain_packages().unwrap().clone(),
+        store: scene.engine.store.clone(),
+    };
+    let refused = |handler: &str, arguments: Value| {
+        let mut request = request(&scene.project, &scene.w, &root, "");
+        request.definition.qualified_name = handler.into();
+        request.arguments = arguments;
+        let error =
+            devdesk_core::ports::DomainReader::project_service(&service, &scene.engine, &request)
+                .unwrap_err();
+        let effect = error.execution_failure.map(|failure| failure.effect);
+        assert_eq!(
+            effect,
+            Some(devdesk_domain::ExecutionFailureEffect::NotApplied),
+            "{error}"
+        );
+        error.message
+    };
+    // The defect is an object, and nothing else the offer needs was written.
+    let offer = json!({"destination":"engineering","entry":crate::domains::handoff::SERVICE_ENTRY,
+        "request_key":KEY,"revision":2,"data":{"defect":{"field":"plant_area"}}});
+    let told = refused("workflow.delegation.offer", offer.clone());
+    for field in ["data.defect", "data.materials", "data.acceptance"] {
+        assert!(told.contains(field), "{told}");
+    }
+    // A complete text that repairs nothing this root ever delegated.
+    let mut unknown = offer;
+    unknown["data"] = json!({"defect":"尾字被切掉","materials":[],"acceptance":"公开用例通过"});
+    refused("workflow.delegation.offer", unknown);
+    // Another root's ticket, and one that does not exist.
+    for id in [OLD.to_owned(), "f".repeat(64)] {
+        refused(
+            "workflow.delegation.withdraw",
+            json!({"delegation_id":id,"reason":"受托方无法继续"}),
+        );
+    }
+}
+
 #[test]
 fn replaying_the_same_reuse_has_no_second_effect_and_never_asks_the_remote_again() {
     let scene = scene();

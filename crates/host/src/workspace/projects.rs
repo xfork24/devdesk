@@ -728,6 +728,8 @@ impl Workspace {
         })?;
         e.recover_tool_receipts()?;
         if mode == ProjectOpen::Reopen {
+            // First, so that a manager woken for this build finds these calls ended.
+            e.settle_refused_calls()?;
             e.wake_managers_after_update()?;
         }
         if mode == ProjectOpen::Reopen && e.store.project_metadata()?.execution_mode == "live" {

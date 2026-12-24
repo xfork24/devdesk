@@ -52,6 +52,28 @@ fn intent(args: &Value, previous: &Value, defect: &str) -> Result<Value> {
     Ok(result)
 }
 
+/// The fields the delegating agent writes itself, checked before anything is
+/// looked up. All that are missing are named in one refusal.
+fn written(data: &Value) -> Result<()> {
+    let filled = |value: &Value| value.as_str().is_some_and(|s| !s.trim().is_empty());
+    let mut missing = Vec::new();
+    if (data.get("defect").is_some() || data.get("repair_of").is_some())
+        && !filled(data.get("defect").unwrap_or(&data["repair_of"]["defect"]))
+    {
+        missing.push("修复须填写 data.defect 或 data.repair_of.defect，写成一段非空文本，说明原问题和预期。系统从已签收回报补齐 delegation_id 和 report_digest");
+    }
+    if data["materials"] != json!([]) {
+        missing
+            .push("data.materials 必须显式提供空数组 []，只允许公开合成说明，禁止转交原件和留样");
+    }
+    if !filled(&data["acceptance"]) {
+        missing.push(
+            "data.acceptance 须为非空文本，请逐项说明公开验收条件，不能转交测试清单或留验数据",
+        );
+    }
+    require(missing.is_empty(), missing.join("；"))
+}
+
 pub(in crate::domains) fn resolve(
     engine: &Engine,
     request: &PlatformToolRequest,
@@ -61,14 +83,18 @@ pub(in crate::domains) fn resolve(
     // A repair names the defect it fixes; the contract then requires a
     // service the destination package declares as a repair.
     let data = &args["data"];
-    if args["entry"] != SERVICE_ENTRY
-        || (data.get("defect").is_none() && data.get("repair_of").is_none())
-    {
+    if args["entry"] != SERVICE_ENTRY {
         return Ok(request);
     }
-    let defect = args["data"].get("defect").unwrap_or(&args["data"]["repair_of"]["defect"])
-        .as_str().filter(|s|!s.trim().is_empty()).ok_or_else(||err("invalid_params",
-        "修复须填写 data.defect 或 data.repair_of.defect，说明原问题和预期。系统从已签收回报补齐 delegation_id 和 report_digest"))?;
+    written(data)?;
+    if data.get("defect").is_none() && data.get("repair_of").is_none() {
+        return Ok(request);
+    }
+    let defect = data
+        .get("defect")
+        .unwrap_or(&data["repair_of"]["defect"])
+        .as_str()
+        .unwrap_or_default();
     let number = args["revision"]
         .as_u64()
         .filter(|n| *n > 1)
@@ -95,6 +121,23 @@ pub(in crate::domains) fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_offer_names_everything_its_author_still_has_to_write() {
+        let refused = |data: Value| written(&data).unwrap_err().message;
+        // A defect given as an object, no material list and no acceptance text.
+        let all = refused(json!({"defect":{"field":"plant_area"}}));
+        for field in ["data.defect", "data.materials", "data.acceptance"] {
+            assert!(all.contains(field), "{all}");
+        }
+        let first = refused(json!({"materials":[{"id":"sheet"}],"acceptance":"  "}));
+        assert!(first.contains("data.materials") && first.contains("data.acceptance"));
+        assert!(!first.contains("data.defect"));
+        assert!(written(&json!({"materials":[],"acceptance":"公开三用例通过"})).is_ok());
+        let repair = json!({"materials":[],"acceptance":"公开三用例通过","repair_of":{"defect":"尾字被切掉"}});
+        assert!(written(&repair).is_ok());
+    }
+
     #[test]
     fn recover_receipt_without_changing_origin_or_accepting_pending_work() {
         let report = json!({"status":"completed"});

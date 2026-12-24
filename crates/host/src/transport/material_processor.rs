@@ -7,6 +7,7 @@ use devdesk_domain::{
 };
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io::{Read, Write},
     path::PathBuf,
     process::{Command, Stdio},
@@ -589,10 +590,7 @@ pub(crate) fn workflow_process(
             "此材料能力需要支持渲染计划的工具修订",
         )?;
     }
-    input["command_id"] = json!(configuration_hash(&(
-        &request.execution_id,
-        &request.arguments
-    )));
+    input["command_id"] = json!(command_of(request));
     let issuer = (input["operation"] == "render").then(|| configuration_hash(request));
     let mut result = process_scoped(
         engine,
@@ -616,6 +614,31 @@ pub(crate) fn workflow_process(
     Ok(result)
 }
 
+const RECEIPTS: &str = "devdesk.material.process.v1";
+
+fn command_of(request: &devdesk_core::PlatformToolRequest) -> String {
+    configuration_hash(&(&request.execution_id, &request.arguments))
+}
+
+/// Whether a call that ended with an error is known to have done nothing. Recognition writes
+/// no file; what it can leave is a receipt, or a request that may be charged and is
+/// announced before it is sent. The other operations either only read or write a file.
+pub(crate) fn left_nothing(
+    engine: &Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> Result<bool> {
+    if request.arguments["operation"] != "recognize" {
+        return Ok(false);
+    }
+    let key = receipt_key(&request.project_id, &command_of(request));
+    for namespace in [RECEIPTS, ocr_policy::INTENTS] {
+        if engine.store.extension_state_get(namespace, &key)?.is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 pub(crate) fn receipt_key(project: &str, command: &str) -> String {
     configuration_hash(&(project, command))
 }
@@ -626,6 +649,34 @@ fn process_scoped(
     params: &Value,
     issuer: Option<String>,
     isolation: &str,
+) -> Result<Value> {
+    let began = Cell::new(false);
+    process_from(engine, project, params, issuer, isolation, &began).map_err(|mut error| {
+        // Refused before anything ran. An error that leaves this open would keep the
+        // calling step from ever ending.
+        if !began.get() && error.execution_failure.is_none() {
+            error.execution_failure = Some(ExecutionFailureDisposition {
+                kind: if error.code == "invalid_params" {
+                    ExecutionFailureKind::Business
+                } else {
+                    ExecutionFailureKind::Technical
+                },
+                effect: ExecutionFailureEffect::NotApplied,
+            });
+        }
+        error
+    })
+}
+
+/// `began` turns true once this command has, or may have, done something: from there on an
+/// error says itself what it left behind.
+fn process_from(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    issuer: Option<String>,
+    isolation: &str,
+    began: &Cell<bool>,
 ) -> Result<Value> {
     let id = params["command_id"]
         .as_str()
@@ -792,7 +843,7 @@ fn process_scoped(
     } else {
         None
     };
-    let namespace = "devdesk.material.process.v1";
+    let namespace = RECEIPTS;
     let replay = |prior: Value| -> Result<Value> {
         require(prior["digest"] == digest, "同一处理命令的输入不可更改")?;
         if operation == "render" {
@@ -827,6 +878,7 @@ fn process_scoped(
         Ok(prior["result"].clone())
     };
     if let Some(prior) = engine.store.extension_state_get(namespace, &key)? {
+        began.set(true);
         return replay(prior.value);
     }
     // An extension is handed the pinned references and reads what it needs through the Host;
@@ -864,13 +916,14 @@ fn process_scoped(
     }
     // Persist intent before the first potentially billable request. Unknown
     // outcomes require reconciliation, never an automatic second request.
+    began.set(true);
     let metered = context.as_ref().is_some_and(|c| c["metered"] == true);
     let _permit = if metered {
         let permit = ocr_policy::acquire(project, context.as_ref().unwrap())?;
         engine
             .store
             .extension_state_put(
-                "devdesk.ocr.intent.v1",
+                ocr_policy::INTENTS,
                 &key,
                 Some(0),
                 &json!({"digest":digest,"ocr":params["ocr"],"project":project,"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),

@@ -3,6 +3,8 @@
 use crate::runtime_callbacks::commit_journal;
 #[path = "platform_reentry.rs"]
 mod reentry;
+#[path = "platform_refusals.rs"]
+mod refusals;
 use crate::{
     concurrency::*,
     governance::{record, update_record},
@@ -772,7 +774,11 @@ impl Engine {
                 self.domain_reader
                     .as_ref()
                     .ok_or_else(|| err("domain_inactive", "项目服务未启用"))
-                    .and_then(|port| port.project_service(self, request).map(Some))
+                    .and_then(|port| {
+                        port.project_service(self, request)
+                            .map(Some)
+                            .map_err(|error| self.proven_refusal(request, error))
+                    })
             }),
             PlatformAction::DomainRead {
                 project,

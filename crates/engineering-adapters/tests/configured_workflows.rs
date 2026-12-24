@@ -37,6 +37,7 @@ mod staged_publication_contention;
 mod workspace_waits;
 
 fn engine(path: &std::path::Path) -> Engine {
+    set_host_build("tested-build".into());
     let engine = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),
         Arc::new(FileArtifacts::new(path.into())),
@@ -9705,6 +9706,252 @@ fn a_step_corrects_its_checked_draft_field_by_field_and_submits_the_result() {
     assert_eq!(body(2)["structure_valid"], true);
     assert_eq!(body(3)["value_digest"], json!(configuration_hash(&whole)));
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
+/// The turn delivered by reference and ended, but one of its other calls never
+/// got a result. Checking the original turn must read the same delivery that an
+/// undisturbed end of the step reads.
+#[test]
+fn a_reconciled_turn_delivers_the_value_its_reply_refers_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let whole = json!({"body":"The delivered report"});
+    let lint = |value: &Value| json!({"delivery_ref":"fixture-delivery-object:1","value":value});
+    let harness = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        call_arguments: Some(lint(&whole)),
+        next_lint_calls: vec![lint(&json!({"body":"Its result is lost"}))],
+        final_outputs: Some(json!({"draft":{"spec_lint_digest":configuration_hash(&whole)}})),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({"access":{"tool_refs":["builtin-tool-spec-lint:2"]},"outputs":{"draft":{"delivery_ref":"fixture-delivery-object:1"}}}),
+    );
+    let storage = Arc::new(LoseReadObservation {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(0),
+    });
+    e.store = storage.clone();
+    for _ in 0..40 {
+        drive_platform_fixture(&e, 1);
+        if harness.replies.lock().unwrap().len() == 1 {
+            storage.remaining.store(8, Ordering::SeqCst);
+            break;
+        }
+    }
+    drive_platform_fixture(&e, 40);
+    let step = instance(&e, &run["id"])["steps"][0].clone();
+    assert_eq!(step["status"], "needs_reconciliation", "{step}");
+    command(
+        &e,
+        "workflow.step.retry",
+        run["id"].as_str(),
+        json!({"execution_id":step["id"],"reason":"The turn ended with its delivery"}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 12);
+    let done = instance(&e, &run["id"]);
+    assert_eq!(done["steps"][0]["id"], step["id"]);
+    assert_eq!(done["steps"][0]["status"], "completed", "{done}");
+    let output = done["steps"][0]["outputs"]["draft"].as_str().unwrap();
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(state.configuration(output).unwrap().data["value"], whole);
+    let check = state
+        .governance
+        .iter()
+        .find(|row| row.r#type == "workflow_reconciliation")
+        .unwrap();
+    assert_eq!(check.data["host_build"], "tested-build");
+}
+
+/// Refuses every call; `proven` says whether it can also tell that it did nothing.
+struct RefusingService {
+    proven: Arc<std::sync::atomic::AtomicBool>,
+}
+impl ports::DomainReader for RefusingService {
+    fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+        unreachable!()
+    }
+    fn project_service(&self, _: &Engine, _: &PlatformToolRequest) -> Result<Value> {
+        Err(err("invalid_params", "材料引用无效"))
+    }
+    fn project_service_refused(
+        &self,
+        _: &Engine,
+        _: &PlatformToolRequest,
+        error: &devdesk_domain::Error,
+    ) -> Result<bool> {
+        assert_eq!(error.code, "invalid_params");
+        Ok(self.proven.load(Ordering::SeqCst))
+    }
+}
+
+/// An Agent mistyped an argument of a writing service, went on and delivered. The refusal
+/// must not keep the step open, and one that an earlier Host left open must end.
+#[test]
+fn a_refused_service_call_does_not_keep_the_step_from_being_accepted() {
+    for left_open in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let proven = Arc::new(std::sync::atomic::AtomicBool::new(!left_open));
+        e.domain_reader = Some(Arc::new(RefusingService {
+            proven: proven.clone(),
+        }));
+        let tool = "builtin-tool-material-process:4";
+        e.harness = Arc::new(PlatformCallingAgent {
+            call_tool: Some("devdesk_material_process".into()),
+            call_arguments: Some(json!({"operation":"render","materials":[{"name":"rows.txt"}]})),
+            final_outputs: Some(json!({"draft":{"body":"Delivered"}})),
+            ..Default::default()
+        });
+        let (role, agent) = research_agent_with_tools(&e, &[tool]);
+        let run = launch(
+            &e,
+            &role,
+            &agent,
+            json!({"harness_permission_ref":"builtin-permission-harness-full-access:2",
+                "access":{"tool_refs":[tool]},
+                "outputs":{"draft":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        );
+        drive_platform_fixture(&e, 40);
+        let call = || {
+            let state = e.store.snapshot().unwrap();
+            let row = state
+                .governance
+                .iter()
+                .find(|row| row.r#type == "platform_call")
+                .expect("the Agent called the service");
+            (
+                row.data["status"].clone(),
+                row.data["remote_effect"].clone(),
+            )
+        };
+        if left_open {
+            let step = instance(&e, &run["id"])["steps"][0].clone();
+            assert_eq!(step["status"], "needs_reconciliation", "{step}");
+            assert_eq!(call(), (json!("needs_reconciliation"), json!("unknown")));
+            command(
+                &e,
+                "workflow.step.retry",
+                run["id"].as_str(),
+                json!({"execution_id":step["id"],"reason":"The turn ended with its delivery"}),
+            )
+            .unwrap();
+            // The result came back, and the open call keeps it from being accepted.
+            let blocked = (0..12)
+                .find_map(|_| control_fixture::evaluate(&e).err())
+                .expect("acceptance is refused");
+            assert!(blocked.message.contains("尚未停止"), "{blocked}");
+            let step = instance(&e, &run["id"])["steps"][0].clone();
+            assert_eq!(step["status"], "awaiting_acceptance", "{step}");
+            // Nothing is settled while the service cannot tell.
+            e.settle_refused_calls().unwrap();
+            assert_eq!(call().0, "needs_reconciliation");
+            proven.store(true, Ordering::SeqCst);
+            e.settle_refused_calls().unwrap();
+            drive_platform_fixture(&e, 12);
+        }
+        assert_eq!(call(), (json!("failed"), json!("not_applied")));
+        let done = instance(&e, &run["id"]);
+        assert_eq!(
+            done["steps"][0]["status"], "completed",
+            "{left_open} {done}"
+        );
+        assert_eq!(done["steps"].as_array().unwrap().len(), 1);
+    }
+}
+
+/// A check that failed for good may have failed because of the program that ran it. The
+/// next build gets one more try, and only one.
+#[test]
+fn a_new_host_build_may_check_an_unresolved_step_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({"access":{"tool_refs":["builtin-tool-spec-lint:2"]},"outputs":{"draft":{"delivery_ref":"fixture-delivery-object:1"}}}),
+    );
+    let instance_id = run["id"].as_str().unwrap().to_owned();
+    let put = |key: concurrency::ResourceKey, revision: u64, value: Value| {
+        e.store
+            .commit_changes(&concurrency::PreparedChangeSet {
+                command_id: id(),
+                fingerprint: id(),
+                read_set: concurrency::ReadSet::new(vec![concurrency::ResourceVersion {
+                    resource: key.clone(),
+                    revision,
+                }])
+                .unwrap(),
+                changes: vec![concurrency::ResourceChange {
+                    resource: key,
+                    value,
+                }],
+                result: Value::Null,
+                time: 1,
+            })
+            .unwrap();
+    };
+    let state = e.store.snapshot().unwrap();
+    let mut check = state.configuration(&instance_id).unwrap().clone();
+    let execution = check.data["steps"][0]["id"].as_str().unwrap().to_owned();
+    let key =
+        concurrency::ResourceKey::new("workflow_step", json!([instance_id, execution]).to_string());
+    let selected = e
+        .store
+        .read_resources(std::slice::from_ref(&key))
+        .unwrap()
+        .remove(0);
+    let mut step = selected.value.unwrap();
+    check.id = id();
+    step["status"] = json!("needs_reconciliation");
+    step["failure"] = json!({"code":"result_unknown","message":"外部调用没有结果",
+        "kind":"unknown","effect":"unknown","source_ref":execution});
+    step["runtime_context"]["reconciliation_request_id"] = json!(check.id);
+    check.r#type = "workflow_reconciliation".into();
+    check.definition_id = execution.clone();
+    check.refs.clear();
+    check.data = json!({"instance_id":instance_id,"execution_id":execution,
+        "plan_revision_id":step["plan_revision_id"],"input_digest":step["input_digest"],
+        "contract_digest":step["contract_digest"],"resolution":"inspect","status":"unresolved",
+        "inspection_attempts":1,"host_build":"tested-build",
+        "error":{"code":"blocked","message":"规范结构检查未通过"}});
+    let recovery = || {
+        let view = e
+            .query("workflow.inspect", &json!({"id":instance_id}), 4)
+            .unwrap();
+        view["steps"][0]["recovery"].clone()
+    };
+    put(key, selected.revision, step);
+    for (revision, build, status) in [
+        (0, json!("tested-build"), "external_blocked"),
+        (1, json!("the-build-before"), "needs_manager"),
+        // Written before checks named their build.
+        (2, Value::Null, "needs_manager"),
+    ] {
+        check.revision = revision + 1;
+        check.data["host_build"] = build;
+        check.content_hash = content_digest(&check.refs, &check.data);
+        put(
+            concurrency::ResourceKey::new("governance", &check.id),
+            revision,
+            check.to_storage(),
+        );
+        let found = recovery();
+        assert_eq!(found["status"], status, "{found}");
+        assert_eq!(found["human_required"], status == "external_blocked");
+        assert_eq!(
+            found["operation"] == "workflow.step.retry",
+            status == "needs_manager"
+        );
+    }
 }
 
 #[test]

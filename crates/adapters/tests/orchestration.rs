@@ -2122,7 +2122,7 @@ fn a_manager_may_not_wait_while_only_the_end_of_the_workflow_is_left() {
 }
 
 #[test]
-fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_step_once() {
+fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_or_unresolved_step_once() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     e.domain_reader = Some(Arc::new(HeldStep(std::sync::atomic::AtomicBool::new(true))));
@@ -2193,6 +2193,19 @@ fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_step_once() {
         drive_manager_cycle(&e, true, false);
     }
     assert_eq!(updates(), 1);
+    // A step whose result is still unknown may be readable for the next build.
+    set_step(&e, &root, 0, |value| {
+        value["status"] = json!("needs_reconciliation");
+        value["failure"]["effect"] = json!("unknown");
+    });
+    e.wake_managers_for("third").unwrap();
+    for _ in 0..16 {
+        drive_manager_cycle(&e, true, false);
+        if updates() > 1 {
+            break;
+        }
+    }
+    assert_eq!(updates(), 2);
 }
 
 #[test]

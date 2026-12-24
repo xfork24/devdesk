@@ -349,8 +349,8 @@ pub(super) fn controller_ready(now: &str) -> String {
     )
 }
 
-/// Managers that stopped or wait while a step of their live workflow has failed or no step
-/// is left to move it, and that have not seen this Host build.
+/// Managers that stopped or wait while a step of their live workflow has failed, its result
+/// is still unknown or still waits to be accepted, or no step is left to move it, and that have not seen this Host build.
 pub(super) fn stuck_managers(conn: &Connection, build: &str) -> Result<Value> {
     let mut query = conn
         .prepare_cached(
@@ -368,7 +368,7 @@ pub(super) fn stuck_managers(conn: &Connection, build: &str) -> Result<Value> {
             JOIN workflow_display_steps step ON step.instance_id=member.id
             WHERE member.type='workflow_instance'
               AND json_extract(member.data,'$.root_instance_id')=root.id
-              AND json_extract(step.data,'$.status')='failed')
+              AND json_extract(step.data,'$.status') IN ('failed','needs_reconciliation','awaiting_acceptance'))
             OR NOT EXISTS(SELECT 1 FROM workflow_display_steps step WHERE step.instance_id=root.id
               AND json_extract(step.data,'$.status') NOT IN ('completed','skipped')))
         ORDER BY c.rowid",

@@ -366,6 +366,18 @@ impl Engine {
                     "reason":error.message
                 }));
             }
+            // The check that found no answer ran in another build. This one may read what
+            // that one could not, and checking again only reads. The new attempt names this
+            // build, so each build gets one.
+            if crate::controller_updates::host_build()
+                .is_some_and(|build| data["host_build"] != build)
+            {
+                return Ok(json!({
+                    "status":"needs_manager","kind":"reconciliation","human_required":false,
+                    "operation":"workflow.step.retry","attempts":attempts,"error":data["error"],
+                    "reason":"平台已更新，可以按原执行重新核对一次"
+                }));
+            }
             // A check that broke down says nothing about the Agent. What the Agent really
             // called still shows whether it may start over, and checking again only reads.
             if !transient

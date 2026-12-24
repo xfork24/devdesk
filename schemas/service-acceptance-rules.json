@@ -87,9 +87,9 @@
       "group": "delivery",
       "title": "公开用例",
       "field": "verification.cases、verification.first",
-      "reason": "正例 expected 字段不逐字相等，或反例没有失败、错误信息不含 reason 原文",
+      "reason": "正例 expected 字段不逐字相等，代表文件的字段填的不是该文件的 file_id，或反例没有失败、错误信息不含 reason 原文",
       "owner": "研发 implementation",
-      "fix": "把每条公开用例写成测试，在本地全部通过后再提交",
+      "fix": "把每条公开用例写成测试，在本地全部通过后再提交。预期写成 $workbook 或 $sha256 的字段填该文件的 file_id（与 complete.files 中的相同），不填文件名",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs（SDK 试装器）"
     },
     {
@@ -299,7 +299,7 @@
       "field": "cases[].expected.<字段>.$workbook",
       "reason": "工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整",
       "owner": "接入 outline",
-      "fix": "写成 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。首单的文件由平台按公开正例的取件摘要核对",
+      "fix": "写成 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。output_schema 中该字段的说明写明它的值是文件的 file_id，文件名格式另写。首单的文件由平台按公开正例的取件摘要核对",
       "checked_by": "release/lifecycle/signed_workbook.rs"
     },
     {

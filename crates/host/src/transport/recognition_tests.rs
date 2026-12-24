@@ -143,6 +143,86 @@ fn an_engine_that_is_down_is_technical_leaves_nothing_and_the_same_command_can_b
     assert_eq!(result["materials"].as_array().unwrap().len(), 9);
 }
 
+/// A step that made such a call must be able to end.
+#[test]
+fn a_call_refused_before_any_engine_ran_is_known_to_have_done_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let good = request(&engine, &project, 1, 1);
+    let mut misquoted = good.clone();
+    misquoted["materials"][0] = json!({"file_id":"photo-1"});
+    let mut unknown_profile = good.clone();
+    unknown_profile["ocr"] = json!({"profile":"no-such-profile"});
+    let mut no_files = good.clone();
+    no_files["materials"] = json!([]);
+    for refused in [misquoted, unknown_profile, no_files] {
+        let error = with_executor(engines(|_| unreachable!()), || {
+            process(&engine, &project, &refused)
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.execution_failure.as_ref().map(|f| f.effect),
+            Some(ExecutionFailureEffect::NotApplied),
+            "{error}"
+        );
+    }
+    // Once a command has a receipt, a refusal says nothing about what it did.
+    with_executor(engines(read), || process(&engine, &project, &good)).unwrap();
+    let mut changed = good;
+    changed["regions"][0]["key"] = json!("other");
+    let error = process(&engine, &project, &changed).unwrap_err();
+    assert!(error.execution_failure.is_none(), "{error}");
+}
+
+/// The records of the service, not the wording of an error, say whether a call that ended
+/// with one did anything.
+#[test]
+fn only_a_call_without_receipt_or_announced_charge_left_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(tmp.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, engine) = project(&workspace);
+    let tool: Value = serde_json::from_str(include_str!(
+        "../../../../kernel/core/tools/builtin-tool-material-process-v4.json"
+    ))
+    .unwrap();
+    let ask = |mut arguments: Value| {
+        arguments.as_object_mut().unwrap().remove("command_id");
+        devdesk_core::PlatformToolRequest {
+            owner_id: devdesk_core::id(),
+            instance_id: devdesk_core::id(),
+            execution_id: devdesk_core::id(),
+            project_id: project.clone(),
+            definition_ref: Some("builtin-tool-material-process:4".into()),
+            definition: serde_json::from_value(tool["data"].clone()).unwrap(),
+            arguments,
+            caller: None,
+            runtime: None,
+            permissions: None,
+        }
+    };
+    let mut misquoted = request(&engine, &project, 1, 1);
+    misquoted["materials"] = json!([{"file_id":"photo-1"}]);
+    let refused = ask(misquoted);
+    workflow_process(&engine, &refused).unwrap_err();
+    assert!(left_nothing(&engine, &refused).unwrap());
+    // The same command may already have asked a provider that charges.
+    let key = receipt_key(&project, &command_of(&refused));
+    engine
+        .store
+        .extension_state_put(ocr_policy::INTENTS, &key, Some(0), &json!({"digest":"d"}))
+        .unwrap();
+    assert!(!left_nothing(&engine, &refused).unwrap());
+
+    let served = ask(request(&engine, &project, 1, 1));
+    with_executor(engines(read), || workflow_process(&engine, &served)).unwrap();
+    assert!(!left_nothing(&engine, &served).unwrap());
+    // An operation that makes a file is not judged here.
+    assert!(!left_nothing(&engine, &ask(json!({"operation":"render"}))).unwrap());
+}
+
 #[test]
 fn a_provider_that_may_charge_keeps_an_unknown_effect() {
     let down = |sent: bool| {

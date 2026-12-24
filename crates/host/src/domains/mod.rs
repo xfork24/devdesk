@@ -265,6 +265,22 @@ impl DomainReader for ProjectReader {
         release::build_receipt_key(request)
     }
 
+    fn project_service_refused(
+        &self,
+        engine: &devdesk_core::Engine,
+        request: &devdesk_core::PlatformToolRequest,
+        error: &devdesk_domain::Error,
+    ) -> devdesk_domain::Result<bool> {
+        match request.definition.handler_id() {
+            "material.process" => crate::material_processor::left_nothing(engine, request),
+            // Both read the arguments, then write their ticket in one commit.
+            "workflow.delegation.offer" | "workflow.delegation.withdraw" => {
+                Ok(error.code == "invalid_params")
+            }
+            _ => Ok(false),
+        }
+    }
+
     fn local_computation_fingerprint(
         &self,
         request: &devdesk_core::PlatformToolRequest,
@@ -1764,7 +1780,11 @@ fn service_delegation_offer(
         if let Some(answer) = p.answer_offer(&workspace, engine, request) {
             return answer;
         }
-        resolved = p.resolve_offer(engine, &resolved)?;
+        // Resolving only reads. A refusal here must not leave a call whose effect
+        // is unknown: the step could then never end.
+        resolved = p
+            .resolve_offer(engine, &resolved)
+            .map_err(devdesk_domain::Error::technical_not_applied)?;
     }
     let request = &resolved;
     devdesk_core::workflow_delegation::offer(engine, request, |ticket| {

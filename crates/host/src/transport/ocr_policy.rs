@@ -7,6 +7,8 @@ use std::{
     sync::Mutex,
 };
 
+/// Requests that may be charged, announced before they are sent.
+pub(crate) const INTENTS: &str = "devdesk.ocr.intent.v1";
 /// The project's OCR places are all taken. Nothing was sent, so the caller may ask again.
 pub(crate) const BUSY: &str = "ocr_busy";
 
@@ -408,7 +410,7 @@ pub(super) fn resolve(
 pub(super) fn withdraw_intent(engine: &Engine, key: &str) -> Result<()> {
     engine
         .store
-        .extension_state_delete("devdesk.ocr.intent.v1", key, None)
+        .extension_state_delete(INTENTS, key, None)
         .map(|_| ())
 }
 
@@ -417,10 +419,7 @@ pub(super) fn withdraw_intent(engine: &Engine, key: &str) -> Result<()> {
 // trusts a service-supplied charge, or manufactures a material.process result.
 pub(crate) fn reconcile(engine: &Engine, project: &str, command: &str) -> Result<Option<Value>> {
     let key = configuration_hash(&(project, command));
-    let Some(record) = engine
-        .store
-        .extension_state_get("devdesk.ocr.intent.v1", &key)?
-    else {
+    let Some(record) = engine.store.extension_state_get(INTENTS, &key)? else {
         return Ok(None);
     };
     let intent = record.value;

@@ -1491,6 +1491,7 @@ impl Engine {
             "original_header_version":version(&root.header), "command":commit.command,
             "actor":commit.context.actor(), "resolution":resolution, "evidence":commit.command.payload["evidence"],
             "issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts,
+            "host_build":crate::controller_updates::host_build(),
             "retry_requested":human_retry,"retry_operator":retry_operator
         });
         let id = commit.new_record(

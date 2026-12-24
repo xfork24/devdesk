@@ -374,6 +374,9 @@ impl Engine {
                 } else {
                     let assistant = observation["assistant"].as_str().unwrap_or("");
                     let mut output = crate::agent_output::agent_output_envelope(assistant)?;
+                    // The reply may name a value this step checked instead of repeating
+                    // it, exactly as at an undisturbed end of the turn.
+                    crate::agent_output::resolve_linted_outputs(self, &next.id, &mut output.value)?;
                     crate::step_sessions::check_round_output(
                         &resources.instance,
                         &next,
