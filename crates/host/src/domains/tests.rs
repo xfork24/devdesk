@@ -579,4 +579,27 @@ fn the_services_overview_lists_internal_services_dependencies_and_bound_projects
     assert_eq!(bound["project_id"], project);
     assert_eq!(bound["title"], "交付工程");
     assert_eq!(bound["current"], true);
+    // The contract is readable without a project and names nothing internal.
+    let contract = &service("software-development.intake")["contract"];
+    assert_eq!(contract["input_schema"]["type"], "object");
+    for hidden in ["handler", "operations", "dependencies"] {
+        assert!(contract.get(hidden).is_none(), "{hidden}");
+    }
+    assert_eq!(service("software-development.intake")["preflight"], false);
+    assert_eq!(
+        service("software-development.intake")["published"],
+        json!([])
+    );
+    let ask = |params: Value| super::service_stats(&workspace, packages, &params);
+    let intake = json!({"domain":"software-development","service":"software-development.intake","version":1});
+    assert_eq!(
+        ask(intake.clone()).unwrap()["modes"]["interactive"]["completed"],
+        0
+    );
+    let mut wrong = intake.clone();
+    wrong["version"] = json!(9);
+    assert_eq!(ask(wrong).unwrap_err().code, "not_found");
+    let mut endless = intake;
+    endless["window_days"] = json!(0);
+    assert_eq!(ask(endless).unwrap_err().code, "invalid_params");
 }

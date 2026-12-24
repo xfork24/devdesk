@@ -1590,6 +1590,15 @@
       ]
     },
     {
+      "method": "query.domain.service_stats",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "query.domain.invoke",
       "access": "read",
       "scope": "explicit",

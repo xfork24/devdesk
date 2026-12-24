@@ -59,6 +59,7 @@
 | `domain.activate` / `domain.deactivate` / `domain.uninstall` | 提交 `digest`、原 `epoch` 及可选 `force`（默认 `false`）。切换与停用检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对记录允许切换）；删除活动包检查正在执行的工作流；受阻返回含项目名的 `domain_busy`。`force: true` 跳过活动检查但保留全部项目数据与修订 |
 | `domain.trust.add` / `domain.trust.list` / `domain.trust.remove` | 维护受信发布者公钥（`key_id`、`publisher`、`public_key`） |
 | `query.domain.services` / `query.domain.l1_catalog` / `query.domain.extension_targets` | 依次列出已启用领域的服务与绑定项目、Host 的 L1 扩展目录、调用方以外可扩展的已安装包 |
+| `query.domain.service_stats` | 参数 `domain`、`service`、`version`，可选 `window_days`（默认 30）。从请求事件统计该服务在本领域全部项目里的完成、失败、成功率和耗时，按静默与交互分开。耗时为受理到完成，扣除等待答复的时间，等待时间另列。已永久删除的请求不在内。仅操作员可用 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
 | `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |
 | `query.domain.sandbox` / `domain.sandbox.release` | 供 Web Core 为确定的领域页面申请和释放能力。Host 按当前包与项目作用域核对经桥接的 RPC 和项目 SSE |

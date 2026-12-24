@@ -5,7 +5,8 @@
 use super::*;
 
 /// One service of a package manifest, with the fields that decide who may
-/// reach it and what it reaches.
+/// reach it and what it reaches. `contract` is the whole declaration; the Host
+/// reduces it to what callers may read before it answers.
 pub(super) fn service_row(service: &Value) -> Value {
     json!({
         "id": service["id"],
@@ -20,6 +21,8 @@ pub(super) fn service_row(service: &Value) -> Value {
             .as_object()
             .map(|ops| ops.keys().cloned().collect::<Vec<_>>())
             .unwrap_or_default(),
+        "materials": service["materials"].as_array().cloned().unwrap_or_default(),
+        "contract": service,
     })
 }
 
@@ -69,8 +72,10 @@ impl DomainPackages {
                 "domain": id,
                 "primary": primary.as_deref() == Some(id),
                 "package": {"id": package.manifest.id, "version": package.manifest.version,
-                    "digest": package.digest, "title": package.manifest.title},
+                    "digest": package.digest, "title": package.manifest.title,
+                    "description": package.manifest.description},
                 "release": gate.map(|(release, pilot)| json!({"release": release, "pilot": pilot})),
+                "businesses": package.manifest.businesses,
                 "services": package.manifest.services.iter().map(service_row).collect::<Vec<_>>(),
                 "projects": projects,
             }));

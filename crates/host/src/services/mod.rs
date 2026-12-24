@@ -35,6 +35,8 @@ pub(crate) mod rest;
 mod rest_tests;
 mod routing;
 mod runner;
+mod stats;
+pub(crate) use stats::stats;
 mod store;
 mod throttle;
 mod watching;
@@ -250,7 +252,25 @@ fn definition(w: &Workspace, p: &Value) -> Result<(String, Value)> {
         .ok_or_else(denied)?;
     Ok((digest, def))
 }
-fn public_contract(mut def: Value) -> Value {
+/// The projects' published services, by the digest of the package they were published from.
+pub(crate) fn published(w: &Workspace) -> Result<std::collections::BTreeMap<String, Value>> {
+    Ok(Ledger::open(w)?
+        .read()
+        .entries("published")?
+        .into_iter()
+        .collect())
+}
+/// Whether outside callers of this project may use the service as package `digest` has it.
+pub(crate) fn is_published(
+    published: &std::collections::BTreeMap<String, Value>,
+    project: &str,
+    service: &Value,
+    digest: &Value,
+) -> Result<bool> {
+    let spec = json!({"project_id":project,"service":service["id"],"version":service["version"]});
+    Ok(published.get(&scope(&spec)?) == Some(digest))
+}
+pub(crate) fn public_contract(mut def: Value) -> Value {
     for field in [
         "handler",
         "materials",

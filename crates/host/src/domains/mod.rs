@@ -731,6 +731,7 @@ fn dispatch_inner(
             })
         }
         "query.domain.services" => services_overview(&workspace, packages),
+        "query.domain.service_stats" => service_stats(&workspace, packages, &params),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {
             let expected = params["expected_revision"]
@@ -1817,5 +1818,76 @@ fn services_overview(
             project["title"] = json!(title);
         }
     }
+    describe_services(workspace, &mut overview)?;
     Ok(overview)
+}
+
+/// Every service as `service.describe` shows it, whether it checks a request before
+/// it is accepted, and the projects where outside callers may use it.
+fn describe_services(workspace: &Workspace, overview: &mut Value) -> devdesk_domain::Result<()> {
+    let published = crate::services::published(workspace)?;
+    for domain in overview["domains"].as_array_mut().into_iter().flatten() {
+        let digest = domain["package"]["digest"].clone();
+        let projects: Vec<String> = domain["projects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p["project_id"].as_str().map(str::to_owned))
+            .collect();
+        for service in domain["services"].as_array_mut().into_iter().flatten() {
+            let contract = service["contract"].take();
+            service["preflight"] = json!(preflight::declared(&contract).is_some());
+            let mut open = Vec::new();
+            for project in &projects {
+                if crate::services::is_published(&published, project, service, &digest)? {
+                    open.push(project);
+                }
+            }
+            service["published"] = json!(open);
+            service["contract"] = crate::services::public_contract(contract);
+        }
+    }
+    Ok(())
+}
+
+/// The measured history of one service over the projects of its domain.
+fn service_stats(
+    workspace: &Workspace,
+    packages: &DomainPackages,
+    params: &Value,
+) -> devdesk_domain::Result<Value> {
+    const DEFAULT_WINDOW_DAYS: u64 = 30;
+    let window = match params.get("window_days") {
+        None => DEFAULT_WINDOW_DAYS,
+        Some(days) => days
+            .as_u64()
+            .filter(|days| (1..=3650).contains(days))
+            .ok_or_else(|| err("invalid_params", "window_days 必须是 1 到 3650 的整数"))?,
+    };
+    let overview = packages.services_overview()?;
+    let domain = overview["domains"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|d| d["domain"] == params["domain"])
+        .ok_or_else(|| err("not_found", "没有启用这个领域"))?;
+    let service = domain["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["id"] == params["service"] && s["version"] == params["version"])
+        .ok_or_else(|| err("not_found", "当前领域包没有声明此服务"))?;
+    let projects: Vec<String> = domain["projects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["project_id"].as_str().map(str::to_owned))
+        .collect();
+    crate::services::stats(
+        workspace,
+        &projects,
+        service["id"].as_str().unwrap_or_default(),
+        service["version"].as_u64().unwrap_or_default(),
+        window,
+    )
 }
