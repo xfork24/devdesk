@@ -267,6 +267,21 @@ class Recording(unittest.TestCase):
             found = list(record.Store(Path(home), "d", "p").operator_commands(10))
         self.assertEqual([(row["target"], row.get("by")) for row in found], [("a", None), ("d", "platform")])
 
+    def test_a_manager_that_still_plans_has_no_workflow_to_read(self):
+        class Host:
+            def __init__(self, **data):
+                self.data = {"status": "active", **data}
+
+            def call(self, method, side, **params):
+                return {"record": {"data": self.data}}
+        with tempfile.TemporaryDirectory() as home, patch.object(scenario, "RUNS", Path(home)), patch("builtins.print"):
+            run = scenario.Run("r", CASES[0], 1, "silent", "o/r", 1, 1, "c")
+            run.home.mkdir()
+            recorder = record.Recorder(run)
+            self.assertIsNone(recorder.manager(Host(planning_instance_id="p"), "software", "o", "p"))
+            self.assertEqual(recorder.manager(Host(planning_instance_id="p", root_instance_id="w"), "software", "o", "p"), "w")
+            self.assertEqual(recorder.manager(Host(), "software", "o", "w"), "w")
+
     def test_the_same_state_is_written_once(self):
         with tempfile.TemporaryDirectory() as home, patch.object(scenario, "RUNS", Path(home)), patch("builtins.print"):
             run = scenario.Run("r", CASES[0], 1, "silent", "o/r", 1, 1, "c")

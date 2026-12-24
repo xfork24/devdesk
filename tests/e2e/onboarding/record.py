@@ -136,13 +136,14 @@ class Recorder:
                         "failure": {key: failure[key] for key in ("kind", "code", "effect") if failure.get(key)},
                         "started": step.get("started"), "finished": step.get("finished"), "limited": bool(limit)})
 
-    def manager(self, client, side, owner):
+    def manager(self, client, side, owner, root=None):
+        """The workflow the manager drives: its own, or `root` unless that still names its planning."""
         found = client.call("query.orchestration", side, owner_id=owner, view="current", workspace_only=False).get("record") or {}
         data = found.get("data") or {}
         if data:
             self.write({"kind": "manager", "side": side, "id": owner, "status": data.get("status"), "epoch": data.get("epoch"),
                         "reason": str(data.get("reason") or "")[:200]})
-        return data.get("root_instance_id")
+        return data.get("root_instance_id") or (root if root != data.get("planning_instance_id") else None)
 
     def poll(self, client):
         pid = listener(self.run.port)
@@ -159,7 +160,7 @@ class Recorder:
             ticket = row["value"]
             self.write({"kind": "delegation", "id": ticket["id"], "status": ticket["status"], "revision": ticket["request"]["revision"]})
             if ticket.get("target_owner"):
-                other = self.manager(client, "software", ticket["target_owner"]) or ticket.get("target_root")
+                other = self.manager(client, "software", ticket["target_owner"], ticket.get("target_root"))
                 if other:
                     self.steps(client, "software", other)
         for side, domain in DOMAINS.items():
