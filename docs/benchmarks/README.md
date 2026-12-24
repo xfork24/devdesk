@@ -81,6 +81,6 @@ DEVDESK_CONCURRENT_BROWSERS=16 .venv/bin/python -B tests/performance/workbench_f
 
 角色讨论、流程与规范、角色与代理、基础组件、历史记录在 `2c3d1286` 之后是外层公共页面。页面脚本里它们记在「全局入口」下；2026-12-23 报告里同名的「左侧入口」和顶部标签样本测的是领域包 iframe 页面，不能直接对比。
 
-页面脚本有任何一个样本失败就以 1 退出。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
+页面脚本有任何一个样本失败就以 1 退出。RPC 响应正文在页面就绪之后才读取；`e0194091` 之前的脚本在加载途中读，冷启动数字会偏大约 160 ms，不能与现在的直接比较。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
 
 针对改版前界面的旧重放脚本已删除，需要时从 git 历史读取（提交 `bfe798b6` 仍包含它们）。页面交互用上面 `run_all.sh` 的页面场景。
