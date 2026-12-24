@@ -65,7 +65,7 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
   const initial = (await kernel.rpc("query.domain.active")).result!;
   const digest = (initial.active as { digest: string }).digest;
   const title = "在办来件项目";
-  await page.goto("/");
+  await page.goto("/?domain=intake-register");
   await page
     .locator("aside.sidebar")
     .getByRole("button", { name: "新建登记项目", exact: true })
@@ -259,7 +259,7 @@ test("卸载保留领域包，确认删除才移除，重新导入可打开原�
 
 test("来件工作台在侧栏调整和重新加载后保留所选项目", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 900 });
-  await page.goto("/");
+  await page.goto("/?domain=intake-register");
   const navigation = page.getByRole("navigation", { name: "来件登记导航" });
   const sidebar = page.locator(".sidebar");
   const start = sidebar.getByRole("button", {

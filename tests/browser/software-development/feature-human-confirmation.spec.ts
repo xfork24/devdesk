@@ -602,7 +602,9 @@ test("在功能开发展开分支并选择 Feature，在执行工作台显式启
     }
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
-  await page.goto(`/?tab=overview&project_id=${project.id}`);
+  await page.goto(
+    `/?domain=software-development&tab=overview&project_id=${project.id}`,
+  );
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeVisible();

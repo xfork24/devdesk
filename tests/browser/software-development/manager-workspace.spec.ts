@@ -39,7 +39,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
     .then((r) => r.json());
   expect(created.error, JSON.stringify(created)).toBeUndefined();
   await page.goto(
-    `/?tab=projects&project_id=${encodeURIComponent(created.result.id)}`,
+    `/?domain=software-development&tab=projects&project_id=${encodeURIComponent(created.result.id)}`,
   );
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(

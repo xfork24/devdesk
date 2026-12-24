@@ -42,6 +42,13 @@ const nativeToolByHarness: Record<string, string> = {
   "builtin-harness-zcode-managed:3": "builtin-tool-zcode-native:2",
 };
 
+// Only the repository entity's own preflight workflows use these, so the package
+// carries them but the editable directory does not list them.
+const preflightDeliveries = [
+  "software-development.repository-revision:1",
+  "software-development.test-configuration:1",
+];
+
 test("内置 Delivery 全部关联内容标准并可查看确切规范", async ({ page }) => {
   await setup(page);
   const catalog = await rpc(page, "query.configurations", {
@@ -87,8 +94,12 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
     const [identity, revision] = id.split(":");
     latest.set(identity, Math.max(latest.get(identity) ?? 0, Number(revision)));
   }
+  const current = [...latest].map(
+    ([identity, revision]) => `${identity}:${revision}`,
+  );
+  expect(current).toEqual(expect.arrayContaining(preflightDeliveries));
   expect(deliveries.map((row: any) => row.id).sort()).toEqual(
-    [...latest].map(([identity, revision]) => `${identity}:${revision}`).sort(),
+    current.filter((id) => !preflightDeliveries.includes(id)).sort(),
   );
   expect(deliveries.some((r: any) => r.name === "结构化材料")).toBe(false);
   for (const delivery of deliveries) {
@@ -121,10 +132,11 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await expect(
     page.getByRole("navigation", { name: "软件开发导航" }).getByRole("button"),
   ).toHaveText(["功能开发", "执行与交付", "项目设置"]);
-  // The other five are listed once, outside every package.
+  // The shared pages are listed once, outside every package.
   await expect(
     page.getByRole("navigation", { name: "工作台导航" }).getByRole("button"),
   ).toHaveText([
+    "领域服务",
     "角色讨论",
     "流程与规范",
     "角色与代理",
