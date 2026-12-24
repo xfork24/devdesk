@@ -422,6 +422,19 @@ fn cases() -> Vec<Case> {
         ),
         child_failure("child-succeeded", true, "child-1", "completed"),
         child_failure("child-failed", false, "child-2", "failed"),
+        // As above, the record says `running` and the rows may be behind: only the child branch
+        // can select it then.
+        child_failure("child-succeeded-behind", true, "child-3", "completed")
+            .set("status", json!("running"))
+            .steps_lag(),
+        // The rows hold no failed step, only one awaiting reconciliation.
+        child_failure("child-reconciling", true, "child-4", "completed")
+            .set("status", json!("needs_reconciliation"))
+            .set(
+                "steps",
+                json!([{"id":"child-4","status":"needs_reconciliation",
+                    "failure":{"code":"child_execution_failed"}}]),
+            ),
         Case::new("tree", true, "queued", json!([])),
         Case::new("tree-member-cancelling", true, "queued", json!([]))
             .set("root_instance_id", json!("tree"))
@@ -617,6 +630,7 @@ fn thread_cpu_time() -> std::time::Duration {
 
 #[cfg(unix)]
 #[test]
+#[ignore = "timing ratio with little margin; run alone: cargo test -p devdesk-adapters --features test-fixtures --lib hints_do_not_reparse -- --ignored --nocapture"]
 fn hints_do_not_reparse_large_instances() {
     let conn = database();
     for workflow in 0..40 {

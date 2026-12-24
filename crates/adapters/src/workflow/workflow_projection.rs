@@ -51,9 +51,10 @@ fn step_metadata(value: &Value) -> Value {
 }
 // A header's `content_hash` says which record it and the step rows describe; readers and
 // scheduling hints fall back to the record when it differs. Only a rebuild of both (`whole`)
-// takes the record's digest. A header patch keeps the header's own.
+// takes the record's digest. A header patch keeps the header's own, or an empty one when there
+// was no header, which vouches for nothing and still parses as a record.
 fn header(conn: &Connection, id: &str, whole: bool) -> Result<()> {
-    conn.execute("INSERT INTO workflow_display_headers(instance_id,record) SELECT id,json_object('id',id,'type',type,'definition_id',definition_id,'scope',json(scope),'name',name,'revision',revision,'version',version,'created_at',created_at,'supersedes',supersedes,'immutable',json(CASE immutable WHEN 1 THEN 'true' ELSE 'false' END),'refs',json(refs),'content_hash',CASE WHEN ?2 THEN content_hash ELSE (SELECT json_extract(old.record,'$.content_hash') FROM workflow_display_headers old WHERE old.instance_id=?1) END,'data',json_remove(data,'$.steps','$.inputs')) FROM governance_records WHERE id=?1 AND type='workflow_instance' ON CONFLICT(instance_id) DO UPDATE SET record=excluded.record",rusqlite::params![id,whole]).map_err(storage)?;
+    conn.execute("INSERT INTO workflow_display_headers(instance_id,record) SELECT id,json_object('id',id,'type',type,'definition_id',definition_id,'scope',json(scope),'name',name,'revision',revision,'version',version,'created_at',created_at,'supersedes',supersedes,'immutable',json(CASE immutable WHEN 1 THEN 'true' ELSE 'false' END),'refs',json(refs),'content_hash',CASE WHEN ?2 THEN content_hash ELSE coalesce((SELECT json_extract(old.record,'$.content_hash') FROM workflow_display_headers old WHERE old.instance_id=?1),'') END,'data',json_remove(data,'$.steps','$.inputs')) FROM governance_records WHERE id=?1 AND type='workflow_instance' ON CONFLICT(instance_id) DO UPDATE SET record=excluded.record",rusqlite::params![id,whole]).map_err(storage)?;
     Ok(())
 }
 fn put_step(conn: &Connection, instance: &str, execution: &str, value: &Value) -> Result<()> {

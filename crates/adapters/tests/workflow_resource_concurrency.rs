@@ -444,4 +444,15 @@ fn a_field_patch_keeps_a_current_header_current_and_a_lagging_one_lagging() {
         .unwrap();
     patch_header("missing-header", "queued");
     assert!(!current());
+    let stored: String = connection
+        .query_row(
+            "SELECT record FROM workflow_display_headers WHERE instance_id='root'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    // The status read parses the header as a record, so a header that vouches for nothing
+    // still has to hold a digest string.
+    ConfigurationRecord::from_storage(serde_json::from_str(&stored).unwrap())
+        .expect("the header patch keeps the header readable");
 }
