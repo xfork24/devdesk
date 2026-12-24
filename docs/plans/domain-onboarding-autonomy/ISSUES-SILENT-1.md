@@ -152,12 +152,13 @@
 | N33 | 岗位照平台给的调用分页读取材料，把空指针写成带引号的 `""`，平台按不存在的字段拒绝，提示也没有说中原因 | 三次拒绝，已修 `6273ca93`：带引号的空指针按读取全文处理 |
 | N34 | 验收记录里的待确认数仍按契约指定的列表计数，与页面核对的数不同（8 与 5） | 只影响显示，本轮结束后已修。`test_the_trial_counts_the_cells_to_confirm_as_the_page_finds_them` |
 | N35 | 主管接纳最后一步后没有收尾，而是登记等待，以为平台会再叫它。平台接受了这次等待，但步骤都已办结，不会再有事件，流程停在“进行中” | 阻断，已修：只剩收尾时不接受等待，直接返回收尾调用的参数。新版 Host 启动时也会叫醒停在这里的主管。`a_manager_may_not_wait_while_only_the_end_of_the_workflow_is_left` |
+| N36 | 第二轮之后跑 `service_composition.py` 发现：处理器自己违反组合规则（重放时换了参数、超出预算或期限、在 `none` 模式里转交问题）时，错误码是笼统的 `blocked`，S2 的规则把它当成平台故障，每 8 分钟重试一次，直到请求到期。静默请求遇到没有人能答的问题，会一直显示执行中 | 本轮没有遇到，已修：这些情况按处理器的拒绝处理，重试 5 次后停止并写明原因。`a_call_the_rules_forbid_is_the_handlers_refusal_and_not_a_platform_fault`、`a_step_refused_for_the_last_time_ends_the_request_with_its_reason`。脚本的三种模式在真实 Host 上通过 |
 
 ## 证据还缺什么
 
 第二轮静默实例已走完，判定见[第二轮报告](REPORT-SILENT-2.md)。仍然缺的：
 
 - 没有任何一条实例做到过全程无人干预。第二轮中途改了 5 次平台代码。
-- N21、N22、N24–N29、N31、N33、N34 只有测试证据，N23、N35 的真实证据不完整。
+- N21、N22、N24–N29、N31、N33、N34、N36 只有测试证据，N23、N35 的真实证据不完整。
 - 没有真实的额度自动恢复记录，第二轮没有遇到额度限制。
 - 这些要靠[端到端验收用例](../../../tests/e2e/onboarding/README.md)另跑全新实例来补，见 T12。

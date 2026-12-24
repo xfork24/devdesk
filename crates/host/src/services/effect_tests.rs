@@ -145,3 +145,26 @@ fn what_an_effect_started_while_its_request_is_cancelled_is_still_listed() -> Re
     assert_eq!(db.read().get("workflow_owner", &owner)?, Some(json!("r")));
     Ok(())
 }
+
+/// The last refusal of a step stops what the request started, and says why.
+#[test]
+fn a_step_refused_for_the_last_time_ends_the_request_with_its_reason() -> Result<()> {
+    for (earlier, expected) in [(4, "running"), (5, "cancelling")] {
+        let scene = scene()?;
+        let mut r = scene.request(json!({"kind":"fail","message":"日期无效"}))?;
+        r["step_errors"] = json!(earlier);
+        scene.save(&mut r)?;
+        run(&scene.app, "r", Arc::default())?;
+        let after = scene.load()?;
+        assert_eq!(after["status"], expected, "{after}");
+        let told = if expected == "running" {
+            assert!(after["wake_at"].as_u64().is_some_and(|at| at > now()));
+            &after["last_step_error"]
+        } else {
+            assert_eq!(after["cancelled_by"], "host");
+            &after["error"]
+        };
+        assert_eq!(told["message"], "日期无效", "{after}");
+    }
+    Ok(())
+}

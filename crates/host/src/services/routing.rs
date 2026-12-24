@@ -27,7 +27,7 @@ pub(super) fn route(
     live(c, e)?;
     let i = &c["interaction"].clone();
     if e["kind"] == "answer" {
-        require(
+        runner::allowed(
             i["role"] == "requester"
                 && i["allow_supervisor"] == true
                 && e["action"] == "answer"
@@ -45,11 +45,12 @@ pub(super) fn route(
         };
         return apply(tx, w, c, &a, e, true);
     }
-    require(
-        r["interaction_mode"] == "interactive"
-            && i["relay"] == true
-            && i["attachments"] != true
-            && i["quorum"].as_u64().unwrap_or(1) == 1,
+    runner::allowed(
+        r["interaction_mode"] == "interactive",
+        "本次请求的 mode 是 none，没有人答复，不能转交下级的问题",
+    )?;
+    runner::allowed(
+        i["relay"] == true && i["attachments"] != true && i["quorum"].as_u64().unwrap_or(1) == 1,
         "原待办不允许转交",
     )?;
     let mut prompt = i.clone();

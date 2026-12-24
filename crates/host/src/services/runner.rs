@@ -564,6 +564,14 @@ const PROTOCOL_CODE: &str = "domain_service_protocol";
 pub(super) fn protocol(message: String) -> Error {
     err(PROTOCOL_CODE, message)
 }
+/// A rule only the handler can keep: breaking it is its refusal, never a platform fault.
+pub(super) fn allowed(kept: bool, message: &str) -> Result<()> {
+    if kept {
+        Ok(())
+    } else {
+        Err(protocol(message.to_owned()))
+    }
+}
 
 /// The bytes of a `file` effect. A worker has no file system: binary output
 /// (a spreadsheet, an image) arrives as `content_base64`, text as `content`.
