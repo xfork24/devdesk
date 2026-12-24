@@ -543,10 +543,11 @@ export function DomainSandboxHost({
                   );
                 return;
               }
-              // Every workspace read already carries this version. On ready it
-              // lets the page see that its read is still current.
+              // On ready the page learns whether its read is still current. The
+              // per-project clocks stay here: `project_sources` covers them all.
               if (value.kind !== "stream.ready")
                 delete value.configuration_version;
+              else delete value.configuration_version?.source_epochs;
               report("message", JSON.stringify(value), event.lastEventId);
             };
             source.addEventListener("stream-deferred", () => {

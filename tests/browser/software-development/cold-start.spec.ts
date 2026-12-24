@@ -8,6 +8,11 @@ import { operationCall } from "../support/service-operation";
 
 test.use({ domainPackages: [softwarePackage] });
 
+type Result = {
+  event_cursor: number;
+  catalog_version: { global: number };
+};
+
 const domain_id = "software-development";
 const workspaceReads = [
   "query.workspace",
@@ -63,6 +68,22 @@ function countWorkspaceReads(page: Page) {
   return seen;
 }
 
+/** Holds back or edits the reply of every workspace read. */
+async function answerWorkspaceReads(
+  page: Page,
+  { delay = 0, edit }: { delay?: number; edit?: (result: Result) => void },
+) {
+  await page.route("**/rpc", async (route) => {
+    if (!workspaceReads.includes(operationCall(route.request()).method))
+      return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    edit?.(body.result);
+    await new Promise((done) => setTimeout(done, delay));
+    await route.fulfill({ response, json: body });
+  });
+}
+
 /** Opens the page and waits past the refresh that the stream's ready would schedule. */
 async function openAndSettle(page: Page, url: string, heading: string) {
   const subscribed = page.waitForResponse(
@@ -70,13 +91,18 @@ async function openAndSettle(page: Page, url: string, heading: string) {
       response.request().method() === "HEAD" &&
       response.url().includes("/events?"),
   );
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc") &&
+      workspaceReads.includes(operationCall(response.request()).method),
+  );
   await page.goto(url);
   await expect(
     page
       .frameLocator("iframe.domain-sandbox-frame")
       .getByRole("heading", { name: heading, exact: true }),
   ).toBeVisible();
-  await subscribed;
+  await Promise.all([subscribed, answered]);
   await page.waitForTimeout(2000);
 }
 
@@ -98,34 +124,45 @@ for (const target of [pages[0], pages[2]]) {
     kernel,
   }) => {
     const address = await featureAddress(kernel);
-    await page.route("**/rpc", async (route) => {
-      if (!workspaceReads.includes(operationCall(route.request()).method))
-        return route.fallback();
-      const response = await route.fetch();
-      await new Promise((done) => setTimeout(done, 800));
-      await route.fulfill({ response });
-    });
+    await answerWorkspaceReads(page, { delay: 800 });
     const reads = countWorkspaceReads(page);
     await openAndSettle(page, address(target), target.heading);
     expect(reads).toHaveLength(1);
   });
 }
 
-test("读取之后配置版本已变化时仍然重读", async ({ page, kernel }) => {
-  const address = await featureAddress(kernel);
-  await page.route("**/rpc", async (route) => {
-    if (!workspaceReads.includes(operationCall(route.request()).method))
-      return route.fallback();
-    const response = await route.fetch();
-    const body = await response.json();
-    // As if the configuration moved between this read and the subscription.
-    body.result.catalog_version.global -= 1;
-    await route.fulfill({ response, json: body });
+// Each makes the first read look older than the stream, as if a change landed between
+// that read and the subscription.
+const stale = [
+  {
+    name: "读取之后配置版本已变化时仍然重读",
+    edit: (result: Result) => {
+      result.catalog_version.global -= 1;
+    },
+  },
+  {
+    name: "读取之后又有事件时仍然重读",
+    edit: (result: Result) => {
+      result.event_cursor -= 1;
+    },
+  },
+  {
+    name: "等到的首次读取落后于事件流时仍然重读",
+    delay: 800,
+    edit: (result: Result) => {
+      result.event_cursor -= 1;
+    },
+  },
+];
+for (const { name, ...answer } of stale) {
+  test(name, async ({ page, kernel }) => {
+    const address = await featureAddress(kernel);
+    await answerWorkspaceReads(page, answer);
+    const reads = countWorkspaceReads(page);
+    await openAndSettle(page, address(pages[2]), pages[2].heading);
+    expect(reads).toHaveLength(2);
   });
-  const reads = countWorkspaceReads(page);
-  await openAndSettle(page, address(pages[2]), pages[2].heading);
-  expect(reads).toHaveLength(2);
-});
+}
 
 test("领域模块与启动握手同时请求", async ({ page, kernel }) => {
   const address = await featureAddress(kernel);

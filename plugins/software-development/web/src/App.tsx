@@ -192,6 +192,13 @@ const labels: Record<string, string> = {
   cleanup_failed: "清理失败",
 };
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+/** What tells two configuration versions apart. `project_sources` covers every
+ * project's own clock, which an isolated page's stream does not carry. */
+function configurationKey(version?: Row): string {
+  if (!version) return "";
+  const { host, global, project, project_sources } = version;
+  return JSON.stringify([host, global, project, project_sources]);
+}
 const FEATURE_ENTITY_TYPE = "software-development.feature:1";
 const TASK_ENTITY_TYPE = "software-development.task:1";
 async function readProjectEntityPages(
@@ -1087,7 +1094,7 @@ function App({
             ? eventCursor
             : undefined;
         if (d.catalog_version) {
-          configurationVersion.current = JSON.stringify(d.catalog_version);
+          configurationVersion.current = configurationKey(d.catalog_version);
           const params = initialCatalogQuery(tab, projectId || undefined);
           const key = JSON.stringify([d.catalog_version, params]);
           if (params && key !== initialCatalog.current) {
@@ -1311,9 +1318,7 @@ function App({
           page.tab === "settings" ||
           (page.tab === "discussion" && !page.featureId && !page.taskFilter)
         ) {
-          const version = value.configuration_version
-            ? JSON.stringify(value.configuration_version)
-            : "";
+          const version = configurationKey(value.configuration_version);
           const changed = version && version !== configurationVersion.current;
           if (
             !changed &&
@@ -1331,9 +1336,7 @@ function App({
           Number.isSafeInteger(value.cursor)
         ) {
           readyCursor = value.cursor;
-          readyConfiguration = value.configuration_version
-            ? JSON.stringify(value.configuration_version)
-            : "";
+          readyConfiguration = configurationKey(value.configuration_version);
         } else {
           refreshForChange = true;
         }
