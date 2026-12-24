@@ -547,7 +547,7 @@ mod tests {
         let open =
             || Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
         let harness_ref = "builtin-harness-codex-managed:2";
-        let sandbox_ref = "builtin-sandbox-docker:2";
+        let sandbox_ref = "builtin-sandbox-docker:4";
         let previous_digest = "3feccb12fca08ceb44e6bf5c812b534559f3eb17b7bc72a1b32dff462e77d3ac";
         let harness_profile = "builtin-permission-harness-read-only:2";
         let sandbox_profile = "builtin-permission-sandbox-full-access:2";
@@ -599,7 +599,7 @@ mod tests {
         let (catalog, _, _) = w
             .configuration_bundle(w.domain_packages().unwrap().active_epoch().unwrap())
             .unwrap();
-        let agent = "software-development.agent-gpt-6-2-sol-analyst:9";
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:10";
         discussion
             .import_discussion_agent_revision(&catalog, agent)
             .unwrap();

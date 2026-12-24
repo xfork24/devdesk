@@ -4,7 +4,7 @@ use super::*;
 
 const ANALYST: &str = "software-development.role-analyst:2";
 const MANAGER: &str = "software-development.role-team-manager:2";
-const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:13";
+const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:28";
 const PI: &str = "builtin-harness-pi-managed:2";
 const GLM: &str = "builtin-model-glm-5-3:1";
 

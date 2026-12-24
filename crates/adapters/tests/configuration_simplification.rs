@@ -120,7 +120,7 @@ fn explicit_profiles_replace_defaults_without_requiring_a_default_binding() {
     let state = engine.store.snapshot().unwrap();
     let before = state.governance.len();
     let selection = ExecutionPermissionSelection {
-        sandbox_ref: "builtin-sandbox-docker:2".into(),
+        sandbox_ref: "builtin-sandbox-docker:4".into(),
         harness: PermissionSelection::Profile {
             permission_revision_id: "builtin-permission-harness-read-only:2".into(),
         },
@@ -193,7 +193,7 @@ fn installation_version_and_sandbox_inputs_both_determine_composed_content() {
         .unwrap()
         .clone();
     let mut sandbox = state
-        .configuration("builtin-sandbox-docker:2")
+        .configuration("builtin-sandbox-docker:4")
         .unwrap()
         .clone();
     let original = compose_execution_recipe(&harness, &sandbox).unwrap();
@@ -226,7 +226,7 @@ fn a_sandbox_can_pin_python_packages_for_agent_tools() {
         .unwrap()
         .clone();
     let mut sandbox = state
-        .configuration("builtin-sandbox-docker:2")
+        .configuration("builtin-sandbox-docker:4")
         .unwrap()
         .clone();
     let plain = compose_execution_recipe(&harness, &sandbox).unwrap();
@@ -276,7 +276,7 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
     let directory = tempfile::tempdir().unwrap();
     let engine = engine(directory.path(), false);
     let state = engine.store.snapshot().unwrap();
-    let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
+    let sandbox = state.configuration("builtin-sandbox-docker:4").unwrap();
     for (id, expected) in [
         (
             "builtin-harness-codex-managed:2",
@@ -306,7 +306,7 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
 fn zcode_cli_recipe_locks_the_source_and_rejects_mixed_install_modes() {
     let directory = tempfile::tempdir().unwrap();
     let state = engine(directory.path(), false).store.snapshot().unwrap();
-    let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
+    let sandbox = state.configuration("builtin-sandbox-docker:4").unwrap();
     let mut harness = serde_json::from_str::<SourceDefinition>(include_str!(
         "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v3.json"
     ))
@@ -334,7 +334,7 @@ fn harness_install_options_are_typed_and_contribute_to_recipe_identity() {
     let directory = tempfile::tempdir().unwrap();
     let engine = engine(directory.path(), false);
     let state = engine.store.snapshot().unwrap();
-    let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
+    let sandbox = state.configuration("builtin-sandbox-docker:4").unwrap();
     let mut harness = state
         .configuration("builtin-harness-pi-managed:2")
         .unwrap()
@@ -567,7 +567,7 @@ fn frozen_materialization_uses_its_sandbox_after_the_project_default_changes() {
         .configuration("builtin-harness-codex-managed:2")
         .unwrap()
         .clone();
-    let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
+    let sandbox = state.configuration("builtin-sandbox-docker:4").unwrap();
     let expected = compose_execution_recipe(&harness, sandbox)
         .unwrap()
         .recipe_digest();
@@ -594,7 +594,7 @@ fn frozen_materialization_uses_its_sandbox_after_the_project_default_changes() {
         store: engine.store.as_ref(),
     };
     let result = engine
-        .materialize_harness_in_sandbox(&resources, &harness, "builtin-sandbox-docker:2")
+        .materialize_harness_in_sandbox(&resources, &harness, "builtin-sandbox-docker:4")
         .unwrap();
     assert_eq!(result.recipe_digest.as_deref(), Some(expected.as_str()));
     let state = engine.store.snapshot().unwrap();
@@ -603,5 +603,5 @@ fn frozen_materialization_uses_its_sandbox_after_the_project_default_changes() {
         .iter()
         .find(|r| r.r#type == "harness_materialization")
         .unwrap();
-    assert_eq!(receipt.data["sandbox_ref"], "builtin-sandbox-docker:2");
+    assert_eq!(receipt.data["sandbox_ref"], "builtin-sandbox-docker:4");
 }

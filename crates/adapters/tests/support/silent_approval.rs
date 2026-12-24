@@ -165,7 +165,7 @@ impl Case {
             directory.path(),
             script,
             document,
-            "software-development.agent-gpt-6-2-sol-team-manager:26",
+            "software-development.agent-gpt-6-2-sol-team-manager:28",
         );
         let judge = Arc::new(Judge::default());
         e.domain_reader = Some(judge.clone());

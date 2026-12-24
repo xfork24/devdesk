@@ -21,7 +21,7 @@ fn unowned_result_requires_acceptance_before_the_manager_can_sleep() {
     let before = runtime(&e, &root);
     let first = &before["runtime"]["steps"][0];
     assert_eq!(first["status"], "awaiting_acceptance");
-    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
     cmd(
         &e,
         "workflow.driver.select",
@@ -204,7 +204,7 @@ fn automated_delegation_does_not_wake_manager_for_ordinary_approval_or_completio
     let mut doc = document();
     doc["steps"][0]["confirmation"] = json!("human");
     let root = start(&e, doc);
-    let controller=cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap()["id"].as_str().unwrap().to_owned();
+    let controller=cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap()["id"].as_str().unwrap().to_owned();
     cmd(
         &e,
         "workflow.driver.select",
@@ -296,7 +296,7 @@ fn check_delegated_retry(reconcile: bool) {
         ..Default::default()
     });
     let root = start(&e, document());
-    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
     cmd(
         &e,
         "workflow.driver.select",

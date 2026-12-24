@@ -1,7 +1,7 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.93",
+  "version": "0.6.94",
   "requires": {
     "rpc": [
       "context.update",
@@ -431,7 +431,6 @@
     }
   ],
   "exclude": [
-    "catalog-history",
     "web",
     "build.py"
   ]

@@ -63,7 +63,7 @@ def archive(output):
         source("workflow", WORKFLOW.rsplit(":", 1)[0], 1, "Repository regression evidence check",
                {"schema_version": 6, "stages": [{"key": "verify", "name": "Repository regression"}],
                 "inputs": {"probe": {"delivery_ref": NAMESPACE + ".input:1"},
-                           "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:3",
+                           "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:4",
                                                   "provided_by": "engineering.tests/1"}},
                 "steps": [
                     tool_step("workspace", "Read real project checkout", "engineering-tool-workspace-current:2",

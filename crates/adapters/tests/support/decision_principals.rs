@@ -1811,7 +1811,7 @@ fn method_cycle(personal: bool) {
     let dir = tempfile::tempdir().unwrap();
     let global = Arc::new(devdesk_adapters::GlobalStore::open(dir.path()).unwrap());
     let role = "software-development.role-analyst:2";
-    let analyst = &json!("software-development.agent-glm-analyst:12");
+    let analyst = &json!("software-development.agent-glm-analyst:13");
     let analyst = if personal {
         let e = Engine::new(
             global.clone(),
@@ -2305,7 +2305,7 @@ fn handoff_review(unrelated: bool) {
         .unwrap();
     e.context_reader = Some(Arc::new(experience::Reader::new(dir.path().into())));
     let role = "software-development.role-team-manager:2";
-    let manager = "software-development.agent-gpt-6-2-sol-team-manager:13";
+    let manager = "software-development.agent-gpt-6-2-sol-team-manager:28";
     let proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
     let (_, _, rule) = approval_flows(&e, role);
     let (mut doc, path) = broken_handoff(&e);
@@ -2692,7 +2692,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         case["checks"] =
             json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
     }
-    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":"software-development.agent-test-method-improvement-gpt-6-2-sol-codex:2",
+    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":"software-development.agent-test-method-improvement-gpt-6-2-sol-codex:3",
         "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-test-method-improvement:1"],
         "proposal_workflow_ref":"software-development.workflow-test-method-proposal:2",
         "feedback_workflow_ref":"software-development.workflow-test-method-feedback:3",

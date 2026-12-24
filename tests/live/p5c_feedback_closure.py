@@ -32,7 +32,7 @@ def fixture(receipt):
     seal["executor"]["output_mapping"] = {"result": "/inputs"}
     workflow = source("workflow", DELIVERY.removesuffix(":1"), 1, "Local feedback closure delivery", {
         "schema_version": 6, "stages": [{"key": "verify", "name": "Seal local closure receipt"}],
-        "inputs": {"feature": {"delivery_ref": "software-development.delivery-feature-request:2"}},
+        "inputs": {"feature": {"delivery_ref": "software-development.delivery-feature-request:3"}},
         "steps": [seal],
         "outputs": {"result": {"step": "seal", "port": "result", "pointer": ""}},
     })

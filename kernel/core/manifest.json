@@ -99,8 +99,6 @@
       "harnesses/builtin-harness-pi-managed-v2.json"
     ],
     "sandbox": [
-      "sandboxes/builtin-sandbox-docker-v2.json",
-      "sandboxes/builtin-sandbox-docker-v3.json",
       "sandboxes/builtin-sandbox-docker-v4.json"
     ],
     "tool": [

@@ -223,7 +223,7 @@ def dispatch_trial(base: Path):
         "failure_code": "invalid_output",
         "proposal_workflow_ref": "@kernel",
         "feedback_workflow_ref": "@kernel",
-        "required_skill_refs": ["domain-onboarding.skill.coordinator:4"],
+        "required_skill_refs": ["domain-onboarding.skill.coordinator:24"],
         "editable_fields": {FIELD: ["/receipt", "/fallback"]},
         "evaluation": {
             "reviewer_ref": reviewer,

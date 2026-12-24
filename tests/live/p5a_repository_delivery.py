@@ -198,9 +198,9 @@ def start(args):
     current = client.rpc("query.workspace")["active_project"]
     defaults = read(DOMAIN / "catalog/defaults.json")
     bindings = {**defaults["role_agent_bindings"],
-                "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:11",
+                "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:12",
                 "software-development.role-product-project-manager:1":
-                    "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1"}
+                    "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:2"}
     saved = client.command("project.configuration.update", context["project"], current["revision"], {
         "standard_ref": f"{STANDARD}:{args.version}", "role_agent_bindings": bindings,
         "orchestration": {"mode": "agent"}, "harness_permission_ref": defaults["harness_permission_ref"],

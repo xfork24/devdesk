@@ -140,7 +140,7 @@ def start(args, *, delivery_fixture=None, role_overrides=None):
     client.open(project)
     client.wait(lambda: client.rpc("query.workspace"), lambda state: state["repository_ready"], 420)
     defaults = read(DOMAIN / "catalog/defaults.json")["role_agent_bindings"]
-    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:11",
+    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:12",
                 **(role_overrides or {})}
     owner = client.rpc("query.workspace")["active_project"]
     saved = client.command("project.configuration.update", project, owner["revision"], {

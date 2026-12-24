@@ -111,8 +111,8 @@ def check(client, archive):
         }
         inspect = "builtin-tool-workflow-delegation-inspect:1"
         for ref in (
-            "domain-onboarding.agent.role.reviewer:3",
-            "domain-onboarding.agent.role.reviewer.pi:1",
+            "domain-onboarding.agent.role.reviewer:12",
+            "domain-onboarding.agent.role.reviewer.pi:10",
         ):
             assert [t for t in agents[ref] if "delegation" in t] == [inspect]
         assert "2048" in coordinator

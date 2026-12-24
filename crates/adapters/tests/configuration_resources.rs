@@ -1571,7 +1571,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         "workflow.create",
         None,
         json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:2"}],"steps":[
-            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:5"}}}
+            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:6"}}}
         ]}}),
     )
     .unwrap();
@@ -1812,7 +1812,7 @@ fn a_new_workflow_replaces_only_saved_agent_revisions_that_cannot_run_it() {
                 "stages":[{"key":"work","name":"Work","default_role_ref":role}],
                 "steps":[{"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},
                     "required_skill_refs":skills,"task_instructions":"Write the document",
-                    "outputs":{"document":{"delivery_ref":"software-development.delivery-review:5"}}}]}}),
+                    "outputs":{"document":{"delivery_ref":"software-development.delivery-review:6"}}}]}}),
         )
         .unwrap();
         command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()

@@ -174,8 +174,8 @@ fn the_revisions_a_service_starts_are_not_part_of_its_contract() {
     .unwrap();
     let mut before = now.clone();
     before["operations"]["launch"]["fixed"] = json!({
-        "workflow_ref":"domain-onboarding.onboarding:17",
-        "standard_ref":"domain-onboarding.standard:23"});
+        "workflow_ref":"domain-onboarding.onboarding:19",
+        "standard_ref":"domain-onboarding.standard:25"});
     assert_ne!(before, now);
     assert_eq!(contract(&before), contract(&now));
     before["dependencies"].as_array_mut().unwrap().pop();

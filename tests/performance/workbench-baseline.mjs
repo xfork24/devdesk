@@ -473,7 +473,7 @@ async function referenceReady(tab, href) {
   }
 }
 
-const agent = "software-development.agent-developer-pi-glm-5-3-flash:3";
+const agent = "software-development.agent-developer-pi-glm-5-3-flash:18";
 // Some saved links were discovered before the configuration editor wrote its
 // selected revision to the URL. Pin those replay sources to the same revisions.
 const configurationSources = {
@@ -485,7 +485,7 @@ const configurationSources = {
   "角色与代理 · Agent": {
     tab: "actors",
     config_tab: "agent",
-    config_object: "software-development.agent-gpt-6-2-sol-reviewer:9",
+    config_object: "software-development.agent-gpt-6-2-sol-reviewer:11",
   },
   "角色与代理 · Capability": {
     tab: "actors",
@@ -495,7 +495,7 @@ const configurationSources = {
   "基础组件 · Skills": {
     tab: "components",
     config_tab: "skills",
-    config_object: "software-development.skill-independent-review:5",
+    config_object: "software-development.skill-independent-review:7",
   },
   "基础组件 · Harness Tools": {
     tab: "components",

@@ -751,7 +751,7 @@ mod tests {
         let target = permission_target(
             &before,
             PermissionTargetKind::Sandbox,
-            "builtin-sandbox-docker:2",
+            "builtin-sandbox-docker:4",
         )
         .unwrap();
         assert!(active_permission_binding(&before, &target).is_some());

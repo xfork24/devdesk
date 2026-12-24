@@ -223,15 +223,8 @@ const lifecycle = "domain-onboarding.lifecycle";
 // onboarding:11 type (its schema) starts the onboarding:19 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
 const unifiedFlow = "domain-onboarding.onboarding:19";
-// Older matters keep running on their frozen workflow and stay listed.
-const unifiedTypes = [
-  unifiedType,
-  "domain-onboarding.onboarding:10",
-  "domain-onboarding.onboarding:6",
-  "domain-onboarding.onboarding:5",
-  "domain-onboarding.onboarding:4",
-];
-// The workflow each type starts; older types started the workflow of their own name.
+const unifiedTypes = [unifiedType];
+// The workflow each type starts.
 const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
 // A project may keep any revision since 12, the first that is submitted as a service.
 const isServiceEntry = (workflow) => {

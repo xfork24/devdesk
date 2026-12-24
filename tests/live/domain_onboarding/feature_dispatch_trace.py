@@ -23,7 +23,7 @@ def trace(folder):
         key
         for key, v in tree.items()
         if v["runtime"]["workflow_ref"]
-        == "software-development.workflow-feature-development:21"
+        == "software-development.workflow-feature-development:28"
     ]
     feature = tree[root]["runtime"]
     steps = {s["step"]: s for s in feature["steps"]}
@@ -70,7 +70,7 @@ def trace(folder):
         if identity != root:
             assert (
                 run["workflow_ref"]
-                == "software-development.workflow-task-development:17"
+                == "software-development.workflow-task-development:23"
             )
         required = (
             {

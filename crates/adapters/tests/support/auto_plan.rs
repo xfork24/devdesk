@@ -2,7 +2,7 @@
 use super::*;
 
 const ROLE: &str = "software-development.role-team-manager:2";
-const AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:13";
+const AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:28";
 
 fn request(e: &Engine, preset: bool) -> Command {
     let project = cmd(

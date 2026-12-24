@@ -4,9 +4,9 @@ pub const DEFAULT_MODEL_ID: &str = "builtin-model-gpt-6-2-sol-high:1";
 
 pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
-pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:2";
+pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:4";
 
-pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:21";
+pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:28";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 
@@ -21,7 +21,7 @@ pub fn default_role_id(role: &str) -> String {
 }
 
 pub const DEFAULT_CAPABILITY_ID: &str =
-    "software-development.capability-developer-gpt-6-2-sol-codex:6";
+    "software-development.capability-developer-gpt-6-2-sol-codex:17";
 
 /// Defaults of the source checkout. Tests loading a frozen package must read that
 /// package's own defaults instead; its Agent revisions may legitimately differ.
@@ -49,7 +49,7 @@ pub fn detailed_selection(mut selection: serde_json::Value) -> serde_json::Value
     selection["workflow_ref"] = serde_json::json!("builtin-workflow-feature-sol-high:12");
     selection["task_workflow_ref"] = serde_json::json!("builtin-workflow-task-sol-high:11");
     selection["standard_ref"] = serde_json::json!("builtin-standard-engineering:10");
-    selection["sandbox_ref"] = serde_json::json!("builtin-sandbox-docker:2");
+    selection["sandbox_ref"] = serde_json::json!("builtin-sandbox-docker:4");
     selection["role_agent_bindings"] = serde_json::json!({});
     for role in [
         "analyst",

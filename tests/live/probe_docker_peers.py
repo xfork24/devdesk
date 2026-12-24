@@ -150,7 +150,7 @@ def main():
                     "expected_revision": binding["revision"] if binding else 0}]})
                 save(root / "permission-selection.json", selected)
                 sandbox = next(row for row in resources["targets"]
-                               if row["target"]["revision_id"] == "builtin-sandbox-docker:2")
+                               if row["target"]["revision_id"] == "builtin-sandbox-docker:4")
                 active = sandbox.get("active")
                 client.command("permission.bindings.apply", payload={"bindings": [{
                     "target": sandbox["target"], "permission_revision_id": "builtin-permission-sandbox-read-only:1",

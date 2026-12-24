@@ -18,8 +18,8 @@ ROUTES = {
     "model-review": "model_review",
 }
 MANAGERS = {
-    "software-development.agent-gpt-6-2-sol-team-manager:13",
-    "software-development.agent-team-manager-pi-glm-5-3-flash:6",
+    "software-development.agent-gpt-6-2-sol-team-manager:28",
+    "software-development.agent-team-manager-pi-glm-5-3-flash:27",
 }
 
 
@@ -71,7 +71,7 @@ def start(client, scope, service, owner, requirement):
     )
     # A managed-delivery test deployment can use another project default.
     # Pin this independent Feature only; preserve its actual agent bindings.
-    if config["workflow_ref"] != "software-development.workflow-feature-development:21":
+    if config["workflow_ref"] != "software-development.workflow-feature-development:28":
         client.call(
             "work.configuration.update",
             **scope,
@@ -79,8 +79,8 @@ def start(client, scope, service, owner, requirement):
             expected_revision=row["revision"],
             command_id="consult-config:" + owner,
             payload={
-                "workflow_ref": "software-development.workflow-feature-development:21",
-                "standard_ref": "software-development.standard-engineering-delivery:21",
+                "workflow_ref": "software-development.workflow-feature-development:28",
+                "standard_ref": "software-development.standard-engineering-delivery:28",
             },
         )
         row = client.call("query.domain.entity", **target)

@@ -472,7 +472,6 @@
         "plugins/software-development/catalog",
         "plugins/software-development/entity-types",
         "plugins/software-development/schemas",
-        "plugins/software-development/catalog-history",
         "plugins/software-development/build.py",
         "plugins/software-development/package.json",
         "plugins/software-development/services",
