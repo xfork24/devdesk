@@ -82,6 +82,8 @@ export type DelegationRequest = {
 export type DelegationReadiness = {
   /** The checks before acceptance find nothing missing. */
   ready: boolean;
+  /** Every authorization is granted, also those an attended request may get later. */
+  authorized: boolean;
 };
 
 export const DomainProvider = createContext<DomainContext | undefined>(

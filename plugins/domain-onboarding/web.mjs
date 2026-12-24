@@ -316,6 +316,8 @@ function NewMatter({
   // Nobody attends a silent request, so its developing project is authorized
   // before it is submitted. Any later change of the form is checked again.
   const [authorized, setAuthorized] = useState(false);
+  // The project whose authorizations are granted. They do not depend on the form.
+  const [granted, setGranted] = useState("");
 
   const [baseline, setBaseline] = useState(null);
   const [business, setBusiness] = useState("");
@@ -375,19 +377,22 @@ function NewMatter({
     // An older workbench has no such prompt; the Host still refuses a request
     // with gaps and names them.
     if (!authorizeDelegation) return true;
-    const { ready } = await authorizeDelegation({
+    const readiness = await authorizeDelegation({
       service: lifecycle,
       version: 1,
       input: serviceInput(repository()),
     });
+    const { ready } = readiness;
     setAuthorized(ready);
+    setGranted(readiness.authorized ? scope.project_id : "");
     return ready;
   }
   async function prepare() {
     setError("");
     setChecking(true);
     try {
-      if (!(await authorize()))
+      // Somebody attends the other requests and can still authorize later.
+      if (!(await authorize()) && approval === "silent")
         setError("受理前检查还有缺项，补齐后才能提交静默申请。");
     } catch (e) {
       setError(e.message);
@@ -767,7 +772,6 @@ function NewMatter({
     unified &&
       !draft &&
       !report &&
-      approval === "silent" &&
       authorizeDelegation &&
       h(
         "p",
@@ -780,9 +784,13 @@ function NewMatter({
         h(
           "span",
           { role: "status" },
-          authorized
-            ? "研发项目已授权，受理前检查全部通过。"
-            : "静默申请需要先选定研发项目并授权，提交时也会再检查一次。",
+          approval === "silent"
+            ? authorized
+              ? "研发项目已授权，受理前检查全部通过。"
+              : "静默申请需要先选定研发项目并授权，提交时也会再检查一次。"
+            : granted === scope.project_id
+              ? "研发项目已授权。"
+              : "建议先授权：分析阶段要做技术探索时，没有授权会停下等待。也可以先提交，到研发授权时再办。",
         ),
       ),
     expanding &&

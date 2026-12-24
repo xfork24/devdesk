@@ -126,6 +126,11 @@ export type PreflightItem = {
   action?: Action;
 };
 
+/** An authorization that is still open. A request somebody attends may get it
+ * later (`deferred`), but it can be granted before the request as well. */
+export const grantable = ({ status, action }: PreflightItem) =>
+  !!action && (status === "missing" || status === "deferred");
+
 /** What the receipt says an approval can settle, and the rest. */
 export type DelegationGaps = {
   projectId: string;
@@ -154,7 +159,7 @@ export function delegationGaps(
     const { action } = item;
     for (const project of action?.projects ?? [])
       known.set(project.id, project);
-    if (item.status !== "missing") continue;
+    if (item.status !== "missing" && !grantable(item)) continue;
     if (!action) gaps.others.push(item);
     else if (action.kind === "service.bind") {
       for (const { target_project_id, ...binding } of action.bindings) {

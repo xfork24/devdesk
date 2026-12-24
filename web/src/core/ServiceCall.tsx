@@ -39,7 +39,9 @@ export function ServiceCall({
             row.version === target.version &&
             row.preflight,
         );
-      return checked ? authorizeDelegation(target) : { ready: true };
+      return checked
+        ? authorizeDelegation(target)
+        : { ready: true, authorized: true };
     },
     [authorizeDelegation, domainId],
   );

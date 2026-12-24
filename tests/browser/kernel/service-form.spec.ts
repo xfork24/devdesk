@@ -32,7 +32,7 @@ window.show = (contract) => {
   };
   createRoot(document.getElementById("root")).render(
     <ServiceWorkbench request={request} projectId="p" service="visits.record" version={1} epoch={1} exampleOrigin="http://host"
-      authorizeDelegation={async (input) => { window.asked = input; return {ready: !!window.ready}; }} />);
+      authorizeDelegation={async (input) => { window.asked = input; return {ready: !!window.ready, authorized: !!window.authorized}; }} />);
 };`,
     },
     write: false,
@@ -303,6 +303,29 @@ test("静默审批先核对授权，有缺项时不提交，代码示例不带�
   });
   await send.click();
   expect(await sent(page)).toMatchObject({ approval_mode: "silent" });
+});
+
+test("交互审批可以在提交前授权，不授权也不拦提交", async ({ page }) => {
+  await openForm(page, { ...combined, min_files: 0 });
+  await page.getByRole("button", { name: "填入“两人巡检”" }).click();
+  const authorize = page.getByRole("button", { name: "核对并授权" });
+  await authorize.click();
+  await expect(page.getByText(/也可以先提交/)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.assign(window, { ready: true, authorized: true });
+  });
+  await authorize.click();
+  await expect(page.getByText("所需授权已办好。")).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as FormWindow).asked),
+  ).toMatchObject({ service: "visits.record", version: 1 });
+  expect(await submissions(page)).toEqual([]);
+  await page.evaluate(() => {
+    Object.assign(window, { ready: false, authorized: false });
+  });
+  await page.getByRole("button", { name: "提交", exact: true }).click();
+  await sent(page);
 });
 
 test("任何字段都能按 JSON 编辑，写错时指出并保留原文", async ({ page }) => {

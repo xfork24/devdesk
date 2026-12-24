@@ -147,6 +147,7 @@ function CallForm({
   const [filled, setFilled] = useState(0);
   const [found, setFound] = useState<Problem[]>([]);
   const [failure, setFailure] = useState("");
+  const [authorization, setAuthorization] = useState("");
   const [busy, setBusy] = useState(false);
   const uploaded = useRef(new WeakMap<File, string>());
   const attempt = useRef({ content: "", key: "" });
@@ -160,6 +161,31 @@ function CallForm({
     setFound([]);
     setFailure("");
   };
+
+  /** Lets the submitter authorize the project behind this request beforehand. */
+  async function authorize() {
+    if (!authorizeDelegation) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      const { authorized } = await authorizeDelegation({
+        service,
+        version,
+        input: input as Row,
+      });
+      setAuthorization(
+        authorized
+          ? "所需授权已办好。"
+          : (input as Row)[APPROVAL] === "silent"
+            ? "授权还没有办好，静默申请要办好才能提交。"
+            : "授权还没有办好，也可以先提交，以后再授权。",
+      );
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit() {
     const wrong = findProblems(schema, input);
@@ -313,10 +339,19 @@ function CallForm({
             value={(draft as Row | undefined)?.[APPROVAL]}
             required={false}
             label={ui.fields?.[APPROVAL]?.label ?? "审批方式"}
-            onChange={(value) =>
-              setDraft({ ...(draft as Row), [APPROVAL]: value })
-            }
+            onChange={(value) => {
+              setAuthorization("");
+              setDraft({ ...(draft as Row), [APPROVAL]: value });
+            }}
           />
+        )}
+        {approval && authorizeDelegation && (
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={authorize}>
+              核对并授权
+            </button>
+            {authorization && <span role="status">{authorization}</span>}
+          </div>
         )}
         <details>
           <summary>高级选项</summary>

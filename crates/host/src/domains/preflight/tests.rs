@@ -404,6 +404,7 @@ fn bindings_a_person_grants_later_stop_only_a_silent_request() {
     let (passed, attended) = check(&json!({}), "attended");
     assert_eq!(attended["status"], "deferred", "{attended}");
     assert!(attended["when"].as_str().unwrap().contains("研发授权"));
+    assert!(attended["when"].as_str().unwrap().contains("提交前"));
     assert_eq!(passed, true);
     let (passed, silent) = check(&json!({"approval_mode":"silent"}), "silent");
     assert_eq!(silent["status"], "missing", "{silent}");

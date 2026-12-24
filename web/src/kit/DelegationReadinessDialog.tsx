@@ -7,22 +7,25 @@ import {
   useState,
 } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
-import type { DelegationRequest } from "../sdk/context";
+import type { DelegationReadiness, DelegationRequest } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import type { Request } from "../sdk/rpc-types";
 import {
   authorizationNeeded,
   authorizeDelegation,
   delegationGaps,
+  grantable,
   planFor,
   type PreflightItem,
 } from "./delegation-authorization";
 
 type Receipt = { passed: boolean; items: PreflightItem[] };
 
-/** Shows what the Host still misses for a request nobody will attend, and lets
- * the submitter choose the developing project and authorize it once. It belongs
- * to the main workbench: a domain page may ask for it but never answers it. */
+/** Shows what the Host still misses for a request, and lets the submitter choose
+ * the developing project and authorize it once. A request nobody will attend
+ * needs that before it is submitted; for the others it only saves a stop later.
+ * It belongs to the main workbench: a domain page may ask for it but never
+ * answers it. */
 export function DelegationReadinessDialog({
   request,
   projectId,
@@ -36,7 +39,7 @@ export function DelegationReadinessDialog({
   domainId: string;
   epoch: number;
   target: DelegationRequest;
-  close: (ready: boolean) => void;
+  close: (readiness: DelegationReadiness) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [receipt, setReceipt] = useState<Receipt>();
@@ -84,6 +87,14 @@ export function DelegationReadinessDialog({
     [projectId, receipt],
   );
   const needed = authorizationNeeded(gaps);
+  const silent = target.input.approval_mode === "silent";
+  const title = silent ? "静默申请的研发授权" : "研发授权";
+  const settled = receipt?.passed === true && !needed;
+  const finish = () =>
+    close({
+      ready: receipt?.passed === true,
+      authorized: receipt !== undefined && !needed,
+    });
   const only = gaps.candidates.length === 1 ? gaps.candidates[0].id : "";
   const destination = gaps.fixed || choice || only;
   const authorize = () =>
@@ -95,27 +106,28 @@ export function DelegationReadinessDialog({
   return (
     <dialog
       ref={dialog}
-      aria-label="静默申请的研发授权"
+      aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) close(receipt?.passed === true);
+        if (!busy) finish();
       }}
     >
-      <h3>静默申请的研发授权</h3>
+      <h3>{title}</h3>
       <p className="muted">
-        静默申请没有人在流程中补授权，提交前由你选定研发项目并一次授权。授权只用于本项目，可以在项目设置中撤销。
+        {silent
+          ? "静默申请没有人在流程中补授权，提交前由你选定研发项目并一次授权。"
+          : "现在选定研发项目并一次授权，流程用到这些服务时就不用停下等待。也可以先提交，以后再授权。"}
+        授权只用于本项目，可以在项目设置中撤销。
       </p>
-      {receipt?.passed ? <p role="status">受理前检查全部通过。</p> : null}
+      {settled ? <p role="status">受理前检查全部通过。</p> : null}
       {needed ? (
         <section aria-label="需要授权">
           <ul>
-            {receipt?.items
-              .filter((item) => item.status === "missing" && item.action)
-              .map((item) => (
-                <li key={`${item.id}:${item.detail}`}>
-                  {displayText(`${item.title}：${item.detail}`)}
-                </li>
-              ))}
+            {receipt?.items.filter(grantable).map((item) => (
+              <li key={`${item.id}:${item.detail}`}>
+                {displayText(`${item.title}：${item.detail}`)}
+              </li>
+            ))}
           </ul>
           {gaps.candidates.length ? (
             <label>
@@ -170,17 +182,13 @@ export function DelegationReadinessDialog({
             授权并重新检查
           </ActionButton>
         ) : null}
-        {receipt?.passed ? null : (
+        {settled ? null : (
           <button type="button" disabled={busy} onClick={() => run(check)}>
             重新检查
           </button>
         )}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => close(receipt?.passed === true)}
-        >
-          {receipt?.passed ? "完成" : "关闭"}
+        <button type="button" disabled={busy} onClick={finish}>
+          {settled ? "完成" : "关闭"}
         </button>
       </div>
     </dialog>

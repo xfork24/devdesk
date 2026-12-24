@@ -21,12 +21,15 @@ export function useDelegationReadiness(
 ) {
   const [prompt, setPrompt] = useState<Prompt>();
   const open = useRef<Prompt>(undefined);
-  const settle = useCallback((ready: boolean) => {
-    open.current?.finish({ ready });
+  const settle = useCallback((readiness: DelegationReadiness) => {
+    open.current?.finish(readiness);
     open.current = undefined;
     setPrompt(undefined);
   }, []);
-  useEffect(() => () => settle(false), [settle, projectId]);
+  useEffect(
+    () => () => settle({ ready: false, authorized: false }),
+    [settle, projectId],
+  );
   const authorizeDelegation = useCallback(
     (target: DelegationRequest) =>
       new Promise<DelegationReadiness>((finish, refuse) => {
