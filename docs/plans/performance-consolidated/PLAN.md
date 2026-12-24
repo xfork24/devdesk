@@ -227,7 +227,7 @@ assert_eq!(store.configuration_snapshot().unwrap().revision, before);
 **Files:**
 - Modify: `tests/performance/workbench-navigation.mjs`、`tests/performance/workbench_fixture.py`、`tests/performance/workbench_release.py`
 - Modify: `tests/README.md:108-110`、`docs/benchmarks/README.md`
-- Delete（需维护者确认）：`tests/performance/` 下的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py`、`workbench.py`、`workbench_slo.py`、`export_baseline.py`
+- Delete（2026-12-24 经维护者确认后已删除，连同 `workbench_reset_recovery.py`）：`tests/performance/` 下的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py`、`workbench.py`、`workbench_slo.py`、`export_baseline.py`
 
 - [ ] **Step 1:** 夹具补一份有材料、执行记录和角色经验的已完成流程。
 - [ ] **Step 2:** 加五个场景，每个都核对目标身份：角色经验筛选、角色经验展开快照、打开 Agent 讨论、切换执行轮次、项目级材料深链。

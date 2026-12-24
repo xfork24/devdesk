@@ -130,7 +130,7 @@ def snapshot(root, *, check=False, repair=False):
         assert not (dest / "execution/sessions").exists()
         assert not (dest / "repository/objects/info/alternates").exists()
         assert not (dest / "repository/.git").exists()
-    # As in tests/performance/workbench_release.py, the detached backup's
+    # The domain registry records absolute storage roots, so the detached backup's
     # storage pointer must be rebased BEFORE opening it. The public configure
     # operation affects future projects only. No workflow table is updated.
     registry = target / "core/domain-packages.sqlite3"

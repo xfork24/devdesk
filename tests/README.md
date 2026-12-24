@@ -113,7 +113,7 @@ env DEVDESK_BROWSER_SAMPLES=10 DEVDESK_COLD_SAMPLES=5 .venv/bin/python -B tests/
   --output target/perf/navigation --history 20 --browser
 ```
 
-旧的历史重放链路针对改版前的界面和接口，已经跑不通，不要用它验收：`workbench_release.py` 的重放入口与 `workbench_slo.py`、`export_baseline.py`、`workbench-baseline.mjs`，以及 `seed_workbench.py`、`workbench.py`、`workbench-browser.mjs`。`workbench_release.py` 里的 `Client`、`start`、`stop` 等仍被其他脚本使用。`workbench_reset_recovery.py`（在全局提交和首个目标应用后中止进程，校验重启后的重放回执）依赖 `workbench.py` 和历史检查点夹具，目前没有验证过能否运行。历史记录见[工作台存储验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)和[交互时延验收记录](../docs/plans/workbench-latency-slo/VALIDATION.md)。
+针对改版前界面和接口的历史重放脚本，以及依赖它们的重置恢复探针 `workbench_reset_recovery.py`，已于 2026-12-24 删除，需要时从 git 历史读取（提交 `bfe798b6` 仍包含它们）。重置过程中强制退出 Host 的恢复目前没有脚本覆盖。当时的记录见[工作台存储验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)和[交互时延验收记录](../docs/plans/workbench-latency-slo/VALIDATION.md)。
 
 ## 单 Host 并发验收设计
 
