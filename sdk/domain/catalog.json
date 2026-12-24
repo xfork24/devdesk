@@ -1813,6 +1813,13 @@
         "precondition": "active_domain_digest_and_contribution",
         "scope": "explicit"
       },
+      "query.domain.service_stats": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
       "query.domain.services": {
         "access": "read",
         "extension": null,
@@ -3612,6 +3619,7 @@
     "query.domain.l1_catalog",
     "query.domain.preflight",
     "query.domain.sandbox",
+    "query.domain.service_stats",
     "query.domain.services",
     "query.domain.storage",
     "query.domain.workflow",
