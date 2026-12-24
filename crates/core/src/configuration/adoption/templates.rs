@@ -150,9 +150,12 @@ pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
     Ok(())
 }
 
-/// A newer kernel names tools and skills that a data set initialised earlier does
-/// not hold, and packages refer to them by exact revision. Publish the missing
-/// ones. Kinds that a "latest revision" default resolves stay with template reset.
+/// A newer kernel names tools, skills and sandboxes that a data set initialised
+/// earlier does not hold, and packages refer to them by exact revision: a test tool
+/// pins the sandbox it runs in. Publish the missing ones. A package default that
+/// follows the latest sandbox then selects the new one; saved project choices keep
+/// theirs. The other kinds a "latest revision" default resolves, such as models and
+/// harnesses, stay with template reset.
 pub(crate) fn publish_missing_kernel_contracts(s: &mut ProjectState) -> Result<()> {
     let generation = template_catalog_generation(s);
     let factory = bundle()?;
@@ -162,7 +165,7 @@ pub(crate) fn publish_missing_kernel_contracts(s: &mut ProjectState) -> Result<(
         .map(|record| record.id.clone())
         .collect();
     for source in factory.entries.iter().filter(|source| {
-        matches!(source.r#type.as_str(), "tool" | "skill")
+        matches!(source.r#type.as_str(), "tool" | "skill" | "sandbox")
             && !factory.archived_sources.contains(&source.id)
             && !held.contains(&source.id)
     }) {

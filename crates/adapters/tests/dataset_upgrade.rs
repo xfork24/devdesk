@@ -1,19 +1,26 @@
 //! A data set initialised by an older kernel is opened by a newer one.
-use devdesk_adapters::{FileArtifacts, GlobalStore, noop_execution_adapters};
-use devdesk_core::{CatalogStore, Engine};
+use devdesk_adapters::{
+    FileArtifacts, GlobalStore, noop_execution_adapters, permission_profiles::permission_contract,
+};
+use devdesk_core::{CatalogStore, Engine, resolve_configuration_defaults};
+use devdesk_domain::{PermissionTargetKind, active_permission_binding, permission_target};
 use std::{path::Path, sync::Arc};
 
 const TOOL: &str = "builtin-tool-workflow-decision-accept:1";
+const SANDBOX: &str = "builtin-sandbox-docker:4";
+const OLDER_SANDBOX: &str = "builtin-sandbox-docker:3";
 
 fn open(root: &Path) -> Arc<GlobalStore> {
     let global = Arc::new(GlobalStore::open(root).unwrap());
-    Engine::new(
+    let engine = Engine::new(
         global.clone(),
         Arc::new(FileArtifacts::new(root.into())),
         noop_execution_adapters(root).unwrap(),
-    )
-    .bootstrap()
-    .unwrap();
+    );
+    engine.bootstrap().unwrap();
+    engine
+        .ensure_default_permissions(&permission_contract)
+        .unwrap();
     global
 }
 
@@ -54,4 +61,48 @@ fn opening_an_older_data_set_publishes_kernel_tools_added_since() {
 
     assert!(upgraded.state.configuration(TOOL).is_ok());
     assert_eq!(upgraded.state.governance.len(), count);
+}
+
+/// Leave the data set as a kernel whose newest sandbox was the previous revision wrote it.
+fn age_sandbox(root: &Path) {
+    let db = rusqlite::Connection::open(root.join("global.sqlite3")).unwrap();
+    db.execute_batch(
+        "DROP TRIGGER IF EXISTS governance_no_delete;
+         DROP TRIGGER IF EXISTS governance_identity_update;
+         DROP TRIGGER IF EXISTS governance_immutable_update;
+         DELETE FROM governance_records WHERE type IN ('permission_binding','permission_assignment');",
+    )
+    .unwrap();
+    let aged = db
+        .execute(
+            "UPDATE source_definitions SET revision=3 WHERE reference=?1",
+            [SANDBOX],
+        )
+        .unwrap();
+    assert_eq!(aged, 1, "the fixture must age the stored source");
+    db.execute(
+        "UPDATE governance_records SET definition_id=replace(definition_id,?1,?2), data=replace(data,?1,?2)
+         WHERE type IN ('template_catalog_member','template_catalog_state')",
+        [SANDBOX, OLDER_SANDBOX],
+    )
+    .unwrap();
+}
+
+/// Engineering tools and package defaults name the sandbox by exact revision, and a
+/// project resolves the permissions of that revision before it shows its settings.
+#[test]
+fn opening_an_older_data_set_publishes_the_sandbox_packages_name() {
+    let root = tempfile::tempdir().unwrap();
+    drop(open(root.path()));
+    age_sandbox(root.path());
+
+    let upgraded = open(root.path()).configuration_snapshot().unwrap();
+    let state = upgraded.state.as_ref();
+
+    assert!(state.configuration(OLDER_SANDBOX).is_ok(), "history stays");
+    let target = permission_target(state, PermissionTargetKind::Sandbox, SANDBOX).unwrap();
+    assert!(active_permission_binding(state, &target).is_some());
+    let defaults =
+        resolve_configuration_defaults(state, &serde_json::json!({"sandbox_ref": SANDBOX}), None);
+    assert_eq!(defaults["sandbox_ref"], SANDBOX);
 }

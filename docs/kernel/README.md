@@ -41,6 +41,7 @@ flowchart LR
    - `TEMPLATE_FILES` 供 `factory_bundle::initialize()` 使用，通过 `OnceLock` 保证只安装一次，同时注册驱动能力表（`install_driver_capabilities`）并写入内置配置包（`install_configuration_bundle`）。
    - `ENGINEERING_FILES` 由 `configuration_bundle()` 惰性解码，随 `devdesk_engineering::register()` 注册。领域包装载时按 `requires.extensions` 与处理器归属筛选并并入可见源目录。 [注册入口](../../crates/engineering/src/lib.rs#L1224) · [领域包源装配](../../crates/adapters/src/domain_packages/package.rs#L886)
 4. **出厂默认快捷读取**：`factory_bundle.rs` 同时提供 `packaged_harness()`、`packaged_runtime()` 与 `packaged_permission_presets()`，使 Host 在尚未初始化项目数据集之前也能直接读取内置 Harness、默认执行配方和权限预设。通用工作区扩展的工具源由 `CoreWorkspaceExtension::configuration_bundle()` 提供，随通用适配器注册。 [内核配置读取](../../crates/adapters/src/configuration/factory_bundle.rs) · [通用工作区工具源](../../crates/adapters/src/extensions/core_workspace.rs#L234)
+5. **旧数据集补发**：数据集的目录只在首次初始化时写入一次。之后每次打开，`Engine::bootstrap()` 会补发当前内核新增、而数据集缺少的工具、技能与 Sandbox 修订，因为领域包和 L1 工具按确切修订引用它们。跟随“最新修订”的默认 Sandbox 会随之指向新修订，项目已保存的选择不变。模型、Harness 等其他类型仍通过模板更新或重置进入数据集。 [补发实现](../../crates/core/src/configuration/adoption/templates.rs)
 
 ## 3. 校验与维护命令
 
