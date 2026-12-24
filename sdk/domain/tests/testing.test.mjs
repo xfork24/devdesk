@@ -58,6 +58,9 @@ test("测试夹具按两步文件协议逐步运行并校验 effect", async () =
   assert.match(effectProblems(ask, { modes: ["interactive"] }, "interactive").join(), /schema/);
   assert.deepEqual(effectProblems(ask, asking, "interactive"), []);
   assert.deepEqual(effectProblems({ ...ask, schema: {} }, { modes: ["interactive"] }, "interactive"), []);
+  const page = { ...asking, ui: { interaction: { view: "records", cells: "cells" } } };
+  assert.match(effectProblems({ ...ask, data: { keys: [{ key: "0:no" }], cells: [{ row: 0, field: "no" }] } }, page, "interactive").join(), /data\.cells 是待确认格列表/);
+  assert.deepEqual(effectProblems({ ...ask, data: { cells: [{ key: "0:no", current: "A" }] } }, page, "interactive"), []);
   assert.match(effectProblems({ ...ask, role: "somebody", schema: {} }, asking, "interactive").join(), /role/);
   assert.match(effectProblems({ kind: "material", operation: "recognize" }, { materials: [] }).join(), /没有授权材料操作/);
 });

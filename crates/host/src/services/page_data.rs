@@ -72,6 +72,19 @@ pub(super) fn check_prompt(contract: &Value, data: &Value) -> Result<()> {
     let pending = contract["ui"]["interaction"]["cells"]
         .as_str()
         .unwrap_or("keys");
+    // The page lets a person change exactly the cells of this list, by their key.
+    if contract["ui"]["interaction"]["view"] == "records"
+        && let Some(at) = data[pending]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .position(|cell| !cell["key"].is_string())
+    {
+        return Err(runner::protocol(format!(
+            "契约 ui.interaction.cells 指定 data.{pending} 是待确认格列表，页面只允许修改其中的格，每项须有 key（\"行号:字段\"）和 current。第 {} 项没有 key。只把待确认的格放进 data.{pending}",
+            at + 1
+        )));
+    }
     // A cell without a region is shown without a frame.
     let drawn = |name: &str| -> Vec<Value> {
         data[name]
@@ -158,6 +171,21 @@ mod tests {
         assert!(check_prompt(&json!({}), &json!({"keys":[{"key":"1:no","box":pixels}]})).is_err());
         assert!(check_prompt(&json!({}), &json!({"keys":[{"key":"1:no","box":null},"x"]})).is_ok());
         Ok(())
+    }
+
+    /// The second silent run: every cell was in the list the contract keeps for the cells to
+    /// confirm, so the page let a person change none.
+    #[test]
+    fn the_cells_to_confirm_are_the_list_the_contract_names() {
+        let named = |view: &str| json!({"ui":{"interaction":{"view":view,"cells":"cells"}}});
+        let all = json!({"cells":[{"key":"0:no","current":"A"},{"row":0,"field":"at"}],
+            "keys":[{"key":"0:no","current":"A"}]});
+        let refused = check_prompt(&named("records"), &all).unwrap_err();
+        assert!(refused.message.contains("data.cells"), "{refused}");
+        assert!(refused.message.contains("第 2 项"), "{refused}");
+        assert!(check_prompt(&named("form"), &all).is_ok());
+        let pending = json!({"cells":[{"key":"0:no","current":"A"}]});
+        assert!(check_prompt(&named("records"), &pending).is_ok());
     }
 
     #[test]
