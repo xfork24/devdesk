@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 import page_review
 from inputs import Invalid, digest
-from service_trial import run_services
+from service_trial import ServiceClient, run_services
 
 
 def browser():
@@ -51,6 +51,15 @@ def cell(key, file, confidence, **extra):
 
 
 class NotConfigured(unittest.TestCase):
+    def test_the_trial_counts_the_cells_to_confirm_as_the_page_finds_them(self):
+        described = {"ui": {"interaction": {"cells": "cells"}}}
+        data = {"rows": [{"a": "1", "b": "2"}], "cells": [{"row": 0, "field": "a"}, {"row": 0, "field": "b"}],
+                "keys": [{"key": "1:b", "current": "2"}]}
+        row = {"interaction": {"interaction_id": "i", "role": "requester", "data": data}}
+        seen = ServiceClient.observe(Mock(), row, {"expected": {"rows": data["rows"]}}, described,
+                                     {"action": "confirm", "answer": {"values": {}}}, False)
+        self.assertEqual((seen["cells"], seen["pending"]), (2, 1))
+
     def test_page_evidence_without_a_browser_is_not_verified_and_never_passed(self):
         service = {"id": "visits.read", "version": 1}
         business = {"id": "read", "services": [service]}
