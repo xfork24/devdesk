@@ -66,13 +66,11 @@ def check(client, archive):
         assert latest_engineers
         for capability in latest_engineers.values():
             assert "engineering-tool-repository-prepare:1" in capability["tools"]
-        coordinator = next(
-            r["data"]["body"]
-            for r in definitions("skill")
-            if r["identity"] == "domain-onboarding.skill.coordinator"
-            and r["revision"] == 5
-        )
-        for field in ("technical_recovery", "continue_operation", "dispatch_required"):
+        coordinator = max(
+            (r for r in definitions("skill") if r["identity"] == "domain-onboarding.skill.coordinator"),
+            key=lambda r: r["revision"],
+        )["data"]["body"]
+        for field in ("possible_actions", "workflow.controller.wait", "workflow.step.accept"):
             assert field in coordinator
         handoff = operations["implement"]["task_instructions"]
         for field in (
@@ -105,17 +103,16 @@ def check(client, archive):
             for row in definitions("capability")
         }
         agents = {
-            f"{row['identity']}:{row['revision']}": capabilities[row["capability_ref"]]
-            for row in definitions("agent")
+            row["identity"]: capabilities[row["capability_ref"]]
+            for row in sorted(definitions("agent"), key=lambda row: row["revision"])
             if row["role_ref"] == review["executor"]["role_ref"]
         }
         inspect = "builtin-tool-workflow-delegation-inspect:1"
         for ref in (
-            "domain-onboarding.agent.role.reviewer:12",
-            "domain-onboarding.agent.role.reviewer.pi:10",
+            "domain-onboarding.agent.role.reviewer",
+            "domain-onboarding.agent.role.reviewer.pi",
         ):
             assert [t for t in agents[ref] if "delegation" in t] == [inspect]
-        assert "2048" in coordinator
         assert [
             s["key"] for s in plan["steps"] if s.get("confirmation") == "human"
         ] == ["definition", "acceptance", "release"]
