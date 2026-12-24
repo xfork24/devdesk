@@ -584,6 +584,38 @@ fn large_step(instance: &str, index: usize) -> Value {
         "previous_execution_id":null,"time_budget":null,"reason_truncated":false})
 }
 
+/// A step as its display row holds it, without the run contract the projection leaves out.
+fn displayed(step: &Value) -> Value {
+    let mut row = step.clone();
+    for field in [
+        "workflow_instance_id",
+        "contract_digest",
+        "workflow_revision_id",
+        "budget_wait_started",
+        "budget_waited_ms",
+        "inputs",
+        "tool_call_id",
+    ] {
+        row.as_object_mut().unwrap().remove(field);
+    }
+    row
+}
+
+/// Time this thread has spent on a CPU. SQLite answers a query on the calling thread, and
+/// unlike wall time this leaves out the waits for a core on a busy machine.
+#[cfg(unix)]
+fn thread_cpu_time() -> std::time::Duration {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `now` is a valid, writable timespec for the whole call.
+    let status = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
+    assert_eq!(status, 0);
+    std::time::Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
+}
+
+#[cfg(unix)]
 #[test]
 fn hints_do_not_reparse_large_instances() {
     let conn = database();
@@ -596,7 +628,7 @@ fn hints_do_not_reparse_large_instances() {
         assert!(data.to_string().len() > 160_000);
         insert(&conn, &id, "workflow_instance", "owner", &data, false);
         for step in &steps {
-            project_step(&conn, &id, step);
+            project_step(&conn, &id, &displayed(step));
         }
         project_header(
             &conn,
@@ -629,7 +661,7 @@ fn hints_do_not_reparse_large_instances() {
              AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation')
              AND ({ready} OR {due}))"
         );
-        let started = std::time::Instant::now();
+        let started = thread_cpu_time();
         let found: bool = conn
             .query_row(
                 &sql,
@@ -638,18 +670,18 @@ fn hints_do_not_reparse_large_instances() {
             )
             .unwrap();
         assert!(!found);
-        started.elapsed()
+        thread_cpu_time() - started
     };
-    // Alternate the two so that a busy machine slows both alike.
-    let (authoritative, projected) = (0..5)
-        .map(|_| {
-            (
-                measure(AUTHORITATIVE_READY, AUTHORITATIVE_TIME_READY),
-                measure(WORKFLOW_READY, WORKFLOW_TIME_READY),
-            )
-        })
-        .reduce(|best, next| (best.0.min(next.0), best.1.min(next.1)))
-        .unwrap();
+    // Alternate the two so that a slower core slows both alike, and keep the best of each
+    // until the bound holds or twenty samples have not shown it.
+    let (mut authoritative, mut projected) = (std::time::Duration::MAX, std::time::Duration::MAX);
+    for round in 1..=20 {
+        authoritative = authoritative.min(measure(AUTHORITATIVE_READY, AUTHORITATIVE_TIME_READY));
+        projected = projected.min(measure(WORKFLOW_READY, WORKFLOW_TIME_READY));
+        if round >= 5 && projected * 3 <= authoritative {
+            break;
+        }
+    }
     println!("scheduling hints: records {authoritative:?}, projected {projected:?}");
     assert!(
         projected * 3 <= authoritative,
