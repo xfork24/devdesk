@@ -4,7 +4,9 @@ use super::*;
 
 const ANALYST: &str = "software-development.role-analyst:2";
 const MANAGER: &str = "software-development.role-team-manager:2";
-const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:28";
+fn manager_agent() -> &'static str {
+    crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
+}
 const PI: &str = "builtin-harness-pi-managed:2";
 const GLM: &str = "builtin-model-glm-5-3:1";
 
@@ -21,7 +23,7 @@ fn open_manager(e: &Engine, root: &str) -> Id {
         e,
         "orchestration.open",
         Some(root),
-        json!({"role_ref":MANAGER,"agent_ref":MANAGER_AGENT}),
+        json!({"role_ref":MANAGER,"agent_ref":manager_agent()}),
     )
     .unwrap();
     opened["id"].as_str().unwrap().into()
@@ -51,7 +53,7 @@ fn save(e: &Engine, roles: &[&str]) -> Id {
 fn save_with(e: &Engine, roles: &[&str], extra: Value) -> Id {
     let project = e.store.snapshot().unwrap().projects[0].id.clone();
     let mut defaults = e.configuration_defaults(Some(&project)).unwrap();
-    defaults["role_agent_bindings"][MANAGER] = json!(MANAGER_AGENT);
+    defaults["role_agent_bindings"][MANAGER] = json!(manager_agent());
     let runtimes = roles
         .iter()
         .map(|role| (role.to_string(), json!({"harness_ref":PI,"model_ref":GLM})))

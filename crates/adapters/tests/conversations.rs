@@ -221,7 +221,7 @@ fn initialize(e: &Engine) -> (Id, Id, Id) {
                 command_id: id(),
                 target: Some(pid.clone()),
                 expected_revision: Some(1),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:10"}),
+                payload: json!({"agent":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst")}),
             },
         )
         .unwrap()["id"]
@@ -260,7 +260,7 @@ fn session_preflight_keeps_credentials_and_image_failures_distinct_without_dispa
                     command_id: id(),
                     target: Some(project.clone()),
                     expected_revision: Some(1),
-                    payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:10"}),
+                    payload: json!({"agent":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst")}),
                 },
             )
             .unwrap_err();
@@ -1321,7 +1321,7 @@ fn coordinator_never_resends_unknown_input_or_finishes_without_stop_and_export()
                 command_id: id(),
                 target: Some(pid),
                 expected_revision: Some(1),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:10","force_new":true}),
+                payload: json!({"agent":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst"),"force_new":true}),
             },
         )
         .unwrap();
@@ -1477,7 +1477,7 @@ fn failed_log_export_retains_the_stopped_worker_and_recovers_without_resending_i
 #[test]
 fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_snapshots() {
     global_discussion_with(
-        "software-development.agent-gpt-6-2-sol-analyst:10",
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst"),
         "Completed cross-project work",
         false,
     );
@@ -2522,7 +2522,7 @@ fn model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts() 
         .seed_fixture_state(None, &mut |s| price(s, 1, 1_000_000))
         .unwrap();
     let (session, turn) = runtime::queue_conversation_with(&e, &project, |state, binding| {
-        let agent = "software-development.agent-gpt-6-2-sol-analyst:10";
+        let agent = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst");
         let composition = state.resolve_agent(agent)?;
         binding.model = "gpt-6.2-sol".into();
         binding.agent_configuration = Some(AgentExecutionConfiguration {
@@ -2948,7 +2948,7 @@ fn original_material_observation_contention(busy_observations: usize) {
                 command_id: id(),
                 target: Some(project["id"].as_str().unwrap().into()),
                 expected_revision: Some(1),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:10"}),
+                payload: json!({"agent":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst")}),
             },
         )
         .unwrap();

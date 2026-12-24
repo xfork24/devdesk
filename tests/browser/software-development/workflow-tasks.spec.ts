@@ -1,3 +1,4 @@
+import { shipped } from "../support/shipped";
 import { expect, Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
@@ -52,9 +53,9 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
               role_ref: "software-development.role-analyst:2",
             },
             required_skill_refs: [
-              "software-development.skill-requirements-analysis:1",
+              shipped("software-development.skill-requirements-analysis"),
             ],
-            spec_refs: ["software-development.spec-stage-prd:6"],
+            spec_refs: [shipped("software-development.spec-stage-prd")],
             task_instructions: original,
           },
         ],

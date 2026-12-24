@@ -147,11 +147,11 @@ fn contended_context(phase: &'static str, restart: bool, cancel: bool) {
         )
         .unwrap();
     let project = project["id"].as_str().unwrap();
-    let instance = e.execute("agent.instance.create", peers::cmd(json!({"name":"Reader","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:10","scope":format!("project:{project}"),"project_id":project}))).unwrap();
+    let instance = e.execute("agent.instance.create", peers::cmd(json!({"name":"Reader","agent_revision_id":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst"),"scope":format!("project:{project}"),"project_id":project}))).unwrap();
     let session = peers::queue_peer(
         &e,
         project,
-        "software-development.agent-gpt-6-2-sol-analyst:10",
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst"),
         instance["id"].as_str().unwrap(),
         e.store.as_ref(),
     );

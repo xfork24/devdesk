@@ -1,3 +1,4 @@
+import { shipped } from "../support/shipped";
 import { operationCall } from "../support/service-operation";
 import { expect, Page } from "@playwright/test";
 import { test } from "./fixtures";
@@ -250,7 +251,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     if (productManager) {
       expect(role.name).toBe("Project Manager");
       expect(capability.skills).toContain(
-        "software-development.skill-product-acceptance:2",
+        shipped("software-development.skill-product-acceptance"),
       );
     }
     const title = productManager ? "Product Manager" : role.name;
@@ -638,7 +639,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
   await page
     .getByLabel("Spec 精确版本", { exact: true })
-    .selectOption("software-development.spec-stage-prd:6");
+    .selectOption(shipped("software-development.spec-stage-prd"));
   await page.getByLabel("名称", { exact: true }).fill(capName);
   await page
     .getByRole("button", { name: "创建 Capability", exact: true })
@@ -656,7 +657,9 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   } = await rpc(page, "query.configuration_records", {
     refs: [entry.id],
   });
-  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:6"]);
+  expect(cap.spec_refs).toEqual([
+    shipped("software-development.spec-stage-prd"),
+  ]);
   expect(cap.role_refs).toEqual(["software-development.role-analyst:2"]);
   expect(cap.data).toEqual({});
   const mismatched = await page.request.post("/rpc", {

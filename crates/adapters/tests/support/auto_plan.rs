@@ -2,7 +2,9 @@
 use super::*;
 
 const ROLE: &str = "software-development.role-team-manager:2";
-const AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:28";
+fn manager_agent() -> &'static str {
+    crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
+}
 
 fn request(e: &Engine, preset: bool) -> Command {
     let project = cmd(
@@ -14,7 +16,7 @@ fn request(e: &Engine, preset: bool) -> Command {
     .unwrap();
     let owner = project["id"].as_str().unwrap();
     let mut payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"按资料整理结论",
-        "orchestrator_role_ref":ROLE,"role_agent_bindings":{(ROLE):AGENT}});
+        "orchestrator_role_ref":ROLE,"role_agent_bindings":{(ROLE):manager_agent()}});
     if preset {
         let mut doc = document();
         doc["orchestrator_role_ref"] = json!(ROLE);
@@ -691,8 +693,7 @@ fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart()
     let e = engine(dir.path());
     let c = request(&e, true);
     let owner = c.target.as_deref();
-    let base =
-        json!({"workflow_ref":c.payload["workflow_ref"],"role_agent_bindings":{(ROLE):AGENT}});
+    let base = json!({"workflow_ref":c.payload["workflow_ref"],"role_agent_bindings":{(ROLE):manager_agent()}});
     let save = |payload| cmd(&e, "project.configuration.update", owner, payload).unwrap();
     assert_eq!(
         save(base.clone())["data"]["orchestration"]["mode"],

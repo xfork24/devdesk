@@ -1,3 +1,4 @@
+import { shipped } from "../support/shipped";
 import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
@@ -468,7 +469,9 @@ test("在功能开发展开分支并选择 Feature，在执行工作台显式启
     type: "project_configuration",
     version: 1,
     data: {
-      workflow_ref: "software-development.workflow-feature-development:28",
+      workflow_ref: shipped(
+        "software-development.workflow-feature-development",
+      ),
       orchestration: { mode: "manual" },
     },
   };

@@ -708,7 +708,7 @@ mod tests {
         w.install_software_domain();
         let project = create(&w, "usage owner");
         let other = create(&w, "usage other");
-        let skill = "software-development.skill-engineering-context:4";
+        let skill = crate::test_runtime::shipped("software-development.skill-engineering-context");
         let params = json!({"id":skill,"project_id":project});
         let before = w
             .dispatch("query.configuration_usage", params.clone())
@@ -787,7 +787,7 @@ mod tests {
         let delivery = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"software-development.delivery-prd:7"}),
+                json!({"id":crate::test_runtime::shipped("software-development.delivery-prd")}),
             )
             .unwrap();
         let locations = delivery["users"].as_array().unwrap();
@@ -802,7 +802,7 @@ mod tests {
         let recipe = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"software-development.delivery-test-design:3"}),
+                json!({"id":crate::test_runtime::shipped("software-development.delivery-test-design")}),
             )
             .unwrap();
         assert!(
@@ -817,7 +817,7 @@ mod tests {
         let trace = performance::Trace::start();
         w.dispatch(
             "query.configuration_usage",
-            json!({"id":"software-development.delivery-prd:7"}),
+            json!({"id":crate::test_runtime::shipped("software-development.delivery-prd")}),
         )
         .unwrap();
         let measured = trace.finish();

@@ -186,7 +186,7 @@ impl Case {
             directory.path(),
             script,
             document,
-            "software-development.agent-gpt-6-2-sol-team-manager:28",
+            crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager"),
         );
         let judge = Arc::new(Judge::default());
         e.domain_reader = Some(judge.clone());

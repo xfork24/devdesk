@@ -1811,7 +1811,9 @@ fn method_cycle(personal: bool) {
     let dir = tempfile::tempdir().unwrap();
     let global = Arc::new(devdesk_adapters::GlobalStore::open(dir.path()).unwrap());
     let role = "software-development.role-analyst:2";
-    let analyst = &json!("software-development.agent-glm-analyst:13");
+    let analyst = &json!(crate::runtime::shipped(
+        "software-development.agent-glm-analyst"
+    ));
     let analyst = if personal {
         let e = Engine::new(
             global.clone(),
@@ -1853,7 +1855,7 @@ fn run_method_cycle(
     change_source: &dyn Fn(&str),
 ) {
     let role = "software-development.role-analyst:2";
-    let skill = "software-development.skill-requirements-analysis:1";
+    let skill = crate::runtime::shipped("software-development.skill-requirements-analysis");
     let create = Command {
         command_id: id(),
         target: None,
@@ -2305,8 +2307,10 @@ fn handoff_review(unrelated: bool) {
         .unwrap();
     e.context_reader = Some(Arc::new(experience::Reader::new(dir.path().into())));
     let role = "software-development.role-team-manager:2";
-    let manager = "software-development.agent-gpt-6-2-sol-team-manager:28";
-    let proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
+    let manager = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
+    let proposer = crate::runtime::shipped(
+        "software-development.agent-workflow-improvement-gpt-6-2-sol-codex",
+    );
     let (_, _, rule) = approval_flows(&e, role);
     let (mut doc, path) = broken_handoff(&e);
     doc["orchestrator_role_ref"] = json!(role);
@@ -2351,9 +2355,9 @@ fn handoff_review(unrelated: bool) {
     let policy=e.execute_in_context("workflow.improvement.configure",Command{
         command_id:id(),target:Some(project.clone()),expected_revision:Some(0),
         payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer,
-            "proposal_workflow_ref":"software-development.workflow-improvement-proposal:2",
-            "feedback_workflow_ref":"software-development.workflow-improvement-feedback:3",
-            "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-workflow-improvement:1"],
+            "proposal_workflow_ref":crate::runtime::shipped("software-development.workflow-improvement-proposal"),
+            "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-improvement-feedback"),
+            "required_skill_refs":["builtin-skill-agent-improvement:1",crate::runtime::shipped("software-development.skill-workflow-improvement")],
             "failure_code":"blocked","failure_step":"accept","max_attempts":2,
             "verification_cases":cases,"evaluation":rule,"editable_fields":{path:["fixture-delivery-object:1"]}})
     },&principal).unwrap();
@@ -2692,12 +2696,12 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         case["checks"] =
             json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
     }
-    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":"software-development.agent-test-method-improvement-gpt-6-2-sol-codex:3",
-        "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-test-method-improvement:1"],
-        "proposal_workflow_ref":"software-development.workflow-test-method-proposal:2",
-        "feedback_workflow_ref":"software-development.workflow-test-method-feedback:3",
+    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":crate::runtime::shipped("software-development.agent-test-method-improvement-gpt-6-2-sol-codex"),
+        "required_skill_refs":["builtin-skill-agent-improvement:1",crate::runtime::shipped("software-development.skill-test-method-improvement")],
+        "proposal_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-proposal"),
+        "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-feedback"),
         "failure_code":"invalid_output","failure_step":"green","max_attempts":1,"verification_cases":cases,"evaluation":rule,
-        "skill":{"agent_ref":tester,"skill_ref":"software-development.skill-test-design:5","evaluation_step":"tests","evaluation_port":"result",
+        "skill":{"agent_ref":tester,"skill_ref":crate::runtime::shipped("software-development.skill-test-design"),"evaluation_step":"tests","evaluation_port":"result",
         "failure_evidence_step":"green","failure_evidence_port":"result"}});
     assert!(
         configure(settings.clone())

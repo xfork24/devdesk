@@ -295,7 +295,7 @@ fn managed(path: &std::path::Path, provider: &Arc<Provider>) -> (Engine, Id, Id)
         &e,
         "orchestration.open",
         Some(&root),
-        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"}),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")}),
     )
     .unwrap();
     cmd(
@@ -999,7 +999,7 @@ fn a_manager_that_cannot_restart_does_not_stop_its_neighbour() {
             &e,
             "orchestration.open",
             Some(&second),
-            json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"}),
+            json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")}),
         )
         .unwrap();
         clock.set(held["resume_at"].as_u64().unwrap());

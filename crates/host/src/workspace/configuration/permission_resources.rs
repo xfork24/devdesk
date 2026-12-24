@@ -599,7 +599,7 @@ mod tests {
         let (catalog, _, _) = w
             .configuration_bundle(w.domain_packages().unwrap().active_epoch().unwrap())
             .unwrap();
-        let agent = "software-development.agent-gpt-6-2-sol-analyst:10";
+        let agent = crate::test_runtime::shipped("software-development.agent-gpt-6-2-sol-analyst");
         discussion
             .import_discussion_agent_revision(&catalog, agent)
             .unwrap();

@@ -1567,7 +1567,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 "control_version":view["runtime"]["control_version"],
                 "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1726,7 +1726,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -4596,7 +4596,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -4886,7 +4886,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -5209,7 +5209,7 @@ fn waiting_for_a_managed_workspace_does_not_rewrite_the_platform_call() {
     let engine = engine(dir.path());
     let workflow = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-workspace-snapshot:3"}}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":crate::runtime::shipped("software-development.delivery-workspace-snapshot")}}}]}),
     );
     let project = command(
         &engine,
@@ -5653,7 +5653,7 @@ fn invalid_child_dispatch_is_rejected_without_blocking_independent_work() {
     let engine = engine(dir.path());
     let child = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"software-development.delivery-prd:7"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":crate::runtime::shipped("software-development.delivery-prd")}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
     );
     let parent = publish(
         &engine,
@@ -6483,13 +6483,14 @@ fn actual_git_candidate(
     if streamlined_checkpoint {
         document["steps"][1]["executor"]["tool_ref"] = json!("engineering-tool-checkpoint:2");
         for port in ["diff", "scope_diff"] {
-            document["steps"][1]["outputs"][port]["delivery_ref"] =
-                json!("software-development.delivery-git-diff:2");
+            document["steps"][1]["outputs"][port]["delivery_ref"] = json!(crate::runtime::shipped(
+                "software-development.delivery-git-diff"
+            ));
         }
     }
     if regression.is_some() {
         document["inputs"] = json!({"test_configuration":{"delivery_ref":runtime::shipped("software-development.delivery-project-test-configuration"),"provided_by":"engineering.tests/1"}});
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":crate::runtime::shipped("software-development.delivery-regression-test-receipt")}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
         if regression == Some("contradicted") {
             let steps = document["steps"].as_array_mut().unwrap();
             for (key, after) in [
@@ -8949,7 +8950,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -9012,7 +9013,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -9082,7 +9083,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -9809,7 +9810,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         &e,
         "orchestration.open",
         Some(root),
-        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"}),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")}),
     )
     .unwrap();
     command(
@@ -10264,7 +10265,8 @@ fn a_check_that_failed_by_itself_does_not_take_the_retry_from_the_manager() {
 
 fn the_manager_retries_an_unknown_worker_failure(earlier_check_failed: bool) {
     const MANAGER_ROLE: &str = "software-development.role-team-manager:2";
-    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:28";
+    let manager_agent =
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     runtime::install_software_domain(&e);
@@ -10289,7 +10291,7 @@ fn the_manager_retries_an_unknown_worker_failure(earlier_check_failed: bool) {
     let project = command(&e, "project.create", None, json!({"title":"调度移交"})).unwrap();
     let run = command(&e, "workflow.start", project["id"].as_str(), json!({
         "workflow_ref":definition["id"],"orchestration":{"mode":"rust"},
-        "role_agent_bindings":{role["id"].as_str().unwrap():agent["id"],(MANAGER_ROLE):MANAGER_AGENT}
+        "role_agent_bindings":{role["id"].as_str().unwrap():agent["id"],(MANAGER_ROLE):manager_agent}
     })).unwrap();
     let root = run["id"].as_str().unwrap();
     drive_platform_fixture(&e, 8);
@@ -11546,7 +11548,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let collection_ref = &tasks.outputs["result"].delivery_ref;
     assert_eq!(
         collection_ref,
-        "software-development.delivery-task-merge-receipts:2"
+        crate::runtime::shipped("software-development.delivery-task-merge-receipts")
     );
     let completed = json!({"operation_id":"merge-operation","publication":{},
         "pull_request":{"merged":true,"merge_commit":"merged-sha"},"revision":"merged-sha",
@@ -12896,7 +12898,7 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:28"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",

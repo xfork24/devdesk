@@ -5,7 +5,9 @@ use super::*;
 use std::sync::Mutex;
 
 const FEATURE: &str = "software-development.feature:1";
-const PROPOSAL: &str = "software-development.workflow-platform-improvement-proposal:4";
+fn proposal_workflow() -> &'static str {
+    crate::runtime::shipped("software-development.workflow-platform-improvement-proposal")
+}
 const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
 
 /// The Feature workflow the package ships as its default.
@@ -208,7 +210,7 @@ fn platform_proposal_preserves_feature_attachments() {
     )
     .unwrap();
     let policy = json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":ADMIN,
-        "proposal_workflow_ref":PROPOSAL,"feedback_workflow_ref":"software-development.workflow-platform-improvement-feedback:2",
+        "proposal_workflow_ref":proposal_workflow(),"feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-platform-improvement-feedback"),
         "required_skill_refs":["builtin-devdesk-skill-platform-improvement:1"],"max_attempts":1,"failure_step":"register","failure_code":"invalid_params",
         "platform":{"delivery_workflow_ref":default_delivery(),"entity_type_ref":FEATURE},"verification_cases":[]});
     e.execute_in_context(
@@ -264,7 +266,7 @@ fn platform_proposal_preserves_feature_attachments() {
         .unwrap_or_else(|| panic!("{} {}", row["status"], row["reason"]));
     let source = runtime(&e, submit);
     let workflow = &source["runtime"];
-    assert_eq!(workflow["workflow_ref"], PROPOSAL);
+    assert_eq!(workflow["workflow_ref"], proposal_workflow());
     assert_eq!(
         workflow["steps"][0]["status"], "waiting_input",
         "{}",
@@ -372,7 +374,7 @@ fn platform_proposal_preserves_feature_attachments() {
     assert_eq!(shipment["inputs"]["feature"], feature(&files));
     assert_eq!(
         shipment["plan"]["document"]["inputs"]["feature"]["delivery_ref"],
-        "software-development.delivery-feature-request:3"
+        crate::runtime::shipped("software-development.delivery-feature-request")
     );
     let jobs = intake.dispatches.lock().unwrap();
     assert_eq!(jobs.len(), 3);

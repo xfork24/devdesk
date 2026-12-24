@@ -509,7 +509,7 @@ fn operator_runtime_change_preserves_evidence_agent_and_queued_identity() {
     );
     let project = command(&e, "project.create", None, json!({"title":"局部角色重绑"})).unwrap();
     let role = "software-development.role-analyst:2";
-    let original = "software-development.agent-glm-analyst:13";
+    let original = crate::runtime::shipped("software-development.agent-glm-analyst");
     let root = command(
         &e,
         "workflow.start",
@@ -604,8 +604,8 @@ fn changing_a_local_role_keeps_completed_evidence_and_requeues_its_consumers() {
     );
     let project = command(&e, "project.create", None, json!({"title":"局部角色重绑"})).unwrap();
     let role = "software-development.role-analyst:2";
-    let original = "software-development.agent-glm-analyst:13";
-    let replacement = "software-development.agent-gpt-6-2-sol-analyst:10";
+    let original = crate::runtime::shipped("software-development.agent-glm-analyst");
+    let replacement = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst");
     let root = command(
         &e,
         "workflow.start",
@@ -677,10 +677,13 @@ fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
     )
     .unwrap();
     let standard = capture(&e, vec![workflow.clone()]);
-    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"standard_ref":standard,"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:10"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
+    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"standard_ref":standard,"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst")},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
     let initial = row(&e, &root);
     assert_eq!(initial.data["plan"]["standard_ref"], standard);
-    let source_record = row(&e, "software-development.agent-gpt-6-2-sol-analyst:10");
+    let source_record = row(
+        &e,
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-analyst"),
+    );
     let mut payload = json!({"name":"同职责的另一执行者","scope":format!("project:{}", project["id"].as_str().unwrap()),"data":source_record.data});
     for (key, value) in &source_record.refs {
         payload[key] = value.clone();

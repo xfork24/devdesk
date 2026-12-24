@@ -167,7 +167,9 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fid)
         .unwrap();
     let old_spec = original
-        .configuration("software-development.spec-stage-prd:6")
+        .configuration(crate::runtime::shipped(
+            "software-development.spec-stage-prd",
+        ))
         .unwrap();
     let mut data = old_spec.data.clone();
     data["body"] = json!(format!(
@@ -393,9 +395,9 @@ fn project_standard_rejects_stale_duplicate_and_wrong_type_overrides_atomically(
     let defaults = e.configuration_defaults(Some(pid)).unwrap();
     let before = e.store.snapshot().unwrap().governance.len();
     for overrides in [
-        json!([{"source_ref":"software-development.spec-stage-prd:6","replacement_ref":defaults["workflow_ref"]}]),
-        json!([{"source_ref":"not-in-snapshot:1","replacement_ref":"software-development.spec-stage-prd:6"}]),
-        json!([{"source_ref":"software-development.spec-stage-prd:6","replacement_ref":"software-development.spec-design-document:4"},{"source_ref":"software-development.spec-stage-prd:6","replacement_ref":"software-development.spec-design-document:4"}]),
+        json!([{"source_ref":crate::runtime::shipped("software-development.spec-stage-prd"),"replacement_ref":defaults["workflow_ref"]}]),
+        json!([{"source_ref":"not-in-snapshot:1","replacement_ref":crate::runtime::shipped("software-development.spec-stage-prd")}]),
+        json!([{"source_ref":crate::runtime::shipped("software-development.spec-stage-prd"),"replacement_ref":crate::runtime::shipped("software-development.spec-design-document")},{"source_ref":crate::runtime::shipped("software-development.spec-stage-prd"),"replacement_ref":crate::runtime::shipped("software-development.spec-design-document")}]),
     ] {
         assert!(
             cmd(

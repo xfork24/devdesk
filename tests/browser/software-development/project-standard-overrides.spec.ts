@@ -1,3 +1,4 @@
+import { shipped } from "../support/shipped";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -138,7 +139,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     project_id: project.id,
   });
   const spec = catalog.records.find(
-    (r: any) => r.id === "software-development.spec-stage-prd:6",
+    (r: any) => r.id === shipped("software-development.spec-stage-prd"),
   );
   const generation = await rpc(page, "query.template_catalog");
   const replacement = await rpc(page, "spec.revise", {

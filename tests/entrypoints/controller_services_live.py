@@ -23,9 +23,24 @@ ROUTES = {
     "business-clarification": "clarification",
     "model-review": "model_review",
 }
+# The team managers the package ships, whatever their revision.
 MANAGERS = {
-    "software-development.agent-gpt-6-2-sol-team-manager:28",
-    "software-development.agent-team-manager-pi-glm-5-3-flash:27",
+    f"{agent['identity']}:{agent['revision']}"
+    for agent in map(
+        json.loads,
+        (
+            path.read_text()
+            for path in (
+                Path(__file__).resolve().parents[2]
+                / "plugins/software-development/catalog/agents"
+            ).glob("*.json")
+        ),
+    )
+    if agent["identity"]
+    in {
+        "software-development.agent-gpt-6-2-sol-team-manager",
+        "software-development.agent-team-manager-pi-glm-5-3-flash",
+    }
 }
 
 

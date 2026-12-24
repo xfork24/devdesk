@@ -1,3 +1,4 @@
+import { shipped } from "../support/shipped";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
@@ -241,12 +242,12 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
 test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", async ({ page }) => {
   const scenarios = [
     [
-      "software-development.spec-feature-code-review:3",
+      shipped("software-development.spec-feature-code-review"),
       "Feature Development",
       "评审 Feature 代码",
     ],
     [
-      "software-development.spec-task-code-review:3",
+      shipped("software-development.spec-task-code-review"),
       "Task Development",
       "独立评审 Task 改动",
     ],
@@ -453,7 +454,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     name: "引用演示能力",
     model_ref: "builtin-model-gpt-6-2-sol-high:1",
     harness_ref: "builtin-harness-codex-managed:2",
-    skills: ["software-development.skill-software-delivery:1"],
+    skills: [shipped("software-development.skill-software-delivery")],
     tools: ["builtin-tool-codex-native:2", tool.id],
     data: {},
   };

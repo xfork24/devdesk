@@ -938,18 +938,18 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 );
             }
             assert!(
-                composition
-                    .skills
-                    .iter()
-                    .any(|id| id == "software-development.skill-deliverable-validation:2"),
+                composition.skills.iter().any(|id| id
+                    == crate::runtime::shipped(
+                        "software-development.skill-deliverable-validation"
+                    )),
                 "{vendor}/{role} lacks Deliverable Validation"
             );
             if role == "tester" {
                 assert!(
-                    composition
-                        .skills
-                        .iter()
-                        .any(|id| id == "software-development.skill-release-verification:3"),
+                    composition.skills.iter().any(|id| id
+                        == crate::runtime::shipped(
+                            "software-development.skill-release-verification"
+                        )),
                     "{vendor}/{role} lacks Release Verification"
                 );
             }
@@ -983,9 +983,10 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     // Role skills mirror the codex counterparts, headed by the shared engineering context.
     for (vendor, role, composition) in &compositions {
         assert!(
-            composition
-                .skills
-                .contains(&"software-development.skill-engineering-context:4".to_string()),
+            composition.skills.contains(
+                &crate::runtime::shipped("software-development.skill-engineering-context")
+                    .to_string()
+            ),
             "{vendor}/{role}"
         );
     }
@@ -993,11 +994,9 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
         .iter()
         .find(|(v, r, _)| *v == "minimax" && *r == "analyst")
         .unwrap();
-    assert!(
-        analyst
-            .skills
-            .contains(&"software-development.skill-requirements-analysis:1".to_string())
-    );
+    assert!(analyst.skills.contains(
+        &crate::runtime::shipped("software-development.skill-requirements-analysis").to_string()
+    ));
 }
 
 #[test]
@@ -1233,14 +1232,16 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
     assert_eq!(
         selected.skills,
         [
-            "software-development.skill-engineering-context:4",
-            "software-development.skill-deliverable-validation:2",
-            "software-development.skill-product-acceptance:2"
+            crate::runtime::shipped("software-development.skill-engineering-context"),
+            crate::runtime::shipped("software-development.skill-deliverable-validation"),
+            crate::runtime::shipped("software-development.skill-product-acceptance")
         ]
     );
     assert_eq!(
         selected.spec_refs,
-        ["software-development.spec-product-acceptance-opinion:1"]
+        [crate::runtime::shipped(
+            "software-development.spec-product-acceptance-opinion"
+        )]
     );
     let pairs = [
         (
@@ -1576,7 +1577,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         "workflow.create",
         None,
         json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:2"}],"steps":[
-            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:6"}}}
+            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":crate::runtime::shipped("software-development.delivery-review")}}}
         ]}}),
     )
     .unwrap();
@@ -1817,7 +1818,7 @@ fn a_new_workflow_replaces_only_saved_agent_revisions_that_cannot_run_it() {
                 "stages":[{"key":"work","name":"Work","default_role_ref":role}],
                 "steps":[{"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},
                     "required_skill_refs":skills,"task_instructions":"Write the document",
-                    "outputs":{"document":{"delivery_ref":"software-development.delivery-review:6"}}}]}}),
+                    "outputs":{"document":{"delivery_ref":crate::runtime::shipped("software-development.delivery-review")}}}]}}),
         )
         .unwrap();
         command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
