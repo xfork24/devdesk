@@ -376,10 +376,16 @@ pub(super) fn resolve(
             }
         }
     }
-    require(
-        selected.is_none_or(|id| names.contains(id)),
-        "OCR 配置不可用",
-    )?;
+    if let Some(id) = selected.filter(|id| !names.contains(id)) {
+        let offered: Vec<_> = names.into_iter().collect();
+        return Err(err(
+            "invalid_params",
+            format!(
+                "没有名为 {id} 的 OCR 配置。ocr.profile 填配置名，不填引擎编号。可用的有：{}",
+                offered.join("、")
+            ),
+        ));
+    }
     let concurrency = policy["concurrency"].as_u64().unwrap_or(1);
     require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
     let mut context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),

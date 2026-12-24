@@ -154,11 +154,30 @@
 | N35 | 主管接纳最后一步后没有收尾，而是登记等待，以为平台会再叫它。平台接受了这次等待，但步骤都已办结，不会再有事件，流程停在“进行中” | 阻断，已修：只剩收尾时不接受等待，直接返回收尾调用的参数。新版 Host 启动时也会叫醒停在这里的主管。`a_manager_may_not_wait_while_only_the_end_of_the_workflow_is_left` |
 | N36 | 第二轮之后跑 `service_composition.py` 发现：处理器自己违反组合规则（重放时换了参数、超出预算或期限、在 `none` 模式里转交问题）时，错误码是笼统的 `blocked`，S2 的规则把它当成平台故障，每 8 分钟重试一次，直到请求到期。静默请求遇到没有人能答的问题，会一直显示执行中 | 本轮没有遇到，已修：这些情况按处理器的拒绝处理，重试 5 次后停止并写明原因。`a_call_the_rules_forbid_is_the_handlers_refusal_and_not_a_platform_fault`、`a_step_refused_for_the_last_time_ends_the_request_with_its_reason`。脚本的三种模式在真实 Host 上通过 |
 
+第三轮静默实例（`silent-3`，12-24 至 12-25）运行中新发现的问题：
+
+| 编号 | 问题 | 结果与证据 |
+|---|---|---|
+| N37 | 开发岗位在文字交付后面加了一句括号说明，平台按格式不符要求在原会话重交 | 约 1 分钟，不改。试过放宽，`bare_envelope_recovers_a_standalone_formatting_note` 随即失败：同一条规则防止结论自相矛盾的回复被接受 |
+| N38 | 契约里代表文件的字段（预期写成 `$workbook` 或 `$sha256`）要填文件编号，没有任何地方写明。开发岗位填了文件名，试装只报“预期不符” | 代码评审驳回一次，已修：开发模板、R9 与 S19 写明取值，试装的报错一次说清字段里是什么、该填什么、交付了哪些文件。`test_trial_delivery.py` |
+| N39 | 开发岗位按样例文字的长短裁紧识别区域，换一份材料就切掉末尾字符 | 首次留验准确率 0.875，走了一轮修复委托。已写进开发模板和技能：区域覆盖整个单元格并留余量，不按样例文字划定 |
+| N40 | 修复委托缺说明、材料、验收条件时，平台一次只报一个 | 3 次拒绝，已修 `e83da8b9`：一次列全。`a_refused_offer_names_everything_its_author_still_has_to_write` |
+| N41 | 服务拒绝了参数错误的写调用，平台却记为“效果未知”。这种调用没有结束的途径，发出它的步骤不能验收、重试或收回。`workflow.delegation.offer` 与 `material.process` 各遇到一次 | 阻断，已修 `e83da8b9`：由服务用自己的记录证明什么都没有做（没有回执，也没有登记可能计费的请求），能证明就记为未生效。`a_refused_service_call_does_not_keep_the_step_from_being_accepted`、`a_refused_offer_or_withdrawal_is_known_to_have_done_nothing`、`a_call_refused_before_any_engine_ran_is_known_to_have_done_nothing` |
+| N42 | 岗位可以用校验摘要引用已检查过的交付内容。正常结束时平台会取回内容，核对被中断的一轮时却把引用本身当成内容，判为不合格 | 阻断，已修 `e83da8b9`。`a_reconciled_turn_delivers_the_value_its_reply_refers_to` |
+| N43 | N32 的叫醒只覆盖失败的步骤。停在“待核对”或“等待验收”的主管不会醒，核对失败过一次后也不许再核对 | 会需要人工命令，已修 `e83da8b9`：两种步骤都叫醒，每个新版本可以再核对一次，核对只读。`a_new_host_build_may_check_an_unresolved_step_once_more`、`a_new_host_build_wakes_a_manager_waiting_at_a_failed_or_unresolved_step_once` |
+| N44 | N41 修好后，数据库里已经挂起的调用仍然挡着步骤 | 已修 `e83da8b9`：打开项目时按同样的证明了结。实测两侧共 3 条全部了结，步骤随后验收 |
+| N45 | 验收工具每次启动都删掉并重建同名的 SDK 副本。Docker Desktop 继续看到被删的目录，容器挂载失败 | 多重启两次，已修 `ddd566ca`：每次启动用新的子目录，上层目录保留。`test_edits_to_the_checkout_reach_a_run_at_the_next_start_only` |
+| N46 | 服务推进前在记录库的写锁里读取委托方项目库的票据，对方繁忙时锁被占用，最长 13 秒 | 一次 `storage_busy`，平台自己重试成功。已修 `9be3915b`：在锁外读取，写入前重新核对申请。`others_write_the_ledger_while_the_ticket_of_a_delegation_is_read`。真实流程尚未验证 |
+| N47 | 修复判据（留验脱敏场景）要由构建重新留验，交付复核只能写“未复核”。验收门只看交付复核的结论，把已达标的交付退回实施 | 实施、复核、构建、验收各多跑一次，已修 `42648aeb`：本候选的留验回执达标，这类判据就算通过；澄清类判据和反例不受影响。`a_repaired_scenario_is_settled_by_the_hold_out_run_of_this_candidate` |
+| N48 | 流程办结后，对话记录移入归档，行号从头开始。验收记录器仍从旧行号往后读 | 漏记至少 28 次请求，已修：`test_refusals_are_read_again_after_finished_work_left_the_store` |
+| N49 | 使用 Pi 的只读岗位只拿到 `read`，不能列目录，只能猜文件名。前两轮的“读不存在的文件”也是这个原因 | 本轮 25 次读取失败，不影响结果。**未修**：要改固定的权限策略资产，需单独做并复核安全 |
+| N50 | 契约写引擎编号 `ocr.local/1`，材料工具要的是配置名 `ocr.local`。写错时只报“OCR 配置不可用” | 一次拒绝，已修：报错写明要填配置名并列出可用的 |
+
 ## 证据还缺什么
 
-第二轮静默实例已走完，判定见[第二轮报告](REPORT-SILENT-2.md)。仍然缺的：
+第三轮静默实例已走完，判定见[第三轮报告](REPORT-SILENT-3.md)。仍然缺的：
 
-- 没有任何一条实例做到过全程无人干预。第二轮中途改了 5 次平台代码。
-- N21、N22、N24–N29、N31、N33、N34、N36 只有测试证据，N23、N35 的真实证据不完整。
-- 没有真实的额度自动恢复记录，第二轮没有遇到额度限制。
+- 没有任何一条实例做到过全程不改平台。第三轮没有人工流程命令，但为修平台和工具重启了 4 次。
+- N20、N24–N26、N28、N32、N35 在第三轮得到真实证据。N21、N23、N30、N31、N33、N34 没有再出现，不能确定触发过同样的条件。N29、N36、N38–N40、N46、N48、N50 只有测试证据。
+- 没有真实的额度自动恢复记录，第二轮和第三轮都没有遇到额度限制。
 - 这些要靠[端到端验收用例](../../../tests/e2e/onboarding/README.md)另跑全新实例来补，见 T12。

@@ -36,6 +36,10 @@ class Store:
         return path.read_text(errors="replace") if path.exists() else ""
 
     def rows(self, table, columns, where):
+        # Finished work is moved out of the store, and the next rows take its numbers again.
+        last = self.db.execute(f"select coalesce(max(rowid),0) from {table}").fetchone()[0]
+        if last < self.seen[table]:
+            self.seen[table] = 0
         # A tool call is written when it starts and filled in later, so the last rows are read again.
         found = self.db.execute(f"select rowid,{columns} from {table} where rowid>? and {where} order by rowid",
                                 (max(0, self.seen[table] - 500),)).fetchall()

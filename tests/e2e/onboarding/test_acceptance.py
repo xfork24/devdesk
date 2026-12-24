@@ -272,6 +272,26 @@ class Recording(unittest.TestCase):
             found = list(record.Store(Path(home), "d", "p").operator_commands(10))
         self.assertEqual([(row["target"], row.get("by")) for row in found], [("a", None), ("d", "platform")])
 
+    def test_refusals_are_read_again_after_finished_work_left_the_store(self):
+        def reply(code):
+            return json.dumps({"toolName": "t", "result": {"content": [{"text": json.dumps({"code": code, "message": "m"})}]}})
+        with tempfile.TemporaryDirectory() as home:
+            place = Path(home, "d/projects/p")
+            place.mkdir(parents=True)
+            db = sqlite3.connect(place / "project.sqlite3")
+            db.execute("create table conversation_events(turn_id,kind,content,time)")
+            db.execute("create table turns(id,client_message_id)")
+            db.executemany("insert into conversation_events values('a','tool',?,20)", [(reply("first"),)] * 2000)
+            db.commit()
+            store = record.Store(Path(home), "d", "p")
+            self.assertEqual(len(list(store.refusals(10))), 2000)
+            # The workflow ended and its rows went to the archive; the next one starts from row 1.
+            db.execute("delete from conversation_events")
+            db.execute("insert into conversation_events values('b','tool',?,30)", (reply("second"),))
+            db.commit()
+            db.close()
+            self.assertEqual([row["code"] for row in store.refusals(10)], ["second"])
+
     def test_a_manager_that_still_plans_has_no_workflow_to_read(self):
         class Host:
             def __init__(self, **data):
