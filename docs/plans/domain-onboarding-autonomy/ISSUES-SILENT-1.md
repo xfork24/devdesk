@@ -138,3 +138,11 @@
 | N17 | 共享列表不跟随别处提交的配置变更，每个包和项目的首次读取都多读一遍 | 已修 `8190ccee`、`1a171495`。`configuration_query_cache.mjs` 有三条用例 |
 | N18 | 仓库接入后，项目设置可能仍显示“待接入” | 已修 `1a171495`：页面状态不走配置缓存 |
 | N19 | 新数据集第一次准备时，验收脚本没有启用领域包；预检缺一个参数；提交触发的流程启动被算作人工介入 | 已修：`test_acceptance.py` 有对应用例 |
+
+第二轮静默实例（`silent-2`，12-24）运行中新发现的问题：
+
+| 编号 | 问题 | 结果与证据 |
+|---|---|---|
+| N20 | 代码评审驳回后，平台给主管的现成动作指向“封存工作区”这个工具步骤（流程定义的返工入口就是它）。代码没人改，封存又因源版本已推进而失败，被记成“结果未知”，核对也得不出结论。主管只能反复重试，然后停下 | 阻断，已修 `1ab19dca`：返工默认退给最近的岗位或子流程，工具步骤作为目标会被拒绝并写明该退给谁。封存在写入前就被拒时记为未生效，核对也给同样结论。`a_rejected_review_goes_back_to_the_author_and_not_to_the_tool_that_sealed_the_work`、`a_checkpoint_of_an_older_source_is_refused_as_not_applied` |
+| N21 | 处理器发起确认时没带 `schema`，平台按内部错误拒绝。本地检查没有这条规则，26 项自测全过。候选核验报告只写“服务步骤未完成”，评审据此猜错了原因 | 一次不必要的误导，已修 `a8424698`：省略时取契约里同一角色的 `answer_schema`，缺什么写明什么，SDK 本地检查用同一条规则。候选核验写出真实原因，留验仍不透露。`a_question_without_its_schema_takes_the_declared_one_or_says_what_is_missing`、`a_trial_tells_the_cause_a_caller_is_not_told` |
+| N22 | 验收记录器把回复里引用的旧失败算成新的拒绝 | 只影响统计，已修：`test_a_refusal_keeps_its_code_and_never_the_arguments` |
