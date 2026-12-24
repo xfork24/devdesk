@@ -1,7 +1,7 @@
 """Validate instances against the SDK's JSON Schemas in one process.
 
-Reads a JSON list of {"schema": <file in the SDK's schemas directory>, "instance": ...,
-"label": ...} from stdin and writes a list of the same length: null for a valid instance,
+Reads a JSON list of {"schema": <file in the SDK's schemas directory, or a schema of the
+package itself>, "instance": ..., "label": ...} from stdin and writes a list of the same length: null for a valid instance,
 otherwise the first error with its label and where it is in the instance.
 """
 import json
@@ -25,6 +25,8 @@ validators = {}
 
 
 def validator(name):
+    if isinstance(name, dict):
+        return jsonschema.Draft202012Validator(name)
     if name not in validators:
         schema = registry.contents(base + name)
         validators[name] = jsonschema.validators.validator_for(schema)(
@@ -40,5 +42,5 @@ for item in json.load(sys.stdin):
         results.append(None)
         continue
     where = "/".join(str(part) for part in error.absolute_path)
-    results.append(f"{item.get('label', item['schema'])}: {where} {error.message}")
+    results.append(f"{item.get('label') or item['schema']}: {where} {error.message}")
 print(json.dumps(results, ensure_ascii=False))

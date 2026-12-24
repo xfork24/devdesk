@@ -72,6 +72,32 @@
           "id": { "$ref": "#/$defs/identifier" },
           "version": { "type": "integer", "minimum": 1 },
           "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "What the service does and when to use it, in the words of its callers." },
+          "slo": {
+            "type": "array", "minItems": 1, "maxItems": 16, "description": "What the service promises. Every metric is one the Host measures, so a promise can be compared with its history. Shown to callers; never enforced.",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["metric", "target"],
+              "properties": {
+                "metric": { "enum": ["completion_p50", "completion_p95", "success_rate"], "description": "completion_*: seconds from acceptance to completion without the time spent waiting for a person. success_rate: completed / (completed + failed)." },
+                "mode": { "enum": ["none", "interactive"] },
+                "target": { "type": "number", "exclusiveMinimum": 0 },
+                "note": { "type": "string", "minLength": 1, "maxLength": 400 }
+              },
+              "if": { "properties": { "metric": { "const": "success_rate" } } },
+              "then": { "properties": { "target": { "maximum": 1 } } }
+            }
+          },
+          "examples": {
+            "type": "array", "minItems": 1, "maxItems": 16, "description": "Inputs a caller can start from. The SDK checks each against input_schema.",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["title", "input"],
+              "properties": {
+                "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "input": { "type": "object" },
+                "interaction_mode": { "enum": ["none", "interactive"] }
+              }
+            }
+          },
           "uses": {
             "type": "object", "additionalProperties": false,
             "description": "Build-time use of shared code and other services. The SDK links services/<id>/src with the shared/ libraries named here and refuses imports of anything else. Source-only in this phase: the SDK does not write it into the package manifest.",
@@ -148,7 +174,7 @@
                   "properties": {
                     "label": { "type": "string", "minLength": 1 },
                     "order": { "type": "integer" },
-                    "widget": { "enum": ["text", "textarea", "number", "date", "select", "checkbox"] },
+                    "widget": { "enum": ["text", "textarea", "number", "date", "select", "checkbox", "datetime", "directory", "json", "service_target", "request_ref"] },
                     "hidden": { "type": "boolean" }
                   }
                 }

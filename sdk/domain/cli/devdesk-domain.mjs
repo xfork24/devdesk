@@ -147,6 +147,30 @@ const schemaChecks = (sdk, items) => {
   }
 };
 
+// What a service says about itself must hold for the service it describes: an example
+// is an input the Host accepts, and a mode is one the service offers.
+const describedServices = (services = []) => {
+  const problems = [];
+  const examples = [];
+  for (const service of services) {
+    const modes = service.modes ?? [];
+    for (const [at, promise] of (service.slo ?? []).entries())
+      if (promise.mode && !modes.includes(promise.mode))
+        problems.push(`${service.id} 的 slo[${at}].mode ${promise.mode} 不在 modes 中`);
+    for (const [at, example] of (service.examples ?? []).entries()) {
+      if (example.interaction_mode && !modes.includes(example.interaction_mode))
+        problems.push(`${service.id} 的 examples[${at}].interaction_mode ${example.interaction_mode} 不在 modes 中`);
+      if (service.input_schema)
+        examples.push({
+          schema: service.input_schema,
+          instance: example.input,
+          label: `${service.id} examples[${at}]「${example.title}」`,
+        });
+    }
+  }
+  return { problems, examples };
+};
+
 // Tools the package publishes or adopts, with each tool's data: its own and the kernel's.
 function toolsOf(assembled, sdk) {
   const tools = new Map(sdk.tools);
@@ -369,6 +393,9 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
     problems.push(
       "catalog 的引用索引已过期；用 devdesk-domain check --write 刷新后重新构建",
     );
+  const described = describedServices(assembled.manifest.services);
+  problems.push(...described.problems);
+  asked.push(...described.examples);
   for (const problem of schemaChecks(sdk, asked))
     if (problem) problems.push(problem);
   const types = asked.find((item) => item.label === "entity_types")?.instance;

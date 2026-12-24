@@ -54,13 +54,14 @@ fn operations(service: &Value) -> Value {
 }
 
 /// What the other side of a binding relies on and what the operator allowed: the
-/// whole declaration except names, page hints and the handler behind it.
+/// whole declaration except names, page hints, what it says about itself and the
+/// handler behind it.
 fn contract(service: &Value) -> Value {
     let mut out = service.clone();
     let Some(fields) = out.as_object_mut() else {
         return Value::Null;
     };
-    for wording in ["title", "handler", "ui"] {
+    for wording in ["title", "handler", "ui", "description", "slo", "examples"] {
         fields.remove(wording);
     }
     for schema in ["input_schema", "output_schema"] {

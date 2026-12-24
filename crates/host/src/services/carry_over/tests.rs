@@ -111,7 +111,11 @@ fn a_builtin_upgrade_with_the_same_contract_keeps_its_bindings() {
     let site = Site::new();
     let approved = site.stored();
     // The new releases reword texts and start the next revision of a workflow.
-    site.supply("alpha", "1.1.0", consumer("Check again", "alpha.flow:2"));
+    let mut reworded = consumer("Check again", "alpha.flow:2");
+    reworded["description"] = json!("Checks one delivery");
+    reworded["slo"] = json!([{"metric":"completion_p95","target":600}]);
+    reworded["examples"] = json!([{"title":"One","input":{}}]);
+    site.supply("alpha", "1.1.0", reworded);
     site.supply(
         "beta",
         "1.1.0",
