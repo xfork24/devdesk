@@ -182,9 +182,14 @@ class Cases(Isolated):
                 (source / name / "a").write_text("before")
             run = scenario.Run("r", CASES[0], 1, "silent", "o/r", 1, 1, "c")
             frozen = host.freeze(run, source)
+            parent = run.toolchains.stat().st_ino
             (source / "sdk/a").write_text("after")
             self.assertEqual((frozen / "sdk/a").read_text(), "before")
-            self.assertEqual((host.freeze(run, source) / "sdk/a").read_text(), "after")
+            again = host.freeze(run, source)
+            self.assertEqual((again / "sdk/a").read_text(), "after")
+            self.assertNotEqual(again, frozen)
+            self.assertEqual([again], list(run.toolchains.iterdir()))
+            self.assertEqual(parent, run.toolchains.stat().st_ino)
 
 
 class Verdict(unittest.TestCase):

@@ -26,7 +26,7 @@
 | `--actor-id` | 按所有者查询 | 发布账号在 GitHub 上的数字编号 |
 | `--data` | `data-acceptance/RUN/data` | 数据目录，必须还不存在，例如 `./data` |
 
-每次启动 Host 时，工具把 `sdk`、`schemas`、`kernel` 和 `web` 复制到这一轮的 `toolchain/`，智能体和试装只读这份副本。运行期间修改检出不影响这一轮，改动在下次启动 Host 时才生效。
+每次启动 Host 时，工具把 `sdk`、`schemas`、`kernel` 和 `web` 复制到这一轮的 `toolchains/<编号>/`，智能体和试装只读这份副本。运行期间修改检出不影响这一轮，改动在下次启动 Host 时才生效。
 
 `--approval interactive` 走人工审批。计划内的重新部署用 `--planned-restarts N` 声明，其余重启都算人工介入。
 

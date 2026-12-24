@@ -23,14 +23,21 @@ FROZEN = ("sdk", "schemas", "kernel", "web")
 
 
 def freeze(run, source=ROOT):
-    """Copy what a running Host reads from the checkout. Edits reach the run at the next Host start only."""
-    shutil.rmtree(run.toolchain, ignore_errors=True)
-    run.toolchain.mkdir(parents=True)
+    """Copy what a running Host reads from the checkout. Edits reach the run at the next Host start only.
+
+    Each start gets a path of its own below a directory that stays: Docker Desktop goes on seeing
+    the deleted directory under a path that was removed and made again, and no sandbox can mount it.
+    """
+    earlier = list(run.toolchains.iterdir()) if run.toolchains.exists() else []
+    for old in earlier:
+        shutil.rmtree(old, ignore_errors=True)
+    copy = run.toolchains / uuid.uuid4().hex[:8]
+    copy.mkdir(parents=True)
     for name in FROZEN:
-        target = run.toolchain / name
+        target = copy / name
         if sys.platform != "darwin" or subprocess.run(["cp", "-cR", str(source / name), str(target)], check=False).returncode:
             shutil.copytree(source / name, target, symlinks=True, dirs_exist_ok=True)
-    return run.toolchain
+    return copy
 
 
 def browser(web):

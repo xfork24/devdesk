@@ -40,8 +40,8 @@ class Run:
         return Path(self.dataset) if self.dataset else self.home / "data"
 
     @property
-    def toolchain(self):
-        return self.home / "toolchain"
+    def toolchains(self):
+        return self.home / "toolchains"
 
     @property
     def record(self):
