@@ -206,27 +206,59 @@ pub(super) fn segments_pending_sql() -> String {
     )
 }
 
+/// The projected scalar fields of the workflow row aliased `$row`, or NULL when its header is
+/// missing or describes another revision of the record. A header may lag the record, and a
+/// hint that believed one would leave running work unscheduled.
+macro_rules! current_header {
+    ($row:literal) => {
+        concat!(
+            "(SELECT json_extract(h.record,'$.data') FROM workflow_display_headers h
+  WHERE h.instance_id=",
+            $row,
+            ".id AND json_extract(h.record,'$.content_hash')=",
+            $row,
+            ".content_hash)"
+        )
+    };
+}
+
 // The display rows are transactional hints, never dispatch authority. Include
 // status repairs and cancellation as well as actual running receipts. Revisit
 // older business/unknown projections of confirmed child cancellations once.
 // The ancestor guard matches the partial idx_workflow_active_root predicate
 // while retaining the original treatment of NULL status in legacy rows.
-pub(super) const WORKFLOW_READY: &str = "(
- json_extract(c.data,'$.status') NOT IN ('completed','cancelled') AND (
- coalesce(json_extract(c.data,'$.cancel_requested'),0)=1
- OR (json_extract(c.data,'$.status') IN ('failed','needs_reconciliation')
-   AND EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id)
-   AND NOT EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
-     AND (json_extract(s.data,'$.status')='needs_reconciliation'
-       OR (json_extract(s.data,'$.status')='failed' AND json_extract(c.data,'$.status')='failed'))))
- OR EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id AND (
-   (json_extract(s.data,'$.status')='running'
-     AND coalesce(json_extract(s.data,'$.provider_wait.state'),'')!='waiting')
-   OR (json_extract(s.data,'$.status')='needs_reconciliation' AND
-      json_extract(c.data,'$.status')!='needs_reconciliation')
-   OR (json_extract(s.data,'$.status')='failed' AND json_extract(c.data,'$.status') NOT IN ('failed','needs_reconciliation'))
-   OR (json_extract(c.data,'$.status')='queued' AND json_extract(s.data,'$.started') IS NOT NULL)))
- OR (coalesce(json_extract(c.data,'$.paused'),0)=0 AND EXISTS(
+//
+// Scalar fields come from the current header. One pass over the step rows answers the step
+// questions; the record's own steps are parsed only when those rows hold the status a branch
+// looks for, or when no current header vouches for them.
+pub(super) const WORKFLOW_READY: &str = concat!(
+    "EXISTS(WITH header AS MATERIALIZED (SELECT ",
+    current_header!("c"),
+    " AS data),
+ tally AS (SELECT count(*) AS total,
+   total(status='running'
+     AND coalesce(json_extract(data,'$.provider_wait.state'),'')!='waiting')>0 AS running,
+   total(status='needs_reconciliation')>0 AS reconciling,
+   total(status='failed')>0 AS failed,
+   total(status='awaiting_acceptance')>0 AS awaiting,
+   total(json_extract(data,'$.started') IS NOT NULL)>0 AS started
+   FROM (SELECT data,json_extract(data,'$.status') AS status
+     FROM workflow_display_steps WHERE instance_id=c.id LIMIT -1)),
+ w AS MATERIALIZED (SELECT tally.*, header.data IS NULL AS lagging,
+   json_extract(coalesce(header.data,c.data),'$.status') AS status,
+   coalesce(json_extract(coalesce(header.data,c.data),'$.cancel_requested'),0) AS cancel_requested,
+   coalesce(json_extract(coalesce(header.data,c.data),'$.paused'),0) AS paused,
+   json_extract(coalesce(header.data,c.data),'$.root_instance_id') AS root,
+   json_extract(coalesce(header.data,c.data),'$.parent_execution_id') AS parent FROM header,tally)
+ SELECT 1 FROM w WHERE w.status NOT IN ('completed','cancelled') AND (
+ w.cancel_requested=1
+ OR (w.status IN ('failed','needs_reconciliation') AND w.total>0
+   AND NOT w.reconciling AND NOT (w.failed AND w.status='failed'))
+ OR w.running
+ OR (w.reconciling AND w.status!='needs_reconciliation')
+ OR (w.failed AND w.status NOT IN ('failed','needs_reconciliation'))
+ OR (w.status='queued' AND w.started)
+ OR (w.paused=0 AND (w.lagging OR w.awaiting) AND EXISTS(
    SELECT 1 FROM json_each(c.data,'$.steps') step
    JOIN governance_records call ON call.id=json_extract(step.value,'$.tool_call_id') AND call.type='platform_call'
    WHERE json_extract(step.value,'$.status')='awaiting_acceptance'
@@ -235,7 +267,7 @@ pub(super) const WORKFLOW_READY: &str = "(
      AND json_extract(call.data,'$.receipt.status')='failed'
      AND NOT EXISTS(SELECT 1 FROM governance_records checked
        WHERE checked.id='workflow-regression-observed:'||json_extract(step.value,'$.id')||':'||call.id)))
- OR EXISTS(SELECT 1 FROM workflow_display_steps s
+ OR (w.reconciling AND EXISTS(SELECT 1 FROM workflow_display_steps s
    JOIN governance_records inspection ON inspection.type='workflow_reconciliation' AND inspection.definition_id=s.execution_id
    JOIN turns t ON t.id=json_extract(s.data,'$.turn_id')
    WHERE s.instance_id=c.id AND json_extract(s.data,'$.status')='needs_reconciliation'
@@ -243,8 +275,8 @@ pub(super) const WORKFLOW_READY: &str = "(
      AND json_extract(inspection.data,'$.error.code')='needs_reconciliation'
      AND json_extract(inspection.data,'$.original_step_revision')+1=s.step_revision
      AND coalesce(json_extract(inspection.data,'$.stopped_agent_failure_checked'),0)=0
-     AND t.status='failed')
- OR (coalesce(json_extract(c.data,'$.paused'),0)=0
+     AND t.status='failed'))
+ OR (w.paused=0 AND (w.lagging OR w.reconciling)
    AND EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') e
      JOIN workflow_display_steps s ON s.instance_id=c.id AND s.execution_id=json_extract(e.value,'$.id')
      JOIN turns t ON t.id=json_extract(e.value,'$.turn_id')
@@ -262,7 +294,7 @@ pub(super) const WORKFLOW_READY: &str = "(
        AND json_extract(attempt.data,'$.source_failure.code')='output_invalid'
        AND NOT EXISTS(SELECT 1 FROM governance_records checked
          WHERE checked.id='workflow-agent-output-repair:'||s.execution_id||':'||t.id)))
- OR (coalesce(json_extract(c.data,'$.paused'),0)=0
+ OR (w.paused=0 AND (w.lagging OR w.failed)
    AND EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') s
      JOIN governance_records checkpoint ON checkpoint.id='workspace-checkpoint:'||json_extract(s.value,'$.turn_id')
      WHERE json_extract(s.value,'$.status')='failed'
@@ -273,10 +305,11 @@ pub(super) const WORKFLOW_READY: &str = "(
        AND NOT EXISTS(SELECT 1 FROM governance_records checked
          WHERE checked.id='workflow-agent-output-repair:'||json_extract(s.value,'$.id')||':'||json_extract(s.value,'$.turn_id'))))
  OR EXISTS(SELECT 1 FROM governance_records stop WHERE stop.type IN ('workflow_stop','workflow_stop_reassertion')
-   AND stop.definition_id=json_extract(c.data,'$.parent_execution_id')
+   AND stop.definition_id=w.parent
    AND NOT EXISTS(SELECT 1 FROM governance_records resolved WHERE resolved.type='workflow_stop_reconciliation'
      AND resolved.definition_id=stop.id AND resolved.immutable=1 AND json_extract(resolved.data,'$.issuer')='kernel_workspace_reconciliation'))
- OR EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') s
+ OR ((w.lagging OR w.failed OR w.reconciling)
+   AND EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') s
    WHERE json_extract(s.value,'$.status') IN ('failed','needs_reconciliation')
    AND json_extract(s.value,'$.failure.code')='child_execution_failed'
    AND EXISTS(SELECT 1 FROM governance_records child WHERE child.type='workflow_instance'
@@ -287,13 +320,17 @@ pub(super) const WORKFLOW_READY: &str = "(
        OR (json_extract(child.data,'$.status')='cancelled'
          AND NOT (json_extract(s.value,'$.status')='needs_reconciliation'
            AND json_extract(s.value,'$.failure.kind')='business'
-           AND json_extract(s.value,'$.failure.effect')='unknown')))))
- OR EXISTS(SELECT 1 FROM governance_records a WHERE a.type='workflow_instance'
-   AND json_extract(a.data,'$.root_instance_id')=json_extract(c.data,'$.root_instance_id')
+           AND json_extract(s.value,'$.failure.effect')='unknown'))))))
+ OR EXISTS(SELECT 1 FROM governance_records a WHERE a.type='workflow_instance' AND a.id!=c.id
+   AND json_extract(a.data,'$.root_instance_id')=w.root
    AND coalesce(json_extract(a.data,'$.status'),'') NOT IN ('completed','cancelled')
-   AND json_extract(a.data,'$.status') NOT IN ('completed','cancelled')
-   AND coalesce(json_extract(a.data,'$.cancel_requested'),0)=1)
-))";
+   AND EXISTS(SELECT 1 FROM (SELECT coalesce(",
+    current_header!("a"),
+    ",a.data) AS data) member
+     WHERE json_extract(member.data,'$.status') NOT IN ('completed','cancelled')
+       AND coalesce(json_extract(member.data,'$.cancel_requested'),0)=1))
+))"
+);
 
 pub(super) fn controllers(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<bool> {
     conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready("?1")), [clock.wall_ms], |r|r.get(0)).map_err(storage)
@@ -330,7 +367,8 @@ pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result
 }
 // Values are supplied by the application clock. This hint neither authorizes
 // expiry nor compares monotonic counters from different process epochs.
-pub(super) const WORKFLOW_TIME_READY:&str="(EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
+pub(super) const WORKFLOW_TIME_READY: &str = concat!(
+    "(EXISTS(SELECT 1 FROM workflow_display_steps s WHERE s.instance_id=c.id
  AND json_extract(s.data,'$.time_budget.next_deadline_at') IS NOT NULL
  AND json_extract(s.data,'$.status') IN ('queued','waiting_input','waiting_confirmation','awaiting_acceptance')
  AND (CASE WHEN ?2 IS NOT NULL AND json_extract(s.data,'$.time_budget.clock.process_epoch')=?2 THEN
@@ -338,10 +376,14 @@ pub(super) const WORKFLOW_TIME_READY:&str="(EXISTS(SELECT 1 FROM workflow_displa
     OR ?3<json_extract(s.data,'$.time_budget.clock.monotonic_ms')
     OR json_extract(s.data,'$.time_budget.clock.wall_ms')+?3-json_extract(s.data,'$.time_budget.clock.monotonic_ms')>=json_extract(s.data,'$.time_budget.next_deadline_at'))
  ELSE (?1<json_extract(s.data,'$.time_budget.clock.wall_ms') OR ?1>=json_extract(s.data,'$.time_budget.next_deadline_at')) END))
- OR (coalesce(json_extract(c.data,'$.paused'),0)=0 AND EXISTS(SELECT 1 FROM workflow_display_steps s
+ OR (EXISTS(SELECT 1 FROM workflow_display_steps s
    WHERE s.instance_id=c.id AND json_extract(s.data,'$.status')='running'
      AND json_extract(s.data,'$.provider_wait.state')='waiting'
-     AND json_extract(s.data,'$.provider_wait.wake_at')<=?1)))";
+     AND json_extract(s.data,'$.provider_wait.wake_at')<=?1)
+   AND coalesce(json_extract(coalesce(",
+    current_header!("c"),
+    ",c.data),'$.paused'),0)=0))"
+);
 pub(super) fn utc_clock() -> ExecutionClockAnchor {
     ExecutionClockAnchor {
         wall_ms: std::time::SystemTime::now()
@@ -789,6 +831,10 @@ mod tests {
         assert!(!controllers(&conn, &utc_clock()).unwrap());
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_hint_tests.rs"]
+mod hint_tests;
 
 #[cfg(test)]
 mod domain_uninstall_tests {

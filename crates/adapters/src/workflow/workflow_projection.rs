@@ -49,8 +49,11 @@ fn step_metadata(value: &Value) -> Value {
     }
     Value::Object(out)
 }
-fn header(conn: &Connection, id: &str) -> Result<()> {
-    conn.execute("INSERT INTO workflow_display_headers(instance_id,record) SELECT id,json_object('id',id,'type',type,'definition_id',definition_id,'scope',json(scope),'name',name,'revision',revision,'version',version,'created_at',created_at,'supersedes',supersedes,'immutable',json(CASE immutable WHEN 1 THEN 'true' ELSE 'false' END),'refs',json(refs),'content_hash',content_hash,'data',json_remove(data,'$.steps','$.inputs')) FROM governance_records WHERE id=?1 AND type='workflow_instance' ON CONFLICT(instance_id) DO UPDATE SET record=excluded.record",[id]).map_err(storage)?;
+// A header's `content_hash` says which record it and the step rows describe; readers and
+// scheduling hints fall back to the record when it differs. Only a rebuild of both (`whole`)
+// takes the record's digest. A header patch keeps the header's own.
+fn header(conn: &Connection, id: &str, whole: bool) -> Result<()> {
+    conn.execute("INSERT INTO workflow_display_headers(instance_id,record) SELECT id,json_object('id',id,'type',type,'definition_id',definition_id,'scope',json(scope),'name',name,'revision',revision,'version',version,'created_at',created_at,'supersedes',supersedes,'immutable',json(CASE immutable WHEN 1 THEN 'true' ELSE 'false' END),'refs',json(refs),'content_hash',CASE WHEN ?2 THEN content_hash ELSE (SELECT json_extract(old.record,'$.content_hash') FROM workflow_display_headers old WHERE old.instance_id=?1) END,'data',json_remove(data,'$.steps','$.inputs')) FROM governance_records WHERE id=?1 AND type='workflow_instance' ON CONFLICT(instance_id) DO UPDATE SET record=excluded.record",rusqlite::params![id,whole]).map_err(storage)?;
     Ok(())
 }
 fn put_step(conn: &Connection, instance: &str, execution: &str, value: &Value) -> Result<()> {
@@ -65,8 +68,19 @@ fn put_step(conn: &Connection, instance: &str, execution: &str, value: &Value) -
     conn.execute("INSERT INTO workflow_display_steps(instance_id,execution_id,data,step_revision) VALUES(?1,?2,?3,?4) ON CONFLICT(instance_id,execution_id) DO UPDATE SET data=excluded.data,step_revision=excluded.step_revision",rusqlite::params![instance,execution,step_metadata(value).to_string(),revision]).map_err(storage)?;
     Ok(())
 }
+/// Carries a current header over to the digest a field patch is about to give its record.
+/// Call before the record's own digest changes; a lagging header is left as it is.
+pub(super) fn advance_header(conn: &Connection, id: &str, digest: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE workflow_display_headers SET record=json_set(record,'$.content_hash',?2)
+         WHERE instance_id=?1 AND json_extract(record,'$.content_hash')=(SELECT content_hash FROM governance_records WHERE id=?1)",
+        rusqlite::params![id, digest],
+    )
+    .map_err(storage)?;
+    Ok(())
+}
 pub(super) fn refresh_root(conn: &Connection, id: &str) -> Result<()> {
-    header(conn, id)?;
+    header(conn, id, true)?;
     let data: String = conn
         .query_row(
             "SELECT data FROM governance_records WHERE id=?1 AND type='workflow_instance'",
@@ -133,7 +147,7 @@ pub(super) fn commit(conn: &Connection, prepared: &PreparedChangeSet) -> Result<
             refresh_root(conn, &change.resource.id)?;
             roots.insert(change.resource.id.clone());
         } else if change.resource.kind == "workflow_header" {
-            header(conn, &change.resource.id)?;
+            header(conn, &change.resource.id, false)?;
             roots.insert(change.resource.id.clone());
         } else if matches!(
             change.resource.kind.as_str(),
@@ -166,7 +180,7 @@ pub(super) fn commit(conn: &Connection, prepared: &PreparedChangeSet) -> Result<
         }
     }
     for id in roots {
-        conn.execute("UPDATE workflow_display_headers SET record=json_set(record,'$.revision',(SELECT revision FROM governance_records WHERE id=?1),'$.content_hash',(SELECT content_hash FROM governance_records WHERE id=?1)) WHERE instance_id=?1",[id]).map_err(storage)?;
+        conn.execute("UPDATE workflow_display_headers SET record=json_set(record,'$.revision',(SELECT revision FROM governance_records WHERE id=?1)) WHERE instance_id=?1",[id]).map_err(storage)?;
     }
     Ok(())
 }

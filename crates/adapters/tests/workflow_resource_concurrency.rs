@@ -385,3 +385,63 @@ fn selected_identity_change_conflicts_even_when_successor_has_the_same_revision(
     );
     assert!(store.read_resources(&[target]).unwrap()[0].value.is_none());
 }
+
+#[test]
+fn a_field_patch_keeps_a_current_header_current_and_a_lagging_one_lagging() {
+    let root = tempfile::tempdir().unwrap();
+    let store = fixture(root.path());
+    let connection =
+        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("project.sqlite3"))
+            .unwrap();
+    // Readers and scheduling hints take a header at its word only while this holds.
+    let current = || {
+        connection
+            .query_row(
+                "SELECT coalesce(json_extract(h.record,'$.content_hash')=g.content_hash,0) FROM workflow_display_headers h JOIN governance_records g ON g.id=h.instance_id WHERE g.id='root'",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
+    };
+    let patch_header = |command: &str, status: &str| {
+        let row = store
+            .read_resources(&[ResourceKey::new("workflow_header", "root")])
+            .unwrap()
+            .remove(0);
+        let mut value = row.value.clone().unwrap();
+        value["status"] = json!(status);
+        store
+            .commit_changes(&change(
+                command,
+                vec![version(&row)],
+                vec![ResourceChange {
+                    resource: row.resource,
+                    value,
+                }],
+            ))
+            .unwrap();
+    };
+    assert!(current());
+    advance(&store, "a", "current-step", "completed").unwrap();
+    assert!(current());
+    patch_header("current-header", "queued");
+    assert!(current());
+
+    connection
+        .execute(
+            "UPDATE workflow_display_headers SET record=json_set(record,'$.content_hash','earlier','$.data.status','completed')",
+            [],
+        )
+        .unwrap();
+    advance(&store, "b", "lagging-step", "completed").unwrap();
+    assert!(!current(), "a step patch copies no header field");
+    // The step rows may lag with the header, and a header patch does not rebuild them.
+    patch_header("lagging-header", "running");
+    assert!(!current());
+
+    connection
+        .execute("DELETE FROM workflow_display_headers", [])
+        .unwrap();
+    patch_header("missing-header", "queued");
+    assert!(!current());
+}

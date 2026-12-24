@@ -186,10 +186,12 @@ pub(super) fn commit_once(
                     .map_err(sqlite_error)?;
                 let refs: References = serde_json::from_str(&refs).map_err(storage)?;
                 let data: Value = serde_json::from_str(&data).map_err(storage)?;
+                let digest = content_digest(&refs, &data);
+                workflow_projection::advance_header(&transaction, &parent, &digest)?;
                 transaction
                     .execute(
                         "UPDATE governance_records SET content_hash=?2 WHERE id=?1",
-                        rusqlite::params![parent, content_digest(&refs, &data)],
+                        rusqlite::params![parent, digest],
                     )
                     .map_err(sqlite_error)?;
             }
