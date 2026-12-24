@@ -5,26 +5,28 @@ use std::collections::BTreeMap;
 #[path = "controller_automation_event_tests.rs"]
 mod automation_tests;
 
+/// How long a manager waits for events. A longer wait than its budget ends with the
+/// budget; the manager is woken then and may wait again.
 pub(crate) fn wait_seconds(args: &Value, limit: u64) -> Result<Option<u64>> {
     let seconds = args["timeout_seconds"].as_u64();
     require(
-        seconds.is_none_or(|s| s > 0 && s <= limit),
-        format!("等待期限超出预算。省略 timeout_seconds 或指定 1 至 {limit} 秒"),
+        seconds != Some(0),
+        format!("等待期限不能为 0。省略 timeout_seconds 或指定 1 至 {limit} 秒"),
     )?;
-    Ok(seconds)
+    Ok(seconds.map(|seconds| seconds.min(limit)))
 }
 
 #[test]
-fn wait_budget_reports_the_frozen_limit() {
+fn a_wait_longer_than_the_budget_ends_with_the_budget() {
     assert_eq!(wait_seconds(&json!({}), 30).unwrap(), None);
     assert_eq!(
         wait_seconds(&json!({"timeout_seconds":30}), 30).unwrap(),
         Some(30)
     );
-    for seconds in [0, 31] {
-        let error = wait_seconds(&json!({"timeout_seconds":seconds}), 30).unwrap_err();
-        assert!(error.message.contains("1 至 30 秒"));
-    }
+    let longer = wait_seconds(&json!({"timeout_seconds":3600}), 30).unwrap();
+    assert_eq!(longer, Some(30));
+    let error = wait_seconds(&json!({"timeout_seconds":0}), 30).unwrap_err();
+    assert!(error.message.contains("1 至 30 秒"));
 }
 
 fn step_fact(step: &Value) -> Value {
