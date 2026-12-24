@@ -32,7 +32,9 @@ export function python(value: unknown, indent = 0): string {
 
 const shell = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const prefix = (call: CallShape) =>
+export const servicePath = (
+  call: Pick<CallShape, "projectId" | "service" | "version">,
+) =>
   `/v1/projects/${call.projectId}/services/${call.service}/versions/${call.version}`;
 
 /** A standalone script: upload, submit, answer, wait, download into `--out`. */
@@ -58,7 +60,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlencode
 
-SCOPE = ${JSON.stringify(prefix(call))}
+SCOPE = ${JSON.stringify(servicePath(call))}
 INPUT = ${python(call.input)}
 
 
@@ -146,7 +148,7 @@ for item in json.loads(call(f"/v1/requests/{request_id}/files"))["items"]:
 
 export function curlExample(call: CallShape): string {
   const auth = `-H "Authorization: Bearer $DEVDESK_SERVICE_TOKEN"`;
-  const base = call.origin + prefix(call);
+  const base = call.origin + servicePath(call);
   const json = `-H 'Content-Type: application/json'`;
   const lines = [];
   if (call.maxFiles > 0)

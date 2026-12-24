@@ -199,6 +199,7 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
   await expect(project).toBeVisible();
   const topNavigation = sidebar.getByRole("navigation", { name: "工作台导航" });
   const destinations = [
+    "领域服务",
     "角色讨论",
     "流程与规范",
     "角色与代理",

@@ -82,6 +82,8 @@ export function ServiceWorkbench(props: Props) {
       <CallForm
         {...props}
         contract={contract}
+        // The last receipt must not pass for the one being waited for.
+        submitting={() => setSubmitted("")}
         submitted={(id) => {
           setSubmitted(id);
           setGeneration((n) => n + 1);
@@ -117,8 +119,13 @@ function CallForm({
   epoch,
   authorizeDelegation,
   exampleOrigin,
+  submitting,
   submitted,
-}: Props & { contract: Row; submitted: (requestId: string) => void }) {
+}: Props & {
+  contract: Row;
+  submitting: () => void;
+  submitted: (requestId: string) => void;
+}) {
   const ui: ServiceUi = contract.ui ?? {};
   const schema: Row = useMemo(
     () => contract.input_schema ?? { type: "object" },
@@ -251,6 +258,7 @@ function CallForm({
           if (busy) return;
           setBusy(true);
           setFailure("");
+          submitting();
           try {
             await submit();
           } catch (error) {

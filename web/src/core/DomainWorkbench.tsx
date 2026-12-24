@@ -14,6 +14,7 @@ import {
   Settings,
   UsersRound,
   Workflow,
+  Wrench,
 } from "lucide-react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { deferPage } from "../sdk/deferred-page";
@@ -23,18 +24,18 @@ import {
   KernelConnection,
 } from "../kit/KernelConnection";
 import { exchangeKernelSession } from "../kit/kernel-session";
-import { ServiceWorkbench } from "../kit/ServiceWorkbench";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
-import { RpcError, type Request, type Row } from "../sdk/rpc-types";
+import { RpcError, type Row } from "../sdk/rpc-types";
 import { sharedDiscussionPage, sharedLink } from "../sdk/shared-pages";
-import { transferMaterial } from "../sdk/materials";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
+import { DomainServicesPage, type ServicesRoute } from "./DomainServicesPage";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { PackageOverview } from "./PackageOverview";
 import { DiscussionScopeBar } from "./ProjectPicker";
 import { PageBoundary } from "./PageBoundary";
+import { ServiceCall } from "./ServiceCall";
 import { useKeptPackagePage } from "./kept-package-page";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
@@ -42,7 +43,6 @@ import {
   asDirectory,
   businessServices,
   checkDomainProject,
-  confirmServiceHistoryDelete,
   soleDomainProject,
   hasBusinessHome,
   PACKAGE_OVERVIEW,
@@ -717,33 +717,16 @@ export function AppRoot() {
       openReceiver,
     ],
   );
-  // The standard service page talks to the kernel as the trusted shell:
-  // service calls carry the active domain's epoch, and file transfers go
-  // through the same chunked transfer a package page uses.
-  const activeEpoch = activeDomain?.epoch;
-  const serviceRequest = useCallback<Request>(
-    (method, params = {}, options = {}) => {
-      if (
-        method === "service.history.purge" &&
-        !confirmServiceHistoryDelete(params)
-      )
-        return Promise.resolve({ cancelled: true });
-      return method.startsWith("bridge.service.")
-        ? transferMaterial(
-            method.slice("bridge.service.".length),
-            params,
-            standaloneRequest,
-            options.signal ?? AbortSignal.timeout(180000),
-            undefined,
-            true,
-          )
-        : standaloneRequest(
-            method,
-            { ...params, domain_id: activeDomainId, domain_epoch: activeEpoch },
-            options,
-          );
+  const openServices = useCallback(
+    ({ service, tab, project }: ServicesRoute, replace = false) => {
+      const params = new URLSearchParams({ view: "services" });
+      if (service) params.set("service", service);
+      if (tab) params.set("tab", tab);
+      if (project) params.set("project_id", project);
+      if (replace) history.replaceState({}, "", `?${params}`);
+      go(params);
     },
-    [activeDomainId, activeEpoch],
+    [go],
   );
   const home = workbenchEntry(activeDirectory);
   const coreTab = route.params.tab;
@@ -758,6 +741,7 @@ export function AppRoot() {
           : "core"
         : undefined;
   const operations = selected === "operations" || restricted;
+  const servicesPage = selected === "services";
   // The platform's standard page for one of the domain's services:
   // view=service:<id>@<version>. It needs nothing from the package's UI.
   // A home page that is a business's own service page is replaced by the
@@ -778,6 +762,7 @@ export function AppRoot() {
   const platformView =
     operations ||
     selected === "packages" ||
+    servicesPage ||
     !!corePage ||
     !!serviceView ||
     replacedHome ||
@@ -866,13 +851,24 @@ export function AppRoot() {
   );
   const sharedDiscussion = discussionHeld.current !== undefined;
   const navigationDomain =
-    operations || selected === "packages" || corePage || sharedDiscussion
+    operations ||
+    servicesPage ||
+    selected === "packages" ||
+    corePage ||
+    sharedDiscussion
       ? undefined
       : activeDomain?.id;
   // Package menus own only their subtree. Core destinations stay in place
   // when a sandbox attaches, detaches or changes its active contribution.
   const platformNavigation = (
     <nav aria-label="工作台导航">
+      <ActionButton
+        className={servicesPage ? "nav active" : "nav"}
+        aria-current={servicesPage ? "page" : undefined}
+        onClick={() => openServices({})}
+      >
+        <Wrench size={18} aria-hidden="true" /> 领域服务
+      </ActionButton>
       {(
         [
           ["discussion", "角色讨论", MessagesSquare],
@@ -916,33 +912,37 @@ export function AppRoot() {
   );
   // A section the service contract hands to the package's own component:
   // that contribution runs in its sandbox and reads the request itself.
-  const renderSlot = (slot: string, id: string, item: Row) => {
-    const target = contributions?.find((c) => c.id === id);
-    if (!activeDirectory || !target)
-      return <p role="alert">定制区块 {id} 未在领域包中声明</p>;
-    return (
-      <DomainPageHost
-        key={`${item.request_id}:${slot}:${id}`}
-        directory={activeDirectory}
-        contribution={target}
-        shell={{
-          ...shell,
-          route: {
-            ...route,
-            params: {
-              ...route.params,
-              slot,
-              request_id: item.request_id,
-              service: item.service ?? "",
-              version: String(item.version ?? ""),
+  const renderSlotOf =
+    (domain: DomainView | undefined, projectId: string) =>
+    (slot: string, id: string, item: Row) => {
+      const target = domain?.contributions?.find((c) => c.id === id);
+      const owner = asDirectory(directory, domain);
+      if (!owner || !target)
+        return <p role="alert">定制区块 {id} 未在领域包中声明</p>;
+      return (
+        <DomainPageHost
+          key={`${item.request_id}:${slot}:${id}`}
+          directory={owner}
+          contribution={target}
+          shell={{
+            ...shell,
+            project: projectId,
+            route: {
+              ...route,
+              params: {
+                ...route.params,
+                slot,
+                request_id: item.request_id,
+                service: item.service ?? "",
+                version: String(item.version ?? ""),
+              },
             },
-          },
-        }}
-        onManagement={() => select("packages")}
-        streamGeneration={streamGeneration}
-      />
-    );
-  };
+          }}
+          onManagement={() => select("packages")}
+          streamGeneration={streamGeneration}
+        />
+      );
+    };
   const openService = (view: string) => {
     if (activeDomain)
       void enterDomain(activeDomain, undefined, view, project || undefined);
@@ -1036,13 +1036,27 @@ export function AppRoot() {
             open={openService}
           />
         </main>
+      ) : servicesPage && directory && !needsDataset ? (
+        <main>
+          <DomainServicesPage
+            domains={enabledDomains}
+            route={{
+              service: route.params.service,
+              tab: route.params.tab,
+              project,
+            }}
+            open={openServices}
+            renderSlot={renderSlotOf}
+          />
+        </main>
       ) : serviceView ? (
         <main>
-          {project ? (
-            <ServiceWorkbench
+          {project && activeDomain ? (
+            <ServiceCall
               key={`${project}:${serviceView}`}
-              request={serviceRequest}
-              renderSlot={renderSlot}
+              domainId={activeDomain.id}
+              epoch={activeDomain.epoch}
+              renderSlot={renderSlotOf(activeDomain, project)}
               projectId={project}
               title={currentService?.title}
               service={serviceView.slice(0, serviceView.lastIndexOf("@"))}

@@ -3239,3 +3239,105 @@ pre {
 .service-examples pre {
   max-height: 420px;
 }
+.services-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.services-list,
+.services-list section,
+.services-list details > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+}
+.services-list {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  gap: var(--devdesk-space-9);
+}
+.services-list h2 {
+  margin: 0;
+  font-size: var(--devdesk-font-m);
+}
+.services-list p {
+  margin: 0;
+}
+.services-list details > div {
+  padding-top: var(--devdesk-space-4);
+}
+.services-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.services-list button.selected {
+  background: #edf3ff;
+  border-color: #8aaeea;
+}
+.service-page {
+  padding: var(--devdesk-space-9);
+}
+.service-project {
+  margin-bottom: var(--devdesk-space-9);
+}
+.service-spec > section,
+.service-spec > details {
+  margin-bottom: 24px;
+}
+.service-spec h3 {
+  margin: 0 0 var(--devdesk-space-6);
+}
+.service-description {
+  white-space: pre-line;
+}
+.service-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--devdesk-space-4) 20px;
+  margin: 0;
+}
+.service-facts dt {
+  color: #747a8a;
+}
+.service-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.service-table {
+  overflow-x: auto;
+  margin-bottom: var(--devdesk-space-7);
+}
+.service-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.service-table :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid #e3e7ef;
+  text-align: start;
+  vertical-align: top;
+  font-weight: 400;
+}
+.service-table thead th {
+  color: #747a8a;
+  white-space: nowrap;
+}
+.service-table td {
+  min-width: 56px;
+}
+@media (max-width: 900px) {
+  .services-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .services-list {
+    position: static;
+    max-height: none;
+  }
+}

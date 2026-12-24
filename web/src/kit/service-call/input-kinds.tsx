@@ -12,6 +12,7 @@ import {
   alternatives,
   constraintsOf,
   effective,
+  requiredFirst,
   resolve,
   typeOf,
 } from "./schema-shape";
@@ -626,7 +627,8 @@ export function SchemaField(props: FieldProps) {
   );
 }
 
-/** The fields of an object that apply to its present values, in hint order. */
+/** The fields of an object that apply to its present values, in hint order;
+ * without hints the required ones come first. */
 export function SchemaFields({
   path = "",
   hintPath = "",
@@ -649,6 +651,8 @@ export function SchemaFields({
   const under = (base: string, key: string) => (base ? `${base}.${key}` : key);
   const order = (key: string) =>
     hints[under(hintPath, key)]?.order ?? Number.MAX_SAFE_INTEGER;
+  // What the values require now does not count: fields must not move under the hand.
+  const first = requiredFirst(resolve(schema, root).required);
   return (
     <>
       {Object.entries((own.properties ?? {}) as Record<string, Row>)
@@ -656,7 +660,7 @@ export function SchemaFields({
           ([key]) =>
             !skip.includes(key) && !hints[under(hintPath, key)]?.hidden,
         )
-        .sort(([a], [b]) => order(a) - order(b))
+        .sort(([a], [b]) => order(a) - order(b) || first(a, b))
         .map(([key, raw]) => {
           const field = resolve(raw, root);
           return (

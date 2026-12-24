@@ -144,6 +144,14 @@ export function alternatives(schema: Row, root: Row): Row[] | undefined {
     : undefined;
 }
 
+/** Orders field names: the required ones as the contract lists them, then the
+ * rest as they stand. The Host sends `properties` sorted by name. */
+export function requiredFirst(required: string[] = []) {
+  const rank = new Map(required.map((key, index) => [key, index]));
+  const of = (key: string) => rank.get(key) ?? required.length;
+  return (a: string, b: string) => of(a) - of(b);
+}
+
 export type FieldRow = {
   path: string;
   type: string;
@@ -236,7 +244,9 @@ export function describeFields(
       (part: Row) => resolve(part, root).required ?? [],
     ),
   ]);
-  return Object.entries(properties).flatMap(([key, raw]) => {
+  const first = requiredFirst([...always]);
+  const ordered = Object.entries(properties).sort(([a], [b]) => first(a, b));
+  return ordered.flatMap(([key, raw]) => {
     const field = resolve(raw as Row, root);
     const path = prefix + key;
     const row: FieldRow = {
