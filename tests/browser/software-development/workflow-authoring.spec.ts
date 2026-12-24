@@ -9,7 +9,7 @@ import { useMockCodexCatalog } from "../support/model-catalog";
 import { allUsers } from "./catalog";
 useMockCodexCatalog();
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

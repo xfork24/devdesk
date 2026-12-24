@@ -25,7 +25,7 @@ async function rpc(page: Page, method: string, params: any = {}) {
   return value.result;
 }
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

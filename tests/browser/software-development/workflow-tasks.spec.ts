@@ -13,7 +13,7 @@ async function rpc(page: Page, method: string, params: any = {}) {
   return result.result;
 }
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

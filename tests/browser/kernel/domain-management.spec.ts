@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Route } from "@playwright/test";
 import { test, expect, type Kernel } from "../support/kernel";
+import { openLoadedPackages } from "../support/workbench-nav";
 const zipModule = new URL("../../../sdk/domain/lib/zip.mjs", import.meta.url);
 const signModule = new URL("../../../sdk/domain/lib/sign.mjs", import.meta.url);
 const scaffoldModule = new URL(
@@ -101,6 +102,8 @@ test("21 个已激活领域可在紧凑切换器中键盘搜索和切换", async
   await page.goto("/?view=packages");
   const navigation = page.getByRole("navigation", { name: "工作台管理" });
   const switcher = navigation.getByRole("button", { name: "切换领域" });
+  await expect(switcher).toBeHidden();
+  await openLoadedPackages(page);
   await expect(switcher).toContainText("已激活 21 个领域");
   await expect(navigation.locator(".domain-sidebar-group")).toHaveCount(21);
 

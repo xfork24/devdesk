@@ -16,7 +16,7 @@ async function rpc(page: Page, method: string, params: any = {}) {
 test("项目中替换共享 Standard 的 Spec 后生成命名项目快照，采用时保留新快照身份", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: {

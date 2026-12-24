@@ -133,6 +133,46 @@ test("隔离工作流链接打开对应的原始事件、冻结输入和外部�
   ).toBeVisible();
 });
 
+test("已加载领域包默认收起，点击展开，直达领域包的链接自动展开", async ({
+  page,
+}) => {
+  const manage = page.getByRole("navigation", { name: "工作台管理" });
+  const group = manage.getByRole("button", {
+    name: "已加载领域包",
+    exact: true,
+  });
+  const software = manage.getByRole("button", {
+    name: "software-development",
+    exact: true,
+  });
+  for (const address of ["/", "/?view=packages", "/?view=core"]) {
+    await page.goto(address);
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(software).toBeHidden();
+  }
+  await expect(manage.getByRole("button").filter({ visible: true })).toHaveText(
+    ["领域管理", "已加载领域包"],
+  );
+  await group.click();
+  await expect(software).toBeVisible();
+  await group.click();
+  await expect(software).toBeHidden();
+
+  // Entering a package from the management page shows its menu.
+  await page.goto("/?view=packages");
+  await group.click();
+  await software.click();
+  await expect(page).toHaveURL(/domain=software-development/);
+  await expect(
+    manage.getByRole("navigation", { name: "软件开发导航" }),
+  ).toBeVisible();
+  await page.goto("/?domain=software-development");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(software).toBeVisible();
+  await group.click();
+  await expect(software).toBeHidden();
+});
+
 test("领域目录在同一个左栏收起、展开和切换", async ({ page }) => {
   await page.goto("/?domain=software-development");
   const sidebar = page.locator("aside.sidebar");

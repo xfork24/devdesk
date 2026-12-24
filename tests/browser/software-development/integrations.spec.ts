@@ -92,7 +92,7 @@ test("工具核对保留首次编辑版本、证据和冲突请求身份", async
   expect(attempts[0]).toEqual(attempts[1]);
 });
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

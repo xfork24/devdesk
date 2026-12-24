@@ -9,7 +9,7 @@ import { join } from "node:path";
 test("frequent workflow events cannot starve a slower workspace response", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const capabilities = await page.request
     .get("/capabilities")
     .then((r) => r.json());
@@ -121,7 +121,7 @@ test("frequent workflow events cannot starve a slower workspace response", async
 test("resource preference events refresh the configuration shell without changing its source clock", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (
       await page.request

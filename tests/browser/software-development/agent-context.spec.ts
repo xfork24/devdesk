@@ -18,7 +18,7 @@ async function rpc(page: Page, method: string, params: object = {}) {
 test("没有项目时可以选择 Agent 并查看完整能力和经验入口", async ({
   page,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -147,7 +147,7 @@ test("重装领域包后仍可选择引用包内角色的全局 Agent", async ({
 });
 
 test("全局讨论使用全局 Agent 定义并保留本页项目选择", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const template = defaults.records.find(
     (row: { id: string }) =>
@@ -220,7 +220,7 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
 });
 
 test("来源不可用时明确显示经验目录为历史摘要", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -267,7 +267,7 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
 });
 
 test("经验分页、引用、展开、删除及来源会话", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -653,7 +653,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
 });
 
 test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const current =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -718,7 +718,7 @@ test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ p
 });
 
 test("已结束的会话可继承续聊并可删除历史轮次或会话", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -914,7 +914,7 @@ test("已结束的会话可继承续聊并可删除历史轮次或会话", async
 test("固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const agent = (await domainDefaults(page)).role_agent_bindings[
     "software-development.role-analyst:2"
   ];
@@ -1114,7 +1114,7 @@ test("固定合约下从当前项目经验提交改进反馈，重试复用请�
 });
 
 test("未连接仓库的项目打开角色讨论时仍按该项目读取", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "未连接仓库的项目" },

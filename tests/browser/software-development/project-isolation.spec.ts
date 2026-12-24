@@ -20,7 +20,7 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
   browser,
   kernel,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if ((await (await page.request.get("/capabilities")).json()).setup_required) {
     await page
       .getByLabel("数据目录")

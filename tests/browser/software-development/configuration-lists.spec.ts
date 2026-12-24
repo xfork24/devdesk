@@ -20,7 +20,7 @@ test.describe("包内旧链接打开的角色目录", () => {
   test.use({ forceDomainIframe: true });
 
   test("在项目中保存领域包 Role 的新修订", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?domain=software-development");
     const project = await rpc(page, "project.create", {
       command_id: crypto.randomUUID(),
       payload: { title: "包内 Role 编辑项目" },
@@ -64,7 +64,7 @@ test.describe("隔离的 Feature 页面", () => {
   test.use({ forceDomainIframe: true });
 
   test("可查询当前 Feature 的归档缓存状态", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?domain=software-development");
     const project = await rpc(page, "project.create", {
       command_id: crypto.randomUUID(),
       payload: { title: "归档缓存项目" },
@@ -518,7 +518,7 @@ test("明确链接保留指定条目，新建草稿在切换 Tab 和重载后保
 });
 
 test("Model 管理停用未绑定的模型并保留确切修订", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const created = await page.request.post("/rpc", {
     data: await workbenchCall(
       page,

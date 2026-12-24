@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("Spec 草稿自检显示机器结构结论并保留语义判断边界", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const capabilities = await page.request
     .get("/capabilities")
     .then((r) => r.json());

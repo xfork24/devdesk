@@ -13,7 +13,7 @@ async function rpc(page: Page, method: string, params: any = {}) {
 }
 
 async function projectWithoutConfiguration(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   return rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "尚未配置规范的导入项目", repository: "fixture/import" },

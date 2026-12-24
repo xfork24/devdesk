@@ -150,6 +150,11 @@ export function AppRoot() {
   useState(rewriteSharedLink);
   // The package page that the shared discussion entry is showing.
   const discussionHeld = useRef<string | undefined>(undefined);
+  // Opened without naming a page: the primary package is shown, not chosen.
+  const [landing] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return !params.has("view") && !params.has("domain");
+  });
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
   const [selected, setSelected] = useState(() =>
@@ -996,6 +1001,7 @@ export function AppRoot() {
           <DomainSwitcher
             domains={enabledDomains}
             activeId={navigationDomain}
+            landing={landing}
             returnToOverview={businessHome && !replacedHome}
             management={selected === "packages"}
             onManagement={() => select("packages")}

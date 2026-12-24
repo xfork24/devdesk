@@ -18,7 +18,7 @@ for (const nested of [false, true]) {
       ? "nested human gates are confirmed in the root manager card and resume the full tree"
       : "manager and workflow approvals both persist human decisions and continue the real driver",
     async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/?domain=software-development");
       const project = await rpc(page, "project.create", {
         command_id: crypto.randomUUID(),
         payload: { title: "审批链路验收" },

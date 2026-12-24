@@ -10,7 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 async function ensureSetup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const capabilities = await page.request
     .get("/capabilities")
     .then((r) => r.json());

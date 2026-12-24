@@ -15,7 +15,7 @@ const catalogAgents = fileURLToPath(
 );
 
 test("项目管理只保存配置并统一设置团队主管", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const capabilities = await page.request
     .get("/capabilities")
     .then((r) => r.json());

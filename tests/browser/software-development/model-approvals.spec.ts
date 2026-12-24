@@ -42,7 +42,7 @@ for (const allowOverride of [false, true])
   test(`校验未通过时可填写理由手动 Approve：${allowOverride ? "人工确认步骤" : "自动确认步骤"}`, async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?domain=software-development");
     if (
       (await page.request.get("/capabilities").then((r) => r.json()))
         .setup_required
@@ -168,7 +168,7 @@ for (const allowOverride of [false, true])
   });
 
 test("并行等待审批的步骤分别保存理由", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

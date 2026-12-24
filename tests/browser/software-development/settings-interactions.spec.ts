@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (
       await page.request

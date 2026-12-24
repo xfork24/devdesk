@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function settings(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if ((await (await page.request.get("/capabilities")).json()).setup_required) {
     await page
       .getByLabel("数据目录")

@@ -15,7 +15,7 @@ async function rpc(page: Page, method: string, params: any = {}) {
 }
 
 test("四种调度模式逐个保存并在重载后使用精确项目修订", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "调度方式回归", repository: "fixture/modes" },
@@ -47,7 +47,7 @@ test("四种调度模式逐个保存并在重载后使用精确项目修订", as
 test("主管单轮协调超时位于编排 Agent 右侧并随项目配置保存", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "主管协调超时", repository: "fixture/manager-timeout" },
@@ -82,7 +82,7 @@ test("主管单轮协调超时位于编排 Agent 右侧并随项目配置保存"
 });
 
 test("没有回归入口的项目写明会跳过回归，保存和重载后一致", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "没有回归入口", repository: "fixture/no-regression" },
@@ -110,7 +110,7 @@ test("没有回归入口的项目写明会跳过回归，保存和重载后一�
 test("Standard 决定入口，项目覆盖保存来源与差异并在重载后恢复", async ({
   page,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

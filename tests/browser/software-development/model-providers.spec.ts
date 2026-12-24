@@ -16,7 +16,7 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
 }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required
@@ -312,7 +312,7 @@ test("统一凭据区块可向真实 Host 读取全部 5 个非 Codex Harness �
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

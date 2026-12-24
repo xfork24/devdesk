@@ -14,7 +14,7 @@ async function rpc(page: Page, method: string, params: object = {}) {
 test("经理阻塞链接定位分页外的真实步骤，刷新及前进后退仍可聚焦", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "返工阻塞定位" },
@@ -128,7 +128,7 @@ test("经理阻塞链接定位分页外的真实步骤，刷新及前进后退�
 test("根经理页处理子流程的真实例外申请，理由必填且只批准确切结果", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "子流程例外审批" },

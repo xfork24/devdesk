@@ -297,7 +297,7 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
 });
 
 test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const spec = await command(page, "spec.create", {
     name: "检查项列表验收",
     data: {
@@ -427,7 +427,7 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
 test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同步刷新", async ({
   page,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const source = await command(page, "integration.create", {
     name: "Usage API",
     data: { source: { kind: "http_api", base_url: "https://example.test" } },

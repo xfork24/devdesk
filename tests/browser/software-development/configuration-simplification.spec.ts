@@ -307,7 +307,7 @@ test("网页登录展示阶段并可在准备阶段取消", async ({ page }) => 
     }
     await route.fallback();
   });
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await page.getByRole("button", { name: "网页登录", exact: true }).click();
   await expect(page.getByText(/校验本地缓存 · 已用/)).toBeVisible();
@@ -349,7 +349,7 @@ test("授权地址返回后立即打开新页，工作区刷新不阻塞", async
     if (hold && call.method === "query.workspace") await wait;
     await route.fallback();
   });
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const opened = page.waitForEvent("popup");
   await page.getByRole("button", { name: "网页登录", exact: true }).click();
@@ -368,7 +368,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
   page,
   context,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const defaults = await domainDefaults(page);
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
@@ -1177,7 +1177,7 @@ test("顶部授权等待提示在登录结束或取消后消失，刷新不恢�
 test("项目默认调度与 Profile 保存恢复，已配置项目不提示默认配置", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "工具接入说明", repository: "fixture/tool-bindings" },

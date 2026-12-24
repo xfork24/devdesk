@@ -7,6 +7,18 @@ export function sharedEntry(page: Page, name: string) {
     .getByRole("button", { name, exact: true });
 }
 
+/** Opens the "已加载领域包" group, which holds every package and starts closed. */
+export async function openLoadedPackages(page: Page) {
+  const group = page
+    .getByRole("navigation", { name: "工作台管理" })
+    .getByRole("button", { name: "已加载领域包", exact: true });
+  await expect(group).toBeVisible();
+  if ((await group.getAttribute("aria-expanded")) !== "true")
+    await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  return group;
+}
+
 /** A package's discussion is reached through the shared entry: the scope chosen there,
  * "SD · 不指定项目" or "SD · <project title>", opens the package's own page. */
 export async function openPackageDiscussion(page: Page, scope: string) {
@@ -26,6 +38,7 @@ export async function openPackageEntry(
   name: string,
 ) {
   const sidebar = page.locator("aside.sidebar");
+  await openLoadedPackages(page);
   await sidebar.getByRole("button", { name: packageId, exact: true }).click();
   await sidebar
     .locator(".domain-sidebar-children")

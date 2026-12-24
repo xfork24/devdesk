@@ -11,7 +11,7 @@ const ref = (p: any) => `${p.identity}:${p.revision}`;
 test("权限定义迁入基础组件，目标绑定与来源历史按组件管理", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("pageerror", (e) => consoleErrors.push(e.message));
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required
@@ -295,7 +295,7 @@ test("权限定义迁入基础组件，目标绑定与来源历史按组件管�
 test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查看旧版本", async ({
   page,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

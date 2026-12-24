@@ -9,7 +9,7 @@ import { useMockCodexCatalog } from "../support/model-catalog";
 import { openPackageDiscussion } from "../support/workbench-nav";
 useMockCodexCatalog();
 async function setup(page: Page) {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   if (
     (await page.request.get("/capabilities").then((r) => r.json()))
       .setup_required

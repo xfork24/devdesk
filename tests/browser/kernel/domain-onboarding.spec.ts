@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../support/kernel";
-import { sharedEntry } from "../support/workbench-nav";
+import { openLoadedPackages, sharedEntry } from "../support/workbench-nav";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const catalog = (path: string) =>
@@ -438,11 +438,13 @@ test.describe("接入工作台", () => {
     // The package keeps its own entries; a shared page is outside it, and going
     // back to the package is through its own entry in the sidebar.
     const section = async (name: string) => {
-      if (!(await nav.isVisible()))
+      if (!(await nav.isVisible())) {
+        await openLoadedPackages(page);
         await page
           .locator("aside.sidebar")
           .getByRole("button", { name: "domain-onboarding", exact: true })
           .click();
+      }
       await nav.getByRole("button", { name, exact: true }).click();
     };
     const shared = (name: string) => sharedEntry(page, name).click();

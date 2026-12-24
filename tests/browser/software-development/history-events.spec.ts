@@ -18,7 +18,7 @@ async function rpc(page: Page, method: string, params: object = {}) {
 test("真实历史短事件不提供展开，长事件可展开收起且隔离项目与 Global", async ({
   page,
 }, info) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "事件展开测试项目" },

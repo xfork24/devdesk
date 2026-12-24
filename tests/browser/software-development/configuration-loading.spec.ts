@@ -103,7 +103,7 @@ test("配置页保留未保存草稿，导航与事件更新不重置输入", as
 });
 
 test("项目预览后台刷新保留可操作表单与角色绑定", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const created = await page.request.post("/rpc", {
     data: await workbenchCall(
       page,

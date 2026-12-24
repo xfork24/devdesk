@@ -6,7 +6,7 @@ import { workbenchCall, domainDefaults } from "../support/domain";
 test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请求、跳转和复制", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?domain=software-development");
   const rpc = async (method: string, params: object = {}) => {
     const value = await page.request
       .post("/rpc", {

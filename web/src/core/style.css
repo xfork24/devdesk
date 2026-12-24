@@ -1878,6 +1878,20 @@ pre {
   flex-direction: column;
 }
 
+.domain-sidebar > .action-control > .nav {
+  width: 100%;
+  text-align: start;
+}
+
+.loaded-packages:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  margin: 2px 0 7px 14px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid #43506a;
+}
+
 .domain-sidebar-group > .action-control > .nav,
 .domain-sidebar-children .nav {
   width: 100%;
@@ -1896,7 +1910,7 @@ pre {
   transform: rotate(-90deg);
 }
 
-.domain-sidebar-group [aria-expanded="true"] .domain-sidebar-chevron {
+.domain-sidebar [aria-expanded="true"] > .domain-sidebar-chevron {
   transform: none;
 }
 
