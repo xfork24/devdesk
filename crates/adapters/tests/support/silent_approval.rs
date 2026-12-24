@@ -15,6 +15,8 @@ struct Judge {
     overlay: Mutex<Value>,
     during: Mutex<Option<During>>,
     origin: Mutex<Option<ApprovalGrant>>,
+    /// What the Host still misses for a failed step, when it holds one back.
+    held: Mutex<Option<Value>>,
 }
 impl ports::DomainReader for Judge {
     fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
@@ -61,6 +63,25 @@ impl ports::DomainReader for Judge {
         _: &devdesk_core::extension_runtime::WorkflowResources,
     ) -> Option<String> {
         (self.overlay.lock().unwrap()["conclusion"] == "reject").then(|| "缺少一项依据".into())
+    }
+    fn step_external_block_reason(
+        &self,
+        _: &Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        (self.held.lock().unwrap().is_some()
+            && resources.execution.status == StepExecutionStatus::Failed)
+            .then(|| "已按同一份凭据报告过缺口".into())
+    }
+    fn step_external_block_details(
+        &self,
+        _: &Engine,
+        _: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<Value> {
+        self.held.lock().unwrap().clone().map(|missing| {
+            json!({"block":{"kind":"dispatch_evidence","code":"dispatch_evidence_missing",
+                "human_required":false,"guidance":"凭据没有变化"},"missing":missing})
+        })
     }
 }
 
@@ -838,4 +859,103 @@ fn a_question_without_an_answer_in_the_sources_stops_with_that_question() {
     let reason = state["reason"].as_str().unwrap();
     assert!(reason.contains("需申请人答复：编号怎样开头"), "{reason}");
     assert!(records(&case.e, "workflow_delegate_answer").is_empty());
+}
+
+/// Reports the same gap whatever it is told. The manager takes every offer that is due, and
+/// `idle` decides what it does with a failed step instead.
+fn reporting(idle: bool) -> Arc<Script> {
+    Script::new(
+        move |turn| {
+            let last = turn
+                .replies
+                .last()
+                .and_then(|reply| reply.structured_content.as_ref());
+            if let Some(stop) = last.map(|value| &value["stop_and_explain"])
+                && stop.is_object()
+            {
+                return Move::Call("workflow.controller.wait".into(), {
+                    let mut stop = stop.clone();
+                    stop["summary"] = json!("凭据里没有这项结论，需要授权人决定");
+                    stop
+                });
+            }
+            if last.is_some_and(|value| {
+                matches!(
+                    value["status"].as_str(),
+                    Some("waiting" | "stopped" | "pending_events")
+                )
+            }) {
+                return Move::End;
+            }
+            if turn.replies.len() % 2 == 1 {
+                return inspect(turn);
+            }
+            let actions = offered(turn);
+            let due = actions["available"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|entry| entry["optional"] != true)
+                .filter(|entry| !idle || entry["operation"] != "workflow.step.input");
+            match due {
+                Some(entry) => {
+                    let mut fill = json!({});
+                    for key in entry["fill"].as_object().into_iter().flatten() {
+                        fill[key.0] = json!("按已签条款第四条核对");
+                    }
+                    call(entry, fill)
+                }
+                None => call(&actions["wait"], json!({"summary":"等用户决定"})),
+            }
+        },
+        |_, _| {
+            json!({"status":"needs_manager","summary":"缺少回归回执",
+                "recovery":{"diagnosis":"缺少回归回执","attempted_actions":["核对已有材料"]}})
+            .to_string()
+        },
+    )
+}
+
+/// Nobody answers a silent run, so a gap the manager cannot close ends in a stop that names
+/// it. An interactive run keeps waiting for its person.
+#[test]
+fn a_gap_only_a_person_can_close_stops_a_silent_run() {
+    let case = Case::new(&reporting(false), json!({})).silent();
+    case.until(|case| controller(&case.e, &case.manager)["run_state"] == "needs_attention");
+    assert!(case.told_to_the_delegator().contains("缺少回归回执"));
+
+    // The manager waits for the first report, for the second one, and then for a person.
+    let case = Case::new(&reporting(false), json!({}));
+    case.until(|case| {
+        let calls = records(&case.e, "controller_tool_call");
+        let waits = calls
+            .iter()
+            .filter(|row| row.data["method"] == "workflow.controller.wait")
+            .filter(|row| row.data["status"] == "succeeded");
+        waits.count() == 3
+    });
+    let state = controller(&case.e, &case.manager);
+    assert_eq!(state["run_state"], "waiting", "{}", case.trace());
+}
+
+/// The platform still offers a move, so the manager may not wait for a person instead. It
+/// makes the move, or says why not and the run stops with that reason.
+#[test]
+fn a_silent_run_does_not_wait_while_its_manager_still_has_a_move() {
+    let case = Case::new(&reporting(true), json!({})).silent();
+    *case.judge.held.lock().unwrap() = Some(json!([]));
+    case.until(|case| controller(&case.e, &case.manager)["run_state"] == "needs_attention");
+    let waits = records(&case.e, "controller_tool_call")
+        .into_iter()
+        .filter(|row| row.data["method"] == "workflow.controller.wait")
+        .map(|row| row.data["receipt"].clone())
+        .collect::<Vec<_>>();
+    let failed = &case.step("write")["id"];
+    let refused = waits
+        .iter()
+        .find(|receipt| receipt["stop_and_explain"].is_object())
+        .unwrap_or_else(|| panic!("{waits:?}"));
+    assert_eq!(refused["status"], "pending_dispatch");
+    assert_eq!(refused["pending_dispatch"][0]["execution_id"], *failed);
+    assert!(case.told_to_the_delegator().contains("需要授权人决定"));
 }

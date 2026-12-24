@@ -93,24 +93,23 @@ impl StepScene<'_> {
             return self.recovery(&resources, &ready);
         }
         match execution.status {
-            Status::Queued => Ok(self.queued(&resources, &ready)),
+            Status::Queued => self.queued(&resources, &ready),
             Status::AwaitingAcceptance | Status::WaitingConfirmation => {
                 self.accepting(&resources, &ready)
             }
             Status::WaitingInput => {
-                let mut held = self.held(
+                let mut held = self.only_a_person(self.held(
                     execution,
                     &execution.reason,
                     "人",
                     "人答复本步骤，或签署已提交的补充请求",
-                );
-                if self.unattended()? {
+                ))?;
+                if held["stops_silent_run"] == true {
                     held["missing"] = json!(format!("需申请人答复：{}", execution.reason));
-                    held["stops_silent_run"] = json!(true);
                 }
                 Ok(StepOutlook::Held(held))
             }
-            _ if ready["actions"]["retry"]["allowed"] == true => Ok(self.open(
+            _ if ready["actions"]["retry"]["allowed"] == true => self.open(
                 &resources,
                 vec![self.call(
                     "retry",
@@ -120,7 +119,7 @@ impl StepScene<'_> {
                     json!({"reason":REPAIR_REASON}),
                 )],
                 &ready,
-            )),
+            ),
             _ => Ok(StepOutlook::Held(self.blocked(execution, &ready, "retry"))),
         }
     }
@@ -210,7 +209,7 @@ impl StepScene<'_> {
         resources: &WorkflowResources,
         entries: Vec<Value>,
         ready: &Value,
-    ) -> StepOutlook {
+    ) -> Result<StepOutlook> {
         let mut held = self.held(
             &resources.execution,
             ready["recovery"]["reason"]
@@ -220,21 +219,32 @@ impl StepScene<'_> {
             "人处理本步骤，或操作员消息",
         );
         held["policy"] = json!("当前主管没有处理本步骤的工具或策略权限");
-        StepOutlook::Open { entries, held }
+        let held = self.only_a_person(held)?;
+        Ok(StepOutlook::Open { entries, held })
     }
 
-    fn queued(&self, resources: &WorkflowResources, ready: &Value) -> StepOutlook {
+    /// A hold that ends only when a person acts. Nobody does in a silent run, so it stops.
+    fn only_a_person(&self, mut held: Value) -> Result<Value> {
+        if self.unattended()? {
+            held["stops_silent_run"] = json!(true);
+        }
+        Ok(held)
+    }
+
+    fn queued(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
         let execution = &resources.execution;
         if self.covered.contains(&execution.node_id) {
-            return StepOutlook::Held(self.held(
+            return Ok(StepOutlook::Held(self.held(
                 execution,
                 "已授权的委托片段推进到本步骤",
                 "平台调度",
                 "平台按片段派发，不需要再次派发",
-            ));
+            )));
         }
         if ready["dispatchable"] != true {
-            return StepOutlook::Held(self.blocked(execution, ready, "dispatch"));
+            return Ok(StepOutlook::Held(
+                self.blocked(execution, ready, "dispatch"),
+            ));
         }
         let document = self.document();
         let mut entry = self.call(
@@ -280,7 +290,7 @@ impl StepScene<'_> {
             entry["arguments"]["input_digest"] = json!(execution.input_digest);
             entry["arguments"]["outputs"] = json!(execution.outputs);
             entry["fill"] = json!({"reason":"可选。核对结论，以及不影响接纳的意见"});
-            return Ok(self.open(resources, vec![entry], ready));
+            return self.open(resources, vec![entry], ready);
         }
         if state["code"] == "human_confirmation"
             && let Some(outlook) = self.silent(resources, ready)?
@@ -308,7 +318,7 @@ impl StepScene<'_> {
                 "签署后的 decision.changed 事件。不要重复请求",
             );
             held["request_ref"] = request["id"].clone();
-            return Ok(StepOutlook::Held(held));
+            return Ok(StepOutlook::Held(self.only_a_person(held)?));
         }
         if state["code"] == "completion" && self.unattended()? {
             // Only a person may pass a result that misses its rule, and nobody is asked here.
@@ -336,7 +346,7 @@ impl StepScene<'_> {
                     ),
                 );
                 if self.agent_driven {
-                    return Ok(self.open(resources, vec![entry], ready));
+                    return self.open(resources, vec![entry], ready);
                 }
                 entry["optional"] = json!(true);
                 let held = self.held(
@@ -379,7 +389,7 @@ impl StepScene<'_> {
                     entry["arguments"]["opinion_digest"] =
                         json!(configuration_hash(&opinion_basis(&opinion)));
                     entry["acceptance_opinion"] = opinion;
-                    self.open(resources, vec![entry], ready)
+                    self.open(resources, vec![entry], ready)?
                 }
                 Silent::Pending(reason) => StepOutlook::Held(self.held(
                     execution,
@@ -454,22 +464,35 @@ impl StepScene<'_> {
                     "平台",
                     "核对结束时的 execution.reconciled 事件",
                 ),
-                "external_blocked" => self.held(
-                    execution,
-                    &reason,
-                    if recovery["human_required"] == true {
-                        "人"
+                "external_blocked" => {
+                    let person = recovery["human_required"] == true;
+                    let held = self.held(
+                        execution,
+                        &reason,
+                        if person {
+                            "人"
+                        } else {
+                            "流程外的前置条件"
+                        },
+                        guidance.unwrap_or("前置条件满足后由平台唤醒"),
+                    );
+                    // The platform watches a queued step for what it lacks. A failed one that
+                    // lacks nothing named moves only when somebody acts on it.
+                    let named = recovery["delegation"]["missing"]
+                        .as_array()
+                        .is_some_and(|missing| !missing.is_empty());
+                    if person || (execution.status == StepExecutionStatus::Failed && !named) {
+                        self.only_a_person(held)?
                     } else {
-                        "流程外的前置条件"
-                    },
-                    guidance.unwrap_or("前置条件满足后由平台唤醒"),
-                ),
-                "exhausted" => self.held(
+                        held
+                    }
+                }
+                "exhausted" => self.only_a_person(self.held(
                     execution,
                     &reason,
                     "自动恢复额度已用完，需要人决定",
                     "操作员消息，或人工重试本步骤。平台已通知负责人",
-                ),
+                ))?,
                 _ => self.blocked(execution, ready, "retry"),
             };
             return Ok(if entries.is_empty() {
@@ -553,7 +576,7 @@ impl StepScene<'_> {
                 entry["corrected_request"] = attempt.clone();
             }
         }
-        Ok(self.open(resources, entries, ready))
+        self.open(resources, entries, ready)
     }
 
     /// A rejected review: the preview call with the selection already filled in.
