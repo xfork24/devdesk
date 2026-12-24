@@ -91,6 +91,27 @@ def mismatch(key, expected, actual):
     return f"试装返回值与预期不符：字段 {key} 期望 {shown(expected)}，实际 {shown(actual[key])}"
 
 
+def undelivered(key, actual, files):
+    """Say why a result field of a public case stands for no single final file:
+    what it holds, what it must hold and what was delivered."""
+    finals = [f for f in files if f["kind"] == "final"]
+    if not finals:
+        return f"字段 {key} 应是一个交付的文件，但本次没有交付正式文件，complete.files 是空的"
+    delivered = "、".join(f"{f['name']}（file_id {f['file_id']}）" for f in finals[:8])
+    field = actual.get(key)
+    ref = field.get("file_id") if isinstance(field, dict) else field
+    if ref is None:
+        held = "结果没有这个字段"
+    elif any(f["file_id"] == ref for f in finals):
+        return f"字段 {key} 指向的文件与签署的内容摘要不同。本次交付：{delivered}"
+    else:
+        held = f"实际是 {json.dumps(ref, ensure_ascii=False)[:200]}"
+    return (
+        f"字段 {key} 没有指向交付的文件：{held}。代表文件的结果字段填该文件的 file_id"
+        f"（与 complete.files 中的相同，例如 receipt.output.file_id），不填文件名。本次交付：{delivered}"
+    )
+
+
 def require_available(row, location=""):
     """A dependency that was down says nothing about the delivered service, in
     a positive or in a negative case."""
@@ -243,7 +264,9 @@ class ServiceClient:
                 if len(files) != 1 and not reveal:
                     differing[key] = "没有交付约定的文件"
                     continue
-                require(len(files) == 1, "未交付唯一的约定文件", key)
+                if len(files) != 1:
+                    problems.append((undelivered(key, actual, result["files"]), key))
+                    continue
                 data = self.download(request_id, files[0], key)
                 if capture is not None:
                     destination = capture / digest(data)
@@ -256,7 +279,9 @@ class ServiceClient:
                 if len(files) != 1 and not reveal:
                     differing[key] = "没有交付约定的工作簿"
                     continue
-                require(len(files) == 1, "未交付唯一的约定工作簿", key)
+                if len(files) != 1:
+                    problems.append((undelivered(key, actual, result["files"]), key))
+                    continue
                 data = self.download(request_id, files[0], key)
                 try:
                     cells = verify_signed(

@@ -493,6 +493,22 @@ class SignedWorkbook(unittest.TestCase):
         self.assertEqual(sorted(hidden), ["count", "missing", "report"])
         self.assertNotIn("垫圈", str(hidden))
 
+    def test_a_field_that_stands_for_a_file_says_what_it_holds_and_what_it_must_hold(self):
+        client = ServiceClient.__new__(ServiceClient)
+        final = {"kind": "final", "file_id": "f-1", "sha256": "s", "name": "daily-01.xlsx"}
+        for signed in ({"$workbook": self.SIGNED}, {"$sha256": "s"}):
+            for held, says in (("daily-01.xlsx", "daily-01.xlsx"), (None, "没有这个字段")):
+                values = {"count": 1, **({"report": held} if held else {})}
+                files = [final] if held else [final, {**final, "file_id": "f-2"}]
+                with self.subTest(signed=list(signed), held=held), self.assertRaises(Invalid) as caught:
+                    client.collect("r", {"result": values, "files": files}, {"count": 2, "report": signed}, None)
+                text = str(caught.exception)
+                # The other difference is told in the same run, not in the next one.
+                for part in ("report", says, "f-1", "file_id", "字段 count"):
+                    self.assertIn(part, text)
+        with self.assertRaisesRegex(Invalid, "没有交付正式文件"):
+            client.collect("r", {"result": {"report": "x"}, "files": []}, {"report": {"$workbook": self.SIGNED}}, None)
+
     def test_a_workbook_may_repeat_the_signed_table_under_shown_names(self):
         from workbook_check import follows_table
 
