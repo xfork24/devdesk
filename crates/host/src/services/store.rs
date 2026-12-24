@@ -1,6 +1,11 @@
 //! One writer transaction orders receipt replay, cancellation, decisions and publication.
 use super::*;
+use devdesk_adapters::performance::Span;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::{
+    cell::Cell,
+    time::{Duration, Instant},
+};
 
 pub(super) struct Ledger(Connection);
 
@@ -31,6 +36,33 @@ pub(super) const EVENT_TYPES: &[&str] = &[
     "controller.cancelled",
 ];
 
+/// How long one lock request may wait before it fails as `storage_busy`.
+const BUSY_LIMIT: Duration = Duration::from_secs(5);
+
+/// SQLite's default backoff grows to 100 ms per sleep, while a write holds the ledger for
+/// well under 1 ms: waiters slept past one free gap after another. Ask again after 0.1 ms,
+/// doubling to at most 2 ms.
+fn ledger_busy(attempt: i32) -> bool {
+    thread_local! {
+        static SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+    SINCE.with(|since| {
+        if attempt == 0 {
+            since.set(Some(Instant::now()));
+        }
+        if since
+            .get()
+            .is_none_or(|first| first.elapsed() >= BUSY_LIMIT)
+        {
+            return false;
+        }
+        std::thread::sleep(Duration::from_micros(
+            (100 << attempt.clamp(0, 5)).min(2_000),
+        ));
+        true
+    })
+}
+
 pub(super) fn db_error(e: rusqlite::Error) -> Error {
     let code = match e.sqlite_error_code() {
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
@@ -51,12 +83,12 @@ pub(super) fn decode(s: String) -> Result<Value> {
 }
 impl Ledger {
     pub(super) fn open(w: &Workspace) -> Result<Self> {
-        let db = Connection::open(
+        let _span = Span::new("service.ledger_open");
+        let mut db = Connection::open(
             std::path::Path::new(&w.global.root()).join("domain-services.sqlite3"),
         )
         .map_err(db_error)?;
-        db.busy_timeout(std::time::Duration::from_secs(5))
-            .map_err(db_error)?;
+        db.busy_handler(Some(ledger_busy)).map_err(db_error)?;
         let schema_version = || {
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
                 .map_err(db_error)
@@ -109,11 +141,14 @@ impl Ledger {
         Ok(Self(db))
     }
     pub(super) fn write<T>(&mut self, action: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
+        let waiting = Span::new("service.ledger_lock");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
+        drop(waiting);
         let result = action(&Tx(&tx))?;
+        let _span = Span::new("service.ledger_commit");
         tx.commit().map_err(db_error)?;
         Ok(result)
     }
@@ -378,6 +413,30 @@ mod tests {
         rows.iter()
             .map(|(_, r)| r["id"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    #[test]
+    fn a_waiting_writer_takes_the_lock_soon_after_release() {
+        let (_dir, w) = workspace();
+        let mut delays: Vec<_> = (0..20)
+            .map(|_| {
+                let mut holder = Ledger::open(&w).unwrap();
+                let mut waiter = Ledger::open(&w).unwrap();
+                let (locked, is_locked) = std::sync::mpsc::channel();
+                let holding = std::thread::spawn(move || {
+                    holder.write(|_| {
+                        locked.send(()).unwrap();
+                        std::thread::sleep(Duration::from_millis(60));
+                        Ok(Instant::now())
+                    })
+                });
+                is_locked.recv().unwrap();
+                let taken = waiter.write(|_| Ok(Instant::now())).unwrap();
+                taken.duration_since(holding.join().unwrap().unwrap())
+            })
+            .collect();
+        delays.sort();
+        assert!(delays[10] < Duration::from_millis(10), "{delays:?}");
     }
 
     #[test]
