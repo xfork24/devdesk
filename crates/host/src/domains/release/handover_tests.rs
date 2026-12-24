@@ -15,10 +15,12 @@ fn steps(workflow: &str) -> Vec<StepDefinition> {
 }
 
 /// A plan frozen before the hand-over answered open items.
-fn shipped() -> Vec<StepDefinition> {
-    steps(include_str!(
-        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v18.json"
-    ))
+fn frozen() -> Vec<StepDefinition> {
+    let mut steps = current();
+    for step in &mut steps {
+        step.tags.retain(|tag| tag != "release-handover:open-items");
+    }
+    steps
 }
 
 /// The plan of today: its hand-over answers the open items.
@@ -194,7 +196,7 @@ fn a_first_order_without_open_items_needs_no_agent() {
 
 #[test]
 fn a_plan_frozen_before_the_open_items_closes_as_it_did() {
-    let mut scene = released(shipped(), one_left(), "handed_over", answered(false));
+    let mut scene = released(frozen(), one_left(), "handed_over", answered(false));
     let first = json!({"answers":answered(false)});
     assert_eq!(after_discovery(&scene.h, &first), "handed_over");
     assert!(platform(&scene).is_none(), "its agent reviews as before");
