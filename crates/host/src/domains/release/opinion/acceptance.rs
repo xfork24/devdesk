@@ -2,6 +2,7 @@
 //! the independent review of the delivery, for the candidate under decision.
 use super::super::evidence::Assessment;
 use super::*;
+use std::collections::BTreeSet;
 
 pub(super) fn judge(
     engine: &Engine,
@@ -68,7 +69,26 @@ pub(super) fn judge(
             .receipts
             .iter()
             .any(|r| r["id"] == "acceptance.delivery_rules");
-        verdicts(&mut found, &review["criteria"], covered, &implement);
+        let retested = if judged
+            .receipts
+            .iter()
+            .any(|r| r["id"] == "acceptance.holdout")
+        {
+            holdout_scenarios(&addenda::collected(
+                engine,
+                &h.record.id,
+                candidate["requirements"].as_str().unwrap_or_default(),
+            )?)
+        } else {
+            BTreeSet::new()
+        };
+        verdicts(
+            &mut found,
+            &review["criteria"],
+            covered,
+            &retested,
+            &implement,
+        );
         found.reviewers.extend(reviewer(h, &verify.key));
     }
     found.reviewers.extend(reviewer(h, &step.step));
@@ -201,9 +221,26 @@ pub(super) fn opinions(
     }
 }
 
-/// The delivery review's verdict per criterion. The Host's receipt answers the
-/// delivery rules a reviewer left to it.
-pub(super) fn verdicts(found: &mut Findings, rows: &Value, covered: bool, implement: &str) {
+/// The criteria that say what an earlier hold-out run missed. Only the next run can show
+/// that it is mended, and that run comes after the delivery review.
+pub(super) fn holdout_scenarios(entries: &[Value]) -> BTreeSet<String> {
+    entries
+        .iter()
+        .filter(|entry| entry["kind"] == "holdout_scenario")
+        .filter_map(|entry| Some(format!("A{}", entry["version"].as_u64()?)))
+        .collect()
+}
+
+/// The delivery review's verdict per criterion. The Host's receipts answer what a reviewer
+/// left to them: the delivery rules, and the scenarios `retested` by this candidate's
+/// hold-out run.
+pub(super) fn verdicts(
+    found: &mut Findings,
+    rows: &Value,
+    covered: bool,
+    retested: &BTreeSet<String>,
+    implement: &str,
+) {
     let mut passed = 0;
     for row in rows.as_array().into_iter().flatten() {
         let id = row["id"].as_str().unwrap_or_default();
@@ -219,6 +256,10 @@ pub(super) fn verdicts(found: &mut Findings, rows: &Value, covered: bool, implem
             Some("not_reviewed") if covered && id.starts_with('R') => {
                 passed += 1;
                 found.pass(id, title, "平台交付规则回执已核对");
+            }
+            Some("not_reviewed") if retested.contains(id) => {
+                passed += 1;
+                found.pass(id, title, "本候选的留验回执已达标");
             }
             verdict => {
                 let reason = format!("{id} {title}：{evidence}");

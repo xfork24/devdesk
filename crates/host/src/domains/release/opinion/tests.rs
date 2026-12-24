@@ -199,7 +199,7 @@ fn a_reviewer_may_leave_only_delivery_rules_to_the_platform_receipt() {
         {"id":"A1","verdict":"passed","evidence":"已复现"}]);
     let judged = |rows: &Value, covered: bool| {
         let mut found = Findings::default();
-        acceptance::verdicts(&mut found, rows, covered, "implement");
+        acceptance::verdicts(&mut found, rows, covered, &Default::default(), "implement");
         concluded(found, "acceptance")
     };
     assert_eq!(judged(&rows, true)["conclusion"], "accept");
@@ -209,6 +209,35 @@ fn a_reviewer_may_leave_only_delivery_rules_to_the_platform_receipt() {
     let refused = judged(&counter, true);
     assert_eq!(refused["blocking"][0]["id"], "A1");
     assert_eq!(refused["blocking"][0]["responsible_step"], "implement");
+}
+
+/// A repair is tested again by the build, after the delivery review. Sending the accepted
+/// delivery back because that review could not see the result repeats the whole chain.
+#[test]
+fn a_repaired_scenario_is_settled_by_the_hold_out_run_of_this_candidate() {
+    let rows = json!([{"id":"R1","verdict":"passed","evidence":"一致"},
+        {"id":"A1","verdict":"passed","evidence":"澄清已落实"},
+        {"id":"A2","verdict":"not_reviewed","evidence":"由构建重新试装核验"}]);
+    let judged = |rows: &Value, addenda: &[Value]| {
+        let mut found = Findings::default();
+        let retested = acceptance::holdout_scenarios(addenda);
+        acceptance::verdicts(&mut found, rows, true, &retested, "implement");
+        concluded(found, "acceptance")
+    };
+    let all = [
+        json!({"version":1,"kind":"clarification"}),
+        json!({"version":2,"kind":"holdout_scenario"}),
+    ];
+    assert_eq!(judged(&rows, &all)["conclusion"], "accept");
+    // Without such a run nothing shows that the scenario is mended.
+    assert_eq!(judged(&rows, &[])["blocking"][0]["id"], "A2");
+    // A clarification is the reviewer's to answer, and a counterexample stands.
+    let mut open = rows.clone();
+    open[1]["verdict"] = json!("not_reviewed");
+    assert_eq!(judged(&open, &all)["blocking"][0]["id"], "A1");
+    let mut failed = rows;
+    failed[2]["verdict"] = json!("failed");
+    assert_eq!(judged(&failed, &all)["blocking"][0]["id"], "A2");
 }
 
 #[test]
