@@ -282,6 +282,13 @@ try {
     assert(!activationReply.error, JSON.stringify(activationReply.error));
   };
   await activate(gitZip);
+  // Every loaded package sits in one group of the sidebar, which starts closed and
+  // then keeps its state.
+  for (const tab of [page, second]) {
+    const group = tab.getByRole("button", { name: "已加载领域包", exact: true });
+    await group.waitFor();
+    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+  }
   const gitPage = page.getByRole("button", { name: "Git repository" });
   await gitPage.click();
   await second.getByRole("button", { name: "Git repository" }).waitFor();
@@ -609,14 +616,22 @@ try {
     total = batch.total;
     version = batch.index_version;
   } while (index.records.length < total);
-  // Only the current entity workflows and their private tool are hidden.
-  // Earlier revisions still reference the shared deliveries and specification.
-  const automation = new Set([
-    "software-development.project-test-preflight:3",
-    "software-development.project-test-preflight:3",
-    "software-development.repository-preflight:2",
-    "software-development.detect-test-entry:2",
-  ]);
+  // Hidden are the workflows that start only from an entity, with everything only they
+  // use. The package ships one revision of each, so an identity names one source.
+  const privateIdentities = [
+    "project-test-preflight",
+    "repository-preflight",
+    "detect-test-entry",
+    "preflight-contract",
+    "repository-revision",
+    "test-configuration",
+  ].map((name) => `software-development.${name}`);
+  const automation = new Set(
+    active.sources
+      .map(({ id }) => id)
+      .filter((id) => privateIdentities.includes(id.split(":")[0])),
+  );
+  assert.equal(automation.size, privateIdentities.length);
   const indexed = new Set(index.records.map((row) => row.id));
   assert.equal(
     index.records.filter((row) => row.id.startsWith("software-development."))

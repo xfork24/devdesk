@@ -160,6 +160,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "工作台导航" });
   await expect(nav.getByRole("button")).toHaveText([
+    "领域服务",
     "角色讨论",
     "流程与规范",
     "角色与代理",

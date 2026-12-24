@@ -5,6 +5,8 @@ use devdesk_domain::{
     HarnessDefinition, RuntimeArtifact, RuntimeKey, RuntimeRegistration, permission_selection,
 };
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Write};
 
 const PACKAGE: &[u8] = include_bytes!(
     "../../../../../tests/fixtures/domain-packages/software-development-current.zip"
@@ -60,6 +62,90 @@ impl Machine for Bench {
     }
 }
 
+type Files = BTreeMap<String, Vec<u8>>;
+
+fn unpack(package: &[u8]) -> Files {
+    let mut archive = zip::ZipArchive::new(Cursor::new(package)).unwrap();
+    let mut files = Files::new();
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).unwrap();
+        if !file.is_dir() {
+            let mut body = Vec::new();
+            file.read_to_end(&mut body).unwrap();
+            files.insert(file.name().unwrap().into_owned(), body);
+        }
+    }
+    files
+}
+
+fn read(body: &[u8]) -> Value {
+    serde_json::from_slice(body).unwrap()
+}
+
+fn source(files: &Files, folder: &str, reference: &str) -> Value {
+    let folder = format!("configurations/{folder}/");
+    files
+        .iter()
+        .filter(|(name, _)| name.starts_with(&folder))
+        .map(|(_, body)| read(body))
+        .find(|row| {
+            let identity = row["identity"].as_str().unwrap_or_default();
+            format!("{identity}:{}", row["revision"]) == reference
+        })
+        .unwrap_or_else(|| panic!("the package ships no {reference}"))
+}
+
+/// A shipped package keeps one revision of everything. This is the same package with
+/// an earlier revision of one source beside it, and the reference to that revision.
+fn with_earlier(
+    package: &[u8],
+    folder: &str,
+    reference: &str,
+    change: impl Fn(&mut Value),
+) -> (Vec<u8>, String) {
+    let mut files = unpack(package);
+    let mut earlier = source(&files, folder, reference);
+    let revision = earlier["revision"].as_u64().unwrap() - 1;
+    earlier["revision"] = json!(revision);
+    change(&mut earlier);
+    let older = format!("{}:{revision}", earlier["identity"].as_str().unwrap());
+    // The catalog lists its files, and an entity type binds the workflows it starts.
+    let mut catalog = read(&files["configurations/manifest.json"]);
+    catalog["types"][earlier["type"].as_str().unwrap()]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(format!("{folder}/earlier.json")));
+    let mut manifest = read(&files["manifest.json"]);
+    let types = manifest["entity_types"].as_str().unwrap().to_owned();
+    let mut entities = read(&files[&types]);
+    for entity in entities.as_object_mut().unwrap().values_mut() {
+        if let Some(binding) = entity["workflows"].get(reference).cloned() {
+            entity["workflows"][&older] = binding;
+        }
+    }
+    for (name, body) in [
+        (types, entities),
+        ("configurations/manifest.json".into(), catalog),
+        (format!("configurations/{folder}/earlier.json"), earlier),
+    ] {
+        let body = serde_json::to_vec(&body).unwrap();
+        manifest["files"][&name] = json!(devdesk_domain::MaterialRef::digest(&body));
+        files.insert(name, body);
+    }
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in files {
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&body).unwrap();
+    }
+    (writer.finish().unwrap().into_inner(), older)
+}
+
 struct Site {
     _root: tempfile::TempDir,
     workspace: Arc<Workspace>,
@@ -69,11 +155,14 @@ struct Site {
 
 impl Site {
     fn open() -> Self {
+        Self::with(PACKAGE)
+    }
+    fn with(package: &[u8]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let workspace =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
         let packages = workspace.domain_packages().unwrap();
-        let (digest, _) = packages.activate_for_test(PACKAGE).unwrap();
+        let (digest, _) = packages.activate_for_test(package).unwrap();
         let project = workspace
             .create_project(
                 RequestOrigin::Fixture,
@@ -304,29 +393,41 @@ fn a_removed_image_is_named_before_any_work_starts() {
 
 #[test]
 fn a_project_bound_to_an_agent_without_the_required_skills_is_a_gap() {
-    let site = Site::open();
-    site.prepare_images();
-    let packages = site.workspace.domain_packages().unwrap();
-    let defaults = packages
-        .project_default(&site.project, "role_agent_bindings")
-        .unwrap()
-        .unwrap();
+    let shipped = unpack(PACKAGE);
+    let defaults = read(&shipped["configurations/defaults.json"])["role_agent_bindings"].clone();
     let (role, agent) = defaults
         .as_object()
         .unwrap()
         .iter()
         .find(|(role, _)| role.contains("role-developer"))
         .unwrap();
-    let (family, revision) = agent.as_str().unwrap().rsplit_once(':').unwrap();
+    let agent = agent.as_str().unwrap();
+    let combination = source(&shipped, "agents", agent)["capability_ref"].clone();
+    // Saving the project checks what the workflow steps name; only the pre-flight knows
+    // that a developer also needs the skill for domain packages.
+    let (package, bare) = with_earlier(
+        PACKAGE,
+        "capabilities",
+        combination.as_str().unwrap(),
+        |row| {
+            let skills = row["skills"].as_array_mut().unwrap();
+            let before = skills.len();
+            skills.retain(|s| {
+                !s.as_str()
+                    .unwrap()
+                    .contains(".skill-domain-package-authoring:")
+            });
+            assert_eq!(skills.len() + 1, before);
+        },
+    );
+    let (package, older) = with_earlier(&package, "agents", agent, |row| {
+        row["capability_ref"] = json!(bare);
+    });
+    let site = Site::with(&package);
+    site.prepare_images();
+    let packages = site.workspace.domain_packages().unwrap();
     let epoch = packages.epoch().unwrap();
     let sources = packages.domain_sources_at(Some(DOMAIN), epoch).unwrap();
-    let older = sources
-        .iter()
-        .filter(|r| r.definition_id == family && r.version < revision.parse().unwrap())
-        .min_by_key(|r| r.version)
-        .expect("the package ships an earlier revision")
-        .id
-        .clone();
     let engine = site.workspace.project_engine(Some(&site.project)).unwrap();
     engine.adopt_domain_sources(&sources).unwrap();
     let revision = engine.store.project_metadata().unwrap().revision;
@@ -534,7 +635,10 @@ fn an_interactive_request_defers_the_same_entry() {
 /// The start of the delegated work compares the two; a mismatch used to stop it there.
 #[test]
 fn an_entry_of_another_workflow_than_the_project_starts_is_a_gap() {
-    let site = Site::open();
+    let defaults = read(&unpack(PACKAGE)["configurations/defaults.json"]);
+    let shipped = defaults["workflow_ref"].as_str().unwrap();
+    let (package, older) = with_earlier(PACKAGE, "workflows", shipped, |_| ());
+    let site = Site::with(&package);
     site.prepare_images();
     let developer = site.another_project("研发一组");
     let bench = Bench::default();
@@ -547,17 +651,11 @@ fn an_entry_of_another_workflow_than_the_project_starts_is_a_gap() {
         .find(|project| project["id"] == developer.as_str())
         .unwrap();
     let selected = project["entry_workflow_ref"].as_str().unwrap().to_owned();
+    assert_eq!(selected, shipped);
     let packages = site.workspace.domain_packages().unwrap();
-    let kind = project["entry_type_ref"].as_str().unwrap().to_owned();
-    let family = selected.rsplit_once(':').unwrap().0;
-    let older = (1..99)
-        .map(|revision| format!("{family}:{revision}"))
-        .filter(|workflow| *workflow != selected)
-        .find(|workflow| {
-            let binding = packages.workflow_binding(&developer, &kind, workflow);
-            binding.unwrap().is_some()
-        })
-        .expect("the package binds an earlier revision");
+    let kind = project["entry_type_ref"].as_str().unwrap();
+    let binding = packages.workflow_binding(&developer, kind, &older).unwrap();
+    assert!(binding.is_some(), "the package binds {older}");
     project["entry_workflow_ref"] = json!(older);
     site.publish(&action, &developer);
 

@@ -229,6 +229,11 @@ fn a_sandbox_can_pin_python_packages_for_agent_tools() {
         .configuration("builtin-sandbox-docker:4")
         .unwrap()
         .clone();
+    // The factory sandbox carries packages of its own; start from one without.
+    sandbox.data["build"]
+        .as_object_mut()
+        .unwrap()
+        .remove("python_packages");
     let plain = compose_execution_recipe(&harness, &sandbox).unwrap();
     assert!(!plain.files[0].content.contains("pip"));
     sandbox.data["build"]["python_packages"] = json!(["jsonschema==4.23.0"]);
@@ -276,7 +281,17 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
     let directory = tempfile::tempdir().unwrap();
     let engine = engine(directory.path(), false);
     let state = engine.store.snapshot().unwrap();
-    let sandbox = state.configuration("builtin-sandbox-docker:4").unwrap();
+    // The digests pin how a recipe is composed, so the sandbox is a fixed input here
+    // and not the factory one, whose packages change with its revisions.
+    let mut sandbox = state
+        .configuration("builtin-sandbox-docker:4")
+        .unwrap()
+        .clone();
+    sandbox.data["build"] = json!({
+        "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+        "packages": ["ca-certificates", "bubblewrap", "python3"],
+        "files": []
+    });
     for (id, expected) in [
         (
             "builtin-harness-codex-managed:2",
@@ -293,7 +308,7 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
     ] {
         let harness = state.configuration(id).unwrap();
         assert_eq!(
-            compose_execution_recipe(harness, sandbox)
+            compose_execution_recipe(harness, &sandbox)
                 .unwrap()
                 .recipe_digest(),
             expected,

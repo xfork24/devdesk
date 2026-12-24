@@ -25,7 +25,7 @@ mod problem;
 mod purge;
 pub(crate) use purge::purge;
 mod receipts;
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 pub(crate) use receipts::misfits;
 mod registry;
 pub(crate) mod release;

@@ -1,28 +1,45 @@
-// Package contract regression. Recreate the actual worker from its source and
-// restart the reducer between effects, without deploying or calling any model.
+// Package contract regression. Load each service from its own directory and restart the
+// reducer between effects, without deploying or calling any model.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "../..");
 const dir = resolve(root, "plugins/domain-onboarding");
+const dev = resolve(root, "plugins/software-development");
 const read = (base, path) =>
   JSON.parse(readFileSync(resolve(base, path), "utf8"));
-const pkg = read(dir, "domain.json");
-const { handlers } = await import(
-  pathToFileURL(resolve(dir, pkg.runtime.entry))
+const names = readdirSync(resolve(dir, "services"));
+const pkg = {
+  services: names.map((name) => read(dir, `services/${name}/service.json`)),
+};
+const handlers = Object.assign(
+  {},
+  ...(await Promise.all(
+    names.map(async (name) => {
+      const entry = resolve(dir, `services/${name}/src/handler.mjs`);
+      return (await import(pathToFileURL(entry))).handlers;
+    }),
+  )),
 );
-const dev = resolve(root, "plugins/software-development");
-const intake = read(dev, "domain.json").services.find(
-  (s) => s.id === "software-development.intake",
-);
+const intake = read(dev, "services/intake/service.json");
 const defaults = read(dev, "catalog/defaults.json");
+// The one source the package ships of an identity; its revision is never named here.
+const reference = (source) => `${source.identity}:${source.revision}`;
+const shipped = (base, kind, identity) => {
+  const files = read(base, "catalog/manifest.json").types[kind];
+  const found = files
+    .map((file) => read(base, "catalog/" + file))
+    .filter((source) => source.identity === identity);
+  assert.equal(found.length, 1, identity);
+  return found[0];
+};
 
-test("legacy entries remain distinct and the new manager can inspect, call and adopt", () => {
-  const standard = read(dir, "catalog/standard/standard-v9.json");
-  const service = read(dir, "catalog/standard/consultation-v1.json");
+test("internal services start their own workflows and the new manager can inspect, call and adopt", () => {
+  const standard = shipped(dir, "standard", "domain-onboarding.standard");
+  const service = shipped(dir, "standard", "domain-onboarding.consultation");
   assert.equal(service.root_workflow_refs.length, 2);
   for (const ref of service.root_workflow_refs)
     assert.ok(!standard.root_workflow_refs.includes(ref));
@@ -60,9 +77,9 @@ test("legacy entries remain distinct and the new manager can inspect, call and a
   );
 });
 
-for (const [name, key, role, revision] of [
-  ["business-clarification", "clarification", "analyst", 2],
-  ["model-review", "model_review", "reviewer", 1],
+for (const [name, key, role] of [
+  ["business-clarification", "clarification", "analyst"],
+  ["model-review", "model_review", "reviewer"],
 ]) {
   const id = "domain-onboarding." + name;
   test(
@@ -82,26 +99,24 @@ for (const [name, key, role, revision] of [
         "snapshot",
       ]);
       const type = "domain-onboarding." + key + ":1";
+      const workflow = shipped(dir, "workflow", "domain-onboarding." + key);
       assert.equal(
         s.operations.launch.fixed.workflow_ref,
-        "domain-onboarding." + key + ":" + revision,
+        reference(workflow),
       );
       assert.equal(
         s.operations.launch.fixed.standard_ref,
-        "domain-onboarding.consultation:2",
+        reference(shipped(dir, "standard", "domain-onboarding.consultation")),
       );
       assert.equal(s.operations.receive.fixed.type_ref, type);
-      const workflow = read(
-        dir,
-        "catalog/workflow/" + key + "-v" + revision + ".json",
-      ).data;
-      assert.equal(workflow.steps.length, 1);
+      const { steps } = workflow.data;
+      assert.equal(steps.length, 1);
       assert.equal(
-        workflow.steps[0].executor.role_ref,
+        steps[0].executor.role_ref,
         "domain-onboarding.role." + role + ":1",
       );
       assert.equal(
-        workflow.steps[0].outputs.result.delivery_ref,
+        steps[0].outputs.result.delivery_ref,
         s.operations.result.fixed.delivery_ref,
       );
       const invoke = (state, receipt) =>

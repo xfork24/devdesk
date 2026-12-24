@@ -12,6 +12,9 @@ import time
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
+# Every Host offers the kernel's own extensions. The engineering ones need their crates.
+KERNEL_EXTENSIONS = {'core.workspace/1', 'ocr.local/1', 'ocr.lighton/1'}
+ENGINEERING_EXTENSIONS = {'engineering.git/1', 'engineering.tests/1'}
 sys.path.insert(0, str(ROOT / 'tests/performance'))
 from workbench_release import Client, sha256, start, stop
 
@@ -57,7 +60,8 @@ def check(host, report, *, sdk=None, software=None, engineering=False):
             with client.request('/capabilities') as response:
                 capabilities = json.load(response)
             extensions = [f'{item["id"]}/{item["version"]}' for item in capabilities['extensions']]
-            assert (extensions == ['core.workspace/1']) == (not engineering), extensions
+            expected = KERNEL_EXTENSIONS | (ENGINEERING_EXTENSIONS if engineering else set())
+            assert sorted(extensions) == sorted(expected), extensions
             if sdk:
                 check_catalog(host, client, capabilities, sdk, fixture)
             project = client.call('project.create', command_id=str(uuid4()), payload={'title': 'Pure L0 check'})

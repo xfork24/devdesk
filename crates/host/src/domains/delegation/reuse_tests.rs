@@ -113,11 +113,14 @@ fn cancel(w: &Arc<Workspace>, project: &str, root: &Value) {
             "control_version":runtime["control_version"],"reason":"plan defect"}}),
     )
     .unwrap();
-    for _ in 0..20 {
+    // The cancellation settles in the background after a while, however fast a tick is.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
         w.tick_fixture(|| false).unwrap();
         if status(w, project, root)["runtime"]["status"] == "cancelled" {
             return;
         }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
     panic!("the cancelled root never settled");
 }

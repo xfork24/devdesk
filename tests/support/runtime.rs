@@ -197,6 +197,18 @@ pub fn software_package_sources() -> &'static (Vec<ConfigurationRecord>, serde_j
     })
 }
 
+/// `identity:revision` of the newest revision the packaged catalog holds of `identity`.
+pub fn shipped(identity: &str) -> String {
+    let (sources, _) = software_package_sources();
+    sources
+        .iter()
+        .filter(|source| source.definition_id == identity)
+        .max_by_key(|source| source.version)
+        .unwrap_or_else(|| panic!("the package ships no {identity}"))
+        .id
+        .clone()
+}
+
 /// Adopt the packaged software-development catalog and its defaults into a direct Engine test.
 pub fn install_software_domain(e: &Engine) {
     let (sources, defaults) = software_package_sources();

@@ -324,6 +324,8 @@
         "domain.install",
         "domain.activate",
         "/capabilities",
+        "ocr.local/1",
+        "ocr.lighton/1",
         "domain.entities"
       ],
       "authority": "Domain package identity, admission and enabled capabilities",

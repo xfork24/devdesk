@@ -12,7 +12,7 @@ pub(super) mod plan;
 mod protocol;
 pub(super) use protocol::PROTOCOLS;
 pub(super) mod receipt;
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 mod receiver_tests;
 pub(super) mod repair;
 pub(super) mod reuse;

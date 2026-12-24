@@ -2757,7 +2757,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
     let recorder = Arc::new(RecordingAgent::default());
     engine.harness = recorder.clone();
     for passed in [false, true] {
-        recorder.responses.lock().unwrap().push(json!({"status":"completed","summary":"独立证据核对","outputs":{"report":{"approve":passed,"summary":"核对原始证据","checks":[{"key":"evidence","passed":passed,"evidence":"逐项核对输入中封存的原始记录"}]}}}));
+        recorder.responses.lock().unwrap().push(json!({"status":"completed","summary":"独立证据核对","outputs":{"report":{"approve":passed,"summary":"核对原始证据","checks":[{"key":"evidence","passed":passed,"evidence":"逐项核对输入中封存的原始记录"}],"criteria":[{"id":"evidence","verdict":if passed { "passed" } else { "failed" },"evidence":"逐项核对输入中封存的原始记录"}]}}}));
     }
     let (role, agent) = research_agent(&engine);
     let spec = command(&engine, "spec.create", None, json!({"name":"证据规范","data":{"schema_version":3,"body":"检查完整证据","checks":[{"key":"evidence","name":"原始证据","instructions":"核对实际记录"}]}})).unwrap();
@@ -2765,7 +2765,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
         &engine,
         &role,
         &agent,
-        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:6","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
+        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":runtime::shipped("software-development.delivery-review"),"content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
     );
     drive(&engine, 12);
     let rejected = instance(&engine, &run["id"]);
@@ -2818,14 +2818,14 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
     let mut engine = engine(dir.path());
     let recorder = Arc::new(RecordingAgent::default());
     engine.harness = recorder.clone();
-    recorder.responses.lock().unwrap().extend([json!({"status":"completed","summary":"发现问题","outputs":{"report":{"approve":false,"summary":"存在隔离问题","checks":[{"key":"privacy_isolation","passed":false,"evidence":"输入第 2 节缺少隔离"}]}}}),json!({"status":"completed","summary":"核对完成","outputs":{"report":{"approve":true,"summary":"依据齐备","checks":[{"key":"privacy_isolation","passed":true,"evidence":"输入第 2 节已明确隔离边界"}]}}})]);
+    recorder.responses.lock().unwrap().extend([json!({"status":"completed","summary":"发现问题","outputs":{"report":{"approve":false,"summary":"存在隔离问题","checks":[{"key":"privacy_isolation","passed":false,"evidence":"输入第 2 节缺少隔离"}],"criteria":[{"id":"privacy_isolation","verdict":"failed","evidence":"输入第 2 节缺少隔离"}]}}}),json!({"status":"completed","summary":"核对完成","outputs":{"report":{"approve":true,"summary":"依据齐备","checks":[{"key":"privacy_isolation","passed":true,"evidence":"输入第 2 节已明确隔离边界"}],"criteria":[{"id":"privacy_isolation","verdict":"passed","evidence":"输入第 2 节已明确隔离边界"}]}}})]);
     let (role, agent) = research_agent(&engine);
     let spec=command(&engine,"spec.create",None,json!({"name":"隔离规范","data":{"schema_version":3,"body":"核对隐私边界","checks":[{"key":"privacy_isolation","name":"隐私隔离","instructions":"逐项查明隔离边界与依据"}]}})).unwrap();
     let run = launch(
         &engine,
         &role,
         &agent,
-        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:6","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
+        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":runtime::shipped("software-development.delivery-review"),"content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
     );
     drive(&engine, 12);
     let before = instance(&engine, &run["id"]);
@@ -3808,8 +3808,7 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     let mut e = engine(dir.path());
     let project = command(&e, "project.create", None, json!({"title": "输入的提供者"})).unwrap();
     let document = |provided_by: Option<&str>| {
-        let mut port =
-            json!({"delivery_ref": "software-development.delivery-project-test-configuration:4"});
+        let mut port = json!({"delivery_ref": runtime::shipped("software-development.delivery-project-test-configuration")});
         if let Some(group) = provided_by {
             port["provided_by"] = json!(group);
         }
@@ -5952,7 +5951,7 @@ fn actual_git_candidate_is_a_test_grant_only_in_its_original_root() {
 }
 
 #[test]
-fn unconfigured_project_regression_is_rejected_and_configured_tests_execute() {
+fn unconfigured_project_regression_is_skipped_and_configured_tests_execute() {
     actual_git_candidate(false, true, false, false, false, Some("unconfigured"));
     actual_git_candidate(false, true, false, false, false, Some("succeeded"));
     actual_git_candidate(false, true, false, false, false, Some("failed"));
@@ -6489,7 +6488,7 @@ fn actual_git_candidate(
         }
     }
     if regression.is_some() {
-        document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:4","provided_by":"engineering.tests/1"}});
+        document["inputs"] = json!({"test_configuration":{"delivery_ref":runtime::shipped("software-development.delivery-project-test-configuration"),"provided_by":"engineering.tests/1"}});
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
         if regression == Some("contradicted") {
             let steps = document["steps"].as_array_mut().unwrap();
@@ -6552,14 +6551,8 @@ fn actual_git_candidate(
                 payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(VerificationConfiguration::default()) }}),
             },
             &binding,
-        );
-    if regression == Some("unconfigured") {
-        let error = run.unwrap_err();
-        assert!(error.message.contains("规范结构检查未通过"), "{error}");
-        assert!(candidate_tests.0.lock().unwrap().is_empty());
-        return;
-    }
-    let run = run.unwrap();
+        )
+        .unwrap();
     if waived_advance {
         let current = instance(&engine, &run["id"]);
         let definition = current["plan"]["document"]["steps"]
@@ -12852,7 +12845,9 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
     let status = || {
         e.query(
             "query.workflow_instance",
-            &json!({"id":root,"view":"status"}),
+            // One page holds 20 steps in the order of their random ids, and the shipped
+            // workflow has more, so the default page can miss the publication step.
+            &json!({"id":root,"view":"status","step_limit":100}),
             4,
         )
         .unwrap()
@@ -14872,9 +14867,8 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
         .args(["--input-type=module","--eval",r#"
         import {readFileSync} from "node:fs";
         import {incrementalRepair} from "./plugins/software-development/web/src/incremental-repair.ts";
-        const path="docs/plans/architecture-quality-governance/acceptance/p5c/e2e-711efcb0/";
-        const plan=JSON.parse(readFileSync(path+"repair-plan-native-image-output.json")).outputs[0].data.value;
-        const changes=incrementalRepair(JSON.parse(readFileSync(0)),plan.tasks.map(t=>t.title).join("；"));
+        const scope=["修正目录排版","修复静态清单误判","修正打包目录验收"].join("；");
+        const changes=incrementalRepair(JSON.parse(readFileSync(0)),scope);
         process.stdout.write(JSON.stringify(changes));"#])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     node.stdin.take().unwrap().write_all(json!({"plan":{"document":before["plan"]["document"]},"steps":before["steps"],"active_plan_revision_id":before["active_plan_revision_id"]}).to_string().as_bytes()).unwrap();

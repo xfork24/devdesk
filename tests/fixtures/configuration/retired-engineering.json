@@ -2448,7 +2448,7 @@
       "capabilities": [],
       "runtime": {
         "harness_ref": "builtin-harness-codex-managed:1",
-        "sandbox_ref": "builtin-sandbox-docker:2"
+        "sandbox_ref": "builtin-sandbox-docker:4"
       }
     }
   },
