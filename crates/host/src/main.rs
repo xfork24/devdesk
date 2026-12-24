@@ -1245,6 +1245,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("credential_authorized");
         return Ok(());
     }
+    startup::name_build();
     startup::apply_trial_options(&args)?;
     startup::configure(&args)?;
     let port = option("--port")

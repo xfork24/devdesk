@@ -198,6 +198,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             }
             Ok(Some(json!(notices)))
         }
+        "managers_at_failed_steps"=>runtime_queries::managers_at_failed_steps(conn,&key.id).map(Some),
         "controller_rejected_reviews"=>runtime_queries::controller_rejected_reviews(conn,&key.id).map(Some),
         "controller_dialogue_event" => {
             let (root, event): (String, u64) = serde_json::from_str(&key.id).map_err(storage)?;

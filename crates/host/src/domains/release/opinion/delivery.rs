@@ -242,6 +242,12 @@ pub(in crate::domains::release) fn deferred(
     Ok(found)
 }
 
+/// Whether an open item is one of `items`: advice of the implementing side.
+pub(in crate::domains::release) fn is_advice(id: &str) -> bool {
+    id.strip_prefix('D')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 pub(super) fn items(issues: &Value) -> Vec<Value> {
     issues
         .as_array()

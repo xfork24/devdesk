@@ -21,6 +21,7 @@ const CARRIED: &[&str] = &[
     PREVIEWS,
     IDLE,
     "refusals",
+    crate::controller_updates::SEEN,
     crate::controller_messages::HANDED_OVER,
 ];
 /// Pause before the turn that follows the first, second and third unchanged ending. One
@@ -383,6 +384,7 @@ impl Engine {
         for (key, value) in kept {
             controller.checkpoint[key] = value;
         }
+        crate::controller_updates::seen(&mut controller.checkpoint);
         let (reads, watches) = crate::workflow_delegation::watch(self, &root)?;
         commit.witness(reads)?;
         if !watches.is_empty() {

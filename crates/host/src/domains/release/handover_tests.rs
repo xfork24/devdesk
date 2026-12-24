@@ -248,3 +248,14 @@ fn the_rollout_step_receives_the_h2_signature_and_the_live_baseline() {
         .unwrap();
     assert_eq!(verdict(&told(&scene), "release.acceptance"), "failed");
 }
+
+#[test]
+fn only_advice_of_the_implementing_side_may_stay_open() {
+    let candidate = json!({"evidence":{"open":[{"id":"B1","text":"一行一条记录"},{"id":"D1","text":"研发产品意见待关注：补回归"}]}});
+    let report = json!({"opinions":[
+        {"id":"B1","verdict":"not_reviewed","evidence":"没有样本"},
+        {"id":"D1","verdict":"not_reviewed","evidence":"没有回归回执"}]});
+    let items = unreviewed(&current(), &candidate, &report);
+    assert!(items[0]["closing"].is_null(), "{items:?}");
+    assert_eq!(items[1]["closing"], ADVICE);
+}

@@ -462,6 +462,7 @@ impl Engine {
         for (key, value) in carried {
             controller.checkpoint[key] = value;
         }
+        crate::controller_updates::seen(&mut controller.checkpoint);
         if !watches.is_empty() && status == "waiting" {
             controller.checkpoint["delegations"] =
                 json!(crate::workflow_delegation::observed_watches(

@@ -14,6 +14,8 @@ const ANSWERS: &str = "release-handover:open-items";
 /// Collected and rediscovered, but not answered as signed: waits for the review.
 pub(super) const REVIEW: &str = "awaiting_review";
 
+const ADVICE: &str = "这是研发产品岗的建议，不在已签验收标准内，H2 决定人已接受它未核实。凭据能说明就写结论；说明不了时，conclusion 写“保留为已知事项”，evidence 写核对过什么、缺什么，不影响 passed。有反证才向主管报告";
+
 fn step(steps: &[StepDefinition]) -> Option<&StepDefinition> {
     steps.iter().find(|s| s.tags.iter().any(|t| t == TAG))
 }
@@ -44,8 +46,17 @@ pub(super) fn unreviewed(
         .flatten()
         .filter(|opinion| opinion["verdict"] == "not_reviewed")
         .map(|opinion| {
-            json!({"id":opinion["id"],"text":stated(&opinion["id"]),
-                "evidence":opinion["evidence"],"checked_by":step(steps).map(|s| &s.key)})
+            let mut item = json!({"id":opinion["id"],"text":stated(&opinion["id"]),
+                "evidence":opinion["evidence"],"checked_by":step(steps).map(|s| &s.key)});
+            // The implementing side's advice is no signed criterion, and this step may have
+            // no evidence about it at all.
+            if opinion["id"]
+                .as_str()
+                .is_some_and(super::opinion::delivery::is_advice)
+            {
+                item["closing"] = json!(ADVICE);
+            }
+            item
         })
         .collect()
 }

@@ -127,6 +127,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             | "controller_dialogue_event"
             | "controller_interaction_page"
             | "controller_rejected_reviews"
+            | "managers_at_failed_steps"
             | "workflow_delegated_nodes"
             | "workflow_inspection_observations"
             | "workflow_tree_status"

@@ -148,6 +148,9 @@ mod controller_interactions;
 mod controller_messages;
 #[path = "workflow/controller/controller_progress.rs"]
 mod controller_progress;
+#[path = "workflow/controller/controller_updates.rs"]
+mod controller_updates;
+pub use controller_updates::{host_started, set_host_build};
 #[path = "workflow/controller/controllers.rs"]
 mod controllers;
 #[path = "workflow/controller/possible_action_delegations.rs"]

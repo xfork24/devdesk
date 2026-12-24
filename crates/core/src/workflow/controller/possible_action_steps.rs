@@ -436,6 +436,14 @@ impl StepScene<'_> {
             entry["fill"] =
                 json!({"input":"workflow.outputs.read 对新材料返回的 input_ref，原样填入"});
         }
+        if recovery["status"] == "external_blocked"
+            && let Some(entry) = entries.first_mut()
+            && self.unattended()?
+        {
+            entry["why"] = json!(
+                "静默流程没有人答复提问。依据已签契约、已交材料和平台凭据作出判断，在原会话写明结论和出处。不得自拟业务取值"
+            );
+        }
         entries.extend(self.contradicted_review(resources, &ready["contradicts_review"])?);
         let status = recovery["status"].as_str().unwrap_or_default();
         if status != "needs_manager" {

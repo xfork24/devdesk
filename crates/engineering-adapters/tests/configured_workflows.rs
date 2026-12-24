@@ -600,7 +600,14 @@ impl ports::Harness for RecordingAgent {
             if reads.is_empty() {
                 None
             } else {
-                Some(("workflow.outputs.read".into(), reads.remove(0)))
+                let args = reads.remove(0);
+                let lint = args["edits"].is_array();
+                let method = if lint {
+                    "spec.lint"
+                } else {
+                    "workflow.outputs.read"
+                };
+                Some((method.into(), args))
             }
         } else {
             None
@@ -812,7 +819,14 @@ impl ports::Harness for RecordingAgent {
             if reads.is_empty() {
                 None
             } else {
-                Some(("workflow.outputs.read".into(), reads.remove(0)))
+                let args = reads.remove(0);
+                let lint = args["edits"].is_array();
+                let method = if lint {
+                    "spec.lint"
+                } else {
+                    "workflow.outputs.read"
+                };
+                Some((method.into(), args))
             }
         };
         if let Some((method, args)) = next {
@@ -13990,6 +14004,61 @@ fn uncertain_effects_and_real_dispatch_errors_are_not_retried_as_contention() {
 }
 
 #[test]
+fn a_rework_corrects_single_fields_of_the_output_that_was_returned() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let returned = json!({"content":"long text","candidate":"wrong"});
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"v1","outputs":{"doc":returned}}),
+        json!({"status":"completed","summary":"rejected","outputs":{"report":{"approve":false,"summary":"candidate 不对","checks":[{"key":"content","passed":false,"evidence":"candidate"}]}}}),
+    ]);
+    let run = rejection_plan(&e, &role, &agent, 5, false);
+    let current = instance(&e, &run["id"]);
+    let author = &current["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "author")
+        .unwrap()["id"];
+    let mut selection = selected_rework(&e, &run, "producer_step");
+    selection["assessment"] = json!("candidate 写错");
+    selection["acceptance_requirements"] = json!("只改 candidate");
+    let params = json!({"instance_id":run["id"],"plan_revision_id":current["active_plan_revision_id"],"rework":selection});
+    let preview = e.query("workflow.rework.preview", &params, 4).unwrap();
+    command(
+        &e,
+        "workflow.step.rework",
+        run["id"].as_str(),
+        json!({"plan_revision_id":current["active_plan_revision_id"],"step":"author","execution_id":author,
+            "rework":selection,"preview_hash":preview["preview_hash"],"reason":"只改 candidate"}),
+    )
+    .unwrap();
+    let whole = json!({"content":"long text","candidate":"right"});
+    recorder
+        .agent_reads
+        .lock()
+        .unwrap()
+        .push(json!({"delivery_ref":"fixture-delivery-object:1",
+        "edits":[{"path":"/candidate","value":"right"}]}));
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"v2","outputs":{"doc":{"spec_lint_digest":configuration_hash(&whole)}}}),
+        json!({"status":"completed","summary":"approved","outputs":{"report":{"approve":true,"summary":"passed","checks":[{"key":"content","passed":true,"evidence":"ok"}]}}}),
+    ]);
+    drive(&e, 24);
+    let receipts = recorder.native_replies.lock().unwrap();
+    let (_, linted) = receipts.iter().find(|(manager, _)| !*manager).unwrap();
+    let body = linted.structured_content.as_ref().unwrap();
+    assert_eq!(
+        body["value_digest"],
+        json!(configuration_hash(&whole)),
+        "{linted:?}"
+    );
+}
+
+#[test]
 fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_review_report() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
@@ -14064,7 +14133,8 @@ fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_re
     // 1) both producer_output_id and review_output_id (must succeed!)
     // 2) an unrelated output_id (must be rejected!)
     recorder.agent_reads.lock().unwrap().extend([
-        json!({"instance_id":run["id"],"ids":[producer_output_id.clone(),review_output_id.clone()],"max_bytes":65536}),
+        // The empty pointer as models write it, with its quotes.
+        json!({"instance_id":run["id"],"ids":[producer_output_id.clone(),review_output_id.clone()],"pointer":"\"\"","max_bytes":65536}),
         json!({"instance_id":run["id"],"ids":[unrelated_output_id.clone()],"max_bytes":65536}),
     ]);
     recorder.responses.lock().unwrap().extend([

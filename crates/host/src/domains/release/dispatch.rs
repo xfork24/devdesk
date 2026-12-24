@@ -161,14 +161,17 @@ fn unknown(list: &str) -> Held {
 }
 
 /// The examiner reported a gap itself, and nothing it judges by moved since. A
-/// technical failure (a lost session, a model limit) is not such a report.
+/// technical failure (a lost session, a model limit) is not such a report, and a
+/// Host that started later may state the same evidence differently.
 fn unchanged(execution: &StepExecution, changed_at: u64) -> bool {
     execution.status == StepExecutionStatus::Failed
         && execution
             .failure
             .as_ref()
             .is_some_and(|f| f.code == "needs_manager")
-        && execution.finished.is_none_or(|at| changed_at <= at)
+        && execution.finished.is_none_or(|at| {
+            changed_at <= at && devdesk_core::host_started().is_none_or(|started| started <= at)
+        })
 }
 
 pub(super) type Found = (Assessment, u64, Option<String>);
