@@ -327,8 +327,31 @@ impl Engine {
             Some(root.instance.project_id.clone()),
         );
         let mut commit = WorkflowCommit::new(self, "workflow.rework.preview", &c, &context)?;
-        let (preview, _, _) = self.prepare_rework_preview(&mut commit, &root)?;
+        let (mut preview, _, _) = self.prepare_rework_preview(&mut commit, &root)?;
+        if let Some(call) = Self::rework_call(&root, &preview, &p["rework"]) {
+            preview["next"] = call;
+        }
         Ok(preview)
+    }
+
+    /// The submission of a preview with every version it is checked against. It starts at the
+    /// first step the rework redoes.
+    fn rework_call(
+        root: &WorkflowHeaderFacts,
+        preview: &Value,
+        selection: &Value,
+    ) -> Option<Value> {
+        let first = preview["invalidated"]
+            .as_array()?
+            .iter()
+            .find(|step| step["instance_id"] == root.record.id)?;
+        Some(json!({"operation":"workflow.step.rework",
+            "arguments":{"instance_id":root.record.id,"plan_revision_id":preview["plan_revision_id"],
+                "expected_revision":root.record.revision,"control_version":preview["control_version"],
+                "step":first["step"],"execution_id":first["execution_id"],
+                "expected_step_revision":first["step_revision"],
+                "rework":selection,"preview_hash":preview["preview_hash"]},
+            "fill":{"reason":"一句话说明根因和要改什么"}}))
     }
 
     fn prepare_rework_preview(

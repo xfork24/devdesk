@@ -604,7 +604,7 @@ impl StepScene<'_> {
             "review_rework",
             "workflow.rework.preview",
             execution,
-            "评审未通过。先预演返工范围，再用同一 rework 和返回的 preview_hash 调用 workflow.step.rework，不填 decision_ref",
+            "评审未通过。先预演返工范围，预演成功后照抄回复中 next 的调用提交，只补 reason，不填 decision_ref",
         );
         entry["arguments"] = json!({"instance_id":self.member.record.id,
             "plan_revision_id":self.member.instance.active_plan_revision_id,"rework":selection});

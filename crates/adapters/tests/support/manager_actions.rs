@@ -876,25 +876,7 @@ fn a_rejected_review_goes_back_to_the_author_and_not_to_the_tool_that_sealed_the
             if let Some(content) = last.and_then(|reply| reply.structured_content.as_ref())
                 && content["preview_hash"].is_string()
             {
-                let actions = offered(turn);
-                let entry = review_entry(&actions).unwrap();
-                let Move::Call(_, mut arguments) = call(entry, words()) else {
-                    unreachable!()
-                };
-                let root = latest(turn);
-                let step = &root["steps"][0];
-                for (key, value) in [
-                    ("preview_hash", &content["preview_hash"]),
-                    ("expected_revision", &root["record"]["revision"]),
-                    ("control_version", &root["runtime"]["control_version"]),
-                    ("step", &json!("write")),
-                    ("execution_id", &step["execution"]["id"]),
-                    ("expected_step_revision", &step["step_revision"]),
-                    ("reason", &json!("空输入时少一行")),
-                ] {
-                    arguments[key] = value.clone();
-                }
-                return Move::Call("workflow.step.rework".into(), arguments);
+                return call(&content["next"], json!({"reason":"空输入时少一行"}));
             }
             if let Some(error) = last.and_then(|reply| reply.error.clone())
                 && seen.lock().unwrap().is_null()
