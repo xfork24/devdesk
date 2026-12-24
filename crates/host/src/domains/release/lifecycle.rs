@@ -92,6 +92,29 @@ pub(in crate::domains) fn validate_delivery_port(
             execution.inputs.get("candidate").unwrap_or(&Value::Null),
             value,
         )?;
+        check_release_plan(
+            &resources.instance.plan.document.steps,
+            &execution.step,
+            execution.inputs.get("candidate").unwrap_or(&Value::Null),
+            value,
+        )?;
+    }
+    Ok(())
+}
+
+/// H3 compares the plan with the tested candidate. Its author is told while it is still
+/// writing, not after the round has ended.
+fn check_release_plan(
+    steps: &[devdesk_domain::StepDefinition],
+    step: &str,
+    candidate: &Value,
+    plan: &Value,
+) -> Result<()> {
+    let decides = steps
+        .iter()
+        .any(|s| s.key == step && s.tags.iter().any(|t| t == "required-decision:release"));
+    if decides && managed_steps(steps) && candidate["build_id"].is_string() {
+        super::candidates::release_fields(candidate, plan)?;
     }
     Ok(())
 }
@@ -1720,6 +1743,42 @@ mod tests {
         .unwrap();
         let bytes = compile(&model, root.path(), &root.path().join("candidate.zip")).unwrap();
         assert!(bytes.starts_with(b"PK"));
+    }
+
+    #[test]
+    fn a_release_plan_is_compared_with_the_candidate_while_it_is_written() {
+        let step = |key: &str, tags: Value, executor: Value| -> devdesk_domain::StepDefinition {
+            serde_json::from_value(
+                json!({"key":key,"name":key,"stage":"work","executor":executor,"tags":tags}),
+            )
+            .unwrap()
+        };
+        let agent = json!({"type":"agent","role_ref":"role:1"});
+        let steps = [
+            step(
+                "build",
+                json!([]),
+                json!({"type":"tool","tool_ref":"builtin-tool-package-prepare:2",
+                "arguments":{"definition":{"type":"constant","value":{}}}}),
+            ),
+            step(
+                "release",
+                json!(["required-decision:release"]),
+                agent.clone(),
+            ),
+            step("other", json!([]), agent),
+        ];
+        let candidate = json!({"title":"业务试点","archive":{"sha256":"abc"},"review_digest":"review","requirements":"h1",
+            "domain":"domain","baseline":{},"build_id":"b"});
+        let mut plan = json!({"title":"业务试点","archive_sha256":"abc","review_digest":"review","requirements_confirmation":"h1",
+            "domain":"domain","baseline":{},"build_id":"b"});
+        check_release_plan(&steps, "release", &candidate, &plan).unwrap();
+        plan["title"] = json!("业务试点上线方案");
+        let refused = check_release_plan(&steps, "release", &candidate, &plan).unwrap_err();
+        assert!(refused.message.contains("candidate.title"), "{refused}");
+        // Other steps, and plans that hand over no candidate, keep their own rules.
+        check_release_plan(&steps, "other", &candidate, &plan).unwrap();
+        check_release_plan(&steps, "release", &Value::Null, &plan).unwrap();
     }
 
     #[test]

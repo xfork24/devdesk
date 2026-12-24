@@ -332,6 +332,35 @@ pub(crate) fn remember_unread_draft(
     put_draft(engine, execution, delivery_ref, "unread", &json!(draft))
 }
 
+/// What a correction by field applies to: the draft of this round, or before there is
+/// one the output that was returned for rework.
+pub(crate) fn correction_base(
+    engine: &Engine,
+    execution: &StepExecution,
+    step: &StepDefinition,
+    delivery_ref: &str,
+) -> Result<Option<Value>> {
+    if let Some(draft) = linted_draft(engine, execution, delivery_ref)? {
+        return Ok(Some(draft));
+    }
+    let returned = execution.rework.iter().flat_map(|rework| &rework.outputs);
+    for (port, id) in returned {
+        if step
+            .outputs
+            .get(port)
+            .is_none_or(|p| p.delivery_ref != delivery_ref)
+        {
+            continue;
+        }
+        let row = crate::platform_facts::one(engine.store.as_ref(), "governance", id)?;
+        let row = crate::platform_facts::restored(engine, &row)?;
+        if row.r#type == "workflow_output" && row.data["value"].is_object() {
+            return Ok(Some(row.data["value"].clone()));
+        }
+    }
+    Ok(None)
+}
+
 pub(crate) fn linted_draft(
     engine: &Engine,
     execution: &StepExecution,
