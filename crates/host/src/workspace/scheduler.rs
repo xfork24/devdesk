@@ -419,16 +419,16 @@ impl Workspace {
                     continue;
                 }
                 // Prepared intents are durable: a drained Host leaves them for the next
-                // one. Running turns still get their polls, tool results and replies.
+                // one. Running turns still get their polls, tool results and replies, so
+                // the calls they wait for are carried out by the intent stage below.
                 if draining
-                    && (phase == stages.len() + 1
-                        || matches!(
-                            stages.get(phase),
-                            Some(
-                                devdesk_core::SchedulingStage::Drivers
-                                    | devdesk_core::SchedulingStage::Segments
-                            )
-                        ))
+                    && matches!(
+                        stages.get(phase),
+                        Some(
+                            devdesk_core::SchedulingStage::Drivers
+                                | devdesk_core::SchedulingStage::Segments
+                        )
+                    )
                 {
                     continue;
                 }
@@ -494,7 +494,7 @@ impl Workspace {
                             let result = if phase == stages.len() {
                                 workspace.sync_configuration(&engine)
                             } else if phase == stages.len() + 1 {
-                                workspace.tick_workflow_engine(&engine, &stop)
+                                workspace.tick_workflow_engine(&engine, draining, &stop)
                             } else {
                                 engine.run_scheduling_stage(stages[phase], allowance, &stop)
                             };

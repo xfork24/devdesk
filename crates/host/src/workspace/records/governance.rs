@@ -109,9 +109,11 @@ impl Workspace {
         self.open_conversation(e, opened, origin)
     }
 
+    /// `draining`: only what a running turn waits for is carried out.
     pub(super) fn tick_workflow_engine(
         &self,
         e: &Engine,
+        draining: bool,
         should_stop: &dyn Fn() -> bool,
     ) -> Result<()> {
         if should_stop() {
@@ -130,6 +132,9 @@ impl Workspace {
                 .ok_or_else(|| err("storage", "流程意图缺少动作"))?;
             let command: Command = serde_json::from_value(intent.data["command"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
+            if draining && !drain::awaited_by_a_turn(&intent.data) {
+                continue;
+            }
             if !e.workflow_intent_drivable(&intent)? {
                 continue;
             }
