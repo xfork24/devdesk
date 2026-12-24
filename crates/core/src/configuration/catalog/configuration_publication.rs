@@ -50,6 +50,22 @@ pub(crate) struct ConfigurationWorkFact {
     pub read_set: ReadSet,
 }
 
+/// A row revision counts one store's writes, so a copy taken from another store
+/// can differ in it alone; publishing that would never settle.
+fn content_changed(old: &ConfigurationRecord, new: &ConfigurationRecord) -> bool {
+    if new.is_source_definition() {
+        // Derived fields (history link, row revision) are not source content.
+        old.source() != new.source()
+    } else {
+        old != new
+            && *old
+                != ConfigurationRecord {
+                    revision: old.revision,
+                    ..new.clone()
+                }
+    }
+}
+
 /// The caller pins the complete catalog used by its pure configuration rules.
 /// Graph-wide validation reads the catalog predicate; exact source heads and
 /// changed rows retain their own CAS identities in the same short commit.
@@ -89,16 +105,7 @@ pub fn prepare_configuration_publication(
         .state
         .governance
         .iter()
-        .filter(|r| {
-            old.get(&r.id).is_none_or(|v| {
-                if r.is_source_definition() {
-                    // Derived fields (history link, row revision) are not source content.
-                    v.source() != r.source()
-                } else {
-                    **v != **r
-                }
-            })
-        })
+        .filter(|r| old.get(&r.id).is_none_or(|v| content_changed(v, r)))
         .collect::<Vec<_>>();
     let mut keys = vec![ResourceKey::new("catalog_clock", "configuration")];
     keys.extend(projects.iter().map(|p| ResourceKey::new("project", &p.id)));
