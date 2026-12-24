@@ -3236,6 +3236,14 @@ pre {
 .service-files li > * {
   margin-inline-end: 8px;
 }
+.service-examples {
+  margin-top: 24px;
+}
+.service-examples [aria-selected="true"] {
+  background: #edf3ff;
+  border-color: #8aaeea;
+  color: #244f92;
+}
 .service-examples pre {
   max-height: 420px;
 }
@@ -3331,6 +3339,10 @@ pre {
 }
 .service-table td {
   min-width: 56px;
+}
+.service-table tbody th {
+  min-width: 150px;
+  max-width: 260px;
 }
 @media (max-width: 900px) {
   .services-layout {

@@ -329,7 +329,6 @@ function ServiceDetail({
               projectId={projectId}
               service={service.id}
               version={service.version}
-              title={service.title}
               contract={contract}
               hideRequests
               onSubmitted={() => open({ ...route, tab: "requests" })}

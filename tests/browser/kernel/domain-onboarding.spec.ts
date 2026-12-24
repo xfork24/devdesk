@@ -687,199 +687,206 @@ test.describe("接入工作台", () => {
 test.describe("平台已备齐", () => {
   test.use({ offlineDocker: false, operatorSite: true });
 
-  test("通用接入支持多批异构材料、清单回读和窄屏换行", async ({
-    page,
-    kernel,
-  }) => {
-    page.on("dialog", (d) => void d.accept());
-    await page.goto("/?domain=domain-onboarding");
-    const frame = page.frameLocator("iframe.domain-sandbox-frame");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await frame.getByLabel("项目名称").fill("打桩");
-    const fits = async () =>
-      expect(
-        await frame
-          .locator(".intake-page")
-          .evaluate((el) => el.scrollWidth - el.clientWidth),
-      ).toBeLessThanOrEqual(1);
-    await fits();
-    await frame.getByRole("button", { name: "新建接入项目" }).click();
-    await frame.getByLabel("事项名称").fill("打桩报告");
-    await frame.getByLabel("仓库方式").selectOption("create");
-    await frame
-      .getByLabel("GitHub 账号或组织 / 仓库名")
-      .fill("fixture-operator/new-domain-package");
-    await expect(frame.getByLabel("创建私有仓库")).toBeChecked();
-    await expect(frame.getByLabel("接入目标").locator("option")).toHaveText([
-      "新建领域包 · 梳理业务并定义领域包",
-      "向已有领域包新增业务",
-      "修改已有业务规则",
-    ]);
-    await frame
-      .getByLabel("平时怎么做")
-      .fill("整理手写数据为文本报告，请核对日期和异常。");
-    await expect(frame.getByLabel("示例业务日")).toHaveCount(0);
-    const picker = frame.getByLabel("业务材料（可选）", { exact: true });
-    const raw = Buffer.from([255, 0, 4, 9, 21]);
-    await picker.setInputFiles([
-      { name: "现场.dwg", mimeType: "application/octet-stream", buffer: raw },
-    ]);
-    await expect(frame.getByText("已添加 1 份材料")).toBeVisible();
-    await frame
-      .getByRole("button", { name: "下载 现场.dwg" })
-      .scrollIntoViewIfNeeded();
-    await fits();
-    if (process.env.DEVDESK_CAPTURE_INTAKE)
-      await page.screenshot({
-        path: resolve(repo, "target/intake-review/narrow.png"),
-      });
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await picker.setInputFiles(
-      Array.from({ length: 35 }, (_, i) => ({
-        name: "现场" + i + ".log",
-        mimeType: "text/plain",
-        buffer: Buffer.from("记录" + i),
-      })),
-    );
-    await expect(frame.getByText("已添加 36 份材料")).toBeVisible({
-      timeout: 30000,
-    });
-    await picker.setInputFiles(resolve(files, "口径示例.png"));
-    await expect(frame.getByText("已添加 37 份材料")).toBeVisible();
-    if (process.env.DEVDESK_CAPTURE_INTAKE)
-      await page.screenshot({
-        path: resolve(repo, "target/intake-review/many.png"),
-      });
-    await frame.getByRole("button", { name: "移除" }).nth(2).click();
-    await expect(frame.getByText("已添加 36 份材料")).toBeVisible();
-    await frame.getByRole("button", { name: "检查材料" }).click();
-    await frame.getByText("查看识别的内容和位置").click();
-    await expect(frame.getByText(/已检查 36 份材料/)).toBeVisible();
-    await expect(frame.locator("pre")).toContainText("仅保存原件");
-    await expect(frame.locator("pre")).toContainText("记录34");
-    const submitted = page.waitForResponse(
-      (res) =>
-        res.url().endsWith("/rpc") &&
-        res.request().postDataJSON()?.method === "service.submit",
-    );
-    await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-    const receipt = await submitted;
-    const { project_id, service, version, input } = receipt
-      .request()
-      .postDataJSON().params;
-    const { request_id } = (await receipt.json()).result;
-    expect(service).toBe("domain-onboarding.lifecycle");
-    expect(input.repository_request).toEqual({
-      mode: "create",
-      repository: "fixture-operator/new-domain-package",
-      private: true,
-    });
-    await expect(
-      frame.getByText("已提交 打桩报告 · " + request_id),
-    ).toBeVisible();
-    await expect
-      .poll(async () => {
-        const view = (
-          await kernel.rpc("service.get", {
-            project_id,
-            service,
-            version,
-            request_id,
-          })
-        ).result;
-        return (
-          view?.status !== "failed" &&
-          !!(view?.progress as { workflow_status?: string })?.workflow_status
-        );
-      })
-      .toBe(true);
-    const active = await kernel.rpc("query.domain.active", {
-      domain_id: "domain-onboarding",
-    });
-    const current = await kernel.rpc("query.project_configuration", {
-      project_id,
-      domain_epoch: active.result!.epoch,
-      view: "selection",
-    });
-    expect(current.error).toBeUndefined();
-    expect(current.result?.configuration).toMatchObject({
-      data: { workflow_ref: defaults.workflow_ref },
-    });
-    // An older execution of the same matter can appear further down the list.
-    let latest = "";
-    await page.route("**/rpc", async (route) => {
-      const request = route.request().postDataJSON();
-      if (
-        request.method !== "service.query" ||
-        request.params.operation !== "matter.list"
-      )
-        return route.continue();
-      const response = await route.fetch();
-      const json = await response.json();
-      const records = json.result.records;
-      const link = records.find(
-        (r: { type_ref: string }) =>
-          r.type_ref === "domain-onboarding.tracking:1",
-      );
-      if (link) {
-        latest = link.data.execution;
-        records.push({
-          ...link,
-          id: "previous",
-          creation_order: link.creation_order - 1,
-          data: { ...link.data, execution: "previous" },
+  test.describe("窄屏", () => {
+    // Growing the window during a test leaves its new rows without clicks into
+    // the page's frame, so this one starts narrow.
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("通用接入支持多批异构材料、清单回读和窄屏换行", async ({
+      page,
+      kernel,
+    }) => {
+      page.on("dialog", (d) => void d.accept());
+      await page.goto("/?domain=domain-onboarding");
+      const frame = page.frameLocator("iframe.domain-sandbox-frame");
+      await frame.getByLabel("项目名称").fill("打桩");
+      const fits = async () =>
+        expect(
+          await frame
+            .locator(".intake-page")
+            .evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+      await fits();
+      await frame.getByRole("button", { name: "新建接入项目" }).click();
+      await frame.getByLabel("事项名称").fill("打桩报告");
+      await frame.getByLabel("仓库方式").selectOption("create");
+      await frame
+        .getByLabel("GitHub 账号或组织 / 仓库名")
+        .fill("fixture-operator/new-domain-package");
+      await expect(frame.getByLabel("创建私有仓库")).toBeChecked();
+      await expect(frame.getByLabel("接入目标").locator("option")).toHaveText([
+        "新建领域包 · 梳理业务并定义领域包",
+        "向已有领域包新增业务",
+        "修改已有业务规则",
+      ]);
+      await frame
+        .getByLabel("平时怎么做")
+        .fill("整理手写数据为文本报告，请核对日期和异常。");
+      await expect(frame.getByLabel("示例业务日")).toHaveCount(0);
+      const picker = frame.getByLabel("业务材料（可选）", { exact: true });
+      const raw = Buffer.from([255, 0, 4, 9, 21]);
+      await picker.setInputFiles([
+        { name: "现场.dwg", mimeType: "application/octet-stream", buffer: raw },
+      ]);
+      await expect(frame.getByText("已添加 1 份材料")).toBeVisible();
+      await frame
+        .getByRole("button", { name: "下载 现场.dwg" })
+        .scrollIntoViewIfNeeded();
+      await fits();
+      if (process.env.DEVDESK_CAPTURE_INTAKE)
+        await page.screenshot({
+          path: resolve(repo, "target/intake-review/narrow.png"),
         });
-      }
-      await route.fulfill({ response, json });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await picker.setInputFiles(
+        Array.from({ length: 35 }, (_, i) => ({
+          name: "现场" + i + ".log",
+          mimeType: "text/plain",
+          buffer: Buffer.from("记录" + i),
+        })),
+      );
+      await expect(frame.getByText("已添加 36 份材料")).toBeVisible({
+        timeout: 30000,
+      });
+      await picker.setInputFiles(resolve(files, "口径示例.png"));
+      await expect(frame.getByText("已添加 37 份材料")).toBeVisible();
+      if (process.env.DEVDESK_CAPTURE_INTAKE)
+        await page.screenshot({
+          path: resolve(repo, "target/intake-review/many.png"),
+        });
+      await frame.getByRole("button", { name: "移除" }).nth(2).click();
+      await expect(frame.getByText("已添加 36 份材料")).toBeVisible();
+      await frame.getByRole("button", { name: "检查材料" }).click();
+      await frame.getByText("查看识别的内容和位置").click();
+      await expect(frame.getByText(/已检查 36 份材料/)).toBeVisible();
+      await expect(frame.locator("pre")).toContainText("仅保存原件");
+      await expect(frame.locator("pre")).toContainText("记录34");
+      const submitted = page.waitForResponse(
+        (res) =>
+          res.url().endsWith("/rpc") &&
+          res.request().postDataJSON()?.method === "service.submit",
+      );
+      await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+      const receipt = await submitted;
+      const { project_id, service, version, input } = receipt
+        .request()
+        .postDataJSON().params;
+      const { request_id } = (await receipt.json()).result;
+      expect(service).toBe("domain-onboarding.lifecycle");
+      expect(input.repository_request).toEqual({
+        mode: "create",
+        repository: "fixture-operator/new-domain-package",
+        private: true,
+      });
+      await expect(
+        frame.getByText("已提交 打桩报告 · " + request_id),
+      ).toBeVisible();
+      await expect
+        .poll(async () => {
+          const view = (
+            await kernel.rpc("service.get", {
+              project_id,
+              service,
+              version,
+              request_id,
+            })
+          ).result;
+          return (
+            view?.status !== "failed" &&
+            !!(view?.progress as { workflow_status?: string })?.workflow_status
+          );
+        })
+        .toBe(true);
+      const active = await kernel.rpc("query.domain.active", {
+        domain_id: "domain-onboarding",
+      });
+      const current = await kernel.rpc("query.project_configuration", {
+        project_id,
+        domain_epoch: active.result!.epoch,
+        view: "selection",
+      });
+      expect(current.error).toBeUndefined();
+      expect(current.result?.configuration).toMatchObject({
+        data: { workflow_ref: defaults.workflow_ref },
+      });
+      // An older execution of the same matter can appear further down the list.
+      let latest = "";
+      await page.route("**/rpc", async (route) => {
+        const request = route.request().postDataJSON();
+        if (
+          request.method !== "service.query" ||
+          request.params.operation !== "matter.list"
+        )
+          return route.continue();
+        const response = await route.fetch();
+        const json = await response.json();
+        const records = json.result.records;
+        const link = records.find(
+          (r: { type_ref: string }) =>
+            r.type_ref === "domain-onboarding.tracking:1",
+        );
+        if (link) {
+          latest = link.data.execution;
+          records.push({
+            ...link,
+            id: "previous",
+            creation_order: link.creation_order - 1,
+            data: { ...link.data, execution: "previous" },
+          });
+        }
+        await route.fulfill({ response, json });
+      });
+      await page
+        .getByRole("navigation", { name: "领域接入导航" })
+        .getByRole("button", { name: "领域接入", exact: true })
+        .click();
+      await expect(
+        frame.getByRole("button", { name: "继续办理" }),
+      ).toBeVisible();
+      await page.reload();
+      const release = page.waitForRequest(
+        (req) =>
+          req.url().endsWith("/rpc") &&
+          req.postDataJSON()?.method === "service.query" &&
+          req.postDataJSON()?.params.operation === "matter.execution.release",
+      );
+      await frame.getByRole("button", { name: "继续办理" }).click();
+      expect((await release).postDataJSON().params.input.root).toBe(latest);
+      expect(latest).toBeTruthy();
+      await expect(
+        frame.getByRole("heading", { name: "打桩报告" }),
+      ).toBeVisible();
+      await expect(
+        frame.getByRole("region", { name: "接入进度" }).locator("li"),
+      ).toHaveCount(4);
+      await expect(
+        frame.getByRole("region", { name: "接入进度" }),
+      ).toContainText("实现与工程交付");
+      await expect(
+        frame.getByRole("heading", { name: "尚未提交上线" }),
+      ).toBeVisible();
+      await expect(
+        frame.getByRole("region", { name: "全自动规划" }),
+      ).toBeVisible();
+      await expect(
+        frame.getByRole("heading", { name: "业务原文" }),
+      ).toBeVisible();
+      await expect(
+        frame
+          .getByRole("heading", { name: /^原始材料 · 36 份/ })
+          .locator("..")
+          .getByRole("button", { name: /^下载 / }),
+      ).toHaveCount(36);
+      await expect(
+        frame.getByRole("button", { name: "下载 现场1.log" }),
+      ).toHaveCount(0);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        frame.getByRole("button", { name: "下载 现场.dwg" }).click(),
+      ]);
+      expect(readFileSync(await download.path())).toEqual(raw);
+      await expect(frame.getByRole("alert")).toHaveCount(0);
     });
-    await page
-      .getByRole("navigation", { name: "领域接入导航" })
-      .getByRole("button", { name: "领域接入", exact: true })
-      .click();
-    await expect(frame.getByRole("button", { name: "继续办理" })).toBeVisible();
-    await page.reload();
-    const release = page.waitForRequest(
-      (req) =>
-        req.url().endsWith("/rpc") &&
-        req.postDataJSON()?.method === "service.query" &&
-        req.postDataJSON()?.params.operation === "matter.execution.release",
-    );
-    await frame.getByRole("button", { name: "继续办理" }).click();
-    expect((await release).postDataJSON().params.input.root).toBe(latest);
-    expect(latest).toBeTruthy();
-    await expect(
-      frame.getByRole("heading", { name: "打桩报告" }),
-    ).toBeVisible();
-    await expect(
-      frame.getByRole("region", { name: "接入进度" }).locator("li"),
-    ).toHaveCount(4);
-    await expect(frame.getByRole("region", { name: "接入进度" })).toContainText(
-      "实现与工程交付",
-    );
-    await expect(
-      frame.getByRole("heading", { name: "尚未提交上线" }),
-    ).toBeVisible();
-    await expect(
-      frame.getByRole("region", { name: "全自动规划" }),
-    ).toBeVisible();
-    await expect(
-      frame.getByRole("heading", { name: "业务原文" }),
-    ).toBeVisible();
-    await expect(
-      frame
-        .getByRole("heading", { name: /^原始材料 · 36 份/ })
-        .locator("..")
-        .getByRole("button", { name: /^下载 / }),
-    ).toHaveCount(36);
-    await expect(
-      frame.getByRole("button", { name: "下载 现场1.log" }),
-    ).toHaveCount(0);
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      frame.getByRole("button", { name: "下载 现场.dwg" }).click(),
-    ]);
-    expect(readFileSync(await download.path())).toEqual(raw);
-    await expect(frame.getByRole("alert")).toHaveCount(0);
   });
 
   test("接入服务沿用项目显式选择的服务入口和规范", async ({ page, kernel }) => {

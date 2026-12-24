@@ -35,7 +35,7 @@ type Props = {
   ) => Promise<DelegationReadiness>;
   /** Shows the same call as code, addressed to this Host. */
   exampleOrigin?: string;
-  /** Leave the list of requests to the page around this one. */
+  /** Leave the heading and the list of requests to the page around this one. */
   hideRequests?: boolean;
   onSubmitted?: (requestId: string) => void;
 };
@@ -78,7 +78,7 @@ export function ServiceWorkbench(props: Props) {
   if (!contract) return <p>正在读取服务说明…</p>;
   return (
     <section>
-      <h2>{title ?? contract.title ?? service}</h2>
+      {!props.hideRequests && <h2>{title ?? contract.title ?? service}</h2>}
       <CallForm
         {...props}
         contract={contract}

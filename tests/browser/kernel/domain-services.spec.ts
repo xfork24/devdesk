@@ -206,7 +206,7 @@ test("分包列出全部服务，规范来自契约，内部服务只读，刷�
   await page.reload();
   await expect(tab(page, "调用")).toHaveAttribute("aria-selected", "true");
   await expect(
-    page.getByRole("heading", { name: "踏勘报告", level: 2 }).first(),
+    page.getByRole("heading", { name: "踏勘报告", level: 2 }),
   ).toBeVisible();
 
   await list.getByText(/^内部服务/).click();

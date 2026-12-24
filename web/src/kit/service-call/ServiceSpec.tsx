@@ -44,7 +44,7 @@ const errors = [
   ["internal", 500, "Host 内部错误，可以重试"],
 ] as const;
 
-export function duration(seconds: number): string {
+function duration(seconds: number): string {
   if (seconds < 1) return "不到 1 秒";
   const total = Math.round(seconds);
   const parts = [
@@ -126,7 +126,11 @@ function Fields({
                 ...(row.fallback === undefined ? [] : [`默认 ${row.fallback}`]),
               ].join("；") || "—"}
             </td>
-            <td>{[name, row.description].filter(Boolean).join("：") || "—"}</td>
+            <td>
+              {(name && row.description?.startsWith(name)
+                ? row.description
+                : [name, row.description].filter(Boolean).join("：")) || "—"}
+            </td>
           </tr>
         );
       })}

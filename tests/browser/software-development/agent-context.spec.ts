@@ -4,7 +4,11 @@ import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
 import { softwarePackage } from "../support/artifacts";
 import { workbenchCall, domainDefaults, domainEpoch } from "../support/domain";
-import { openPackageDiscussion, sharedEntry } from "../support/workbench-nav";
+import {
+  openLoadedPackages,
+  openPackageDiscussion,
+  sharedEntry,
+} from "../support/workbench-nav";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
@@ -196,6 +200,7 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
     current.id,
   );
   // Back on the package, it is still on the project the page had chosen.
+  await openLoadedPackages(page);
   await page
     .locator("aside.sidebar")
     .getByRole("button", { name: "software-development", exact: true })
