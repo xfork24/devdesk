@@ -170,7 +170,7 @@ impl Engine {
         let edited = request.arguments["edits"]
             .as_array()
             .map(|edits| {
-                let base = crate::agent_output::linted_draft(self, execution, &reference)?
+                let base = crate::agent_output::correction_base(self, execution, step, &reference)?
                     .unwrap_or_else(|| json!({}));
                 crate::draft_edits::apply(&base, edits, &delivery.data["content_schema"])
             })
@@ -318,7 +318,15 @@ impl Engine {
         request: &PlatformToolRequest,
         resources: &WorkflowResources,
     ) -> Result<(Value, ReadSet)> {
-        let p = &request.arguments;
+        let mut arguments = request.arguments.clone();
+        // An empty pointer is often written with its quotes. No field has that name.
+        if matches!(
+            arguments["pointer"].as_str().map(str::trim),
+            Some("\"\"" | "''")
+        ) {
+            arguments["pointer"] = json!("");
+        }
+        let p = &arguments;
         let pointer = p["pointer"].as_str().unwrap_or("");
         let ids: Vec<Id> = serde_json::from_value(p["ids"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;

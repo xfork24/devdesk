@@ -425,3 +425,13 @@ fn redoing_a_middle_step_invalidates_it_and_its_consumers_but_never_upstream() {
         json!(["accept", "implement", "prepare"])
     );
 }
+
+#[test]
+fn a_change_starts_from_the_nearest_step_that_makes_something() {
+    let (doc, _) = joined_tool();
+    let prepare = doc.steps.iter().find(|s| s.key == "prepare").unwrap();
+    assert!(!prepare.is_authored());
+    assert_eq!(doc.authoring_step("prepare").unwrap().key, "implement");
+    assert_eq!(doc.authoring_step("implement").unwrap().key, "implement");
+    assert!(doc.authoring_step("absent").is_none());
+}

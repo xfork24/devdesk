@@ -54,6 +54,16 @@ def page_layout(described, result=None):
     }
 
 
+def pending_cells(data, layout):
+    """The cells to confirm in the data of an interaction, as the page finds them. A
+    contract may name the list `cells`, which is also where all cells go. When none of
+    them carries a key and `keys` is there, `keys` holds the cells to confirm."""
+    named, keys = data.get(layout["keys"]), data.get("keys")
+    named = named if isinstance(named, list) else []
+    keyed = any(isinstance(c, dict) and isinstance(c.get("key"), str) for c in named)
+    return keys if isinstance(keys, list) and not keyed else named
+
+
 def first_row(rows):
     """Rows count from 1 unless they number themselves from 0, as on the page."""
     zero = bool(rows) and all(

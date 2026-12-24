@@ -694,6 +694,49 @@ fn a_blocked_checkpoint_can_be_proved_unapplied_after_the_frozen_file_is_restore
     assert_eq!(git(path, &["rev-parse", "HEAD"]), base);
 }
 
+/// The branch moved on before this seal began: nothing was written, and that can be proved
+/// at once and again later. The same seal can never succeed.
+#[test]
+fn a_checkpoint_of_an_older_source_is_refused_as_not_applied() {
+    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+    let path = Path::new(&context.source.worktree);
+    fs::write(path.join("later.txt"), "sealed since\n").unwrap();
+    git(path, &["add", "later.txt"]);
+    git(path, &["commit", "-m", "an earlier checkpoint"]);
+    let head = git(path, &["rev-parse", "HEAD"]);
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: context.project.clone(),
+        action: RepositoryAction::Checkpoint {
+            context: context.clone(),
+            expected: base.clone(),
+            allowed_paths: vec![".".into()],
+            protected_paths: vec![],
+            interfaces: vec![],
+            conflict_resolution: None,
+        },
+        status: RepositoryOperationStatus::Dispatched,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    for error in [
+        adapter.repository_operation(&operation).unwrap_err(),
+        adapter
+            .inspect_repository_operation(&operation)
+            .unwrap_err(),
+    ] {
+        assert_eq!(error.code, "checkpoint_source_moved");
+        assert!(error.message.contains(&base[..12]), "{error}");
+        assert!(error.message.contains(&head[..12]), "{error}");
+        assert_eq!(
+            error.execution_failure.unwrap().effect,
+            ExecutionFailureEffect::NotApplied
+        );
+    }
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
+}
+
 #[test]
 fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_large_diffs() {
     let (directory, adapter, context, base) = snapshot_worktree_fixture();

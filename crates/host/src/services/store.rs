@@ -9,6 +9,9 @@ use std::{
 
 pub(super) struct Ledger(Connection);
 
+/// A write transaction longer than this is worth a line in the log.
+const SLOW_WRITE: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Every event type the ledger may record. External platforms receive these names, so a
 /// new one must be added here, to `schemas/service-api.schema.json` and to the API doc.
 pub(super) const EVENT_TYPES: &[&str] = &[
@@ -140,6 +143,9 @@ impl Ledger {
         }
         Ok(Self(db))
     }
+    /// Everyone else waits while `action` runs, and gives up after the busy timeout.
+    /// A writer that takes long names itself in the log.
+    #[track_caller]
     pub(super) fn write<T>(&mut self, action: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
         let waiting = Span::new("service.ledger_lock");
         let tx = self
@@ -147,10 +153,23 @@ impl Ledger {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         drop(waiting);
-        let result = action(&Tx(&tx))?;
-        let _span = Span::new("service.ledger_commit");
-        tx.commit().map_err(db_error)?;
-        Ok(result)
+        let held = std::time::Instant::now();
+        let result = action(&Tx(&tx));
+        let result = match result {
+            Ok(value) => {
+                let _span = Span::new("service.ledger_commit");
+                tx.commit().map_err(db_error).map(|()| value)
+            }
+            Err(error) => {
+                drop(tx);
+                Err(error)
+            }
+        };
+        if held.elapsed() >= SLOW_WRITE {
+            let (caller, ms) = (std::panic::Location::caller(), held.elapsed().as_millis());
+            eprintln!("service ledger: the writer at {caller} held the lock for {ms} ms");
+        }
+        result
     }
     pub(super) fn read(&self) -> Tx<'_> {
         Tx(&self.0)

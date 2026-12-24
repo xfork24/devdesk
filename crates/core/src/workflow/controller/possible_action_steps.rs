@@ -436,6 +436,14 @@ impl StepScene<'_> {
             entry["fill"] =
                 json!({"input":"workflow.outputs.read 对新材料返回的 input_ref，原样填入"});
         }
+        if recovery["status"] == "external_blocked"
+            && let Some(entry) = entries.first_mut()
+            && self.unattended()?
+        {
+            entry["why"] = json!(
+                "静默流程没有人答复提问。依据已签契约、已交材料和平台凭据作出判断，在原会话写明结论和出处。不得自拟业务取值"
+            );
+        }
         entries.extend(self.contradicted_review(resources, &ready["contradicts_review"])?);
         let status = recovery["status"].as_str().unwrap_or_default();
         if status != "needs_manager" {
@@ -561,18 +569,33 @@ impl StepScene<'_> {
             .steps
             .iter()
             .find(|step| step.key == execution.step)?;
-        let producers = document
-            .ancestors(review)
-            .into_iter()
-            .filter_map(|key| {
-                let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
-                let output = producer.outputs.values().next()?;
-                Some(json!({"step":producer.step,"producer_output_id":output}))
-            })
-            .collect::<Vec<_>>();
+        let ancestors = document.ancestors(review);
+        let authors = document
+            .steps
+            .iter()
+            .filter(|step| step.is_authored() && ancestors.contains(step.key.as_str()))
+            .map(|step| step.key.as_str())
+            .collect::<BTreeSet<_>>();
+        // A tool only repeats what it did with the same inputs.
+        let producers = if authors.is_empty() {
+            ancestors
+        } else {
+            authors
+        }
+        .into_iter()
+        .filter_map(|key| {
+            let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
+            let output = producer.outputs.values().next()?;
+            Some(json!({"step":producer.step,"producer_output_id":output}))
+        })
+        .collect::<Vec<_>>();
         let entry_step = producers
             .iter()
-            .find(|item| item["step"] == rework.entry_step)
+            .find(|item| {
+                document
+                    .authoring_step(&rework.entry_step)
+                    .is_some_and(|step| item["step"] == step.key)
+            })
             .or_else(|| producers.first());
         let target = if rework.allowed_targets.contains(&ReworkTarget::ProducerStep) {
             ReworkTarget::ProducerStep
@@ -589,7 +612,7 @@ impl StepScene<'_> {
             "review_rework",
             "workflow.rework.preview",
             execution,
-            "评审未通过。先预演返工范围，再用同一 rework 和返回的 preview_hash 调用 workflow.step.rework，不填 decision_ref",
+            "评审未通过。先预演返工范围，预演成功后照抄回复中 next 的调用提交，只补 reason，不填 decision_ref",
         );
         entry["arguments"] = json!({"instance_id":self.member.record.id,
             "plan_revision_id":self.member.instance.active_plan_revision_id,"rework":selection});

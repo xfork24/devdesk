@@ -259,6 +259,16 @@ export function useInputPreview(
   };
 }
 
+/** The cells to confirm. A contract may name the list `cells`, which is also
+ * where all cells go. When none of them carries a key and `keys` is there,
+ * `keys` holds the cells to confirm. */
+function pendingCells(data: Row | undefined, ui?: ServiceUi): Row[] {
+  const named = data?.[ui?.interaction?.cells ?? "keys"];
+  const list: Row[] = Array.isArray(named) ? named : [];
+  const keyed = list.some((cell) => typeof cell?.key === "string");
+  return !keyed && Array.isArray(data?.keys) ? data.keys : list;
+}
+
 /** Whether an interaction is a review of extracted records: its answer is a
  * map of text values and its data carries the rows being reviewed. */
 export function recordsReview(interaction: Row, ui?: ServiceUi) {
@@ -272,11 +282,7 @@ export function recordsReview(interaction: Row, ui?: ServiceUi) {
   );
   const rows = interaction?.data?.[ui?.interaction?.rows ?? "rows"];
   if (!answer || !Array.isArray(rows)) return undefined;
-  const pendingList: Row[] = Array.isArray(
-    interaction.data?.[ui?.interaction?.cells ?? "keys"],
-  )
-    ? interaction.data[ui?.interaction?.cells ?? "keys"]
-    : [];
+  const pendingList = pendingCells(interaction.data, ui);
   const all: Row[] = Array.isArray(interaction.data?.cells)
     ? interaction.data.cells
     : [];
@@ -326,8 +332,7 @@ export function recordCorrections(
 ) {
   const spec = interaction.schema?.properties?.[review.answer];
   if (spec?.minProperties || spec?.required?.length) return values;
-  const keys = interaction.data?.[ui?.interaction?.cells ?? "keys"];
-  if (!Array.isArray(keys)) return values;
+  const keys = pendingCells(interaction.data, ui);
   const readings = new Map(
     keys
       .filter((c) => c && typeof c.key === "string" && "current" in c)

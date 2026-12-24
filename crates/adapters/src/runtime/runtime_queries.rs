@@ -351,6 +351,39 @@ pub(super) fn controller_ready(now: &str) -> String {
     )
 }
 
+/// Managers that stopped or wait while a step of their live workflow has failed or no step
+/// is left to move it, and that have not seen this Host build.
+pub(super) fn stuck_managers(conn: &Connection, build: &str) -> Result<Value> {
+    let mut query = conn
+        .prepare_cached(
+            "SELECT c.id FROM governance_records c
+        JOIN governance_records root ON root.id=json_extract(c.data,'$.root_instance_id') AND root.type='workflow_instance'
+        WHERE c.type='workflow_controller' AND json_extract(c.data,'$.status')='active'
+          AND coalesce(json_extract(c.data,'$.workspace_only'),0)=0
+          AND json_extract(c.data,'$.run_state') IN ('waiting','needs_attention')
+          AND json_extract(c.data,'$.bootstrap_epoch')=json_extract(c.data,'$.epoch')
+          AND coalesce(json_extract(c.data,'$.checkpoint.host_build'),'')!=?1
+          AND json_extract(root.data,'$.status') NOT IN ('completed','cancelled')
+          AND coalesce(json_extract(root.data,'$.paused'),0)=0
+          AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
+          AND (EXISTS(SELECT 1 FROM governance_records member
+            JOIN workflow_display_steps step ON step.instance_id=member.id
+            WHERE member.type='workflow_instance'
+              AND json_extract(member.data,'$.root_instance_id')=root.id
+              AND json_extract(step.data,'$.status')='failed')
+            OR NOT EXISTS(SELECT 1 FROM workflow_display_steps step WHERE step.instance_id=root.id
+              AND json_extract(step.data,'$.status') NOT IN ('completed','skipped')))
+        ORDER BY c.rowid",
+        )
+        .map_err(storage)?;
+    let ids = query
+        .query_map([build], |row| row.get::<_, String>(0))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?;
+    Ok(json!(ids))
+}
+
 pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result<Value> {
     let mut query = conn
         .prepare_cached(&format!(

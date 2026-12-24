@@ -57,6 +57,10 @@ class Store:
                 yield {"kind": "refusal", "execution": owner[0].rsplit(":", 1)[0] if owner else "", "at": at, **reason(text)}
 
 
+# What a reply repeats about something else: the call's own arguments, and the record of an earlier failure.
+QUOTED = ("args", "input", "arguments", "execution", "rework", "failure", "diagnostic")
+
+
 def refused(text):
     """Whether a tool result reports a failure; the call's own arguments do not count."""
     try:
@@ -65,7 +69,7 @@ def refused(text):
         return bool(FAILURE.search(text[:4000]))
     if not isinstance(value, dict):
         return False
-    result = {key: item for key, item in value.items() if key not in ("args", "input", "arguments")}
+    result = {key: item for key, item in value.items() if key not in QUOTED}
     return bool(FAILURE.search(json.dumps(result, ensure_ascii=False))) or bool(reason(text)["code"])
 
 
@@ -82,7 +86,7 @@ def reason(text):
         if isinstance(item, dict):
             if isinstance(item.get("code"), str) and isinstance(item.get("message"), str):
                 return {"tool": tool, "code": item["code"], "message": item["message"][:160]}
-            queue.extend(child for key, child in item.items() if key not in ("args", "input", "arguments"))
+            queue.extend(child for key, child in item.items() if key not in QUOTED)
         elif isinstance(item, list):
             queue.extend(item)
         elif isinstance(item, str) and item[:1] == "{":

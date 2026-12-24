@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 import page_review
 from inputs import Invalid, digest
-from service_trial import run_services
+from service_trial import ServiceClient, run_services
 
 
 def browser():
@@ -51,6 +51,15 @@ def cell(key, file, confidence, **extra):
 
 
 class NotConfigured(unittest.TestCase):
+    def test_the_trial_counts_the_cells_to_confirm_as_the_page_finds_them(self):
+        described = {"ui": {"interaction": {"cells": "cells"}}}
+        data = {"rows": [{"a": "1", "b": "2"}], "cells": [{"row": 0, "field": "a"}, {"row": 0, "field": "b"}],
+                "keys": [{"key": "1:b", "current": "2"}]}
+        row = {"interaction": {"interaction_id": "i", "role": "requester", "data": data}}
+        seen = ServiceClient.observe(Mock(), row, {"expected": {"rows": data["rows"]}}, described,
+                                     {"action": "confirm", "answer": {"values": {}}}, False)
+        self.assertEqual((seen["cells"], seen["pending"]), (2, 1))
+
     def test_page_evidence_without_a_browser_is_not_verified_and_never_passed(self):
         service = {"id": "visits.read", "version": 1}
         business = {"id": "read", "services": [service]}
@@ -122,6 +131,18 @@ class RealPage(unittest.TestCase):
         data["entries"], data["cells"], data["doubts"] = data["entries"][:1], data["cells"][:2], []
         view = page_review.review_page(single, self.sample, self.CONTRACT)
         self.assertEqual((view["pending"], view["boxes"], view["edit_restored"]), (0, 2, False))
+
+    def test_all_cells_under_the_named_list_leave_the_doubts_in_keys(self):
+        contract = copy.deepcopy(self.CONTRACT)
+        contract["ui"]["interaction"]["cells"] = "cells"
+        data = self.row["interaction"]["data"]
+        data["keys"] = data.pop("doubts")
+        for item in data["cells"]:
+            row, field = item.pop("key").split(":")
+            item.update(row=int(row) - 1, field=field)
+        view = page_review.review_page(self.row, self.sample, contract)
+        self.assertEqual({k: view[k] for k in ("rows", "pending", "read_only", "edit_restored")},
+                         {"rows": 3, "pending": 2, "read_only": 4, "edit_restored": True})
 
     def test_a_doubt_the_page_cannot_edit_is_reported(self):
         self.row["interaction"]["data"]["doubts"].append({"row": 1, "field": "visitor", "confidence": 0.5, "file": 0})

@@ -199,6 +199,19 @@ fn project_renewals(workspace: &Workspace, project: &str) -> Result<Vec<Value>> 
     Ok(rows)
 }
 
+/// The program file names the build: the same file started again is no update.
+pub(super) fn name_build() {
+    let file = std::env::current_exe().and_then(std::fs::metadata);
+    let named = file.and_then(|file| Ok((file.len(), file.modified()?)));
+    match named {
+        Ok((size, at)) => {
+            let at = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            devdesk_core::set_host_build(format!("{size}-{}", at.as_nanos()));
+        }
+        Err(error) => eprintln!("cannot name the Host build: {error}"),
+    }
+}
+
 #[cfg(test)]
 #[path = "startup_tests.rs"]
 mod tests;

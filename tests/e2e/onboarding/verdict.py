@@ -120,7 +120,13 @@ def judge(recording, mode="silent", planned_restarts=0):
 def refusals(recording):
     """Refused tool calls per step and code, most frequent first."""
     names = {row["execution"]: row["step"] for row in of(recording, "step")}
-    return Counter((row["side"], names.get(row["execution"], "主管"), row["code"] or "其他") for row in of(recording, "refusal")).most_common()
+    return Counter((row["side"], names.get(row["execution"], "主管"), row["code"] or uncoded(row)) for row in of(recording, "refusal")).most_common()
+
+
+def uncoded(row):
+    """A failure without a platform code: the agent's own command or file read, or something else."""
+    own = row.get("tool") and not row["tool"].startswith("devdesk_")
+    return f"Agent 自己的 {row['tool']} 没有成功" if own else "其他"
 
 
 def report(result, recording, baseline=None):

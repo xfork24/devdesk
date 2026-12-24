@@ -727,6 +727,9 @@ impl Workspace {
             permission_profiles::refresh_active_bindings(state, &Scope::project(id))
         })?;
         e.recover_tool_receipts()?;
+        if mode == ProjectOpen::Reopen {
+            e.wake_managers_after_update()?;
+        }
         if mode == ProjectOpen::Reopen && e.store.project_metadata()?.execution_mode == "live" {
             let allowed = self.domains.get().map_or(Ok(true), |packages| {
                 packages.as_ref().map_err(Clone::clone)?.permits_project(id)

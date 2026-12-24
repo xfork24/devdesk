@@ -8,7 +8,7 @@ import json
 from collections import Counter
 
 from inputs import require
-from page_layout import cell_address, first_row, page_layout, row_values
+from page_layout import cell_address, first_row, page_layout, pending_cells, row_values
 
 
 def same(left, right):
@@ -49,7 +49,7 @@ class Reading:
                 if score is None or (threshold is not None and score <= threshold):
                     self.flagged.add(cell)
         lists = [result.get("pending")]
-        lists.extend(data.get(layout["keys"]) for data in interactions)
+        lists.extend(pending_cells(data, layout) for data in interactions)
         for entries in lists:
             for entry in entries if isinstance(entries, list) else []:
                 address = cell_address(entry)

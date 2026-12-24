@@ -4,30 +4,45 @@ use super::*;
 use devdesk_core::workflow_delegation as ledger;
 use devdesk_domain::{StepExecution, domain_entity_key};
 
-/// Report static candidate mismatches before requesting a human signature.
+/// Report static candidate mismatches before requesting a human signature, all of them
+/// at once and with the value to copy, so that one correction settles them.
 /// Live guards and the frozen-input check still run at the commit boundary.
 pub(super) fn release_fields(candidate: &Value, plan: &Value) -> Result<()> {
-    for (key, actual) in [
-        ("build_id", &candidate["build_id"]),
-        ("archive_sha256", &candidate["archive"]["sha256"]),
-        ("requirements_confirmation", &candidate["requirements"]),
-        ("domain", &candidate["domain"]),
-        ("review_digest", &candidate["review_digest"]),
-        ("baseline", &candidate["baseline"]),
-        ("title", &candidate["title"]),
-    ] {
-        if actual.is_null() || *actual != plan[key] {
-            return Err(err(
-                "invalid_params",
-                if key == "title" {
-                    "上线方案 title 须原样复制受测候选的项目名称，说明文字请写入 summary。请仅退回上线方案。".to_string()
-                } else {
-                    format!("上线方案 {key} 与受测候选不一致，请退回运营岗核对")
-                },
-            ));
-        }
-    }
-    Ok(())
+    let wrong = [
+        ("build_id", &candidate["build_id"], "build_id"),
+        (
+            "archive_sha256",
+            &candidate["archive"]["sha256"],
+            "archive.sha256",
+        ),
+        (
+            "requirements_confirmation",
+            &candidate["requirements"],
+            "requirements",
+        ),
+        ("domain", &candidate["domain"], "domain"),
+        (
+            "review_digest",
+            &candidate["review_digest"],
+            "review_digest",
+        ),
+        ("baseline", &candidate["baseline"], "baseline"),
+        ("title", &candidate["title"], "title"),
+    ]
+    .into_iter()
+    .filter(|(key, actual, _)| actual.is_null() || **actual != plan[*key])
+    .map(|(key, actual, source)| match actual.as_str() {
+        Some(value) => format!("{key} 应为 candidate.{source} 的原值「{value}」"),
+        None => format!("{key} 应与 candidate.{source} 完全相同"),
+    })
+    .collect::<Vec<_>>();
+    require(
+        wrong.is_empty(),
+        format!(
+            "上线方案以下字段须原样复制受测候选，不得拼接或改写，说明文字写入 summary：{}。请仅退回上线方案，其余字段保持不变",
+            wrong.join("；")
+        ),
+    )
 }
 
 pub(super) fn bound(
@@ -189,6 +204,16 @@ mod tests {
         let c = json!({"title":"业务试点","archive":{"sha256":"abc"},"review_digest":"review","requirements":"h1","domain":"domain","baseline":{},"build_id":"b"});
         let mut p = json!({"title":"业务试点","archive_sha256":"abc","review_digest":"review","requirements_confirmation":"h1","domain":"domain","baseline":{},"build_id":"b","summary":"上线方案"});
         release_fields(&c, &p).unwrap();
+        // Both mistakes of one plan are named together, with what belongs there.
+        let mut twice = p.clone();
+        twice["title"] = json!("业务试点 上线方案");
+        twice["requirements_confirmation"] = json!("h1；b");
+        let refused = release_fields(&c, &twice).unwrap_err().message;
+        assert!(
+            refused.contains("requirements_confirmation 应为 candidate.requirements 的原值「h1」")
+        );
+        assert!(refused.contains("title 应为 candidate.title 的原值「业务试点」"));
+        assert!(!refused.contains("build_id 应"), "{refused}");
         p["title"] = json!("业务试点 上线方案");
         assert!(
             release_fields(&c, &p)

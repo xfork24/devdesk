@@ -327,8 +327,31 @@ impl Engine {
             Some(root.instance.project_id.clone()),
         );
         let mut commit = WorkflowCommit::new(self, "workflow.rework.preview", &c, &context)?;
-        let (preview, _, _) = self.prepare_rework_preview(&mut commit, &root)?;
+        let (mut preview, _, _) = self.prepare_rework_preview(&mut commit, &root)?;
+        if let Some(call) = Self::rework_call(&root, &preview, &p["rework"]) {
+            preview["next"] = call;
+        }
         Ok(preview)
+    }
+
+    /// The submission of a preview with every version it is checked against. It starts at the
+    /// first step the rework redoes.
+    fn rework_call(
+        root: &WorkflowHeaderFacts,
+        preview: &Value,
+        selection: &Value,
+    ) -> Option<Value> {
+        let first = preview["invalidated"]
+            .as_array()?
+            .iter()
+            .find(|step| step["instance_id"] == root.record.id)?;
+        Some(json!({"operation":"workflow.step.rework",
+            "arguments":{"instance_id":root.record.id,"plan_revision_id":preview["plan_revision_id"],
+                "expected_revision":root.record.revision,"control_version":preview["control_version"],
+                "step":first["step"],"execution_id":first["execution_id"],
+                "expected_step_revision":first["step_revision"],
+                "rework":selection,"preview_hash":preview["preview_hash"]},
+            "fill":{"reason":"一句话说明根因和要改什么"}}))
     }
 
     fn prepare_rework_preview(
@@ -435,6 +458,18 @@ impl Engine {
                     "文档不是当前责任执行的确切产物",
                 )?;
                 commit.witness(producer.reads.versions().iter().cloned())?;
+                let document = &root.instance.plan.document;
+                if let Some(author) = document.authoring_step(&producer.execution.step)
+                    && author.key != producer.execution.step
+                {
+                    return Err(err(
+                        "invalid_params",
+                        format!(
+                            "步骤 {} 不产出内容，重做只会得到同样的结果。请退回产出内容的步骤 {}（producer_output_id 用它的 output ID），其后的工具步骤会随之重做",
+                            producer.execution.step, author.key
+                        ),
+                    ));
+                }
                 root.instance
                     .plan
                     .document

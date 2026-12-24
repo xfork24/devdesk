@@ -22,6 +22,8 @@ export const EFFECT_KINDS = [
   "complete", "fail", "interaction", "file", "material", "wait", "continue",
   "business", "workflow", "call", "observe", "adopt", "cancel_call", "answer", "forward",
 ];
+const INTERACTION_ROLES = ["requester", "reviewer", "approver", "developer_authorizer", "release_approver"];
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const TERMINAL = new Set(["complete", "fail"]);
 const MAX_STEPS = 20000;
 const toPath = (where) => (where instanceof URL || String(where).startsWith("file:") ? fileURLToPath(where) : path.resolve(String(where)));
@@ -57,6 +59,17 @@ export async function loadService(packageDir, name, { bundled = false } = {}) {
   return { root, directory: dir.where, contract, handlerName, handler, handlers: module.handlers };
 }
 
+// 记录复核页只允许修改待确认格列表里的格，按 key 定位（Host 的 page_data::check_prompt 用同一条规则）。
+function pendingCellProblems(data, page) {
+  const list = (name) => (Array.isArray(data?.[name]) ? data[name] : []);
+  // cells 也用来放全部格：其中没有一项带 key 而 keys 存在时，待确认格就是 keys。
+  const own = page?.cells ?? "keys";
+  const name = list(own).some((cell) => typeof cell?.key === "string") || !Array.isArray(data?.keys) ? own : "keys";
+  const listed = page?.view === "records" ? list(name) : [];
+  const at = listed.findIndex((cell) => typeof cell?.key !== "string");
+  return at < 0 ? [] : [`契约 ui.interaction.cells 指定 data.${name} 是待确认格列表，每项须有 key（"行号:字段"）和 current，第 ${at + 1} 项没有 key。只把待确认的格放进 data.${name}`];
+}
+
 // 一步 effect 是否是 Host 会接受的形状。返回问题列表，空表示通过。
 export function effectProblems(effect, contract = null, mode = "none") {
   const problems = [];
@@ -76,8 +89,14 @@ export function effectProblems(effect, contract = null, mode = "none") {
     case "interaction":
       need(text(effect.role) && Array.isArray(effect.actions) && effect.actions.length > 0,
         "interaction 需要 role 和非空 actions");
+      need(!text(effect.role) || INTERACTION_ROLES.includes(effect.role),
+        `interaction.role 只能是 ${INTERACTION_ROLES.join("、")}`);
+      need(isObject(effect.schema) || (effect.schema == null && (contract?.interactions ?? []).some(
+        (item) => item?.role === effect.role && isObject(item.answer_schema))),
+      "interaction 需要 schema（答复的 JSON Schema 对象）。省略时取契约 interactions 里同一角色的 answer_schema，契约也没有声明");
       need(mode === "interactive" || !contract || (contract.modes ?? []).includes("interactive"),
         "服务没有声明 interactive 模式，不能发起交互");
+      problems.push(...pendingCellProblems(effect.data, contract?.ui?.interaction));
       break;
     case "file":
       need(text(effect.name), "file 需要 name");

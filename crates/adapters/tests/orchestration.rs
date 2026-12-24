@@ -2048,6 +2048,153 @@ fn a_waiting_manager_is_woken_once_a_held_step_becomes_dispatchable_without_any_
     assert_eq!(again, 0);
 }
 
+/// Puts one step into a state no fixture can reach by itself.
+fn set_step(e: &Engine, root: &str, index: usize, change: impl FnOnce(&mut Value)) {
+    use devdesk_core::concurrency::*;
+    let execution = runtime(e, root)["runtime"]["steps"][index]["id"].clone();
+    let key = ResourceKey::new("workflow_step", json!([root, execution]).to_string());
+    let snapshot = e
+        .store
+        .read_resources(std::slice::from_ref(&key))
+        .unwrap()
+        .remove(0);
+    let mut value = snapshot.value.unwrap();
+    change(&mut value);
+    e.store
+        .commit_changes(&PreparedChangeSet {
+            command_id: id(),
+            fingerprint: id(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: key.clone(),
+                revision: snapshot.revision,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource: key,
+                value,
+            }],
+            result: Value::Null,
+            time: 1,
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_manager_may_not_wait_while_only_the_end_of_the_workflow_is_left() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(NativeManager {
+        wait_without_acting: true,
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let root = start(&e, document());
+    let steps = runtime(&e, &root)["runtime"]["steps"]
+        .as_array()
+        .unwrap()
+        .len();
+    for index in 0..steps {
+        set_step(&e, &root, index, |value| {
+            value["status"] = json!("completed")
+        });
+    }
+    cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    for _ in 0..16 {
+        drive_manager_cycle(&e, true, false);
+        if !harness.replies.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    let replies = harness.replies.lock().unwrap();
+    let reply = replies[0].structured_content.as_ref().unwrap();
+    assert_eq!(reply["status"], "pending_dispatch", "{reply}");
+    assert_eq!(
+        reply["pending_dispatch"][0]["operation"],
+        "workflow.complete"
+    );
+}
+
+#[test]
+fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_step_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.domain_reader = Some(Arc::new(HeldStep(std::sync::atomic::AtomicBool::new(true))));
+    let harness = Arc::new(NativeManager {
+        wait_without_acting: true,
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let root = start(&e, document());
+    let opened = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let controller = opened["id"].as_str().unwrap();
+    let state = |e: &Engine| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller)
+            .unwrap()
+            .data["run_state"]
+            .clone()
+    };
+    let settle = |e: &Engine| {
+        for _ in 0..32 {
+            drive_manager_cycle(e, true, false);
+            if state(e) == "waiting" {
+                return;
+            }
+        }
+        panic!("the manager registers a wait: {}", state(e));
+    };
+    let updates = || {
+        let log = harness.delivery_log.lock().unwrap();
+        log.iter()
+            .filter(|delivery| delivery["platform_updated"].is_object())
+            .count()
+    };
+    settle(&e);
+    // Nothing has failed, so an update has nothing to tell this manager.
+    e.wake_managers_for("first").unwrap();
+    for _ in 0..4 {
+        drive_manager_cycle(&e, true, false);
+    }
+    assert_eq!(updates(), 0);
+
+    set_step(&e, &root, 0, |value| {
+        value["status"] = json!("failed");
+        value["failure"] = json!({"code":"needs_manager","message":"缺少依据",
+            "kind":"business","effect":"applied","source_ref":value["id"]});
+    });
+    e.wake_managers_for("second").unwrap();
+    for _ in 0..16 {
+        drive_manager_cycle(&e, true, false);
+        if updates() > 0 {
+            break;
+        }
+    }
+    assert_eq!(updates(), 1);
+    // The same build started again is no news.
+    settle(&e);
+    e.wake_managers_for("second").unwrap();
+    for _ in 0..8 {
+        drive_manager_cycle(&e, true, false);
+    }
+    assert_eq!(updates(), 1);
+}
+
 #[test]
 fn native_manager_wait_delivers_children_created_by_its_own_dispatch() {
     let directory = tempfile::tempdir().unwrap();

@@ -12,7 +12,7 @@ import page_review
 import quality
 from inputs import Invalid, digest, get_input, require
 from limits import RECOGNIZE, call_seconds
-from page_layout import page_layout
+from page_layout import page_layout, pending_cells
 from page_review import page_cell_problems
 from progress import beat
 from workbook_check import follows_table, verify_headers, verify_signed
@@ -340,8 +340,8 @@ class ServiceClient:
             "rows_match_expected": data[layout["rows"]]
             == sample["expected"].get(layout["table"]),
             "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
-            "pending": len(data[layout["keys"]])
-            if isinstance(data.get(layout["keys"]), list)
+            "pending": len(pending_cells(data, layout))
+            if isinstance(data.get(layout["keys"], data.get("keys")), list)
             else None,
         }
         view = page_review.review_page(row, sample, described) if with_page else None
@@ -431,7 +431,7 @@ class ServiceClient:
                 self.verify_downloads(request_id, row, "draft", downloads)
                 cells = page_cell_problems(
                     row["interaction"].get("data"), len(sample.get("files", [])),
-                    layout["rows"], (layout["keys"], "cells"),
+                    layout["rows"], (layout["keys"], "cells", "keys"),
                 )
                 require(not cells, "试装交互的图片或单元格定位不符：" + "；".join(cells[:3]))
                 response = self.next_response(replies, row["interaction"])

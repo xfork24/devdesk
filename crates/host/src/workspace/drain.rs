@@ -9,6 +9,25 @@ pub(super) struct Drain {
     requested: AtomicBool,
 }
 
+/// An Agent issued this call from its turn and gets no further without the answer. Left for
+/// the next Host, the turn would wait for the call and the drain for the turn.
+pub(super) fn awaited_by_a_turn(intent: &Value) -> bool {
+    intent["command"]["payload"]["agent_platform_call_id"].is_string()
+}
+
+#[test]
+fn a_drain_answers_the_calls_of_a_running_turn_and_starts_nothing_else() {
+    let intent = |method: &str, payload: Value| json!({"status":"prepared","method":method,"command":{"payload":payload}});
+    let call = json!({"execution_id":"e","agent_platform_call_id":"platform-call-1"});
+    assert!(awaited_by_a_turn(&intent("workflow.tool.execute", call)));
+    for method in ["workflow.tool.execute", "session.open", "turn.enqueue"] {
+        assert!(!awaited_by_a_turn(&intent(
+            method,
+            json!({"execution_id":"e"})
+        )));
+    }
+}
+
 impl Workspace {
     /// Starts or ends the drain. Returns whether that changed anything.
     pub(crate) fn set_draining(&self, draining: bool) -> bool {

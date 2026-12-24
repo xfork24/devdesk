@@ -627,6 +627,16 @@ impl CompletionRule {
     }
 }
 
+impl StepDefinition {
+    /// An Agent or a child workflow does this step, so doing it again can change the result.
+    pub fn is_authored(&self) -> bool {
+        matches!(
+            self.executor,
+            StepExecutor::Agent { .. } | StepExecutor::Workflow { .. }
+        )
+    }
+}
+
 impl WorkflowDefinition {
     pub fn responsible_role<'a>(&'a self, step: &'a StepDefinition) -> Option<&'a str> {
         step.responsible_role_ref
@@ -657,6 +667,27 @@ impl WorkflowDefinition {
             }
         }
         found
+    }
+
+    /// The step whose work a change to `key` has to start from: `key` itself when an Agent
+    /// or a child workflow does it, else the nearest such step it depends on. A tool only
+    /// repeats what it already did with the same inputs.
+    pub fn authoring_step<'a>(&'a self, key: &'a str) -> Option<&'a StepDefinition> {
+        let mut seen = BTreeSet::new();
+        let mut queue = std::collections::VecDeque::from([key]);
+        while let Some(key) = queue.pop_front() {
+            if !seen.insert(key) {
+                continue;
+            }
+            let Some(step) = self.steps.iter().find(|step| step.key == key) else {
+                continue;
+            };
+            if step.is_authored() {
+                return Some(step);
+            }
+            queue.extend(step.dependencies.iter().map(String::as_str));
+        }
+        None
     }
 
     pub fn source<'a>(

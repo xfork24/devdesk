@@ -991,6 +991,11 @@ impl Engine {
                                     "Use workflow.inspect with decision_ref to read the full signed review. For a review with a declared rework policy, the signed return is the basis for bounded producer rework even when the independent report passed. Use workflow.rework.preview and workflow.step.rework before proposing any plan change. Seek approval again only for the revised business deliverable."
                                 );
                             }
+                            if let Some(update) =
+                                crate::controller_updates::notice(&controller.checkpoint)
+                            {
+                                snapshot["platform_updated"] = update;
+                            }
                             if let Some(pending) = recovery_reminder {
                                 snapshot["recovery_reminder"] = json!({"executions":pending,"instruction":"The previous manager turn ended without disposing of these recoverable steps. Read their actual failure records and history, then act within the frozen authority."});
                             }
