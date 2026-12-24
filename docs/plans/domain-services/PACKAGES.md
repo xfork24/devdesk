@@ -48,7 +48,7 @@
 |---|---|---|
 | [web.mjs](../../../plugins/domain-onboarding/web.mjs) 的 `NewMatter`、`DefinitionPanel`，[目标选择](../../../plugins/domain-onboarding/target.mjs)、[附件](../../../plugins/domain-onboarding/attachments.mjs) | 新建与扩展目标查询、旧基线核对、材料封存和检查、草稿、申请、补件和重试。初始申请和补件归属同一事项 | 目标选择、表单、材料预览、失败定位、历史修订和差异对照 |
 | [目录清单](../../../plugins/domain-onboarding/catalog/manifest.json)、[业务澄清](../../../plugins/domain-onboarding/catalog/workflow/clarification-v9.json)、[模型审核](../../../plugins/domain-onboarding/catalog/workflow/model_review-v10.json) | 分析师维护服务输入输出、质量证据、交互、取消、对外授权和 UI 定位，生成可校验的业务定义。定义改变使关联审批按原规则失效 | 分析师访谈、材料出处、候选规则、争议及人工确认，展示新增与变更范围 |
-| `web.mjs` 的 `Decision`、启动和授权写入，[生命周期](../../../plugins/domain-onboarding/catalog/workflow/onboarding-v19.json)、[独立留验](../../../plugins/domain-onboarding/holdout.mjs) | H1、独立研发授权、直接装配或委托、候选签收、隔离试装、H2、H3、发布与首单分别登记依据。委托调用对方公布的服务绑定，继续核对原委托来源与签收 | 业务主管视图、待办、候选和版本、调试、试装结果、上线影响及首单交接记录 |
+| `web.mjs` 的 `Decision`、启动和授权写入，[生命周期](../../../plugins/domain-onboarding/catalog/workflow/onboarding-v20.json)、[独立留验](../../../plugins/domain-onboarding/holdout.mjs) | H1、独立研发授权、直接装配或委托、候选签收、隔离试装、H2、H3、发布与首单分别登记依据。委托调用对方公布的服务绑定，继续核对原委托来源与签收 | 业务主管视图、待办、候选和版本、调试、试装结果、上线影响及首单交接记录 |
 
 接入验证覆盖新领域和已有领域新增业务。接入团队输出的包要能通过服务独立验收。H1 分别确认 L2 服务的业务结果与 L3 用户体验，明确自带工作台、内部验证、外部前端或纯后台调用的范围。新包默认服务优先，生产工作台按需要单独设计，不能用一页通用表单替代接入包自己的业务操作。
 

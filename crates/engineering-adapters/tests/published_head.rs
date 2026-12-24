@@ -44,10 +44,15 @@ fn a_dropped_git_daemon_no_longer_listens() {
     let (daemon, port) = git_daemon::serve(directory.path());
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
     drop(daemon);
-    assert!(
-        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
-        "git-daemon outlived its test on port {port}"
-    );
+    // The process git-daemon forks for a connection holds the socket until it ends.
+    let closed = (0..100).any(|_| {
+        let closed = std::net::TcpStream::connect(("127.0.0.1", port)).is_err();
+        if !closed {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        closed
+    });
+    assert!(closed, "git-daemon outlived its test on port {port}");
 }
 
 #[test]

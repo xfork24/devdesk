@@ -4,6 +4,7 @@ answers for it, and plan skeletons follow the default workflow.
 python3 tests/entrypoints/test_skill_blocks.py"""
 import importlib.util
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -113,14 +114,21 @@ class SkillBlocks(unittest.TestCase):
         self.edit_skill("domain-onboarding.skill.analyst", "合计 64 MiB", "合计 1 MiB")
         self.assertIn("skill.analyst: shared text is stale", self.refused(lambda: blocks.check(self.root)))
 
+    def outdate(self, skill, spec):
+        """Name another revision than the current one, and return both references."""
+        current = re.search(re.escape(spec) + r":(\d+)", self.skill(skill)[1])
+        outdated = f"{spec}:{int(current[1]) + 90}"
+        self.edit_skill(skill, current[0], outdated)
+        return current[0], outdated
+
     def test_an_outdated_skeleton_or_reference_is_refused(self):
         check = lambda: skeletons.check(self.root, "domain-onboarding")  # noqa: E731
-        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:3", "trial_acceptance:1")
+        current, outdated = self.outdate("domain-onboarding.skill.coordinator", "domain-onboarding.trial_acceptance")
         said = self.refused(check)
-        self.assertIn("skeleton node acceptance has delivery_ref domain-onboarding.trial_acceptance:3", said)
-        self.edit_skill("domain-onboarding.skill.coordinator", "trial_acceptance:1", "trial_acceptance:3")
-        self.edit_skill("domain-onboarding.skill.reviewer", "onboarding_outline:7", "onboarding_outline:4")
-        self.assertIn("skill.reviewer names domain-onboarding.onboarding_outline:7", self.refused(check))
+        self.assertIn(f"skeleton node acceptance has delivery_ref {outdated}, the default workflow has {current}", said)
+        self.edit_skill("domain-onboarding.skill.coordinator", outdated, current)
+        _, outdated = self.outdate("domain-onboarding.skill.reviewer", "domain-onboarding.onboarding_outline")
+        self.assertIn(f"skill.reviewer names {outdated}", self.refused(check))
 
 
 if __name__ == "__main__":

@@ -157,9 +157,16 @@ fn a_call_refused_before_any_engine_ran_is_known_to_have_done_nothing() {
     unknown_profile["ocr"] = json!({"profile":"no-such-profile"});
     let mut no_files = good.clone();
     no_files["materials"] = json!([]);
-    let told = process(&engine, &project, &unknown_profile).unwrap_err();
-    assert!(told.message.contains("no-such-profile") && told.message.contains("local"));
-    for refused in [misquoted, unknown_profile, no_files] {
+    // The same name under a current grant is told which names there are.
+    let mut granted = unknown_profile.clone();
+    granted["ocr"]["policy_revision"] =
+        json!(configuration_hash(&("ocr/1", &project, &Value::Null)));
+    let told = process(&engine, &project, &granted).unwrap_err();
+    assert!(
+        told.message.contains("no-such-profile") && told.message.contains("local"),
+        "{told}"
+    );
+    for refused in [misquoted, unknown_profile, granted, no_files] {
         let error = with_executor(engines(|_| unreachable!()), || {
             process(&engine, &project, &refused)
         })
