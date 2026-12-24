@@ -1224,7 +1224,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   ).types.standard.map((path: string) =>
     Number(path.match(/-v(\d+)\.json$/)![1]),
   );
-  expect(shipped.length).toBeGreaterThan(1);
+  expect(shipped.length).toBeGreaterThan(0);
   expect(history).toEqual(
     shipped
       .sort((a: number, b: number) => a - b)

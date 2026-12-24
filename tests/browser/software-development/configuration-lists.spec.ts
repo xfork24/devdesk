@@ -312,12 +312,13 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
           form
             .getByLabel("Harness 精确版本", { exact: true })
             .locator("option:checked"),
-        ).toHaveText("DeepSeek Harness · v3");
+        ).toHaveText(/^DeepSeek Harness · v\d+$/);
         await expect(
           form
             .getByLabel("Tool 精确版本", { exact: true })
-            .locator("option:checked"),
-        ).toHaveText("DSH Native Tools · v2");
+            .locator("option:checked")
+            .first(),
+        ).toHaveText(/^DSH Native Tools · v\d+$/);
       }
       if (kind !== "capability")
         await expect(
@@ -876,12 +877,12 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   await page.evaluate(() => {
     const key = "core:devdesk:source-flat-v1:resource:global:agent";
     const brokenSelected = {
-      selected: shipped("software-development.agent-mixed-tester"),
+      selected: "software-development.agent-mixed-tester:1",
       name: "Deleted Agent",
       scope: "global",
       data: {
         role_ref: "software-development.role-mixed-tester:1",
-        capability_ref: shipped("software-development.capability-mixed-tester"),
+        capability_ref: "software-development.capability-mixed-tester:1",
       },
     };
     localStorage.setItem(

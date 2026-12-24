@@ -1,3 +1,4 @@
+import { openLoadedPackages } from "../support/workbench-nav";
 import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
@@ -103,6 +104,7 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
       await expect(row.getByRole("button")).toHaveCount(0);
       await expect(row).not.toContainText("并发");
     }
+    await openLoadedPackages(page);
     for (const id of [b, a, b, a]) {
       await page.getByLabel("当前项目", { exact: true }).selectOption(id);
       await expect(page).toHaveURL(new RegExp(`project_id=${id}`));
