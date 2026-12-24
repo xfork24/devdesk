@@ -36,6 +36,7 @@
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |
 | [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（主线快照测试发现集成测试） |
 | [tests/published_head.rs](../../../crates/engineering-adapters/tests/published_head.rs) | The read-only core of cross-root reuse: is a merged revision still on the remote mainline? |
+| [tests/support/git_daemon.rs](../../../crates/engineering-adapters/tests/support/git_daemon.rs) | A loopback Git server for tests that need a `git://` remote; it stops when dropped. |
 | [tests/support/manual_retry.rs](../../../crates/engineering-adapters/tests/support/manual_retry.rs) | Isolated Host recovery tests. No provider or running project is used. |
 | [tests/support/revision_exports.rs](../../../crates/engineering-adapters/tests/support/revision_exports.rs) | D03/D04/D12. No remote access, private disposable project, exact local Git objects. |
 | [tests/support/staged_publication_contention.rs](../../../crates/engineering-adapters/tests/support/staged_publication_contention.rs) | Resume a real staged engineering action; only the remote Git port is substituted. |

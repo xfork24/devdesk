@@ -318,14 +318,13 @@ test("execution history keeps old stages and nests Task phases under current Fea
 });
 
 test("D09 checks the frozen packet before consuming the signature or dispatching a merge", () => {
-  for (const revision of [21]) {
-    const workflow = JSON.parse(readFileSync(new URL(
-      `../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${revision}.json`,
-      import.meta.url)));
-    const binding = lowerPhases(workflow).data.operation_evidence["git.delivery"];
-    assert.deepEqual(binding.checks.$confirmation, ["approval"]);
-    assert.equal(binding.sources.approval.human_confirmation, true);
-  }
+  const catalog = "../../plugins/software-development/catalog/";
+  const read = path => JSON.parse(readFileSync(new URL(catalog + path, import.meta.url)));
+  const revision = read("defaults.json").workflow_ref.split(":").at(-1);
+  const workflow = read(`workflows/builtin-workflow-feature-development-v${revision}.json`);
+  const binding = lowerPhases(workflow).data.operation_evidence["git.delivery"];
+  assert.deepEqual(binding.checks.$confirmation, ["approval"]);
+  assert.equal(binding.sources.approval.human_confirmation, true);
   const { context, facts } = feature();
   const approval = facts.approval;
   delete approval.human_confirmation;
