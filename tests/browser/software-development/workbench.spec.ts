@@ -247,11 +247,11 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
   const fixture = await githubFixture(page);
   await page.reload();
   await openGitHub(page);
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "GitHub 仓库", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeDisabled();
@@ -288,7 +288,7 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
     path: testInfo.outputPath("github-connection-settings.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeEnabled();
@@ -322,7 +322,7 @@ test("仓库输入错误保留表单，失败接入可直接重试", async ({ pa
   await expect(input).toHaveValue("invalid");
   await input.fill("fixture/repository");
   await confirm(page);
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   fixture.fail();
   await expect(
     page.getByText("GitHub 账号没有仓库写权限", { exact: true }),
@@ -412,7 +412,7 @@ test("未接入 GitHub 的后端项目不进入 Web 项目列表和工程内容"
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeDisabled();
-  for (const name of ["工作总览", "执行与交付", "角色与代理", "项目设置"]) {
+  for (const name of ["功能开发", "执行与交付", "角色与代理", "项目设置"]) {
     await page.getByRole("button", { name, exact: true }).click();
     if (name === "角色与代理")
       await expect(
@@ -423,7 +423,7 @@ test("未接入 GitHub 的后端项目不进入 Web 项目列表和工程内容"
     );
     // The shared pages are outside the package; its menu is reopened from there.
     if (name === "角色与代理") {
-      await openPackageEntry(page, "software-development", "工作总览");
+      await openPackageEntry(page, "software-development", "功能开发");
       await expect(
         page.getByLabel("当前项目", { exact: true }),
       ).not.toContainText("尚未接入仓库的项目");

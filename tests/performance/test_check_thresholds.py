@@ -8,7 +8,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check_thresholds.py")
 PROFILES = ("1x", "10x", "10x-20steps")
-HOME = "warm | 左侧入口 | 工作总览"
+HOME = "warm | 左侧入口 | 功能开发"
 HANDOFF = "workflow-handoffs/summary.json"
 LIST_PATH = ["calls", "reads_large_history", "service.list_requests", "parallel", "p50_ms"]
 

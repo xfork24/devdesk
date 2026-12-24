@@ -79,7 +79,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   await frame.getByLabel("允许的来源项目 ID").fill(source);
   await frame.getByRole("button", { name: "保存入口" }).click();
   await expect(frame.getByText("接单入口（1）")).toBeVisible();
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await frame.getByRole("button", { name: "新 Feature", exact: true }).click();
   const bytes = Buffer.alloc(1024 * 1024 + 63, 97);
   const digest = createHash("sha256").update(bytes).digest("hex");

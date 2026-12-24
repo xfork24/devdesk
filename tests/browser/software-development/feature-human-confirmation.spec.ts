@@ -429,7 +429,7 @@ test("D05 真实 Host 分支队列隔离关联 Task 并拒绝旧游标", async (
   });
 });
 
-test("在工作总览展开分支并选择 Feature，在执行工作台显式启动", async ({
+test("在功能开发展开分支并选择 Feature，在执行工作台显式启动", async ({
   page,
 }) => {
   await setup(page);
@@ -773,7 +773,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(start).toHaveCount(0);
   await expect(page.locator(".sd-work-standard")).toHaveCount(0);
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await page.getByRole("button", { name: "执行与交付", exact: true }).click();
   await expect(
     page.getByRole("tab", { name: "团队主管", exact: true }),
@@ -840,7 +840,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   ).toHaveCount(0);
 });
 
-test("工作总览在分页前按 Feature 创建顺序从新到旧排列", async ({ page }) => {
+test("功能开发在分页前按 Feature 创建顺序从新到旧排列", async ({ page }) => {
   await setup(page);
   const project = {
     id: "feature-order-project",

@@ -381,7 +381,7 @@ try {
   const writer = await ready(pages[0], a.path, "来件列表", needsLocalKey);
   const observer = await ready(pages[1], a.path, "来件列表");
   const unrelated = await ready(pages[2], b.path, "来件列表");
-  await ready(pages[3], software.path, "工作总览");
+  await ready(pages[3], software.path, "功能开发");
   const independent = await ready(pages[4], a.path, "来件列表", needsLocalKey);
   for (let i = 0; i < 50 && variant === "candidate" && !direct; i++) {
     if (capture().filter(({ project }) => project === a.id).length === 2) break;

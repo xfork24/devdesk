@@ -38,7 +38,7 @@ const coldRounds = concurrentBrowsers
 const timeout = 15_000;
 const viewport = { width: 1440, height: 1000 };
 // Pages the software-development package keeps, shown in its sandboxed iframe.
-const DOMAIN_PAGES = ["工作总览", "执行与交付", "项目设置"];
+const DOMAIN_PAGES = ["功能开发", "执行与交付", "项目设置"];
 // Workbench sidebar buttons that open a Web Core page: [sample name, button and heading].
 // The first five keep their 2026-12-23 sample names. The last three were package pages then.
 const CORE_PAGES = [
@@ -581,7 +581,7 @@ async function finishedWork(page) {
     () =>
       load(
         address({}),
-        inFrame((scope) => headingIn(scope, "工作总览")),
+        inFrame((scope) => headingIn(scope, "功能开发")),
       ),
     () => page.goto(material, { waitUntil: "domcontentloaded" }),
     materialReady(page),
@@ -643,13 +643,13 @@ try {
     quietly(
       page,
       () => page.goto(home, { waitUntil: "domcontentloaded" }),
-      domainReady(page, "工作总览"),
+      domainReady(page, "功能开发"),
     );
   await openHome();
   const targets = new Map();
 
   for (const name of DOMAIN_PAGES) {
-    const base = name === "工作总览" ? "项目设置" : "工作总览";
+    const base = name === "功能开发" ? "项目设置" : "功能开发";
     for (let sample = 1; sample <= warmRounds; sample++) {
       await openDomain(page, base);
       await timed(
@@ -732,7 +732,7 @@ try {
             .locator(`${frames}:not([src="${stale}"])`)
             .first()
             .contentFrame(),
-          "工作总览",
+          "功能开发",
         ),
       id,
     );

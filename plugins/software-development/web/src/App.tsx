@@ -1844,7 +1844,7 @@ function App({
     }
   };
   const nav = [
-    ["overview", "工作总览", LayoutDashboard, "overview"],
+    ["overview", "功能开发", LayoutDashboard, "overview"],
     ["execution", "执行与交付", Workflow, "workflow"],
     ["settings", "项目设置", Layers3, "settings"],
   ] as const;

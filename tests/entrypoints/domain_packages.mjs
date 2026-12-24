@@ -455,7 +455,7 @@ try {
       .getByRole("button", { name, exact: true });
   for (const tab of [page, second]) {
     await softwareNav(tab).waitFor();
-    await tab.getByRole("heading", { name: "工作总览", exact: true }).waitFor();
+    await tab.getByRole("heading", { name: "功能开发", exact: true }).waitFor();
     for (const name of [
       "Git",
       "领域工作流",
@@ -589,7 +589,7 @@ try {
     /revision_conflict/,
   );
   await softwareNav(page)
-    .getByRole("button", { name: "工作总览", exact: true })
+    .getByRole("button", { name: "功能开发", exact: true })
     .click();
   await storagePanel.waitFor({ state: "detached" });
   assert.equal(
@@ -971,7 +971,7 @@ try {
       return reply.result;
     };
     await softwareNav(page)
-      .getByRole("button", { name: "工作总览", exact: true })
+      .getByRole("button", { name: "功能开发", exact: true })
       .click();
     await page.getByRole("navigation", { name: "软件开发导航" }).waitFor();
     await page
@@ -1024,7 +1024,7 @@ try {
       .getByRole("button", { name: "登记项目并配置", exact: true })
       .click();
     assert.equal((await accepted(reopening)).id, connected.id);
-    await page.getByRole("button", { name: "工作总览", exact: true }).click();
+    await page.getByRole("button", { name: "功能开发", exact: true }).click();
     await page.getByRole("button", { name: "新 Feature", exact: true }).click();
     await dialog.getByLabel("Feature 名称").fill("P5 Web domain feature");
     await dialog
@@ -1248,7 +1248,7 @@ try {
     await projectCard(page, retainedRepository).waitFor();
     await projectCard(page).waitFor({ state: "detached" });
     await softwareNav(page)
-      .getByRole("button", { name: "工作总览", exact: true })
+      .getByRole("button", { name: "功能开发", exact: true })
       .click();
     assert(
       !(

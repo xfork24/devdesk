@@ -20,7 +20,7 @@ const workspaceReads = [
   "query.ui_bootstrap",
 ];
 const pages = [
-  { view: "branches", tab: "overview", heading: "工作总览" },
+  { view: "branches", tab: "overview", heading: "功能开发" },
   { view: "delivery", tab: "execution", heading: "执行与交付" },
   { view: "engineering-settings", tab: "settings", heading: "项目设置" },
 ];

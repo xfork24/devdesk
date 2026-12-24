@@ -119,7 +119,7 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
   await expect(forceIntake).not.toBeChecked();
   await expect(deleteIntake).toBeDisabled();
   await activateSoftware.click();
-  await expect(page.getByRole("heading", { name: "工作总览" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "功能开发" })).toBeVisible();
 
   await openPackages();
   await expect(page.locator(".domain-management-summary")).toContainText(

@@ -120,7 +120,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await setup(page);
   await expect(
     page.getByRole("navigation", { name: "软件开发导航" }).getByRole("button"),
-  ).toHaveText(["工作总览", "执行与交付", "项目设置"]);
+  ).toHaveText(["功能开发", "执行与交付", "项目设置"]);
   // The other five are listed once, outside every package.
   await expect(
     page.getByRole("navigation", { name: "工作台导航" }).getByRole("button"),

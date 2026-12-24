@@ -160,7 +160,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   expect(result.error, JSON.stringify(result)).toBeUndefined();
   expect(result.result.counts.sessions).toBe(0);
   expect(result.result.counts.executions).toBe(0);
-  await page.getByRole("button", { name: "工作总览", exact: true }).click();
+  await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeVisible();

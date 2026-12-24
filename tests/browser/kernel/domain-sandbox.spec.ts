@@ -33,7 +33,7 @@ test.describe("强制隔离", () => {
     await page.goto("/?domain=software-development");
     const frame = page.frameLocator("iframe.domain-sandbox-frame");
     await expect(
-      frame.getByRole("heading", { name: "工作总览", exact: true }),
+      frame.getByRole("heading", { name: "功能开发", exact: true }),
     ).toBeVisible();
   });
 });
@@ -80,7 +80,7 @@ test("隔离工作流链接打开对应的原始事件、冻结输入和外部�
   await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await expect(
-    frame.getByRole("heading", { name: "工作总览", exact: true }),
+    frame.getByRole("heading", { name: "功能开发", exact: true }),
   ).toBeVisible();
   await frame.locator("body").evaluate(
     (body, { project_id, external }) => {
@@ -129,7 +129,7 @@ test("隔离工作流链接打开对应的原始事件、冻结输入和外部�
   await expect(frame.getByText("冻结设计文档正文")).toBeVisible();
   await page.goBack();
   await expect(
-    frame.getByRole("heading", { name: "工作总览", exact: true }),
+    frame.getByRole("heading", { name: "功能开发", exact: true }),
   ).toBeVisible();
 });
 
@@ -189,7 +189,7 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
   const project = group.getByLabel("当前项目");
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   const overview = frame.getByRole("heading", {
-    name: "工作总览",
+    name: "功能开发",
     exact: true,
   });
   await expect(sidebar).toHaveCount(1);
@@ -652,7 +652,7 @@ test("内核设置通过受信会话加载模型服务商和模板，并发起�
   await expect(
     page
       .frameLocator("iframe.domain-sandbox-frame")
-      .getByRole("heading", { name: "工作总览", exact: true }),
+      .getByRole("heading", { name: "功能开发", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const openSettings = page
@@ -874,7 +874,7 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
 
   const content = frame.contentFrame();
   await expect(
-    content.getByRole("heading", { name: "工作总览", exact: true }),
+    content.getByRole("heading", { name: "功能开发", exact: true }),
   ).toBeVisible();
   expect(await content.locator("html").evaluate(() => self.origin)).toBe(
     "null",
@@ -944,7 +944,7 @@ test(
     await expect(
       page
         .frameLocator("iframe.domain-sandbox-frame")
-        .getByRole("heading", { name: "工作总览", exact: true }),
+        .getByRole("heading", { name: "功能开发", exact: true }),
     ).toBeVisible();
   },
 );

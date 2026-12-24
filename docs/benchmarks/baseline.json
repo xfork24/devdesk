@@ -122,10 +122,10 @@
     "value": 221
   },
   {
-    "name": "navigation.warm | 左侧入口 | 工作总览.loaded.p95_ms",
+    "name": "navigation.warm | 左侧入口 | 功能开发.loaded.p95_ms",
     "file": "navigation/browser/summary.json",
     "path": [
-      "warm | 左侧入口 | 工作总览",
+      "warm | 左侧入口 | 功能开发",
       "loaded",
       "p95_ms"
     ],
