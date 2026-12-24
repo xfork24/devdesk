@@ -34,7 +34,7 @@ python3 tests/performance/check_thresholds.py target/perf/<名称>
 
 任一指标超过基线 1.5 倍，或缺结果文件、缺指标、没有基线时，打印指标名并以 1 退出。入门禁的指标：服务调用并发 1、4 的 P50 和 P95，请求列表并行 P50，本地交接 P95，三档混合负载的读 P95 和依赖接纳到派发 P50，各热态页面的就绪 P95。写 P95 和 `legacy_*` 波动大或只作对比，不入门禁。服务调用的客户端每 10 ms 查一次结果，约 15 ms 的 P50 已接近测量下限，该项只用来防回退。
 
-生成或更新基线时，在空闲机器上跑三轮，每个指标取中位数；三轮最大值超过中位数 1.5 倍的指标不收，脚本会列出它们。`run.log` 末行不是 `finished failed=0` 的目录会被拒绝：
+现有的 `baseline.json` 只来自 2026-12-24 的一轮（同一目录传了三次），没能剔除波动大的指标，门禁可能误报。生成或更新基线时，在空闲机器上跑三轮，每个指标取中位数；三轮最大值超过中位数 1.5 倍的指标不收，脚本会列出它们。`run.log` 末行不是 `finished failed=0` 的目录会被拒绝：
 
 ```bash
 for n in 1 2 3; do GATE=0 PYTHON=.venv/bin/python tests/performance/run_all.sh target/perf/baseline-$n; done

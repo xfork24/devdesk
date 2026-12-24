@@ -1,0 +1,504 @@
+[
+  {
+    "name": "service-calls.closed_loop.1.client.p50_ms",
+    "file": "service-calls/summary.json",
+    "path": [
+      "calls",
+      "closed_loop",
+      "1",
+      "client",
+      "p50_ms"
+    ],
+    "value": 17.99
+  },
+  {
+    "name": "service-calls.closed_loop.1.client.p95_ms",
+    "file": "service-calls/summary.json",
+    "path": [
+      "calls",
+      "closed_loop",
+      "1",
+      "client",
+      "p95_ms"
+    ],
+    "value": 34.4
+  },
+  {
+    "name": "service-calls.closed_loop.4.client.p50_ms",
+    "file": "service-calls/summary.json",
+    "path": [
+      "calls",
+      "closed_loop",
+      "4",
+      "client",
+      "p50_ms"
+    ],
+    "value": 15.75
+  },
+  {
+    "name": "service-calls.closed_loop.4.client.p95_ms",
+    "file": "service-calls/summary.json",
+    "path": [
+      "calls",
+      "closed_loop",
+      "4",
+      "client",
+      "p95_ms"
+    ],
+    "value": 20.91
+  },
+  {
+    "name": "service-calls.reads_large_history.service.list_requests.parallel.p50_ms",
+    "file": "service-calls/summary.json",
+    "path": [
+      "calls",
+      "reads_large_history",
+      "service.list_requests",
+      "parallel",
+      "p50_ms"
+    ],
+    "value": 8.38
+  },
+  {
+    "name": "workflow-handoffs.p95_ms",
+    "file": "workflow-handoffs/summary.json",
+    "path": [
+      "p95_ms"
+    ],
+    "value": 21
+  },
+  {
+    "name": "mixed-load-1x.read.p95_ms",
+    "file": "mixed-load-1x/summary.json",
+    "path": [
+      "read",
+      "p95_ms"
+    ],
+    "value": 11.792667035479099
+  },
+  {
+    "name": "mixed-load-1x.dependency_accept_to_dispatch.p50_ms",
+    "file": "mixed-load-1x/summary.json",
+    "path": [
+      "dependency_accept_to_dispatch",
+      "p50_ms"
+    ],
+    "value": 311
+  },
+  {
+    "name": "mixed-load-10x.read.p95_ms",
+    "file": "mixed-load-10x/summary.json",
+    "path": [
+      "read",
+      "p95_ms"
+    ],
+    "value": 71.97554095182568
+  },
+  {
+    "name": "mixed-load-10x.dependency_accept_to_dispatch.p50_ms",
+    "file": "mixed-load-10x/summary.json",
+    "path": [
+      "dependency_accept_to_dispatch",
+      "p50_ms"
+    ],
+    "value": 931
+  },
+  {
+    "name": "mixed-load-10x-20steps.read.p95_ms",
+    "file": "mixed-load-10x-20steps/summary.json",
+    "path": [
+      "read",
+      "p95_ms"
+    ],
+    "value": 15.836332982871681
+  },
+  {
+    "name": "mixed-load-10x-20steps.dependency_accept_to_dispatch.p50_ms",
+    "file": "mixed-load-10x-20steps/summary.json",
+    "path": [
+      "dependency_accept_to_dispatch",
+      "p50_ms"
+    ],
+    "value": 221
+  },
+  {
+    "name": "navigation.warm | 左侧入口 | 工作总览.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 左侧入口 | 工作总览",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 266.6
+  },
+  {
+    "name": "navigation.warm | 左侧入口 | 执行与交付.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 左侧入口 | 执行与交付",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 233.2
+  },
+  {
+    "name": "navigation.warm | 左侧入口 | 项目设置.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 左侧入口 | 项目设置",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 250.3
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 执行与交付 · 团队主管.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 执行与交付 · 团队主管",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 150.8
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 执行与交付 · 工作流程.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 执行与交付 · 工作流程",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 186.4
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 执行与交付 · 材料.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 执行与交付 · 材料",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 199.4
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 执行与交付 · 执行记录.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 执行与交付 · 执行记录",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 317
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 流程与规范 · Workflow.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 流程与规范 · Workflow",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 117.9
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 流程与规范 · Delivery.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 流程与规范 · Delivery",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 134
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 流程与规范 · Spec.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 流程与规范 · Spec",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 200.1
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 流程与规范 · Standard.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 流程与规范 · Standard",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 232.7
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 角色与代理 · Role.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 角色与代理 · Role",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 133.2
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 角色与代理 · Capability.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 角色与代理 · Capability",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 167.7
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 角色与代理 · Agent.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 角色与代理 · Agent",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 199.7
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Model.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Model",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 174.1
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Harness.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Harness",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 145.8
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Sandbox.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Sandbox",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 333.1
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Permission.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Permission",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 232.8
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · MCP.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · MCP",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 133.7
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Skills.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Skills",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 233.6
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Tools.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Tools",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 148.9
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Harness Tools.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Harness Tools",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 220.1
+  },
+  {
+    "name": "navigation.warm | 右侧顶部标签 | 基础组件 · Internal Tools.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 右侧顶部标签 | 基础组件 · Internal Tools",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 199.9
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 工作与待办.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 工作与待办",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 299.7
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 领域管理.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 领域管理",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 183.6
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 全局基础组件.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 全局基础组件",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 218.2
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 全局历史记录.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 全局历史记录",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 191.4
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 全局设置.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 全局设置",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 283.7
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 角色讨论.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 角色讨论",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 241.7
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 流程与规范.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 流程与规范",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 298.9
+  },
+  {
+    "name": "navigation.warm | 全局入口 | 角色与代理.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 全局入口 | 角色与代理",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 286.6
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 项目切换 · 到另一项目.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 项目切换 · 到另一项目",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 345.1
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 项目切换 · 返回原项目.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 项目切换 · 返回原项目",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 393.2
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 角色经验筛选.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 角色经验筛选",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 152.2
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 角色经验展开快照.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 角色经验展开快照",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 472.5
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 打开 Agent 讨论.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 打开 Agent 讨论",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 431.6
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 切换执行轮次.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 切换执行轮次",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 184.7
+  },
+  {
+    "name": "navigation.warm | 常用操作 | 项目级材料深链.loaded.p95_ms",
+    "file": "navigation/browser/summary.json",
+    "path": [
+      "warm | 常用操作 | 项目级材料深链",
+      "loaded",
+      "p95_ms"
+    ],
+    "value": 870.7
+  }
+]
