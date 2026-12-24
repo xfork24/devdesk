@@ -38,6 +38,24 @@ fn correctable_plan(call: &ConfigurationRecord, error: Error) -> Error {
     )
 }
 
+/// The step or delegation an offered call is about.
+fn entry_subject(entry: &Value) -> Option<&str> {
+    ["execution_id", "blocked_execution_id", "delegation_id"]
+        .iter()
+        .find_map(|key| entry[*key].as_str())
+}
+
+/// The wait a manager registers when it will not make the moves it is offered.
+fn dispute(mut wait: Value, ids: &[&str]) -> Value {
+    wait["summary"] = json!("写明核对了什么、为什么不应重试或返工、需要谁做什么");
+    wait["waiting_for"] = json!(
+        ids.iter()
+            .map(|id| format!("{DISPUTE}{id}"))
+            .collect::<Vec<_>>()
+    );
+    wait
+}
+
 /// Whether an accepted call is progress, as against reading or saying that it waits.
 fn advances_work(method: &str) -> bool {
     !crate::controllers::control_query(method)
@@ -393,7 +411,9 @@ impl Engine {
         }
         let (reads, watches) = crate::workflow_delegation::watch(self, root)?;
         commit.witness(reads)?;
+        let (_, _, session) = self.controller_instance_session(&controller)?;
         let mut stands = false;
+        let mut stop_and_explain = Value::Null;
         let pending_dispatch = if pending == 0 {
             let (mut actionable, exhausted) =
                 self.workflow_recovery_attention(&mut commit, &workflow, false)?;
@@ -416,13 +436,7 @@ impl Engine {
                     .iter()
                     .map(|(id, _)| id.as_str())
                     .collect::<Vec<_>>();
-                let mut stop = wait_arguments();
-                stop["summary"] = json!("写明核对了什么、为什么不应重试或返工、需要谁做什么");
-                stop["waiting_for"] = json!(
-                    ids.iter()
-                        .map(|id| format!("{DISPUTE}{id}"))
-                        .collect::<Vec<_>>()
-                );
+                let stop = dispute(wait_arguments(), &ids);
                 return Err(err(
                     "technical_recovery_pending",
                     format!(
@@ -436,15 +450,30 @@ impl Engine {
             let mut due = self.manager_pending_dispatch(root, &row.id, &controller)?;
             if due.is_empty() && !controller.workspace_only {
                 // Every step is done: no event will come, the manager itself ends the workflow.
-                let actions = self.manager_actions(&row.id, &controller, None)?;
-                due.extend(
-                    actions.view["available"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|entry| entry["kind"] == "complete")
-                        .cloned(),
-                );
+                // In a silent run nobody else makes any other move either.
+                let silent = self.silent_run(root)?;
+                let actions = self.manager_actions(&row.id, &controller, session.as_ref())?;
+                for entry in actions.view["available"].as_array().into_iter().flatten() {
+                    let about = entry_subject(entry);
+                    if entry["kind"] == "complete" {
+                        due.push(entry.clone());
+                    } else if !silent
+                        || entry["optional"] == true
+                        || about.is_some_and(|id| {
+                            crate::workflow_delegation::waiting_for_recipient(&watches, id)
+                        })
+                    {
+                        continue;
+                    } else if about.is_some_and(|id| disputed.contains(id)) {
+                        stands = true;
+                    } else {
+                        due.push(entry.clone());
+                    }
+                }
+                let open = due.iter().filter_map(entry_subject).collect::<Vec<_>>();
+                if silent && !open.is_empty() {
+                    stop_and_explain = dispute(wait_arguments(), &open);
+                }
             }
             due
         } else {
@@ -524,7 +553,9 @@ impl Engine {
             result["service_status"] = current;
         }
         if status == "waiting"
-            && let Some(reason) = self.manager_actions(&row.id, &controller, None)?.stop
+            && let Some(reason) = self
+                .manager_actions(&row.id, &controller, session.as_ref())?
+                .stop
         {
             controller.run_state = "needs_attention".into();
             controller.reason.clone_from(&reason);
@@ -536,6 +567,12 @@ impl Engine {
             result["pending_dispatch"] = json!(pending_dispatch);
             result["guidance"] = json!(
                 "列出的步骤没有活动委托。action 为 accept 的步骤需先核对产物再接纳，不能重新派发。其他步骤按各自计划派发。kind 为 complete 的流程已全部办结，现在就用所列参数调用 workflow.complete 收尾，不会再有事件唤醒你。也可按权限授予新委托。推进各分支后再登记等待。"
+            );
+        }
+        if stop_and_explain.is_object() {
+            result["stop_and_explain"] = stop_and_explain;
+            result["guidance"] = json!(
+                "静默流程没有人答复，这里不能登记等人。按 pending_dispatch 所列的调用处理，依据已签契约、已交材料和平台凭据作出判断。核对后认为都不应照做的，按 stop_and_explain 停下并写明理由，流程会如实显示为已停下。kind 为 complete 的流程直接收尾。"
             );
         }
         commit.replace_record(&original, row, json!(controller))?;

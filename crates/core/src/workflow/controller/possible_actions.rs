@@ -285,9 +285,12 @@ impl Engine {
             "这是现在允许的全部动作。arguments 原样照抄，只补 fill 列出的字段。waiting 里的事项由 unblocked_by 所写的事件唤醒，不要催办、预演或重试。refused 里的调用在状态变化前会被再次拒绝。"
         );
         let held = view["waiting"].as_array().map_or(0, Vec::len);
-        let stop = (due == 0)
+        let mut stop = (due == 0)
             .then(|| silent_stop(view["waiting"].as_array().map_or(&[][..], Vec::as_slice)))
             .flatten();
+        if due == 0 && held == 0 && self.silent_run(root_id)? {
+            stop = refused_stop(&refused);
+        }
         let keys = view["available"]
             .as_array()
             .into_iter()
@@ -535,6 +538,20 @@ fn silent_stop(waiting: &[Value]) -> Option<String> {
     (!reasons.is_empty()).then(|| format!("静默流程停在需要人决定的事项：{}", reasons.join("；")))
 }
 
+/// The platform refused every move that was left and nothing runs: no event will change that.
+fn refused_stop(refused: &[Value]) -> Option<String> {
+    let reasons = refused
+        .iter()
+        .filter_map(|entry| entry["message"].as_str())
+        .collect::<Vec<_>>();
+    (!reasons.is_empty()).then(|| {
+        format!(
+            "静默流程剩下的动作都被平台拒绝，需要人处理：{}",
+            reasons.join("；")
+        )
+    })
+}
+
 /// Takes the refused offers out of the list while nothing has changed since.
 fn withhold_refused(
     controller: &WorkflowController,
@@ -610,6 +627,8 @@ mod tests {
         let withheld = withhold_refused(&controller, 7, &mut offers);
         assert!(offers.is_empty());
         assert_eq!(withheld[0]["message"], "拒绝原因");
+        assert!(refused_stop(&withheld).unwrap().contains("拒绝原因"));
+        assert_eq!(refused_stop(&[]), None);
         let mut offers = vec![entry(true)];
         assert!(withhold_refused(&controller, 8, &mut offers).is_empty());
         assert_eq!(offers.len(), 1, "a new event offers it again");
