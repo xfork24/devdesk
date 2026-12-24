@@ -7,16 +7,24 @@
 // to compare with the 2026-12-07 numbers, which were taken that way.
 // Cold samples also carry `timeline`: when each request of the load started and ended,
 // in ms after the navigation began, so the critical path can be read from the order.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { performance } from "node:perf_hooks";
 import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
 import { sessionBody } from "../support/host-session.mjs";
 
-const [origin, output, project, feature, otherProject] = process.argv.slice(2);
-if (![origin, output, project, feature, otherProject].every(Boolean))
+const [origin, output, project, feature, otherProject, fixture] =
+  process.argv.slice(2);
+if (![origin, output, project, feature, otherProject, fixture].every(Boolean))
   throw new Error(
-    "Usage: workbench-navigation.mjs ORIGIN OUTPUT PROJECT FEATURE OTHER_PROJECT",
+    "Usage: workbench-navigation.mjs ORIGIN OUTPUT PROJECT FEATURE OTHER_PROJECT FIXTURE_JSON",
   );
+// The finished workflow of the fixture: its materials, execution records and experience.
+const finished = JSON.parse(readFileSync(fixture, "utf8")).finished;
 
 // With DEVDESK_CONCURRENT_BROWSERS set, only the concurrent tab switching is measured.
 const concurrentBrowsers = Number(process.env.DEVDESK_CONCURRENT_BROWSERS || 0);
@@ -426,6 +434,158 @@ function summarize() {
 }
 
 /**
+ * Interactions on the fixture's finished workflow. Each sample starts from a freshly
+ * loaded page, so no sample reads what the one before it fetched. Every ready locator
+ * names its target: the matching record, not only a settled page.
+ */
+async function finishedWork(page) {
+  const { steps, experiences } = finished;
+  const address = (params) =>
+    origin +
+    "/?" +
+    new URLSearchParams({
+      project_id: finished.project,
+      view: "software-development.branches",
+      ...params,
+    });
+  const execution = (detail, params = {}) =>
+    address({
+      tab: "execution",
+      detail,
+      feature_id: finished.feature,
+      ...params,
+    });
+  const load = (url, ready) =>
+    quietly(
+      page,
+      () => page.goto(url, { waitUntil: "domcontentloaded" }),
+      ready,
+    );
+  const inFrame = (find) => () => find(frameOf(page));
+  const entries = (scope) => scope.locator(".experience-entry");
+  const total = (count) => (scope) =>
+    scope.getByText(`${count} 条经验`, { exact: true });
+  const roleSelect = (scope) => scope.getByLabel("讨论角色", { exact: true });
+  const openExperience = async () => {
+    await load(address({ tab: "discussion" }), inFrame(roleSelect));
+    await quietly(
+      page,
+      () => roleSelect(frameOf(page)).selectOption(finished.role),
+      inFrame((scope) => scope.getByText("角色经验", { exact: true })),
+    );
+    await quietly(
+      page,
+      () => frameOf(page).getByText("角色经验", { exact: true }).click(),
+      inFrame(total(experiences)),
+    );
+  };
+  const sample = async (name, prepare, action, ready, group = "常用操作") => {
+    for (let index = 1; index <= warmRounds; index++) {
+      await prepare();
+      await timed(page, "warm", group, name, index, action, ready);
+    }
+  };
+
+  // The project discussion is the one entry without the Feature, so it has to go.
+  await sample(
+    "角色经验筛选",
+    openExperience,
+    () =>
+      frameOf(page)
+        .getByRole("textbox", { name: "Feature 名称", exact: true })
+        .fill(finished.feature_title),
+    inFrame((scope) =>
+      total(experiences - 1)(scope).and(
+        scope.locator(
+          `.experience-panel:not(:has(.experience-entry > strong:text-matches("^[^/]*$"))) p`,
+        ),
+      ),
+    ),
+  );
+  // Entries are newest first, so the Feature's first one is the last step's turn.
+  const snapshot = (scope) =>
+    entries(scope).filter({ hasText: finished.feature_title }).first();
+  await sample(
+    "角色经验展开快照",
+    openExperience,
+    () =>
+      snapshot(frameOf(page))
+        .getByRole("button", { name: "展开摘要与快照", exact: true })
+        .click(),
+    inFrame((scope) =>
+      snapshot(scope)
+        .getByRole("region", { name: "快照摘要" })
+        .getByText("BENCH_RESULT_summary", { exact: true }),
+    ),
+  );
+  await sample(
+    "打开 Agent 讨论",
+    () =>
+      load(
+        execution("overview"),
+        inFrame((scope) =>
+          scope
+            .getByRole("button", { name: "打开Agent讨论", exact: true })
+            .first(),
+        ),
+      ),
+    () =>
+      frameOf(page)
+        .getByRole("article", {
+          name: `步骤 · ${steps.design.name}`,
+          exact: true,
+        })
+        .getByRole("button", { name: "打开Agent讨论", exact: true })
+        .click(),
+    inFrame((scope) =>
+      scope
+        .getByRole("log", { name: "讨论记录" })
+        .getByText("BENCH_RESULT_design")
+        .first(),
+    ),
+  );
+  const record = (step) => (scope) =>
+    scope
+      .getByRole("article", { name: "选中执行记录" })
+      .getByText(`BENCH_RESULT_${step}`, { exact: true });
+  // The directory starts with the role group of the records folded.
+  const openRecords = async () => {
+    await load(execution("records"), inFrame(record("requirements")));
+    const folded = frameOf(page).locator(
+      "details.wf-execution-role:not([open]) > summary",
+    );
+    while (await folded.count()) await folded.first().click();
+  };
+  await sample(
+    "切换执行轮次",
+    openRecords,
+    () =>
+      frameOf(page)
+        .getByRole("navigation", { name: "执行轮次目录", exact: true })
+        .getByRole("button", { name: steps.design.name })
+        .click(),
+    inFrame(record("design")),
+  );
+  const material = execution("documents", { output_id: steps.design.output });
+  const materialReady = (target) => () =>
+    frameOf(target)
+      .locator(`[id="material-${steps.design.output}"]`)
+      .getByRole("heading", { name: "BENCH_MATERIAL_design", exact: true });
+  // A full load of the link from a page whose assets are already cached.
+  await sample(
+    "项目级材料深链",
+    () =>
+      load(
+        address({}),
+        inFrame((scope) => headingIn(scope, "工作总览")),
+      ),
+    () => page.goto(material, { waitUntil: "domcontentloaded" }),
+    materialReady(page),
+  );
+  return { url: material, ready: materialReady };
+}
+
+/**
  * The 2026-12-07 capacity probe: independent browsers on one Feature, each switching
  * one execution tab per second, evenly staggered across the second.
  */
@@ -577,6 +737,8 @@ try {
     await switchTo(sample, "项目切换 · 到另一项目", otherProject);
     await switchTo(sample, "项目切换 · 返回原项目", project);
   }
+
+  if (warmRounds) targets.set("项目级材料深链", await finishedWork(page));
 
   for (const [name, target] of targets) {
     for (let sample = 1; sample <= coldRounds; sample++) {

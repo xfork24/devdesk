@@ -63,11 +63,13 @@ python3 tests/performance/trace_report.py target/perf/trace
 | 服务调用 | `domain_service_calls.py` | 领域服务上线路径、并发与突发调用、读接口随历史量变化、重启 |
 | 交接 | `workflow_handoffs.py` | 本地持久依赖交接 |
 | 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，剩余步数不超过 `max(3, 总步数 // 32)` 时从夹具里已启动未驱动的工作流补一条，保持约四条链在跑） |
-| 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动 |
+| 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动、角色经验筛选与展开快照、打开 Agent 讨论、切换执行轮次、项目级材料深链 |
 | 组件 | `crates/adapters/tests/workflow_performance.rs` | 调度评估 |
 | 存储扩展 | `crates/adapters/tests/workflow_storage_scaling.rs` | 步骤数、实例数、尝试次数放大后的读写 |
 | 读取保护 | `crates/adapters/tests/advisory_read_bounds.rs` | 超限记录的回退读取 |
 | 端到端时间 | `lifecycle_timing.py` | 从录制结果分解接入和开发的墙钟 |
+
+角色经验、Agent 讨论、执行轮次和材料深链这五项用第三个项目里一条已完成的工作流做夹具（`workbench_history.py`）。夹具需要 Docker 与托管 Pi Harness 镜像，模型由脚本内的本地假服务应答；整轮页面基准装的是多带一条基准工作流、交付类型和规范的领域包副本。每个场景都核对页面上出现的是目标记录本身。页面目标：筛选和切换轮次首现不超过 200 ms、加载完成不超过 300 ms；打开讨论、展开快照和深链加载完成不超过 500 ms。门禁按与基线的倍数判断，不按这组目标；生成基线前这些场景不受门禁约束。
 
 16 浏览器并发不在 `run_all.sh` 里，单独运行：
 
@@ -79,4 +81,4 @@ DEVDESK_CONCURRENT_BROWSERS=16 .venv/bin/python -B tests/performance/workbench_f
 
 页面脚本有任何一个样本失败就以 1 退出。`first_ms`、`loaded_ms` 按每 8 ms 查一次可见性计时；`legacy_first_ms`、`legacy_loaded_ms` 用 Playwright 的 `waitFor`，只用于和 2026-12-07 的数字对比（`waitFor` 超过约 270 ms 后每 500 ms 才重试一次）。
 
-`tests/performance/` 里的 `workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py` 和依赖它们的 `workbench.py` 链路针对改版前的界面，目前跑不通。
+`tests/performance/` 里的旧重放脚本已经跑不通：`workbench-baseline.mjs`、`workbench-browser.mjs`、`seed_workbench.py`、依赖它们的 `workbench.py` 链路，以及 `workbench_release.py` 的重放入口和配套的 `workbench_slo.py`、`export_baseline.py`。页面交互改用上面 `run_all.sh` 的页面场景。

@@ -105,9 +105,15 @@ cargo test -p devdesk-adapters --features test-fixtures --test configuration_cat
 
 ## 工作台与存储性能
 
-[工作台基准与验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)给出了 Release Host、生产 Web 和检查点备份的复现入口。工作台基准保留 RPC、浏览器、事件重连和重置的原始样本，并按嵌套路径汇总 Host 计时。历史倍率夹具通过正常命令创建流程及其冻结计划，等待取消终态后封存数据库。浏览器使用 Chromium 和真实嵌入资源。 重置基准的 `--track-reset-progress` 记录全局受理后的首次可见状态。`workbench_reset_recovery.py` 用独立副本在全局提交和首个目标应用后中止进程，再校验重启后的重放回执。
+页面交互基准是 `tests/performance/run_all.sh` 的 `navigation` 步骤（`workbench_fixture.py --browser` 调用 `workbench-navigation.mjs`），场景与回归门禁见[性能基准说明](../docs/benchmarks/README.md)。除左侧入口、顶部标签、项目切换和冷启动外，它还覆盖角色经验筛选、角色经验展开快照、打开 Agent 讨论、切换执行轮次和项目级材料深链。夹具需要先跑完一条工作流，因此要求 Docker 与托管 Pi Harness 镜像；模型由脚本内的本地假服务应答，不调用真实模型。单独运行：
 
-工作台交互的 200 / 500 ms 门槛使用 `tests/performance/workbench_release.py` 重放固定的历史夹具。`workbench_slo.py` 逐场景核对预算和样本覆盖，诊断模式按请求 ID 关联浏览器与 Host。P2 可以使用 `--phase interactions` 检查热态操作和来源会话；`DEVDESK_BENCHMARK_CASE_FILTER` 按场景 ID 补采热态操作。同一制品的补采保留首轮样本。 [复跑与验收](../docs/plans/workbench-latency-slo/VALIDATION.md)
+```bash
+env DEVDESK_BROWSER_SAMPLES=10 DEVDESK_COLD_SAMPLES=5 .venv/bin/python -B tests/performance/workbench_fixture.py \
+  --host target/release/devdesk-host --web-dir web/dist/core --package target/web/software-development.zip \
+  --output target/perf/navigation --history 20 --browser
+```
+
+旧的历史重放链路针对改版前的界面和接口，已经跑不通，不要用它验收：`workbench_release.py` 的重放入口与 `workbench_slo.py`、`export_baseline.py`、`workbench-baseline.mjs`，以及 `seed_workbench.py`、`workbench.py`、`workbench-browser.mjs`。`workbench_release.py` 里的 `Client`、`start`、`stop` 等仍被其他脚本使用。`workbench_reset_recovery.py`（在全局提交和首个目标应用后中止进程，校验重启后的重放回执）依赖 `workbench.py` 和历史检查点夹具，目前没有验证过能否运行。历史记录见[工作台存储验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)和[交互时延验收记录](../docs/plans/workbench-latency-slo/VALIDATION.md)。
 
 ## 单 Host 并发验收设计
 

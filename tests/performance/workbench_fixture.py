@@ -2,7 +2,9 @@
 """Build a model-free workbench fixture on a Release Host and run the page benchmark on it.
 
 The fixture holds two software-development projects, each with one Feature, plus a
-configurable number of cancelled manual workflow runs as history. Nothing calls a model.
+configurable number of cancelled manual workflow runs as history, and a third project
+whose Feature finished a workflow (see workbench_history.py). That one needs Docker with
+the managed Pi Harness; its model is served by this script, so no real model is called.
 With --browser it then runs workbench-navigation.mjs; the Host is stopped afterwards.
 """
 from __future__ import annotations
@@ -18,6 +20,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
 from workbench_release import Client, ROOT, start, stop  # noqa: E402
+from workbench_history import benchmark_package, seed_history  # noqa: E402
 
 DOMAIN = "software-development"
 PROJECTS = ("devdesk-project-1", "devdesk-merge-recovery")
@@ -93,19 +96,21 @@ def main() -> None:
     process, origin = start(args.host.resolve(), output / "data", args.web_dir.resolve(), output)
     try:
         api = Client(origin, timeout=180)
-        epoch = install(api, args.package.resolve())
+        epoch = install(api, benchmark_package(args.package.resolve(), output / "package.zip"))
         owners = [create(api, epoch, title) for title in PROJECTS]
         for project, feature in owners:
             run_history(api, epoch, project, feature, args.history)
         (project, feature), (other_project, other_feature) = owners
+        finished = seed_history(api, epoch)
         fixture = {"project": project, "feature": feature, "other_project": other_project,
                    "other_feature": other_feature, "history_per_feature": args.history,
-                   "seed_seconds": round(time.perf_counter() - began, 1)}
+                   "finished": finished, "seed_seconds": round(time.perf_counter() - began, 1)}
         (output / "fixture.json").write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps(fixture))
+        print(json.dumps(fixture, ensure_ascii=False))
         if args.browser:
             subprocess.run(["node", str(ROOT / "tests/performance/workbench-navigation.mjs"),
-                            origin, str(output / "browser"), project, feature, other_project],
+                            origin, str(output / "browser"), project, feature, other_project,
+                            str(output / "fixture.json")],
                            cwd=ROOT, check=True)
     finally:
         stop(process)
