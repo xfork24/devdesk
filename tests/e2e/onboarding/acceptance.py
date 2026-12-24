@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from pathlib import Path
 
 import legibility
 import relocate
@@ -35,9 +36,12 @@ def prepare(args):
     fixed = args.seed is not None
     run = Run(name=args.run, case=args.case, port=args.port, approval_mode=args.approval, repository=args.repository,
               actor_id=args.actor_id, seed=args.seed if fixed else random.SystemRandom().randrange(1 << 32),
-              commit=scenario.head(), planned_restarts=args.planned_restarts, harness=args.harness)
+              commit=scenario.head(), planned_restarts=args.planned_restarts, harness=args.harness,
+              dataset=str(Path(args.data).resolve()) if args.data else "")
     if run.home.exists():
         raise SystemExit(f"{run.home} 已存在。每次验收都用新的名字")
+    if run.data.exists():
+        raise SystemExit(f"{run.data} 已存在。验收只在全新的数据目录上开始")
     names, _ = scenario.materials(run.case, run.seed, run.home / "inputs")
     for _ in range(0 if args.skip_ocr_check else ATTEMPTS):
         wrong = legibility.misread(run.case, run.seed, run.home / "inputs")
@@ -109,7 +113,10 @@ def save(args):
     run = scenario.load(args.run)
     if listener(run.port):
         raise SystemExit("Host 还在运行。先排空：./scripts/dev/dev.sh --drain --port " + str(run.port))
-    copy(run.home, RUNS / "checkpoints" / args.name)
+    point = RUNS / "checkpoints" / args.name
+    copy(run.home, point)
+    if run.dataset:
+        copy(run.data, point / "data")
     print(f"已保存 {args.name}。数据含本机登录信息，只能留在本机")
 
 
@@ -119,7 +126,7 @@ def restore(args):
         raise SystemExit(f"没有续跑点 {args.name}")
     copy(source, RUNS / args.run)
     relocate.relocate(RUNS / args.run / "data")
-    run = scenario.load(args.run).updated(name=args.run, submitted_ms=int(time.time() * 1000), **({"port": args.port} if args.port else {}))
+    run = scenario.load(args.run).updated(name=args.run, submitted_ms=int(time.time() * 1000), dataset="", **({"port": args.port} if args.port else {}))
     run.record.unlink(missing_ok=True)
     print(f"已恢复到 {run.home}，端口 {run.port}")
 
@@ -141,6 +148,7 @@ def parser():
     new.add_argument("--case", default="equipment_inspection")
     new.add_argument("--approval", choices=("silent", "interactive"), default="silent")
     new.add_argument("--port", type=int, default=4392)
+    new.add_argument("--data", help="数据目录，例如 ./data，必须还不存在。省略时放在这一轮自己的目录里")
     new.add_argument("--seed", type=int, help="省略时随机，每轮留验答案都不同")
     new.add_argument("--skip-ocr-check", action="store_true", help="不用本机识别引擎试读样例")
     new.add_argument("--planned-restarts", type=int, default=0, help="计划内的重新部署次数，不计入自主性")

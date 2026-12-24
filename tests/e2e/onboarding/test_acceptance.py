@@ -12,6 +12,7 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import acceptance  # noqa: E402
+import host  # noqa: E402
 import operate  # noqa: E402
 import record  # noqa: E402
 import relocate  # noqa: E402
@@ -99,6 +100,37 @@ class Cases(unittest.TestCase):
             self.assertEqual(drawn.call_count, 2, "a set the engine cannot read is replaced")
             self.assertEqual(scenario.load("one").approval_mode, "silent")
             self.assertRaises(SystemExit, acceptance.main, ["prepare", "one", "--repository", "o/r", "--actor-id", "5"])
+
+    def test_a_run_may_use_a_data_folder_of_its_own_choice_that_does_not_exist_yet(self):
+        def drawn(case, seed, target):
+            target.mkdir(parents=True, exist_ok=True)
+            return scenario.settings(case)["files"], ""
+        with tempfile.TemporaryDirectory() as folder, patch.object(scenario, "RUNS", Path(folder, "runs")), \
+                patch.object(acceptance, "RUNS", Path(folder, "runs")), patch.object(scenario, "materials", side_effect=drawn):
+            data = Path(folder, "data").resolve()
+            line = ["--repository", "o/r", "--actor-id", "5", "--skip-ocr-check", "--data", str(data)]
+            self.assertEqual(acceptance.main(["prepare", "one", *line]), 0)
+            self.assertEqual(scenario.load("one").data, data)
+            data.mkdir()
+            Path(data, "kept").write_text("x")
+            self.assertRaises(SystemExit, acceptance.main, ["prepare", "two", *line])
+            with patch.object(host, "listener", return_value=None), patch.object(acceptance.relocate, "relocate"):
+                acceptance.main(["save", "one", "point"])
+                acceptance.main(["restore", "point", "three"])
+            self.assertEqual(Path(scenario.load("three").data, "kept").read_text(), "x")
+            self.assertNotEqual(scenario.load("three").data, data)
+
+    def test_edits_to_the_checkout_reach_a_run_at_the_next_start_only(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(scenario, "RUNS", Path(folder, "runs")):
+            source = Path(folder, "checkout")
+            for name in host.FROZEN:
+                (source / name).mkdir(parents=True)
+                (source / name / "a").write_text("before")
+            run = scenario.Run("r", CASES[0], 1, "silent", "o/r", 1, 1, "c")
+            frozen = host.freeze(run, source)
+            (source / "sdk/a").write_text("after")
+            self.assertEqual((frozen / "sdk/a").read_text(), "before")
+            self.assertEqual((host.freeze(run, source) / "sdk/a").read_text(), "after")
 
 
 class Verdict(unittest.TestCase):

@@ -2,6 +2,7 @@
 import http.cookiejar
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -17,8 +18,31 @@ DOMAINS = {"onboarding": "domain-onboarding", "software": "software-development"
 KEYS = os.path.expanduser(os.environ.get("DEVDESK_E2E_KEYS", "~/.devdesk-e2e"))
 
 
+# What agents and trials read from the checkout while the Host runs.
+FROZEN = ("sdk", "schemas", "kernel", "web")
+
+
+def freeze(run, source=ROOT):
+    """Copy what a running Host reads from the checkout. Edits reach the run at the next Host start only."""
+    shutil.rmtree(run.toolchain, ignore_errors=True)
+    run.toolchain.mkdir(parents=True)
+    for name in FROZEN:
+        target = run.toolchain / name
+        if sys.platform != "darwin" or subprocess.run(["cp", "-cR", str(source / name), str(target)], check=False).returncode:
+            shutil.copytree(source / name, target, symlinks=True, dirs_exist_ok=True)
+    return run.toolchain
+
+
+def browser(web):
+    """The Chromium of this checkout's Playwright, which the page check of a trial opens."""
+    return subprocess.run(["node", "-p", "require('./node_modules/playwright').chromium.executablePath()"],
+                          cwd=web, capture_output=True, text=True, check=True).stdout.strip()
+
+
 def command(run):
-    env = {**os.environ, "CARGO_PROFILE_DEV_OPT_LEVEL": "2", "DEVDESK_SDK": str(ROOT / "sdk/domain"),
+    frozen = freeze(run)
+    env = {**os.environ, "CARGO_PROFILE_DEV_OPT_LEVEL": "2", "DEVDESK_SDK": str(frozen / "sdk/domain"),
+           "DEVDESK_TRIAL_WEB_ROOT": str(frozen / "web"), "DEVDESK_TRIAL_BROWSER_BIN": browser(ROOT / "web"),
            "DEVDESK_PYTHON": str(ROOT / ".venv/bin/python"), "DEVDESK_DOMAIN_SIGN_KEY": f"{KEYS}/publisher.ed25519.pem"}
     env.setdefault("DEVDESK_LOCAL_OCR_MODEL", "glm-ocr:latest")
     return [str(ROOT / "scripts/dev/dev.sh"), "--data", str(run.data), "--port", str(run.port)], env

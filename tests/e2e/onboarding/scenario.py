@@ -28,6 +28,7 @@ class Run:
     submitted_ms: int = 0
     planned_restarts: int = 0
     harness: str = ""
+    dataset: str = ""  # a data folder outside the run, e.g. ./data
 
     @property
     def home(self):
@@ -35,7 +36,11 @@ class Run:
 
     @property
     def data(self):
-        return self.home / "data"
+        return Path(self.dataset) if self.dataset else self.home / "data"
+
+    @property
+    def toolchain(self):
+        return self.home / "toolchain"
 
     @property
     def record(self):
