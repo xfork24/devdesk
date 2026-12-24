@@ -314,9 +314,9 @@ pub(super) fn controller_ready(now: &str) -> String {
     )
 }
 
-/// Managers that stopped or wait while a step of their live workflow has failed, and that
-/// have not seen this Host build.
-pub(super) fn managers_at_failed_steps(conn: &Connection, build: &str) -> Result<Value> {
+/// Managers that stopped or wait while a step of their live workflow has failed or no step
+/// is left to move it, and that have not seen this Host build.
+pub(super) fn stuck_managers(conn: &Connection, build: &str) -> Result<Value> {
     let mut query = conn
         .prepare_cached(
             "SELECT c.id FROM governance_records c
@@ -329,11 +329,13 @@ pub(super) fn managers_at_failed_steps(conn: &Connection, build: &str) -> Result
           AND json_extract(root.data,'$.status') NOT IN ('completed','cancelled')
           AND coalesce(json_extract(root.data,'$.paused'),0)=0
           AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
-          AND EXISTS(SELECT 1 FROM governance_records member
+          AND (EXISTS(SELECT 1 FROM governance_records member
             JOIN workflow_display_steps step ON step.instance_id=member.id
             WHERE member.type='workflow_instance'
               AND json_extract(member.data,'$.root_instance_id')=root.id
               AND json_extract(step.data,'$.status')='failed')
+            OR NOT EXISTS(SELECT 1 FROM workflow_display_steps step WHERE step.instance_id=root.id
+              AND json_extract(step.data,'$.status') NOT IN ('completed','skipped')))
         ORDER BY c.rowid",
         )
         .map_err(storage)?;

@@ -433,7 +433,20 @@ impl Engine {
                 .with_context("workflow.controller.wait", json!({"stop_and_explain":stop})));
             }
             self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
-            self.manager_pending_dispatch(root, &row.id, &controller)?
+            let mut due = self.manager_pending_dispatch(root, &row.id, &controller)?;
+            if due.is_empty() && !controller.workspace_only {
+                // Every step is done: no event will come, the manager itself ends the workflow.
+                let actions = self.manager_actions(&row.id, &controller, None)?;
+                due.extend(
+                    actions.view["available"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|entry| entry["kind"] == "complete")
+                        .cloned(),
+                );
+            }
+            due
         } else {
             vec![]
         };
@@ -522,7 +535,7 @@ impl Engine {
         if !pending_dispatch.is_empty() {
             result["pending_dispatch"] = json!(pending_dispatch);
             result["guidance"] = json!(
-                "列出的步骤没有活动委托。action 为 accept 的步骤需先核对产物再接纳，不能重新派发。其他步骤按各自计划派发。也可按权限授予新委托。推进各分支后再登记等待。"
+                "列出的步骤没有活动委托。action 为 accept 的步骤需先核对产物再接纳，不能重新派发。其他步骤按各自计划派发。kind 为 complete 的流程已全部办结，现在就用所列参数调用 workflow.complete 收尾，不会再有事件唤醒你。也可按权限授予新委托。推进各分支后再登记等待。"
             );
         }
         commit.replace_record(&original, row, json!(controller))?;

@@ -1,5 +1,6 @@
 //! A new Host build may handle what the last one could not. No workflow event says so, so a
-//! manager that stopped or waits at a failed step is woken once for each new build.
+//! manager that stopped or waits at a failed step, or with every step done, is woken once for
+//! each new build.
 use crate::{
     platform_facts::{one, restored},
     workflow_commits::WorkflowCommit,
@@ -34,7 +35,7 @@ pub(crate) fn seen(checkpoint: &mut Value) {
 /// What the woken manager is told.
 pub(crate) fn notice(checkpoint: &Value) -> Option<Value> {
     checkpoint[UPDATED].is_string().then(|| {
-        json!({"instruction":"平台已更新，上次失败的步骤现在可能可以继续。重新读取 possible_actions 和该步骤的依据，按新的结论处理，不沿用上次停下的判断。仍然无法继续时再写明原因"})
+        json!({"instruction":"平台已更新，上次停下的地方现在可能可以继续。重新读取 possible_actions 和相关步骤的依据，按新的结论处理，不沿用上次停下的判断。仍然无法继续时再写明原因"})
     })
 }
 
@@ -48,7 +49,7 @@ impl Engine {
 
     #[doc(hidden)]
     pub fn wake_managers_for(&self, build: &str) -> Result<()> {
-        let stuck = one(self.store.as_ref(), "managers_at_failed_steps", build)?;
+        let stuck = one(self.store.as_ref(), "stuck_managers", build)?;
         for id in stuck.value.iter().filter_map(Value::as_array).flatten() {
             let Some(id) = id.as_str() else { continue };
             let selected = one(self.store.as_ref(), "governance", id)?;
