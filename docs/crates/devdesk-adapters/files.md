@@ -125,6 +125,7 @@
 | [src/performance/transactions.rs](../../../crates/adapters/src/performance/transactions.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 单事务边界统计） |
 | [src/runtime/codex_auth.rs](../../../crates/adapters/src/runtime/codex_auth.rs) | [凭据与权限后端](credentials-and-permissions.md)（Codex 数据集私有 OAuth 材料） |
 | [src/runtime/process.rs](../../../crates/adapters/src/runtime/process.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（协调器有界子进程封装） |
+| [src/runtime/runtime_hint_tests.rs](../../../crates/adapters/src/runtime/runtime_hint_tests.rs) | The workflow scheduling hints read projected headers and step rows instead of parsing each record again. The expressions below read the records alone; both must select the same work. |
 | [src/runtime/runtime_images.rs](../../../crates/adapters/src/runtime/runtime_images.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime/runtime_preparation.rs](../../../crates/adapters/src/runtime/runtime_preparation.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime/runtime_queries.rs](../../../crates/adapters/src/runtime/runtime_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（基于读池的工作流调度读取） |
