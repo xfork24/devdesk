@@ -163,6 +163,8 @@ class Recording(unittest.TestCase):
         self.assertTrue(record.refused(text))
         self.assertEqual(record.reason(text), {"tool": "t", "code": "invalid_params", "message": "缺少 plan"})
         self.assertFalse(record.refused(json.dumps({"toolName": "t", "result": {"content": [{"text": "ok"}]}})))
+        accepted = {"accepted": True, "execution": {"failure": {"code": "blocked", "message": "上一轮的失败"}}}
+        self.assertFalse(record.refused(json.dumps({"toolName": "t", "result": {"content": [{"text": json.dumps(accepted)}]}})))
 
     def test_operator_commands_are_read_from_the_project_and_the_managers_are_not(self):
         with tempfile.TemporaryDirectory() as home:
