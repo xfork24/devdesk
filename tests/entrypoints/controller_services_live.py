@@ -13,6 +13,12 @@ from pathlib import Path
 from service_lifecycle_live import check_root, load, save
 
 SOURCE = "software-development.intake"
+SHIPPED = json.loads(
+    (
+        Path(__file__).resolve().parents[2]
+        / "plugins/software-development/catalog/defaults.json"
+    ).read_text()
+)
 ROUTES = {
     "business-clarification": "clarification",
     "model-review": "model_review",
@@ -71,7 +77,7 @@ def start(client, scope, service, owner, requirement):
     )
     # A managed-delivery test deployment can use another project default.
     # Pin this independent Feature only; preserve its actual agent bindings.
-    if config["workflow_ref"] != "software-development.workflow-feature-development:28":
+    if config["workflow_ref"] != SHIPPED["workflow_ref"]:
         client.call(
             "work.configuration.update",
             **scope,
@@ -79,8 +85,8 @@ def start(client, scope, service, owner, requirement):
             expected_revision=row["revision"],
             command_id="consult-config:" + owner,
             payload={
-                "workflow_ref": "software-development.workflow-feature-development:28",
-                "standard_ref": "software-development.standard-engineering-delivery:28",
+                "workflow_ref": SHIPPED["workflow_ref"],
+                "standard_ref": SHIPPED["standard_ref"],
             },
         )
         row = client.call("query.domain.entity", **target)

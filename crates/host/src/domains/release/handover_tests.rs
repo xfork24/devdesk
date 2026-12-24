@@ -9,11 +9,6 @@ fn digest(c: &str) -> String {
     c.repeat(64)
 }
 
-fn steps(workflow: &str) -> Vec<StepDefinition> {
-    let workflow: Value = serde_json::from_str(workflow).unwrap();
-    serde_json::from_value(workflow["data"]["steps"].clone()).unwrap()
-}
-
 /// A plan frozen before the hand-over answered open items.
 fn frozen() -> Vec<StepDefinition> {
     let mut steps = current();
@@ -25,9 +20,8 @@ fn frozen() -> Vec<StepDefinition> {
 
 /// The plan of today: its hand-over answers the open items.
 fn current() -> Vec<StepDefinition> {
-    steps(include_str!(
-        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v19.json"
-    ))
+    let workflow = crate::domains::release::shipped::onboarding();
+    serde_json::from_value(workflow["data"]["steps"].clone()).unwrap()
 }
 
 fn answered(equal: bool) -> Value {

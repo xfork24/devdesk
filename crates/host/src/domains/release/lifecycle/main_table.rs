@@ -89,20 +89,12 @@ mod tests {
     /// A plan that asks for the table is one whose design types can name it.
     #[test]
     fn the_shipped_plan_asks_for_the_table_its_designs_can_name() {
-        macro_rules! shipped {
-            ($file:literal) => {
-                serde_json::from_str::<Value>(include_str!(concat!(
-                    "../../../../../../plugins/domain-onboarding/catalog/",
-                    $file
-                )))
-                .unwrap()
-            };
-        }
+        use crate::domains::release::shipped;
         let steps = |workflow: Value| -> Vec<StepDefinition> {
             serde_json::from_value(workflow["data"]["steps"].clone()).unwrap()
         };
         let asks = |steps: &[StepDefinition]| definition_check::selected(steps, "result-table");
-        let current = steps(shipped!("workflow/onboarding-v19.json"));
+        let current = steps(shipped::onboarding());
         assert!(asks(&current));
         // A plan frozen before the table was asked for lacks only this word.
         let mut earlier = current.clone();
@@ -110,23 +102,11 @@ mod tests {
             *tag = tag.replace(",result-table", "");
         }
         assert!(!asks(&earlier));
-        for (step, delivery) in [
-            (
-                "outline",
-                shipped!("delivery_type/onboarding_outline-v7.json"),
-            ),
-            (
-                "definition",
-                shipped!("delivery_type/onboarding_definition-v7.json"),
-            ),
-        ] {
+        for step in ["outline", "definition"] {
             let used = current.iter().find(|s| s.key == step).unwrap();
             let used = serde_json::to_value(&used.outputs).unwrap();
-            let named = format!(
-                "domain-onboarding.onboarding_{step}:{}",
-                delivery["revision"]
-            );
-            assert_eq!(used["result"]["delivery_ref"], named);
+            let named = used["result"]["delivery_ref"].as_str().unwrap();
+            let delivery = shipped::source("domain-onboarding", "delivery_type", named);
             let contract = &delivery["data"]["content_schema"]["properties"]["contract"];
             let ui = &contract["properties"]["service_schema"]["properties"]["ui"];
             assert_eq!(

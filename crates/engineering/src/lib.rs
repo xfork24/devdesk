@@ -1265,10 +1265,22 @@ mod tests {
     #[test]
     fn the_declared_evidence_roles_resolve_in_the_shipped_delivery_workflow() {
         use devdesk_core::EvidencePurpose::*;
-        let catalog: Value = serde_json::from_str(include_str!(
-            "../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v28.json"
-        ))
-        .unwrap();
+        let shipped = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../plugins/software-development/catalog"
+        );
+        let read = |file: &str| -> Value {
+            let text = std::fs::read_to_string(format!("{shipped}/{file}")).unwrap();
+            serde_json::from_str(&text).unwrap()
+        };
+        let defaults = read("defaults.json");
+        let (_, revision) = defaults["workflow_ref"]
+            .as_str()
+            .and_then(|name| name.rsplit_once(':'))
+            .unwrap();
+        let catalog = read(&format!(
+            "workflows/builtin-workflow-feature-development-v{revision}.json"
+        ));
         let evidence = catalog["data"]["operation_evidence"].as_object().unwrap();
         let extension = EngineeringEngineExtension;
         for purpose in [

@@ -6,10 +6,7 @@ use super::*;
 const ARCHIVE: &str = "7832540489cc89b60bb4a5f2db7dac0ea7e2e061adca471cc4c4be9ad7d59484";
 
 fn shipped(tagged: bool) -> Vec<StepDefinition> {
-    let text = include_str!(
-        "../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v19.json"
-    );
-    let workflow: Value = serde_json::from_str(text).unwrap();
+    let workflow = crate::domains::release::shipped::onboarding();
     let mut steps: Vec<StepDefinition> =
         serde_json::from_value(workflow["data"]["steps"].clone()).unwrap();
     if !tagged {

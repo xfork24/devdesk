@@ -20,8 +20,7 @@ fn concluded(found: Findings, point: &str) -> Value {
 
 /// The steps of a shipped plan, with the operations of each phase in place of
 /// the phase as a run expands them.
-fn plan(file: &str) -> Vec<StepDefinition> {
-    let mut workflow: Value = serde_json::from_str(file).unwrap();
+fn plan(mut workflow: Value) -> Vec<StepDefinition> {
     let mut steps = Vec::new();
     for step in workflow["data"]["steps"].as_array_mut().unwrap() {
         match step["executor"]["operations"].take() {
@@ -45,9 +44,7 @@ fn plan(file: &str) -> Vec<StepDefinition> {
 }
 
 fn onboarding() -> Vec<StepDefinition> {
-    plan(include_str!(
-        "../../../../../../plugins/domain-onboarding/catalog/workflow/onboarding-v19.json"
-    ))
+    plan(crate::domains::release::shipped::onboarding())
 }
 
 fn h1(issues: &[&str], review: Value, value: Value) -> Value {
@@ -376,9 +373,7 @@ mod on_a_real_plan {
 
     fn waiting(value: &Value) -> scene::Scene {
         let mut scene = scene::open();
-        scene.plan(plan(include_str!(
-            "../../../../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v28.json"
-        )));
+        scene.plan(plan(crate::domains::release::shipped::software()));
         let data = json!({"execution_id":"run-approval","value":value});
         scene.record("packet", "workflow_output", "run-approval", &data);
         scene.edit(|instance| {

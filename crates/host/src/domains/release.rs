@@ -161,6 +161,8 @@ mod review_cache;
 pub(in crate::domains) mod rules;
 pub(super) mod sealed;
 mod service_trial;
+#[cfg(test)]
+pub(in crate::domains) mod shipped;
 pub(in crate::domains) mod verdicts;
 use impact::{fingerprint, report_config};
 
