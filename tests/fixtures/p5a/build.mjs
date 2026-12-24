@@ -48,7 +48,7 @@ function adopt(reference) {
   ].filter(Boolean))
     adopt(dependency);
 }
-adopt("software-development.agent-gpt-6-2-sol-team-manager:28");
+adopt("software-development.agent-gpt-6-2-sol-team-manager:29");
 
 const id = "software-development";
 const ns = `${id}.p5a.`;
@@ -179,7 +179,7 @@ write("catalog/defaults.json", {
   orchestrator_role_ref: "software-development.role-team-manager:2",
   role_agent_bindings: {
     "software-development.role-team-manager:2":
-      "software-development.agent-gpt-6-2-sol-team-manager:28",
+      "software-development.agent-gpt-6-2-sol-team-manager:29",
   },
   model_ref: "builtin-model-gpt-6-2-sol-high:1",
   harness_ref: "builtin-harness-codex-managed:2",

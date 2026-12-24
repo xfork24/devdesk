@@ -428,208 +428,208 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:10",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:11",
         "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 10,
+        "version": 11,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:6",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect:11",
+        "reference": "domain-onboarding.cap.role.architect:12",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 11,
+        "version": 12,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1276,10 +1276,10 @@
     ],
     "builtin-tool-package-prepare:2": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/executor/tool_ref",
         "kind": "step_tool",
@@ -1295,10 +1295,10 @@
     ],
     "builtin-tool-package-release:1": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -1737,208 +1737,208 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:10",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:11",
         "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 10,
+        "version": 11,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:6",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect:11",
+        "reference": "domain-onboarding.cap.role.architect:12",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 11,
+        "version": 12,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -7115,208 +7115,208 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:10",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:11",
         "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 10,
+        "version": 11,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:6",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect:11",
+        "reference": "domain-onboarding.cap.role.architect:12",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 11,
+        "version": 12,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -9700,10 +9700,10 @@
     "domain-onboarding.brief:1": [],
     "domain-onboarding.candidate:1": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/10/executor/arguments/candidate",
         "kind": "step_argument",
@@ -9718,10 +9718,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/11/inputs/candidate",
         "kind": "step_input",
@@ -9736,10 +9736,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9754,10 +9754,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/8/inputs/candidate",
         "kind": "step_input",
@@ -9772,10 +9772,10 @@
         "port": "candidate"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/9/inputs/candidate",
         "kind": "step_input",
@@ -9853,10 +9853,10 @@
     "domain-onboarding.definition:3": [],
     "domain-onboarding.delivery_review:2": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/6/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9871,10 +9871,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/review",
         "kind": "step_argument",
@@ -9896,10 +9896,10 @@
     "domain-onboarding.expansion_input:1": [],
     "domain-onboarding.findings:2": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/3/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9914,10 +9914,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/inputs/findings",
         "kind": "step_input",
@@ -9934,20 +9934,20 @@
     ],
     "domain-onboarding.first_review:4": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/outputs/result",
         "kind": "workflow_output",
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/11/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9965,10 +9965,10 @@
     "domain-onboarding.implementation:1": [],
     "domain-onboarding.interview_notes:2": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9983,10 +9983,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/2/inputs/notes",
         "kind": "step_input",
@@ -10001,10 +10001,10 @@
         "port": "notes"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/3/inputs/notes",
         "kind": "step_input",
@@ -10019,10 +10019,10 @@
         "port": "notes"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/inputs/notes",
         "kind": "step_input",
@@ -10099,10 +10099,10 @@
     ],
     "domain-onboarding.onboarding_definition:7": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/11/inputs/definition",
         "kind": "step_input",
@@ -10117,10 +10117,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10135,10 +10135,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/5/inputs/definition",
         "kind": "step_input",
@@ -10153,10 +10153,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/6/inputs/definition",
         "kind": "step_input",
@@ -10171,10 +10171,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/definition",
         "kind": "step_argument",
@@ -10189,10 +10189,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/8/inputs/definition",
         "kind": "step_input",
@@ -10207,10 +10207,10 @@
         "port": "definition"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/9/inputs/definition",
         "kind": "step_input",
@@ -10227,10 +10227,10 @@
     ],
     "domain-onboarding.onboarding_implementation:3": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/5/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10245,10 +10245,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/6/inputs/implementation",
         "kind": "step_input",
@@ -10263,10 +10263,10 @@
         "port": "implementation"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/implementation",
         "kind": "step_argument",
@@ -10283,20 +10283,20 @@
     ],
     "domain-onboarding.onboarding_input:3": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/0/inputs/repository_request",
         "kind": "step_input",
@@ -10311,10 +10311,10 @@
         "port": "repository_request"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/1/inputs/brief",
         "kind": "step_input",
@@ -10329,10 +10329,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/2/inputs/brief",
         "kind": "step_input",
@@ -10347,10 +10347,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/3/inputs/brief",
         "kind": "step_input",
@@ -10365,10 +10365,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/inputs/brief",
         "kind": "step_input",
@@ -10383,10 +10383,10 @@
         "port": "brief"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/title",
         "kind": "step_argument",
@@ -10403,10 +10403,10 @@
     ],
     "domain-onboarding.onboarding_outline:7": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/2/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10421,10 +10421,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/3/inputs/draft",
         "kind": "step_input",
@@ -10439,10 +10439,10 @@
         "port": "draft"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/inputs/draft",
         "kind": "step_input",
@@ -10457,10 +10457,10 @@
         "port": "draft"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/8/inputs/draft",
         "kind": "step_input",
@@ -10496,10 +10496,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -10507,10 +10507,10 @@
     ],
     "domain-onboarding.publication:1": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10527,10 +10527,10 @@
     ],
     "domain-onboarding.published:1": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/10/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10545,10 +10545,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/11/inputs/publication",
         "kind": "step_input",
@@ -10566,10 +10566,10 @@
     "domain-onboarding.release_plan:1": [],
     "domain-onboarding.repository_receipt:1": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -10584,10 +10584,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/2/inputs/repository",
         "kind": "step_input",
@@ -10812,210 +10812,210 @@
         "kind": "reference"
       }
     ],
-    "domain-onboarding.skill.architect:11": [
+    "domain-onboarding.skill.architect:12": [
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-pro:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-glm-5-3:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh-minimax-m3:6",
         "name": "Domain Architecture Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.dsh:5",
+        "reference": "domain-onboarding.cap.role.architect.dsh:6",
         "name": "Domain Architecture Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m3:6",
         "name": "Domain Architecture Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-pro:6",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-3:6",
         "name": "Domain Architecture Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3:6",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-flash:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-deepseek-pro:6",
         "name": "Domain Architecture Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:10",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3-flash:11",
         "name": "Domain Architecture Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 10,
+        "version": 11,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-glm-5-3:6",
         "name": "Domain Architecture Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3-1-flash:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:5",
+        "reference": "domain-onboarding.cap.role.architect.pi-minimax-m3:6",
         "name": "Domain Architecture Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3-flash:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:5",
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-3:6",
         "name": "Domain Architecture Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.cap.role.architect:11",
+        "reference": "domain-onboarding.cap.role.architect:12",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 11,
+        "version": 12,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -12636,10 +12636,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/6/spec_refs/0",
         "kind": "step_spec",
@@ -12708,10 +12708,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/3/spec_refs/0",
         "kind": "step_spec",
@@ -12736,10 +12736,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/11/spec_refs/0",
         "kind": "step_spec",
@@ -12775,10 +12775,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -12842,10 +12842,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -12870,10 +12870,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/5/spec_refs/0",
         "kind": "step_spec",
@@ -12909,10 +12909,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/2/spec_refs/0",
         "kind": "step_spec",
@@ -12948,10 +12948,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/9/spec_refs/0",
         "kind": "step_spec",
@@ -12998,10 +12998,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",
@@ -13037,10 +13037,10 @@
         "kind": "reference"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/8/spec_refs/0",
         "kind": "step_spec",
@@ -13067,10 +13067,10 @@
     ],
     "domain-onboarding.trial_acceptance:3": [
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -13085,10 +13085,10 @@
         "port": "result"
       },
       {
-        "reference": "domain-onboarding.onboarding:19",
+        "reference": "domain-onboarding.onboarding:20",
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
-        "version": 19,
+        "version": 20,
         "scope": "global",
         "path": "/data/steps/9/inputs/acceptance",
         "kind": "step_input",

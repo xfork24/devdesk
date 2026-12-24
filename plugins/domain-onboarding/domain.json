@@ -12,7 +12,7 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.25",
+  "version": "0.5.26",
   "requires": {
     "extensions": [
       "engineering.git/1"
