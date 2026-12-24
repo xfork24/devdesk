@@ -2,7 +2,7 @@
   "id": "software-development.verification",
   "version": 1,
   "title": "独立技术验证",
-  "description": "独立复验一次原型试验：核对原型摘要和问题修订，重新计算实际值，并用另一份参考实现对照。",
+  "description": "独立复验一次原型试验：核对原型摘要和问题修订，重新计算实际值，并用另一份参考实现对照。\n\n由「领域接入与交接」在需求确认（H1）签署前调用：同一问题的「隔离原型试验」完成后自动进行。",
   "internal": true,
   "handler": "software-development.verification",
   "modes": [

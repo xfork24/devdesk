@@ -2,7 +2,7 @@
   "id": "software-development.package-repair",
   "version": 1,
   "title": "受托缺陷修复",
-  "description": "承接同一事项上一版的缺陷修复，沿用原请求并递增修订，合入并核验来源后交回候选版本。",
+  "description": "承接同一事项上一版的缺陷修复，沿用原请求并递增修订，合入并核验来源后交回候选版本。\n\n由「领域接入与交接」在研发交付后调用：留验没有达到已签的质量政策，或交付在已签范围内有缺陷时。",
   "internal": true,
   "handler": "software-development.package-repair",
   "modes": [

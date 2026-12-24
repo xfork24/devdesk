@@ -2,7 +2,7 @@
   "id": "software-development.feasibility",
   "version": 1,
   "title": "技术可行性",
-  "description": "对照公开的平台能力和约束回答一个技术疑问，列出尚未覆盖的部分、未知项和输入之间的冲突。只接收结构化输入。",
+  "description": "对照公开的平台能力和约束回答一个技术疑问，列出尚未覆盖的部分、未知项和输入之间的冲突。只接收结构化输入。\n\n由「领域接入与交接」在需求确认（H1）签署前调用：分析师在访谈中提出技术探索问题，并给出约束和可用能力清单时。",
   "internal": true,
   "handler": "software-development.feasibility",
   "modes": [

@@ -2,7 +2,7 @@
   "id": "domain-onboarding.model-review",
   "version": 1,
   "title": "业务模型复核",
-  "description": "受接入流程委托，独立复核一版业务模型，交回带依据和样例的复核意见。",
+  "description": "受独立研发流程委托，独立复核一版业务模型，交回带依据和样例的复核意见。\n\n由独立研发的 Feature 或 Task 主管调用：已有领域模型需要独立核实时。使用前需要先为研发项目授权。\n\n受托研发不调用本服务，补问沿原委托返回。「领域接入与交接」也不调用，它用自带的独立复核步骤。",
   "handler": "domain-onboarding.model-review",
   "internal": true,
   "modes": [

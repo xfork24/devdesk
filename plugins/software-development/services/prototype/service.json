@@ -2,7 +2,7 @@
   "id": "software-development.prototype",
   "version": 1,
   "title": "隔离原型试验",
-  "description": "在隔离环境里对一个假设做有界试验，最多执行 32 个样例，保留配方、反例和清理回执。结论只说明技术事实，不代表验收。",
+  "description": "在隔离环境里对一个假设做有界试验，最多执行 32 个样例，保留配方、反例和清理回执。结论只说明技术事实，不代表验收。\n\n由「领域接入与交接」在需求确认（H1）签署前调用：分析师在访谈中提出技术探索问题，并给出假设和样例时。完成后由「独立技术验证」复验。",
   "internal": true,
   "handler": "software-development.prototype",
   "modes": [

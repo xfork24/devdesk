@@ -2,7 +2,7 @@
   "id": "domain-onboarding.business-clarification",
   "version": 1,
   "title": "业务澄清",
-  "description": "受接入流程委托，就一项业务疑问向申请人核实事实，交回带依据和样例的澄清结论。",
+  "description": "受独立研发流程委托，就一项业务疑问向需求方核实事实，交回带依据和样例的澄清结论。\n\n由独立研发的 Feature 或 Task 主管调用：业务规则有实质歧义时，一般在派发需求分析之前。使用前需要先为研发项目授权。\n\n受托研发不调用本服务，补问沿原委托返回。「领域接入与交接」也不调用，它在自带的访谈步骤里澄清。",
   "handler": "domain-onboarding.business-clarification",
   "internal": true,
   "modes": [

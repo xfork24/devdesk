@@ -2,7 +2,7 @@
   "id": "software-development.solution-design",
   "version": 1,
   "title": "方案设计",
-  "description": "比较几种公开的备选方案和兼容风险，给出技术结论。业务上的取舍交回提出问题的一方。",
+  "description": "比较几种公开的备选方案和兼容风险，给出技术结论。业务上的取舍交回提出问题的一方。\n\n由「领域接入与交接」在需求确认（H1）签署前调用：分析师在访谈中提出技术探索问题，并给出至少两种备选方案时。",
   "internal": true,
   "handler": "software-development.solution-design",
   "modes": [
