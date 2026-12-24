@@ -461,6 +461,8 @@ pub(super) fn ticket(w: &Workspace, r: &Value) -> Result<Option<Value>> {
     if t.is_null() {
         return Ok(Some(Value::Null));
     }
+    #[cfg(test)]
+    workflow::probe::hit();
     let source = w.project_engine(Some(text(t, "source")?))?;
     let root = text(t, "workflow_id")?;
     let id = text(t, "delegation_id")?;

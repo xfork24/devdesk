@@ -112,6 +112,20 @@ fn others_write_the_ledger_while_a_pending_decision_is_checked() -> Result<()> {
     Ok(())
 }
 
+/// The project that delegated keeps its ticket in a store of its own, and answers late when
+/// it is busy.
+#[test]
+fn others_write_the_ledger_while_the_ticket_of_a_delegation_is_read() -> Result<()> {
+    let scene = scene()?;
+    let mut r = scene.request(json!({"kind":"continue"}))?;
+    r["intent"] = Value::Null;
+    r["ticket"] = json!({"source":"gone","workflow_id":"root","delegation_id":"d"});
+    scene.save(&mut r)?;
+    scene.advance(&r).unwrap_err();
+    assert_eq!(scene.seen.get(), (1, 1));
+    Ok(())
+}
+
 /// A cancellation no longer waits for the effect. What the effect started meanwhile still
 /// belongs to the request, so that stopping the request stops it too.
 #[test]

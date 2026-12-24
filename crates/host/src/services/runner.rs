@@ -723,15 +723,19 @@ fn advance(
     let next = if let Some(saved) = r["intent"].get("step_result") {
         saved.clone()
     } else {
-        let Some(ticket) = db.write(|tx| {
+        // The ticket is read from the store of the project that delegated, which may be busy
+        // for seconds. Recording the step below checks the request again under the lock.
+        let waiting = {
+            let tx = db.read();
             let current = tx.load(id)?;
-            if current["status"] != "running" || current["step"] != r["step"] {
-                return Ok(None);
+            let running = current["status"] == "running" && current["step"] == r["step"];
+            if running {
+                calls::active(&tx, w, r)?;
             }
-            calls::active(tx, w, r)?;
-            calls::ticket(w, r)
-        })?
-        else {
+            running
+        };
+        let ticket = if waiting { calls::ticket(w, r)? } else { None };
+        let Some(ticket) = ticket else {
             return db.write(|tx| tx.defer(id, now() + 500));
         };
         let mut input = json!({"delegation":ticket,"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
