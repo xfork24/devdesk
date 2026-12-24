@@ -105,7 +105,7 @@ cargo test -p devdesk-adapters --features test-fixtures --test configuration_cat
 
 ## 工作台与存储性能
 
-页面交互基准是 `tests/performance/run_all.sh` 的 `navigation` 步骤（`workbench_fixture.py --browser` 调用 `workbench-navigation.mjs`），场景与回归门禁见[性能基准说明](../docs/benchmarks/README.md)。除左侧入口、顶部标签、项目切换和冷启动外，它还覆盖角色经验筛选、角色经验展开快照、打开 Agent 讨论、切换执行轮次和项目级材料深链。夹具需要先跑完一条工作流，因此要求 Docker 与托管 Pi Harness 镜像；模型由脚本内的本地假服务应答，不调用真实模型。单独运行：
+页面交互基准是 `tests/performance/run_all.sh` 的 `navigation` 步骤（`workbench_fixture.py --browser` 调用 `workbench-navigation.mjs`），场景与回归门禁见[性能基准说明](../docs/benchmarks/README.md)。除左侧入口、顶部标签、项目切换和冷启动外，它还覆盖角色经验筛选、角色经验展开快照、打开 Agent 讨论、切换执行轮次和项目级材料深链。夹具需要先跑完一条工作流，因此要求 Docker 与托管 Pi Harness 镜像（缺少镜像时自动构建，需要联网）；模型由脚本内的本地假服务应答，不调用真实模型。单独运行：
 
 ```bash
 env DEVDESK_BROWSER_SAMPLES=10 DEVDESK_COLD_SAMPLES=5 .venv/bin/python -B tests/performance/workbench_fixture.py \
