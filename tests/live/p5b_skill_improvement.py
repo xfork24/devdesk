@@ -147,7 +147,7 @@ def definitions():
     verdict = {"passed": {"type": "boolean"}}
     data = {"schema_version": 6, "stages": [{"key": "verify", "name": "Frozen test method evaluation"}],
             "inputs": {"probe": {"delivery_ref": NS + ".input:1"},
-                       "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:3",
+                       "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:4",
                                               "provided_by": "engineering.tests/1"}}, "steps": [
         tool_step("workspace", "Read fixture checkout", "engineering-tool-workspace-current:2", {"owner_id": literal("$project")},
                   "software-development.delivery-workspace-snapshot:3"),

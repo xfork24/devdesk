@@ -18,7 +18,7 @@ from p5c_verify_candidate import capture, descriptor
 RELEASE = NS + ".release-delivery"
 RESULT = NS + ".adopted-release"
 PRODUCT = "software-development.role-product-project-manager:1"
-CODEX_PRODUCT = "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1"
+CODEX_PRODUCT = "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:2"
 RELEASE_STEP = "verified_host_adoption"
 
 

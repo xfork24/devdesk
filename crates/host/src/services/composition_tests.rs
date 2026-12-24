@@ -474,3 +474,85 @@ fn a_refused_call_tells_the_delegation_it_was_to_hand_over() -> Result<()> {
     assert_eq!(ledger::item(&source, &key)?.revision, told.revision);
     Ok(())
 }
+
+/// A handler that breaks a rule of composition breaks it again on every try. As a platform
+/// fault it would be tried until the deadline of the request, days later.
+#[test]
+fn a_call_the_rules_forbid_is_the_handlers_refusal_and_not_a_platform_fault() -> Result<()> {
+    const REFUSAL: &str = "domain_service_protocol";
+    let r = json!({"chain":["a"],"remaining_budget":2,"deadline":now()+60_000});
+    for beyond in [json!({"budget":3}), json!({"deadline":now()+70_000})] {
+        let refused = calls::limits(&r, &beyond, &json!({"project_id":"c"})).unwrap_err();
+        assert_eq!(refused.code, REFUSAL, "{beyond}");
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        let mut asked = signing_request();
+        asked["interaction"]["role"] = json!("requester");
+        asked["interaction"]["relay"] = json!(true);
+        let edge = json!({"call_id":"call"});
+        let forward = json!({"kind":"forward","interaction_id":"q","revision":1});
+        let mut silent = request("parent");
+        silent["interaction_mode"] = json!("none");
+        let refused = routing::route(tx, &w, &mut silent, &mut asked, &forward, &edge).unwrap_err();
+        assert_eq!(refused.code, REFUSAL);
+        assert!(refused.message.contains("none"), "{}", refused.message);
+        assert_eq!(silent["status"], "running");
+        // Someone is there to answer: the same question is passed on.
+        let mut attended = request("parent");
+        routing::route(tx, &w, &mut attended, &mut asked, &forward, &edge)?;
+        assert_eq!(attended["status"], "waiting_interaction");
+        Ok(())
+    })
+}
+
+/// Whoever signs sees what is to be signed, not what was handed in. The Host's own session
+/// is its operator and reads everything.
+#[test]
+fn a_signing_role_never_reads_the_input_of_a_request() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        let mut r = signing_request();
+        r["organization"] = Value::Null;
+        r["input"] = json!({"rows":["raw"]});
+        r["files"] = json!([{"file_id":"raw","kind":"input","reference":{}},
+            {"file_id":"draft","kind":"intermediate","reference":{}}]);
+        tx.save(&mut r, "request.started", json!({}))?;
+        let ids = |files: &Value| -> Vec<String> {
+            let files = files.as_array().unwrap().iter();
+            files
+                .map(|f| f["file_id"].as_str().unwrap().into())
+                .collect()
+        };
+        for (who, input, files) in [
+            (access("approver", false), Value::Null, vec!["draft"]),
+            (
+                access("release_approver", false),
+                Value::Null,
+                vec!["draft"],
+            ),
+            (
+                access("operator", true),
+                r["input"].clone(),
+                vec!["raw", "draft"],
+            ),
+        ] {
+            if who.role == "release_approver" {
+                r["interaction"]["role"] = json!("release_approver");
+                tx.save(&mut r, "message", json!({}))?;
+            }
+            let ask =
+                |method| requests::dispatch(tx, &w, &who, method, &json!({"request_id":"sign"}));
+            let seen = ask("service.get")?;
+            assert_eq!(seen["input"], input, "{}", who.role);
+            assert_eq!(ids(&seen["files"]), files, "{}", who.role);
+            assert_eq!(ids(&ask("service.files")?["items"]), files, "{}", who.role);
+        }
+        Ok(())
+    })
+}

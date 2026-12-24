@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from delegation_smoke import ENTRY, install, project
@@ -271,10 +272,31 @@ def check(host, out, folder, decisions=False, silent=False):
         def trace(rid):
             return admin.call("service.trace", **scope, request_id=rid)
 
+        def withdraw_refused(rid):
+            """A refused step keeps what it started and is tried again, for about fifteen
+            minutes. What happens after the last try is covered by the Host's own tests."""
+            deadline = time.monotonic() + 90
+            while True:
+                held = alice.rpc("get", request_id=rid)
+                if held["last_step_error"]:
+                    break
+                assert time.monotonic() < deadline, held["progress"]
+                time.sleep(0.15)
+            assert held["status"] == "running" and held["error"] is None
+            refusal = held["last_step_error"]
+            # The handler broke a rule. As a platform fault it would be tried for days.
+            assert refusal["code"] == "domain_service_protocol", refusal
+            assert not any(
+                e["request"]["status"] == "cancelled" for e in trace(rid)["children"]
+            )
+            alice.rpc("cancel", request_id=rid, command_id=uid())
+            wait(alice, rid, ["cancelled"])
+            return refusal
+
         if silent:
             for index in range(4):
                 rid = submit(mode="none")
-                wait(alice, rid, ["failed"])
+                assert "none" in withdraw_refused(rid)["message"]
                 failed = trace(rid)
                 row = next(
                     e["request"] for e in failed["children"] if e["key"] == "rows"
@@ -341,10 +363,9 @@ def check(host, out, folder, decisions=False, silent=False):
             rejected(lambda: old.rpc("respond", **decision))
             rejected(lambda: alice.rpc("respond", **decision))
             rejected(lambda: signer.rpc("respond", **{**decision, "sha256": "0" * 64}))
+            # The Host's session is its operator, who may read the whole request.
             safe = signer.rpc("get", request_id=rid)
-            assert safe["input"] is None and not any(
-                f["kind"] == "input" for f in safe["files"]
-            )
+            assert safe["input"]["rows"] == ROWS
             draft = next(
                 f for f in safe["files"] if f["file_id"] == prompt["data"]["file_id"]
             )
@@ -434,8 +455,8 @@ def check(host, out, folder, decisions=False, silent=False):
         assert c["request_id"] not in json.dumps([events, done])
         write(out, "composition.json", summary)
         for test in ("conflict", "overdraw", "extend"):
-            wait(alice, submit(test), ["failed"])
-        wait(alice, submit(mode="none"), ["failed"])
+            withdraw_refused(submit(test))
+        withdraw_refused(submit(mode="none"))
         standalone = submit("withdraw")
         wait(alice, standalone, ["waiting_interaction"])
         withdrawn = trace(standalone)

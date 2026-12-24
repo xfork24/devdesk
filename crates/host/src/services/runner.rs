@@ -294,11 +294,19 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             });
         }
         if r["status"] == "waiting_interaction" {
+            // Reading the workflow takes seconds: compare before taking the lock, and close
+            // only the interaction that was compared.
+            let asked = &r["interaction"];
+            let outdated = (r["route"].is_null() && asked["data"]["binding"].is_string())
+                .then(|| workflow::validate_response(&w, &r, asked).err())
+                .flatten()
+                .is_some_and(|e| e.code == "interaction_closed")
+                .then(|| asked["interaction_id"].clone());
             return db.write(|tx|{
                 let mut r=tx.load(id)?;
                 if r["status"]=="waiting_interaction" && r["route"].is_object(){return routing::refresh(tx,&mut r)}
                 if r["status"]=="waiting_interaction" && r["interaction"]["data"]["binding"].is_string() {
-                    if let Err(e)=workflow::validate_response(&w,&r,&r["interaction"]) && e.code=="interaction_closed"{
+                    if outdated.as_ref()==Some(&r["interaction"]["interaction_id"]){
                         let old=r["interaction"].take();
                         r["receipt"]=json!({"closed":true});
                         r["status"]=json!("running");
@@ -556,6 +564,14 @@ const PROTOCOL_CODE: &str = "domain_service_protocol";
 pub(super) fn protocol(message: String) -> Error {
     err(PROTOCOL_CODE, message)
 }
+/// A rule only the handler can keep: breaking it is its refusal, never a platform fault.
+pub(super) fn allowed(kept: bool, message: &str) -> Result<()> {
+    if kept {
+        Ok(())
+    } else {
+        Err(protocol(message.to_owned()))
+    }
+}
 
 /// The bytes of a `file` effect. A worker has no file system: binary output
 /// (a spreadsheet, an image) arrives as `content_base64`, text as `content`.
@@ -747,7 +763,7 @@ fn advance(
     let ready = db.write(|tx| {
         let mut current = tx.load(id)?;
         if current["status"] != "running" || current["step"] != step {
-            return Ok(false);
+            return Ok(None);
         }
         calls::active(tx, w, &current)?;
         let mut intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
@@ -765,7 +781,7 @@ fn advance(
         }
         if !current["intent"].is_null() {
             require(current["intent"] == intent, "重放操作不一致")?;
-            return Ok(true);
+            return Ok(Some(current));
         }
         current["intent"] = intent;
         if next["progress"].is_object() {
@@ -773,14 +789,16 @@ fn advance(
         }
         let detail = current["progress"].clone();
         tx.save(&mut current, "progress", detail)?;
-        Ok(true)
+        Ok(Some(current))
     })?;
-    if !ready {
+    let Some(mut started) = ready else {
         return Ok(());
-    }
+    };
     let mut output = None;
     let mut receipt = Value::Null;
     let mut business = None;
+    let mut watch = None;
+    let mut changed = serde_json::Map::new();
     if kind == "material" {
         let mut args = effect.clone();
         let op = text(effect, "operation")?;
@@ -833,6 +851,15 @@ fn advance(
         // requests and webhook delivery share. Its command id makes a replay
         // after a crash return the same result.
         business = Some(workbench::execute(app, project, r, effect)?);
+    } else if kind == "workflow" {
+        // The same for the request's own workflow, which takes seconds to read.
+        settle(&mut started, &next);
+        let before = started.clone();
+        receipt = workflow::execute(app, &mut started, effect)?;
+        changed = differences(&before, started);
+    } else if kind == "wait" && effect["until"] == "workflow" {
+        // What changes after this look differs from it, so the next look sees it.
+        watch = Some(watching::state(w, &started)?);
     } else if kind == "file" {
         let bytes = file_bytes(effect)?;
         let reference = w.project_engine(Some(project))?.seal_scoped_material(
@@ -846,77 +873,184 @@ fn advance(
         receipt = exposed(&f);
         output = Some(f)
     }
-    db.write(|tx|{
-        let mut current=tx.load(id)?;
-        if current["status"]!="running" || current["step"]!=step{return Ok(())}
-        calls::active(tx,w,&current)?;
-        let r=&mut current;
-        calls::project(tx,r)?;
-        r["intent"]=Value::Null;
-        r["state"]=next["state"].clone();
-        r["wake_at"]=Value::Null;
-        r["person_wait"]=Value::Null;
-        r["watch"]=Value::Null;
-        match kind{
-            "call"|"observe"|"adopt"|"cancel_call"|"answer"|"forward"=>receipt=calls::execute(tx,w,r,effect)?,
-            "workflow"=>receipt=workflow::execute(app,r,effect)?,
-            "business"=>{
-                receipt=business.take().ok_or_else(invalid)?;
+    let record = |tx: &Tx<'_>| {
+        let mut current = tx.load(id)?;
+        if current["step"] != step {
+            return Ok(());
+        }
+        if current["status"] != "running" {
+            return keep_started(tx, &mut current, project, &changed, &receipt);
+        }
+        // The workflow has already changed under the authority checked before. A caller that
+        // stopped since then ends the next step, not the record of this one.
+        if kind != "workflow" {
+            calls::active(tx, w, &current)?;
+        }
+        let r = &mut current;
+        let mut receipt = receipt.clone();
+        calls::project(tx, r)?;
+        settle(r, &next);
+        match kind {
+            "call" | "observe" | "adopt" | "cancel_call" | "answer" | "forward" => {
+                receipt = calls::execute(tx, w, r, effect)?
+            }
+            "workflow" => merge(r, &changed),
+            "business" => {
+                receipt = business.clone().ok_or_else(invalid)?;
                 // Persist only confirmed state writes, including keys the handler
                 // later drops from its continuation state.
-                if let (Some(name),Some(key))=(effect["operation"].as_str(),receipt["key"].as_str())
+                if let (Some(name), Some(key)) =
+                    (effect["operation"].as_str(), receipt["key"].as_str())
                     && receipt["revision"].is_u64()
-                    && r["contract"]["operations"][name]["effect"]=="state_put"
+                    && r["contract"]["operations"][name]["effect"] == "state_put"
                 {
-                    r["state_writes"][name][key]=receipt["revision"].clone();
+                    r["state_writes"][name][key] = receipt["revision"].clone();
                 }
-                if receipt["execution_id"].is_string() && !r["workflows"].as_array().unwrap().contains(&receipt["execution_id"]){
-                    r["workflows"].as_array_mut().unwrap().push(receipt["execution_id"].clone());
+                if receipt["execution_id"].is_string()
+                    && !r["workflows"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&receipt["execution_id"])
+                {
+                    r["workflows"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(receipt["execution_id"].clone());
                 }
             }
-            "material"|"file"|"continue"=>(),
-            "wait"=>{
-                r["person_wait"]=json!(effect["person"]==true);
+            "material" | "file" | "continue" => (),
+            "wait" => {
+                r["person_wait"] = json!(effect["person"] == true);
                 // The wait and the look it ends with.
-                r["idle_steps"]=json!(r["idle_steps"].as_u64().unwrap_or(0)+2);
-                if effect["until"]=="workflow" { r["watch"]=json!(watching::state(w,r)?) }
-                r["wake_at"]=json!(now()+effect["seconds"].as_u64().unwrap_or(1).clamp(1,600)*1000);
-                receipt=r["receipt"].clone();
+                r["idle_steps"] = json!(r["idle_steps"].as_u64().unwrap_or(0) + 2);
+                if let Some(seen) = &watch {
+                    r["watch"] = json!(seen)
+                }
+                r["wake_at"] =
+                    json!(now() + effect["seconds"].as_u64().unwrap_or(1).clamp(1, 600) * 1000);
+                receipt = r["receipt"].clone();
             }
-            "interaction"=>interaction(tx,r,effect)?,
-            "complete"=>{
-                require(calls::settled(tx,r,true)?,"尚有未结束或未采纳的必要调用")?;
-                finish(tx,r,effect)?
-            },
-            "fail"=>return Err(err("domain_service_rejected",effect["message"].as_str().unwrap_or("领域服务拒绝请求"))),
-            _=>return Err(invalid())
+            "interaction" => interaction(tx, r, effect)?,
+            "complete" => {
+                require(calls::settled(tx, r, true)?, "尚有未结束或未采纳的必要调用")?;
+                finish(tx, r, effect)?
+            }
+            "fail" => {
+                return Err(err(
+                    "domain_service_rejected",
+                    effect["message"].as_str().unwrap_or("领域服务拒绝请求"),
+                ));
+            }
+            _ => return Err(invalid()),
         }
-        if matches!(kind,"business"|"workflow") && let Some(root)=receipt["execution_id"].as_str()
-            && r["workflows"].as_array().is_some_and(|ids|ids.contains(&receipt["execution_id"])) {
-            tx.put("workflow_owner",&hash(&(project,root)),&r["id"])?;
+        if matches!(kind, "business" | "workflow") {
+            own(tx, r, project, &receipt)?;
         }
-        if kind=="material" && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
-            && let Some(fact)=trial_material(effect,&receipt) {
-            if r["trial_materials"].is_null(){r["trial_materials"]=json!([]);}
+        if kind == "material"
+            && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
+            && let Some(fact) = trial_material(effect, &receipt)
+        {
+            if r["trial_materials"].is_null() {
+                r["trial_materials"] = json!([]);
+            }
             r["trial_materials"].as_array_mut().unwrap().push(fact);
         }
-        r["receipt"]=receipt;
-        r["step"]=json!(step+1);
-        let (event,detail)=if let Some(f)=output{
-            let meta=requests::metadata(&f);
-            if requests::find(r,&f["file_id"]).is_err(){r["files"].as_array_mut().unwrap().push(f)}
-            ("file.available",meta)
-        }else if r["status"]=="waiting_interaction"{
-            ("interaction.required",json!({"interaction_id":r["interaction"]["interaction_id"],"role":r["interaction"]["role"]}))
-        }else if r["status"]=="completed"{
-            ("request.completed",json!({"files":effect["files"]}))
-        }else{("progress",r["progress"].clone())};
-        tx.save(r,event,detail)?;
-        if let Some(until)=r["wake_at"].as_u64(){
-            tx.defer(id,if r["watch"].is_string(){watching::next_look(r)}else{until})?
+        r["receipt"] = receipt;
+        r["step"] = json!(step + 1);
+        let (event, detail) = if let Some(f) = output.clone() {
+            let meta = requests::metadata(&f);
+            if requests::find(r, &f["file_id"]).is_err() {
+                r["files"].as_array_mut().unwrap().push(f)
+            }
+            ("file.available", meta)
+        } else if r["status"] == "waiting_interaction" {
+            (
+                "interaction.required",
+                json!({"interaction_id":r["interaction"]["interaction_id"],"role":r["interaction"]["role"]}),
+            )
+        } else if r["status"] == "completed" {
+            ("request.completed", json!({"files":effect["files"]}))
+        } else {
+            ("progress", r["progress"].clone())
+        };
+        tx.save(r, event, detail)?;
+        if let Some(until) = r["wake_at"].as_u64() {
+            tx.defer(
+                id,
+                if r["watch"].is_string() {
+                    watching::next_look(r)
+                } else {
+                    until
+                },
+            )?
         }
         Ok(())
-    })
+    };
+    loop {
+        match db.write(record) {
+            // Decided once, a workflow refuses the same decision again. Its receipt has to be
+            // recorded, not the step repeated.
+            Err(e)
+                if kind == "workflow"
+                    && e.code == "storage_busy"
+                    && !app.stopping.load(Ordering::Relaxed) => {}
+            recorded => return recorded,
+        }
+    }
+}
+
+/// Takes the answer of the handler: its state, and no trace of the last wait.
+fn settle(r: &mut Value, next: &Value) {
+    r["state"] = next["state"].clone();
+    for key in ["intent", "wake_at", "person_wait", "watch"] {
+        r[key] = Value::Null;
+    }
+}
+
+/// The fields a workflow effect changed on its own copy of the request.
+fn differences(before: &Value, after: Value) -> serde_json::Map<String, Value> {
+    let Value::Object(after) = after else {
+        return Default::default();
+    };
+    after
+        .into_iter()
+        .filter(|(key, value)| before.get(key) != Some(value))
+        .collect()
+}
+
+fn merge(r: &mut Value, changed: &serde_json::Map<String, Value>) {
+    for (key, value) in changed {
+        r[key] = value.clone();
+    }
+}
+
+/// Names the request that owns the workflow it started.
+fn own(tx: &Tx<'_>, r: &Value, project: &str, receipt: &Value) -> Result<()> {
+    if let Some(root) = receipt["execution_id"].as_str()
+        && r["workflows"]
+            .as_array()
+            .is_some_and(|ids| ids.contains(&receipt["execution_id"]))
+    {
+        tx.put("workflow_owner", &hash(&(project, root)), &r["id"])?;
+    }
+    Ok(())
+}
+
+/// The request was cancelled while its effect ran. What the effect started belongs to it all
+/// the same: stopping the request stops the workflows it lists.
+fn keep_started(
+    tx: &Tx<'_>,
+    r: &mut Value,
+    project: &str,
+    changed: &serde_json::Map<String, Value>,
+    receipt: &Value,
+) -> Result<()> {
+    if r["status"] != "cancelling" || changed.is_empty() {
+        return Ok(());
+    }
+    merge(r, changed);
+    own(tx, r, project, receipt)?;
+    tx.save(r, "message", json!({"recorded":"workflow"}))
 }
 // Existing unscoped projects must keep their publication sequence. A service
 // can also be bound in multiple organizations with identical business keys.
@@ -1068,6 +1202,10 @@ pub(super) fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "effect_tests.rs"]
+mod effect_tests;
 
 #[cfg(test)]
 mod backoff_tests {

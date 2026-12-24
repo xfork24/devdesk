@@ -377,7 +377,7 @@ mod on_a_real_plan {
     fn waiting(value: &Value) -> scene::Scene {
         let mut scene = scene::open();
         scene.plan(plan(include_str!(
-            "../../../../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v27.json"
+            "../../../../../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v28.json"
         )));
         let data = json!({"execution_id":"run-approval","value":value});
         scene.record("packet", "workflow_output", "run-approval", &data);

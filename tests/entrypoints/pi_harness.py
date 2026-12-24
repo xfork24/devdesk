@@ -359,7 +359,7 @@ def bound_external_tool(c, server, reports, project, role, model, runtime):
     included, unbound = tool("pi_fixture_external"), tool("pi_fixture_unbound")
     binding = command(c, "integration.binding.create", {
         "name": "Pi fixture account", "scope": scope, "data": {
-            "integration_ref": source, "harness_ref": harness, "sandbox_ref": "builtin-sandbox-docker:2",
+            "integration_ref": source, "harness_ref": harness, "sandbox_ref": "builtin-sandbox-docker:4",
             "allow_private_network": True, "allowed_origins": [origin], "allowed_tools": [included],
             "timeout_ms": 15000, "max_result_bytes": 1048576,
         },

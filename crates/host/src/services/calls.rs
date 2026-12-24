@@ -149,7 +149,7 @@ pub(super) fn limits(r: &Value, e: &Value, target: &Value) -> Result<(u64, Optio
         .map(|v| v.as_u64().ok_or_else(invalid))
         .transpose()?
         .or(limit);
-    require(
+    runner::allowed(
         chain.len() < 8
             && !chain.contains(&target["project_id"])
             && budget > 0
@@ -168,17 +168,15 @@ fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
     let signature = hash(e);
     if let Some(old) = edges(r).filter(|c| c["call_key"] == key).last() {
         if old["call_revision"] == rev {
-            if old["signature"] != signature {
-                return Err(err("idempotency_conflict", "同一调用修订的输入不一致"));
-            }
+            runner::allowed(old["signature"] == signature, "同一调用修订的输入不一致")?;
             return authorize(tx, w, r, old);
         }
-        require(
+        runner::allowed(
             rev == old["call_revision"].as_u64().unwrap() + 1 && terminal(&child(tx, r, old)?),
             "须在上一修订结束后递增",
         )?;
     } else {
-        require(rev == 1, "调用须从第一版开始")?;
+        runner::allowed(rev == 1, "调用须从第一版开始")?;
     }
     let (budget, deadline) = limits(r, e, target)?;
     let remaining = r["remaining_budget"].as_u64().ok_or_else(denied)?;

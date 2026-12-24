@@ -319,6 +319,13 @@ fn business_archive(name: &str) -> Vec<u8> {
         {"id":"daily","title":"日报","services":[{"id":ids[0],"version":1},{"id":ids[1],"version":1}]},
         {"id":"audit","title":"审计","services":[{"id":ids[2],"version":1}]}
     ]);
+    manifest["entity_types"] = json!("configurations/entity-types/note.json");
+    manifest["requires"]["rpc"] = json!(["domain.entity.put"]);
+    let note = json!({"name":"记录","schema":{"type":"object"},"relations":{},"workflows":{}});
+    files.insert(
+        "configurations/entity-types/note.json".into(),
+        serde_json::to_vec(&json!({format!("{name}.note:1"):note})).unwrap(),
+    );
     files.insert(
         "manifest.json".into(),
         serde_json::to_vec(&manifest).unwrap(),
@@ -333,7 +340,7 @@ fn business_archive(name: &str) -> Vec<u8> {
     writer.finish().unwrap().into_inner()
 }
 
-fn install(w: &Workspace, name: &str) -> Result<String> {
+pub(super) fn install(w: &Workspace, name: &str) -> Result<String> {
     let packages = w.domain_packages()?;
     let installed = packages.install(&business_archive(name))?;
     let epoch = packages.activate(

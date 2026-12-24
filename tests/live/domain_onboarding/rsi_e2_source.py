@@ -10,7 +10,7 @@ from rsi_host import TRIALS
 
 SUGGESTION = "识别编号时先查前导零"
 ROLE = "domain-onboarding.role.analyst:1"
-ANALYST = "domain-onboarding.agent.role.analyst.dsh:1"
+ANALYST = "domain-onboarding.agent.role.analyst.dsh:4"
 MODEL = "builtin-model-glm-5-3-flash:1"
 DSH = "builtin-harness-dsh-multi-provider:3"
 CODEX = "builtin-harness-codex-managed:2"

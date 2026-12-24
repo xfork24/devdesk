@@ -612,7 +612,7 @@ try {
   // Only the current entity workflows and their private tool are hidden.
   // Earlier revisions still reference the shared deliveries and specification.
   const automation = new Set([
-    "software-development.project-test-preflight:2",
+    "software-development.project-test-preflight:3",
     "software-development.project-test-preflight:3",
     "software-development.repository-preflight:2",
     "software-development.detect-test-entry:2",

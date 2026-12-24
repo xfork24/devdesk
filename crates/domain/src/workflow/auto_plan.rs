@@ -787,7 +787,7 @@ mod tests {
         inputs.insert(
             "feature".into(),
             PortDefinition {
-                delivery_ref: "software-development.delivery-feature-request:2".into(),
+                delivery_ref: "software-development.delivery-feature-request:3".into(),
                 required: true,
                 content_checks: false,
                 provided_by: None,

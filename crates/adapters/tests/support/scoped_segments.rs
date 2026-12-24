@@ -49,7 +49,7 @@ fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
         let role = "software-development.role-team-manager:2";
         doc["orchestrator_role_ref"] = json!(role);
         payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"Obtain all four reviewed receipts",
-           "orchestrator_role_ref":role,"role_agent_bindings":{role:"software-development.agent-gpt-6-2-sol-team-manager:13"}});
+           "orchestrator_role_ref":role,"role_agent_bindings":{role:"software-development.agent-gpt-6-2-sol-team-manager:28"}});
         // Dynamic compose: every node is an explicit Agent task and the join is the final delivery.
         let nodes=doc["steps"].as_array().unwrap().iter().map(|step|{
             let dependencies=step.get("dependencies").cloned().unwrap_or(json!([]));

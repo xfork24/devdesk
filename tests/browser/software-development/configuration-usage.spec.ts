@@ -590,7 +590,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ).toBeVisible();
   await internal.getByRole("button", { name: /Run Independent Tests/ }).click();
   await expect(detail.locator("code").first()).toHaveText("tests.run");
-  await expect(detail).toContainText("builtin-sandbox-docker:2");
+  await expect(detail).toContainText("builtin-sandbox-docker:4");
   const testUsage = detail.getByLabel("被引用情况");
   const taskDevelopmentUsage = testUsage.locator(":scope > ul > li").filter({
     has: page.getByRole("link", { name: "Task Development", exact: true }),

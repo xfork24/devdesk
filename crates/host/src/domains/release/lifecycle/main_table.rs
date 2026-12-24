@@ -104,7 +104,12 @@ mod tests {
         let asks = |steps: &[StepDefinition]| definition_check::selected(steps, "result-table");
         let current = steps(shipped!("workflow/onboarding-v19.json"));
         assert!(asks(&current));
-        assert!(!asks(&steps(shipped!("workflow/onboarding-v18.json"))));
+        // A plan frozen before the table was asked for lacks only this word.
+        let mut earlier = current.clone();
+        for tag in earlier.iter_mut().flat_map(|step| &mut step.tags) {
+            *tag = tag.replace(",result-table", "");
+        }
+        assert!(!asks(&earlier));
         for (step, delivery) in [
             (
                 "outline",

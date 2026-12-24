@@ -9,10 +9,10 @@ import { openAgentRoles } from "../support/workbench-nav";
 useMockCodexCatalog();
 
 const architect = {
-  agent: "software-development.agent-glm-architect:14",
+  agent: "software-development.agent-glm-architect:15",
   agentName: "Software Architect · DSH · GLM 5.3",
   role: "software-development.role-architect:2",
-  capability: "software-development.capability-architect-glm-dsh:12",
+  capability: "software-development.capability-architect-glm-dsh:13",
   capabilityName: "Software Design Capability · DSH · GLM 5.3",
 };
 
@@ -618,7 +618,7 @@ test("MCP 与 HTTP 的接入源、绑定和动作共用排序与首项选择", a
       data: {
         integration_ref: source.id,
         harness_ref: "builtin-harness-codex-managed:2",
-        sandbox_ref: "builtin-sandbox-docker:2",
+        sandbox_ref: "builtin-sandbox-docker:4",
         auth: { kind: "none" },
         allowed_origins: ["https://example.test"],
         allowed_tools: [],

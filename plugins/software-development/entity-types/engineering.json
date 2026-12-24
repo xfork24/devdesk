@@ -21,10 +21,6 @@
       }
     },
     "workflows": {
-      "software-development.project-test-preflight:2": {
-        "input": "repository",
-        "outputs": {}
-      },
       "software-development.project-test-preflight:3": {
         "input": "repository",
         "outputs": {}
@@ -456,18 +452,6 @@
       "x-devdesk-material-list": "materials"
     },
     "workflows": {
-      "software-development.workflow-feature-development:25": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-feature-development:26": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-feature-development:27": {
-        "input": "feature",
-        "outputs": {}
-      },
       "software-development.workflow-feature-development:28": {
         "input": "feature",
         "outputs": {}
@@ -606,14 +590,6 @@
       }
     },
     "workflows": {
-      "software-development.workflow-task-development:21": {
-        "input": "item",
-        "outputs": {}
-      },
-      "software-development.workflow-task-development:22": {
-        "input": "item",
-        "outputs": {}
-      },
       "software-development.workflow-task-development:23": {
         "input": "item",
         "outputs": {}

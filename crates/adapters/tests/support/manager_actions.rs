@@ -229,7 +229,7 @@ pub(super) fn managed(
         path,
         script,
         graph,
-        "software-development.agent-gpt-6-2-sol-team-manager:13",
+        "software-development.agent-gpt-6-2-sol-team-manager:28",
     )
 }
 /// The same run under another revision of the manager, for the tools only that one holds.

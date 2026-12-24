@@ -748,7 +748,7 @@ def repair_format(client, proof, snapshot, out, retry_turn=None):
         )
     if step["step"] == "definition":
         reminder += (
-            "按 domain-onboarding.onboarding_definition:2 自检，顶层 summary 和 outputs.result.summary 都必填，不能相互替代。"
+            "按 domain-onboarding.onboarding_definition:7 自检，顶层 summary 和 outputs.result.summary 都必填，不能相互替代。"
             "outputs.result 应覆盖 summary、acceptance、blueprint、capabilities、changes、complete、contract、coverage、deliveries、delivery_route、model_revision、objects、open、resolutions、roles、verification、workflows，新建不写 extension。"
             "必须原样保留输入 draft 的 blueprint、contract（含 exceptions 和 facts）、verification（含 cases）、changes、model_revision、delivery_route 以及已有 extension。"
             "复核缺口只按实际问答和来源在 resolutions 与 coverage 中逐项处理，若需改变评审稿，交回原流程重审。保持审批要求，检查全部 JSON 闭合。"
