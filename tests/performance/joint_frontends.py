@@ -41,8 +41,12 @@ def stats(values):
 
 
 def renew_at(total):
-    """Remaining steps at which a chain's replacement starts: the two overlap until it ends."""
-    return max(3, total // 32)
+    """Remaining steps at which a chain's replacement starts: the two overlap until it ends.
+
+    Four, not fewer: an idle Host finishes a step in about 0.2 s, and the last three
+    of twenty can be over before the replacement is selected.
+    """
+    return max(4, total // 32)
 
 
 def dispatch_latency(project_databases, start_ms, end_ms):
@@ -446,7 +450,7 @@ def run(args):
             # workflows it started and left undriven. This never controls a native
             # PM or writes fabricated terminal facts.
             queued=list(fixture.get('queued_roots',[]))
-            while not renew_stop.wait(.5):
+            while not renew_stop.wait(.2):
                 try:
                     for slot, root in enumerate(fixture['roots'].copy()):
                         value=rpc('query.workflow_progress',root,'renew_observe')

@@ -62,7 +62,7 @@ python3 tests/performance/trace_report.py target/perf/trace
 | --- | --- | --- |
 | 服务调用 | `domain_service_calls.py` | 领域服务上线路径、并发与突发调用、读接口随历史量变化、重启 |
 | 交接 | `workflow_handoffs.py` | 本地持久依赖交接 |
-| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，剩余步数不超过 `max(3, 总步数 // 32)` 时从夹具里已启动未驱动的工作流补一条，保持约四条链在跑） |
+| 混合负载 | `joint_frontends.py` | 1× 和 10× 历史下的 HTTP/SSE 读写（256 步工作流），以及 10× 历史下的 20 步工作流（`--steps 20 --renew`：短链很快跑完，剩余步数不超过 `max(4, 总步数 // 32)` 时从夹具里已启动未驱动的工作流补一条，保持约四条链在跑） |
 | 页面 | `workbench_fixture.py --browser`（调用 `workbench-navigation.mjs`） | 左侧入口、顶部标签、项目切换、冷启动、角色经验筛选与展开快照、打开 Agent 讨论、切换执行轮次、项目级材料深链 |
 | 组件 | `crates/adapters/tests/workflow_performance.rs` | 调度评估 |
 | 存储扩展 | `crates/adapters/tests/workflow_storage_scaling.rs` | 步骤数、实例数、尝试次数放大后的读写 |
