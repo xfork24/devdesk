@@ -17,6 +17,11 @@ if (!data?.textContent || !element) throw new Error("领域页面缺少启动信
 const { token, entry, exportName } = JSON.parse(data.textContent) as Boot;
 const root = createRoot(element);
 
+// The module needs nothing from the shell's start message, so it loads beside the
+// handshake instead of after it.
+const loading = import(/* @vite-ignore */ entry);
+loading.catch(() => {}); // Reported to the shell once it has started the page.
+
 class SandboxBoundary extends Component<
   { children: ReactNode; port: MessagePort },
   { failed: boolean }
@@ -69,7 +74,7 @@ function start(event: MessageEvent) {
     );
   }
 
-  void import(/* @vite-ignore */ entry)
+  void loading
     .then((module) => {
       const Page: unknown = module[exportName];
       if (typeof Page !== "function") throw new Error("领域页面入口无效");

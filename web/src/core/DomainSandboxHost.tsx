@@ -543,7 +543,10 @@ export function DomainSandboxHost({
                   );
                 return;
               }
-              delete value.configuration_version;
+              // Every workspace read already carries this version. On ready it
+              // lets the page see that its read is still current.
+              if (value.kind !== "stream.ready")
+                delete value.configuration_version;
               report("message", JSON.stringify(value), event.lastEventId);
             };
             source.addEventListener("stream-deferred", () => {

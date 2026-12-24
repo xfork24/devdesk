@@ -1341,30 +1341,39 @@ function App({
         /* Older or interrupted event payloads still trigger a refresh. */
         refreshForChange = true;
       }
-      if (!timer)
-        timer = setTimeout(() => {
-          timer = undefined;
-          const cursor = workspaceEventCursor.current;
-          const coversReady =
-            readyCursor !== undefined &&
-            cursor !== undefined &&
-            cursor >= readyCursor &&
-            (!configurationVersion.current ||
-              readyConfiguration === configurationVersion.current);
-          const refresh = refreshForChange || !coversReady;
-          readyCursor = undefined;
-          readyConfiguration = "";
-          refreshForChange = false;
-          if (branchFactsChanged) {
-            branchFactsChanged = false;
-            setBranchQueueRevision((revision) => revision + 1);
-          }
-          if (directoryChanged) {
-            directoryChanged = false;
-            setDirectoryRevision((revision) => revision + 1);
-          }
-          if (refresh) refreshWorkspace.current();
-        }, 180);
+      if (!timer) timer = setTimeout(applyEvents, 180);
+    };
+    const applyEvents = () => {
+      timer = undefined;
+      if (branchFactsChanged) {
+        branchFactsChanged = false;
+        setBranchQueueRevision((revision) => revision + 1);
+      }
+      if (directoryChanged) {
+        directoryChanged = false;
+        setDirectoryRevision((revision) => revision + 1);
+      }
+      // Only a finished read can show that it already covers the ready event.
+      if (
+        !refreshForChange &&
+        readyCursor !== undefined &&
+        workspaceLoads.current
+      ) {
+        timer = setTimeout(applyEvents, 180);
+        return;
+      }
+      const cursor = workspaceEventCursor.current;
+      const coversReady =
+        readyCursor !== undefined &&
+        cursor !== undefined &&
+        cursor >= readyCursor &&
+        (!configurationVersion.current ||
+          readyConfiguration === configurationVersion.current);
+      const refresh = refreshForChange || !coversReady;
+      readyCursor = undefined;
+      readyConfiguration = "";
+      refreshForChange = false;
+      if (refresh) refreshWorkspace.current();
     };
     stream.onerror = () => {
       if (!kernelStopped.current) setConnection("连接中断 · 自动重连");

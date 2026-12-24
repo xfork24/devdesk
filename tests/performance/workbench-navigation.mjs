@@ -5,6 +5,8 @@
 // `locator.waitFor` retries after 0, 20, 50, 100, 100 and then every 500 ms, so visibility
 // is polled here instead. `legacy_first` / `legacy_loaded` keep the waitFor timing only
 // to compare with the 2026-12-07 numbers, which were taken that way.
+// Cold samples also carry `timeline`: when each request of the load started and ended,
+// in ms after the navigation began, so the critical path can be read from the order.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
@@ -140,6 +142,99 @@ async function unloaded(page, trace) {
   return null;
 }
 
+/**
+ * Records the requests of one cold load. The returned function turns them into the
+ * moments of that load, in ms after `origin` (epoch ms). A request a domain page makes
+ * is the shell's fetch on its behalf, so it carries `domain_bridge`.
+ */
+async function recordTimeline(page) {
+  // Inside a domain page's sandbox: when the shell's start message arrived.
+  await page.addInitScript(() => {
+    if (window === window.top) return;
+    window.addEventListener("message", (event) => {
+      if (event.data?.type === "devdesk-domain-init")
+        window.__sandboxStart = performance.timeOrigin + performance.now();
+    });
+  });
+  const requests = [];
+  page.on("request", (request) => requests.push({ request, done: false }));
+  page.on("requestfinished", (request) => {
+    const entry = requests.find((item) => item.request === request);
+    if (entry) entry.done = true;
+  });
+  const executedAt = (frame) =>
+    frame.evaluate(() => {
+      const [navigation] = performance.getEntriesByType("navigation");
+      return {
+        executed: performance.timeOrigin + navigation.domContentLoadedEventEnd,
+        started: window.__sandboxStart ?? null,
+      };
+    });
+  return async (origin, visible) => {
+    const shell = await executedAt(page.mainFrame());
+    const frame = page
+      .frames()
+      .find((item) => item.url().includes("/domain-sandbox/"));
+    const sandbox = frame ? await executedAt(frame) : null;
+    const round = (value) => Math.round(value * 10) / 10;
+    const since = (value) => (value ? round(value - origin) : null);
+    const rows = requests.map(({ request, done }) => {
+      const url = new URL(request.url());
+      const body = url.pathname === "/rpc" ? request.postDataJSON() : null;
+      const timing = request.timing();
+      // A worker's request carries no start time.
+      const start =
+        timing.startTime > 0 ? round(timing.startTime - origin) : null;
+      return {
+        path: url.pathname.replace(/[0-9a-f]{32,}/g, "*"),
+        ...(body ? { method: body.method } : {}),
+        ...(body?.params?.operation
+          ? { operation: body.params.operation }
+          : {}),
+        ...(body?.domain_bridge ? { bridged: true } : {}),
+        start,
+        end:
+          start !== null && done && timing.responseEnd >= 0
+            ? round(start + timing.responseEnd)
+            : null,
+      };
+    });
+    rows.sort((a, b) => a.start - b.start);
+    const assets = rows.filter((row) =>
+      row.path.startsWith("/sandbox-assets/"),
+    );
+    const module = assets.find(
+      (row) => row.path.includes("/domain/") && row.path.endsWith(".mjs"),
+    );
+    const last = (values) =>
+      values.some((value) => value !== null)
+        ? Math.max(...values.filter((value) => value !== null))
+        : null;
+    const business = rows.find((row) => row.bridged);
+    return {
+      navigation_start: 0,
+      core_script_executed: since(shell.executed),
+      sandbox_script_executed: since(sandbox?.executed),
+      sandbox_start_message: since(sandbox?.started),
+      domain_module_start: module?.start ?? null,
+      domain_module_end: module?.end ?? null,
+      // The entry module only re-exports; its code is in the chunks it imports.
+      module_graph_end: last(
+        assets.filter((row) => row.path.endsWith(".mjs")).map((row) => row.end),
+      ),
+      style_ready: last(
+        assets.filter((row) => row.path.endsWith(".css")).map((row) => row.end),
+      ),
+      first_business_rpc: business?.start ?? null,
+      last_rpc_end: last(
+        rows.filter((row) => row.path === "/rpc").map((row) => row.end),
+      ),
+      target_visible: round(visible),
+      requests: rows,
+    };
+  };
+}
+
 async function newPage() {
   const context = await browser.newContext({ viewport });
   const session = await context.request.post(origin + "/session", {
@@ -209,6 +304,7 @@ async function timed(
   ready,
   expected,
 ) {
+  const timeline = cohort === "cold" ? await recordTimeline(page) : null;
   const started = now();
   const trace = newTrace(expected);
   traces.set(page, trace);
@@ -216,6 +312,7 @@ async function timed(
     loaded = null,
     legacyFirst = null,
     legacyLoaded = null,
+    visible = null,
     error = null;
   try {
     await action();
@@ -225,6 +322,7 @@ async function timed(
       .then(() => now() - started);
     legacy.catch(() => {});
     await appear(ready());
+    visible = now() - started;
     await painted(page);
     first = now() - started;
     if (await settle(page, trace)) {
@@ -243,6 +341,10 @@ async function timed(
       .slice(0, 200);
   }
   traces.delete(page);
+  const moments =
+    timeline && visible !== null
+      ? await timeline(performance.timeOrigin + started, visible)
+      : null;
   const row = {
     cohort,
     group,
@@ -255,6 +357,7 @@ async function timed(
     legacy_loaded_ms: legacyLoaded,
     rpc: trace.rpc,
     error,
+    ...(moments ? { timeline: moments } : {}),
   };
   rows.push(row);
   appendFileSync(output + "/samples.jsonl", JSON.stringify(row) + "\n");
