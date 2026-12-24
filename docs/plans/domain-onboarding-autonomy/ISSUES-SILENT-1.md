@@ -139,6 +139,10 @@
 | N20 | 代码评审驳回后，平台给主管的现成动作指向“封存工作区”这个工具步骤（流程定义的返工入口就是它）。代码没人改，封存又因源版本已推进而失败，被记成“结果未知”，核对也得不出结论。主管只能反复重试，然后停下 | 阻断，已修 `1ab19dca`：返工默认退给最近的岗位或子流程，工具步骤作为目标会被拒绝并写明该退给谁。封存在写入前就被拒时记为未生效，核对也给同样结论。`a_rejected_review_goes_back_to_the_author_and_not_to_the_tool_that_sealed_the_work`、`a_checkpoint_of_an_older_source_is_refused_as_not_applied` |
 | N21 | 处理器发起确认时没带 `schema`，平台按内部错误拒绝。本地检查没有这条规则，26 项自测全过。候选核验报告只写“服务步骤未完成”，评审据此猜错了原因 | 一次不必要的误导，已修 `a8424698`：省略时取契约里同一角色的 `answer_schema`，缺什么写明什么，SDK 本地检查用同一条规则。候选核验写出真实原因，留验仍不透露。`a_question_without_its_schema_takes_the_declared_one_or_says_what_is_missing`、`a_trial_tells_the_cause_a_caller_is_not_told` |
 | N22 | 验收记录器把回复里引用的旧失败算成新的拒绝 | 只影响统计，已修：`test_a_refusal_keeps_its_code_and_never_the_arguments` |
+| N23 | 契约用 `ui.interaction.cells` 把待确认格命名为 `cells`，而处理器习惯把全部格放在 `cells`、待确认格放在 `keys`。页面因此没有一个可改的格，候选核验只报“可修改的格与待确认的格数量不同”，看不出该改哪里 | 评审驳回一次，已修。平台兼容这种写法：`cells` 里没有一项带 `key` 而 `keys` 存在时，待确认格就是 `keys`，页面、页面核对、质量统计、平台和本地检查用同一条规则。两处都不成立时，在发起确认时就指出是哪一项。`test_all_cells_under_the_named_list_leave_the_doubts_in_keys`、`the_cells_to_confirm_are_the_list_the_contract_names` |
+| N24 | 排空更新时，正在运行的一轮在等平台调用返回，而排空停掉了处理平台调用的循环，两边互等。实测停了 9 分钟，取消排空后立刻恢复 | 阻断更新，已修：排空期间继续处理运行中那一轮正在等待的调用。`drain.rs` 与 `scheduler.rs` 有用例 |
+| N25 | 返工预览只返回一个指纹，提交却还要三个版本号。主管照预览提交，连续两次被拒为“版本已变化” | 每次返工多两次拒绝，已修：预览直接返回可以照抄的提交调用 `next` |
+| N26 | 主管等待事件的工具声明最长 3600 秒，平台预算只许 1800 秒，按声明填就被拒 | 每个主管一次拒绝，已修：超过预算的按预算计。`a_wait_longer_than_the_budget_ends_with_the_budget` |
 
 ## 证据还缺什么
 
