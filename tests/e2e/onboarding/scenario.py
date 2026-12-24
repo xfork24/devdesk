@@ -27,7 +27,8 @@ class Run:
     request_id: str = ""
     submitted_ms: int = 0
     planned_restarts: int = 0
-    harness: str = ""
+    harness: str = ""  # empty: the factory bindings
+    model: str = ""
     dataset: str = ""  # a data folder outside the run, e.g. ./data
 
     @property

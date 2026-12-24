@@ -10,16 +10,21 @@
 
 | 顺序 | 命令 | 作用 |
 |---:|---|---|
-| 1 | `acceptance.py prepare RUN --repository OWNER/NAME --actor-id ID` | 随机生成样例和留验答案，用本机引擎试读，读不全就换一组。仓库必须还不存在 |
+| 1 | `acceptance.py prepare RUN` | 随机生成样例和留验答案，用本机引擎试读，读不全就换一组。并选定仓库、模型和数据目录 |
 | 2 | `acceptance.py host RUN` | 在当前终端启动这一轮自己的 Host，端口默认 4392 |
 | 3 | `acceptance.py setup RUN` | 建项目、保存出厂配置、登记执行镜像、授权内部服务。可以重复执行 |
 | 4 | `acceptance.py submit RUN` | 提交申请，并列出平台预检缺什么。**从这里开始消耗模型额度** |
 | 5 | `acceptance.py watch RUN` | 只读记录，直到申请结束。中断后可以重新执行 |
 | 6 | `acceptance.py verdict RUN` | 输出判定和与基线的对比。只有没有任何一条“不满足”时退出码为 0 |
 
-`--harness pi` 让所有岗位都用同一个执行环境。工具从领域包里挑模型、技能、规范和工具都与出厂智能体相同的版本，缺一个就报错。省略时用出厂绑定。
+`prepare` 的选项都有默认值：
 
-`--data ./data` 把数据放在指定目录，它必须还不存在。省略时放在 `data-acceptance/RUN/data`。
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `--harness`、`--model` | `pi`、`glm-5-3-flash` | 所有岗位都用这一组。工具从领域包里挑技能、规范和工具都与出厂智能体相同的版本，缺一个就报错。两个都写 `factory` 时用出厂绑定 |
+| `--repository` | `equipment-inspectionN` | N 是没用过的下一个编号，所有者取自本仓库的 `origin`。用过的名字记在 `~/.devdesk-e2e/repositories.json`。仓库必须还不存在 |
+| `--actor-id` | 按所有者查询 | 发布账号在 GitHub 上的数字编号 |
+| `--data` | `data-acceptance/RUN/data` | 数据目录，必须还不存在，例如 `./data` |
 
 每次启动 Host 时，工具把 `sdk`、`schemas`、`kernel` 和 `web` 复制到这一轮的 `toolchain/`，智能体和试装只读这份副本。运行期间修改检出不影响这一轮，改动在下次启动 Host 时才生效。
 
@@ -52,4 +57,4 @@ Host 停止后，`acceptance.py save RUN 名称` 保存整份数据，`acceptanc
 
 ## 增加用例
 
-在 `cases/` 下新建目录，放三个文件：`case.json`（项目名、文件、提交字段）、`request.md`（用 `{{样例.字段}}` 引用取值）、`samples.py`（提供 `FIELDS`、`sheets`、`expectations`、`draw`）。业务规则只写在 `request.md`。新用例的业务名词要登记到 `tests/fixtures/acceptance-sample-terms.json`，防止写进通用技能。
+在 `cases/` 下新建目录，放三个文件：`case.json`（项目名、仓库名、文件、提交字段）、`request.md`（用 `{{样例.字段}}` 引用取值）、`samples.py`（提供 `FIELDS`、`sheets`、`expectations`、`draw`）。业务规则只写在 `request.md`。新用例的业务名词要登记到 `tests/fixtures/acceptance-sample-terms.json`，防止写进通用技能。

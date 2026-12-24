@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 import acceptance  # noqa: E402
 import host  # noqa: E402
 import operate  # noqa: E402
+import publisher  # noqa: E402
 import record  # noqa: E402
 import relocate  # noqa: E402
 import scenario  # noqa: E402
@@ -35,7 +36,27 @@ def states(recording, **options):
     return {key: item["state"] for key, item in verdict.judge(recording, **options)["standards"].items()}
 
 
-class Cases(unittest.TestCase):
+def drawn(case, seed, target):
+    """Samples without drawing them."""
+    target.mkdir(parents=True, exist_ok=True)
+    return scenario.settings(case)["files"], ""
+
+
+class Isolated(unittest.TestCase):
+    """Runs and the ledger of used repositories live in a folder of the test."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve()
+        for patched in (patch.object(scenario, "RUNS", self.folder / "runs"), patch.object(acceptance, "RUNS", self.folder / "runs"),
+                        patch.object(publisher, "LEDGER", self.folder / "keys/repositories.json"),
+                        patch.object(scenario, "materials", side_effect=drawn)):
+            patched.start()
+            self.addCleanup(patched.stop)
+
+
+class Cases(Isolated):
     def test_every_case_states_what_its_own_samples_read(self):
         for case in CASES:
             module = scenario.samples_module(case)
@@ -90,35 +111,55 @@ class Cases(unittest.TestCase):
             self.assertEqual(operate.bindings(name, shipped), shipped, side)
         self.assertEqual(operate.harnesses("pi"), ["pi"])
 
+    def test_another_model_keeps_the_duties_of_every_role(self):
+        for name in operate.DOMAINS.values():
+            shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]
+            records = operate.defaults.catalog(name)
+            for role, agent in operate.bindings(name, shipped, "pi", "glm-5-3-flash").items():
+                if agent in records:
+                    self.assertTrue(records[records[agent]["capability_ref"]]["model_ref"].startswith("builtin-model-glm-5-3-flash:"), role)
+            with self.assertRaisesRegex(SystemExit, "no-such-model"):
+                operate.bindings(name, shipped, "pi", "no-such-model")
+
     def test_prepare_starts_nothing(self):
-        with tempfile.TemporaryDirectory() as home, patch.object(scenario, "RUNS", Path(home)), \
-                patch("urllib.request.build_opener", side_effect=AssertionError("contacted a Host")), \
-                patch.object(scenario, "materials", return_value=(scenario.settings(CASES[0])["files"], "")) as drawn:
-            drawn.side_effect = lambda case, seed, target: (target.mkdir(parents=True, exist_ok=True), (scenario.settings(case)["files"], ""))[1]
-            with patch.object(acceptance.legibility, "misread", side_effect=[["a/x"], []]):
-                self.assertEqual(acceptance.main(["prepare", "one", "--repository", "o/r", "--actor-id", "5", "--port", "1"]), 0)
-            self.assertEqual(drawn.call_count, 2, "a set the engine cannot read is replaced")
+        with patch("urllib.request.build_opener", side_effect=AssertionError("contacted a Host")), \
+                patch.object(acceptance.legibility, "misread", side_effect=[["a/x"], []]):
+            line = ["prepare", "one", "--repository", "o/r", "--actor-id", "5", "--port", "1"]
+            self.assertEqual(acceptance.main(line), 0)
+            self.assertEqual(scenario.materials.call_count, 2, "a set the engine cannot read is replaced")
             self.assertEqual(scenario.load("one").approval_mode, "silent")
-            self.assertRaises(SystemExit, acceptance.main, ["prepare", "one", "--repository", "o/r", "--actor-id", "5"])
+            self.assertRaises(SystemExit, acceptance.main, line)
+
+    def test_a_run_needs_only_its_name(self):
+        with patch.object(publisher, "owner", return_value="me"), patch.object(publisher, "account_id", return_value=5):
+            for name in ("one", "two"):
+                acceptance.main(["prepare", name, "--skip-ocr-check"])
+            acceptance.main(["prepare", "three", "--skip-ocr-check", "--harness", "factory", "--model", "factory"])
+            self.assertRaises(SystemExit, acceptance.main, ["prepare", "four", "--skip-ocr-check", "--harness", "factory"])
+        one, two, three = map(scenario.load, ("one", "two", "three"))
+        self.assertEqual((one.harness, one.model, one.repository, one.actor_id), ("pi", "glm-5-3-flash", "me/equipment-inspection1", 5))
+        self.assertEqual(one.data, self.folder / "runs/one/data")
+        self.assertEqual(two.repository, "me/equipment-inspection2")
+        self.assertEqual((three.harness, three.model), ("", ""))
+
+    def test_a_repository_name_is_never_used_twice_even_when_its_run_is_gone(self):
+        for name in ("me/thing", "me/thing-2", "me/thing7", "me/thing-else", "you/thing9"):
+            publisher.reserve(name)
+        self.assertEqual(publisher.next_repository("thing", "me"), "me/thing8")
 
     def test_a_run_may_use_a_data_folder_of_its_own_choice_that_does_not_exist_yet(self):
-        def drawn(case, seed, target):
-            target.mkdir(parents=True, exist_ok=True)
-            return scenario.settings(case)["files"], ""
-        with tempfile.TemporaryDirectory() as folder, patch.object(scenario, "RUNS", Path(folder, "runs")), \
-                patch.object(acceptance, "RUNS", Path(folder, "runs")), patch.object(scenario, "materials", side_effect=drawn):
-            data = Path(folder, "data").resolve()
-            line = ["--repository", "o/r", "--actor-id", "5", "--skip-ocr-check", "--data", str(data)]
-            self.assertEqual(acceptance.main(["prepare", "one", *line]), 0)
-            self.assertEqual(scenario.load("one").data, data)
-            data.mkdir()
-            Path(data, "kept").write_text("x")
-            self.assertRaises(SystemExit, acceptance.main, ["prepare", "two", *line])
-            with patch.object(host, "listener", return_value=None), patch.object(acceptance.relocate, "relocate"):
-                acceptance.main(["save", "one", "point"])
-                acceptance.main(["restore", "point", "three"])
-            self.assertEqual(Path(scenario.load("three").data, "kept").read_text(), "x")
-            self.assertNotEqual(scenario.load("three").data, data)
+        data = self.folder / "data"
+        line = ["--repository", "o/r", "--actor-id", "5", "--skip-ocr-check", "--data", str(data)]
+        self.assertEqual(acceptance.main(["prepare", "one", *line]), 0)
+        self.assertEqual(scenario.load("one").data, data)
+        data.mkdir()
+        Path(data, "kept").write_text("x")
+        self.assertRaises(SystemExit, acceptance.main, ["prepare", "two", *line])
+        with patch.object(host, "listener", return_value=None), patch.object(acceptance.relocate, "relocate"):
+            acceptance.main(["save", "one", "point"])
+            acceptance.main(["restore", "point", "three"])
+        self.assertEqual(Path(scenario.load("three").data, "kept").read_text(), "x")
+        self.assertNotEqual(scenario.load("three").data, data)
 
     def test_edits_to_the_checkout_reach_a_run_at_the_next_start_only(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(scenario, "RUNS", Path(folder, "runs")):
