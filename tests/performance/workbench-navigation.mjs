@@ -98,8 +98,9 @@ function track(page) {
     owner.lastActivity = now();
   };
   page.on("requestfinished", (request) => {
-    const owner = open.get(request);
-    if (owner) owner.checks.push(rpcFailure(request));
+    // Its body is read once the page has settled: reading it during the load holds back
+    // the frames the page opens next, by about 160 ms on a cold domain page.
+    open.get(request)?.finished.push(request);
     done(request);
   });
   page.on("requestfailed", (request) => {
@@ -132,7 +133,9 @@ async function rpcFailure(request) {
 
 /** Why a settled page does not count as loaded, or null. */
 async function unloaded(page, trace) {
-  const failure = (await Promise.all(trace.checks)).find(Boolean);
+  const failure = (
+    await Promise.all([...trace.checks, ...trace.finished.map(rpcFailure)])
+  ).find(Boolean);
   if (failure) return failure;
   if (trace.expected && !trace.projects.has(trace.expected))
     return "the target project was never read";
@@ -287,6 +290,7 @@ const newTrace = (expected) => ({
   pending: 0,
   rpc: 0,
   checks: [],
+  finished: [],
   projects: new Set(),
   expected,
   lastActivity: now(),
