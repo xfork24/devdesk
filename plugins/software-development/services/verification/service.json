@@ -2,6 +2,7 @@
   "id": "software-development.verification",
   "version": 1,
   "title": "独立技术验证",
+  "description": "独立复验一次原型试验：核对原型摘要和问题修订，重新计算实际值，并用另一份参考实现对照。",
   "internal": true,
   "handler": "software-development.verification",
   "modes": [

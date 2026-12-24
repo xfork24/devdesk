@@ -2,6 +2,7 @@
   "id": "software-development.package-delivery",
   "version": 1,
   "title": "领域包研发",
+  "description": "承接已签署的新建或增设业务，按验收标准研发领域包，合入并核验来源后交回候选版本。",
   "internal": true,
   "handler": "software-development.package-delivery",
   "modes": [

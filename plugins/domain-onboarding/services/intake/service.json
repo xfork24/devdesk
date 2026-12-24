@@ -2,6 +2,20 @@
   "id": "domain-onboarding.intake",
   "version": 1,
   "title": "领域接入与需求确认",
+  "description": "只办理领域接入的前半段：核对范围，组织访谈和业务定义，到需求确认（H1）签署为止。\n\n交付一份已签署的业务定义文件，不包含研发和上线。需要一路办到上线时，请用「领域接入与交接」。",
+  "examples": [
+    {
+      "title": "新领域的需求定义",
+      "input": {
+        "title": "来件登记",
+        "request": "前台收到的来件需要登记寄件人、收件人和到达时间，每天下班前导出当日清单。",
+        "frontend": "workbench",
+        "delivery_modes": [
+          "none"
+        ]
+      }
+    }
+  ],
   "handler": "domain-onboarding.intake",
   "modes": [
     "interactive"
@@ -15,23 +29,28 @@
     ],
     "properties": {
       "title": {
+        "description": "申请名称",
         "type": "string",
         "pattern": "\\S",
         "maxLength": 200
       },
       "request": {
+        "description": "业务要求原文：输入从哪里来，要产出什么，怎样算做对",
         "type": "string",
         "pattern": "\\S"
       },
       "target_digest": {
+        "description": "扩展已启用的领域包时填写它的摘要，与 business 一起提交",
         "type": "string",
         "pattern": "^[a-f0-9]{64}$"
       },
       "business": {
+        "description": "待增加的业务标识，与 target_digest 一起提交",
         "type": "string",
         "pattern": "^[a-z][a-z0-9-]{0,63}$"
       },
       "frontend": {
+        "description": "服务的使用方式：external 外部应用调用，internal 内部验证，workbench 平台通用工作台，headless 仅服务 API",
         "enum": [
           "external",
           "internal",
@@ -40,6 +59,7 @@
         ]
       },
       "delivery_modes": {
+        "description": "计划支持的交付方式：none 直接交付，interactive 中途与申请人确认后交付",
         "type": "array",
         "minItems": 1,
         "items": {
@@ -542,6 +562,57 @@
           "target_digest"
         ]
       }
+    }
+  },
+  "ui": {
+    "fields": {
+      "title": {
+        "label": "申请名称",
+        "order": 1
+      },
+      "request": {
+        "label": "业务要求",
+        "order": 2,
+        "widget": "textarea"
+      },
+      "frontend": {
+        "label": "使用方式",
+        "order": 3
+      },
+      "delivery_modes": {
+        "label": "交付方式",
+        "order": 4
+      },
+      "target_digest": {
+        "label": "扩展的领域包摘要",
+        "order": 5
+      },
+      "business": {
+        "label": "新增业务标识",
+        "order": 6
+      },
+      "repository_request": {
+        "label": "开发仓库",
+        "order": 7
+      },
+      "repository_request.mode": {
+        "label": "新建（create）或复用（reuse）",
+        "order": 1
+      },
+      "repository_request.repository": {
+        "label": "仓库（owner/repository）",
+        "order": 2
+      },
+      "repository_request.private": {
+        "label": "私有仓库",
+        "order": 3
+      },
+      "approval_mode": {
+        "label": "审批方式"
+      }
+    },
+    "files": {
+      "label": "业务材料"
     }
   }
 }

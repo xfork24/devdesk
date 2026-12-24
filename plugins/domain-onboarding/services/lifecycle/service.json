@@ -1,6 +1,22 @@
 {
   "id": "domain-onboarding.lifecycle",
   "title": "领域接入与交接",
+  "description": "把一项业务做成可以使用的领域服务，从申请办到上线交接，全程用同一个编号跟踪。\n\n可以新建领域包（create）、给已有的包增加业务（add）或调整已有业务（modify）。平台依次组织需求访谈、业务设计、确认需求（H1）、研发委托、试装验收（H2）、授权上线（H3）和首单交接，需要申请人回答或签署时会停下来等待。交付内容包括领域包版本与摘要、可调用的服务、部署凭据和使用说明。",
+  "examples": [
+    {
+      "title": "新建领域包",
+      "input": {
+        "intent": "create",
+        "title": "施工日报整理",
+        "request": "每天收到若干张手写施工记录照片，需要识别后按桩号汇总成一份 Excel 日报。识别不确定的格子要让人核对。",
+        "frontend": "workbench",
+        "delivery_modes": [
+          "none",
+          "interactive"
+        ]
+      }
+    }
+  ],
   "version": 1,
   "handler": "domain-onboarding.lifecycle",
   "catalog": true,
@@ -12,6 +28,7 @@
     "type": "object",
     "properties": {
       "intent": {
+        "description": "要做什么：create 新建领域包，add 给已有领域包增加业务，modify 调整已有业务",
         "enum": [
           "create",
           "add",
@@ -20,15 +37,18 @@
         "type": "string"
       },
       "title": {
+        "description": "申请名称，显示在事项和请求记录里",
         "type": "string",
         "pattern": "\\S",
         "maxLength": 200
       },
       "request": {
+        "description": "业务要求原文：输入从哪里来，要产出什么，怎样算做对",
         "type": "string",
         "pattern": "\\S"
       },
       "frontend": {
+        "description": "服务的使用方式：external 外部应用调用，internal 内部验证，workbench 平台通用工作台，headless 仅服务 API",
         "enum": [
           "external",
           "internal",
@@ -37,6 +57,7 @@
         ]
       },
       "delivery_modes": {
+        "description": "计划支持的交付方式：none 直接交付，interactive 中途与申请人确认后交付",
         "type": "array",
         "minItems": 1,
         "items": {
@@ -65,12 +86,13 @@
         "additionalProperties": false
       },
       "previous_request_id": {
+        "description": "本次调整所依据的上一次接入请求",
         "type": "string",
         "minLength": 1,
         "maxLength": 128
       },
       "feedback_ids": {
-        "description": "Reports on this business's service requests (service.feedback) that this adjustment answers.",
+        "description": "本次调整要解决的使用反馈编号（service.feedback）",
         "type": "array",
         "minItems": 1,
         "maxItems": 32,
@@ -82,6 +104,7 @@
         }
       },
       "target": {
+        "description": "增加或调整业务时，指明已安装的领域包和业务",
         "type": "object",
         "properties": {
           "business_id": {
@@ -434,6 +457,79 @@
           "modify": "software-development.package-change"
         }
       }
+    }
+  },
+  "ui": {
+    "fields": {
+      "intent": {
+        "label": "办理事项",
+        "order": 1
+      },
+      "title": {
+        "label": "申请名称",
+        "order": 2
+      },
+      "request": {
+        "label": "业务要求",
+        "order": 3,
+        "widget": "textarea"
+      },
+      "target": {
+        "label": "目标业务",
+        "order": 4,
+        "widget": "service_target"
+      },
+      "previous_request_id": {
+        "label": "上一次接入请求",
+        "order": 5,
+        "widget": "request_ref"
+      },
+      "frontend": {
+        "label": "使用方式",
+        "order": 6
+      },
+      "delivery_modes": {
+        "label": "交付方式",
+        "order": 7
+      },
+      "naming": {
+        "label": "显示名称",
+        "order": 8
+      },
+      "naming.package_title": {
+        "label": "领域包名称",
+        "order": 1
+      },
+      "naming.service_title": {
+        "label": "服务页签名",
+        "order": 2
+      },
+      "repository_request": {
+        "label": "开发仓库",
+        "order": 9
+      },
+      "repository_request.mode": {
+        "label": "新建（create）或复用（reuse）",
+        "order": 1
+      },
+      "repository_request.repository": {
+        "label": "仓库（owner/repository）",
+        "order": 2
+      },
+      "repository_request.private": {
+        "label": "私有仓库",
+        "order": 3
+      },
+      "feedback_ids": {
+        "label": "对应的使用反馈",
+        "order": 10
+      },
+      "approval_mode": {
+        "label": "审批方式"
+      }
+    },
+    "files": {
+      "label": "业务材料"
     }
   }
 }

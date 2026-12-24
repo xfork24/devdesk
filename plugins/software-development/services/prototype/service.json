@@ -2,6 +2,7 @@
   "id": "software-development.prototype",
   "version": 1,
   "title": "隔离原型试验",
+  "description": "在隔离环境里对一个假设做有界试验，最多执行 32 个样例，保留配方、反例和清理回执。结论只说明技术事实，不代表验收。",
   "internal": true,
   "handler": "software-development.prototype",
   "modes": [

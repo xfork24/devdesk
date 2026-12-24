@@ -2,6 +2,7 @@
   "id": "software-development.solution-design",
   "version": 1,
   "title": "方案设计",
+  "description": "比较几种公开的备选方案和兼容风险，给出技术结论。业务上的取舍交回提出问题的一方。",
   "internal": true,
   "handler": "software-development.solution-design",
   "modes": [

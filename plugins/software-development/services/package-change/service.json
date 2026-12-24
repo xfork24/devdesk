@@ -2,6 +2,7 @@
   "id": "software-development.package-change",
   "version": 1,
   "title": "领域包变更",
+  "description": "承接对现有业务的修改，核对原业务、活动包、源码目录和基线后研发，合入并核验来源后交回候选版本。",
   "internal": true,
   "handler": "software-development.package-change",
   "modes": [
