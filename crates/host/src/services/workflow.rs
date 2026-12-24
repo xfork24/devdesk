@@ -4,11 +4,32 @@ pub(crate) use gates::delegated_service;
 mod public_review;
 use super::*;
 
+/// Lets a test look around while the project's own store is at work.
+#[cfg(test)]
+pub(super) mod probe {
+    type Look = Box<dyn Fn()>;
+    thread_local!(static LOOK: std::cell::RefCell<Option<Look>> = const { std::cell::RefCell::new(None) });
+    pub(crate) fn set(look: impl Fn() + 'static) {
+        LOOK.with(|at| *at.borrow_mut() = Some(Box::new(look)));
+    }
+    pub(crate) fn hit() {
+        LOOK.with(|at| {
+            if let Some(look) = at.borrow().as_ref() {
+                look();
+            }
+        });
+    }
+}
+
 pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Result<()> {
+    #[cfg(test)]
+    probe::hit();
     gates::validate_response(w, r, prompt)
 }
 /// The manager of the request's own workflow, as the service may see it.
 pub(super) fn manager(w: &Workspace, r: &Value) -> Result<Value> {
+    #[cfg(test)]
+    probe::hit();
     gates::manager(w, r)
 }
 pub(super) fn validate_retest(
@@ -109,6 +130,8 @@ pub(super) fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result
     }
 }
 pub(super) fn execute(app: &App, r: &mut Value, effect: &Value) -> Result<Value> {
+    #[cfg(test)]
+    probe::hit();
     let name = text(effect, "operation")?;
     let operations = r["contract"]["operations"]
         .as_object()
