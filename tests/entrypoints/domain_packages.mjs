@@ -616,8 +616,7 @@ try {
     total = batch.total;
     version = batch.index_version;
   } while (index.records.length < total);
-  // Hidden are the workflows that start only from an entity, with everything only they
-  // use. The package ships one revision of each, so an identity names one source.
+  // Entity-only preflights and their exclusive dependencies are not listed.
   const privateIdentities = [
     "project-test-preflight",
     "repository-preflight",
@@ -632,17 +631,29 @@ try {
       .filter((id) => privateIdentities.includes(id.split(":")[0])),
   );
   assert.equal(automation.size, privateIdentities.length);
+  // The old Feature and its validation skill are retained for in-flight
+  // executions. Both must remain readable by ID, but only the new pair is
+  // offered for new work. Check revisions, not just their shared identities.
+  const unlisted = new Set([
+    ...automation,
+    "software-development.workflow-feature-development:28",
+    "software-development.skill-deliverable-validation:2",
+  ]);
+  const packaged = new Set(active.sources.map(({ id }) => id));
+  for (const id of unlisted) assert(packaged.has(id), id);
   const indexed = new Set(index.records.map((row) => row.id));
+  assert(indexed.has(active.defaults.workflow_ref));
+  assert(indexed.has("software-development.skill-deliverable-validation:3"));
   assert.equal(
     index.records.filter((row) => row.id.startsWith("software-development."))
       .length,
-    active.sources.length - automation.size,
+    active.sources.length - unlisted.size,
   );
   for (const source of active.sources)
-    assert.equal(indexed.has(source.id), !automation.has(source.id), source.id);
+    assert.equal(indexed.has(source.id), !unlisted.has(source.id), source.id);
   assert(
     (await rpc(page, "query.workflows", scope)).records.every(
-      (row) => !automation.has(row.id),
+      (row) => !unlisted.has(row.id),
     ),
   );
   for (let offset = 0; offset < active.sources.length; offset += 64) {
@@ -725,7 +736,7 @@ try {
   );
   assert(
     (await rpc(page, "query.configuration_index", scopedProject)).records.every(
-      (row) => !automation.has(row.id),
+      (row) => !unlisted.has(row.id),
     ),
   );
   // The kernel publishes the kernel and engineering tools; a project of a package that
@@ -740,7 +751,7 @@ try {
   assert(projectIndex.includes("builtin-tool-workflow-start:4"));
   assert(
     (await rpc(page, "query.workflows", scopedProject)).records.every(
-      (row) => !automation.has(row.id),
+      (row) => !unlisted.has(row.id),
     ),
   );
   const githubRepo = process.env.DEVDESK_DOMAIN_TEST_GITHUB_REPO;
