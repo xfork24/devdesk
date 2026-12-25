@@ -145,6 +145,12 @@
 | [src/storage/resource_commits/commit.rs](../../../crates/adapters/src/storage/resource_commits/commit.rs) | `commit_once`、`commit` |
 | [src/storage/resource_commits/delegation_reads.rs](../../../crates/adapters/src/storage/resource_commits/delegation_reads.rs) | `delegation_wait_selects_the_latest_delivered_projection_in_its_own_turn`、`TEXT` |
 | [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/resource_commits/owners/files.rs](../../../crates/adapters/src/storage/resource_commits/owners/files.rs) | `sync_dir`、`paths`、`validate` |
+| [src/storage/resource_commits/owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs) | Project-scoped redo journals for independently writable resources. The durable order is a project checkpoint followed by unapplied owner commands in cursor order. Never advance a checkpoint past a reservation. |
+| [src/storage/resource_commits/owners/route.rs](../../../crates/adapters/src/storage/resource_commits/owners/route.rs) | `Owner`、`file`、`route` |
+| [src/storage/resource_commits/owners/rows.rs](../../../crates/adapters/src/storage/resource_commits/owners/rows.rs) | Owner-local rows. Structural commands use the project checkpoint and invalidate a local generation by advancing the native record revision. |
+| [src/storage/resource_commits/owners/schema.sql](../../../crates/adapters/src/storage/resource_commits/owners/schema.sql) | src/storage/resource_commits/owners/schema.sql |
+| [src/storage/resource_commits/owners/tests.rs](../../../crates/adapters/src/storage/resource_commits/owners/tests.rs) | `Pause`、`pause`、`fixture` |
 | [src/storage/resource_commits/read.rs](../../../crates/adapters/src/storage/resource_commits/read.rs) | `read`、`read_uncached`、`read_on` |
 | [src/storage/resource_commits/read_revision.rs](../../../crates/adapters/src/storage/resource_commits/read_revision.rs) | `revision_projection`、`snapshot`、`current_revision` |
 | [src/storage/resource_commits/read_value.rs](../../../crates/adapters/src/storage/resource_commits/read_value.rs) | `value`、`REFUSED`、`IN` |

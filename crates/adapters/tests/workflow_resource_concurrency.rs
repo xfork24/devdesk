@@ -456,3 +456,133 @@ fn a_field_patch_keeps_a_current_header_current_and_a_lagging_one_lagging() {
     ConfigurationRecord::from_storage(serde_json::from_str(&stored).unwrap())
         .expect("the header patch keeps the header readable");
 }
+
+/// Private capacity diagnostic. Run the same Release binary with the creation
+/// flag off and on. Only W1 measures end-to-end request latency.
+#[test]
+#[ignore = "low-load window only"]
+fn owner_file_capacity() {
+    use std::time::Instant;
+    let project = "985a06d7-209d-4a19-b5d9-f8bd9d711617";
+    for count in [1usize, 4, 16, 100] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = fixture(dir.path());
+        let root = std::path::PathBuf::from(store.root());
+        let template = store
+            .read_resources(&[ResourceKey::new("governance", "root")])
+            .unwrap()
+            .pop()
+            .unwrap()
+            .value
+            .unwrap();
+        let mut keys = vec![];
+        for n in 0..count {
+            let mut record = ConfigurationRecord::from_storage(template.clone()).unwrap();
+            record.id = format!("instance-{n}");
+            record.data["root_instance_id"] = json!(record.id);
+            for step in record.data["steps"].as_array_mut().unwrap() {
+                step["workflow_instance_id"] = json!(record.id);
+                step["id"] = json!(format!("{}-{n}", step["step"].as_str().unwrap()));
+            }
+            record.content_hash = content_digest(&record.refs, &record.data);
+            let key = ResourceKey::new("governance", &record.id);
+            store
+                .submit_changes(&change(
+                    &format!("setup-{n}"),
+                    vec![ResourceVersion {
+                        resource: key.clone(),
+                        revision: 0,
+                    }],
+                    vec![ResourceChange {
+                        resource: key,
+                        value: record.to_storage(),
+                    }],
+                ))
+                .unwrap();
+            keys.push(ResourceKey::new(
+                "workflow_step",
+                json!([record.id, format!("a-{n}")]).to_string(),
+            ));
+        }
+        let mut rounds = vec![];
+        for round in 0..4 {
+            let barrier = Arc::new(Barrier::new(count + 1));
+            let mut handles = vec![];
+            for (index, snapshot) in store.read_resources(&keys).unwrap().into_iter().enumerate() {
+                let mut value = snapshot.value.clone().unwrap();
+                value["reason"] = json!(format!("round-{round}"));
+                let patch = change(
+                    &format!("{index}-{round}"),
+                    vec![version(&snapshot)],
+                    vec![ResourceChange {
+                        resource: snapshot.resource,
+                        value,
+                    }],
+                );
+                let store = store.clone();
+                let barrier = barrier.clone();
+                handles.push(std::thread::spawn(move || {
+                    barrier.wait();
+                    let start = Instant::now();
+                    let result = store.submit_changes(&patch).unwrap();
+                    assert!(result.applied);
+                    start.elapsed().as_secs_f64() * 1000.
+                }));
+            }
+            barrier.wait();
+            let start = Instant::now();
+            let mut times = handles
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .collect::<Vec<_>>();
+            let group = start.elapsed().as_secs_f64() * 1000.;
+            times.sort_by(f64::total_cmp);
+            let start = Instant::now();
+            store.event_cursor().unwrap();
+            let drain = start.elapsed().as_secs_f64() * 1000.;
+            assert!(
+                store
+                    .read_resources(&keys)
+                    .unwrap()
+                    .iter()
+                    .all(|s| s.revision == round + 2)
+            );
+            let mut main = 0;
+            let mut wal = 0;
+            let mut files = 0;
+            for path in std::iter::once(root.clone()).chain(
+                root.join("owners-v1")
+                    .is_dir()
+                    .then(|| root.join("owners-v1")),
+            ) {
+                for file in std::fs::read_dir(path).unwrap().flatten() {
+                    let name = file.file_name();
+                    let name = name.to_string_lossy();
+                    if name.ends_with(".sqlite3") {
+                        files += 1;
+                        main += file.metadata().unwrap().len();
+                    }
+                    if name.ends_with(".sqlite3-wal") {
+                        wal += file.metadata().unwrap().len();
+                    }
+                }
+            }
+            rounds.push(json!({"cold":round==0,"group_ms":group,"checkpoint_ms":drain,"p95_ms":times[(count*95).div_ceil(100)-1],"p99_ms":times[(count*99).div_ceil(100)-1],"databases":files,"db_bytes":main,"wal_bytes":wal}));
+        }
+        drop(store);
+        let start = Instant::now();
+        let reopened = SqliteStore::open_project(dir.path(), project).unwrap();
+        let reopen_ms = start.elapsed().as_secs_f64() * 1000.;
+        assert!(
+            reopened
+                .read_resources(&keys)
+                .unwrap()
+                .iter()
+                .all(|s| s.revision == 5)
+        );
+        println!(
+            "{}",
+            json!({"owners":count,"rounds":rounds,"reopen_ms":reopen_ms})
+        );
+    }
+}

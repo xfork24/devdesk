@@ -4,6 +4,8 @@
 
 [第二阶段代码、负载条件与对照记录](EXECUTION.md)
 
+2026-12-26 更新。两版核心对照已完成，见[逐请求复盘](../project-write-contention/ANALYSIS.md)和[项目写入下一步计划](../project-write-contention/PLAN.md)。下文保留实施前的判断和试验条件。
+
 ## 先区分三种负载
 
 | 范围 | 会在哪里等待 | 已有证据及边界 |
