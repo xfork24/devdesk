@@ -156,6 +156,44 @@ fn d12_three_rounds() {
 }
 
 #[test]
+#[ignore = "requires the DevDesk Git object database"]
+fn plan_confirmation_matches_the_repository_without_an_export() {
+    let root = tempfile::tempdir().unwrap();
+    let (c, _) = git_fixture(root.path(), "fixture");
+    let head = link_devdesk(&c);
+    let repo = Path::new(&c.workspace.path);
+    let expected = git(repo, &["ls-tree", "-rz", "--name-only", &head]);
+    let cli = CliGit::new(root.path()).unwrap();
+    let start = Instant::now();
+    let files = cli.candidate_files(&c.project, &head).unwrap();
+    eprintln!(
+        "plan manifest: {} files in {:?}",
+        files.len(),
+        start.elapsed()
+    );
+    assert_eq!(
+        files,
+        expected.split_terminator('\0').map(str::to_owned).collect()
+    );
+    assert!(!repo.parent().unwrap().join("execution").exists());
+}
+
+#[test]
+fn plan_confirmation_reads_committed_paths_without_exporting_the_tree() {
+    let root = tempfile::tempdir().unwrap();
+    let (c, revision) = git_fixture(root.path(), "fixture");
+    let repo = Path::new(&c.workspace.path);
+    fs::write(repo.join("extra.local"), "not committed").unwrap();
+    fs::remove_file(repo.join("tests/actual.test.mjs")).unwrap();
+    let cli = CliGit::new(root.path()).unwrap();
+    let files = cli.candidate_files(&c.project, &revision).unwrap();
+    assert!(files.contains("tests/actual.test.mjs"));
+    assert!(!files.contains("extra.local"));
+    assert!(cli.candidate_files(&c.project, "HEAD").is_err());
+    assert!(cli.candidate_files(&c.project, &revision[..10]).is_err());
+}
+
+#[test]
 fn d03_explicit_scope_limits_and_preflight_match_dispatch() {
     let root = tempfile::tempdir().unwrap();
     let (c, revision) = git_fixture(root.path(), "12345");

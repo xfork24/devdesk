@@ -2,10 +2,7 @@
 //! here never runs a command from the author's prose.
 use super::*;
 use devdesk_core::extension_runtime::WorkflowResources;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn strings<'a>(obj: &'a Value, key: &str) -> Result<Vec<&'a str>> {
     obj[key]
@@ -31,7 +28,7 @@ fn checked(path: &str) -> Result<&str> {
     Ok(path)
 }
 /// `regression` is the recipe that ran on the baseline, `None` when the project configured none.
-fn validate(tree: &Path, plan: &Value, regression: Option<&Value>) -> Result<()> {
+fn validate(tree: &BTreeSet<String>, plan: &Value, regression: Option<&Value>) -> Result<()> {
     let items = plan["tasks"]
         .as_array()
         .filter(|a| !a.is_empty())
@@ -46,8 +43,18 @@ fn validate(tree: &Path, plan: &Value, regression: Option<&Value>) -> Result<()>
         let deps = strings(task, "dependencies")?;
         require(dependencies.insert(key, deps).is_none(), "任务键重复")?;
         for file in strings(task, "creates_files")? {
+            let file = checked(file)?;
+            let prefix = format!("{file}/");
+            let occupied = tree.contains(file)
+                || tree
+                    .range(prefix.clone()..)
+                    .next()
+                    .is_some_and(|path| path.starts_with(&prefix))
+                || file
+                    .match_indices('/')
+                    .any(|(index, _)| tree.contains(&file[..index]));
             require(
-                !tree.join(checked(file)?).exists() && creates.insert(file, key).is_none(),
+                !occupied && creates.insert(file, key).is_none(),
                 format!("{key} 声明新增的 {file} 在基线中已存在或被多个任务认领"),
             )?;
         }
@@ -68,7 +75,7 @@ fn validate(tree: &Path, plan: &Value, regression: Option<&Value>) -> Result<()>
         }
         for file in strings(task, "requires_files")? {
             require(
-                tree.join(checked(file)?).is_file()
+                tree.contains(checked(file)?)
                     || creates
                         .get(file)
                         .is_some_and(|owner| *owner == key || allowed.contains(owner)),
@@ -87,7 +94,7 @@ fn validate(tree: &Path, plan: &Value, regression: Option<&Value>) -> Result<()>
     })?;
     for file in files.iter().filter_map(Value::as_str) {
         require(
-            tree.join(checked(file)?).is_file(),
+            tree.contains(checked(file)?),
             format!("已执行的回归文件 {file} 不在当前基线"),
         )?;
     }
@@ -136,11 +143,10 @@ pub(in crate::domains) fn preconfirm(
             "本轮开发起点与受托交付提交不符，请核对修复基线",
         )?;
     }
-    provider(&json!(SERVICE_ENTRY))?.verify_baseline(test, revision)?;
-    let scratch = crate::materials::scratch(engine)?;
-    let tree = scratch.path().join("source");
+    let provider = provider(&json!(SERVICE_ENTRY))?;
+    provider.verify_baseline(test, revision)?;
     let root = std::path::PathBuf::from(w.global.root());
-    provider(&json!(SERVICE_ENTRY))?.export_candidate(&root, &project, revision, ".", &tree)?;
+    let tree = provider.candidate_files(&root, &project, revision)?;
     validate(
         &tree,
         inputs
@@ -156,25 +162,26 @@ mod tests {
     use super::*;
     #[test]
     fn planned_files_require_actual_or_reachable_prior_production() {
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join("tested"), "").unwrap();
+        let tree = BTreeSet::from(["tested".into(), "dir/entry".into()]);
         let regression = json!({"files":["tested"]});
         let mut plan = json!({"tasks":[
             {"key":"first","dependencies":[],"creates_files":["source"],"requires_files":["tested","source"]},
             {"key":"later","dependencies":["first"],"creates_files":["report"],"requires_files":["source"]}]});
-        validate(tmp.path(), &plan, Some(&regression)).unwrap();
+        validate(&tree, &plan, Some(&regression)).unwrap();
         for file in ["report", "absent", "../outside", "a/../tested"] {
             plan["tasks"][0]["requires_files"] = json!([file]);
-            assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
+            assert!(validate(&tree, &plan, Some(&regression)).is_err());
         }
         plan["tasks"][0]["requires_files"] = json!(["tested", "source"]);
-        validate(tmp.path(), &plan, None).unwrap();
-        let named = validate(tmp.path(), &plan, Some(&Value::Null)).unwrap_err();
+        validate(&tree, &plan, None).unwrap();
+        let named = validate(&tree, &plan, Some(&Value::Null)).unwrap_err();
         assert!(named.message.contains("基线回归"), "{}", named.message);
         plan["tasks"][0]["requires_files"] = json!([]);
         plan["tasks"][1]["dependencies"] = json!([]);
-        assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
-        plan["tasks"][0]["creates_files"] = json!(["tested"]);
-        assert!(validate(tmp.path(), &plan, Some(&regression)).is_err());
+        assert!(validate(&tree, &plan, Some(&regression)).is_err());
+        for occupied in ["tested", "tested/child", "dir", "dir/entry"] {
+            plan["tasks"][0]["creates_files"] = json!([occupied]);
+            assert!(validate(&tree, &plan, Some(&regression)).is_err());
+        }
     }
 }

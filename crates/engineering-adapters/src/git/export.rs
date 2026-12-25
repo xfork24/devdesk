@@ -403,6 +403,12 @@ impl CliGit {
 
     /// For post-delivery consumers with a verified project and immutable commit.
     /// The repository is resolved by the adapter, never supplied by the producer.
+    pub fn candidate_files(&self, project: &str, revision: &str) -> Result<BTreeSet<String>> {
+        let repo = self.repository(project)?;
+        let plan = self.export_plan(&repo, project, revision, &[], ExportBudget::default())?;
+        Ok(plan.entries.into_iter().map(|entry| entry.path).collect())
+    }
+
     pub fn export_project_tree(
         &self,
         project: &str,
