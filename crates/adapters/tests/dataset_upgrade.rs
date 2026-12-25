@@ -106,3 +106,37 @@ fn opening_an_older_data_set_publishes_the_sandbox_packages_name() {
         resolve_configuration_defaults(state, &serde_json::json!({"sandbox_ref": SANDBOX}), None);
     assert_eq!(defaults["sandbox_ref"], SANDBOX);
 }
+
+/// The capabilities of a newer kernel arrive with the model they name. Without it every agent
+/// on them would fail, although the pages list the agent.
+#[test]
+fn opening_an_older_data_set_publishes_the_model_a_new_capability_names() {
+    let root = tempfile::tempdir().unwrap();
+    let count = open(root.path())
+        .configuration_snapshot()
+        .unwrap()
+        .state
+        .governance
+        .len();
+    forget(root.path(), "builtin-model-gpt-6-3-astra-high");
+    forget(root.path(), "builtin-capability-agent-improvement");
+
+    let upgraded = open(root.path()).configuration_snapshot().unwrap();
+
+    let state = &upgraded.state;
+    assert_eq!(state.governance.len(), count);
+    let named = state
+        .governance
+        .iter()
+        .filter(|row| row.r#type == "capability")
+        .map(|row| (row, row.refs["model_ref"].as_str().unwrap()))
+        .collect::<Vec<_>>();
+    assert!(
+        named
+            .iter()
+            .any(|(_, model)| model.starts_with("builtin-model-gpt-6-3-astra-high:"))
+    );
+    for (capability, model) in named {
+        assert!(state.configuration(model).is_ok(), "{}", capability.id);
+    }
+}

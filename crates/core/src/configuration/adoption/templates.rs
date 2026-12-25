@@ -150,12 +150,13 @@ pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
     Ok(())
 }
 
-/// A newer kernel names tools, skills and sandboxes that a data set initialised
-/// earlier does not hold, and packages refer to them by exact revision: a test tool
-/// pins the sandbox it runs in. Publish the missing ones. A package default that
-/// follows the latest sandbox then selects the new one; saved project choices keep
-/// theirs. The other kinds a "latest revision" default resolves, such as models and
-/// harnesses, stay with template reset.
+/// A newer kernel names sources that a data set initialised earlier does not hold, and
+/// packages, agents and capabilities refer to them by exact revision: a capability names
+/// its model, a test tool pins the sandbox it runs in. Publish the missing ones. A package
+/// default that follows the latest sandbox then selects the new one; saved project choices
+/// keep theirs. A new revision of the other kinds a "latest revision" default resolves,
+/// such as models, harnesses and agents, stays with template reset; a source whose
+/// identity is new cannot replace anyone's choice.
 pub(crate) fn publish_missing_kernel_contracts(s: &mut ProjectState) -> Result<()> {
     let generation = template_catalog_generation(s);
     let factory = bundle()?;
@@ -164,8 +165,17 @@ pub(crate) fn publish_missing_kernel_contracts(s: &mut ProjectState) -> Result<(
         .iter()
         .map(|record| record.id.clone())
         .collect();
+    let identities: BTreeSet<_> = s
+        .governance
+        .iter()
+        .filter(|record| record.is_definition())
+        .map(|record| record.definition_id.clone())
+        .collect();
     for source in factory.entries.iter().filter(|source| {
-        matches!(source.r#type.as_str(), "tool" | "skill" | "sandbox")
+        (matches!(
+            source.r#type.as_str(),
+            "tool" | "skill" | "sandbox" | "capability"
+        ) || !identities.contains(&source.definition_id))
             && !factory.archived_sources.contains(&source.id)
             && !held.contains(&source.id)
     }) {
