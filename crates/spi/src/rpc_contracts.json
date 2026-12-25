@@ -101,12 +101,62 @@
       ]
     },
     {
+      "method": "capability.describe",
+      "access": "platform_read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/session/agent_context.rs",
+        "crates/host/src/assistant/mod.rs"
+      ]
+    },
+    {
+      "method": "capability.execute",
+      "access": "platform_mutation",
+      "scope": "global",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/session/agent_context.rs",
+        "crates/host/src/assistant/mod.rs"
+      ]
+    },
+    {
+      "method": "capability.prepare",
+      "access": "platform_mutation",
+      "scope": "global",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/session/agent_context.rs",
+        "crates/host/src/assistant/mod.rs"
+      ]
+    },
+    {
+      "method": "capability.result",
+      "access": "platform_read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/session/agent_context.rs",
+        "crates/host/src/assistant/mod.rs"
+      ]
+    },
+    {
       "method": "capability.revise",
       "access": "mutation",
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
         "crates/core/src/entity/governance.rs"
+      ]
+    },
+    {
+      "method": "capability.search",
+      "access": "platform_read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/session/agent_context.rs",
+        "crates/host/src/assistant/mod.rs"
       ]
     },
     {
@@ -3545,6 +3595,7 @@
     "approval.revoke",
     "archive.sha256",
     "arguments.input",
+    "authority.json",
     "build.sh",
     "calibration.py",
     "call.accepted",
@@ -3582,6 +3633,7 @@
     "delegation.v1",
     "delivery.acknowledged",
     "delivery_assessment.finished",
+    "devdesk.assistant.v1",
     "devdesk.material.process.v1",
     "devdesk.material.received.v1",
     "devdesk.ocr.intent.v1",
@@ -3611,6 +3663,7 @@
     "file.available",
     "github.repository.prepare",
     "global.sqlite3",
+    "grant.json",
     "handover.acceptance",
     "handover.discovery",
     "handover.downloads",
