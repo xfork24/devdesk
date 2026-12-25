@@ -1,0 +1,27 @@
+{
+  "type": "capability",
+  "identity": "builtin-capability-agent-improvement",
+  "revision": 2,
+  "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "model_ref": "builtin-model-gpt-6-3-astra-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": [
+    "builtin-skill-agent-improvement:1"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

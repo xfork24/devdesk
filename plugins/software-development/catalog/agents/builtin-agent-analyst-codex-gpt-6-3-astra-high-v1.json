@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-analyst-codex-gpt-6-3-astra-high",
+  "revision": 1,
+  "name": "Requirements Analyst · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "software-development.role-analyst:2",
+  "capability_ref": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+  "data": {}
+}

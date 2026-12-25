@@ -1104,7 +1104,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
     assert_eq!(specialists.len(), 2);
     for target in ["test-method", "workflow"] {
         let identity =
-            format!("software-development.capability-{target}-improvement-gpt-6-2-sol-codex:");
+            format!("software-development.capability-{target}-improvement-gpt-6-3-astra-codex:");
         assert!(
             specialist_refs.iter().any(|id| id.starts_with(&identity)),
             "{identity} {specialist_refs:?}"
@@ -1124,12 +1124,12 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         bindings[administrator],
         shipped["role_agent_bindings"][administrator]
     );
-    assert_eq!(catalog_agents.len(), 23 * software_roles.len());
+    assert_eq!(catalog_agents.len(), 24 * software_roles.len());
     for (driver, harness_ref, models) in [
         (
             "codex",
             "builtin-harness-codex-managed:2",
-            ["gpt-6-2-sol-high"].as_slice(),
+            ["gpt-6-2-sol-high", "gpt-6-3-astra-high"].as_slice(),
         ),
         ("zcode", "builtin-harness-zcode-managed:3", glm.as_slice()),
         (

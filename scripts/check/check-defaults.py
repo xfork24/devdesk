@@ -30,7 +30,7 @@ def check_agent_matrix(sources, archived):
     """Check current Agent -> Capability references, including short and legacy names."""
     six = {"glm-5-3", "glm-5-3-flash", "minimax-m3", "minimax-m3-1-flash", "deepseek-pro", "deepseek-flash"}
     supported = {
-        "codex": {"gpt-6-2-sol-high"},
+        "codex": {"gpt-6-2-sol-high", "gpt-6-3-astra-high"},
         "dsh": six, "opencode": six, "pi": six,
         "mcode": {"minimax-m3", "minimax-m3-1-flash"},
         "zcode": {"glm-5-3", "glm-5-3-flash"},

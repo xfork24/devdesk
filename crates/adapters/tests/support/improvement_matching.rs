@@ -29,7 +29,7 @@ fn policies(e: &Engine) -> Vec<Value> {
             "agent.create",
             None,
             json!({"name":format!("Reviewer {index}"),"role_ref":role,
-            "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+            "capability_ref":crate::runtime::kernel_shipped("builtin-capability-agent-improvement"),"data":{}}),
         )
         .unwrap();
         bindings[role] = proposer["id"].clone();

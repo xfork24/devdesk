@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra",
+  "revision": 1,
+  "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+  "data": {}
+}

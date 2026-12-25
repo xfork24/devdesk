@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-workflow-improvement-gpt-6-3-astra-codex",
+  "revision": 1,
+  "name": "Team Manager · Workflow Improvement · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:2",
+  "capability_ref": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+  "data": {}
+}

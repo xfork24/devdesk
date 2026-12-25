@@ -209,6 +209,26 @@ pub fn shipped(identity: &str) -> &'static str {
         .unwrap_or_else(|| panic!("the package ships no {identity}"))
 }
 
+/// The same for what the kernel itself ships.
+#[allow(dead_code)]
+pub fn kernel_shipped(identity: &str) -> String {
+    let kernel: serde_json::Value =
+        serde_json::from_str(include_str!("../../kernel/core/manifest.json")).unwrap();
+    kernel["types"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|files| files.as_array().unwrap())
+        .filter_map(|file| {
+            let (_, name) = file.as_str()?.rsplit_once('/')?;
+            let revision = name.strip_prefix(identity)?.strip_prefix("-v")?;
+            revision.strip_suffix(".json")?.parse::<u64>().ok()
+        })
+        .max()
+        .map(|revision| format!("{identity}:{revision}"))
+        .unwrap_or_else(|| panic!("the kernel ships no {identity}"))
+}
+
 /// Adopt the packaged software-development catalog and its defaults into a direct Engine test.
 pub fn install_software_domain(e: &Engine) {
     let (sources, defaults) = software_package_sources();

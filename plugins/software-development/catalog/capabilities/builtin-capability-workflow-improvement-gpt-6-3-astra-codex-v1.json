@@ -1,11 +1,11 @@
 {
   "type": "capability",
-  "identity": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex",
-  "revision": 2,
-  "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+  "identity": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex",
+  "revision": 1,
+  "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
   "scope": "global",
   "harness_ref": "builtin-harness-codex-managed:2",
-  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "model_ref": "builtin-model-gpt-6-3-astra-high:1",
   "skills": [
     "builtin-skill-agent-improvement:1",
     "software-development.skill-engineering-context:4",

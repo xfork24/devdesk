@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v20"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、164 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v21"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、167 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -16,7 +16,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 164 条）
+## 2. 分类总览（15 类 / 167 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -26,22 +26,22 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 1 | 旧基础测试流程归档 |
 | `delivery_type` | 5 | 基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 24 | 管理员和 Agent 自我改进的能力装配 |
-| `agent` | 23 | 管理员的 23 种 Harness 和模型组合 |
-| `model` | 7 | 内置预置模型定义 |
+| `capability` | 25 | 管理员和 Agent 自我改进的能力装配 |
+| `agent` | 24 | 管理员的 24 种 Harness 和模型组合 |
+| `model` | 8 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
 | `sandbox` | 3 | 受管 Docker 沙箱镜像配方的三个修订 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
 | `tool` | 62 | 6 条 `harness.native` 原生工具 + 56 条通用 `platform` 平台工具 |
-| **合计** | **164** | |
+| **合计** | **167** | |
 
-`builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
+`builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
 ## 3. 空领域管理员与交付配置（5 类）
 
-Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论与软件开发包默认选择 Pi 与 GLM 5.3 Flash。内核通过 `defaults.json` 的 `role_agent_bindings` 指定管理员。管理员可选 Codex 1 种、DSH、Pi、OpenCode 各 6 种以及 mcode、ZCode 各 2 种模型组合。各组合保留相同的管理技能与平台工具，原生工具随 Harness 选择。下表列出当前管理员及其交付配置。
+Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论与软件开发包默认选择 Pi 与 GLM 5.3 Flash。内核通过 `defaults.json` 的 `role_agent_bindings` 指定管理员。管理员可选 Codex 2 种、DSH、Pi、OpenCode 各 6 种以及 mcode、ZCode 各 2 种模型组合。各组合保留相同的管理技能与平台工具，原生工具随 Harness 选择。下表列出当前管理员及其交付配置。
 
 | 分类 | 源标识与修订 | 名称 | 核心定义 |
 |---|---|---|---|
@@ -55,12 +55,13 @@ Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论
 
 领域业务分析师的 Role、Capability、Agent 和访谈 Skill 随[领域接入包](../plugins/domain-onboarding.md)提供。旧数据集中的同名出厂修订仅供历史会话和签署追溯。
 
-## 4. 模型定义（`model`，7 条）
+## 4. 模型定义（`model`，8 条）
 
 全部内置模型均声明支持 `["structured-output", "tool-calling"]` 能力：
 
 | 源标识与修订 | 名称 | 服务（`provider`） | 模型名（`model`） | 上下文窗口 | 最大输出 Token | 附加参数 |
 |---|---|---|---|---:|---:|---|
+| `builtin-model-gpt-6-3-astra-high:1` | GPT-6.3 Astra High | `openai` | `gpt-6.3-astra` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
 | `builtin-model-gpt-6-2-sol-high:1` | GPT-6.2 Sol High | `openai` | `gpt-6.2-sol` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
 | `builtin-model-minimax-m3-1-flash:1` | MiniMax M3.1 Flash | `minimax-cn` | `MiniMax-M3.1-Flash` | `1,000,000` | `524,288` | `{}` |
 | `builtin-model-minimax-m3:1` | MiniMax M3 | `minimax-cn` | `MiniMax-M3` | `1,000,000` | `524,288` | `{}` |

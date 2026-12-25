@@ -54,7 +54,7 @@ fn x16_x17_only_the_recipient_can_bind_an_approved_suggestion_to_its_local_polic
         "agent.create",
         None,
         json!({"name":"Target improver","role_ref":role,
-        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+        "capability_ref":crate::runtime::kernel_shipped("builtin-capability-agent-improvement"),"data":{}}),
     )
     .unwrap();
     let (proposal, feedback, evaluation) = approval_fixture::approval_flows(e, role);

@@ -305,7 +305,7 @@ def check(client, archive):
             role_ref = role_id.replace(".cap.", ".") + ":1"
             role_caps = [r for r in capabilities if r["role_refs"] == [role_ref]]
             cap_pairs = {(r["harness_ref"], r["model_ref"]) for r in role_caps}
-            assert len(cap_pairs) == 23, (role_ref, len(cap_pairs))
+            assert len(cap_pairs) == 24, (role_ref, len(cap_pairs))
             role_agents = [
                 a for a in definitions("agent") if a["role_ref"] == role_ref
             ]

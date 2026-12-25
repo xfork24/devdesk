@@ -408,6 +408,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
         "GLM 5.3",
         "GLM 5.3 Flash",
         "GPT-6.2 Sol High",
+        "GPT-6.3 Astra High",
         "MiniMax M3",
         "MiniMax M3.1 Flash",
       ]);
@@ -745,8 +746,8 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
       (name) => !name.startsWith(platform) && name.split(" · ").length !== 3,
     ),
   ).toEqual([
-    "Team Manager · Workflow Improvement · Codex · GPT-6.2 Sol High",
-    "Test Engineer · Method Improvement · Codex · GPT-6.2 Sol High",
+    "Team Manager · Workflow Improvement · Codex · GPT-6.3 Astra High",
+    "Test Engineer · Method Improvement · Codex · GPT-6.3 Astra High",
   ]);
 
   // Revise the agent once, then seed an unmodified stale localStorage draft

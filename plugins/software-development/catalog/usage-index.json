@@ -3,25 +3,34 @@
   "references": {
     "builtin-skill-agent-improvement:1": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       }
     ],
     "builtin-tool-codex-native:2": [
+      {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-analyst-gpt-6-2-sol-codex:8",
         "name": "Requirements Analysis Capability · Codex · GPT-6.2 Sol High",
@@ -32,10 +41,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-gpt-6-2-sol-codex:10",
         "name": "Software Design Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 10,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -59,6 +86,24 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-reviewer-gpt-6-2-sol-codex:9",
         "name": "Independent Review Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -77,6 +122,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-gpt-6-2-sol-codex:26",
         "name": "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -86,10 +140,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -104,16 +167,25 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       }
     ],
     "builtin-tool-configuration-catalog:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/28",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -324,6 +396,15 @@
     ],
     "builtin-tool-configuration-change-apply:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/32",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -532,6 +613,15 @@
       }
     ],
     "builtin-tool-configuration-change-preview:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/31",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -742,6 +832,15 @@
     ],
     "builtin-tool-configuration-read:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/29",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -949,16 +1048,25 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       }
     ],
     "builtin-tool-configuration-transfer-apply:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/34",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -1169,6 +1277,15 @@
     ],
     "builtin-tool-configuration-transfer-cancel:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/35",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1377,6 +1494,15 @@
       }
     ],
     "builtin-tool-configuration-transfer-stage:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/33",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -1587,6 +1713,15 @@
     ],
     "builtin-tool-configuration-transfer-status:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/36",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1795,6 +1930,15 @@
       }
     ],
     "builtin-tool-configuration-usage:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/30",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -2475,6 +2619,15 @@
     ],
     "builtin-tool-material-inspect:1": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -2677,6 +2830,15 @@
         "name": "Requirements Analysis Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -2898,6 +3060,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -3105,6 +3276,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-reviewer-dsh-deepseek-flash:7",
         "name": "Independent Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -3307,6 +3487,15 @@
         "name": "Independent Review Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -3520,6 +3709,15 @@
       }
     ],
     "builtin-tool-material-process:4": [
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-developer-dsh-deepseek-flash:8",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
@@ -4772,6 +4970,15 @@
     ],
     "builtin-tool-project-artifact-read:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/26",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4980,6 +5187,15 @@
       }
     ],
     "builtin-tool-project-overview:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/23",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -5190,6 +5406,15 @@
     ],
     "builtin-tool-project-record-read:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/25",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -5398,6 +5623,15 @@
       }
     ],
     "builtin-tool-project-records-list:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/24",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -5608,6 +5842,15 @@
     ],
     "builtin-tool-project-resources:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/27",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -5817,6 +6060,15 @@
     ],
     "builtin-tool-spec-lint:2": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6024,6 +6276,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6226,6 +6487,15 @@
         "name": "Software Design Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -6447,6 +6717,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6649,6 +6928,15 @@
         "name": "Product Project Management · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -6861,6 +7149,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/37",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -7068,10 +7365,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -7284,16 +7590,25 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
       }
     ],
     "builtin-tool-workflow-cancel:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -7504,6 +7819,15 @@
     ],
     "builtin-tool-workflow-change-apply:5": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -7712,6 +8036,15 @@
       }
     ],
     "builtin-tool-workflow-change-preview:4": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -7922,6 +8255,15 @@
     ],
     "builtin-tool-workflow-complete:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -8130,6 +8472,15 @@
       }
     ],
     "builtin-tool-workflow-controller-notify:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/39",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -8340,6 +8691,15 @@
     ],
     "builtin-tool-workflow-controller-wait:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/38",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -8548,6 +8908,15 @@
       }
     ],
     "builtin-tool-workflow-decision-accept:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -8758,6 +9127,15 @@
     ],
     "builtin-tool-workflow-decision-request:5": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -8966,6 +9344,15 @@
       }
     ],
     "builtin-tool-workflow-delegation-adopt:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/43",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -9176,6 +9563,15 @@
     ],
     "builtin-tool-workflow-delegation-inspect:1": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/42",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9384,6 +9780,15 @@
       }
     ],
     "builtin-tool-workflow-events-read:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -9594,6 +9999,15 @@
     ],
     "builtin-tool-workflow-execution-inspect:2": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9802,6 +10216,15 @@
       }
     ],
     "builtin-tool-workflow-execution-reconcile:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -10012,6 +10435,15 @@
     ],
     "builtin-tool-workflow-execution-stop:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -10220,6 +10652,15 @@
       }
     ],
     "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -10430,6 +10871,15 @@
     ],
     "builtin-tool-workflow-materials-import:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -10639,6 +11089,15 @@
     ],
     "builtin-tool-workflow-outputs-read:3": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -10846,6 +11305,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11048,6 +11516,15 @@
         "name": "Software Design Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11269,6 +11746,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11471,6 +11957,15 @@
         "name": "Product Project Management · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -11692,6 +12187,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11899,10 +12403,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -12115,16 +12628,25 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       }
     ],
     "builtin-tool-workflow-pause:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -12335,6 +12857,15 @@
     ],
     "builtin-tool-workflow-resume:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -12543,6 +13074,15 @@
       }
     ],
     "builtin-tool-workflow-rework-preview:2": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/40",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -12753,6 +13293,15 @@
     ],
     "builtin-tool-workflow-segment-dispatch:5": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -12961,6 +13510,15 @@
       }
     ],
     "builtin-tool-workflow-service:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/41",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -13171,6 +13729,15 @@
     ],
     "builtin-tool-workflow-start:4": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -13379,6 +13946,15 @@
       }
     ],
     "builtin-tool-workflow-step-accept:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -13589,6 +14165,15 @@
     ],
     "builtin-tool-workflow-step-dispatch:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -13797,6 +14382,15 @@
       }
     ],
     "builtin-tool-workflow-step-input:3": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -14007,6 +14601,15 @@
     ],
     "builtin-tool-workflow-step-retry:3": [
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -14215,6 +14818,15 @@
       }
     ],
     "builtin-tool-workflow-step-rework:4": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -18446,6 +19058,15 @@
     ],
     "software-development.skill-code-review:2": [
       {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-reviewer-dsh-deepseek-flash:7",
         "name": "Independent Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -18655,6 +19276,15 @@
     ],
     "software-development.skill-deliverable-validation:2": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -18862,6 +19492,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -19064,6 +19703,15 @@
         "name": "Software Design Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -19285,6 +19933,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -19489,6 +20146,15 @@
         "version": 4,
         "scope": "global",
         "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
         "kind": "reference"
       },
       {
@@ -19699,6 +20365,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -19906,12 +20581,21 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
         "kind": "reference"
       },
       {
@@ -20124,6 +20808,15 @@
     ],
     "software-development.skill-domain-package-authoring:16": [
       {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-deepseek-flash:8",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -20333,6 +21026,15 @@
     ],
     "software-development.skill-engineering-context:4": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -20540,6 +21242,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -20742,6 +21453,15 @@
         "name": "Software Design Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -21161,6 +21881,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -21363,6 +22092,15 @@
         "name": "Product Project Management · Pi · GLM 5.3 Flash",
         "type": "capability",
         "version": 4,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -21584,6 +22322,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -21791,12 +22538,21 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
         "kind": "reference"
       },
       {
@@ -22007,16 +22763,25 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       }
     ],
     "software-development.skill-independent-review:7": [
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-reviewer-dsh-deepseek-flash:7",
         "name": "Independent Review Capability · DSH · DeepSeek Flash",
@@ -22236,6 +23001,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -22444,6 +23218,15 @@
       }
     ],
     "software-development.skill-project-operations:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -22654,12 +23437,21 @@
     ],
     "software-development.skill-release-verification:3": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
         "kind": "reference"
       },
       {
@@ -22872,6 +23664,15 @@
     ],
     "software-development.skill-requirements-analysis:1": [
       {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -23080,6 +23881,15 @@
       }
     ],
     "software-development.skill-service-consultation:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/6",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -23499,6 +24309,15 @@
     ],
     "software-development.skill-software-design:1": [
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -23708,6 +24527,15 @@
     ],
     "software-development.skill-task-planning:1": [
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -23912,6 +24740,15 @@
         "version": 7,
         "scope": "global",
         "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
         "kind": "reference"
       },
       {
@@ -24124,12 +24961,21 @@
     ],
     "software-development.skill-test-design:5": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
         "kind": "reference"
       },
       {
@@ -24342,6 +25188,15 @@
     ],
     "software-development.skill-test-driven-development:1": [
       {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-developer-dsh-deepseek-flash:8",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -24551,16 +25406,25 @@
     ],
     "software-development.skill-test-method-improvement:1": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/skills/5",
         "kind": "reference"
       }
     ],
     "software-development.skill-workflow-coordination:1": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -24771,16 +25635,25 @@
     ],
     "software-development.skill-workflow-improvement:1": [
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       }
     ],
     "software-development.skill-workflow-orchestration:30": [
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:11",
         "name": "Team Orchestration Capability · DSH · DeepSeek Flash",
@@ -25012,6 +25885,15 @@
       }
     ],
     "software-development.spec-delivery-review:5": [
+      {
+        "reference": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:1",
+        "name": "Independent Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-reviewer-dsh-deepseek-flash:7",
         "name": "Independent Review Capability · DSH · DeepSeek Flash",
@@ -25274,6 +26156,15 @@
       }
     ],
     "software-development.spec-design-document:4": [
+      {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
@@ -25545,6 +26436,15 @@
       }
     ],
     "software-development.spec-implementation-report:3": [
+      {
+        "reference": "software-development.capability-developer-codex-gpt-6-3-astra-high:1",
+        "name": "Software Development Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-developer-dsh-deepseek-flash:8",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
@@ -26100,6 +27000,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-product-project-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Product Project Management · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-product-project-manager-dsh-deepseek-flash:3",
         "name": "Product Project Management · DSH · DeepSeek Flash",
         "type": "capability",
@@ -26334,6 +27243,15 @@
       }
     ],
     "software-development.spec-stage-prd:6": [
+      {
+        "reference": "software-development.capability-analyst-codex-gpt-6-3-astra-high:1",
+        "name": "Requirements Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-analyst-dsh-deepseek-flash:6",
         "name": "Requirements Analysis Capability · DSH · DeepSeek Flash",
@@ -26623,6 +27541,15 @@
     ],
     "software-development.spec-task-plan:5": [
       {
+        "reference": "software-development.capability-architect-codex-gpt-6-3-astra-high:1",
+        "name": "Software Design Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-architect-dsh-deepseek-flash:8",
         "name": "Software Design Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -26827,6 +27754,15 @@
         "version": 7,
         "scope": "global",
         "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-team-manager-codex-gpt-6-3-astra-high:1",
+        "name": "Team Orchestration Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
@@ -27082,10 +28018,19 @@
     ],
     "software-development.spec-test-design:3": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-tester-codex-gpt-6-3-astra-high:1",
+        "name": "Test Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -27326,10 +28271,10 @@
     ],
     "software-development.spec-test-method-improvement:1": [
       {
-        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:3",
-        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-test-method-improvement-gpt-6-3-astra-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 3,
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/1",
         "kind": "reference"
@@ -27389,10 +28334,10 @@
     ],
     "software-development.spec-workflow-improvement:1": [
       {
-        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
-        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "software-development.capability-workflow-improvement-gpt-6-3-astra-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 2,
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

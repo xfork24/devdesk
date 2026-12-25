@@ -722,12 +722,12 @@ mod tests {
             .unwrap();
         let factory_users = factory["users"].as_array().unwrap();
         for reference in [
-            "builtin-devdesk-capability-administrator:3",
-            "builtin-capability-agent-improvement:1",
+            crate::test_runtime::kernel_shipped("builtin-devdesk-capability-administrator"),
+            crate::test_runtime::kernel_shipped("builtin-capability-agent-improvement"),
         ] {
             assert!(
                 factory_users.iter().any(|usage| {
-                    usage["reference"] == reference && usage["path"] == "/tools/0"
+                    usage["reference"] == reference.as_str() && usage["path"] == "/tools/0"
                 }),
                 "missing packaged Codex reference in {reference}"
             );

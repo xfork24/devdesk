@@ -68,11 +68,21 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
   });
   expect(builtin.users).toEqual([
     expect.objectContaining({
-      reference: "builtin-capability-agent-improvement:1",
+      reference: expect.stringMatching(
+        /^builtin-capability-agent-improvement:\d+$/,
+      ),
       path: "/tools/0",
     }),
     expect.objectContaining({
-      reference: "builtin-devdesk-capability-administrator:3",
+      reference: expect.stringMatching(
+        /^builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:\d+$/,
+      ),
+      path: "/tools/0",
+    }),
+    expect.objectContaining({
+      reference: expect.stringMatching(
+        /^builtin-devdesk-capability-administrator:\d+$/,
+      ),
       path: "/tools/0",
     }),
   ]);

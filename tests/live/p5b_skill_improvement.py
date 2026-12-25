@@ -140,7 +140,7 @@ def inputs():
 
 def definitions():
     oracle = {"enum": list(ORACLES)}
-    cap = read(DOMAIN / "catalog/capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v2.json")
+    cap = read(DOMAIN / "catalog/capabilities/builtin-capability-test-method-improvement-gpt-6-3-astra-codex-v1.json")
     bindings = {name: deepcopy(cap[name]) for name in ("harness_ref", "model_ref", "tools", "spec_refs", "skills")}
     bindings["skills"] = [SKILL if value == "software-development.skill-test-design:5" else value for value in bindings["skills"]]
     recipe = {"runner": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}, "timeout_seconds": {"type": "integer"}}

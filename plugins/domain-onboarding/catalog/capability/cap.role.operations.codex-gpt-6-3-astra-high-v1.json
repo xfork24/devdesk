@@ -1,17 +1,18 @@
 {
   "type": "capability",
-  "identity": "builtin-capability-agent-improvement",
+  "identity": "domain-onboarding.cap.role.operations.codex-gpt-6-3-astra-high",
   "revision": 1,
-  "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
   "scope": "global",
-  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "name": "Deployment & Operations Capability · Codex · GPT-6.3 Astra High",
+  "role_refs": [
+    "domain-onboarding.role.operations:1"
+  ],
+  "model_ref": "builtin-model-gpt-6-3-astra-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "skills": [
-    "builtin-skill-agent-improvement:1"
+    "domain-onboarding.skill.operations:5"
   ],
   "tools": [
-    "builtin-tool-codex-native:2",
-    "builtin-tool-configuration-read:2",
     "builtin-tool-workflow-outputs-read:3",
     "builtin-tool-spec-lint:2"
   ],

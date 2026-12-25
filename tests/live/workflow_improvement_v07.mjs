@@ -115,7 +115,7 @@ async function rpc(method, params = {}, scope = true, refusal = false) {
 const command = (method, payload, target, expected_revision) =>
   rpc(method, { command_id: randomUUID(), target, expected_revision, payload });
 const team = "software-development.role-team-manager";
-const proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
+const proposer = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex:1";
 const panel = () => page.frameLocator("iframe").first();
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const tasks = [

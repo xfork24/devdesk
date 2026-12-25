@@ -38,6 +38,15 @@
     ],
     "builtin-devdesk-skill-platform-improvement:1": [
       {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
         "type": "capability",
@@ -302,8 +311,17 @@
     ],
     "builtin-skill-agent-improvement:1": [
       {
-        "reference": "builtin-capability-agent-improvement:1",
-        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "builtin-capability-agent-improvement:2",
+        "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -523,8 +541,17 @@
     "builtin-tool-agent-message:1": [],
     "builtin-tool-codex-native:2": [
       {
-        "reference": "builtin-capability-agent-improvement:1",
-        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "builtin-capability-agent-improvement:2",
+        "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -542,6 +569,15 @@
       }
     ],
     "builtin-tool-configuration-catalog:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
@@ -754,12 +790,21 @@
     "builtin-tool-configuration-change-preview:2": [],
     "builtin-tool-configuration-read:2": [
       {
-        "reference": "builtin-capability-agent-improvement:1",
-        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "builtin-capability-agent-improvement:2",
+        "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
         "version": 1,
         "scope": "global",
-        "path": "/tools/1",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -1191,6 +1236,15 @@
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [
       {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1399,6 +1453,15 @@
       }
     ],
     "builtin-tool-project-record-read:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
@@ -1611,10 +1674,10 @@
     "builtin-tool-project-resources:2": [],
     "builtin-tool-spec-lint:2": [
       {
-        "reference": "builtin-capability-agent-improvement:1",
-        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "builtin-capability-agent-improvement:2",
+        "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -1637,6 +1700,15 @@
     "builtin-tool-workflow-execution-reconcile:3": [],
     "builtin-tool-workflow-execution-stop:3": [],
     "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator-dsh-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · DSH · DeepSeek Flash",
@@ -1848,12 +1920,21 @@
     "builtin-tool-workflow-materials-import:3": [],
     "builtin-tool-workflow-outputs-read:3": [
       {
-        "reference": "builtin-capability-agent-improvement:1",
-        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "reference": "builtin-capability-agent-improvement:2",
+        "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
+        "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
         "version": 1,
         "scope": "global",
-        "path": "/tools/2",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {

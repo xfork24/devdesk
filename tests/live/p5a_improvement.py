@@ -21,7 +21,7 @@ NAMESPACE = "software-development.p5a-improvement-trial"
 WORKFLOW = NAMESPACE + ".workflow:1"
 ENTITY = NAMESPACE + ".probe:1"
 ROLE = "software-development.role-team-manager:2"
-PROPOSER = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2"
+PROPOSER = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex:1"
 PATCH = "/steps/2/executor/arguments/expected/source/pointer"
 
 

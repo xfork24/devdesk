@@ -3,6 +3,15 @@
   "references": {
     "builtin-tool-configuration-read:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -221,6 +230,15 @@
     ],
     "builtin-tool-material-process:4": [
       {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -423,6 +441,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 9,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Architecture Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -644,6 +671,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:6",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -860,6 +896,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1062,6 +1107,15 @@
         "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Acceptance Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1314,6 +1368,15 @@
     ],
     "builtin-tool-spec-lint:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1530,6 +1593,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -1734,6 +1806,15 @@
         "version": 9,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Architecture Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -1948,6 +2029,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -2169,6 +2259,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.codex-gpt-6-3-astra-high:1",
+        "name": "Deployment & Operations Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.dsh-deepseek-flash:4",
         "name": "Deployment & Operations Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -2376,6 +2475,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -2578,6 +2686,15 @@
         "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Acceptance Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2791,6 +2908,15 @@
       }
     ],
     "builtin-tool-workflow-change-apply:5": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -3010,6 +3136,15 @@
     ],
     "builtin-tool-workflow-change-preview:4": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -3227,6 +3362,15 @@
       }
     ],
     "builtin-tool-workflow-complete:3": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -3446,6 +3590,15 @@
     ],
     "builtin-tool-workflow-controller-wait:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -3663,6 +3816,15 @@
       }
     ],
     "builtin-tool-workflow-decision-accept:1": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -3882,6 +4044,15 @@
     ],
     "builtin-tool-workflow-decision-request:5": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4099,6 +4270,15 @@
       }
     ],
     "builtin-tool-workflow-delegation-adopt:1": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -4318,6 +4498,15 @@
     ],
     "builtin-tool-workflow-delegation-inspect:1": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4534,6 +4723,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -4745,6 +4943,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -4966,6 +5173,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -5170,6 +5386,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -5393,6 +5618,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.dsh-deepseek-flash:6",
         "name": "Domain Package Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -5601,6 +5835,15 @@
       }
     ],
     "builtin-tool-workflow-events-read:2": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -5820,6 +6063,15 @@
     ],
     "builtin-tool-workflow-execution-inspect:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6037,6 +6289,15 @@
       }
     ],
     "builtin-tool-workflow-execution-reconcile:3": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -6256,6 +6517,15 @@
     ],
     "builtin-tool-workflow-execution-stop:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6473,6 +6743,15 @@
       }
     ],
     "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -6692,6 +6971,15 @@
     ],
     "builtin-tool-workflow-outputs-read:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -6908,6 +7196,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -7112,6 +7409,15 @@
         "version": 9,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Architecture Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -7326,6 +7632,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -7547,6 +7862,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.codex-gpt-6-3-astra-high:1",
+        "name": "Deployment & Operations Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.dsh-deepseek-flash:4",
         "name": "Deployment & Operations Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -7754,6 +8078,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -7956,6 +8289,15 @@
         "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Acceptance Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -8169,6 +8511,15 @@
       }
     ],
     "builtin-tool-workflow-rework-preview:2": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -8388,6 +8739,15 @@
     ],
     "builtin-tool-workflow-start:4": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -8605,6 +8965,15 @@
       }
     ],
     "builtin-tool-workflow-step-accept:3": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -8824,6 +9193,15 @@
     ],
     "builtin-tool-workflow-step-dispatch:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9041,6 +9419,15 @@
       }
     ],
     "builtin-tool-workflow-step-input:3": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -9260,6 +9647,15 @@
     ],
     "builtin-tool-workflow-step-retry:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -9477,6 +9873,15 @@
       }
     ],
     "builtin-tool-workflow-step-rework:4": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -10605,6 +11010,15 @@
     "domain-onboarding.requirements:1": [],
     "domain-onboarding.skill.analyst:9": [
       {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -10814,6 +11228,15 @@
     ],
     "domain-onboarding.skill.architect:12": [
       {
+        "reference": "domain-onboarding.cap.role.architect.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Architecture Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.dsh-deepseek-flash:6",
         "name": "Domain Architecture Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11022,6 +11445,15 @@
       }
     ],
     "domain-onboarding.skill.coordinator:24": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:1",
+        "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.dsh-deepseek-flash:7",
         "name": "Onboarding Coordination Capability · DSH · DeepSeek Flash",
@@ -11250,6 +11682,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11454,6 +11895,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -11677,6 +12127,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.codex-gpt-6-3-astra-high:1",
+        "name": "Deployment & Operations Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.dsh-deepseek-flash:4",
         "name": "Deployment & Operations Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -11886,6 +12345,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Requirements Review Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.dsh-deepseek-flash:10",
         "name": "Independent Requirements Review Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -12090,6 +12558,15 @@
         "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-3-astra-high:1",
+        "name": "Independent Acceptance Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -12314,6 +12791,15 @@
       }
     ],
     "domain-onboarding.spec.analysis:1": [
+      {
+        "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.analyst.dsh-deepseek-flash:4",
         "name": "Domain Business Analysis Capability · DSH · DeepSeek Flash",
@@ -13110,6 +13596,15 @@
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-3-astra-high:1",
+        "name": "Domain Package Engineering Capability · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"

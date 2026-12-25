@@ -539,7 +539,7 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) 
         "agent.create",
         None,
         json!({"name":"Improver","role_ref":role,
-        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+        "capability_ref":crate::runtime::kernel_shipped("builtin-capability-agent-improvement"),"data":{}}),
     )
     .unwrap();
     let publish = |name: &str, doc: Value| {
@@ -1331,7 +1331,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         "agent.create",
         None,
         json!({"name":"Improver","role_ref":role,
-        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+        "capability_ref":crate::runtime::kernel_shipped("builtin-capability-agent-improvement"),"data":{}}),
     )
     .unwrap();
     let (proposal, feedback, rule) = approval_flows(&e, role);
@@ -1915,7 +1915,7 @@ fn run_method_cycle(
         "agent.create",
         None,
         json!({"name":"Analyst improvement","role_ref":role,
-        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+        "capability_ref":crate::runtime::kernel_shipped("builtin-capability-agent-improvement"),"data":{}}),
     )
     .unwrap();
     let (proposal, feedback, mut rule) = approval_flows(&e, role);
@@ -2309,7 +2309,7 @@ fn handoff_review(unrelated: bool) {
     let role = "software-development.role-team-manager:2";
     let manager = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
     let proposer = crate::runtime::shipped(
-        "software-development.agent-workflow-improvement-gpt-6-2-sol-codex",
+        "software-development.agent-workflow-improvement-gpt-6-3-astra-codex",
     );
     let (_, _, rule) = approval_flows(&e, role);
     let (mut doc, path) = broken_handoff(&e);
@@ -2696,7 +2696,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         case["checks"] =
             json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
     }
-    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":crate::runtime::shipped("software-development.agent-test-method-improvement-gpt-6-2-sol-codex"),
+    let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":crate::runtime::shipped("software-development.agent-test-method-improvement-gpt-6-3-astra-codex"),
         "required_skill_refs":["builtin-skill-agent-improvement:1",crate::runtime::shipped("software-development.skill-test-method-improvement")],
         "proposal_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-proposal"),
         "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-feedback"),

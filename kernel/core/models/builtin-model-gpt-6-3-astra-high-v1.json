@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-gpt-6-3-astra-high",
+  "revision": 1,
+  "name": "GPT-6.3 Astra High",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "model": "gpt-6.3-astra",
+    "parameters": {
+      "reasoning_effort": "high"
+    },
+    "provider": "openai"
+  }
+}
