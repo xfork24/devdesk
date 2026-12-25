@@ -42,9 +42,9 @@ def stats(values: list[float]) -> dict[str, Any]:
 
 
 class Rest:
-    def __init__(self, origin: str, project: str, token: str) -> None:
+    def __init__(self, origin: str, project: str, token: str, service: str = SERVICE) -> None:
         self.origin, self.token = origin, token
-        self.scope = f"/v1/projects/{project}/services/{SERVICE}/versions/1"
+        self.scope = f"/v1/projects/{project}/services/{service}/versions/1"
 
     def call(self, path: str, body: dict | None = None, key: str | None = None) -> Any:
         headers = {"Authorization": f"Bearer {self.token}"}
@@ -150,21 +150,21 @@ def timed(action: Callable[[], Any]) -> tuple[float, Any]:
     return (time.perf_counter() - began) * 1000, result
 
 
-def release(admin: Client, package: Path) -> tuple[str, dict[str, float]]:
+def release(admin: Client, package: Path, domain: str = DOMAIN, service: str = SERVICE) -> tuple[str, dict[str, float]]:
     """Review, install, activate, create a project and publish: the whole go-live path."""
     archive = base64.b64encode(package.read_bytes()).decode()
     steps: dict[str, float] = {}
-    epoch = admin.call("query.domain.active", domain_id=DOMAIN)["epoch"]
+    epoch = admin.call("query.domain.active", domain_id=domain)["epoch"]
     steps["domain.review"], review = timed(lambda: admin.call("domain.review", archive=archive))
     steps["domain.install"], installed = timed(lambda: admin.call(
         "domain.install", archive=archive, approved_review_digest=review["review_digest"]))
     steps["domain.activate"], activated = timed(lambda: admin.call(
         "domain.activate", digest=installed["digest"], epoch=epoch))
     steps["domain.project.create"], project = timed(lambda: admin.call(
-        "domain.project.create", epoch=activated["epoch"], domain_id=DOMAIN,
+        "domain.project.create", epoch=activated["epoch"], domain_id=domain,
         title="Service benchmark", command_id=str(uuid.uuid4())))
     steps["service.publish"], _ = timed(lambda: admin.call(
-        "service.publish", project_id=project["id"], service=SERVICE, version=1, enabled=True))
+        "service.publish", project_id=project["id"], service=service, version=1, enabled=True))
     return project["id"], steps
 
 

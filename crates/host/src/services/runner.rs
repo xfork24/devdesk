@@ -111,9 +111,16 @@ async fn schedule(app: Arc<App>) {
         }
         let Ok(db) = Ledger::open(&w) else { continue };
         let tx = db.read();
-        for (id, running) in &active {
-            if tx.status(id).is_ok_and(|status| status == "cancelling") {
-                running.stop.store(true, Ordering::Release)
+        if !active.is_empty() {
+            match tx.cancelling() {
+                Ok(ids) => {
+                    for id in ids {
+                        if let Some(running) = active.get(&id) {
+                            running.stop.store(true, Ordering::Release);
+                        }
+                    }
+                }
+                Err(error) => eprintln!("service cancellations: {} {}", error.code, error.message),
             }
         }
         if active.len() >= slots {

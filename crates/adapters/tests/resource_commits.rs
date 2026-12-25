@@ -640,3 +640,39 @@ fn sqlite_writer_contention_is_bounded_and_does_not_block_readers() {
         2
     );
 }
+
+#[test]
+fn version_advanced_by_an_earlier_write_aborts_the_whole_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = GlobalStore::open(dir.path()).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("global.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER advance_other AFTER INSERT ON settings WHEN NEW.key='first'
+         BEGIN INSERT INTO resource_versions(kind,resource_id,revision)
+         VALUES('setting','second',1); END;",
+    )
+    .unwrap();
+    let mut batch = prepared("batch", "first", 0, json!(1));
+    batch.read_set = ReadSet::new(vec![condition("first", 0), condition("second", 0)]).unwrap();
+    batch.changes.push(ResourceChange {
+        resource: ResourceKey::new("setting", "second"),
+        value: json!(2),
+    });
+    assert_eq!(
+        store.commit_changes(&batch).unwrap_err().code,
+        "revision_conflict"
+    );
+    let rows = store
+        .read_resources(&[
+            ResourceKey::new("setting", "first"),
+            ResourceKey::new("setting", "second"),
+        ])
+        .unwrap();
+    assert!(
+        rows.iter()
+            .all(|row| row.revision == 0 && row.value.is_none())
+    );
+    assert!(store.events_after(0, 100).unwrap().is_empty());
+    db.execute_batch("DROP TRIGGER advance_other").unwrap();
+    assert_eq!(store.commit_changes(&batch).unwrap().versions.len(), 2);
+}
