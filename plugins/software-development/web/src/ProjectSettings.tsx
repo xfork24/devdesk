@@ -424,7 +424,8 @@ export function ProjectSettings({
             <h2>项目管理</h2>
             <p>
               选择基础 Standard，按需覆盖规范版本，再为流程所需角色绑定 Agent。
-              有覆盖时保存为项目专属快照；流程请在“执行与交付”启动。
+              有覆盖时保存为项目专属快照；流程请在“功能开发”中进入对应的 Feature
+              启动。
             </p>
           </div>
         </div>

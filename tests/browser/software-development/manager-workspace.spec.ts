@@ -164,8 +164,8 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "执行与交付", exact: true }).click();
+  // A Feature's execution is opened from the queue, not from the sidebar.
   await expect(
-    page.getByRole("button", { name: "新 Feature", exact: true }),
+    page.getByRole("button", { name: "执行与交付", exact: true }),
   ).toHaveCount(0);
 });

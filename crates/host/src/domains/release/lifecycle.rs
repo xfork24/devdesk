@@ -1697,6 +1697,17 @@ pub(super) fn progress(h: &WorkflowHeaderFacts, driver: &Value) -> Value {
     let doc = &plan.document;
     let mut current = None;
     let mut stages = vec![];
+    // A plan the manager composed has one stage for everything. What each step delivers is
+    // what a page needs to show where such a plan stands.
+    let steps = doc
+        .steps
+        .iter()
+        .map(|def| {
+            let status = h.instance.steps.iter().find(|s| s.step == def.key);
+            let delivers = def.outputs.values().map(|port| &port.delivery_ref);
+            json!({"name":def.name,"status":status.map(|s| &s.status),"delivers":delivers.collect::<Vec<_>>()})
+        })
+        .collect::<Vec<_>>();
     for stage in &doc.stages {
         let mut done = true;
         let mut active = false;
@@ -1721,7 +1732,7 @@ pub(super) fn progress(h: &WorkflowHeaderFacts, driver: &Value) -> Value {
         }
         stages.push(json!({"name":stage.name,"current":active,"done":done}));
     }
-    json!({"current":current,"stages":stages,"mode":driver["data"]["mode"],"coordinator":doc.orchestrator_role_ref,
+    json!({"current":current,"stages":stages,"steps":steps,"mode":driver["data"]["mode"],"coordinator":doc.orchestrator_role_ref,
         "standard_ref":plan.standard_ref,"workflow_ref":h.instance.workflow_ref,"status":h.instance.status,"paused":h.instance.paused})
 }
 

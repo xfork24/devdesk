@@ -412,7 +412,7 @@ test("未接入 GitHub 的后端项目不进入 Web 项目列表和工程内容"
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeDisabled();
-  for (const name of ["功能开发", "执行与交付", "角色与代理", "项目设置"]) {
+  for (const name of ["功能开发", "角色与代理", "项目设置"]) {
     await page.getByRole("button", { name, exact: true }).click();
     if (name === "角色与代理")
       await expect(

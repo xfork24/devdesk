@@ -59,6 +59,28 @@ test("工作台校验页面顺序、重复、依赖与权限声明", () => {
     workspacePages(workbench, rpc, rpc).map((x) => x.id),
     ["overview", "actors", "settings"],
   );
+  const executionRpc = [
+    "query.project_workflow_summary",
+    "query.workflow_instance",
+  ];
+  assert.deepEqual(
+    workspacePages(
+      {
+        ...workbench,
+        pages: [...workbench.pages, "execution"],
+        detailPages: ["execution"],
+      },
+      [...rpc, ...executionRpc],
+      [...rpc, ...executionRpc],
+    )
+      .filter((x) => x.detail)
+      .map((x) => x.id),
+    ["execution"],
+  );
+  assert.throws(
+    () => workspacePages({ ...workbench, detailPages: ["history"] }, rpc, rpc),
+    /detailPages/,
+  );
   assert.throws(() => workspacePages(workbench, [], rpc), /requires.rpc/);
   assert.throws(() => workspacePages(workbench, rpc, []), /目标环境/);
   const withSettings = {

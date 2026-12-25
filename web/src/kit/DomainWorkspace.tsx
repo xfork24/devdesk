@@ -39,6 +39,8 @@ import { WorkflowReader, StandaloneReader } from "./WorkflowReader";
 type Item = DomainSidebar["groups"][number]["items"][number] & {
   required: string[];
   workflowRefs?: string[];
+  /** Opened from the home page's own list, so the sidebar does not list it. */
+  detail?: boolean;
 };
 type Options = {
   namespace: string;
@@ -638,6 +640,13 @@ export function DomainWorkspace({
     route.replace({ tab: null });
     navigate(JSON.parse(destination));
   }, [destination, route, navigate]);
+  const requested = options.items.find((item) => item.id === route.params.tab);
+  // Without a record to show, a detail page is the list it is opened from.
+  const listed =
+    !!requested?.detail && !route.params.root && !route.params.service_request;
+  useLayoutEffect(() => {
+    if (listed) route.replace({ tab: null, detail: null });
+  }, [listed, route]);
   if (moved) return <p role="status">正在打开共享页面…</p>;
   if (route.params.read && project.id)
     return (
@@ -658,9 +667,7 @@ export function DomainWorkspace({
   const businessItems = options.items.filter(
     (item) => item === home || item.workflowRefs,
   );
-  const active =
-    options.items.find((item) => item.id === route.params.tab) ??
-    (layout ? overview : home);
+  const active = (!listed && requested) || (layout ? overview : home);
   const tab = active.id;
   const inBusiness = active === overview || businessItems.includes(active);
   const label = home.label + "导航";
@@ -693,6 +700,12 @@ export function DomainWorkspace({
         }),
       },
     });
+  const shown = linked ? "execution" : tab;
+  const within = options.items.find((item) => item.id === shown)?.detail
+    ? layout
+      ? overview.id
+      : home.id
+    : shown;
   const items = (
     layout
       ? [
@@ -702,7 +715,7 @@ export function DomainWorkspace({
       : options.items
   )
     // The workbench lists these once, outside every package.
-    .filter(({ id }) => !SHARED_TABS.includes(id))
+    .filter(({ id, detail }) => !detail && !SHARED_TABS.includes(id))
     .map(({ id, label, icon }) => ({
       id,
       label,
@@ -710,8 +723,8 @@ export function DomainWorkspace({
       // A step's conversation is read within the execution it belongs to.
       current:
         id === overview.id && layout
-          ? inBusiness
-          : id === (linked ? "execution" : tab),
+          ? inBusiness || within === id
+          : id === within,
     }));
   const navigation = (
     <nav aria-label={label}>

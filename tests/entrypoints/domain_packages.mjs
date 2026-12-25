@@ -1081,14 +1081,14 @@ try {
     );
   }
   await softwareNav(page)
-    .getByRole("button", { name: "执行与交付", exact: true })
+    .getByRole("button", { name: "项目设置", exact: true })
     .click();
   await page.getByRole("button", { name: "历史记录", exact: true }).click();
   await page
     .getByRole("heading", { name: "历史记录", exact: true, level: 1 })
     .waitFor();
   await page.goBack();
-  await page.getByRole("heading", { name: "执行与交付" }).waitFor();
+  await page.getByRole("heading", { name: "项目设置", exact: true }).first().waitFor();
 
   // A domain's lifecycle invalidates its own pages. Other domains remain enabled.
   const softwareDirectory = await rpc(page, "query.domain.active", { domain_id: "software-development" });

@@ -72,7 +72,6 @@ import React, {
 import {
   Layers3,
   LayoutDashboard,
-  Workflow,
   Plus,
   ArrowRight,
   X,
@@ -1844,27 +1843,29 @@ function App({
   };
   const nav = [
     ["overview", "功能开发", LayoutDashboard, "overview"],
-    ["execution", "执行与交付", Workflow, "workflow"],
     ["settings", "项目设置", Layers3, "settings"],
   ] as const;
   function selectTab(id: (typeof nav)[number][0]) {
     preloadPage(id);
-    if (id === "execution") {
-      const root = queuedFeature?.workflow?.last?.id;
-      if (root && projectId) {
-        const args = { id: root, project_id: projectId };
-        void Promise.allSettled([
-          rpc(
-            "query.workflow_management_summary",
-            { ...args, child_offset: 0 },
-            { prefetch: true },
-          ),
-          rpc("query.workflow_progress", args, { prefetch: true }),
-        ]);
-      }
-      setExecutionTab(defaultExecutionTab);
-    }
     setTab(id);
+  }
+  // A Feature's execution is a detail of the queue, not an entry of its own.
+  const inTab = (id: string) =>
+    tab === id || (id === "overview" && tab === "execution");
+  function enterExecution() {
+    const root = queuedFeature?.workflow?.last?.id;
+    if (root && projectId) {
+      const args = { id: root, project_id: projectId };
+      void Promise.allSettled([
+        rpc(
+          "query.workflow_management_summary",
+          { ...args, child_offset: 0 },
+          { prefetch: true },
+        ),
+        rpc("query.workflow_progress", args, { prefetch: true }),
+      ]);
+    }
+    openOverviewRoute(featureId);
   }
   // The package's selection is the core's project state; its create entry stays here.
   const projectSelector = (
@@ -1884,9 +1885,9 @@ function App({
         {nav.map(([id, title, Icon]) => (
           <ActionButton
             key={id}
-            className={tab === id ? "nav active" : "nav"}
+            className={inTab(id) ? "nav active" : "nav"}
             data-workbench-tab={id}
-            aria-current={tab === id ? "page" : undefined}
+            aria-current={inTab(id) ? "page" : undefined}
             onClick={() => selectTab(id)}
             onMouseEnter={() => {
               preloadPage(id);
@@ -1995,7 +1996,7 @@ function App({
               id,
               label,
               icon,
-              current: tab === id,
+              current: inTab(id),
             })),
           },
         ],
@@ -2114,7 +2115,13 @@ function App({
           <div className="page-heading">
             <div>
               <span className="sd-eyebrow">ENGINEERING WORKSPACE</span>
-              <h1>{displayText(nav.find((n) => n[0] === tab)?.[1])}</h1>
+              <h1>
+                {displayText(
+                  tab === "execution"
+                    ? "执行与交付"
+                    : nav.find((n) => n[0] === tab)?.[1],
+                )}
+              </h1>
               <p>
                 {displayText(
                   tab === "overview"
@@ -2130,6 +2137,11 @@ function App({
               </p>
             </div>
             <div className="actions">
+              {tab === "execution" && (
+                <ActionButton onClick={() => selectTab("overview")}>
+                  返回功能开发
+                </ActionButton>
+              )}
               {tab === "overview" && (
                 <>
                   <ActionButton onClick={createProject}>
@@ -2176,16 +2188,20 @@ function App({
                       {(data.total_features ?? 0) + pendingDelegations.length}
                     </span>
                   </h2>
-                  {repositoryReady && queuedFeature && (
+                  {queuedFeature && (
                     <div className="actions">
-                      <ActionButton
-                        className="sd-danger"
-                        disabled={busy || queuedFeature.revision === undefined}
-                        onClick={() => void deleteFeature(queuedFeature)}
-                      >
-                        删除
-                      </ActionButton>
-                      {isUnstartedFeature(queuedFeature) && (
+                      {repositoryReady && (
+                        <ActionButton
+                          className="sd-danger"
+                          disabled={
+                            busy || queuedFeature.revision === undefined
+                          }
+                          onClick={() => void deleteFeature(queuedFeature)}
+                        >
+                          删除
+                        </ActionButton>
+                      )}
+                      {repositoryReady && isUnstartedFeature(queuedFeature) && (
                         <ActionButton
                           disabled={
                             busy || queuedFeature.revision === undefined
@@ -2198,7 +2214,9 @@ function App({
                       <button
                         type="button"
                         className="primary"
-                        onClick={() => openOverviewRoute(featureId)}
+                        onMouseEnter={() => preloadPage("execution")}
+                        onFocus={() => preloadPage("execution")}
+                        onClick={enterExecution}
                       >
                         进入执行工作台{" "}
                         <ArrowRight size={15} aria-hidden="true" />

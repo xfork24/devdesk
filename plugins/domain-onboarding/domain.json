@@ -12,7 +12,7 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.27",
+  "version": "0.5.28",
   "requires": {
     "extensions": [
       "engineering.git/1"
@@ -63,6 +63,7 @@
       "query.orchestration",
       "query.permission_resources",
       "query.project_configuration",
+      "query.project_standard_preview",
       "query.project_workflow_summary",
       "query.role_experience",
       "query.session",
@@ -218,6 +219,9 @@
       "components",
       "history",
       "settings"
+    ],
+    "detailPages": [
+      "execution"
     ],
     "createLabel": "新建接入项目",
     "preferredAgentId": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash",

@@ -115,7 +115,7 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
   await summary.getByRole("button", { name: "继续办理" }).click();
   await expect(page).toHaveURL(/tab=execution/);
   await expect(page).toHaveURL(new RegExp("service_request=" + request_id));
-  const request = frame.getByRole("article").filter({ hasText: request_id });
+  const request = frame.getByRole("region", { name: "需要您处理" });
   await expect(request).toContainText("导入同一业务日的现场说明");
   await request
     .getByLabel(/请说明输入来源/)
@@ -129,9 +129,8 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
       { timeout: 30000 },
     )
     .toBe("queued");
-  await frame.getByRole("button", { name: "刷新服务请求" }).click();
   await expect(
-    request.getByRole("button", { name: "查看办理记录" }),
+    frame.getByRole("button", { name: "查看办理记录" }),
   ).toBeVisible();
   expect(wire).toContain("matter.list");
   expect(wire).toContain("service.respond");
@@ -143,8 +142,9 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
   await expect
     .poll(async () => (await external("service.get", { request_id })).status)
     .toBe("cancelled");
-  await frame.getByRole("button", { name: "刷新服务请求" }).click();
-  await expect(request.getByText(/已取消/)).toBeVisible();
+  await expect(frame.getByRole("region", { name: "办理状态" })).toContainText(
+    "已取消",
+  );
   await frame.getByRole("button", { name: "返回接入列表" }).click();
   await expect(summary.getByText(/已取消/)).toBeVisible();
   await expect(summary.getByRole("button", { name: "查看详情" })).toBeVisible();

@@ -52,6 +52,15 @@ export function workspacePages(spec, rpc, available) {
     throw new Failure(
       "workbench.projectSettings 需要 settings 页面和组件导出名",
     );
+  const details = spec.detailPages ?? [];
+  if (
+    !Array.isArray(details) ||
+    new Set(details).size !== details.length ||
+    details.some((id) => id !== "execution" || !spec.pages.includes(id))
+  )
+    throw new Failure(
+      "workbench.detailPages 只能列出 pages 已启用的 execution",
+    );
   const items = spec.pages.map((id) => {
     if (typeof id !== "string" || !Object.hasOwn(pages, id))
       throw new Failure("workbench.pages 未知页面 " + id);
@@ -63,7 +72,13 @@ export function workspacePages(spec, rpc, available) {
       if (!available.includes(method))
         throw new Failure(id + " 页面目标环境不支持 " + method);
     }
-    return { id, label, icon, required };
+    return {
+      id,
+      label,
+      icon,
+      required,
+      ...(details.includes(id) && { detail: true }),
+    };
   });
   if (spec.businesses === undefined)
     return [

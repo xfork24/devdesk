@@ -130,6 +130,15 @@ pub(crate) fn resolve(
     Ok((target, input))
 }
 
+/// Whether a configuration starts the package workflow `entry`. A project that replaced
+/// the workflow keeps the one it replaced as `base_workflow_ref`.
+fn uses_entry(configuration: &Value, entry: &str) -> bool {
+    configuration["base_workflow_ref"]
+        .as_str()
+        .or_else(|| configuration["workflow_ref"].as_str())
+        == Some(entry)
+}
+
 // A handler may create a new item of its declared type and start its own
 // item's configured workflow. Neither the item identifier nor launch settings
 // come from the website. Every effect reuses a stable command on recovery.
@@ -191,8 +200,9 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
         (Some("start"), "domain.workflow.start") => {
             domains::preflight::admit(&w, &domains::preflight::Local, &submitted)?;
             params["expected_revision"] = json!(1);
-            // A package may publish a new entry without silently changing the
-            // selected agents, orchestration mode or historical project default.
+            // A project may run this entry through its own Standard, or put another
+            // workflow in its place. A project still on an earlier entry keeps its
+            // settings: only the new item adopts the entry this package publishes.
             if let Some(workflow) = op["fixed"]["workflow_ref"].as_str() {
                 let standard = text(&op["fixed"], "standard_ref")?;
                 let engine = w.project_engine(Some(project))?;
@@ -206,9 +216,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 let selected = selection()?;
                 let selected = &selected["configuration"];
                 require(selected.is_object(), "请先选择项目执行配置")?;
-                if selected["data"]["workflow_ref"] != workflow
-                    || selected["data"]["standard_ref"] != standard
-                {
+                if !uses_entry(&selected["data"], workflow) {
                     require(
                         selected["type"] != "work_configuration",
                         "事项已经选择其他执行配置",
@@ -236,8 +244,7 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 let frozen = selection()?;
                 let config = &frozen["configuration"];
                 require(
-                    config["data"]["workflow_ref"] == workflow
-                        && config["data"]["standard_ref"] == standard,
+                    uses_entry(&config["data"], workflow),
                     "未采用本服务指定的工作入口",
                 )?;
                 params["work_configuration_ref"] = json!(text(config, "id")?);
@@ -490,5 +497,33 @@ mod state_tests {
             first
         );
         assert!(state_entity("pkg", &request, &json!({"key":" "})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod entry_tests {
+    use super::*;
+
+    #[test]
+    fn a_project_choice_on_the_same_entry_is_kept() {
+        let entry = "demo.flow:2";
+        for (configuration, kept) in [
+            (json!({"workflow_ref":"demo.flow:2"}), true),
+            (
+                json!({"workflow_ref":"mine.flow:1","base_workflow_ref":"demo.flow:2"}),
+                true,
+            ),
+            (
+                json!({"workflow_ref":"demo.flow:1","base_workflow_ref":"demo.flow:1"}),
+                false,
+            ),
+            (
+                json!({"workflow_ref":"demo.flow:2","base_workflow_ref":"demo.other:1"}),
+                false,
+            ),
+            (json!({"workflow_ref":null}), false),
+        ] {
+            assert_eq!(uses_entry(&configuration, entry), kept, "{configuration}");
+        }
     }
 }

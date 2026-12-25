@@ -238,6 +238,8 @@ const isServiceEntry = (workflow) => {
     (identity === "domain-onboarding.onboarding" && Number(revision) >= 12)
   );
 };
+// The package workflow a selection starts. A project may have put its own in that place.
+const entryOf = (data) => data.base_workflow_ref ?? data.workflow_ref;
 const handoffType = "domain-onboarding.handoff:1";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
@@ -475,8 +477,10 @@ function NewMatter({
               )
             ).configuration,
         );
-        if (!isServiceEntry(selected.data.workflow_ref))
-          throw Error("项目的入口已变化，请核对项目设置后再提交。");
+        if (!isServiceEntry(entryOf(selected.data)))
+          throw Error(
+            "项目选用的 Standard 不以领域接入为入口流程，请在「项目设置」改选后再提交。",
+          );
         if (approval === "silent" && !authorized && !(await authorize()))
           throw Error("受理前检查还有缺项，补齐后才能提交静默申请。");
         const { request_id } = await request("service.submit", {
@@ -1806,6 +1810,65 @@ function FirstOrder({ job }) {
     first.responses?.length > 0 && show("约定的答复", first.responses),
   );
 }
+/** The four phases of an onboarding, and what each one delivers. */
+const phases = [
+  [
+    "理解业务与确认定义",
+    [
+      "repository_receipt",
+      "interview_notes",
+      "onboarding_outline",
+      "findings",
+      "onboarding_definition",
+    ],
+  ],
+  ["实现与工程交付", ["onboarding_implementation", "delivery_review"]],
+  ["隔离试装与业务验收", ["candidate", "trial_acceptance"]],
+  ["上线与首单核验", ["publication", "published", "first_review"]],
+];
+/** Where the phases stand. A plan the manager composed keeps every step in one stage, so a
+ * phase is read from the steps that make its deliveries, not from the stages of the plan. */
+function phaseStages(progress) {
+  const finished = progress?.status === "completed";
+  const settled = (step) => ["completed", "skipped"].includes(step.status);
+  const family = (ref) => ref.replace(/^domain-onboarding\.|:\d+$/g, "");
+  const planned = phases
+    .map(([name, deliveries]) => ({
+      name,
+      steps: (progress?.steps ?? []).filter((step) =>
+        step.delivers.some((ref) => deliveries.includes(family(ref))),
+      ),
+    }))
+    .filter((phase) => phase.steps.length > 0);
+  if (!planned.length)
+    return phases.map(([name], i) => ({
+      name,
+      done:
+        finished ||
+        (progress?.stages?.length === phases.length &&
+          progress.stages[i].done === true),
+      current:
+        !finished &&
+        progress?.stages?.length === phases.length &&
+        progress.stages[i].current === true,
+    }));
+  const open = finished
+    ? -1
+    : planned.findIndex((phase) => !phase.steps.every(settled));
+  return planned.map(({ name, steps }, i) => ({
+    name,
+    done: finished || steps.every(settled),
+    current: i === open,
+  }));
+}
+/** Building the same package again makes no second product: the first row is the one in use. */
+function distinctBuilds(builds = []) {
+  const archive = ({ value }) =>
+    value.manifest?.archive_sha256 ?? value.build_id;
+  return builds.filter(
+    (build, i) => builds.findIndex((b) => archive(b) === archive(build)) === i,
+  );
+}
 function nextStep(progress) {
   if (!progress) return "等待主管规划";
   if (progress.paused) return "接入已暂停";
@@ -1824,7 +1887,8 @@ function nextStep(progress) {
   if (progress.status === "completed") return "接入已完成";
   const step = progress.current;
   if (!step) return "等待主管确认完成";
-  return [step.operation, step.role, labels[step.status] ?? step.status]
+  const phase = phaseStages(progress).find((stage) => stage.current)?.name;
+  return [phase ?? step.operation, labels[step.status] ?? step.status]
     .filter(Boolean)
     .join(" · ");
 }
@@ -2424,7 +2488,9 @@ function Case({ request, scope, matter, refreshWork }) {
         const base =
           current.data.base_workflow_ref ?? current.data.workflow_ref;
         if (!execution && base !== entry)
-          throw Error("项目的入口已变化，请核对项目设置后再提交。");
+          throw Error(
+            "项目选用的 Standard 不以领域接入为入口流程，请在「项目设置」改选后再提交。",
+          );
         const started = execution
           ? { execution_id: execution }
           : await request("domain.workflow.start", {
@@ -2535,7 +2601,7 @@ function Case({ request, scope, matter, refreshWork }) {
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
   const currentChoice = choice?.data ?? selection;
-  const newEntry = isServiceEntry(currentChoice.workflow_ref);
+  const newEntry = isServiceEntry(entryOf(currentChoice));
   const progress = release.progress;
   const questions = serviceItem ? [] : (release.questions ?? []);
   const decisions = engineering ? [] : (release.decisions ?? []);
@@ -2648,12 +2714,7 @@ function Case({ request, scope, matter, refreshWork }) {
         title: nextStep(progress),
         ...progressState(progress),
         note: !progress && "主管提交计划后，这里显示实际的阶段。",
-        stages: [
-          "理解业务与确认定义",
-          "实现与工程交付",
-          "隔离试装与业务验收",
-          "上线与首单核验",
-        ].map((name, i) => ({ name, ...progress?.stages?.[i] })),
+        stages: phaseStages(progress),
       }),
     error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&
@@ -2662,7 +2723,7 @@ function Case({ request, scope, matter, refreshWork }) {
         null,
         history.length > 0 && casesSummary(history),
         choice &&
-          currentChoice.workflow_ref !== selection.workflow_ref &&
+          entryOf(currentChoice) !== selection.workflow_ref &&
           h(NewerFlow, {
             current: currentChoice,
             request,
@@ -2936,7 +2997,7 @@ function Case({ request, scope, matter, refreshWork }) {
       ),
     ...(tab === 0 || (general && !unified && !engineering)
       ? []
-      : (release.builds ?? [])
+      : distinctBuilds(release.builds)
     ).map(({ value: v }) =>
       h(
         ManagerSection,

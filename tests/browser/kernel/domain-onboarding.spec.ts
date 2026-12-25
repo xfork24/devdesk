@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../support/kernel";
 import { openLoadedPackages, sharedEntry } from "../support/workbench-nav";
 
@@ -20,15 +21,15 @@ const catalog = (path: string) =>
 const defaults = catalog("defaults");
 const bindings = defaults.role_agent_bindings;
 const analyst = bindings["domain-onboarding.role.analyst:1"];
-function catalogRevision(kind: string, ref: string) {
-  const [identity, revision] = ref.split(":");
-  return catalog(
-    `${kind}/${identity.replace(/^domain-onboarding\./, "")}-v${revision}`,
-  );
-}
-const capability = catalogRevision("agent", analyst).capability_ref;
-const skill = catalogRevision("capability", capability).skills[0];
 let files: string;
+
+/** Opens one work's details by its address, as the intake list does. */
+async function openWork(page: Page, root: string) {
+  const address = new URL(page.url());
+  address.searchParams.set("tab", "execution");
+  address.searchParams.set("root", root);
+  await page.goto(address.href);
+}
 
 /** The entry a project may have kept when the package moved on to the current one. */
 const before = (ref: string) => {
@@ -426,8 +427,9 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   await expect(frame.getByRole("button", { name: "开发与验收" })).toHaveCount(
     0,
   );
+  // This package is an older one, which still lists its execution page. An offline
+  // planner reserves its work ID before publishing any steps.
   await nav.getByRole("button", { name: "执行与交付", exact: true }).click();
-  // An offline planner reserves its work ID before publishing any steps.
   await expect(frame.getByText("当前没有执行记录")).toBeVisible();
   expect(failures).toEqual([]);
 });
@@ -486,18 +488,9 @@ test.describe("接入工作台", () => {
     expect(Math.abs(inputBox.y - buttonBox.y)).toBeLessThan(1);
     expect(inputBox.height).toBe(buttonBox.height);
     await shot("project");
-    // Without a selected project, execution shows guidance + create button, and discussion mounts global analyst chat.
-    await section("执行与交付");
-    await expect(
-      frame.getByRole("heading", { name: "执行与交付" }),
-    ).toBeVisible();
-    await expect(
-      frame.getByRole("button", { name: "新建接入项目" }),
-    ).toBeVisible();
-    await expect(
-      frame.getByText("请先创建项目，或从左侧选择项目。"),
-    ).toBeVisible();
+    // Work is opened from the intake list. The shared pages are outside the package.
     for (const name of [
+      "执行与交付",
       "角色讨论",
       "流程与规范",
       "角色与代理",
@@ -539,19 +532,17 @@ test.describe("接入工作台", () => {
         name: /^Domain Business Analysis Capability · Pi · GLM 5\.3 Flash v\d+ /,
       })
       .click();
-    await expect(
-      page.locator(`select option:checked[value="${skill}"]`),
-    ).toHaveCount(1);
-    await expect(
-      page.locator(
-        'select option:checked[value="domain-onboarding.spec.analysis:1"]',
-      ),
-    ).toHaveCount(1);
-    await expect(
-      page.locator(
-        'select option:checked[value="builtin-tool-material-process:4"]',
-      ),
-    ).toHaveCount(1);
+    for (const [label, name] of [
+      ["Tool 精确版本", "Process Project Materials · v4"],
+      ["Skill 精确版本", "Business Interview & Requirements Clarification"],
+      ["Spec 精确版本", "Business Analysis Evidence & Confirmation Boundaries"],
+    ])
+      await expect(
+        page
+          .getByRole("list", { name: label })
+          .getByRole("listitem")
+          .filter({ hasText: name }),
+      ).toHaveCount(1);
     await expect(
       page
         .getByRole("group", { name: "自我改进" })
@@ -616,41 +607,59 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
-    for (const [role, agent] of [
-      [
-        "Onboarding Coordinator",
-        bindings["domain-onboarding.plan.coordinator:1"],
-      ],
-      ["Domain Business Analyst", bindings["domain-onboarding.role.analyst:1"]],
-      ["Domain Architect", bindings["domain-onboarding.role.architect:1"]],
-      [
-        "Domain Package Engineer",
-        bindings["domain-onboarding.role.engineer:1"],
-      ],
-      [
-        "Deployment & Operations Engineer",
-        bindings["domain-onboarding.role.operations:1"],
-      ],
-      [
-        "Independent Requirements Reviewer",
-        bindings["domain-onboarding.role.reviewer:1"],
-      ],
-      [
-        "Independent Acceptance Engineer",
-        bindings["domain-onboarding.role.tester:1"],
-      ],
-    ]) {
-      await expect(
-        frame
-          .getByRole("row")
-          .filter({ hasText: new RegExp("^" + role) })
-          .getByRole("cell")
-          .first(),
-      ).toBeVisible();
-      await expect(
-        frame.getByLabel(role + " Agent", { exact: true }),
-      ).toHaveValue(agent);
-    }
+    const standard = frame.getByLabel("基础 Standard");
+    const workflow = frame.getByLabel("入口 Workflow");
+    await expect(standard).toHaveValue(defaults.standard_ref);
+    await expect(workflow).toHaveValue(defaults.workflow_ref);
+    for (const [label, agent] of [
+      ["编排 Agent", bindings["domain-onboarding.plan.coordinator:1"]],
+      ...[
+        ["Domain Business Analyst", "analyst"],
+        ["Domain Architect", "architect"],
+        ["Domain Package Engineer", "engineer"],
+        ["Deployment & Operations Engineer", "operations"],
+        ["Independent Requirements Reviewer", "reviewer"],
+        ["Independent Acceptance Engineer", "tester"],
+      ].map(([name, role]) => [
+        name + " 的 Agent",
+        bindings[`domain-onboarding.role.${role}:1`],
+      ]),
+    ])
+      await expect(frame.getByLabel(label, { exact: true })).toHaveValue(agent);
+    await shot("project-settings");
+    // 换 Standard 会带出它自己的入口和岗位，单独换流程保存为项目覆盖。
+    await standard.selectOption(
+      (await standard
+        .locator("option", { hasText: "Business Consultation Standard" })
+        .first()
+        .getAttribute("value"))!,
+    );
+    await expect(workflow).toHaveValue(/^domain-onboarding\.clarification:/);
+    await expect(
+      frame.getByLabel("Domain Package Engineer 的 Agent"),
+    ).toHaveCount(0);
+    await standard.selectOption(defaults.standard_ref);
+    await expect(workflow).toHaveValue(defaults.workflow_ref);
+    const other = await workflow
+      .locator("option", { hasText: "Domain Model Review" })
+      .first()
+      .getAttribute("value");
+    await workflow.selectOption(other!);
+    await expect(
+      frame.getByText("项目用所选流程替换了 Standard 自带的入口"),
+    ).toBeVisible();
+    const save = frame.getByRole("button", {
+      name: "保存项目配置",
+      exact: true,
+    });
+    const done = frame.getByText("项目配置已保存，后续工作将使用此版本。");
+    await save.click();
+    await expect(done).toBeVisible();
+    await section("领域接入");
+    await section("项目设置");
+    await expect(standard).toHaveValue(defaults.standard_ref);
+    await expect(workflow).toHaveValue(other!);
+    await workflow.selectOption(defaults.workflow_ref);
     await frame
       .getByRole("button", { name: "保存项目配置", exact: true })
       .click();
@@ -661,8 +670,6 @@ test.describe("接入工作台", () => {
     await expect(
       nav.getByRole("button", { name: /项目管理|需求与改进/ }),
     ).toHaveCount(0);
-    await section("执行与交付");
-    await expect(frame.getByLabel("项目工作")).toBeVisible();
     await shared("角色讨论");
     await page
       .getByLabel("讨论范围")
@@ -1318,14 +1325,7 @@ for (const missing of [true, false])
         }
         return route.fallback();
       });
-      await page
-        .getByRole("navigation", { name: "领域接入导航" })
-        .getByRole("button", { name: "执行与交付" })
-        .click();
-      const archivedWork = frame
-        .getByRole("region", { name: "项目工作" })
-        .getByRole("button", { name: "归档访谈", exact: true });
-      await archivedWork.click();
+      await openWork(page, root);
       const tab = (name: string) =>
         frame.getByRole("tab", { name, exact: true });
       const panel = (name: string) =>
@@ -1384,7 +1384,7 @@ for (const missing of [true, false])
         ]) {
           await entry.click();
           await expect(page).toHaveURL(/tab=discussion/);
-          // A step's session stays part of 执行与交付, not of the shared
+          // A step's session stays part of the matter, not of the shared
           // discussion (docs/plans/shared-catalog-navigation §3.6).
           await expect(sharedEntry(page, "角色讨论")).not.toHaveAttribute(
             "aria-current",
@@ -1403,7 +1403,7 @@ for (const missing of [true, false])
             .soft(
               page
                 .getByRole("navigation", { name: "领域接入导航" })
-                .getByRole("button", { name: "执行与交付" }),
+                .getByRole("button", { name: "领域接入", exact: true }),
             )
             .toHaveAttribute("aria-current", "page", { timeout: 5000 });
           await expect(
@@ -1519,12 +1519,14 @@ for (const missing of [true, false])
       await expect(page).not.toHaveURL(
         /root=|evidence_page=|detail=|output_id=|turn_id=/,
       );
-      await expect(archivedWork).toBeVisible();
+      await expect(
+        frame.getByRole("heading", { name: /^接入请求/ }),
+      ).toBeVisible();
       if (missing) expect(taskReads).toBe(0);
       else {
         record.data.status = "running";
         remaining = 2;
-        await archivedWork.click();
+        await openWork(page, root);
         await tab("工作流程").click();
         await expect(panel("工作流程")).toContainText(
           "自动恢复已停止，技术重试剩余 2 次",
@@ -1687,6 +1689,7 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
   };
   const counts = { total: 4, completed: 1, running: 0, waiting: 1, failed: 0 };
   let signed = false;
+  let finished = false;
   const grants: any[] = [];
   const list = ["一项"];
   await page.context().route("**/rpc", (route) => {
@@ -1715,11 +1718,42 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
     if (method === "query.workflow_release")
       return ok({
         progress: {
-          status: "running",
+          status: finished ? "completed" : "running",
           mode: "按工作流调度",
           coordinator: "团队主管",
-          stages: Array.from({ length: 4 }, (_, i) => ({ done: i === 0 })),
+          // The plan a manager composes has this one stage, whatever the work.
+          stages: [{ name: "目标交付", done: finished, current: !finished }],
+          current: finished
+            ? null
+            : { operation: "implement", role: "role:1", status: "running" },
+          steps: [
+            ["definition", "onboarding_definition:7", true],
+            ["implement", "onboarding_implementation:3", finished],
+            ["build", "candidate:1", finished],
+            ["handover", "first_review:4", finished],
+          ].map(([name, delivery, done]) => ({
+            name,
+            status: done ? "completed" : "queued",
+            delivers: [`domain-onboarding.${delivery}`],
+          })),
         },
+        // The same package built twice is one product.
+        builds: finished
+          ? ["first", "second"].map((build_id) => ({
+              value: {
+                build_id,
+                domain: "daily-report",
+                manifest: {
+                  archive_sha256: "same",
+                  domain: { id: "daily-report", version: "1.0.0" },
+                },
+                baseline: { active: null, projects: [], impacts: [] },
+                trial: { cases: [] },
+                sample: { material_id: "sample", name: "sample.json" },
+                archive: { material_id: "archive", name: "package.zip" },
+              },
+            }))
+          : [],
         decisions: [
           {
             name: "领域包定义",
@@ -1755,14 +1789,7 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
       });
     return route.fallback();
   });
-  await page
-    .getByRole("navigation", { name: "领域接入导航" })
-    .getByRole("button", { name: "执行与交付" })
-    .click();
-  await frame
-    .getByRole("region", { name: "项目工作" })
-    .getByRole("button", { name: "点检日报接入", exact: true })
-    .click();
+  await openWork(page, root);
   const todo = frame.getByRole("region", { name: "需要您处理" });
   await todo.getByLabel("研发项目编号").fill(team);
   await todo.getByRole("button", { name: "接纳并授权研发" }).click();
@@ -1781,4 +1808,24 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
     frame.locator("summary", { hasText: "已作的确认" }),
   ).toBeVisible();
   await expect(todo).toHaveCount(0);
+  const phases = frame.getByRole("region", { name: "接入进度" });
+  await expect(phases.getByRole("heading")).toHaveText(
+    "实现与工程交付 · 执行中",
+  );
+  await expect(phases.locator("li small")).toHaveText([
+    "已完成",
+    "当前阶段",
+    "未开始",
+    "未开始",
+  ]);
+  finished = true;
+  await page.reload();
+  await expect(phases.getByRole("heading")).toHaveText("接入已完成");
+  await expect(phases.locator("li small")).toHaveText(
+    Array.from({ length: 4 }, () => "已完成"),
+  );
+  await expect(phases).not.toContainText("目标交付");
+  await expect(frame.locator("summary", { hasText: "试装成品" })).toHaveCount(
+    1,
+  );
 });

@@ -89,23 +89,24 @@ export function ServiceWorkbench(props: Props) {
           setGeneration((n) => n + 1);
           props.onSubmitted?.(id);
         }}
-      />
-      {submitted && <p role="status">已提交 {submitted}</p>}
-      {!props.hideRequests && (
-        <ServiceRequests
-          key={generation}
-          request={request}
-          projectId={projectId}
-          service={service}
-          version={version}
-          initiallyOpen
-          onHistoryDeleted={(id) =>
-            setSubmitted((current) => (current === id ? "" : current))
-          }
-          contract={contract}
-          renderSlot={props.renderSlot}
-        />
-      )}
+      >
+        {submitted && <p role="status">已提交 {submitted}</p>}
+        {!props.hideRequests && (
+          <ServiceRequests
+            key={generation}
+            request={request}
+            projectId={projectId}
+            service={service}
+            version={version}
+            initiallyOpen
+            onHistoryDeleted={(id) =>
+              setSubmitted((current) => (current === id ? "" : current))
+            }
+            contract={contract}
+            renderSlot={props.renderSlot}
+          />
+        )}
+      </CallForm>
     </section>
   );
 }
@@ -121,8 +122,11 @@ function CallForm({
   exampleOrigin,
   submitting,
   submitted,
+  children,
 }: Props & {
   contract: Row;
+  /** What the person does next. It comes before the examples, which are for programs. */
+  children?: ReactNode;
   submitting: () => void;
   submitted: (requestId: string) => void;
 }) {
@@ -246,134 +250,140 @@ function CallForm({
   }
 
   return (
-    <FormProvider.Provider
-      value={{
-        root: schema,
-        request,
-        scope,
-        epoch,
-        hints: ui.fields ?? {},
-        problems: found,
-        disabled: busy,
-      }}
-    >
-      {contract.examples?.length > 0 && (
-        <div className="actions" role="group" aria-label="填入示例">
-          <span className="muted">示例</span>
-          {contract.examples.map((example: Row) => (
-            <button
-              type="button"
-              key={example.title}
-              disabled={busy}
-              onClick={() => {
-                fill(example.input);
-                if (example.interaction_mode) setMode(example.interaction_mode);
-              }}
-            >
-              填入“{example.title}”
-            </button>
-          ))}
-        </div>
-      )}
-      <form
-        className="service-form"
-        // The contract is checked as a whole, with the reason next to the field.
-        noValidate
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setFailure("");
-          submitting();
-          try {
-            await submit();
-          } catch (error) {
-            setFailure(error instanceof Error ? error.message : String(error));
-          } finally {
-            setBusy(false);
-          }
+    <>
+      <FormProvider.Provider
+        value={{
+          root: schema,
+          request,
+          scope,
+          epoch,
+          hints: ui.fields ?? {},
+          problems: found,
+          disabled: busy,
         }}
       >
-        <div key={filled} className="service-fields">
-          <SchemaFields
-            schema={schema}
-            value={draft}
-            onChange={setDraft}
-            skip={[APPROVAL]}
-          />
-        </div>
-        {maxFiles > 0 && (
-          <FileInput
-            label={ui.files?.label ?? "选择文件"}
-            accept={ui.files?.accept}
-            min={minFiles}
-            max={maxFiles}
-            files={files}
-            disabled={busy}
-            onChange={setFiles}
-          />
-        )}
-        {modes.length > 1 && (
-          <label>
-            交付方式
-            <select
-              name="mode"
-              value={mode}
-              disabled={busy}
-              onChange={(event) => setMode(event.target.value)}
-            >
-              {modes.map((item) => (
-                <option key={item} value={item}>
-                  {modeLabels[item] ?? item}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {approval && !ui.fields?.[APPROVAL]?.hidden && (
-          <SchemaField
-            key={`${APPROVAL}:${filled}`}
-            path={APPROVAL}
-            hintPath={APPROVAL}
-            schema={approval}
-            value={(draft as Row | undefined)?.[APPROVAL]}
-            required={false}
-            label={ui.fields?.[APPROVAL]?.label ?? "审批方式"}
-            onChange={(value) => {
-              setAuthorization("");
-              setDraft({ ...(draft as Row), [APPROVAL]: value });
-            }}
-          />
-        )}
-        {approval && authorizeDelegation && (
-          <div className="actions">
-            <button type="button" disabled={busy} onClick={authorize}>
-              核对并授权
-            </button>
-            {authorization && <span role="status">{authorization}</span>}
+        {contract.examples?.length > 0 && (
+          <div className="actions" role="group" aria-label="填入示例">
+            <span className="muted">示例</span>
+            {contract.examples.map((example: Row) => (
+              <button
+                type="button"
+                key={example.title}
+                disabled={busy}
+                onClick={() => {
+                  fill(example.input);
+                  if (example.interaction_mode)
+                    setMode(example.interaction_mode);
+                }}
+              >
+                填入“{example.title}”
+              </button>
+            ))}
           </div>
         )}
-        <details>
-          <summary>高级选项</summary>
-          <label>
-            幂等键
-            <input
-              name="request_key"
-              value={key}
-              disabled={busy}
-              placeholder="自动生成"
-              onChange={(event) => setKey(event.target.value)}
+        <form
+          className="service-form"
+          // The contract is checked as a whole, with the reason next to the field.
+          noValidate
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (busy) return;
+            setBusy(true);
+            setFailure("");
+            submitting();
+            try {
+              await submit();
+            } catch (error) {
+              setFailure(
+                error instanceof Error ? error.message : String(error),
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <div key={filled} className="service-fields">
+            <SchemaFields
+              schema={schema}
+              value={draft}
+              onChange={setDraft}
+              skip={[APPROVAL]}
             />
-          </label>
-          <small className="muted">
-            同一个键和同样的内容只办理一次。提交后没有收到回执时，直接再点提交即可。
-          </small>
-        </details>
-        <button type="submit" disabled={busy}>
-          {busy ? "正在提交…" : "提交"}
-        </button>
-      </form>
-      {failure && <p role="alert">{failure}</p>}
+          </div>
+          {maxFiles > 0 && (
+            <FileInput
+              label={ui.files?.label ?? "选择文件"}
+              accept={ui.files?.accept}
+              min={minFiles}
+              max={maxFiles}
+              files={files}
+              disabled={busy}
+              onChange={setFiles}
+            />
+          )}
+          {modes.length > 1 && (
+            <label>
+              交付方式
+              <select
+                name="mode"
+                value={mode}
+                disabled={busy}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                {modes.map((item) => (
+                  <option key={item} value={item}>
+                    {modeLabels[item] ?? item}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {approval && !ui.fields?.[APPROVAL]?.hidden && (
+            <SchemaField
+              key={`${APPROVAL}:${filled}`}
+              path={APPROVAL}
+              hintPath={APPROVAL}
+              schema={approval}
+              value={(draft as Row | undefined)?.[APPROVAL]}
+              required={false}
+              label={ui.fields?.[APPROVAL]?.label ?? "审批方式"}
+              onChange={(value) => {
+                setAuthorization("");
+                setDraft({ ...(draft as Row), [APPROVAL]: value });
+              }}
+            />
+          )}
+          {approval && authorizeDelegation && (
+            <div className="actions">
+              <button type="button" disabled={busy} onClick={authorize}>
+                核对并授权
+              </button>
+              {authorization && <span role="status">{authorization}</span>}
+            </div>
+          )}
+          <details>
+            <summary>高级选项</summary>
+            <label>
+              幂等键
+              <input
+                name="request_key"
+                value={key}
+                disabled={busy}
+                placeholder="自动生成"
+                onChange={(event) => setKey(event.target.value)}
+              />
+            </label>
+            <small className="muted">
+              同一个键和同样的内容只办理一次。提交后没有收到回执时，直接再点提交即可。
+            </small>
+          </details>
+          <button type="submit" disabled={busy}>
+            {busy ? "正在提交…" : "提交"}
+          </button>
+        </form>
+        {failure && <p role="alert">{failure}</p>}
+      </FormProvider.Provider>
+      {children}
       {exampleOrigin && (
         <CallExamples
           call={{
@@ -389,7 +399,7 @@ function CallForm({
           }}
         />
       )}
-    </FormProvider.Provider>
+    </>
   );
 }
 

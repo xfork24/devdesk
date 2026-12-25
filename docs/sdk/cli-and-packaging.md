@@ -233,7 +233,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 
 ### 团队型包的声明、生成和检查
 
-SDK 在构建时读取 `domain.json.workbench`，按声明顺序装配页面。必须有唯一的 `web.react` 首页、有效导出和明确的 `requires.rpc`。构建不会替包授予权限。省略 `workbench` 时保留原有入口。可选页面为 `components`、`actors`、`workflows`、`projects`、`execution`、`discussion`、`improvement`、`requests`、`history`、`settings`。项目设置首版展示当前选择。
+SDK 在构建时读取 `domain.json.workbench`，按声明顺序装配页面。必须有唯一的 `web.react` 首页、有效导出和明确的 `requires.rpc`。构建不会替包授予权限。省略 `workbench` 时保留原有入口。可选页面为 `components`、`actors`、`workflows`、`projects`、`execution`、`discussion`、`improvement`、`requests`、`history`、`settings`。首页自带工作列表时，可用 `detailPages: ["execution"]` 声明执行详情从首页进入，侧栏不再单独列出。项目设置可选择 Standard、入口 Workflow 和各岗位的 Agent，前两项需声明 `query.project_standard_preview`，未声明时只读。
 
 执行详情的「输出产物」从已完成步骤的结构化交付值中提取本项目的 `purpose: "result"` 材料引用。包需声明 `query.domain.workflow` 及材料读取和接收权限。交付值可嵌套完整的 `MaterialRef`，下载时由材料桥核对项目、版本、元数据和内容摘要。
 

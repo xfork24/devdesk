@@ -378,10 +378,13 @@ async function timed(
 
 const frameOf = (page) =>
   page.locator('iframe[src*="/domain-sandbox/"]').first().contentFrame();
+// A Feature's execution has no sidebar entry. Its sample keeps the earlier name.
 const sidebar = (page, name) =>
-  page
-    .getByRole("navigation", { name: "软件开发导航" })
-    .getByRole("button", { name, exact: true });
+  name === "执行与交付"
+    ? frameOf(page).getByRole("button", { name: "进入执行工作台", exact: true })
+    : page
+        .getByRole("navigation", { name: "软件开发导航" })
+        .getByRole("button", { name, exact: true });
 const coreButton = (page, label) =>
   page.getByRole("button", { name: label, exact: true }).first();
 // A ready function returns the locator whose visibility ends the `first` timing.
@@ -670,6 +673,7 @@ try {
 
   for (const [name, tabs] of Object.entries(TOP_TABS)) {
     const inPackage = DOMAIN_PAGES.includes(name);
+    if (inPackage) await openDomain(page, "功能开发");
     await (inPackage ? openDomain : openCore)(page, name);
     const scope = inPackage ? frameOf(page) : page;
     for (const tab of tabs) {

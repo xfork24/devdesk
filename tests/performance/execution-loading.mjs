@@ -108,7 +108,7 @@ try {
     `${origin}/?tab=overview&detail=manager&project_id=${encodeURIComponent(bootstrap.project)}&feature_id=${encodeURIComponent(bootstrap.feature)}`,
   );
   const execution = page.getByRole("button", {
-    name: "执行与交付",
+    name: "进入执行工作台",
     exact: true,
   });
   await execution.waitFor();
@@ -117,6 +117,8 @@ try {
     await page
       .getByRole("heading", { name: "项目设置", exact: true, level: 1 })
       .waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "功能开发", exact: true }).click();
+    await execution.waitFor({ timeout: 60000 });
     sample = index;
     started = Date.now();
     await execution.click();

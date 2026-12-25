@@ -778,8 +778,11 @@ test("在功能开发展开分支并选择 Feature，在执行工作台显式启
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(start).toHaveCount(0);
   await expect(page.locator(".sd-work-standard")).toHaveCount(0);
-  await page.getByRole("button", { name: "功能开发", exact: true }).click();
-  await page.getByRole("button", { name: "执行与交付", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "功能开发", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "返回功能开发", exact: true }).click();
+  await enter.click();
   await expect(
     page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");

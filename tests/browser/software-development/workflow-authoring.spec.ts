@@ -115,8 +115,15 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
   await page.getByRole("tab", { name: "Delivery", exact: true }).click();
   await page.getByRole("button", { name: /^Test Report\s/ }).click();
   const report = deliveries.find((r: any) => r.name === "Test Report");
-  await expect(page.getByLabel("内容规范", { exact: true })).toHaveValues(
-    report.spec_refs,
+  await expect(
+    page
+      .getByRole("list", { name: "内容规范", exact: true })
+      .getByRole("listitem"),
+  ).toHaveText(
+    report.spec_refs.map((ref: string) => {
+      const spec = specs.records.find((row: any) => row.id === ref);
+      return new RegExp(`^${spec.name} · v${spec.version}`);
+    }),
   );
   await page
     .getByLabel("交付内容标准", { exact: true })
@@ -132,7 +139,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await setup(page);
   await expect(
     page.getByRole("navigation", { name: "软件开发导航" }).getByRole("button"),
-  ).toHaveText(["功能开发", "执行与交付", "项目设置"]);
+  ).toHaveText(["功能开发", "项目设置"]);
   // The shared pages are listed once, outside every package.
   await expect(
     page.getByRole("navigation", { name: "工作台导航" }).getByRole("button"),
@@ -296,6 +303,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await expect(
     role.getByRole("textbox", { name: "职责说明", exact: true }),
   ).toHaveCount(0);
+  await role.getByRole("button", { name: "编辑 Role", exact: true }).click();
   await role.getByLabel("Role 名称", { exact: true }).fill(name + " v2");
   await role
     .getByRole("button", { name: "保存 Role 新版本", exact: true })
@@ -727,6 +735,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   ).toHaveCount(0);
   expect(runtimeRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
+  await page.getByRole("button", { name: "编辑 Agent", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill(agentName + " · 未保存");
   await page.reload();
   await expect(
@@ -917,6 +926,9 @@ test("规范与基础组件 Markdown 默认预览，源码修改后保存与重�
       field.getByRole("heading", { name: "Markdown 内容", level: 2 }),
     ).toBeVisible();
     await expect(field.getByRole("textbox")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: `编辑 ${resourceKind}`, exact: true })
+      .click();
     await field.getByRole("button", { name: "正文", exact: true }).click();
     await expect(
       field.getByRole("textbox", { name: "正文", exact: true }),
@@ -1421,6 +1433,9 @@ test("配置选择器可主动采用未选过的历史中间修订", async ({ pa
   }
   await page.getByRole("button", { name: "角色与代理", exact: true }).click();
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  await page
+    .getByRole("button", { name: "编辑 Capability", exact: true })
+    .click();
   const skills = page.getByLabel("Skill 精确版本", { exact: true });
   await skills.focus();
   await expect(skills.locator(`option[value^="${identity}:"]`)).toHaveCount(3);
