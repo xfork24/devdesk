@@ -13,7 +13,10 @@ import sys
 import tempfile
 
 
-def lifecycle(event, **fields):
+FAILURE_LINES = 20
+
+
+def lifecycle(event, log=None, **fields):
     print(
         json.dumps(
             {
@@ -24,9 +27,24 @@ def lifecycle(event, **fields):
                 **fields,
             }
         ),
-        file=sys.stderr,
+        file=log or sys.stderr,
         flush=True,
     )
+
+
+def open_log(runtime, arguments):
+    """The diagnostics of a serving Host started at a terminal go to a file.
+
+    The terminal keeps what the operator needs: the key file and the address. Whoever
+    captures the output gets the diagnostics there, as before. The log of the previous
+    start is kept beside the current one."""
+    if "--port" not in arguments or not (sys.stdout.isatty() and sys.stderr.isatty()):
+        return None
+    path = runtime / "host.log"
+    if path.exists():
+        os.replace(path, runtime / "host.previous.log")
+    # Appending keeps the lines of the launcher and of the Host apart.
+    return open(path, "a", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600))
 
 
 def runtime_directory(arguments):
@@ -68,17 +86,20 @@ def publish_executable(binary, runtime):
     return executable
 
 
-def run_child(executable, arguments):
-    child = subprocess.Popen([str(executable), *arguments])
+def run_child(executable, arguments, log=None):
+    child = subprocess.Popen([str(executable), *arguments], stderr=log)
+    signals = []
     lifecycle(
         "started",
+        log,
         host_pid=child.pid,
         process_group=os.getpgrp(),
         session_id=os.getsid(0),
     )
 
     def forward(signum, _frame):
-        lifecycle("signal_received", signal=signal.Signals(signum).name)
+        signals.append(signum)
+        lifecycle("signal_received", log, signal=signal.Signals(signum).name)
         if child.poll() is None:
             child.send_signal(signum)
 
@@ -89,17 +110,22 @@ def run_child(executable, arguments):
         status = child.wait()
     finally:
         if child.poll() is None:
-            lifecycle("terminating_child", host_pid=child.pid)
+            lifecycle("terminating_child", log, host_pid=child.pid)
             child.terminate()
             child.wait()
-    lifecycle("exited", host_pid=child.pid, returncode=status)
+    if log and status and not signals:
+        # It ended by itself: say why in the terminal after all.
+        lines = Path(log.name).read_text(encoding="utf-8", errors="replace").splitlines()
+        print("\n".join([*lines[-FAILURE_LINES:], f"DevDesk Host 已退出，完整日志 · {log.name}"]),
+              file=sys.stderr, flush=True)
+    lifecycle("exited", log, host_pid=child.pid, returncode=status)
     return status if status >= 0 else 128 - status
 
 
 TRIAL_WORKBENCH = ("DEVDESK_TRIAL_WEB_ROOT", "DEVDESK_TRIAL_BROWSER_BIN")
 
 
-def configure_trial_workbench(arguments):
+def configure_trial_workbench(arguments, log=None):
     """Fill in the two Host settings of the page check when the operator left them out.
 
     An operator who runs the Host another way sets them directly. Without them a trial
@@ -110,7 +136,7 @@ def configure_trial_workbench(arguments):
     if not (web / "src/kit/ServiceWorkbench.tsx").is_file():
         return
     if not (web / "node_modules/playwright/package.json").is_file():
-        lifecycle("trial_browser_unavailable", reason="playwright")
+        lifecycle("trial_browser_unavailable", log, reason="playwright")
         return
     try:
         result = subprocess.run(
@@ -123,11 +149,11 @@ def configure_trial_workbench(arguments):
         if not (browser.is_absolute() and browser.is_file() and os.access(browser, os.X_OK)):
             raise FileNotFoundError("Chromium")
     except (OSError, subprocess.SubprocessError):
-        lifecycle("trial_browser_unavailable", reason="chromium")
+        lifecycle("trial_browser_unavailable", log, reason="chromium")
         return
     settings = dict(zip(TRIAL_WORKBENCH, (str(web), str(browser)), strict=True))
     os.environ.update(settings)
-    lifecycle("trial_browser_ready", settings=settings)
+    lifecycle("trial_browser_ready", log, settings=settings)
 
 
 def main():
@@ -139,8 +165,8 @@ def main():
             os.environ["DEVDESK_ENV_FILE"] = str(default_env)
     binary = Path(sys.argv[1]).resolve(strict=True)
     arguments = sys.argv[2:]
-    configure_trial_workbench(arguments)
     if sys.platform != "darwin":
+        configure_trial_workbench(arguments)
         os.execv(binary, [str(binary), *arguments])
     import fcntl
 
@@ -163,9 +189,11 @@ def main():
             if not executable.is_file() or executable.is_symlink():
                 raise SystemExit("请等待 DevDesk Host 启动后再授权钥匙串。") from None
             verify_signature(executable)
-        else:
-            executable = publish_executable(binary, runtime)
-        return run_child(executable, arguments)
+            return run_child(executable, arguments)
+        executable = publish_executable(binary, runtime)
+        log = open_log(runtime, arguments)
+        configure_trial_workbench(arguments, log)
+        return run_child(executable, arguments, log)
 
 
 if __name__ == "__main__":

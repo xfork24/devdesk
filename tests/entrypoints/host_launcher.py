@@ -2,6 +2,7 @@
 """Exercise launcher ownership/signals with a disposable worker, never a dataset."""
 import json
 import os
+import pty
 from pathlib import Path
 import runpy
 import signal
@@ -96,6 +97,52 @@ class LauncherLifecycle(unittest.TestCase):
                 self.assertEqual(exit_event["host_pid"], start["host_pid"])
                 with self.assertRaises(ProcessLookupError):
                     os.kill(start["host_pid"], 0)
+
+    def at_terminal(self, root, body):
+        """Starts a serving worker whose output is a terminal, and returns what it shows."""
+        worker = root / "worker"
+        worker.write_text("#!" + sys.executable + "\nimport sys\n" + body)
+        worker.chmod(0o700)
+        shown, terminal = pty.openpty()
+        process = subprocess.Popen(
+            [sys.executable, "-c", WRAPPER, str(LAUNCHER), str(root), str(worker),
+             "--data", str(root / "data"), "--port", "4317"],
+            stdin=subprocess.DEVNULL, stdout=terminal, stderr=terminal, start_new_session=True,
+            env={**os.environ, "DEVDESK_TRIAL_WEB_ROOT": "x", "DEVDESK_TRIAL_BROWSER_BIN": "x"},
+        )
+        os.close(terminal)
+        text = b""
+        try:
+            while chunk := os.read(shown, 4096):
+                text += chunk
+        except OSError:
+            pass  # The terminal is gone once everyone has closed it.
+        finally:
+            os.close(shown)
+        status = process.wait(timeout=5)
+        log, = root.glob("Library/Application Support/DevDesk/runtime/*/host.log")
+        return status, text.decode().replace("\r\n", "\n"), log
+
+    def test_a_terminal_shows_the_address_and_the_log_keeps_the_rest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            body = "print('address', flush=True)\nprint('diagnostic', file=sys.stderr)\n"
+            status, shown, log = self.at_terminal(root, body)
+            self.assertEqual((status, shown), (0, "address\n"))
+            kept = log.read_text()
+            self.assertIn("diagnostic", kept)
+            self.assertIn('"event": "started"', kept)
+            self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+            self.at_terminal(root, body)
+            self.assertEqual(log.with_name("host.previous.log").read_text(), kept)
+
+    def test_a_host_that_fails_says_why_in_the_terminal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status, shown, log = self.at_terminal(
+                Path(directory), "print('port in use', file=sys.stderr)\nsys.exit(1)\n")
+            self.assertEqual(status, 1)
+            self.assertIn("port in use", shown)
+            self.assertIn(str(log), shown)
 
     def test_preserves_authorized_path_across_rebuilds(self):
         with tempfile.TemporaryDirectory() as directory:

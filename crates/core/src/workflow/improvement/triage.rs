@@ -114,6 +114,14 @@ pub(super) fn settled(signal: &str, form: &str) -> Option<(Category, &'static st
     }
 }
 
+/// Whether the project holds the built-in configuration the diagnosis runs on.
+fn supplied(state: &ProjectState) -> bool {
+    [DIAGNOSER, DIAGNOSIS_WORKFLOW]
+        .iter()
+        .chain(&DIAGNOSIS_SKILLS)
+        .all(|reference| state.configuration(reference).is_ok())
+}
+
 struct Found {
     row: ResourceSnapshot,
     data: Value,
@@ -251,6 +259,11 @@ impl Engine {
     /// `None` while the project has no workflow selected: there is nothing to run in yet.
     fn diagnosis_policy(&self, project: &str) -> Result<Option<matching::Policy>> {
         let snapshot = self.store.configuration_snapshot()?;
+        // A project that is older than the diagnosis receives it from the Host in the
+        // background after a start. Until then its findings wait.
+        if !supplied(&snapshot.state) {
+            return Ok(None);
+        }
         let Ok(selected) = adoption::current(&snapshot.state, project) else {
             return Ok(None);
         };
@@ -495,6 +508,33 @@ mod tests {
         );
         for open in ["blocked · OCR 配置不可用", "invalid_params · 缺字段", ""] {
             assert_eq!(category("call_refused", open), None);
+        }
+    }
+    #[test]
+    fn a_project_without_the_built_in_diagnosis_waits_for_it() {
+        let mut complete = ProjectState::default();
+        for reference in [DIAGNOSER, DIAGNOSIS_WORKFLOW]
+            .into_iter()
+            .chain(DIAGNOSIS_SKILLS)
+        {
+            let mut row = record(
+                "source",
+                reference.into(),
+                Scope::global(),
+                "Built-in".into(),
+                1,
+                None,
+                json!({}),
+                false,
+            );
+            row.id = reference.into();
+            complete.governance.push(row);
+        }
+        assert!(supplied(&complete));
+        for missing in [DIAGNOSER, DIAGNOSIS_WORKFLOW, DIAGNOSIS_SKILLS[0]] {
+            let mut older = complete.clone();
+            older.governance.retain(|row| row.id != missing);
+            assert!(!supplied(&older), "{missing}");
         }
     }
 }

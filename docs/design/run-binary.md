@@ -75,6 +75,8 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 `--trial-web-root 目录` 和 `--trial-browser 文件` 指定服务试装核对页面时使用的网页源码目录（已执行 `npm ci`）和 Chromium 可执行文件，两项需要一起给出。它们等同于环境变量 `DEVDESK_TRIAL_WEB_ROOT` 与 `DEVDESK_TRIAL_BROWSER_BIN`，同时存在时以选项为准。两者都没有时，试装把页面记为未核对，受理前检查也会据此判断。`scripts/dev/run-host.py` 在源码目录里能找到 Playwright 时会自动填好。
 
+在 macOS 的终端里用 `dev.sh` 启动时，屏幕只显示连接密钥文件、地址和平台，诊断信息写进 `~/Library/Application Support/DevDesk/runtime/<数据目录摘要>/host.log`，上一次启动的留在 `host.previous.log`。Host 自己出错退出时，屏幕会显示日志末尾和日志位置。输出被重定向到文件或管道时，诊断信息仍写到标准错误。
+
 制品构建与运行依赖图见[领域平台架构](domain-platform.md#构建与运行依赖)，本地打包与验证流程见[开发者上手指南](../onboard/README.md)。
 
 ## 模型与运行准备

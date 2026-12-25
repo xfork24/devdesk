@@ -1313,7 +1313,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .map(PathBuf::from)
             .map_or_else(|| sessions::bootstrap_path(session_port), Ok)?;
         let key = sessions::local_key(&path)?;
-        eprintln!("本机连接密钥文件 · {}", path.display());
+        let line = format!("本机连接密钥文件 · {}", path.display());
+        // An operator at a terminal needs it beside the address. Whoever captures the
+        // output finds it among the diagnostics.
+        if std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+            println!("{line}");
+        } else {
+            eprintln!("{line}");
+        }
         (key, "local_bootstrap")
     };
     let lease_store = workspace.as_ref().map(|w| {

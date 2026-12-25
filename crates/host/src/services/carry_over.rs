@@ -97,11 +97,17 @@ fn contract(service: &Value) -> Value {
     out
 }
 
+/// The services of the packages that were replaced, by domain and digest. Several
+/// bindings name the same archive, and opening one takes a while. `None` stands for
+/// an archive that was removed since.
+type Archives = BTreeMap<(String, String), Option<Vec<Value>>>;
+
 /// One package replacement as the binding records it, `None` when this side of
 /// the binding has to wait for the operator.
 fn replacement(
     w: &Workspace,
     supplied: &BTreeSet<String>,
+    archives: &mut Archives,
     spec: &Value,
     approved: &Value,
 ) -> Result<Option<Value>> {
@@ -122,8 +128,11 @@ fn replacement(
     let domain = packages
         .project_domain(text(spec, "project_id")?)?
         .unwrap_or_default();
+    let before = archives
+        .entry((domain, from.to_owned()))
+        .or_insert_with_key(|(domain, from)| packages.archived_services(domain, from).ok());
     // An archive that was removed since cannot show what the operator approved.
-    let Ok(before) = packages.archived_services(&domain, from) else {
+    let Some(before) = before else {
         return Ok(None);
     };
     let same = before
@@ -168,34 +177,50 @@ pub(crate) fn carry_over(w: &Workspace) -> Result<Vec<Value>> {
         return Ok(Vec::new());
     }
     let consumers = consumers(w)?;
-    Ledger::open(w)?.write(|tx| {
+    let mut ledger = Ledger::open(w)?;
+    // Comparing packages is slow, so it is done before anyone has to wait for the ledger.
+    let mut archives = Archives::new();
+    let mut changes = Vec::new();
+    for (key, before) in ledger.read().entries("binding")? {
+        let Some(consumer) = before["scope"].as_str().and_then(|s| consumers.get(s)) else {
+            continue;
+        };
+        let mut replaced = |spec: &Value, approved: &Value| {
+            replacement(w, &supplied, &mut archives, spec, approved)
+        };
+        let (Some(own), Some(target)) = (
+            replaced(consumer, &before["consumer"])?,
+            replaced(&before["target"], &before["digest"])?,
+        ) else {
+            continue;
+        };
+        if own["from"] == own["to"] && target["from"] == target["to"] {
+            continue;
+        }
+        let mut binding = before.clone();
+        binding["consumer"] = own["to"].clone();
+        binding["digest"] = target["to"].clone();
+        let record = json!({"at":now(),"reason":"supplied_package_same_contract",
+            "consumer_package":own,"provider_package":target});
+        match binding["carried"].as_array_mut() {
+            Some(records) => records.push(record.clone()),
+            None => binding["carried"] = json!([record]),
+        }
+        let report = json!({"binding_id":binding["binding_id"],"consumer":consumer,
+            "target":binding["target"],"record":record});
+        changes.push((key, before, binding, report));
+    }
+    if changes.is_empty() {
+        return Ok(Vec::new());
+    }
+    ledger.write(|tx| {
         let mut carried = Vec::new();
-        for (key, mut binding) in tx.entries("binding")? {
-            let Some(consumer) = binding["scope"].as_str().and_then(|s| consumers.get(s)) else {
-                continue;
-            };
-            let (Some(own), Some(target)) = (
-                replacement(w, &supplied, consumer, &binding["consumer"])?,
-                replacement(w, &supplied, &binding["target"], &binding["digest"])?,
-            ) else {
-                continue;
-            };
-            if own["from"] == own["to"] && target["from"] == target["to"] {
-                continue;
+        for (key, before, binding, report) in changes {
+            // The operator decided about it in the meantime: that stands.
+            if tx.get("binding", &key)?.as_ref() == Some(&before) {
+                tx.put("binding", &key, &binding)?;
+                carried.push(report);
             }
-            binding["consumer"] = own["to"].clone();
-            binding["digest"] = target["to"].clone();
-            let record = json!({"at":now(),"reason":"supplied_package_same_contract",
-                "consumer_package":own,"provider_package":target});
-            match binding["carried"].as_array_mut() {
-                Some(records) => records.push(record.clone()),
-                None => binding["carried"] = json!([record]),
-            }
-            tx.put("binding", &key, &binding)?;
-            carried.push(
-                json!({"binding_id":binding["binding_id"],"consumer":consumer,
-                "target":binding["target"],"record":record}),
-            );
         }
         Ok(carried)
     })
