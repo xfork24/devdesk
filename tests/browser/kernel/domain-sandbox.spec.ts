@@ -14,9 +14,14 @@ const defaultAnalyst: string =
   source("defaults.json").role_agent_bindings[
     "software-development.role-analyst:2"
   ];
+const shipped = (kind: string) =>
+  readdirSync(join(catalog, kind)).map((file) => source(join(kind, file)));
+const agents = shipped("agents");
+const analysts = agents.filter((agent) =>
+  agent.role_ref.startsWith("software-development.role-analyst:"),
+);
 /** The analyst a user can choose instead of the default, at its newest revision. */
-const otherAnalyst = readdirSync(join(catalog, "agents"))
-  .map((file) => source(join("agents", file)))
+const otherAnalyst = analysts
   .filter(
     (agent) =>
       agent.identity ===
@@ -371,7 +376,7 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
   const capabilities = page.getByRole("region", { name: "Capability 管理" });
   await expect(
     capabilities.locator(".configuration-list button:has(strong)"),
-  ).toHaveCount(187);
+  ).toHaveCount(shipped("capabilities").length);
   const capability = "Product Project Management · OpenCode · DeepSeek Pro";
   await capabilities.getByRole("button", { name: capability }).click();
   await expect(capabilities.getByLabel("名称", { exact: true })).toHaveValue(
@@ -379,8 +384,8 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
   );
 
   await page.getByRole("tab", { name: "Agent", exact: true }).click();
-  const agents = page.getByRole("region", { name: "Agent 管理" });
-  const groups = agents.locator(".configuration-group-toggle");
+  const list = page.getByRole("region", { name: "Agent 管理" });
+  const groups = list.locator(".configuration-group-toggle");
   await expect(groups).toHaveCount(7);
   await expect
     .poll(async () =>
@@ -389,11 +394,11 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
         0,
       ),
     )
-    .toBe(164);
-  await agents.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
-  await agents.getByRole("button", { name: /^ZCode · GLM 5\.3 Flash/ }).click();
+    .toBe(agents.length);
+  await list.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
+  await list.getByRole("button", { name: /^ZCode · GLM 5\.3 Flash/ }).click();
   await expect(
-    agents.getByLabel("Capability 精确版本", { exact: true }),
+    list.getByLabel("Capability 精确版本", { exact: true }),
   ).toHaveValue(otherAnalyst.capability_ref);
 
   // The package's own discussion still offers its agents.
@@ -407,7 +412,7 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
   const choice = frame.getByLabel("Agent", { exact: true });
   await expect(
     choice.locator("option[value^='software-development.agent-']"),
-  ).toHaveCount(23);
+  ).toHaveCount(analysts.length);
   await choice.selectOption(
     `${otherAnalyst.identity}:${otherAnalyst.revision}`,
   );
