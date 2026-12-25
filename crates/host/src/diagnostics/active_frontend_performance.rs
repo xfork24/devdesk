@@ -251,11 +251,20 @@ fn active_frontend_server() {
                 Some(&project),
                 json!({"workflow_ref":workflow["id"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"}}),
             );
-            for member in 0..if scale == 0 {
+            // Two 20-step chains and two spares can drain before the end
+            // of a 30s run. Reserve more only in the driven W1 projects.
+            let members = if scale == 0 {
                 if hot_project { 4 } else { 2 }
+            } else if !real_runtime && step_count == 20 && project_index < 2 {
+                match (hot_project, project_index) {
+                    (true, 0) => (4 * scale).max(40),
+                    (true, _) => 4 * scale,
+                    (false, _) => (4 * scale).max(20),
+                }
             } else {
                 4 * scale
-            } {
+            };
+            for member in 0..members {
                 let active = if hot_project {
                     project_index == 0 && member < 4
                 } else {
