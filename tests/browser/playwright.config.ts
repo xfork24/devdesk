@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: ".",
   outputDir: "../../target/web/test-results",
   workers: 1,
+  // A job log needs a login; annotations name each failed case to everyone.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : "list",
   timeout: 120000,
   expect: { timeout: 15000 },
   use: {

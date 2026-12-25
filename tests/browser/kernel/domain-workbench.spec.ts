@@ -147,7 +147,16 @@ test.describe("平台已备齐", () => {
       .locator("aside.sidebar")
       .getByRole("button", { name: "production", exact: true })
       .click();
-    await frame.getByRole("tab", { name: "审校登记" }).click();
+    // For a moment after the frame is shown again, the browser still sends a click on
+    // it to the page around it.
+    const proof = frame.getByRole("tab", { name: "审校登记" });
+    await expect(async () => {
+      await proof.click();
+      await expect(proof).toHaveAttribute("aria-selected", "true", {
+        timeout: 1000,
+      });
+      await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/, { timeout: 1000 });
+    }).toPass({ timeout: 15000 });
     // Soft, so the rest of the access request is still checked.
     await expect.soft(draft).toHaveValue("保留的登记草稿", { timeout: 5000 });
     await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);

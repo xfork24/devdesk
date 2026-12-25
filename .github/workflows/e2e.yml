@@ -4,7 +4,7 @@ name: e2e
 
 on:
   workflow_run:
-    workflows: ["rust", "web", "domain release", "quality-pilots"]
+    workflows: ["rust", "web", "domain-release", "quality-pilots"]
     types: [completed]
 
 permissions:
@@ -91,6 +91,12 @@ jobs:
         run: |
           python3 plugins/software-development/build.py target/web/software-development.zip
           python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
+          python3 plugins/domain-onboarding/build.py target/web/domain-onboarding.zip
+      # Apple Vision exists on macOS only, so recognition needs an engine of its own here.
+      - name: Install Tesseract and the PDF tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng poppler-utils
       - name: Verify the isolated intake, delegation, report and release contracts
         if: matrix.suite == 'native'
         run: bash scripts/check/check-domain-onboarding.sh
