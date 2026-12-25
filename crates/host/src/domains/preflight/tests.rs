@@ -45,6 +45,11 @@ impl Machine for Bench {
     }
     fn image(&self, reference: &str) -> bool {
         assert!(self.docker.get(), "an unreachable Docker is asked once");
+        assert_ne!(
+            reference,
+            devdesk_adapters::domain_packages::worker::IMAGE,
+            "a classic image store knows a registry digest only by its repository"
+        );
         !self.absent.borrow().contains(reference)
     }
     fn sdk(&self) -> std::result::Result<String, String> {

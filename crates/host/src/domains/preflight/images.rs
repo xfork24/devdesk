@@ -110,7 +110,9 @@ impl Pinned {
         if selected.worker {
             // Every package handler runs in the same pinned base image.
             self.name(
-                std::iter::once(&json!(devdesk_adapters::domain_packages::worker::IMAGE)),
+                std::iter::once(&json!(
+                    devdesk_adapters::domain_packages::worker::IMAGE_REFERENCE
+                )),
                 "领域处理器",
             );
         }

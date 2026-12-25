@@ -269,7 +269,7 @@ fn legacy_container_can_still_be_found_stopped_and_removed() {
             format!("devdesk.root={}", sandbox.root.display()),
             "--label=devdesk.spec=legacy-fixture".into(),
             "--entrypoint=/bin/sleep".into(),
-            crate::domain_packages::worker::IMAGE.into(),
+            crate::domain_packages::worker::IMAGE_REFERENCE.into(),
             "300".into(),
         ])
         .unwrap();
@@ -305,7 +305,7 @@ fn restores_a_replaced_shared_dataset_before_container_creation() {
     let work = execution.join("sessions/new/work");
     let state = execution.join("sessions/new/state");
     let runtime = state.join("runtime");
-    let image = crate::domain_packages::worker::IMAGE;
+    let image = crate::domain_packages::worker::IMAGE_REFERENCE;
     let probe = |path: &Path| {
         capture_split(
             "docker",
