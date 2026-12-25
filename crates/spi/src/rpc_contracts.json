@@ -3687,6 +3687,7 @@
     "request.progress",
     "request.started",
     "requirements.txt",
+    "resource.changed",
     "retest.json",
     "rework.acceptance_requirements",
     "rework.assessment",

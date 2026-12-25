@@ -85,6 +85,12 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
       ),
       path: "/tools/0",
     }),
+    expect.objectContaining({
+      reference: expect.stringMatching(
+        /^builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:\d+$/,
+      ),
+      path: "/tools/0",
+    }),
   ]);
   const analyst = await currentRevision(
     page,
@@ -570,12 +576,6 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     detail.boundingBox(),
   ]);
   expect(listBox!.x + listBox!.width).toBeLessThan(detailBox!.x);
-  await expect(
-    detail.getByLabel("被引用情况").getByRole("link", {
-      name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
-      exact: true,
-    }),
-  ).toBeVisible();
   // Every combination validates its deliveries with this tool, so its users
   // fill more than one page; the rest stay one click away.
   const more = detail.getByRole("button", { name: "加载更多引用" });
@@ -593,6 +593,12 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   await expect(listed).toHaveCount(
     new Set(users.map((user) => user.reference)).size,
   );
+  await expect(
+    detail.getByLabel("被引用情况").getByRole("link", {
+      name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     detail.getByLabel("被引用情况").getByRole("link", {
       name: "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
