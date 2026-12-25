@@ -336,19 +336,28 @@ fn matching(channel: &Value, a: &Access, digest: &str) -> bool {
     (a.local || a.role == "requester") && channel["owner"] == a.owner && channel["digest"] == digest
 }
 
-fn received(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<()> {
+fn receipt_key(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<Option<String>> {
     if r["status"] != "completed" || r["owner"] != a.owner {
-        return Ok(());
+        return Ok(None);
     }
     let Some(channel) = tx.get("pilot", &a.scope)? else {
-        return Ok(());
+        return Ok(None);
     };
     if !matching(&channel, a, text(r, "digest")?) {
-        return Ok(());
+        return Ok(None);
     }
     let id = file.map(|f| &f["file_id"]).unwrap_or(&Value::Null);
     let key = hash(&(&channel["release"], &r["id"], id));
-    if tx.get("pilot_received", &key)?.is_none() {
+    Ok(tx.get("pilot_received", &key)?.is_none().then_some(key))
+}
+
+pub(super) fn needs_readback(tx: &Tx<'_>, a: &Access, r: &Value) -> Result<bool> {
+    Ok(receipt_key(tx, a, r, None)?.is_some())
+}
+
+fn received(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<()> {
+    if let Some(key) = receipt_key(tx, a, r, file)? {
+        let id = file.map(|f| &f["file_id"]).unwrap_or(&Value::Null);
         tx.put("pilot_received",&key,&json!({"owner":a.owner,"request_id":r["id"],"at":now(),
             "file_id":id,"sha256":file.map(|f|&f["reference"]["sha256"]),"result":hash(&r["result"])}))?;
     }

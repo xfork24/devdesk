@@ -1868,6 +1868,33 @@ pre {
   flex: none;
 }
 
+.host-tuning fieldset {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 0;
+  border: 0;
+}
+.host-tuning legend {
+  padding: 0;
+  font-weight: 600;
+}
+.tuning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px 20px;
+}
+.tuning-grid label {
+  min-width: 0;
+}
+.tuning-grid small {
+  font-weight: 400;
+}
+.tuning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
 .concurrency-settings {
   width: 100%;
 }

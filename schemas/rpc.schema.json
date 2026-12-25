@@ -326,6 +326,92 @@
         "zcode"
       ]
     },
+    "HostTuning": {
+      "type": "object",
+      "required": [
+        "project_readers",
+        "project_submitters",
+        "host_connections",
+        "statement_cache",
+        "busy_ms",
+        "background_jobs",
+        "service_slots",
+        "service_tick_ms",
+        "ledger_backoff_us",
+        "worker_total",
+        "worker_per_entry",
+        "worker_idle_seconds",
+        "worker_calls"
+      ],
+      "properties": {
+        "project_readers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "project_submitters": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "host_connections": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 4096
+        },
+        "statement_cache": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2048
+        },
+        "busy_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "background_jobs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "service_slots": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "service_tick_ms": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 2000
+        },
+        "ledger_backoff_us": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 100000
+        },
+        "worker_total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "worker_per_entry": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "worker_idle_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "worker_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "additionalProperties": false
+    },
     "SettingsUpdate": {
       "type": "object",
       "required": [
@@ -353,6 +439,9 @@
           "properties": {
             "default_harness": {
               "$ref": "#/$defs/HarnessProvider"
+            },
+            "host_tuning": {
+              "$ref": "#/$defs/HostTuning"
             },
             "global_concurrency": {
               "type": "integer",

@@ -86,6 +86,8 @@ node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 
 用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。双客户端用例在临时数据集信任测试公钥，用归档的受信任内联副本执行；默认 iframe 和强制隔离由 `browser/kernel/domain-sandbox.spec.ts` 覆盖。制品验收校验六个 SHA-256 文件，用发行 SDK 核对三包能力，验证日报 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
 
+`entrypoints/host_tuning.py target/debug/devdesk-host` 使用临时数据集验证启动参数的保存、重启、初始化入口、项目池和 Worker 配置。浏览器用例为 `browser/kernel/host-tuning.spec.ts`。两者只验证功能。
+
 `entrypoints/http_contract.py` 从当前目录构建一个使用旧 Workflow 和 Standard 修订的测试包来创建旧项目，再激活 `target/web/software-development.zip` 复验新旧草稿的启动以及既有流程的冻结修订。两个包使用同一组内核依赖。
 
 ## 配置加载性能

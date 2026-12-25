@@ -8,6 +8,7 @@ mod configuration_cache;
 mod configuration_reset;
 #[path = "storage/connection_pool.rs"]
 mod connection_pool;
+pub mod host_tuning;
 pub use connection_pool::with_busy_limit;
 #[path = "workflow/domain_entity_page.rs"]
 mod domain_entity_page;

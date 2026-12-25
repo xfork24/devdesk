@@ -1,5 +1,5 @@
 //! Bounded connection ownership. Pool mutexes never cover SQL or application work.
-use crate::{feature_cache::ReaderIdentity, performance, storage};
+use crate::{feature_cache::ReaderIdentity, host_tuning::active, performance, storage};
 use devdesk_domain::{Result, err};
 use rusqlite::{Connection, OpenFlags};
 use std::{
@@ -15,14 +15,12 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const HOST_CONNECTIONS: usize = 64;
 const DEFAULT_READERS: usize = 4;
-/// The distinct statements a scheduling pass, a step commit and the page reads keep running.
-const STATEMENTS_PER_CONNECTION: usize = 64;
-const ENGINEERING_READERS: usize = 6;
 const FEATURE_READERS: usize = 4;
 const FEATURE_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
-const BUSY_LIMIT: Duration = Duration::from_millis(25);
+fn busy_limit() -> Duration {
+    Duration::from_millis(active().busy_ms as u64)
+}
 static OPEN: AtomicUsize = AtomicUsize::new(0);
 static POOLS: OnceLock<Mutex<Vec<Weak<PoolInner>>>> = OnceLock::new();
 thread_local! {
@@ -50,7 +48,9 @@ fn bounded_busy(attempt: i32) -> bool {
     let _span = performance::Span::new("sqlite.busy_wait");
     BUSY_UNTIL.with(|deadline| {
         if attempt == 0 {
-            let limit = BUSY_LIMIT_OVERRIDE.with(Cell::get).unwrap_or(BUSY_LIMIT);
+            let limit = BUSY_LIMIT_OVERRIDE
+                .with(Cell::get)
+                .unwrap_or_else(busy_limit);
             deadline.set(Some(Instant::now() + limit));
         }
         let Some(until) = deadline.get() else {
@@ -68,7 +68,7 @@ struct Permit;
 impl Permit {
     fn acquire() -> Option<Self> {
         OPEN.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-            (n < HOST_CONNECTIONS).then_some(n + 1)
+            (n < active().host_connections).then_some(n + 1)
         })
         .ok()
         .map(|_| Self)
@@ -114,10 +114,11 @@ impl ManagedConnection {
         };
         // Reserve before opening: initialization and standalone readers also count.
         let connection = Connection::open_with_flags(path, flags).map_err(storage)?;
-        connection.set_prepared_statement_cache_capacity(STATEMENTS_PER_CONNECTION);
+        connection.set_prepared_statement_cache_capacity(active().statement_cache);
         connection
-            .execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=25;")
+            .execute_batch("PRAGMA foreign_keys=ON;")
             .map_err(storage)?;
+        connection.busy_timeout(busy_limit()).map_err(storage)?;
         if flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
             connection
                 .execute_batch("PRAGMA query_only=ON;")
@@ -148,17 +149,17 @@ struct Available {
 }
 struct Lane {
     available: Mutex<Available>,
-    limit: usize,
+    limit: AtomicUsize,
 }
 impl Lane {
     fn new(limit: usize) -> Self {
         Self {
             available: Default::default(),
-            limit,
+            limit: AtomicUsize::new(limit),
         }
     }
     fn ready(&self, a: &Available) -> bool {
-        !a.idle.is_empty() || a.created < self.limit
+        !a.idle.is_empty() || a.created < self.limit.load(Ordering::Relaxed)
     }
 
     // A notification alone does not reserve a slot: a fast caller can otherwise
@@ -242,7 +243,7 @@ impl ConnectionPool {
     }
 
     pub fn new_engineering(path: &Path, initial: ManagedConnection) -> Result<Self> {
-        Self::with_initial(path, initial, ENGINEERING_READERS, false, true)
+        Self::with_initial(path, initial, active().project_readers, false, true)
     }
 
     pub fn read_only(path: &Path) -> Result<Self> {
@@ -278,7 +279,13 @@ impl ConnectionPool {
             feature_readers: Default::default(),
             step_facts: Default::default(),
             readers: Lane::new(readers),
-            submitters: Lane::new(if read_only { 0 } else { 2 }),
+            submitters: Lane::new(if read_only {
+                0
+            } else if project_reads {
+                active().project_submitters
+            } else {
+                2
+            }),
         });
         if performance::trace_active() {
             let settings = [
@@ -319,8 +326,8 @@ impl ConnectionPool {
                 serde_json::json!({
                     "type":"sqlite_configuration", "database_path_sha256":inner.observation_id,
                     "sqlite_version":rusqlite::version(), "settings":settings, "compile_options":compile_options,
-                    "busy_handler_limit_ms":BUSY_LIMIT.as_millis(), "host_connection_limit":HOST_CONNECTIONS,
-                    "reader_limit":inner.readers.limit, "submitter_limit":inner.submitters.limit
+                    "busy_handler_limit_ms":busy_limit().as_millis(), "host_connection_limit":active().host_connections,
+                    "statement_cache":active().statement_cache,"reader_limit":inner.readers.limit.load(Ordering::Relaxed), "submitter_limit":inner.submitters.limit.load(Ordering::Relaxed)
                 })
             );
         }
@@ -515,15 +522,53 @@ impl ConnectionPool {
     }
 }
 
-fn evict_idle() {
-    let pools: Vec<_> = POOLS
+fn open_pools() -> Vec<Arc<PoolInner>> {
+    POOLS
         .get_or_init(Default::default)
         .lock()
         .unwrap()
         .iter()
         .filter_map(Weak::upgrade)
-        .collect();
-    for pool in pools {
+        .collect()
+}
+
+// Some databases are opened during recovery, before the Host can publish a successful
+// startup. No user request has been admitted yet. Preserve warm handles within budget.
+pub(crate) fn apply_startup_limits() {
+    for pool in open_pools() {
+        if pool.project_reads {
+            pool.readers
+                .limit
+                .store(active().project_readers, Ordering::Relaxed);
+            pool.submitters
+                .limit
+                .store(active().project_submitters, Ordering::Relaxed);
+        }
+        for lane in [&pool.readers, &pool.submitters] {
+            let spare = {
+                let mut a = lane.available.lock().unwrap();
+                let excess = a
+                    .created
+                    .saturating_sub(lane.limit.load(Ordering::Relaxed))
+                    .max(
+                        OPEN.load(Ordering::Acquire)
+                            .saturating_sub(active().host_connections),
+                    )
+                    .min(a.idle.len());
+                let spare: Vec<_> = a.idle.drain(..excess).collect();
+                a.created -= excess;
+                for conn in &a.idle {
+                    conn.set_prepared_statement_cache_capacity(active().statement_cache);
+                }
+                spare
+            };
+            drop(spare);
+        }
+    }
+}
+
+fn evict_idle() {
+    for pool in open_pools() {
         if let Ok(mut readers) = pool.feature_readers.try_lock()
             && readers.pop().is_some()
         {
@@ -758,12 +803,12 @@ mod tests {
     #[test]
     fn cold_pools_can_reclaim_idle_connections_within_the_host_budget() {
         let directory = tempfile::tempdir().unwrap();
-        let pools: Vec<_> = (0..HOST_CONNECTIONS + 8)
+        let pools: Vec<_> = (0..active().host_connections + 8)
             .map(|n| pool(&directory.path().join(format!("{n}.sqlite3"))))
             .collect();
         for pool in &pools {
             assert!(pool.read().unwrap().is_autocommit());
-            assert!(OPEN.load(Ordering::Acquire) <= HOST_CONNECTIONS);
+            assert!(OPEN.load(Ordering::Acquire) <= active().host_connections);
         }
     }
 }

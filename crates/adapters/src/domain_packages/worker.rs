@@ -36,36 +36,18 @@ pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
 const CPUS: u64 = 1;
 const PIDS: u64 = 48;
-/// Total retention threshold. Busy workers can exceed it when there are no idle workers to evict.
-pub const POOL_MAX_TOTAL: usize = 24;
-pub const POOL_MAX_CALLS_PER_WORKER: u64 = 500;
-const POOL_IDLE_TTL: Duration = Duration::from_secs(120);
 const MAX_STDERR_BYTES: usize = 16 * 1024;
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
 
-/// How many service requests run at once, and so how many idle workers one package and
-/// entry keeps: a smaller pool removes and recreates containers on every concurrent batch.
-/// The number of cores, at least 4; `DEVDESK_SERVICE_CONCURRENCY` sets another figure.
+/// Admission is independent of how many idle Docker workers we retain.
 pub fn service_concurrency() -> usize {
-    static SLOTS: LazyLock<usize> = LazyLock::new(|| {
-        concurrency_from(
-            std::env::var("DEVDESK_SERVICE_CONCURRENCY").ok().as_deref(),
-            std::thread::available_parallelism().map_or(4, usize::from),
-        )
-    });
-    *SLOTS
-}
-
-fn concurrency_from(configured: Option<&str>, cores: usize) -> usize {
-    configured
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or(cores.max(4))
-        .clamp(1, POOL_MAX_TOTAL)
+    crate::host_tuning::active().service_slots
 }
 
 /// What a handler can rely on when it runs. The capability catalog publishes it.
 pub fn limits() -> Value {
+    let config = WorkerPoolConfig::default();
     json!({
         "api": API,
         "image": IMAGE,
@@ -78,9 +60,10 @@ pub fn limits() -> Value {
         "filesystem": "read-only",
         "pool": {
             "mode": "persistent",
-            "max_total": POOL_MAX_TOTAL,
-            "max_per_package": service_concurrency(),
-            "max_calls_per_worker": POOL_MAX_CALLS_PER_WORKER,
+            "max_total": config.max_total,
+            "max_per_package": config.max_per_package,
+            "max_calls_per_worker": config.max_calls_per_worker,
+            "idle_seconds": config.idle_ttl.as_secs(),
         },
         "wasm": super::wasm_worker::limits(),
     })
@@ -109,10 +92,10 @@ impl Default for WorkerPoolConfig {
     fn default() -> Self {
         Self {
             backend: WorkerBackend::Docker,
-            max_total: POOL_MAX_TOTAL,
-            max_per_package: service_concurrency(),
-            max_calls_per_worker: POOL_MAX_CALLS_PER_WORKER,
-            idle_ttl: POOL_IDLE_TTL,
+            max_total: crate::host_tuning::active().worker_total,
+            max_per_package: crate::host_tuning::active().worker_per_entry,
+            max_calls_per_worker: crate::host_tuning::active().worker_calls as u64,
+            idle_ttl: Duration::from_secs(crate::host_tuning::active().worker_idle_seconds as u64),
         }
     }
 }
@@ -376,16 +359,15 @@ impl PoolState {
     fn reap_expired(&mut self, ttl: Duration) -> Vec<PooledWorker> {
         let now = Instant::now();
         let mut evicted = Vec::new();
+        // Check-in timestamps follow queue order. No allocation or movement of
+        // healthy containers on a warm checkout.
         for queue in self.idle.values_mut() {
-            let mut keep = VecDeque::new();
-            while let Some(worker) = queue.pop_front() {
-                if now.saturating_duration_since(worker.last_used) >= ttl {
-                    evicted.push(worker);
-                } else {
-                    keep.push_back(worker);
-                }
+            while queue
+                .front()
+                .is_some_and(|worker| now.saturating_duration_since(worker.last_used) >= ttl)
+            {
+                evicted.push(queue.pop_front().expect("expired front"));
             }
-            *queue = keep;
         }
         self.idle.retain(|_, q| !q.is_empty());
         evicted
@@ -409,7 +391,7 @@ impl PoolState {
 
 /// Thread-safe persistent worker pool shared across all enabled domains.
 pub struct DomainWorkerPool {
-    config: WorkerPoolConfig,
+    config: Option<WorkerPoolConfig>,
     state: Mutex<PoolState>,
     calls_served: AtomicU64,
     spawns: AtomicU64,
@@ -418,9 +400,13 @@ pub struct DomainWorkerPool {
 }
 
 impl DomainWorkerPool {
+    fn config(&self) -> WorkerPoolConfig {
+        self.config.unwrap_or_default()
+    }
+
     pub fn new(config: WorkerPoolConfig) -> Self {
         Self {
-            config,
+            config: Some(config),
             state: Mutex::new(PoolState::default()),
             calls_served: AtomicU64::new(0),
             spawns: AtomicU64::new(0),
@@ -459,8 +445,8 @@ impl DomainWorkerPool {
         json!({
             "active_workers": active_workers,
             "idle_workers": idle_workers,
-            "max_total": self.config.max_total,
-            "max_per_package": self.config.max_per_package,
+            "max_total": self.config().max_total,
+            "max_per_package": self.config().max_per_package,
             "calls_served": self.calls_served.load(Ordering::Relaxed),
             "spawns": self.spawns.load(Ordering::Relaxed),
             "reuses": self.reuses.load(Ordering::Relaxed),
@@ -498,8 +484,8 @@ impl DomainWorkerPool {
         state
             .idle
             .values()
-            .flatten()
-            .any(|worker| worker.last_used.elapsed() >= self.config.idle_ttl)
+            .filter_map(VecDeque::front)
+            .any(|worker| worker.last_used.elapsed() >= self.config().idle_ttl)
     }
 
     fn reap_idle_workers(&self) {
@@ -507,7 +493,7 @@ impl DomainWorkerPool {
             .state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .reap_expired(self.config.idle_ttl);
+            .reap_expired(self.config().idle_ttl);
         self.evictions
             .fetch_add(expired.len() as u64, Ordering::Relaxed);
         // Container cleanup can block. Keep transport destruction outside the pool lock.
@@ -533,13 +519,13 @@ impl DomainWorkerPool {
     fn checkout(&self, key: &WorkerKey, entry_bytes: &[u8]) -> Result<(PooledWorker, bool)> {
         let (reused, to_drop) = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let mut to_drop = state.reap_expired(self.config.idle_ttl);
+            let mut to_drop = state.reap_expired(self.config().idle_ttl);
             let existing = state.idle.get_mut(key).and_then(|q| q.pop_back());
             if state.idle.get(key).is_some_and(VecDeque::is_empty) {
                 state.idle.remove(key);
             }
             if existing.is_none()
-                && state.total_workers() >= self.config.max_total
+                && state.total_workers() >= self.config().max_total
                 && let Some(evicted) = state.evict_lru_idle()
             {
                 to_drop.push(evicted);
@@ -556,7 +542,7 @@ impl DomainWorkerPool {
             self.reuses.fetch_add(1, Ordering::Relaxed);
             return Ok((worker, true));
         }
-        match PooledWorker::spawn(self.config.backend, &key.domain, entry_bytes) {
+        match PooledWorker::spawn(self.config().backend, &key.domain, entry_bytes) {
             Ok(worker) => {
                 self.spawns.fetch_add(1, Ordering::Relaxed);
                 Ok((worker, false))
@@ -578,7 +564,7 @@ impl DomainWorkerPool {
         }
     }
 
-    fn checkin(&self, key: &WorkerKey, worker: PooledWorker, reusable: bool) {
+    fn checkin(&self, key: &WorkerKey, mut worker: PooledWorker, reusable: bool) {
         let mut to_drop = Vec::new();
         {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -588,21 +574,22 @@ impl DomainWorkerPool {
                     state.in_flight.remove(key);
                 }
             }
-            if !reusable || worker.calls_served >= self.config.max_calls_per_worker {
+            if !reusable || worker.calls_served >= self.config().max_calls_per_worker {
                 to_drop.push(worker);
             } else {
                 let per_pkg_idle = state.idle.get(key).map_or(0, VecDeque::len);
-                if per_pkg_idle >= self.config.max_per_package {
+                if per_pkg_idle >= self.config().max_per_package {
                     to_drop.push(worker);
                 } else {
-                    while state.total_workers() >= self.config.max_total {
+                    while state.total_workers() >= self.config().max_total {
                         if let Some(evicted) = state.evict_lru_idle() {
                             to_drop.push(evicted);
                         } else {
                             break;
                         }
                     }
-                    if state.total_workers() < self.config.max_total {
+                    if state.total_workers() < self.config().max_total {
+                        worker.last_used = Instant::now();
                         state.idle.entry(key.clone()).or_default().push_back(worker);
                     } else {
                         to_drop.push(worker);
@@ -643,7 +630,7 @@ impl DomainWorkerPool {
                     .call(
                         probe.to_string().as_bytes(),
                         DESCRIBE_TIMEOUT,
-                        self.config.backend,
+                        self.config().backend,
                     )
                     .and_then(|response| answer(response, &hello, None))
                     .and_then(|reply| {
@@ -660,7 +647,7 @@ impl DomainWorkerPool {
                     return Err(handshake_error(error).technical_not_applied());
                 }
             }
-            let call_result = worker.call(&payload, timeout, self.config.backend);
+            let call_result = worker.call(&payload, timeout, self.config().backend);
             match call_result {
                 Ok(response) => {
                     worker.calls_served += 1;
@@ -698,8 +685,13 @@ impl Drop for DomainWorkerPool {
     }
 }
 
-static GLOBAL_POOL: LazyLock<DomainWorkerPool> =
-    LazyLock::new(|| DomainWorkerPool::new(WorkerPoolConfig::default()));
+static GLOBAL_POOL: LazyLock<DomainWorkerPool> = LazyLock::new(|| {
+    // The setup page and package recovery can touch this pool before the dataset
+    // is published. Resolve the process policy at use, never on first access.
+    let mut pool = DomainWorkerPool::new(WorkerPoolConfig::default());
+    pool.config = None;
+    pool
+});
 
 /// Evicts idle pooled containers and cached WASM modules for `digest`.
 pub fn evict_package(digest: &str) {
@@ -872,25 +864,11 @@ mod tests {
     }
 
     #[test]
-    fn the_pool_keeps_one_idle_worker_per_execution_slot() {
+    fn the_pool_publishes_its_retention_limit() {
         assert_eq!(
-            WorkerPoolConfig::default().max_per_package,
-            service_concurrency()
+            limits()["pool"]["max_per_package"],
+            WorkerPoolConfig::default().max_per_package
         );
-        assert_eq!(limits()["pool"]["max_per_package"], service_concurrency());
-    }
-
-    #[test]
-    fn the_configured_concurrency_stays_within_the_pool() {
-        assert_eq!(concurrency_from(None, 8), 8);
-        // A small machine keeps the four slots it had; only an explicit figure goes lower.
-        assert_eq!(concurrency_from(None, 2), 4);
-        assert_eq!(concurrency_from(Some("2"), 2), 2);
-        assert_eq!(concurrency_from(Some("3"), 8), 3);
-        assert_eq!(concurrency_from(Some("0"), 8), 1);
-        assert_eq!(concurrency_from(Some("500"), 8), POOL_MAX_TOTAL);
-        assert_eq!(concurrency_from(Some("many"), 8), 8);
-        assert_eq!(concurrency_from(None, 64), POOL_MAX_TOTAL);
     }
 
     #[test]
@@ -916,7 +894,7 @@ mod tests {
         let id = {
             let mut state = pool.state.lock().unwrap();
             let worker = state.idle.get_mut(&key).unwrap().front_mut().unwrap();
-            worker.last_used -= pool.config.idle_ttl;
+            worker.last_used -= pool.config().idle_ttl;
             worker.container_id().unwrap()
         };
         let inspected = crate::process::capture(

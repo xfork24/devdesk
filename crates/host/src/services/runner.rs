@@ -28,8 +28,8 @@ fn release(app: &App, id: &str, freed: &AtomicBool) {
     let finished = app
         .workspace()
         .and_then(|w| Ledger::open(&w))
-        .and_then(|db| db.read().load(id))
-        .is_ok_and(|r| terminal(&r));
+        .and_then(|db| db.read().status(id))
+        .is_ok_and(|status| terminal_status(&status));
     // Before the wake: the scheduler may act on it before this thread returns.
     freed.store(true, Ordering::Release);
     if finished {
@@ -52,13 +52,36 @@ impl Running {
     }
 }
 
-pub(crate) async fn schedule(app: Arc<App>) {
+// Keep ledger I/O and potentially long Docker calls off the HTTP runtime.
+// The runtime is created before --setup can select a dataset. Workers are
+// lazy. The active profile bounds requests, with one separate webhook task.
+fn service_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .thread_name("devdesk-service")
+        .max_blocking_threads(devdesk_core::settings::HostTuning::MAX_SERVICE_SLOTS + 1)
+        .build()
+}
+
+pub(crate) fn start_scheduler(app: Arc<App>) -> std::io::Result<std::thread::JoinHandle<()>> {
+    let runtime = service_runtime()?;
+    std::thread::Builder::new()
+        .name("devdesk-service-scheduler".into())
+        .spawn(move || runtime.block_on(schedule(app)))
+}
+
+async fn schedule(app: Arc<App>) {
     let mut active = HashMap::<String, Running>::new();
+    let mut last_package = String::new();
     let mut hooks: Option<tokio::task::JoinHandle<()>> = None;
     let mut hooks_at = std::time::Instant::now();
-    let slots = service_concurrency();
     while !app.stopping.load(Ordering::Relaxed) {
-        next_tick(&app.service_wake, Duration::from_millis(100)).await;
+        next_tick(
+            &app.service_wake,
+            Duration::from_millis(devdesk_adapters::host_tuning::active().service_tick_ms as u64),
+        )
+        .await;
+        let slots = service_concurrency();
         active.retain(|_, running| running.occupied());
         // Webhook deliveries run once a second, one pass at a time, apart from requests.
         if hooks.as_ref().is_none_or(|h| h.is_finished())
@@ -82,18 +105,22 @@ pub(crate) async fn schedule(app: Arc<App>) {
         let Ok(db) = Ledger::open(&w) else { continue };
         let tx = db.read();
         for (id, running) in &active {
-            if tx.load(id).is_ok_and(|r| r["status"] == "cancelling") {
+            if tx.status(id).is_ok_and(|status| status == "cancelling") {
                 running.stop.store(true, Ordering::Release)
             }
         }
-        // Active requests stay in the runnable set, so read past them to fill every slot.
-        for id in tx.runnable(slots * 4).unwrap_or_default() {
-            if active.len() >= slots {
-                break;
-            }
-            if active.contains_key(&id) {
+        if active.len() >= slots {
+            continue;
+        }
+        let ready = match tx.runnable(slots, &last_package, |id| active.contains_key(id)) {
+            Ok(ready) => ready,
+            Err(error) => {
+                eprintln!("service queue: {} {}", error.code, error.message);
                 continue;
             }
+        };
+        for (digest, id) in ready.into_iter().take(slots - active.len()) {
+            last_package = digest;
             let stop = Arc::new(AtomicBool::new(false));
             let freed = Arc::new(AtomicBool::new(false));
             let (a, s, f, key) = (app.clone(), stop.clone(), freed.clone(), id.clone());
@@ -1398,4 +1425,32 @@ async fn a_released_slot_is_free_before_its_task_returns() {
     freed.store(true, Ordering::Release);
     assert!(!running.task.is_finished() && !running.occupied());
     running.task.abort();
+}
+
+#[cfg(test)]
+#[test]
+fn a_blocked_service_does_not_take_the_http_worker() {
+    let http = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let services = service_runtime().unwrap();
+    let (started, wait) = std::sync::mpsc::channel();
+    let (release, hold) = std::sync::mpsc::channel();
+    let task = services.spawn_blocking(move || {
+        started
+            .send(tokio::runtime::Handle::current().id())
+            .unwrap();
+        let _ = hold.recv();
+    });
+    let service_id = wait.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (done, ready) = std::sync::mpsc::channel();
+    let request = http.spawn_blocking(move || {
+        done.send(tokio::runtime::Handle::current().id()).unwrap();
+    });
+    let http_id = ready.recv_timeout(Duration::from_secs(5));
+    release.send(()).unwrap();
+    services.block_on(task).unwrap();
+    http.block_on(request).unwrap();
+    assert_ne!(service_id, http_id.unwrap());
 }

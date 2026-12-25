@@ -132,18 +132,18 @@ pub(crate) fn replay_on(
 ) -> Result<Option<CommitReceipt>> {
     let _packs = payload_store::read_scope();
     let previous = conn
-        .query_row(
+        .prepare_cached(
             "SELECT fingerprint,CAST(result AS TEXT),versions,cursor FROM operations WHERE id=?1",
-            [command_id],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, u64>(3)?,
-                ))
-            },
         )
+        .map_err(sqlite_error)?
+        .query_row([command_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, u64>(3)?,
+            ))
+        })
         .optional()
         .map_err(sqlite_error)?;
     let previous = match previous {

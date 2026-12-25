@@ -198,6 +198,8 @@ fn request_list_and_files_read_committed_data_while_a_writer_is_active() -> Resu
         tx.save(&mut r, "request.completed", json!({}))?;
         let list = request_operation(&mut reader, &w, &auth, "service.list_requests", &p)?;
         assert_eq!(list["items"][0]["status"], "running");
+        let view = request_operation(&mut reader, &w, &auth, "service.get", &p)?;
+        assert_eq!(view["status"], "running");
         let files = request_operation(&mut reader, &w, &auth, "service.files", &p)?;
         assert_eq!(files["items"], json!([]));
         Ok(())
@@ -234,7 +236,7 @@ fn trace_snapshot_keeps_writer_free_and_lock_contention_is_retryable() -> Result
         assert_eq!(busy.code, "storage_busy");
         Ok(())
     })?;
-    assert_eq!(worker.read().runnable(16)?, ["child"]);
+    assert_eq!(worker.read().runnable(16, "", |_| false)?[0].1, "child");
     assert_eq!(worker.read().load("child")?, child);
     worker.write(|tx| tx.save(&mut child, "request.progress", json!({})))?;
     assert_eq!(child["revision"], 3);
@@ -555,4 +557,67 @@ fn a_signing_role_never_reads_the_input_of_a_request() -> Result<()> {
         }
         Ok(())
     })
+}
+
+#[test]
+fn a_busy_package_cannot_hide_a_later_package_and_spare_slots_are_used() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        for (id, digest) in [
+            ("a1", "a"),
+            ("a2", "a"),
+            ("a3", "a"),
+            ("b1", "b"),
+            ("c1", "c"),
+        ] {
+            let mut row = request(id);
+            row["digest"] = json!(digest);
+            tx.save(&mut row, "request.started", json!({}))?;
+        }
+        tx.defer("c1", now() + 60_000)
+    })?;
+    let tx = db.read();
+    let next = |slots, last: &str, active: &str| -> Result<Vec<String>> {
+        Ok(tx
+            .runnable(slots, last, |id| id == active)?
+            .into_iter()
+            .map(|item| item.1)
+            .collect())
+    };
+    assert_eq!(next(1, "a", "")?, ["b1"]);
+    assert_eq!(next(4, "b", "")?, ["a1", "b1", "a2", "a3"]);
+    assert_eq!(next(3, "a", "a1")?, ["b1", "a2", "a3"]);
+    assert_eq!(next(3, "a", "b1")?, ["a1", "a2", "a3"]);
+    Ok(())
+}
+
+#[test]
+fn service_scheduler_resumes_due_interaction_and_stops_cleanly() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let mut row = request("a");
+    row["digest"] = json!("package");
+    row["status"] = json!("waiting_interaction");
+    row["interaction"] = json!({"interaction_id":"old","expires_at":0});
+    db.write(|tx| tx.save(&mut row, "interaction.required", json!({})))?;
+    let app = rest_tests::app(w, "127.0.0.1:4321".parse().unwrap());
+    let scheduler = start_scheduler(app.clone()).unwrap();
+    app.service_wake.notify_one();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && db.read().load("a").is_ok_and(|r| r["revision"] == 1) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    app.stopping
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    app.service_wake.notify_one();
+    scheduler.join().unwrap();
+    let resumed = db.read().load("a")?;
+    assert_eq!(resumed["revision"], 2);
+    assert_ne!(resumed["interaction"]["interaction_id"], "old");
+    assert!(resumed["interaction"]["expires_at"].as_u64().unwrap() > now());
+    Ok(())
 }

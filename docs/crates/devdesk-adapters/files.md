@@ -99,6 +99,7 @@
 | [src/harness/toolchain.rs](../../../crates/adapters/src/harness/toolchain.rs) | The domain SDK the Host itself uses, offered read-only to Agent containers so an implementer runs exactly the checks the candidate check will run. It holds public definitions only: no keys, no credentials, no project data. |
 | [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `dsh_usage`、`codex_refusal`、`redacted` |
 | [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
+| [src/host_tuning.rs](../../../crates/adapters/src/host_tuning.rs) | The Host serves one dataset per process. Only successful startup publishes a profile. Reads of the active limits do not query the configuration store or take a mutex. |
 | [src/integrations/argument_schema.rs](../../../crates/adapters/src/integrations/argument_schema.rs) | Validation feedback for tool arguments, without echoing business data. |
 | [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
 | [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |

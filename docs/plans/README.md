@@ -46,7 +46,8 @@
 | [工作台与存储性能优化](workbench-storage-performance/PLAN.md) | 工作台延迟评估（原文件已删除，用 `git show f34bcaf3:docs/benchmarks/workbench-latency-2026-11-23.md` 读取）、[阶段验收](workbench-storage-performance/VALIDATION.md) | 剩余工作由[整合计划](performance-consolidated/PLAN.md)接续。P0、P1 及 Web 分包已验收。完成本机负载诊断，继续使用 SQLite。正式 100 前端容量验收待独立负载环境 |
 | [数据目录清理与存储改造](dataset-storage-cleanup/PLAN.md) | [项目存储审计](dataset-storage-cleanup/PROJECT-STORAGE.md)、[`data2` 实施与验收](dataset-storage-cleanup/DATA2-ACCEPTANCE.md) | `data2` 的压缩归档、历史读取、终态会话清退和旧副本删除已验收。完整 SQLite 冷热分层待实施。 |
 | [工作台 P95 性能改进](workbench-latency-slo/PLAN.md) | [阶段验收](workbench-latency-slo/VALIDATION.md)、2026-12-07 复测（原文件已删除，用 `git show f34bcaf3:docs/benchmarks/workbench-workflow-2026-12-07-rerun.md` 读取） | P0 至 P3 已验收，P4 由[整合计划](performance-consolidated/PLAN.md)接续。目标为简单操作 P95 ≤ 200 ms、复杂或级联操作 P95 ≤ 500 ms，覆盖冷启动、深链、常用交互和工作流本地交接 |
-| [性能改进整合计划](performance-consolidated/PLAN.md) | [2026-12-24 压测结果](../benchmarks/performance-2026-12-24.md) | 2026-12-24 待评审，未实施。合并三个性能计划的剩余工作：目录同步循环、回归门禁、调度提示、流程写事务、服务账本长尾、冷启动 |
+| [单 Host 并发与资源设置](host-concurrency-tuning/PLAN.md) | [功能验收](host-concurrency-tuning/VALIDATION.md) | 项目写事务、CPU、服务轮转、连接预算和 Worker 复用。性能复测另排 |
+| [性能改进整合计划](performance-consolidated/PLAN.md) | [2026-12-24 压测结果](../benchmarks/performance-2026-12-24.md) | 2026-12-24 已实施并复测。合并三个性能计划的剩余工作：目录同步循环、回归门禁、调度提示、流程写事务、服务账本长尾、冷启动 |
 | [性能提升](performance-2026-12-23/PLAN.md) | [性能测试报告](../benchmarks/performance-2026-12-23.md) | 任务 1、2、3、5 已实施，其余由[整合计划](performance-consolidated/PLAN.md)接续 |
 | [出厂模型与工程规范整理](default-configuration-refresh/PLAN.md) | [实施与验收](default-configuration-refresh/EXECUTION.md) | 完成。三种出厂 Model、隔离重置、真实 Feature 与三个 Task 闭环通过 |
 | [工作流故障恢复与升级](workflow-recovery/PLAN.md) | 实施中 | Agent 自修、经理接手、实际重跑预算、历史与人工升级 |

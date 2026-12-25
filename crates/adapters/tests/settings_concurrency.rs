@@ -171,3 +171,49 @@ fn configuration_namespace_is_explicit_and_reads_never_restore_history() {
         "invalid_scope"
     );
 }
+
+#[test]
+fn host_tuning_is_one_guarded_profile_and_only_changes_after_startup() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = GlobalStore::open(dir.path()).unwrap();
+    let live = *devdesk_adapters::host_tuning::active();
+    let baseline = settings::read(&store).unwrap();
+    assert!(baseline.host_tuning.is_none());
+    let saved = settings::HostTuning {
+        service_slots: 1000,
+        project_readers: 9,
+        background_jobs: 12,
+        ..Default::default()
+    };
+    let payload = json!({"host_tuning":saved});
+    for (field, value) in [
+        ("project_readers", json!(0)),
+        ("host_connections", json!(16)),
+        ("worker_per_entry", json!(25)),
+        ("service_slots", json!(1001)),
+        ("statement_cache", json!(-1)),
+        ("unknown", json!(5)),
+    ] {
+        let mut invalid = payload.clone();
+        invalid["host_tuning"][field] = value;
+        assert!(save(&store, &baseline.versions, field, invalid).is_err());
+    }
+    assert!(save(&store, &[], "unguarded", payload.clone()).is_err());
+    let first = save(&store, &baseline.versions, "save-profile", payload.clone()).unwrap();
+    assert_eq!(
+        save(&store, &baseline.versions, "save-profile", payload.clone())
+            .unwrap()
+            .cursor,
+        first.cursor
+    );
+    assert_eq!(
+        save(&store, &baseline.versions, "lost-update", payload)
+            .unwrap_err()
+            .code,
+        "revision_conflict"
+    );
+    assert_eq!(*devdesk_adapters::host_tuning::active(), live);
+    drop(store);
+    let reopened = GlobalStore::open(dir.path()).unwrap();
+    assert_eq!(settings::read(&reopened).unwrap().host_tuning, Some(saved));
+}
