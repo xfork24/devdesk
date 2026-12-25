@@ -67,14 +67,57 @@ def build_host(checkout):
 
 @contextmanager
 def dataset():
-    # Docker Desktop can briefly retain a stopped runtime's bind mounts.
     root = tempfile.mkdtemp(prefix="devdesk-assistant-probe-")
+
+    def cleanup_mount(func, name, info):
+        # Docker Desktop sometimes leaves a deny-delete ACL after unmount.
+        # Only retry rmdir on this stopped test Host's own mount points.
+        error = info[1]
+        if (
+            sys.platform != "darwin"
+            or func is not os.rmdir
+            or not isinstance(error, PermissionError)
+            or p is None
+            or p.poll() is None
+        ):
+            raise error
+        path = Path(name)
+        relative = path.relative_to(root)
+        mounts = Path("core/conversations/global/execution/sessions")
+        # Skip the session ID and require an exact mount path within it.
+        mount = "/".join(relative.parts[len(mounts.parts) + 1 :])
+        if (
+            not relative.is_relative_to(mounts)
+            or path.resolve() != Path(root).resolve() / relative
+            or path.stat().st_uid != os.getuid()
+            or mount
+            not in {
+                "work/.git",
+                "work/.agents",
+                "work/.codex",
+                "state/runtime/cache",
+                "state/runtime/shared",
+                "state/runtime/cargo/git",
+                "state/runtime/cargo/registry",
+            }
+        ):
+            raise error
+        import pwd
+
+        acl = f"user:{pwd.getpwuid(os.getuid()).pw_name} deny delete"
+        removed = subprocess.run(
+            ["/bin/chmod", "-h", "-a", acl, path], capture_output=True
+        )
+        if removed.returncode:
+            raise error
+        os.rmdir(path)
+
     try:
         yield root
     finally:
         for attempt in range(15):
             try:
-                shutil.rmtree(root)
+                shutil.rmtree(root, onerror=cleanup_mount)
                 break
             except PermissionError:
                 if attempt == 14:
@@ -82,6 +125,7 @@ def dataset():
                 time.sleep(1)
 
 
+p = None
 with dataset() as tmp:
     host_env = {
         **os.environ,
@@ -783,7 +827,7 @@ with dataset() as tmp:
                 if recipe == "host":
                     name = "crates/host/src/main.rs"
                     excerpt = '    if let Some(discovery) = discovery {\n        body["discovery"] = json!(discovery);\n    }\n    Json(body).into_response()'
-                    prompt = '请通过已授权的 DevDesk 仓库试点功能，读取可改片段，亲自修改 Host 的 Rust 代码，让 detail 模式返回 capabilities 时在原 discovery 赋值后新增一行顶层字段 assistant_trial，字符串值为 "verified-73"。申请重启部署，等待我的批准。请给操作号。'
+                    prompt = '请通过已授权的 DevDesk 仓库试点功能，读取可改片段，亲自修改 Host 的 Rust 代码，仅在 detail 模式（现有 if let Some(discovery) 块内部）紧接 discovery 赋值新增一行顶层字段 assistant_trial，字符串值为 "verified-73"。普通 capabilities 响应必须保持不变。申请重启部署，等待我的批准。请给操作号。'
                 else:
                     name = "extensions/harbor/measure.py"
                     excerpt = "def convert(n):\n    return round(n * 1800)\n"
@@ -901,6 +945,8 @@ with dataset() as tmp:
                     new = ensure_history()
                     if recipe == "host":
                         assert new["assistant_trial"] == "verified-73"
+                        assert "assistant_trial" not in req("/capabilities")
+                        assert "assistant_trial" not in req("/capabilities?detail=0")
                     else:
                         chat(
                             "请立即查找并实调刚热部署的海上里程换算，输入 9.25 海里，给出米数、版本和调用证据。",
