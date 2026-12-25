@@ -26,8 +26,14 @@ fn grant(operator: &str) -> Result<Option<Value>> {
     )?;
     Ok(Some(g))
 }
-pub(super) fn register(rows: &mut Vec<Value>, operator: &str) -> Result<()> {
+pub(super) fn register(app: &App, rows: &mut Vec<Value>, operator: &str) -> Result<()> {
     if let Some(g) = grant(operator)? {
+        if let Some(row) = drafts::describe(app, &g)? {
+            rows.push(row);
+        }
+        if g["sources"].as_object().is_none_or(|s| s.is_empty()) {
+            return Ok(());
+        }
         for (name, title, input) in [
             (
                 "source",
@@ -76,15 +82,21 @@ fn review(g: &Value, input: &Value) -> Result<()> {
         "修改必须精确匹配一处且不超过 16 KiB",
     )
 }
-pub(super) fn prepare(operator: &str, r: &Value, v: &mut Value) -> Result<()> {
+pub(super) fn prepare(app: &App, operator: &str, r: &Value, v: &mut Value) -> Result<()> {
     let g = checked(operator, r)?;
     if r["route"] == "release" {
         review(&g, &v["args"]["input"])?;
+        if g.get("drafts").is_some() {
+            let target =
+                drafts::describe(app, &g)?.ok_or_else(|| err("stale", "受托研发项目已换版"))?;
+            let items = json!([{"title":format!("DevDesk · {}",string(&v["args"]["input"],"path")?),"initial_requirement":json!({"base":g["base"],"change":v["args"]["input"],"operation_id":v["id"]}).to_string()}]);
+            drafts::plan(app, &target, v, &items)?;
+        }
         v["status"] = json!("awaiting_approval");
     }
     Ok(())
 }
-pub(super) fn execute(c: &CapabilityCall<'_>, r: &Value, v: &Value) -> Result<Value> {
+pub(super) fn execute(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &Value) -> Result<Value> {
     let g = checked(c.operator, r)?;
     if r["route"] == "source" {
         return Ok(json!({"base":g["base"],"sources":g["sources"]}));
@@ -92,7 +104,8 @@ pub(super) fn execute(c: &CapabilityCall<'_>, r: &Value, v: &Value) -> Result<Va
     review(&g, &v["args"]["input"])?;
     let dir = root().ok_or_else(|| err("permission_denied", "试点关闭"))?;
     let id = string(v, "id")?;
-    let record = json!({"id":id,"grant":hash(&g),"base":g["base"],"recipe":g["recipe"],"project":g["project"],"session":c.session.id,"turn":c.turn,"operator":c.operator,"change":v["args"]["input"]});
+    let work = drafts::create(app, c.operator, v)?;
+    let record = json!({"work":work,"id":id,"grant":hash(&g),"base":g["base"],"recipe":g["recipe"],"project":g["project"],"session":c.session.id,"turn":c.turn,"operator":c.operator,"change":v["args"]["input"]});
     let publish = || -> std::io::Result<()> {
         let tmp = dir.join(format!("{id}.tmp"));
         let mut f = fs::File::create_new(&tmp)?;
@@ -104,7 +117,7 @@ pub(super) fn execute(c: &CapabilityCall<'_>, r: &Value, v: &Value) -> Result<Va
     };
     publish().map_err(|_| err("storage", "未确认交接，请核对外部日志"))?;
     Ok(
-        json!({"status":"awaiting_review","request":id,"project":g["project"],"base":g["base"],"recipe":g["recipe"]}),
+        json!({"status":"awaiting_review","work":work,"request":id,"project":g["project"],"base":g["base"],"recipe":g["recipe"]}),
     )
 }
 #[cfg(test)]

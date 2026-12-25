@@ -331,6 +331,17 @@ pub(super) const BEARER_FORBIDDEN: &[&str] = &[
     "call_id",
     "method",
 ];
+/// Resolve a reply lost after submission, without attempting a second write.
+pub(crate) fn submission_receipt(app: &App, subject: &str, p: &Value) -> Result<Option<Value>> {
+    let w = app.workspace()?;
+    let db = Ledger::open(&w)?;
+    let tx = db.read();
+    let access = Access::authorize(&tx, &Credential::Local(subject.into(), false), p)?;
+    let key = hash(&(&access.owner, text(p, "request_key")?));
+    Ok(tx
+        .get("submission", &key)?
+        .map(|row| row["receipt"].clone()))
+}
 /// Only the original operator may delegate a reviewed submission. Decisions remain on the service page.
 pub(crate) fn assistant(app: &App, subject: &str, method: &str, p: &Value) -> Result<Value> {
     require(
@@ -566,6 +577,14 @@ fn perform(
                     }
                     if definition(&w, p)?.0 != digest {
                         return Err(denied());
+                    }
+                    if let Some(pin) = p.get("assistant_pin") {
+                        require(
+                            a.local
+                                && pin["package"] == digest
+                                && pin["bindings"] == json!(registry::status(tx, &w, p)?),
+                            "服务或依赖已变化，请重新核对",
+                        )?;
                     }
                     registry::validate_target(tx, &w, &a, p, &def)?;
                     requests::submit(tx, &w, &a, p, &digest, &def)

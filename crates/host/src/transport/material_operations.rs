@@ -78,7 +78,7 @@ pub(crate) fn required_text(name: &str) -> String {
 /// Refuses a call that does not fit the table. It names everything that is
 /// missing at once and, for a caller that only wanted to look at the file, the
 /// operations that do that.
-pub(super) fn admit(name: &str, params: &Value) -> Result<()> {
+pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
     if operation(name).is_null() {
         return Err(err("invalid_params", format!("未知材料操作 {name}")));
     }

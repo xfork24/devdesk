@@ -18,7 +18,14 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
             let internal = service["internal"] == true;
             rows.push(json!({"reference":format!("service:{id}@{}",service["version"]),"layer":"L2","title":service["title"],"description":service["contract"]["description"],"domain":domain["domain"],"package":domain["package"]["digest"],"projects":domain["projects"],"service":service,"route":if internal {"delegation_only"} else {"submit"}}));
         }
-        rows.push(json!({"reference":format!("domain:{}",domain["domain"].as_str().unwrap_or_default()),"layer":"L3","title":domain["domain"],"route":"workbench","projects":domain["projects"],"package":domain["package"]}));
+        rows.push(json!({"reference":format!("domain:{}",domain["domain"].as_str().unwrap_or_default()),"layer":"L3","title":domain["domain"],"route":"workbench","projects":domain["projects"],"businesses":domain["businesses"],"package":domain["package"]}));
+    }
+    for (view, title) in [
+        ("operations", "工作与待办"),
+        ("services", "领域服务"),
+        ("packages", "领域管理"),
+    ] {
+        rows.push(json!({"reference":format!("workbench:{view}"),"title":title,"layer":"L3","route":"workbench","url":format!("/?view={view}")}));
     }
     let (_, discovery) = Capabilities::current_with_discovery();
     let discovery = json!(discovery);
@@ -65,10 +72,23 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
     for service in items(&l1["materials"]["services"]) {
         for op in items(&service["operations"]).filter_map(Value::as_str) {
             let contract = material_operations::operation(op);
-            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":"builtin-tool-material-process:4","input":"参数对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
+            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":"builtin-tool-material-process:4","input":"prepare 只传 reference 和 input，省略 project_id 与 mode。无参数请传空对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
         }
     }
-    release::register(&mut rows, operator)?;
+    let models = devdesk_core::registered_text_recognition();
+    for row in rows
+        .iter_mut()
+        .filter(|r| r["operation"] == "recognize" || r["operation"] == "ocr_options")
+    {
+        row["providers"] = json!(
+            models
+                .iter()
+                .map(|m| json!({"profile":m["profile"],"model":m["model"],"extension":m["extension"]}))
+                .collect::<Vec<_>>()
+        );
+        row["provider_revision"] = json!(hash(&models));
+    }
+    release::register(app, &mut rows, operator)?;
     rows.sort_by_key(|r| {
         (
             matches!(r["route"].as_str(), Some("inspect_only" | "workflow_only")),

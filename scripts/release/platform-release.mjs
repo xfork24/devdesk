@@ -28,7 +28,7 @@ export function proof(file, source, key) {
   return {source,sha256,signature:stamp(key,artifact(source,sha256))};
 }
 
-function check(file, identity, publisher) {
+export function check(file, identity, publisher) {
   const pub=createPublicKey({format:'der',type:'spki',key:Buffer.concat([
     Buffer.from('302a300506032b6570032100','hex'),Buffer.from(publisher,'base64')])});
   const {source,sha256,signature}=identity;

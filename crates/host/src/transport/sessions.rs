@@ -160,6 +160,16 @@ fn valid_subject(subject: &str) -> bool {
 }
 
 impl Sessions {
+    pub(crate) fn operator_for_discussion(&self, subject: &str) -> Result<&Principal> {
+        if self.is_operator(subject) {
+            Ok(&self.operator)
+        } else {
+            Err(err("permission_denied", "讨论操作者已变化"))
+        }
+    }
+    pub(crate) fn is_operator(&self, subject: &str) -> bool {
+        self.operator.operator && self.operator.subject == subject
+    }
     pub(crate) fn private_policy_active(&self) -> Result<bool> {
         Ok(self.policy()?.is_some())
     }

@@ -961,6 +961,16 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
         w.tick_fixture(|| false).unwrap();
     }
     assert_eq!(harness.dispatched.load(Ordering::SeqCst), 1);
+    let global = w.initialize_global_discussion().unwrap();
+    crate::test_runtime::queue_conversation_for_agent(
+        &global,
+        devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE,
+        "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1",
+        |_, _| Ok(()),
+    );
+    for _ in 0..4 {
+        w.tick_fixture(|| false).unwrap();
+    }
     assert!(w.set_draining(true));
     assert!(!w.set_draining(true), "a repeated request changes nothing");
     crate::test_runtime::queue_conversation(&engine, &project);
@@ -969,15 +979,22 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     }
     let busy = w.drain_status().unwrap();
     assert_eq!(busy["idle"], false, "{busy}");
-    assert_eq!(busy["running"].as_array().unwrap().len(), 1);
-    assert_eq!(busy["running"][0]["project_id"], project);
+    let running = busy["running"].as_array().unwrap();
+    assert_eq!(running.len(), 2, "{busy}");
+    assert!(running.iter().any(|r| r["project_id"] == project));
+    assert!(
+        running
+            .iter()
+            .any(|r| r["project_id"] == devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE)
+    );
     harness.finish.store(true, Ordering::SeqCst);
     for _ in 0..8 {
         w.tick_fixture(|| false).unwrap();
     }
     let done = w.drain_status().unwrap();
     assert_eq!(done["idle"], true, "{done}");
-    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 2);
+    drop(global);
     let turns = engine.store.snapshot().unwrap().turns;
     let count = |status| turns.iter().filter(|turn| turn.status == status).count();
     assert_eq!(count(TurnStatus::Completed), 1, "{turns:?}");
@@ -991,7 +1008,7 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     for _ in 0..8 {
         w.tick_fixture(|| false).unwrap();
     }
-    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 2);
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 3);
     let turns = engine.store.snapshot().unwrap().turns;
     assert!(
         turns

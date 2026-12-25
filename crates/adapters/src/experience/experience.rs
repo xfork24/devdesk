@@ -771,6 +771,25 @@ impl devdesk_core::ports::AgentContextReader for Reader {
         method: &str,
         params: &Value,
     ) -> Result<Value> {
+        if target.is_none()
+            && origin.is_none_or(|id| id == GLOBAL_DISCUSSION_NAMESPACE)
+            && matches!(method, "configuration.catalog" | "configuration.read")
+        {
+            let identity = instance(&self.root, GLOBAL_DISCUSSION_NAMESPACE, instance_id)?;
+            require(
+                identity.scope.is_global() && params.get("project_id").is_none(),
+                "配置不在全局讨论范围",
+            )?;
+            let global = GlobalStore::read_configuration(&self.root)?;
+            return devdesk_core::read_project_knowledge(
+                &global.state,
+                &FileArtifacts::new(self.root.clone()),
+                json!({"available":false}),
+                method,
+                GLOBAL_DISCUSSION_NAMESPACE,
+                params,
+            );
+        }
         let project =
             target.ok_or_else(|| err("context_required", "读取项目资料需要明确的当前项目"))?;
         let identity = instance(&self.root, origin.unwrap_or(project), instance_id)?;

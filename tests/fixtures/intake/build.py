@@ -22,7 +22,7 @@ def sdk(*args):
     subprocess.run(['node', SDK / 'cli/devdesk-domain.mjs', *args], check=True)
 
 
-def build(out, ui=False):
+def build(out, ui=False, *, delegated_review=False):
     model = json.loads((HERE.parent / 'domain-models/intake-register.json').read_text())
     model['domain'].update(id=DOMAIN, version='1.1.0' if ui else '1.0.0')
     model['roles']['registrar'] = '接收来件，复核标题及分类，记录核实依据。'
@@ -55,6 +55,17 @@ def build(out, ui=False):
             'resources': {'draft': {'type': 'object', 'required': ['title'], 'additionalProperties': False,
                                     'properties': {'title': {'type': 'string', 'minLength': 1}}}},
         }]
+        if delegated_review:
+            child = DOMAIN + ".verify"
+            handlers[child] = {}
+            parent = manifest["services"][0]
+            parent["dependencies"] = [{"service": child, "version": 1}]
+            manifest["services"].append(dict(
+                id=child, title="单独复核标题", version=1, modes=["interactive"],
+                handler=child, internal=True, input_schema=parent["input_schema"],
+            ))
+            with (package / 'runtime/worker.mjs').open('a') as worker:
+                worker.write('\n' + (HERE / 'verify.mjs').read_text())
         if ui:
             add_ui(package, manifest)
         write(package / 'domain.json', manifest)

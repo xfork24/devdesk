@@ -618,7 +618,10 @@ pub fn read_project_knowledge(
     p: &Value,
 ) -> Result<Value> {
     require(
-        s.projects.len() == 1 && s.projects[0].id == project,
+        (s.projects.len() == 1 && s.projects[0].id == project)
+            || (project == GLOBAL_DISCUSSION_NAMESPACE
+                && s.projects.is_empty()
+                && matches!(method, "configuration.catalog" | "configuration.read")),
         "项目资料来源不匹配",
     )?;
     match method {

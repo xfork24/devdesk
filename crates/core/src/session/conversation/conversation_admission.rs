@@ -314,6 +314,16 @@ impl Engine {
         }
         let operator = (!formal
             && session.scope == Some(SessionScope::Global)
+            && captured_session
+                .runtime_binding
+                .as_ref()
+                .and_then(|runtime| runtime.agent_configuration.as_ref())
+                .and_then(|agent| agent.integration_lock.as_ref())
+                .is_some_and(|lock| {
+                    lock.platform_tools
+                        .iter()
+                        .any(|t| t.data["qualified_name"] == "capability.search")
+                })
             && prepared.provenance.value["data"]["domain_frame"].is_null()
             && prepared.provenance.value["data"]["operator"]["grant"].is_null()
             && !prepared

@@ -8,6 +8,7 @@
 |---|---|
 | [Cargo.toml](../../../crates/host/Cargo.toml) | Crate 清单（唯一二进制入口，默认 feature `builtin-engineering` 引入两个工程 crate） |
 | [src/assistant/catalog.rs](../../../crates/host/src/assistant/catalog.rs) | A projection of current Host registrations. No persistent second registry. |
+| [src/assistant/drafts.rs](../../../crates/host/src/assistant/drafts.rs) | Only the pre-approved, project-bound draft type may receive a new item. This grants no authority to sign, to overwrite a draft or to start a workflow. |
 | [src/assistant/mod.rs](../../../crates/host/src/assistant/mod.rs) | Operator-scoped discovery and durable invocations from a frozen discussion tool. |
 | [src/assistant/release.rs](../../../crates/host/src/assistant/release.rs) | The operator exports a bounded source snapshot. Only an external supervisor can check out, build and promote it. No executable or path comes from chat. |
 | [src/assistant/targets.rs](../../../crates/host/src/assistant/targets.rs) | Explicit adapters. Discovery does not authorize arbitrary RPCs, workflow tools or signatures. |

@@ -73,8 +73,9 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
     validate_materials(input, &c.materials)?;
     if r["route"] != "submit" {
         require(
-            a.get("project_id").is_none() && a.get("mode").is_none(),
-            "此能力仅在全局讨论范围调用",
+            a.get("project_id").is_none_or(|id| id == GLOBAL)
+                && a.get("mode").is_none_or(|mode| mode == "none"),
+            "非领域服务请省略 project_id 和 mode，只传 reference 与 input",
         )?;
     }
     match string(r, "route")? {
@@ -114,9 +115,20 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
             )?;
             p["operation"] = json!(op);
             p["command_id"] = v["id"].clone();
+            crate::material_processor::material_operations::admit(op, &p)?;
             if let Some(ocr) = input.get("ocr") {
+                let models = devdesk_core::registered_text_recognition();
+                let local = models.iter().any(|m| {
+                    m["profile"] == ocr["profile"]
+                        && m["endpoint"].as_str().is_some_and(|url| {
+                            devdesk_adapters::local_ocr::loopback_endpoint(url).is_ok()
+                        })
+                });
                 require(
-                    ocr["profile"] == "ocr.local" && ocr["policy_revision"].is_string(),
+                    op == "recognize"
+                        && local
+                        && ocr.as_object().is_some_and(|o| o.len() == 2)
+                        && ocr["policy_revision"].is_string(),
                     "仅允许使用已核对修订的本机 OCR 配置",
                 )?;
                 v["status"] = json!("awaiting_approval");
@@ -143,10 +155,13 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
                 "此服务需要在项目调用页授权文件",
             )?;
             p["interaction_mode"] = mode.clone();
+            let w = app.workspace()?;
+            p["assistant_pin"] = json!({"package":r["package"],"bindings":crate::services::binding_status(&w,project,string(s,"id")?,s["version"].as_u64().ok_or_else(||err("invalid_params","无效版本"))?)?});
             v["target"] = p;
             v["status"] = json!("awaiting_approval");
         }
-        "release" | "source" => release::prepare(c.operator, r, v)?,
+        "release" | "source" => release::prepare(app, c.operator, r, v)?,
+        "drafts" => drafts::plan(app, r, v, &input["items"])?,
         _ => {
             return Err(err(
                 "permission_denied",
@@ -170,7 +185,8 @@ pub(super) fn execute(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &Value) -
             DomainPackages::validate_service(&req.definition.output_schema, &output)?;
             Ok(output)
         }
-        "source" | "release" => release::execute(c, r, v),
+        "source" | "release" => release::execute(app, c, r, v),
+        "drafts" => drafts::create(app, c.operator, v),
         _ => Err(err("unsupported", "未授权执行")),
     }
 }
