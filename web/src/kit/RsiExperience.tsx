@@ -12,6 +12,8 @@ const observations = {
   retry_effects: "重试前核对原操作回执",
 };
 const preferences = {
+  observe: "持续观察本项目运行中的问题（只读）",
+  diagnose: "用 GPT 只读诊断发现的问题",
   provide: "向同一 Agent 提供已分类的通用观察",
   receive: "参考同一 Agent 在其他项目的通用观察",
   auto_reflect: "新个人策略默认在匹配失败时反思",

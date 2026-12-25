@@ -1,0 +1,57 @@
+{
+  "type": "workflow",
+  "identity": "builtin-devdesk-workflow-finding-diagnosis",
+  "revision": 1,
+  "name": "Finding Diagnosis",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "diagnose",
+        "name": "判断该改哪里"
+      }
+    ],
+    "inputs": {
+      "request": {
+        "delivery_ref": "builtin-devdesk-delivery-finding-evidence:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "diagnose",
+        "name": "只读诊断",
+        "stage": "diagnose",
+        "executor": {
+          "type": "agent",
+          "role_ref": "builtin-devdesk-role-administrator:2"
+        },
+        "inputs": {
+          "request": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request"
+            }
+          }
+        },
+        "outputs": {
+          "report": {
+            "delivery_ref": "builtin-devdesk-delivery-finding-judgement:1"
+          }
+        },
+        "task_instructions": "按技能“判断一条发现的问题该改哪里”处理 request。只读，不运行命令，不访问业务数据。成功时提交单个 JSON 对象，顶层依次填写 status、summary、outputs，outputs 只包含 report。",
+        "spec_refs": [
+          "builtin-devdesk-spec-finding-diagnosis:1"
+        ],
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {
+          "max_turns": 12,
+          "timeout_seconds": 1200,
+          "retry_limit": 1
+        }
+      }
+    ]
+  }
+}

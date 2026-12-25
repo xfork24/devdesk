@@ -88,6 +88,12 @@ pub struct RsiPreferences {
     pub auto_reflect: bool,
     #[serde(default)]
     pub auto_adopt: bool,
+    /// Read the committed records of this project for troubles. It changes nothing else.
+    #[serde(default)]
+    pub observe: bool,
+    /// Let a read-only diagnosis judge what the rules cannot. It uses the improvement model.
+    #[serde(default)]
+    pub diagnose: bool,
     #[serde(default)]
     pub blocked: std::collections::BTreeSet<Observation>,
 }
@@ -97,6 +103,8 @@ impl RsiPreferences {
         Self {
             provide: true,
             receive: true,
+            observe: true,
+            diagnose: true,
             ..Self::default()
         }
     }

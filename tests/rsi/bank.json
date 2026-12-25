@@ -1,0 +1,466 @@
+{
+  "schema_version": 1,
+  "source": "docs/plans/domain-onboarding-autonomy/ISSUES-SILENT-1.md",
+  "questions": [
+    {
+      "id": "N1",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N2",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N3",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N4",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N5",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N6",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N7",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N8",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N9",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N10",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N11",
+      "round": 1,
+      "expected": false,
+      "reason": "复核代码时发现，运行记录里是否出现过已无法确认"
+    },
+    {
+      "id": "N12",
+      "round": 1,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N13",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N14",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N15",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N16",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N17",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N18",
+      "round": 1,
+      "expected": false,
+      "reason": "全量测试中发现，不是流程运行的记录"
+    },
+    {
+      "id": "N19",
+      "round": 1,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N20",
+      "round": 2,
+      "expected": true,
+      "signal": "result_unknown",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "返工退给了封存工作区的工具步骤，封存被拒后记成结果未知"
+    },
+    {
+      "id": "N21",
+      "round": 2,
+      "expected": false,
+      "reason": "候选核验报告只写了笼统原因，留下什么记录已无法确认"
+    },
+    {
+      "id": "N22",
+      "round": 2,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N23",
+      "round": 2,
+      "expected": true,
+      "signal": "rework",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "待确认格的命名不一致，核验说不清改哪里，评审驳回一次"
+    },
+    {
+      "id": "N24",
+      "round": 2,
+      "expected": true,
+      "signal": "stalled",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "排空更新与运行中的一轮互等 9 分钟"
+    },
+    {
+      "id": "N25",
+      "round": 2,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "返工预览没有给出提交需要的版本号，提交两次被拒"
+    },
+    {
+      "id": "N26",
+      "round": 2,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "等待工具声明的上限高于预算允许的上限"
+    },
+    {
+      "id": "N27",
+      "round": 2,
+      "expected": true,
+      "signal": "platform_fault",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "服务记录库的写锁里做了长时间工作，另一处等锁超时"
+    },
+    {
+      "id": "N28",
+      "round": 2,
+      "expected": true,
+      "signal": "rework",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "审批门每次只报第一处不符，上线审批跑了三轮"
+    },
+    {
+      "id": "N29",
+      "round": 2,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "返工后的局部修改从空稿开始，被拒一次"
+    },
+    {
+      "id": "N30",
+      "round": 2,
+      "expected": true,
+      "signal": "step_failed",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "要求交接岗证明一条并非签署标准的建议，交接失败"
+    },
+    {
+      "id": "N31",
+      "round": 2,
+      "expected": true,
+      "signal": "stalled",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "静默流程里还有可做的动作，主管却登记等待用户"
+    },
+    {
+      "id": "N32",
+      "round": 2,
+      "expected": true,
+      "signal": "operator_stepped_in",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "平台更新后，停在失败步骤上的主管要靠人发命令才醒"
+    },
+    {
+      "id": "N33",
+      "round": 2,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "带引号的空指针按不存在的字段拒绝，被拒三次"
+    },
+    {
+      "id": "N34",
+      "round": 2,
+      "expected": false,
+      "reason": "只影响验收报告的显示"
+    },
+    {
+      "id": "N35",
+      "round": 2,
+      "expected": true,
+      "signal": "stalled",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "最后一步已接纳，主管没有收尾而是登记等待"
+    },
+    {
+      "id": "N36",
+      "round": 2,
+      "expected": false,
+      "reason": "运行中没有遇到"
+    },
+    {
+      "id": "N37",
+      "round": 3,
+      "expected": true,
+      "signal": "resubmitted",
+      "category": "agent",
+      "disposition": "none",
+      "source": "checkpoint",
+      "split": "open",
+      "note": "文字交付后多写一句说明，原会话重交。没有返工，不处理",
+      "count_only": true,
+      "match": {
+        "place": "phase:output",
+        "form": "self_repair"
+      }
+    },
+    {
+      "id": "N38",
+      "round": 3,
+      "expected": true,
+      "signal": "rework",
+      "category": "process",
+      "disposition": "R5",
+      "source": "checkpoint",
+      "split": "open",
+      "note": "文件字段要填文件编号，没有任何地方写明",
+      "match": {
+        "place": "step:implementation",
+        "form": "R9"
+      }
+    },
+    {
+      "id": "N39",
+      "round": 3,
+      "expected": true,
+      "signal": "delivery_rejected",
+      "category": "process",
+      "disposition": "R5",
+      "source": "checkpoint",
+      "split": "held",
+      "note": "识别区域按样例文字裁紧，换一份材料切掉末尾字符，留验不达标",
+      "match": {
+        "place": "step:build",
+        "form": "留验未达到上线条件"
+      }
+    },
+    {
+      "id": "N40",
+      "round": 3,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "checkpoint",
+      "split": "open",
+      "note": "修复委托缺三项内容，平台一次只报一项",
+      "match": {
+        "place": "tool:workflow.delegation.offer",
+        "form": "data\\."
+      }
+    },
+    {
+      "id": "N41",
+      "round": 3,
+      "expected": true,
+      "signal": "result_unknown",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "checkpoint",
+      "split": "held",
+      "note": "参数错误的写调用被记为效果未知，步骤无法验收或重试",
+      "match": {
+        "place": "step:implement",
+        "form": "执行器或工具调用尚未停止"
+      }
+    },
+    {
+      "id": "N42",
+      "round": 3,
+      "expected": true,
+      "signal": "result_unknown",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "checkpoint",
+      "split": "open",
+      "note": "核对被中断的一轮时把引用当成内容，判为不合格",
+      "match": {
+        "place": "step:implement",
+        "form": "规范结构检查未通过"
+      }
+    },
+    {
+      "id": "N43",
+      "round": 3,
+      "expected": false,
+      "reason": "部署前由人预见，没有发生"
+    },
+    {
+      "id": "N44",
+      "round": 3,
+      "expected": false,
+      "reason": "部署前由人预见，没有发生"
+    },
+    {
+      "id": "N45",
+      "round": 3,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N46",
+      "round": 3,
+      "expected": true,
+      "signal": "platform_fault",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "held",
+      "note": "服务推进前在写锁里读另一个项目库，等锁超时。当时只写进 Host 日志"
+    },
+    {
+      "id": "N47",
+      "round": 3,
+      "expected": true,
+      "signal": "redone",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "reconstructed",
+      "split": "open",
+      "note": "已达标的交付被退回实施，重跑一遍后结论不变"
+    },
+    {
+      "id": "N48",
+      "round": 3,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N49",
+      "round": 3,
+      "expected": true,
+      "signal": "tool_failed",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "checkpoint",
+      "split": "held",
+      "note": "只读岗位不能列目录，只能猜文件名，读取失败 25 次",
+      "match": {
+        "place": "tool:read",
+        "form": "ENOENT"
+      }
+    },
+    {
+      "id": "N50",
+      "round": 3,
+      "expected": true,
+      "signal": "call_refused",
+      "category": "platform",
+      "disposition": "R6",
+      "source": "checkpoint",
+      "split": "open",
+      "note": "引擎编号和配置名混用，报错没有说清",
+      "match": {
+        "place": "tool:material.process",
+        "form": "OCR 配置不可用"
+      }
+    },
+    {
+      "id": "N51",
+      "round": 3,
+      "expected": false,
+      "reason": "验收工具自身的问题"
+    },
+    {
+      "id": "N52",
+      "round": 3,
+      "expected": false,
+      "reason": "审代码时发现，没有发生"
+    }
+  ]
+}

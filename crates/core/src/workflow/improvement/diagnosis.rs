@@ -281,7 +281,15 @@ pub(crate) fn receive_answer(
 
 impl Iteration<'_> {
     pub(super) fn diagnose(&self, grant: &Grant, phase: ImprovementStatus) -> Result<()> {
-        self.verify_delegation()?;
+        if self.request.data["origin"]["kind"] == "finding" {
+            self.engine.verify_diagnosis_preference(
+                self.project()?,
+                &self.policy_row,
+                &self.request,
+            )?;
+        } else {
+            self.verify_delegation()?;
+        }
         let state = self.engine.store.configuration_snapshot()?;
         let current = adoption::current(&state.state, self.project()?)?;
         let mut reads = ReadSet::new(vec![ResourceVersion {
@@ -392,6 +400,18 @@ impl Iteration<'_> {
                     );
                 }
             }
+            if origin["kind"] == "finding" {
+                let mut request = origin["bundle"].clone();
+                request["request_id"] = json!(self.request.id);
+                request["evidence_digest"] = json!(evidence);
+                return self.launch(
+                    workflow,
+                    BTreeMap::from([("request".into(), request)]),
+                    None,
+                    Run::Proposal,
+                    Some(&actor),
+                );
+            }
             let mut shared = origin.clone();
             if actor != self.policy.proposer_ref
                 && let Some(refs) = shared["experience"].as_array_mut()
@@ -420,15 +440,26 @@ impl Iteration<'_> {
             return self.await_run(&run, "诊断中止");
         }
         let (value, proof, receipt) = self.source_output(&run, "diagnose", "report", "")?;
-        let reply: Reply = serde_json::from_value(value.clone())
-            .map_err(|e| err("invalid_output", e.to_string()))?;
         require(
             run.instance.workflow_ref == *workflow
                 && receipt["agent_revision_id"] == actor
-                && receipt["read_only"] == true
-                && reply.evidence_digest == evidence
-                && detailed(&reply.reason),
-            "诊断回执、权限或证据不一致",
+                && receipt["read_only"] == true,
+            "诊断回执或权限不一致",
+        )?;
+        if origin["kind"] == "finding" {
+            self.engine
+                .checked_judgement(self.project()?, &origin["bundle"], &evidence, &value)?;
+            reads = reads
+                .merge(proof.versions().iter().cloned())?
+                .merge(run_guards(&run))?;
+            let route = json!({"route":"finding","judgement":value,"receipt":receipt});
+            return conclude(next, route, reads);
+        }
+        let reply: Reply = serde_json::from_value(value.clone())
+            .map_err(|e| err("invalid_output", e.to_string()))?;
+        require(
+            reply.evidence_digest == evidence && detailed(&reply.reason),
+            "诊断没有对应这份证据",
         )?;
         reads = reads
             .merge(proof.versions().iter().cloned())?

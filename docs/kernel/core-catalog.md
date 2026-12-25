@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v21"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、167 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v22"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、167 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -16,28 +16,30 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 167 条）
+## 2. 分类总览（15 类 / 172 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
 | `role` | 1 | 管理员（当前修订） |
-| `skill` | 2 | Agent 自我改进与平台改进 Skill |
-| `spec` | 5 | 基础测试回执、目标交付文档、文件、归档及源码规范 |
+| `skill` | 3 | Agent 自我改进、平台改进与问题诊断 Skill |
+| `spec` | 6 | 基础测试回执、问题诊断、目标交付文档、文件、归档及源码规范 |
 | `standard` | 1 | 旧基础维护标准归档 |
-| `workflow` | 1 | 旧基础测试流程归档 |
-| `delivery_type` | 5 | 基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 25 | 管理员和 Agent 自我改进的能力装配 |
-| `agent` | 24 | 管理员的 24 种 Harness 和模型组合 |
+| `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
+| `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
+| `capability` | 26 | 管理员、Agent 自我改进和问题诊断的能力装配 |
+| `agent` | 25 | 管理员的 24 种 Harness 和模型组合，另有一个问题诊断专用组合 |
 | `model` | 8 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
-| `sandbox` | 3 | 受管 Docker 沙箱镜像配方的三个修订 |
+| `sandbox` | 1 | 受管 Docker 沙箱镜像配方（最新修订） |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
 | `tool` | 62 | 6 条 `harness.native` 原生工具 + 56 条通用 `platform` 平台工具 |
-| **合计** | **167** | |
+| **合计** | **172** | |
 
 `builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
+
+`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，由 `builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1` 执行。该组合只有配置读取工具，不能读取业务交付和会话。
 
 ## 3. 空领域管理员与交付配置（5 类）
 

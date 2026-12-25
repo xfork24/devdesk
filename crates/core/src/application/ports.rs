@@ -1243,6 +1243,10 @@ pub trait RuntimeQueueStore: ResourceCommitStore {
     fn context_call_facts(&self, _id: &str) -> Result<crate::ContextCallFacts> {
         Err(err("unsupported", "存储未实现上下文调用原生事实"))
     }
+    /// The tools one session used, with how many calls succeeded and failed.
+    fn session_tool_use(&self, _session: &str) -> Result<Vec<(String, u64, u64)>> {
+        Ok(vec![])
+    }
     /// Finite runtime work index, never a configuration or project snapshot.
     fn runtime_record_page(
         &self,

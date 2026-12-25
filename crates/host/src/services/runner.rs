@@ -100,6 +100,7 @@ pub(crate) async fn schedule(app: Arc<App>) {
             let task = tokio::task::spawn_blocking(move || {
                 if let Err(e) = run(&a, &key, s) {
                     eprintln!("service scheduler: {} {key}: {}", e.code, e.message);
+                    note_fault(&a, &key, &e);
                     retry_later(&a, &key, &e.code);
                 }
                 release(&a, &key, &f);
@@ -122,6 +123,22 @@ fn retry_delay_ms(code: &str) -> u64 {
     match code {
         "storage_busy" | "revision_conflict" | material_processor::ocr_policy::BUSY => 1_000,
         _ => 15_000,
+    }
+}
+
+/// A lock the platform waited for in vain is its own fault, and only the Host log would know.
+fn note_fault(app: &App, id: &str, error: &Error) {
+    if !matches!(error.code.as_str(), "storage_busy" | "storage") {
+        return;
+    }
+    let noted = (|| {
+        let w = app.workspace()?;
+        let request = Ledger::open(&w)?.read().load(id)?;
+        w.project_engine(Some(text(&request, "project_id")?))?
+            .note_platform_fault("service scheduler", error)
+    })();
+    if let Err(e) = noted {
+        eprintln!("service scheduler: cannot note a fault of {id}: {}", e.code);
     }
 }
 

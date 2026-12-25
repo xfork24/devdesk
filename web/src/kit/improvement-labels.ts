@@ -22,6 +22,41 @@ export const reason: Record<string, string> = {
   evaluation_stopped: "请核对配对结果、预算和独立评审意见。",
 };
 
+/** What the observer can raise (`SignalKind` in the Host). */
+export const findingSignals: Record<string, string> = {
+  step_failed: "步骤失败",
+  delivery_rejected: "交付不达标",
+  result_unknown: "结果不明",
+  rework: "驳回返工",
+  call_refused: "平台拒绝调用",
+  tool_failed: "工具读写失败",
+  redone: "无效重做",
+  stalled: "流程停顿",
+  platform_fault: "平台内部错误",
+  operator_stepped_in: "人工介入",
+  resubmitted: "会话内补交",
+};
+export const findingStatuses: Record<string, string> = {
+  observing: "观察中",
+  diagnosing: "诊断中",
+  classified: "已归类",
+  undiagnosed: "诊断未完成",
+  counting: "只计数",
+  ignored: "不处理",
+};
+export const findingCategories: Record<string, string> = {
+  platform: "平台",
+  process: "流程",
+  agent: "智能体",
+  external: "外部",
+  unknown: "未定，待人判断",
+};
+export const findingJudges: Record<string, string> = {
+  rule: "按规则归类",
+  diagnosis: "GPT 只读诊断",
+  operator: "操作员判断",
+};
+
 /** The adoption gate a policy asks for; `require_human_decision` is the older spelling of "human". */
 export function adoptionMode(policy?: {
   adoption_mode?: string;

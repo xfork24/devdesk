@@ -1,0 +1,393 @@
+{
+  "schema_version": 1,
+  "note": "Reconstructed from the issue list. The original records are gone; the field shapes follow the current store.",
+  "samples": [
+    {
+      "question": "N20",
+      "facts": [
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000020000001",
+          "data": {
+            "id": "00000000-0000-4000-8000-000020000501",
+            "step": "workspace",
+            "status": "needs_reconciliation",
+            "finished": 1001,
+            "failure": {
+              "code": "result_unknown",
+              "message": "封存工作区时源版本已推进"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N23",
+      "facts": [
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000023000001",
+          "data": {
+            "id": "00000000-0000-4000-8000-000023000501",
+            "step": "implementation",
+            "status": "completed",
+            "finished": 1001
+          }
+        },
+        {
+          "type": "workflow_decision",
+          "id": "00000000-0000-4000-8000-000023000901",
+          "data": {
+            "operation": "rework",
+            "execution_id": "00000000-0000-4000-8000-000023000501",
+            "reason": "评审驳回：[R9] 可修改的格与待确认的格数量不同",
+            "actor": {
+              "kind": "controller"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N24",
+      "facts": [
+        {
+          "type": "workflow_controller",
+          "id": "00000000-0000-4000-8000-000024000000",
+          "data": {
+            "run_state": "needs_attention",
+            "status": "failed",
+            "epoch": 1,
+            "wakeup_turns": 4,
+            "reason": "更新排空与运行中的一轮互相等待"
+          }
+        }
+      ]
+    },
+    {
+      "question": "N25",
+      "facts": [
+        {
+          "type": "controller_tool_call",
+          "id": "controller-call-n25-1",
+          "data": {
+            "method": "workflow.step.rework",
+            "status": "failed",
+            "error": {
+              "code": "revision_conflict",
+              "message": "流程版本已变化"
+            }
+          }
+        },
+        {
+          "type": "controller_tool_call",
+          "id": "controller-call-n25-2",
+          "data": {
+            "method": "workflow.step.rework",
+            "status": "failed",
+            "error": {
+              "code": "revision_conflict",
+              "message": "流程版本已变化"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N26",
+      "facts": [
+        {
+          "type": "controller_tool_call",
+          "id": "controller-call-n26-1",
+          "data": {
+            "method": "workflow.controller.wait",
+            "status": "failed",
+            "error": {
+              "code": "invalid_params",
+              "message": "等待时长超出本轮预算"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N27",
+      "facts": [
+        {
+          "type": "improvement_fault",
+          "id": "improvement_fault:n27",
+          "data": {
+            "place": "service scheduler",
+            "at": 1000,
+            "error": {
+              "code": "storage_busy",
+              "message": "服务记录读写失败: database is locked"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N28",
+      "facts": [
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000028000001",
+          "data": {
+            "id": "00000000-0000-4000-8000-000028000501",
+            "step": "release",
+            "status": "completed",
+            "finished": 1001
+          }
+        },
+        {
+          "type": "workflow_decision",
+          "id": "00000000-0000-4000-8000-000028000901",
+          "data": {
+            "operation": "rework",
+            "execution_id": "00000000-0000-4000-8000-000028000501",
+            "reason": "上线稿与受测候选不一致：[C2] 构建编号",
+            "actor": {
+              "kind": "controller"
+            }
+          }
+        },
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000028000002",
+          "data": {
+            "id": "00000000-0000-4000-8000-000028000502",
+            "step": "release",
+            "status": "completed",
+            "finished": 1002
+          }
+        },
+        {
+          "type": "workflow_decision",
+          "id": "00000000-0000-4000-8000-000028000902",
+          "data": {
+            "operation": "rework",
+            "execution_id": "00000000-0000-4000-8000-000028000502",
+            "reason": "上线稿与受测候选不一致：[C2] 项目名称",
+            "actor": {
+              "kind": "controller"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N29",
+      "facts": [
+        {
+          "type": "platform_call",
+          "id": "platform-call-n29-1",
+          "data": {
+            "handler": "spec.lint",
+            "finished": 1001,
+            "error": {
+              "code": "invalid_params",
+              "message": "没有可修改的底稿"
+            },
+            "preflight": {
+              "binding": {
+                "session_id": "s"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N30",
+      "facts": [
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000030000001",
+          "data": {
+            "id": "00000000-0000-4000-8000-000030000501",
+            "step": "handover",
+            "status": "failed",
+            "finished": 1001,
+            "failure": {
+              "code": "blocked",
+              "message": "未核实的事项须逐项给出证据"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N31",
+      "facts": [
+        {
+          "type": "workflow_controller",
+          "id": "00000000-0000-4000-8000-000031000000",
+          "data": {
+            "run_state": "needs_attention",
+            "status": "failed",
+            "epoch": 1,
+            "wakeup_turns": 4,
+            "reason": "流程状态没有变化，仍可做：在原会话继续"
+          }
+        }
+      ]
+    },
+    {
+      "question": "N32",
+      "facts": [
+        {
+          "type": "improvement_sample_run",
+          "id": "00000000-0000-4000-8000-000032000002",
+          "data": {
+            "approval_grant": {
+              "mode": "silent"
+            }
+          }
+        },
+        {
+          "type": "workflow_decision",
+          "id": "00000000-0000-4000-8000-000032000001",
+          "data": {
+            "operation": "retry",
+            "execution_id": "e",
+            "instance_id": "00000000-0000-4000-8000-000032000002",
+            "actor": {
+              "kind": "human"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N33",
+      "facts": [
+        {
+          "type": "platform_call",
+          "id": "platform-call-n33-1",
+          "data": {
+            "handler": "query.workflow_material",
+            "finished": 1001,
+            "error": {
+              "code": "not_found",
+              "message": "字段不存在"
+            },
+            "preflight": {
+              "binding": {
+                "session_id": "s"
+              }
+            }
+          }
+        },
+        {
+          "type": "platform_call",
+          "id": "platform-call-n33-2",
+          "data": {
+            "handler": "query.workflow_material",
+            "finished": 1002,
+            "error": {
+              "code": "not_found",
+              "message": "字段不存在"
+            },
+            "preflight": {
+              "binding": {
+                "session_id": "s"
+              }
+            }
+          }
+        },
+        {
+          "type": "platform_call",
+          "id": "platform-call-n33-3",
+          "data": {
+            "handler": "query.workflow_material",
+            "finished": 1003,
+            "error": {
+              "code": "not_found",
+              "message": "字段不存在"
+            },
+            "preflight": {
+              "binding": {
+                "session_id": "s"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N35",
+      "facts": [
+        {
+          "type": "workflow_controller",
+          "id": "00000000-0000-4000-8000-000035000000",
+          "data": {
+            "run_state": "needs_attention",
+            "status": "failed",
+            "epoch": 1,
+            "wakeup_turns": 4,
+            "reason": "步骤都已办结，流程没有收尾"
+          }
+        }
+      ]
+    },
+    {
+      "question": "N46",
+      "facts": [
+        {
+          "type": "improvement_fault",
+          "id": "improvement_fault:n46",
+          "data": {
+            "place": "service scheduler",
+            "at": 2000,
+            "error": {
+              "code": "storage_busy",
+              "message": "委托票据读取失败: database is locked"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "question": "N47",
+      "facts": [
+        {
+          "type": "workflow_output",
+          "id": "00000000-0000-4000-8000-000047000001",
+          "data": {
+            "delivery": {
+              "sha256": "a"
+            }
+          }
+        },
+        {
+          "type": "workflow_output",
+          "id": "00000000-0000-4000-8000-000047000002",
+          "data": {
+            "delivery": {
+              "sha256": "a"
+            }
+          }
+        },
+        {
+          "type": "workflow_execution_history",
+          "id": "00000000-0000-4000-8000-000047000003",
+          "data": {
+            "id": "00000000-0000-4000-8000-000047000004",
+            "step": "build",
+            "status": "completed",
+            "finished": 1000,
+            "outputs": {
+              "result": "00000000-0000-4000-8000-000047000002"
+            },
+            "rework": {
+              "outputs": {
+                "result": "00000000-0000-4000-8000-000047000001"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,56 @@
   "references": {
     "builtin-devdesk-delivery-archive:1": [],
     "builtin-devdesk-delivery-file:1": [],
+    "builtin-devdesk-delivery-finding-evidence:1": [
+      {
+        "reference": "builtin-devdesk-workflow-finding-diagnosis:1",
+        "name": "Finding Diagnosis",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "builtin-devdesk-workflow-finding-diagnosis:1",
+        "name": "Finding Diagnosis",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/request",
+        "kind": "step_input",
+        "stage": {
+          "key": "diagnose",
+          "name": "判断该改哪里"
+        },
+        "step": {
+          "key": "diagnose",
+          "name": "只读诊断"
+        },
+        "port": "request"
+      }
+    ],
+    "builtin-devdesk-delivery-finding-judgement:1": [
+      {
+        "reference": "builtin-devdesk-workflow-finding-diagnosis:1",
+        "name": "Finding Diagnosis",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/report/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "diagnose",
+          "name": "判断该改哪里"
+        },
+        "step": {
+          "key": "diagnose",
+          "name": "只读诊断"
+        },
+        "port": "report"
+      }
+    ],
     "builtin-devdesk-delivery-source:1": [],
     "builtin-devdesk-delivery-text:1": [],
     "builtin-devdesk-delivery-workflow-smoke:1": [
@@ -276,6 +326,43 @@
         "kind": "reference"
       }
     ],
+    "builtin-devdesk-spec-finding-diagnosis:1": [
+      {
+        "reference": "builtin-devdesk-delivery-finding-evidence:1",
+        "name": "Finding Evidence",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-delivery-finding-judgement:1",
+        "name": "Finding Judgement",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-workflow-finding-diagnosis:1",
+        "name": "Finding Diagnosis",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "diagnose",
+          "name": "判断该改哪里"
+        },
+        "step": {
+          "key": "diagnose",
+          "name": "只读诊断"
+        }
+      }
+    ],
     "builtin-devdesk-spec-source:1": [
       {
         "reference": "builtin-devdesk-delivery-source:1",
@@ -534,6 +621,26 @@
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-skill-finding-diagnosis:1": [
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
       }
     ],
     "builtin-tool-agent-experience-list:1": [],
@@ -563,6 +670,15 @@
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -781,6 +897,15 @@
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -1010,6 +1135,15 @@
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"

@@ -99,6 +99,9 @@ impl RuntimeQueueStore for SqliteStore {
         }
         Err(err("revision_conflict", "上下文源目录持续变化，请重读"))
     }
+    fn session_tool_use(&self, session: &str) -> Result<Vec<(String, u64, u64)>> {
+        conversation_reads::tool_use(&self.connection, session)
+    }
     fn runtime_record_page(
         &self,
         kind: &str,

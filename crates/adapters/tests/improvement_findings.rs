@@ -1,0 +1,388 @@
+//! The improvement observer on a real project database: what it raises, that reading the same
+//! events again changes nothing, and that it leaves business records alone.
+use devdesk_adapters::{FileArtifacts, SqliteStore};
+use devdesk_core::{
+    Command, Engine, InvocationContext, ResourceCommitStore,
+    concurrency::{PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceVersion},
+    extension_runtime::{record, update_record},
+    project_creation::create,
+};
+use devdesk_domain::{ConfigurationRecord, Scope, err};
+use serde_json::{Value, json};
+use std::{path::Path, sync::Arc};
+
+#[path = "../../../tests/support/runtime.rs"]
+mod runtime;
+
+const PROJECT: &str = "1920ec0a-e036-4fe3-8f6b-4ad059a2f515";
+
+fn engine(root: &Path) -> Engine {
+    let store = Arc::new(SqliteStore::open_project(root, PROJECT).unwrap());
+    let artifacts = Arc::new(FileArtifacts::new(store.root().into()));
+    Engine::new(store, artifacts, runtime::adapters())
+}
+
+fn project(root: &Path) -> Engine {
+    let engine = engine(root);
+    let command = Command {
+        command_id: "create".into(),
+        target: None,
+        expected_revision: None,
+        payload: json!({"title":"Observed"}),
+    };
+    create(
+        engine.store.as_ref(),
+        &command,
+        &InvocationContext::human(Some(PROJECT.into())),
+    )
+    .unwrap();
+    engine
+}
+
+fn fact(engine: &Engine, kind: &str, id: &str, data: Value) {
+    let mut row = record(
+        kind,
+        id.into(),
+        Scope::project(PROJECT),
+        "fact".into(),
+        1,
+        None,
+        data,
+        true,
+    );
+    row.id = id.into();
+    let resource = ResourceKey::new("governance", id);
+    engine
+        .store
+        .commit_changes(&PreparedChangeSet {
+            command_id: format!("fact:{id}"),
+            fingerprint: id.into(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: resource.clone(),
+                revision: 0,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource,
+                value: row.to_storage(),
+            }],
+            result: json!({}),
+            time: 1,
+        })
+        .unwrap();
+}
+
+fn refused(engine: &Engine, id: &str, message: &str) {
+    fact(
+        engine,
+        "platform_call",
+        &format!("platform-call-{id}"),
+        json!({"handler":"material.process","finished":5,"error":{"code":"blocked","message":message},
+            "preflight":{"binding":{"session_id":"s"}}}),
+    );
+}
+
+fn query(engine: &Engine, mut params: Value) -> Value {
+    params["project_id"] = json!(PROJECT);
+    engine
+        .query("query.workflow_improvement", &params, 100)
+        .unwrap()
+}
+
+fn findings(engine: &Engine) -> Vec<Value> {
+    ["observing", "counting", "ignored"]
+        .iter()
+        .flat_map(|status| {
+            query(engine, json!({"view":"findings","status":status}))["items"]
+                .as_array()
+                .unwrap()
+                .clone()
+        })
+        .collect()
+}
+
+#[test]
+fn one_cause_is_one_finding_with_every_occurrence_as_evidence() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    refused(&engine, "a", "OCR 配置 `x1` 不可用");
+    refused(&engine, "b", "OCR 配置 `y2` 不可用");
+    refused(&engine, "c", "材料数量超出范围");
+    fact(
+        &engine,
+        "platform_call",
+        "platform-call-d",
+        json!({"handler":"spec.lint","finished":5,"preflight":{"binding":{"session_id":"s"}}}),
+    );
+    engine.observe_before_archive();
+    let mut found = findings(&engine);
+    found.sort_by_key(|row| std::cmp::Reverse(row["data"]["count"].as_u64()));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0]["data"]["count"], 2);
+    assert_eq!(found[0]["data"]["place"], "tool:material.process");
+    let detail = query(&engine, json!({"view":"finding","id":found[0]["id"]}));
+    let evidence: Vec<_> = detail["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["evidence"].as_str().unwrap())
+        .collect();
+    assert_eq!(evidence, ["platform-call-b", "platform-call-a"]);
+    assert!(detail["next_after"].is_null());
+}
+
+#[test]
+fn reading_the_same_events_again_changes_nothing_and_the_observer_does_not_wake_itself() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    refused(&engine, "a", "OCR 配置不可用");
+    engine.observe_before_archive();
+    let before = (findings(&engine), engine.store.event_cursor().unwrap());
+    assert_eq!(before.0.len(), 1);
+    for _ in 0..3 {
+        engine.observe_before_archive();
+    }
+    assert_eq!(engine.store.event_cursor().unwrap(), before.1);
+    drop(engine);
+    // A new process starts from the cursor on disk and reads its own last commit again.
+    let engine = self::engine(root.path());
+    engine.observe_before_archive();
+    assert_eq!(
+        (findings(&engine), engine.store.event_cursor().unwrap()),
+        before
+    );
+}
+
+#[test]
+fn a_project_that_is_not_observed_gets_no_record_at_all() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let context = InvocationContext::operator(Some(PROJECT.into()), "owner".into(), "test");
+    let off = Command {
+        command_id: "off".into(),
+        target: Some(PROJECT.into()),
+        expected_revision: Some(1),
+        payload: json!({"preferences":{"provide":true,"receive":true,"observe":false}}),
+    };
+    engine
+        .execute_in_context("workflow.improvement.experience", off, &context)
+        .unwrap();
+    refused(&engine, "a", "OCR 配置不可用");
+    engine
+        .note_platform_fault(
+            "service scheduler",
+            &err("storage_busy", "database is locked"),
+        )
+        .unwrap();
+    let cursor = engine.store.event_cursor().unwrap();
+    engine.observe_before_archive();
+    assert_eq!(engine.store.event_cursor().unwrap(), cursor);
+    assert!(findings(&engine).is_empty());
+    assert_eq!(
+        query(&engine, json!({"view":"findings"}))["observing"],
+        false
+    );
+}
+
+#[test]
+fn a_fault_inside_the_host_leaves_a_record_and_becomes_a_finding() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let busy = err("storage_busy", "服务记录读写失败: database is locked");
+    engine
+        .note_platform_fault("service scheduler", &busy)
+        .unwrap();
+    engine
+        .note_platform_fault("service scheduler", &busy)
+        .unwrap();
+    engine.observe_before_archive();
+    let found = findings(&engine);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["data"]["signal"], "platform_fault");
+    assert_eq!(found[0]["data"]["count"], 2);
+}
+
+#[test]
+fn a_run_the_improvement_started_itself_raises_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let instance = "6c0f6f0e-3c5a-4d10-9c55-2b7f9f3a1111";
+    let decision = |id: &str| {
+        fact(
+            &engine,
+            "workflow_decision",
+            id,
+            json!({"operation":"rework","reason":"[R1]","execution_id":"e","instance_id":instance,
+                "actor":{"kind":"controller"}}),
+        );
+    };
+    let mut run = record(
+        "workflow_instance",
+        instance.into(),
+        Scope::project(PROJECT),
+        "run".into(),
+        1,
+        None,
+        json!({"root_instance_id":instance,"owner_id":PROJECT,"project_id":PROJECT,"steps":[]}),
+        true,
+    );
+    run.id = instance.into();
+    run.refs
+        .insert("improvement_request".into(), json!("request"));
+    let resource = ResourceKey::new("governance", instance);
+    engine
+        .store
+        .commit_changes(&PreparedChangeSet {
+            command_id: "run".into(),
+            fingerprint: "run".into(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: resource.clone(),
+                revision: 0,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource,
+                value: run.to_storage(),
+            }],
+            result: json!({}),
+            time: 1,
+        })
+        .unwrap();
+    decision("0d5bb8c7-93a5-4a0e-8a56-0c1f5b1f2222");
+    engine.observe_before_archive();
+    assert!(findings(&engine).is_empty());
+}
+
+/// What a diagnosis of this finding is given.
+fn bundle(engine: &Engine, project: &str, id: &Value) -> Value {
+    let params = json!({"project_id":project,"view":"finding","id":id});
+    engine
+        .query("query.workflow_improvement", &params, 100)
+        .unwrap()["bundle"]
+        .clone()
+}
+
+/// Questions of the bank whose original records are gone. Each sample gets a project of its
+/// own and has to raise exactly the signal the bank expects.
+#[test]
+fn every_reconstructed_question_raises_its_signal_and_nothing_else() {
+    let read = |name: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/rsi")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let (bank, samples) = (read("bank.json"), read("samples.json"));
+    let mut wrong = vec![];
+    let mut all = vec![];
+    for sample in samples["samples"].as_array().unwrap() {
+        let question = bank["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == sample["question"])
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let engine = project(root.path());
+        for row in sample["facts"].as_array().unwrap() {
+            let text = |key: &str| row[key].as_str().unwrap();
+            fact(&engine, text("type"), text("id"), row["data"].clone());
+        }
+        engine.observe_before_archive();
+        let found = findings(&engine);
+        for row in &found {
+            let mut data = row["data"].clone();
+            data["key"] = row["id"].clone();
+            data["question"] = question["id"].clone();
+            data["bundle"] = bundle(&engine, PROJECT, &row["id"]);
+            all.push(data);
+        }
+        let signals: Vec<_> = found
+            .iter()
+            .map(|row| row["data"]["signal"].clone())
+            .collect();
+        if signals != [question["signal"].clone()] {
+            wrong.push(json!([question["id"], question["signal"], signals]));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    if let Ok(target) = std::env::var("DEVDESK_RSI_SAMPLES") {
+        std::fs::write(target, serde_json::to_string_pretty(&all).unwrap()).unwrap();
+    }
+}
+
+/// A data set from before the observer existed has it switched off.
+fn observe(engine: &Engine, project: &str) {
+    let key = ResourceKey::new("governance", format!("rsi_preferences:{project}"));
+    let stored = engine
+        .store
+        .read_resources(std::slice::from_ref(&key))
+        .unwrap()
+        .remove(0);
+    let mut row = ConfigurationRecord::from_storage(stored.value.unwrap()).unwrap();
+    let mut data = row.data.clone();
+    data["observe"] = json!(true);
+    update_record(&mut row, data);
+    engine
+        .store
+        .commit_changes(&PreparedChangeSet {
+            command_id: "replay-observe".into(),
+            fingerprint: "replay-observe".into(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: key.clone(),
+                revision: stored.revision,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource: key,
+                value: row.to_storage(),
+            }],
+            result: json!({}),
+            time: 1,
+        })
+        .unwrap();
+}
+
+/// Runs over private copies of real data sets: `<project id>=<data root>`, separated by `;`.
+/// The findings go to `DEVDESK_RSI_FINDINGS` for `scripts/check/rsi_score.py`.
+#[test]
+#[ignore = "needs a private copy of a finished run in DEVDESK_RSI_REPLAY"]
+fn replay_finished_runs() {
+    let sets = std::env::var("DEVDESK_RSI_REPLAY").expect("DEVDESK_RSI_REPLAY");
+    let target = std::env::var("DEVDESK_RSI_FINDINGS").expect("DEVDESK_RSI_FINDINGS");
+    let mut all = vec![];
+    for set in sets.split(';').filter(|set| !set.is_empty()) {
+        let (project, root) = set.split_once('=').expect("project=root");
+        let store = Arc::new(SqliteStore::open_project(Path::new(root), project).unwrap());
+        let artifacts = Arc::new(FileArtifacts::new(store.root().into()));
+        let engine = Engine::new(store, artifacts, runtime::adapters());
+        observe(&engine, project);
+        let started = std::time::Instant::now();
+        engine.observe_before_archive();
+        for status in ["observing", "counting", "ignored"] {
+            let mut after = Value::Null;
+            loop {
+                let mut params = json!({"project_id":project,"view":"findings","status":status});
+                if after.is_string() {
+                    params["after"] = after.clone();
+                }
+                let page = engine
+                    .query("query.workflow_improvement", &params, 100)
+                    .unwrap();
+                for row in page["items"].as_array().unwrap() {
+                    let mut data = row["data"].clone();
+                    data["key"] = row["id"].clone();
+                    data["set"] = json!(root);
+                    data["bundle"] = bundle(&engine, project, &row["id"]);
+                    all.push(data);
+                }
+                after = page["next_after"].clone();
+                if after.is_null() {
+                    break;
+                }
+            }
+        }
+        println!("{root}: {} ms", started.elapsed().as_millis());
+    }
+    std::fs::write(target, serde_json::to_string_pretty(&all).unwrap()).unwrap();
+}

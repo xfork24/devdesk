@@ -1,0 +1,85 @@
+{
+  "type": "delivery_type",
+  "identity": "builtin-devdesk-delivery-finding-judgement",
+  "revision": 1,
+  "name": "Finding Judgement",
+  "scope": "global",
+  "spec_refs": [
+    "builtin-devdesk-spec-finding-diagnosis:1"
+  ],
+  "data": {
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_digest",
+        "category",
+        "cause",
+        "citations",
+        "disposition",
+        "proposal"
+      ],
+      "properties": {
+        "evidence_digest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "external",
+            "platform",
+            "process",
+            "agent",
+            "unknown"
+          ]
+        },
+        "cause": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "quote"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            }
+          }
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "repair",
+            "none"
+          ]
+        },
+        "proposal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      }
+    }
+  }
+}

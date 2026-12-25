@@ -647,3 +647,5 @@ fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root()
 
 #[path = "diagnosis.rs"]
 mod diagnosis;
+#[path = "finding_triage.rs"]
+mod finding_triage;

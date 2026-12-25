@@ -5,6 +5,7 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { useReading, useImprovementPolicies } from "./reading-state";
 import { ImprovementReceipt } from "./ImprovementReceipt";
 import { progress, reason } from "./improvement-labels";
+import { ImprovementFindings } from "./ImprovementFindings";
 import { RsiExperience } from "./RsiExperience";
 import { rememberedRequest } from "./experience-reference";
 
@@ -1000,6 +1001,11 @@ function ProjectView({
         request={request}
         projectId={projectId}
         onChange={reload}
+      />
+      <ImprovementFindings
+        request={request}
+        projectId={projectId}
+        revision={revision}
       />
       <TeamQueue
         request={request}

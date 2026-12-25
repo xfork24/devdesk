@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-finding-diagnosis",
+  "revision": 1,
+  "name": "Finding Diagnosis Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 问题诊断规范\n\n依据已提交的运行记录判断一条问题该改哪里。只读，不修复，不授予任何权限。",
+    "checks": [
+      {
+        "key": "evidence",
+        "name": "核对引用",
+        "instructions": "除无法判定外，每条结论至少引用一段证据原文，引用必须能在所给证据或配置里找到。",
+        "evidence_required": false
+      }
+    ]
+  }
+}

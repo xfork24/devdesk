@@ -61,6 +61,26 @@ pub(super) fn queued(
     .collect::<rusqlite::Result<Vec<_>>>()
     .map_err(storage)
 }
+/// Finished tool calls of one session by name. A long result is stored outside the row, where
+/// its name cannot be read here, so those are counted together.
+pub(super) fn tool_use(pool: &ConnectionPool, session: &str) -> Result<Vec<(String, u64, u64)>> {
+    let conn = pool.read()?;
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT coalesce(json_extract(body,'$.toolName'),'(long results)'),
+                    sum(coalesce(json_extract(body,'$.isError'),0)=0),
+                    sum(coalesce(json_extract(body,'$.isError'),0)=1)
+             FROM (SELECT CASE WHEN json_valid(content) THEN content ELSE '{}' END AS body
+                   FROM conversation_events WHERE session_id=?1 AND kind='tool')
+             WHERE coalesce(json_extract(body,'$.type'),'tool_execution_end')='tool_execution_end'
+             GROUP BY 1 ORDER BY 1",
+        )
+        .map_err(storage)?;
+    stmt.query_map([session], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)
+}
 pub(super) fn answers(pool: &ConnectionPool, turn: &str) -> Result<Vec<PendingInteraction>> {
     let conn = pool.read()?;
     load_table_filtered_params(

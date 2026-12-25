@@ -8562,10 +8562,16 @@
         "required":["project_id","target","expected_revision","payload"],
         "properties":{"expected_revision":{"type":"integer","minimum":0},"payload":{"type":"object","oneOf":[
           {"required":["preferences"],"additionalProperties":false,"properties":{"preferences":{"type":"object","required":["provide","receive"],"additionalProperties":false,
-            "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
+            "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"observe":{"type":"boolean"},"diagnose":{"type":"boolean"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
           {"required":["agent_ref","observations","reason"],"additionalProperties":false,"properties":{"agent_ref":{"type":"string"},"observations":{"type":"array","maxItems":5,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z][a-z0-9_]{1,47}$","description":"A key of the observation vocabulary (crates/domain/src/agents/observations.json); unknown keys are rejected by the Host."}},"reason":{"type":"string","minLength":1,"maxLength":512}}},
           {"required":["publication","candidate_digest"],"additionalProperties":false,"properties":{"publication":{"enum":["publish","withdraw","revoke"]},"candidate_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
-          {"required":["withdraw"],"additionalProperties":false,"properties":{"withdraw":{"const":true}}}
+          {"required":["withdraw"],"additionalProperties":false,"properties":{"withdraw":{"const":true}}},
+          {"required":["finding"],"additionalProperties":false,"properties":{"finding":{"type":"object","oneOf":[
+            {"required":["action"],"additionalProperties":false,"properties":{"action":{"const":"diagnose"}}},
+            {"required":["action","category","disposition","reason"],"additionalProperties":false,"properties":{"action":{"const":"judge"},
+              "category":{"enum":["external","platform","process","agent","unknown"]},"disposition":{"enum":["repair","none"]},
+              "reason":{"type":"string","minLength":1,"maxLength":2048}}}
+          ]}}}
         ]}}}}}
     },
     {
@@ -8608,13 +8614,13 @@
           "type":"object","required":["project_id"],
           "properties":{
             "project_id":{"type":"string"},"id":{"type":"string","minLength":1},"policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
-            "view":{"enum":["team","policies","match","experience","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview"]},
-            "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
+            "view":{"enum":["team","policies","match","experience","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
+            "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"status":{"type":"string","minLength":1},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[
             {"not":{"required":["policy_id","id"]}},
             {"if":{"required":["view"],"properties":{"view":{"const":"match"}}},"then":{"required":["trigger"]}},
-            {"if":{"required":["view"],"properties":{"view":{"enum":["source","sources","adoption_preview","rollback_preview"]}}},"then":{"required":["id"]}},
+            {"if":{"required":["view"],"properties":{"view":{"enum":["source","sources","adoption_preview","rollback_preview","finding"]}}},"then":{"required":["id"]}},
             {"if":{"required":["view"],"properties":{"view":{"const":"sources"}}},"then":{"properties":{"limit":{"maximum":16}}}}
           ]
         }}

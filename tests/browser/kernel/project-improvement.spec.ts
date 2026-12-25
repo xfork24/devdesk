@@ -523,3 +523,106 @@ test("个人方法从项目覆盖选择岗位，预填步骤和输出，不会�
     panel.getByLabel("独立验收通过后自动采用此方法"),
   ).not.toBeChecked();
 });
+
+test("发现的问题：新项目已在观察，列表给出归类和证据，人工判断按读到的修订提交", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "问题发现");
+  const empty = await kernel.rpc("query.workflow_improvement", {
+    project_id: project,
+    view: "findings",
+    status: "observing",
+  });
+  expect(empty.error).toBeUndefined();
+  expect(empty.result).toMatchObject({ observing: true, items: [] });
+
+  const id = "improvement_finding:" + "f".repeat(64);
+  const seen = {
+    signal: "call_refused",
+    place: "domain.install",
+    form: "缺少输入 <n> 的说明",
+    count: 6,
+    first: 1764547200000,
+    last: 1764550800000,
+  };
+  const sent: Record<string, unknown>[] = [];
+  let judged = false;
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    const params = call.params || {};
+    if (params.project_id !== project) return route.fallback();
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.method === "workflow.improvement.experience") {
+      sent.push(params);
+      judged = true;
+      return reply({ id, revision: 5 });
+    }
+    if (call.method !== "query.workflow_improvement") return route.fallback();
+    if (params.view === "finding")
+      return reply({
+        id,
+        revision: 4,
+        evidence: [{ id: "e1", at: seen.last, evidence: "event:41" }],
+      });
+    if (params.view !== "findings") return route.fallback();
+    if (params.status !== "classified")
+      return reply({ observing: true, items: [] });
+    return reply({
+      observing: true,
+      items: [
+        {
+          id,
+          revision: judged ? 5 : 4,
+          data: {
+            ...seen,
+            status: "classified",
+            category: judged ? "process" : "platform",
+            disposition: "repair",
+            cause: judged ? "流程没有要求先填说明" : "拒绝信息没有说明缺哪一项",
+            proposal: "在拒绝信息里写出字段名",
+            judged: { by: judged ? "operator" : "diagnosis" },
+          },
+        },
+      ],
+    });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await settings(page, project);
+  const list = panel.getByRole("region", { name: "发现的问题" });
+  await expect(list).toContainText("没有这类问题");
+  await list.getByLabel("状态").selectOption("classified");
+  await expect(list).toContainText("平台拒绝调用 · domain.install");
+  await expect(list).toContainText("出现 6 次");
+  await expect(list).toContainText("平台 · 需要修复 · GPT 只读诊断");
+  await expect(list).toContainText("建议：在拒绝信息里写出字段名");
+  await list.getByRole("button", { name: "查看证据" }).click();
+  await expect(list).toContainText("记录 event:41");
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+
+  await list.getByText("人工判断", { exact: true }).click();
+  await list.getByLabel("类别").selectOption("process");
+  await list.getByLabel("理由").fill("流程没有要求先填说明");
+  expect(sent).toEqual([]);
+  await list.getByRole("button", { name: "保存判断" }).click();
+  await expect(list).toContainText("流程 · 需要修复 · 操作员判断");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    target: id,
+    expected_revision: 4,
+    payload: {
+      finding: {
+        action: "judge",
+        category: "process",
+        disposition: "repair",
+        reason: "流程没有要求先填说明",
+      },
+    },
+  });
+});

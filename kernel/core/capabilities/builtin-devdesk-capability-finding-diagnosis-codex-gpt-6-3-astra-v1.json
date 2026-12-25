@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra",
+  "revision": 1,
+  "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-3-astra-high:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-skill-finding-diagnosis:1"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:2"
+  ]
+}

@@ -42,6 +42,10 @@
     "builtin-devdesk-role-administrator": {"skills": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"]}
   },
   "specialists": {
+    "builtin-devdesk-agent-finding-diagnosis-": {
+      "role": "builtin-devdesk-role-administrator",
+      "skills": ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"]
+    },
     "software-development.agent-workflow-improvement-": {
       "role": "software-development.role-team-manager",
       "skills": ["builtin-skill-agent-improvement:1", "software-development.skill-engineering-context:4", "software-development.skill-workflow-improvement:1"]

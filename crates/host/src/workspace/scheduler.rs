@@ -244,6 +244,7 @@ impl Workspace {
                             if hints.pending {
                                 Ok(())
                             } else {
+                                engine.observe_before_archive();
                                 engine.store.maintain_terminal_history()
                             }
                         });

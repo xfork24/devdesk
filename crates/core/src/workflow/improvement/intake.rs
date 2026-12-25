@@ -17,17 +17,21 @@ mod allocation;
 #[path = "driving.rs"]
 mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
+mod evidence;
 pub(crate) mod experience;
 #[path = "matching.rs"]
 mod matching;
+mod observer;
 mod personal;
 #[path = "platform.rs"]
 mod platform;
 #[path = "release.rs"]
 mod release;
 mod sharing;
+mod signals;
 #[path = "skill.rs"]
 mod skill;
+mod triage;
 use platform::PlatformTarget;
 
 const POLICY: &str = "workflow_improvement_policy";
@@ -36,6 +40,7 @@ const REQUEST: &str = "workflow_improvement_request";
 #[path = "sources.rs"]
 mod sources;
 use matching::{Trigger, groups};
+use observer::FAULT;
 use sources::Admission;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -577,6 +582,10 @@ impl Engine {
         let mut policy: ImprovementPolicy = serde_json::from_value(payload)
             .map_err(|error| err("invalid_params", error.to_string()))?;
         matching::valid_id(&policy.policy_id)?;
+        require(
+            policy.policy_id != triage::DIAGNOSIS,
+            "该策略 ID 由平台用于问题诊断，请在经验设置里开启或关闭",
+        )?;
         let key = policy_key(&project, &policy.policy_id);
         let selected = one(self.store.as_ref(), "governance", &key)?;
         if command.expected_revision != Some(selected.revision) {
@@ -779,6 +788,9 @@ impl Engine {
         }
         if params["view"] == "team" {
             return self.team_page(params);
+        }
+        if matches!(params["view"].as_str(), Some("findings" | "finding")) {
+            return self.finding_view(&project, params);
         }
         if matches!(params["view"].as_str(), Some("match" | "policies")) {
             return self.policy_view(&project, params);

@@ -106,6 +106,9 @@ enum Operation {
     Withdraw {
         withdraw: bool,
     },
+    Finding {
+        finding: triage::FindingDecision,
+    },
 }
 
 impl Engine {
@@ -295,6 +298,9 @@ impl Engine {
             .ok_or_else(|| err("invalid_params", "缺少项目或经验快照"))?;
         let op: Operation = serde_json::from_value(command.payload.clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
+        if let Operation::Finding { finding } = op {
+            return self.decide_finding(&project, target, finding, command, fingerprint, context);
+        }
         let kind = if matches!(op, Operation::Method { .. }) {
             sharing::PUBLICATION
         } else if matches!(op, Operation::Preferences { .. }) {
@@ -330,6 +336,7 @@ impl Engine {
                 &selected,
                 &mut versions,
             )?,
+            Operation::Finding { .. } => unreachable!("decided above"),
             Operation::Withdraw { withdraw } => {
                 require(withdraw && selected.value.is_some(), "无可撤回的摘要")?;
                 let mut data = restored(self, &selected)?.data;
@@ -378,6 +385,52 @@ impl Engine {
                 fingerprint: fingerprint.to_owned(),
                 read_set: ReadSet::new(versions)?,
                 changes: vec![change(row), provenance],
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+
+    fn decide_finding(
+        &self,
+        project: &str,
+        target: &str,
+        decision: triage::FindingDecision,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        let stored = one(self.store.as_ref(), "governance", target)?;
+        if command.expected_revision != Some(stored.revision) {
+            return Err(err("revision_conflict", "问题已有新的记录，请刷新"));
+        }
+        let operator = json!(context.operator_identity());
+        let mut row = restored(self, &stored)?;
+        let data = self.decided_finding(project, &stored, decision, &operator)?;
+        update_record(&mut row, data);
+        row.revision = stored.revision + 1;
+        let provenance = context.prepare_record("workflow.improvement.experience", command);
+        let reads = vec![
+            version(&stored),
+            ResourceVersion {
+                resource: provenance.resource.clone(),
+                revision: 0,
+            },
+        ];
+        let result = json!({"revision":row.revision,"data":row.data,"operator":operator,
+            "command_context":provenance.resource.id});
+        let value = self.store.encode_runtime_record(&row)?;
+        let decided = ResourceChange {
+            resource: stored.resource,
+            value,
+        };
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: command.command_id.clone(),
+                fingerprint: fingerprint.to_owned(),
+                read_set: ReadSet::new(reads)?,
+                changes: vec![decided, provenance],
                 result,
                 time: now() as i64,
             })?

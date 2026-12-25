@@ -38,6 +38,8 @@ enum Specificity {
 enum Source {
     WorkflowFailure,
     Discussion,
+    /// A finding of the observer. No event of a business run matches it.
+    Finding,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
