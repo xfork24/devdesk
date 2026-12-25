@@ -49,20 +49,21 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 `--builtin-packages 目录` 告诉 Host 哪些领域包随本版本提供。启动时 Host 打开数据集并取得独占锁之后，用目录里的 ZIP 比对已启用的版本，在标准错误输出一行 `builtin_packages` 记录。没有列在目录里的领域包不读取也不改动。同一个包有多个版本时取最新的。
 
-加上 `--enable-builtin-packages`，Host 会安装并启用较新的版本，其余状态只报告：
+加上 `--enable-builtin-packages`，Host 会加载目录里的包，只有主动卸载过的和会造成降级的除外：
 
 | 状态 | 含义 | 启动时的动作 |
 |---|---|---|
 | `current` | 启用的就是随版本提供的归档 | 无 |
 | `outdated` | 启用的版本较旧 | 安装并启用，结果记为 `enabled`。失败时记为 `failed` 并写明原因，原版本继续使用 |
-| `rebuilt` | 版本号相同，内容不同 | 无。要启用新内容请提升版本号，或在领域管理中手工启用 |
+| `rebuilt` | 版本号相同，内容不同，例如改了包的源码 | 同上 |
 | `ahead` | 启用的版本更新 | 无，不降级 |
 | `incomparable` | 版本号无法比较大小 | 无 |
-| `not_enabled` | 数据集没有启用这个包 | 无，不会自动启用 |
+| `not_enabled` | 数据集还没有用过这个包 | 同上 |
+| `unloaded` | 操作员在领域管理里卸载或删除了这个包 | 无。重新激活后，下次启动恢复自动加载 |
 
 - 启用新版不影响已经开始的工作。项目里冻结的 Agent、能力、技能和计划仍按原修订解析，服务请求继续运行受理时那一版的代码。新的工作采用新版。
 - 授权不会自动延续。记录里的 `renewals` 列出需要操作员重新办理的事项：`publication` 是要重新发布的对外服务，`binding` 是要重新授权的内部服务绑定。需要该绑定的在途请求会等待，重新授权后继续。
-- `scripts/dev/dev.sh` 会按源码构建两个内置包并带上这两个选项。随包启动脚本 `start-devdesk.sh` 在旁边有 `builtin-packages` 目录时只做比对，启用需要自己加 `--enable-builtin-packages`。
+- `scripts/dev/dev.sh` 每次启动都从 `plugins/` 源码重新打包 `software-development` 和 `domain-onboarding`，并带上这两个选项，不需要先打包到 `dist/`，也不需要为了加载改动而提升版本号。要加载打好的 ZIP，用 `--builtin-packages 目录 --enable-builtin-packages` 指定目录，或在领域管理中上传。启动后再改的源码要重启才生效。随包启动脚本 `start-devdesk.sh` 在旁边有 `builtin-packages` 目录时只做比对，启用需要自己加 `--enable-builtin-packages`。
 
 ### 受理前检查
 

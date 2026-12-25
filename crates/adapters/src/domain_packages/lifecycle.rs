@@ -479,9 +479,9 @@ impl DomainPackages {
     ) -> Result<u64> {
         self.switch(digest, expected, (release, false), prepare, quiescent)
     }
-    /// A newer version of a domain that is already enabled. The primary domain is
-    /// the operator's choice and stays as it is.
-    pub(super) fn replace_enabled(
+    /// A package this Host brings, in place of the enabled one if there is one. The
+    /// primary domain is the operator's choice and stays as it is.
+    pub(super) fn enable_builtin(
         &self,
         digest: &str,
         expected: u64,
@@ -551,6 +551,11 @@ impl DomainPackages {
             "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
              ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",
             params![&domain_id, digest, epoch],
+        )
+        .map_err(storage)?;
+        tx.execute(
+            "DELETE FROM unloaded_domains WHERE domain_id=?",
+            [&domain_id],
         )
         .map_err(storage)?;
         tx.execute(
@@ -720,6 +725,14 @@ impl DomainPackages {
             tx.execute(
                 "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
                 params![new_epoch, &next_primary],
+            )
+            .map_err(storage)?;
+        }
+        // A start brings the built-in packages back, but not one that was turned off.
+        if was_stopping || slot_guard.is_none() {
+            tx.execute(
+                "INSERT OR IGNORE INTO unloaded_domains VALUES(?)",
+                [&domain_id],
             )
             .map_err(storage)?;
         }

@@ -118,7 +118,7 @@ pub(crate) fn apply_trial_options(args: &[String]) -> Result<()> {
     }
 }
 
-/// Compares the opened data set with the supplied packages, enables the newer ones
+/// Compares the opened data set with the supplied packages, enables what differs
 /// when the launcher asked for it, and prints one line for the operator. The caller
 /// already holds the data set's exclusive lock.
 pub(crate) fn packages(workspace: &Arc<Workspace>) -> Result<()> {

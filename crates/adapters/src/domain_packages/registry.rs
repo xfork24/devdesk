@@ -211,6 +211,7 @@ impl DomainPackages {
                 domain_id TEXT PRIMARY KEY,
                 digest TEXT NOT NULL REFERENCES domain_packages(digest),
                 epoch INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS unloaded_domains(domain_id TEXT PRIMARY KEY);
              CREATE TABLE IF NOT EXISTS domain_epoch_clock(
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                 epoch INTEGER NOT NULL,

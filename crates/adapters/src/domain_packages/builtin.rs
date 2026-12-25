@@ -95,10 +95,12 @@ impl DomainPackages {
     /// One row per supplied package:
     /// - `current`: the supplied archive is the enabled one;
     /// - `outdated`: an older version is enabled;
-    /// - `rebuilt`: the same version with other content is enabled;
+    /// - `rebuilt`: the same version with other content is enabled, as after an edit
+    ///   of the package's source;
     /// - `ahead`: a newer version is enabled than this Host brings;
     /// - `incomparable`: the two version numbers have no order;
-    /// - `not_enabled`: the data set does not use this package.
+    /// - `not_enabled`: the data set has not used this package yet;
+    /// - `unloaded`: the operator turned this package off or deleted it.
     pub fn builtin_status(&self) -> Result<Vec<Value>> {
         let supplied = self
             .builtin
@@ -106,6 +108,7 @@ impl DomainPackages {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let (_, _, enabled) = self.enabled_snapshot()?;
+        let unloaded = self.unloaded()?;
         Ok(supplied
             .iter()
             .map(|item| {
@@ -114,6 +117,7 @@ impl DomainPackages {
                     .find(|(id, _)| *id == item.id)
                     .map(|(_, entry)| (&entry.package.manifest.version, &entry.package.digest));
                 let state = match active {
+                    None if unloaded.contains(&item.id) => "unloaded",
                     None => "not_enabled",
                     Some((_, digest)) if *digest == item.digest => "current",
                     Some((version, _)) => match compare(version, &item.version) {
@@ -131,8 +135,21 @@ impl DomainPackages {
             .collect())
     }
 
-    /// Installs and enables the supplied version of every `outdated` package.
-    /// Nothing is downgraded, and a package the data set does not use stays off.
+    fn unloaded(&self) -> Result<BTreeSet<String>> {
+        let db = self.registry_connection()?;
+        let mut query = db
+            .prepare("SELECT domain_id FROM unloaded_domains")
+            .map_err(storage)?;
+        query
+            .query_map([], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)
+    }
+
+    /// Installs and enables what this Host brings: a newer version, the same version
+    /// with other content, and a package the data set has not used yet. Nothing is
+    /// downgraded, and a package the operator turned off stays off.
     /// A package that cannot be enabled keeps running at its version: its row
     /// becomes `failed` with the reason, and the others still go ahead.
     pub fn enable_supplied(
@@ -147,7 +164,12 @@ impl DomainPackages {
             .map(|item| (item.id.clone(), item.path.clone()))
             .collect();
         let mut rows = self.builtin_status()?;
-        for row in rows.iter_mut().filter(|row| row["state"] == "outdated") {
+        for row in rows.iter_mut().filter(|row| {
+            matches!(
+                row["state"].as_str(),
+                Some("outdated" | "rebuilt" | "not_enabled")
+            )
+        }) {
             let id = row["id"].as_str().unwrap_or_default().to_owned();
             let outcome = (|| {
                 let bytes = std::fs::read(&paths[&id]).map_err(storage)?;
@@ -156,13 +178,12 @@ impl DomainPackages {
                     installed["digest"] == row["supplied_digest"],
                     "内置领域包在启动过程中被改动",
                 )?;
-                let epoch = self
-                    .enabled_domain_epochs()?
-                    .into_iter()
-                    .find(|(domain, _)| *domain == id)
-                    .map(|(_, epoch)| epoch)
-                    .ok_or_else(|| err("domain_inactive", "领域当前未启用"))?;
-                self.replace_enabled(
+                let enabled = self.enabled_domain_epochs()?;
+                let epoch = match enabled.into_iter().find(|(domain, _)| *domain == id) {
+                    Some((_, epoch)) => epoch,
+                    None => self.epoch()?,
+                };
+                self.enable_builtin(
                     installed["digest"].as_str().unwrap_or_default(),
                     epoch,
                     &prepare,
@@ -233,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn only_outdated_supplied_packages_are_enabled_and_the_primary_domain_stays() {
+    fn supplied_packages_are_enabled_without_a_downgrade_and_the_primary_domain_stays() {
         let root = tempfile::tempdir().unwrap();
         let packages = DomainPackages::open(root.path(), root.path()).unwrap();
         let old = enable(&packages, &package("orders", "1.2.9", ""));
@@ -272,9 +293,9 @@ mod tests {
             states(&rows),
             [
                 ("ledger", "ahead"),
-                ("notes", "rebuilt"),
+                ("notes", "enabled"),
                 ("orders", "enabled"),
-                ("unused", "not_enabled")
+                ("unused", "enabled")
             ]
         );
         let after = packages.status().unwrap();
@@ -288,7 +309,18 @@ mod tests {
         };
         assert_eq!(version("orders"), Some(json!("1.2.10")));
         assert_eq!(version("ledger"), Some(json!("2.0.0")));
-        assert_eq!(version("unused"), None);
+        assert_eq!(version("unused"), Some(json!("1.0.0")));
+        let content = |id: &str, digest: &Value| {
+            after["domains"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["id"] == id && d["digest"] == *digest)
+        };
+        assert!(
+            content("notes", &rows[1]["supplied_digest"]),
+            "the same version with other content is loaded: {after}"
+        );
         assert_eq!(
             after["active"]["id"], "customer",
             "the primary domain stays"
@@ -309,6 +341,52 @@ mod tests {
             "customer",
             "the primary domain is saved"
         );
+    }
+
+    #[test]
+    fn a_package_the_operator_unloaded_stays_off_until_it_is_activated_again() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = supply(
+            root.path(),
+            &[
+                ("notes.zip", package("notes", "1.0.0", "")),
+                ("orders.zip", package("orders", "1.0.0", "")),
+            ],
+        );
+        let start = || {
+            let packages = DomainPackages::open(root.path(), root.path()).unwrap();
+            packages.supply_builtin(&dir).unwrap();
+            let rows = packages.enable_supplied(|_| Ok(())).unwrap();
+            (packages, rows)
+        };
+        let (packages, rows) = start();
+        assert_eq!(states(&rows), [("notes", "enabled"), ("orders", "enabled")]);
+        let digest = |at: usize| rows[at]["supplied_digest"].as_str().unwrap();
+        // One is unloaded and the other is deleted from the list.
+        for (at, delete) in [(0, false), (1, true)] {
+            packages
+                .deactivate(digest(at), packages.epoch().unwrap(), delete, |_| Ok(()))
+                .unwrap();
+        }
+        drop(packages);
+        let off = [("notes", "unloaded"), ("orders", "unloaded")];
+        let (packages, found) = start();
+        assert_eq!(states(&found), off);
+        // Newer content is no reason to load it again either.
+        std::fs::write(dir.join("notes.zip"), package("notes", "1.1.0", "")).unwrap();
+        drop(packages);
+        let (packages, found) = start();
+        assert_eq!(states(&found), off);
+        packages
+            .activate(digest(0), packages.epoch().unwrap(), |_| Ok(()), |_| Ok(()))
+            .unwrap();
+        drop(packages);
+        let (_, found) = start();
+        assert_eq!(
+            states(&found),
+            [("notes", "enabled"), ("orders", "unloaded")]
+        );
+        assert_eq!(found[0]["enabled_version"], "1.0.0", "{found:?}");
     }
 
     #[test]
