@@ -4,7 +4,7 @@
   "sdk": "0.6.0",
   "managed": {
     ".github/workflows/devdesk.yml": "182e50ea7a3b686be1635d53951fabd54bb1d8f32e34e7b7ea785667224db90a",
-    "AGENTS.md": "0ed64a3dbc1e50125261fa96b99f22b5e788194ccfffe4fa7422dde85be13643",
+    "AGENTS.md": "c993052fb045d79ca6a9f6e9187ee03fbe6018a0221423ebc74174141c358754",
     "build.sh": "4fa0c7151dbe4aca65e19320fc13ced68fd38f4c7c844a3490e62d3ea7709177",
     "package.json": "bea82427c4adc9957c7c0238f517cabdfd05fb1fdbb1bff0b45b485d7b50f011",
     "tests/package.test.mjs": "a847b3daaf4f12e67f70ec2a280ac6b220f98e576dbaf9e1ac3759db11a07bd7"
