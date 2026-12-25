@@ -105,7 +105,13 @@ Harness 自带的 `read`、`bash`、`edit`、`write` 不走这条链路。`built
 | `Extension` | 处理器所属的 `PlatformExtension`，核对扩展版本与计划时一致 | `core.workspace.*`、外部扩展 |
 | `EngineExtension` | 处理器所属的 `EngineExtension` | `tests.run`、`git.delivery.open` |
 
-`agent.experience.list` 和 `agent.experience.read` 例外：它们记为 `agent_context_call`，由会话层的 `drive_agent_context_calls` 处理，不经过 `PlatformAction`。
+讨论中的 `agent.experience.list`、`agent.experience.read` 和 `capability.*` 等已注册的上下文操作记为 `agent_context_call`，由会话层的 `drive_agent_context_calls` 处理。可用处理器见 [上下文分派](../../crates/core/src/session/agent_context.rs)。
+
+在「工作与待办 → DevDesk 助手」选择全局 Agent。自定义组合时为 `builtin-devdesk-role-assistant` 创建 Capability，保留默认助手的工具、Skill 与 Spec 引用，选择兼容的 Harness 和 Model，再创建引用该 Capability 的 Agent。新组合用新会话。实际绑定看 `query.session` 的 `current_runtime_binding.agent_configuration`。
+
+助手通过 `capability.search` 分页查询现场目录，`capability.describe` 读取当前契约，`capability.prepare` 校验操作并生成操作号，`capability.execute` 执行，`capability.result` 跟踪。需要批准时先核对 Host 从原记录生成的参数预览，点击「填入批准指令」后由操作员发送。操作号只对原操作员、会话及 Agent 实例有效。准备后 15 分钟过期，目标修订或绑定变更时须重新准备。出现 `needs_reconciliation` 时先查原服务或发布日志，禁止以新操作号重放结果不明的写入。
+
+[动态目录](../../crates/host/src/assistant/catalog.rs) 使用当前注册表。签名可信、无特权、声明只读且无需网络、额外授权或运行租约的外部 L1 平台工具可以通过 SPI 调用。材料操作沿用 Host 入口。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定上游委托。需要上传项目文件的服务、人工裁决和正式工作流请在对应工作台办理。自部署功能只在单独授权的[试点](../plans/host-assistant/EXECUTION.md)启用。
 
 5. **回执和回复。** 回执按定义的 `output_schema` 和对应的 `ReceiptVerifier` 校验后入库，再通过 `answer_tool_call` 回到 Harness。MCP 桥把它作为 `tools/call` 的响应返回给 Agent。
 

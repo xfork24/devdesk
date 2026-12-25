@@ -16,6 +16,16 @@
 
 ## 1. 内核平台工具（61 个）
 
+### 全局能力目录与操作（5 个）
+
+| 工具 | 完整定义 | Schema 必需字段 |
+|---|---|---|
+| `capability.search` | [查询](../../../kernel/core/tools/builtin-devdesk-tool-assistant-search-v1.json) | 无 |
+| `capability.describe` | [详情](../../../kernel/core/tools/builtin-devdesk-tool-assistant-describe-v1.json) | `reference` |
+| `capability.prepare` | [准备](../../../kernel/core/tools/builtin-devdesk-tool-assistant-prepare-v1.json) | `reference`、`input` |
+| `capability.execute` | [执行](../../../kernel/core/tools/builtin-devdesk-tool-assistant-execute-v1.json) | `operation_id` |
+| `capability.result` | [回执](../../../kernel/core/tools/builtin-devdesk-tool-assistant-result-v1.json) | 无，省略操作号时查询近期操作 |
+
 ### Agent 讨论与经验（3 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
