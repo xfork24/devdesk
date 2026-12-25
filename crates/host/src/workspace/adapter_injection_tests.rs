@@ -983,6 +983,7 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     }
     let busy = w.drain_status().unwrap();
     assert_eq!(busy["idle"], false, "{busy}");
+    assert!(busy.get("active_writers").is_none(), "{busy}");
     let running = busy["running"].as_array().unwrap();
     assert_eq!(running.len(), 2, "{busy}");
     assert!(running.iter().any(|r| r["project_id"] == project));

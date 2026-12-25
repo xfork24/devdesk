@@ -87,6 +87,11 @@ impl Workspace {
         let writers = self.drain.writers.load(Ordering::SeqCst);
         let idle =
             draining && writers == 0 && running.is_empty() && !self.background.admitting()?;
-        Ok(json!({"draining":draining,"idle":idle,"running":running,"active_writers":writers}))
+        let mut status = json!({"draining":draining,"idle":idle,"running":running});
+        // Keep the existing wire format when there is no write in flight.
+        if writers > 0 {
+            status["active_writers"] = json!(writers);
+        }
+        Ok(status)
     }
 }
